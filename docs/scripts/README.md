@@ -23,6 +23,7 @@ pickups. Written from the game's own interpreter and checked against the running
 | [loot.md](loot.md) | What a pickup gives, and writing it back as Everscript |
 | [map_transitions.md](map_transitions.md) | Doors: where a trigger sends the player |
 | [arrivals.md](arrivals.md) | The doors that lead *into* a room |
+| [../plans/door-randomizer.md](../plans/door-randomizer.md) | Door randomizer architecture: separating exits from entrances, portal table, enter-script hooks |
 | [enemy_spawns.md](enemy_spawns.md) | Which NPCs a script places, and where |
 | [trigger-modernization.md](trigger-modernization.md) | Trigger exit detection, companion/enemy triggers (a design spec) |
 | [room-simulation.md](room-simulation.md) | Deciding which branch an enter script takes (not built) |

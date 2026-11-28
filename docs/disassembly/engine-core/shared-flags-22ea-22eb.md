@@ -52,7 +52,7 @@ For loot, global `0x3E` is the writer of `$22EA` bit 0 after inventory capacity 
 | `0x04` | Main-loop reload request. | `$80:8BF1` tests it and branches to `$80:8C70`; that path fades out, reloads the ROM's default starting room ID, and enters it. After room entry, `$80:8C87` tests the bit again and `$80:8C8C` clears it only if it remains set. The writer and intended trigger remain unresolved. |
 | `0x08` | Unknown. | No meaning established. |
 | `0x10` | Quicksand Field route handoff. | Rooms `0x5B` and `0x67` set it before entering room `0x59`; room `0x59` clears it when exiting through its east/south routes. |
-| `0x20` | Exit-sequence marker. | Globals `0x27` (`$92:9FA0`) and `0x2E` (`$92:A010`) set it before fading/walking/waiting. Its consumer and clear path remain unknown. |
+| `0x20` | Exit/arrival animation flag (`IN_ANIMATION`, flag `0x49D`). | Globals `0x21`, `0x27` (`$92:9FA0`), and `0x2E` (`$92:A010`) set it before fading/walking/waiting. Room enter scripts (e.g. `0x35`, `0x36`, `0x38`, `0x48`, `0x51`, `0x54`, `0x56`, `0x63`, `0x74`) test it on entry and clear it to `0` so `load_map` coordinates are kept; when clear, they fall back to `teleport_party(default)` and `FADE_OUT_STOP_MUSIC`. |
 | `0x40` | Doorway-arrival latch. | Many indoor/outdoor transitions set it before the map change; destination enter scripts test it and clear it after the arrival branch. |
 | `0x80` | Timed B-trigger gate in room `0x0A`. | The trigger checks it alongside a frame-counter threshold; setter and exact meaning unresolved. |
 

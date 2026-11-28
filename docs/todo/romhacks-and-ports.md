@@ -82,3 +82,12 @@ partners, candidate games, SMZ3-shaped architecture, steps. ExHiROM itself: [`do
 Design draft: [`docs/plans/multiplayer-mod.md`](../plans/multiplayer-mod.md). Builds on FuSoYa's
 2P patch ([`soe-2player-patch-analysis.md`](../soe-2player-patch-analysis.md)); phases from a crash-free
 boy + dog 2P to ported Mana/Terranigma characters and netplay.
+
+---
+
+## 4. Door Randomizer (Zelda 3-style)
+
+Architectural analysis & phased design: [`docs/plans/door-randomizer.md`](../plans/door-randomizer.md).
+Documents how vanilla `load_map` (`0x22`), `PREPARE_ROOM_CHANGE_*`, `FADE_IN` (`$92:A050`),
+multi-subroom selectors, and cross-act invariants work, and lays out the Portal Table + custom
+opcode + enter-hook architecture (`ENTRANCE_TABLE` + 1 KB `PORTAL_SHUFFLE_TABLE`).
