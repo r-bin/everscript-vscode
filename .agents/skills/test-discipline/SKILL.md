@@ -1,6 +1,6 @@
 ---
 name: test-discipline
-description: Rules for test execution time, test tiering (fast unit tests vs on-demand long tests), avoiding redundant emulator replays, and strict timeout discipline to respect developer time.
+description: Rules for test time and tiers, the CPU and heat budget (never the whole CPU), avoiding redundant emulator replays, and strict timeouts. Read before any long or parallel run.
 applyTo: "tests/**,tools/test.mts"
 ---
 
@@ -43,3 +43,22 @@ Tests are organized into strict tiers (`tests/tiers.json`, run via `tools/test.m
   not reached within the expected window (e.g. 5–10s), fail fast with a descriptive error.
 - Tests that take variable or prolonged execution times must be placed in on-demand tiers or
   marked in `manual` with an explicit reason.
+
+---
+
+## 4. CPU and Heat Budget (the owner's MacBook Air)
+
+The machine is a fanless MacBook Air, shared with other agents. Uncapped headless runs (MesenCE
+`--testrunner`, our snes9x core under node, the recomp) pin a core each and heat it up fast.
+Never take the whole CPU:
+
+- **Background priority for anything over ~30 s:** prefix with `taskpolicy -b` (macOS background
+  QoS: efficiency cores, throttled) or at least `nice -n 15`, e.g. `taskpolicy -b npm run test:rom`.
+- **At most 2 parallel jobs.** The prove tools default to `cpus - 1` (`tools/exhirom/prove.js`,
+  `tools/table-hack/prove.js`) or up to 6 (`tools/sa1/prove.mts`): always pass `--jobs 2` (or 1).
+  `tools/c-to-rom/build.mts` runs 8 compiles at once; keep its runs rare.
+- **One emulator at a time.** Never start a second MesenCE / replay while one runs; never run
+  replays from several agents at once — check `ps aux | grep -iE 'mesen|node .*prove'` first.
+- **Shortest run that answers the question:** fewest frames / movies, `unit` tier first, one
+  replay (§2), and no slow tier back to back with another.
+- Long or heavy runs the task needs but the budget forbids: say so and let the owner start them.

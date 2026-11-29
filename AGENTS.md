@@ -52,7 +52,8 @@ External resources:
    duplicate metadata tables. Link facts contextually: address names, natural language tooltips, cross-system links,
    deep links to tabs (`vfs-and-knowledge` skill). Propose creative data combinations in Markdown.
 10. **Respect developer time & test tiers.** Run fast unit tests (`npm test` ~7s) during iterations. Slow tiers
-    (`rom`, `dom`, `emulator`, `all`) run on demand. Never replay the same file 100 times. Always use timeouts (`test-discipline` skill).
+    (`rom`, `dom`, `emulator`, `all`) run on demand. Never replay the same file 100 times. Always use timeouts. Never use the whole CPU (fanless
+    MacBook Air): heavy runs under `taskpolicy -b`, `--jobs 2` at most, one emulator at a time (`test-discipline` skill §4).
 11. **Reconstructed C preserves the game, it does not improve it.** The C in `reconstructed-c/` documents
     what the ROM does; never change that documented code to make it faster or nicer. If compiled C is
     > 1.0x the original ROM assembly (tested via `c-asm-parity.test.mts`), provide a compact native variant
