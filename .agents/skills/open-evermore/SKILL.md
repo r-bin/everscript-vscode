@@ -75,7 +75,7 @@ files *name* things (bytes identical) is proven by implode `--strict` = vanilla 
 seeds only when placement, rules or bytes change.
 
 Tests: `tests/open-evermore/g0.test.mts` (rom tier, ~4 min), `in-game.test.mts` (emulator), unit
-`implode.test.mts`, `enum-layout.test.mts`, `formats.test.mts`. `prove` is on demand, ~1 min a seed.
+`implode.test.mts`, `enum-layout.test.mts`, `formats.test.mts`. `prove` is on demand, ~1 min a seed; start `prove` under `npm run govern --` (`test-discipline` §4) unless the task says to bypass the governor.
 
 ## How the code fits
 

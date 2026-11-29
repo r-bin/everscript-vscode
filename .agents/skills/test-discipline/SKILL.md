@@ -1,6 +1,6 @@
 ---
 name: test-discipline
-description: Rules for test time and tiers, the CPU and heat budget (never the whole CPU), avoiding redundant emulator replays, and strict timeouts. Read before any long or parallel run.
+description: Rules for test time and tiers, the heat budget (every long run under npm run govern), avoiding redundant emulator replays, and strict timeouts. Read before any long or parallel run.
 applyTo: "tests/**,tools/test.mts"
 ---
 
@@ -57,9 +57,15 @@ goal is **warm, not hot and not cold**: a die near 70 °C. Measured 2026-11-29 (
 | 4–6 loops at normal or `utility` QoS | 73–75 °C after 30 s and still rising |
 | 4 loops under `govern.mts --target 60` | mean 62 °C, ran ~50 % of the time |
 
-The die reacts within a second, so no fixed job count or QoS is right; hold the temperature:
+The die reacts within a second, so no fixed job count or QoS is right; hold the temperature.
 
-- **Long or parallel runs go through the governor:** `npm run govern -- <command>` (`tools/heat/govern.mts`,
+**Mandatory:** every run over ~30 s or with parallel jobs (prove, replays, MesenCE `--testRunner`, fight
+trials, CDL replays, the recomp, `c-to-rom` builds) starts as `npm run govern -- <command>`. Skip it only
+when the task says to bypass the governor ("no governor", "full speed", "ungoverned"), and say so in the
+report. Without the governor the old limits apply: `--jobs 2`, one emulator at a time. The one
+exception is the test tiers (`npm test`, `test:rom`, …): they run plain, their timeouts would trip.
+
+- **How:** `npm run govern -- <command>` (`tools/heat/govern.mts`,
   target 70 °C): it pauses the command's process group above the target and resumes it below,
   i.e. a measured frame-rate cap. Read the heat: `npm run heat` (`--watch`), no sudo. How and why: [tools/heat/README.md](../../../tools/heat/README.md).
 - **Jobs:** governed, up to `--jobs 4` (the P-cores); the governor trims the duty. Governed runs from

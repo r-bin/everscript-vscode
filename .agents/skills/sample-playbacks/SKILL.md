@@ -31,7 +31,8 @@ update the table.
 - **Proving a changed ROM plays like the original.** Run the original and the changed ROM on the same
   playback, then compare WRAM every frame and the screen every 60 frames. This is
   `tools/table-hack/prove.js` (`npm run table-hack:prove`): the attract loop checks all four moved
-  tables in about 15 s. The same pattern fits `tools/exhirom/prove.js` and any Asar patch.
+  tables in about 15 s. The same pattern fits `tools/exhirom/prove.js` and any Asar patch. Run every prove
+  under `npm run govern --` (`test-discipline` §4) unless the task says to bypass the governor, with `--jobs 4` at most.
 - **Reaching a routine headless.** Pick the playback whose coverage includes it. Set exec breakpoints
   (`M.addExecBreakpoint`, `M.onBreakpointHit` returning `false` to keep running) to count hits, or
   dump WRAM at a frame (`tools/table-hack/run.js --dump <frame> <file>`, all 128 KB) to find the

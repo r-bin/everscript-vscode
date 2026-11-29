@@ -52,6 +52,8 @@ node $T implode out/open-evermore                # → out/open-evermore/_build/
 | proof of moved WRAM | `prove <dir> --stable` (ROM at home, WRAM compared through the move) |
 | prove a few kinds alone | `explode --kinds a,b --out out/<scratch>`, then implode/prove that tree |
 
+- Start every `prove` as `npm run govern -- node tools/open-evermore/open-evermore.mts prove …`
+  (`test-discipline` §4) unless the task says to bypass the governor.
 - `prove` compares an **unchanged** tree's two layouts (G1). A changed resource needs its own playback (G2): record
   one on the original (`sample-playbacks` skill) and pass `--movies <file>`.
 - A misspelt flag is **ignored silently** (`--strcit` builds without `--strict`): read the flag back in the output.

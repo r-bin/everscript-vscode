@@ -15,7 +15,8 @@ behavior, inspect live memory, and validate that games and ROMs actually work in
 2. **Headless harness (`cpu65816.ts` / `src/platform/`):**
    - Use for: isolated routine execution, mathematical verification, map loading checks, unit tests.
 3. **External emulators (`reference-emulators` skill):** MesenCE is the trusted reference for WRAM
-   comparisons (headless `--testRunner` + Lua); ares checks a disputed frame by hand. The embedded
+   comparisons (headless `--testRunner` + Lua); ares checks a disputed frame by hand. Every replay, `--testRunner` or prove run starts under
+   `npm run govern --` (`test-discipline` §4) unless the task says to bypass the governor. The embedded
    snes9x core is never treated as accurate: a probe, not a verdict.
 
 ## Definition of "Working" ROM & Replays

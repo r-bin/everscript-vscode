@@ -23,7 +23,7 @@ Everything that predicts what the game does lives in `src/games/evermore/simulat
    A number nobody traced stays out, and the panel lists what is assumed.
 2. **Checked against the game.** A model is trusted for what an in-game run has matched. Combat:
    `node tools/routes/fight-in-game.mts --trials 80` (~50 s, the ROM library's ROM, patched in
-   memory only). Rerun it after changing a rule and record the numbers in `docs/entities/combat.md` §8.
+   memory only), started under `npm run govern --` (`test-discipline` §4) unless the task says to bypass the governor. Rerun it after changing a rule and record the numbers in `docs/entities/combat.md` §8.
    A new kind of fight gets a mode in that tool before it is called checked.
 3. **Report what runs show.** Lead with fastest, median and spread over the runs; a floor no run
    reaches is a footnote.

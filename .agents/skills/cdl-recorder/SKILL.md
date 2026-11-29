@@ -163,8 +163,7 @@ are two further records `$AE` apart (larger records, not on the `$8E` lattice).
 ## 5b. Building a library from a movie
 
 Play once, replay forever: the input recording (`.evsmv`, `src/core/emulator/tas/README.md`) is the
-source of truth and the library is derived. `node tools/cdl/replay.js <movie> <rom> --cdl <root>`
-replays headless with the recorder on, drains and flushes every `--drain` frames, and stops
+source of truth and the library is derived. `node tools/cdl/replay.js <movie> <rom> --cdl <root>` (under `npm run govern --` (`test-discipline` §4) unless the task says to bypass the governor) replays headless with the recorder on, drains and flushes every `--drain` frames, and stops
 with exit code 2 at the first WRAM-checksum mismatch ("DESYNC at frame N"). Rerun it whenever
 the recorder gains a stream. Movies record pad input, memory writes (cheats, object states, menu
 toggles), soft resets, a WRAM CRC every 60 frames and a VRAM/CGRAM/OAM/SRAM/ARAM CRC every 600; a power-cycle starts

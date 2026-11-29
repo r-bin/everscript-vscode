@@ -27,7 +27,7 @@ imploded back into a ROM that is validated and checked. You are a user of the to
    - text, values, names → the report and a look at the field in the built ROM through a second explode if in doubt;
    - anything visible → play it in the emulator and look (`feature-validation`, `emulator-script-debugging` skills);
    - a claim that placement does not matter → `implode --random` round trip on two seeds; `prove` only on an
-     unchanged tree.
+     unchanged tree, started under `npm run govern --` (`test-discipline` §4) unless the task says to bypass the governor.
 6. **Report** (below). Do not call a change working that you have not seen in the game.
 
 ## Hand off instead of working around
