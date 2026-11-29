@@ -61,7 +61,7 @@ The die reacts within a second, so no fixed job count or QoS is right; hold the 
 
 - **Long or parallel runs go through the governor:** `npm run govern -- <command>` (`tools/heat/govern.mts`,
   target 70 °C): it pauses the command's process group above the target and resumes it below,
-  i.e. a measured frame-rate cap. Read the heat: `npm run heat` (`--watch`), no sudo.
+  i.e. a measured frame-rate cap. Read the heat: `npm run heat` (`--watch`), no sudo. How and why: [tools/heat/README.md](../../../tools/heat/README.md).
 - **Jobs:** governed, up to `--jobs 4` (the P-cores); the governor trims the duty. Governed runs from
   several agents read the same sensor and share the budget; ungoverned heavy runs: `--jobs 2`, one
   emulator at a time (`ps aux | grep -iE 'mesen|node .*prove'` first). The prove tools default to

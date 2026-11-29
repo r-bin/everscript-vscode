@@ -11,7 +11,7 @@ Node 26 runs the `.mts` files directly. Tools find a ROM through the ROM library
 | `check-ai-context.mts` | AI files within budget; no broken links in any Markdown | `npm run check:ai-context` |
 | `*.baseline.json`, `*.allow.json` | Known findings of the checks; they only shrink | `--baseline` on each check |
 | `roms.js`, `rom.js` | The ROM library from the command line; how tools find a ROM | `npm run roms` |
-| `heat/` | Read the SoC temperature without sudo; run a command held at a die temperature (pause/resume its process group) | `npm run heat`, `npm run govern -- <cmd>` |
+| `heat/` | Read the SoC temperature without sudo; run a command held at a die temperature (pause/resume its process group) ([README](heat/README.md)) | `npm run heat`, `npm run govern -- <cmd>` |
 | `derived-marker.js` | Marks a built ROM as derived from the base ROM | used by the builders |
 | `recomp/` | The static recompilation ([README](recomp/README.md)) | `npm run recomp` |
 | `ghidra/` | Generates Ghidra / REA seed TSV and M/X context from CDL export | `npm run ghidra:seeds` |
