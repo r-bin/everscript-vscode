@@ -2,7 +2,7 @@
   "name": "everscript",
   "displayName": "Everscript",
   "description": "Syntax highlighting, hover docs, and completions for Everscript (.evs) — the Secret of Evermore ROM scripting language",
-  "version": "0.481.0",
+  "version": "0.482.0",
   "publisher": "rbin",
   "main": "./bundle/extension.js",
   "engines": {
@@ -55,6 +55,8 @@
     "check:circular": "madge --circular src/",
     "check:dead": "npm run -s build:ts && knip --no-gitignore",
     "check:deps": "depcruise --config .depcruise.js src/",
+    "heat": "node tools/heat/heat.mts",
+    "govern": "node tools/heat/govern.mts",
     "check:legal": "node tools/check-legal.mts",
     "check:dup": "jscpd -c .jscpd.json --silent",
     "check:knowledge": "npm run -s build:ts && node tools/check-knowledge.mts",

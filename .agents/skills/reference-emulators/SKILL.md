@@ -29,7 +29,7 @@ higan (2020 nightly) is superseded by ares; bsnes is ares' lineage and unused.
 6. Anything visual is judged in MesenCE: our core drew no party in Brian's room where MesenCE did. `--testRunner` Lua:
    `emu.setInput` in an `inputPolled` callback, `emu.takeScreenshot()` printed as hex (file IO is off), `emu.stop(0)`
    ([debugging-a-rom.md](../../../docs/reverse-engineering/debugging-a-rom.md) §3).
-7. `--testRunner` runs uncapped and pins a core: one run at a time, under `taskpolicy -b`
+7. `--testRunner` runs uncapped and pins a core: run it under `npm run govern --`
    (`test-discipline` §4, fanless MacBook Air).
 
 ## Traps

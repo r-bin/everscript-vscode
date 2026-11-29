@@ -48,17 +48,27 @@ Tests are organized into strict tiers (`tests/tiers.json`, run via `tools/test.m
 
 ## 4. CPU and Heat Budget (the owner's MacBook Air)
 
-The machine is a fanless MacBook Air, shared with other agents. Uncapped headless runs (MesenCE
-`--testrunner`, our snes9x core under node, the recomp) pin a core each and heat it up fast.
-Never take the whole CPU:
+The machine is a fanless M4 MacBook Air (4 P-cores, 6 E-cores), shared with other agents. The
+goal is **warm, not hot and not cold**: a die near 70 °C. Measured 2026-11-29 (synthetic loops):
 
-- **Background priority for anything over ~30 s:** prefix with `taskpolicy -b` (macOS background
-  QoS: efficiency cores, throttled) or at least `nice -n 15`, e.g. `taskpolicy -b npm run test:rom`.
-- **At most 2 parallel jobs.** The prove tools default to `cpus - 1` (`tools/exhirom/prove.js`,
-  `tools/table-hack/prove.js`) or up to 6 (`tools/sa1/prove.mts`): always pass `--jobs 2` (or 1).
-  `tools/c-to-rom/build.mts` runs 8 compiles at once; keep its runs rare.
-- **One emulator at a time.** Never start a second MesenCE / replay while one runs; never run
-  replays from several agents at once — check `ps aux | grep -iE 'mesen|node .*prove'` first.
-- **Shortest run that answers the question:** fewest frames / movies, `unit` tier first, one
-  replay (§2), and no slow tier back to back with another.
+| Load | Die after 30–60 s |
+|---|---|
+| 6 loops under `taskpolicy -b` | +0.7 °C (background QoS = E-cores at their lowest clock: cold and slow) |
+| 4–6 loops at normal or `utility` QoS | 73–75 °C after 30 s and still rising |
+| 4 loops under `govern.mts --target 60` | mean 62 °C, ran ~50 % of the time |
+
+The die reacts within a second, so no fixed job count or QoS is right; hold the temperature:
+
+- **Long or parallel runs go through the governor:** `npm run govern -- <command>` (`tools/heat/govern.mts`,
+  target 70 °C): it pauses the command's process group above the target and resumes it below,
+  i.e. a measured frame-rate cap. Read the heat: `npm run heat` (`--watch`), no sudo.
+- **Jobs:** governed, up to `--jobs 4` (the P-cores); the governor trims the duty. Governed runs from
+  several agents read the same sensor and share the budget; ungoverned heavy runs: `--jobs 2`, one
+  emulator at a time (`ps aux | grep -iE 'mesen|node .*prove'` first). The prove tools default to
+  `cpus - 1` or 6 (`tools/exhirom/prove.js`, `tools/table-hack/prove.js`, `tools/sa1/prove.mts`):
+  always pass `--jobs`. `tools/c-to-rom/build.mts` runs 8 compiles at once.
+- **Not for short-timeout tests:** a paused process's wall-clock timeouts keep counting. Tiers
+  (`test:rom` ~80 s) run plain; govern prove runs, replays, the recomp, MesenCE `--testrunner`.
+- **`taskpolicy -b` only for work that must stay unnoticed**, accepting it runs several times slower.
+- **Shortest run that answers the question:** fewest frames / movies, `unit` tier first, one replay (§2).
 - Long or heavy runs the task needs but the budget forbids: say so and let the owner start them.
