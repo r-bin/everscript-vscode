@@ -2,7 +2,7 @@
   "name": "everscript",
   "displayName": "Everscript",
   "description": "Syntax highlighting, hover docs, and completions for Everscript (.evs) — the Secret of Evermore ROM scripting language",
-  "version": "0.482.0",
+  "version": "0.483.0",
   "publisher": "rbin",
   "main": "./bundle/extension.js",
   "engines": {
@@ -61,6 +61,7 @@
     "check:dup": "jscpd -c .jscpd.json --silent",
     "check:knowledge": "npm run -s build:ts && node tools/check-knowledge.mts",
     "report:unnamed-resources": "npm run -s build:ts && node tools/unnamed-script-resources.mts",
+    "door-rando:audit": "npm run -s build:ts && node tools/door-rando/audit.mts",
     "check:comments": "node tools/check-comments.mts",
     "check:memory-maps": "node tools/check-maps.mts",
     "build:comments": "node tools/compile-mesen-comments.mts",

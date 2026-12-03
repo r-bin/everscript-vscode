@@ -92,6 +92,7 @@ In the destination room, `FADE_IN` (`$92:A050`, global `0x36`) switches on **19 
 | `$7E:24FD` / `$22F8` bit 2 | `DUCT_ENTRANCE_SECTOR_ID` / `OMNITOPIA_DUCT_EXIT_ARRIVAL` | Omnitopia duct portal (`1..17`) into `0x48` and exit-hatch arrival flag back to exterior Omnitopia rooms. | All 17 Metroplex entrances execute identical `load_map(0x48, 15, 17)` — distinguished **only** by `$24FD`. |
 | `$7E:2357` / `$2358` | `PYRAMID_CURRENT_LEVEL` / `PYRAMID_ENTRANCE_SECTOR` | Tracks Boy/Dog split level and entrance sector in Great Pyramid (`0x06`, `0x55`, `0x56`). | Room `0x56` hides Boy/Dog (`BOY_UNAVAILABLE` / `DOG_UNAVAILABLE`) if level/sector != 2! |
 | `$7E:22EB` bit 6 | `DOORWAY_ARRIVAL` | Arrival branch latch between connected rooms (28 uses across 12 rooms). | Part of destination entrance prep. |
+| `$7E:22EC` bit 4 | `CASTLE_DOORWAY_ARRIVAL` | Castle interior doorway arrival flag (`0x7D`). | Part of destination entrance prep. |
 | `$7E:22EB` bit 4 | Quicksand Field route handoff (`0x10`) | Passed from `0x5B`/`0x67` into `0x59` and cleared on east/south exits. | Part of `0x59` arrival state. |
 | `$7E:2551` | `WARP_RETURN_FLAG` | Warp/return branch word (`0x00`, `0x01`, `0xFF`). | Used in select transitions (`$94:A591`, etc.). |
 
@@ -105,7 +106,7 @@ Inspecting rooms across acts reveals that vanilla enter scripts rely on the *pre
 - **Currency (`CURRENCY_CURRENT`, `$7E:2348`):** Set in `0x48`/`0x54` (Credits) and `0x7D` (Gold Coins), but **omitted** in `0x51`, `0x56`, `0x63`, `0x74`, `0x35`, `0x36`.
 - **Combat & music volume (`PACIFIED` `$7E:23BF`, `music_volume` `0x86`):** Huts in `0x51` set `PACIFIED = True` and `music_volume(39%)`; leaving via a shuffled door to an outdoor combat room must restore `music_volume(100%)` and `PACIFIED = False`.
 - **Map palette (`MAP_PALETTE_INDEX`, `$7E:2437`):** Rooms like `0x74` (when `LOAD_EAST_CASTLE` is set) or `0x18` (Coleoptera) override `MAP_PALETTE = 7`; leaving into a room that expects palette `0` without resetting it corrupts tileset colors if not reset.
-- **Party availability (`BOY_UNAVAILABLE` `$7E:2261`, `DOG_UNAVAILABLE` `$7E:2260`, `DOG_SLEEP_SPOT`):** Pyramid `0x56` and Ivor Kitchen `0x71 → 0x73` disable one character. Leaving a split dungeon via a crossed door requires reuniting or explicitly gating the exit.
+- **Party availability (`BOY_UNAVAILABLE` `$7E:2261` bit 1, `DOG_UNAVAILABLE` `$7E:2261` bit 0, `DOG_SLEEP_SPOT`):** Pyramid `0x56` and Ivor Kitchen `0x71 → 0x73` disable one character. Leaving a split dungeon via a crossed door requires reuniting or explicitly gating the exit.
 
 ---
 
@@ -182,6 +183,19 @@ flowchart LR
 2. **Every enter script can stay mostly intact.** Setting `selector_kind` + `room_version` in the opcode handler satisfies `0x51`, `0x35`, `0x48`, `0x3E`, `0x63`, `0x7D`, and `0x74` without rewriting their internal `if (HUT_HOUSE_TO_ENTER == ...)` ladders. Only rooms with story-cutscene traps or missing invariants need a small `ROOM_VERSION` switch or `$8C:CE99` pre-enter hook.
 3. **Clean separation of concerns.** Exit triggers know nothing about destinations; entrances are pure data; seeds are pure permutations.
 
+### Opcode Signature: Alter `0x22` vs New Opcode
+
+When replacing `load_map(0x48, 15, 17)` across the ROM, four concrete options exist:
+
+| Option | Effect | Verdict |
+|---|---|---|
+| **Alter `0x22 load_map(map, x, y)` in place** to `(room_id, entrance_id)` | Breaks all 589 vanilla call sites, non-door cutscenes/title warps, and existing script tooling (`script-vm` / `script-model`) at once. | **Reject.** Keep `0x22` intact. |
+| **New opcode `load_portal(exit_id, enter_id)`** | Stores a hardcoded vanilla `enter_id` in the script stream, so shuffling seeds requires patching script banks instead of a 1 KB table. | **Reject** for door triggers. |
+| **New opcode `load_portal(enter_id, optional=exit_id)`** | Same drawback for shuffling (destination `enter_id` is baked into every exit script); variable-length optional operand complicates VM decoding. | **Reject.** |
+| **New opcode `enter_portal(u16 id)` (`0x01`)** *(Recommended)* | Fixed 3-byte opcode. `0x0000..0x7FFE` is `exit_id` → `PORTAL_SHUFFLE_TABLE[exit_id]` → `ENTRANCE_TABLE[enter_id]`. `0xFFFF` is shared-exit return (`RETURN_EXIT_ID` WRAM). `0x8000 \| enter_id` loads an entrance directly (for cutscenes/debug without touching the shuffle table). | **Use this.** |
+
+Each physical exit trigger keeps only its source preamble + departure animation and ends with `enter_portal(exit_id)`. Each logical entrance has one `EntranceRecord` (and a `ROOM_VERSION` switch case in the destination enter script only when the room has multi-subroom or cutscene logic that a `selector_kind` write alone cannot express).
+
 ### Comparison Matrix
 
 | Criterion | A: Script Slicing | B: Self-Preparing Rooms | C1: Script Portal Switch | C2: Custom Opcode + Entrance Table + Enter Hook |
@@ -228,11 +242,10 @@ A door randomizer that only swaps `load_map` targets will softlock immediately u
 
 All four phases build directly on existing repo tools (`src/games/evermore/script-vm`, `src/games/evermore/script-model`, `tools/open-evermore/`, `tests/` + MesenCE headless verification):
 
-### Phase 0 — Automated Door & Invariant Audit Tool
-- Write a read-only analysis script on `ScriptRom` + `doors.ts` + `arrivals.ts` + `simulation/`:
-  - Classify all **589 reachable `0x22` sites** into: clean single-door exits, multi-rect wide doorways, conditional/branched exits (`0x35`, `0x7D`, `0x7C`), story cutscenes, and one-way drops.
-  - Auto-split each exit's instructions into **source preamble** vs **departure** vs **destination prep** and report every edge case requiring manual annotation.
-  - Audit all 127 enter scripts for missing `CHANGE_DOGGO`, `CURRENCY_CURRENT`, `PACIFIED`, `MAP_PALETTE_INDEX`, `music_volume`, and `BOY_UNAVAILABLE`/`DOG_UNAVAILABLE` handling.
+### Phase 0 — Automated Door & Invariant Audit Tool *(Built: `tools/door-rando/`)*
+- Implemented in `tools/door-rando/` (`npm run door-rando:audit`) on `ScriptRom` + `script-model` (`doorsOf`, `lootOf`, `paths`):
+  - Infers script reasons (`enter`, `enter_redirect`, `loot_sniff`, `loot_container`, `exit_door`, `exit_conditional`, `exit_special`, `cutscene_transition`, `cutscene`, `shop_or_trade`, `save_point`, `dialog`, `puzzle_or_switch`, `noop`, `other`) with triggers, guards, altered memory, and opcode profiles.
+  - Auto-splits each `0x22` path into `guards` / `sourcePreamble` / `departure` / `destinationPrep` / `unknownPreOps`, groups wide doorways into `exit_id`s, deduplicates incoming arrivals into `enter_id`s (flagging coordinate collisions like `0x48`), and audits all enter scripts for cross-act invariants.
 
 ### Phase 1 — Decoupled Portal Proof of Concept (Open Evermore Demo)
 - Build a minimal demo under `tools/open-evermore/demos/` (modeled on `brians_room_blue` and `cheat_menu`):
