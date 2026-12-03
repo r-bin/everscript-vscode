@@ -32,6 +32,15 @@ function scrGoto(label) {
   hit.classList.add('sx-flash');
 }
 
+function scrJumpSection(id) {
+  var el = document.querySelector('#scr-mid tr[data-sec-id="' + id + '"]');
+  if (!el) return;
+  el.scrollIntoView({ block: 'center' });
+  el.classList.remove('sx-flash');
+  void el.offsetWidth;
+  el.classList.add('sx-flash');
+}
+
 /** A door picked on the map or in the list: open the room it is in at that script. */
 function scrArrive(value) {
   var i = value.indexOf('|');
@@ -48,6 +57,7 @@ function scrOnClick(e, pane) {
   if ((t = scrClosest(e.target, 'scrVariant', pane))) { _scr.variantPick[_scr.room] = Number(t.dataset.scrVariant); scrRenderMain(); return; }
   if ((t = scrClosest(e.target, 'scrFold', pane))) { scrToggleFold(Number(t.dataset.scrFold)); return; }
   if ((t = scrClosest(e.target, 'scrAssume', pane))) { _scr.assume[t.dataset.scrAssume] = !_scr.assume[t.dataset.scrAssume]; scrRenderMain(); return; }
+  if ((t = scrClosest(e.target, 'scrSec', pane))) { scrJumpSection(t.dataset.scrSec); return; }
   if ((t = scrClosest(e.target, 'scrArrive', pane))) { scrArrive(t.dataset.scrArrive); return; }
   if ((t = scrClosest(e.target, 'goto', pane))) { scrGoto(t); return; }
   if ((t = scrClosest(e.target, 'scrFacing', pane))) { _scr.facing = Number(t.dataset.scrFacing); _scr.player.key = ''; scrRender(); return; }

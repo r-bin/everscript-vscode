@@ -8,7 +8,6 @@ import { doorsOf, TransitionFacts } from './doors';
 import { LootFacts, lootOf, lootToEverscript } from './loot';
 import { enemyName, printNames } from './names';
 import { IconRef, iconRefs } from './icons';
-import type { LineUsage } from './line-usage';
 import { paths } from './paths';
 import { hexLower } from '../../../platform/hex';
 
@@ -32,8 +31,6 @@ export interface ScriptRow {
     marks?: Mark[];
     /** The in-game icons its line can show (icons.ts). */
     icons?: IconRef[];
-    /** Per-instruction semantic usage classification (line-usage.ts). */
-    usage?: LineUsage;
 }
 
 export type StopReason = 'terminated' | 'unknown-opcode' | 'bad-operand' | 'none';

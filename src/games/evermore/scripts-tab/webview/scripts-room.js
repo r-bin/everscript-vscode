@@ -76,10 +76,13 @@ function scrLine(text, marks, icons) {
 }
 
 function scrRowsHtml(s) {
-  return '<table class="scr-rows"><tbody>' + s.rows.map(function (r) {
-    return '<tr class="' + (r.u ? 'scr-unk' : '') + (r.t ? ' scr-term' : '') + ScriptsListing.usageRowClass(r.usage, _scr.usage) + '" data-in="-1" data-addr="' + r.a.slice(1) + '"><td class="scr-a">' + r.a + '</td>' +
+  var sec = _scr.blocks ? ScriptsListing.sectionMap(s.sections, s.rows, function () { return true; }) : null;
+  return '<table class="scr-rows"><tbody>' + s.rows.map(function (r, i) {
+    var hdr = sec && sec.headers[i] ? ScriptsListing.sectionHeaderHtml(sec.headers[i], 3) : '';
+    var addr = parseInt(r.a.slice(1), 16) || 0;
+    var inCls = sec && sec.inKind[i] ? ' scr-in-' + sec.inKind[i] + (sec.warn[addr] ? ' scr-u-warn' : '') : '';
+    return hdr + '<tr class="' + (r.u ? 'scr-unk' : '') + (r.t ? ' scr-term' : '') + inCls + '" data-in="-1" data-addr="' + r.a.slice(1) + '"><td class="scr-a">' + r.a + '</td>' +
       '<td class="scr-b" title="' + scrEsc(r.b) + '">' + scrEsc(r.b.length > 24 ? r.b.slice(0, 23) + '…' : r.b) + '</td>' +
-      ScriptsListing.usageCellHtml(r.usage, _scr.usage) +
       '<td class="scr-s" style="padding-left:' + (8 + r.d * 14) + 'px">' + scrLine(r.s, r.m, r.i) + '</td></tr>';
   }).join('') + '</tbody></table>';
 }
@@ -102,6 +105,7 @@ function scrRenderRoom(mid, side) {
   var facts = [];
   if (s.loot && s.loot.length) facts.push('gives <code>' + scrEsc(s.loot.join(' · ')) + '</code>');
   if (s.to && s.to.length) facts.push('→ ' + scrEsc(s.to.join(' · ')));
+  var sm = scrShownMerged(), secs = _scr.blocks && !_scr.everscript ? ((sm && sm.sections) || s.sections) : null;
   mid.innerHTML = '<div class="scr-h">' + scrEsc(d.room.name) + ' <span class="scr-dim">room $' + d.room.idHex + '</span></div>' +
     '<div class="scr-chips"' + ScriptsListing.chipsStyle(d.picture) + '>' + scrScriptListHtml(d.room) + '</div>' +
     '<div class="scr-sub"><b>' + SCR_KIND[s.kind] + (s.index != null ? ' #' + s.index : '') + '</b> <code>' + s.addrHex + '</code>' +
@@ -109,7 +113,7 @@ function scrRenderRoom(mid, side) {
     (s.fromName ? ' · from <b>' + scrEsc(s.fromName) + '</b> (' + scrEsc(s.fromTrigger || '') + ')' : '') +
     ' · ' + s.rows.length + ' instructions' + (s.stop !== 'terminated' ? ' · <span class="scr-warn">' + scrEsc(s.stop) + '</span>' : '') +
     (facts.length ? '<br>' + facts.join(' · ') : '') + '</div>' +
-    (_scr.usage ? ScriptsListing.classificationHtml(s.classification) : '') +
+    (_scr.blocks ? ScriptsListing.classificationHtml(s.classification, secs) : '') +
     (_scr.everscript ? scrEverscriptHtml() : s.kind !== 'enter' ? scrTriggerHtml(s) : d.room.merged ? scrVariantsHtml() + scrMergedHtml(d.room.merged, s) : scrRowsHtml(s));
   scrRenderRoomSide(side, d, s);
 }
@@ -177,17 +181,18 @@ function scrMergedHtml(m, s) {
   var live = enter ? scrLiveness(m) : ScriptsListing.liveness(m.lines, null, {}, null);
   var layout = ScriptsListing.callLayout(m.lines, m.blocks, function (r) { return structured ? (r.indent != null ? r.indent : r.depth) : (r.flat || 0); });
   m.blocks.forEach(function (b) { folded[b.id] = scrFolded(b) || (b.parent >= 0 && folded[b.parent]); });
+  var sec = _scr.blocks ? ScriptsListing.sectionMap(m.sections, m.lines, function (r) { return !(r.in >= 0 && folded[r.in]) && !(r.brace && !structured); }) : null;
   return (structured && enter ? ScriptsListing.entryHtml(_scr.assume) : '') + '<table class="scr-rows"><tbody>' + m.lines.map(function (r, i) {
     if (r.in >= 0 && folded[r.in]) return '';
     if (r.brace && !structured) return '';
     var b = r.opens != null ? m.blocks[r.opens] : null, shut = b && scrFolded(b);
+    var bare = r.note || r.brace, text = !structured && r.raw ? r.raw : r.summary, place = layout[i];
+    var hdr = sec && sec.headers[i] ? ScriptsListing.sectionHeaderHtml(sec.headers[i], 2) : '';
+    var inCls = sec && sec.inKind[i] ? ' scr-in-' + sec.inKind[i] + (!bare && sec.warn[r.addressSnes] ? ' scr-u-warn' : '') : '';
     var cls = (r.note ? 'scr-note-row' : r.untraced ? 'scr-unk' : '') + (r.terminal ? ' scr-term' : '') + (ScriptsListing.roleAt(r, m.blocks, s.role || '') ? ' scr-role-' + ScriptsListing.roleAt(r, m.blocks, s.role || '') : '')
-      + (live[i] ? ' scr-' + live[i] : '') + ScriptsListing.usageRowClass(r.usage, _scr.usage);
-    var bare = r.note || r.brace, text = !structured && r.raw ? r.raw : r.summary;
-    var place = layout[i];
-    return '<tr class="' + cls + '" data-in="' + r.in + '"' + (bare ? '' : ' data-addr="' + scrHex(r.addressSnes, 6) + '"') + (structured && r.raw ? ' title="' + scrEsc(r.raw) + '"' : '')
+      + (live[i] ? ' scr-' + live[i] : '') + inCls;
+    return hdr + '<tr class="' + cls + '" data-in="' + r.in + '"' + (bare ? '' : ' data-addr="' + scrHex(r.addressSnes, 6) + '"') + (structured && r.raw ? ' title="' + scrEsc(r.raw) + '"' : '')
       + '><td class="scr-a">' + (bare ? '' : '$' + scrHex(r.addressSnes, 6)) + '</td>'
-      + ScriptsListing.usageCellHtml(bare ? null : r.usage, _scr.usage)
       + '<td class="scr-s' + (place.bars.length ? ' scr-called' : '') + '" style="' + ScriptsListing.layoutStyle(place) + '">'
       + (b ? '<button class="scr-fold" data-scr-fold="' + b.id + '" aria-expanded="' + !shut + '" title="' + (shut ? 'Show' : 'Hide') + ' the '
         + (b.kind === 'call' ? 'called script' : 'thread') + ' (' + b.size + ' lines)">' + (shut ? '▸' : '▾') + '</button>' : '')

@@ -32,6 +32,7 @@ import { Instruction, Names, ScriptRom, TEMP_AREA, decodeAt, facts, roomScripts,
 import { LOOT_CELLS } from './loot';
 import { Slice, slicesOf } from './slices';
 import { Context, after, entityKey, fresh, iconRefs } from './icons';
+import type { ScriptSection } from './blocks';
 import { ScriptRow, row } from './room-model';
 import { printNames, displayNames } from './names';
 import { structure } from './structure';
@@ -80,6 +81,8 @@ export interface MergedScript {
     entry: number; lines: MergedLine[]; blocks: MergedBlock[]; slices: Slice[];
     /** The save- and temp-area words holding an entity when the listing ends (WRAM address → icon key): the enter script's seed a trigger's listing. */
     entities: Record<number, string>;
+    /** Semantic blocks identified across the listing (blocks.ts). */
+    sections?: ScriptSection[];
 }
 
 /** What a script is for: the room's setup, a door out, a pickup, a sniff spot, a scene. */

@@ -35,7 +35,7 @@ Not to be confused with `src/games/evermore/script-vm/` (the bytecode decoder), 
 - Every Maps picture goes through the maps library's renderer (`renderVramLayer`,
   `compositeLayers`); the room picture is sent once (`scriptsMap`) and panels name it `@room`.
 - New page code is TypeScript: `webview/scripts-maps.dom.ts` (`ScriptsMaps`) and
-  `webview/scripts-listing.dom.ts` (`ScriptsListing`, re-exporting `webview/scripts-usage.dom.ts`)
+  `webview/scripts-listing.dom.ts` (`ScriptsListing`, re-exporting `webview/scripts-usage.dom.ts` for block banners)
   are bundled into the radar IIFE; they take data as arguments and never read `_scr`.
 - Camera bounds and arrivals are in room pixels (the picture's, like a spawn's `8 * x`).
 - Music bytes remain visible raw; verified commands and the narrowly traced `$9C`/`$D3` driver-state values and `$0A`/`$1E` track timer values may be annotated. Other stream bytes remain unclassified.

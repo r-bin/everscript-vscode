@@ -21,8 +21,8 @@
 // arrivals.ts, one index per ROM).
 
 import { buildRoomScriptModel, mergedEnterScript, mergedRoomScript, buildArrivalIndex, mergeArrivals, paths, printNames, iconRefs } from '../../script-model';
-import type { RoomScript, RoomTrigger, SpawnFacts, MergedScript, ArrivalIndex, LineUsage, ScriptKind } from '../../script-model';
-import { annotateMerged, annotateRows, classifyScriptForView, type ScriptClassificationView } from './classification';
+import type { RoomScript, RoomTrigger, SpawnFacts, MergedScript, ArrivalIndex, ScriptKind, ScriptSection } from '../../script-model';
+import { classifyScriptForView, segmentMergedForView, segmentRowsForView, type ScriptClassificationView } from './classification';
 import { ScriptRom, decodeAt, facts, printed } from '../../script-vm';
 import * as maps from '../../maps';
 import { getMapName, getMapArea } from '../../localizations';
@@ -41,9 +41,10 @@ type Box = { x: number; y: number; w: number; h: number };
 type Origin = { x: number; y: number };
 type ScriptView = {
     key: string; kind: string; index: number | null; address: number; addrHex: string; label: string; stop: string;
-    rows: { a: string; op: string; b: string; s: string; d: number; t: boolean; u: boolean; m?: RoomScript['instructions'][number]['marks']; i?: RoomScript['instructions'][number]['icons']; usage?: LineUsage }[];
+    rows: { a: string; op: string; b: string; s: string; d: number; t: boolean; u: boolean; m?: RoomScript['instructions'][number]['marks']; i?: RoomScript['instructions'][number]['icons'] }[];
     loot: string[]; to: string[]; scriptId?: number; box?: Box; role: string | null;
     classification?: ScriptClassificationView;
+    sections?: ScriptSection[];
     /** What it is about, as an icon key (script-model icons.ts): its first loot reward, else the weapon it tests (an axe wall); the page lays it over the trigger's chip. */
     lootKey?: string;
     fromMap?: number;
@@ -58,14 +59,14 @@ const MONEY = 0x0001;
 function scriptView(romBytes: Uint8Array, rom: ScriptRom, mapId: number, mapName: string, s: RoomScript | RoomTrigger, kind: string, index: number | null, origin: Origin): ScriptView {
     const skind: ScriptKind = kind === 'enter' ? 'enter' : kind === 'b' ? 'b-trigger' : 'step-on';
     const meta = { mapId, mapName, kind: skind, index: index ?? -1, entry: s.scriptAddressSnes };
-    const { classification, role, exitPaths } = s.instructions.length
+    const { classification, role, exitPaths, enterAudit } = s.instructions.length
         ? classifyScriptForView(romBytes, rom, meta)
-        : { classification: undefined, role: kind === 'enter' ? 'init' : null, exitPaths: [] };
+        : { classification: undefined, role: kind === 'enter' ? 'init' : null, exitPaths: [], enterAudit: undefined };
     const rows = s.instructions.map((r) => ({
         a: '$' + hex(r.addressSnes, 6), op: r.opcodeHex, b: r.bytesHex, s: r.summary,
         d: r.depth, t: r.terminal, u: r.unsupported || r.untraced, ...(r.marks ? { m: r.marks } : {}), ...(r.icons ? { i: r.icons } : {}),
     }));
-    if (rows.length) annotateRows(romBytes, rom, rows, skind, exitPaths);
+    const sections = rows.length ? segmentRowsForView(romBytes, rom, rows, skind, exitPaths, enterAudit) : undefined;
     const view: ScriptView = {
         key: kind + (index === null ? '' : ':' + index),
         kind, index, address: s.scriptAddressSnes, addrHex: '$' + hex(s.scriptAddressSnes, 6),
@@ -73,6 +74,7 @@ function scriptView(romBytes: Uint8Array, rom: ScriptRom, mapId: number, mapName
         to: s.transitions.map((t) => `${t.mapName} (${t.x}, ${t.y})`),
         role: kind === 'enter' ? 'init' : role,
         ...(classification ? { classification } : {}),
+        ...(sections?.length ? { sections } : {}),
     };
     const reward = s.loot.find((l) => l.item)?.item?.value;
     const weapon = s.instructions.flatMap((r) => r.icons ?? []).find((i) => i.key.startsWith('weapon:'))?.key;
@@ -177,14 +179,14 @@ function entranceScriptViews(rom: Uint8Array, sr: ScriptRom, id: number, rawArri
         }
 
         const cls = classifyScriptForView(rom, sr, { mapId: a.fromMap, mapName: fromName, kind: a.kind, index: a.index, entry: source.scriptAddressSnes });
-        if (rows.length) annotateRows(rom, sr, rows, a.kind, cls.exitPaths);
+        const sections = rows.length ? segmentRowsForView(rom, sr, rows, a.kind, cls.exitPaths, cls.enterAudit) : undefined;
         const address = rows[0] ? parseInt(rows[0].a.replace('$', ''), 16) : source.scriptAddressSnes;
         out.push({
             key: 'entrance:' + i, kind: 'entrance', index: i, address,
             addrHex: rows[0]?.a ?? ('$' + hex(source.scriptAddressSnes, 6)),
             label: `${fromName} (${trigLabel})`, stop: source.stopReason, rows, loot: [],
             to: [`${getMapName(id) || 'Room $' + hex(id, 2)} (${a.x}, ${a.y})`],
-            role: 'exit', classification: cls.classification,
+            role: 'exit', classification: cls.classification, ...(sections?.length ? { sections } : {}),
             box: { x: Math.max(0, a.x - 8), y: Math.max(0, a.y - 8), w: 16, h: 16 },
             fromMap: a.fromMap, fromName, fromTrigger: trigLabel, sliced,
         });
@@ -209,15 +211,17 @@ function roomScripts(rom: Uint8Array, id: number) {
     if (_arrivals.rom !== rom) _arrivals = { rom, index: buildArrivalIndex(rom) };
     const rawArrivals = mergeArrivals(_arrivals.index!.get(id) ?? []);
     const entrances = entranceScriptViews(rom, sr, id, rawArrivals);
-    const scripts = [
-        ...entrances,
-        scriptView(rom, sr, id, mapName, model.enter, 'enter', null, origin),
-    ];
+    const enterView = scriptView(rom, sr, id, mapName, model.enter, 'enter', null, origin);
+    const scripts = [...entrances, enterView];
     model.stepOn.forEach((t, i) => scripts.push(scriptView(rom, sr, id, mapName, t, 'step', i, origin)));
     model.bTrigger.forEach((t, i) => scripts.push(scriptView(rom, sr, id, mapName, t, 'b', i, origin)));
     let merged: ReturnType<typeof mergedEnterScript> = null;
     try { merged = mergedEnterScript(rom, id); } catch { merged = null; }
-    if (merged) annotateMerged(rom, sr, merged, { mapId: id, mapName, kind: 'enter', index: -1, entry: merged.entry }, model.enter.transitions.length > 0);
+    if (merged) {
+        const enterMeta = { mapId: id, mapName, kind: 'enter' as const, index: -1, entry: merged.entry };
+        const enterAudit = enterView.classification?.enterAudit ? classifyScriptForView(rom, sr, enterMeta).enterAudit : undefined;
+        segmentMergedForView(rom, sr, merged, enterMeta, model.enter.transitions.length > 0, enterAudit);
+    }
     const size = { w: room.header.widthTiles * 16, h: room.header.heightTiles * 16 };
     const bounds = merged ? cameraBounds(sr, merged, size) : [];
     return {
@@ -314,16 +318,16 @@ function triggerMerged(rom: Uint8Array, room: ReturnType<typeof roomScripts>, ke
     const rowsAsLines = () => s.rows.map((r) => ({
         addressSnes: parseInt(r.a.replace('$', ''), 16) || 0, opcode: parseInt(r.op, 16) || 0,
         opcodeHex: r.op, size: 0, bytesHex: r.b, summary: r.s, terminal: r.t, untraced: r.u,
-        unsupported: false, depth: r.d, indent: r.d, flat: 0, in: -1, thread: -1, marks: r.m, icons: r.i, usage: r.usage,
+        unsupported: false, depth: r.d, indent: r.d, flat: 0, in: -1, thread: -1, marks: r.m, icons: r.i,
     }));
     if (s.kind === 'entrance') {
-        if (s.sliced) return { merged: { entry: s.address, lines: rowsAsLines(), blocks: [], slices: [], entities: {} } };
+        if (s.sliced) return { merged: { entry: s.address, lines: rowsAsLines(), blocks: [], slices: [], entities: {}, sections: s.sections } };
         try {
             const merged = mergedRoomScript(rom, s.address, ('merged' in room && room.merged?.entities) || {});
             const skind: ScriptKind = s.fromTrigger?.startsWith('B') ? 'b-trigger' : s.fromTrigger?.startsWith('S') ? 'step-on' : 'enter';
-            return { merged: annotateMerged(rom, new ScriptRom(rom), merged, { mapId: s.fromMap ?? 0, mapName: s.fromName ?? '', kind: skind, index: s.index ?? 0, entry: s.address }, true) };
+            return { merged: segmentMergedForView(rom, new ScriptRom(rom), merged, { mapId: s.fromMap ?? 0, mapName: s.fromName ?? '', kind: skind, index: s.index ?? 0, entry: s.address }, true) };
         } catch {
-            return { merged: { entry: s.address, lines: rowsAsLines(), blocks: [], slices: [], entities: {} } };
+            return { merged: { entry: s.address, lines: rowsAsLines(), blocks: [], slices: [], entities: {}, sections: s.sections } };
         }
     }
     try {
@@ -331,7 +335,7 @@ function triggerMerged(rom: Uint8Array, room: ReturnType<typeof roomScripts>, ke
         const skind: ScriptKind = s.kind === 'b' ? 'b-trigger' : 'step-on';
         const mapId = 'id' in room ? room.id : 0;
         const mapName = ('name' in room && room.name) || '';
-        return { merged: annotateMerged(rom, new ScriptRom(rom), merged, { mapId, mapName, kind: skind, index: s.index ?? 0, entry: s.address }, !!s.classification?.exitSplit || s.to.length > 0) };
+        return { merged: segmentMergedForView(rom, new ScriptRom(rom), merged, { mapId, mapName, kind: skind, index: s.index ?? 0, entry: s.address }, !!s.classification?.exitSplit || s.to.length > 0) };
     } catch (err) { return { error: String(err instanceof Error ? err.message : err) }; }
 }
 

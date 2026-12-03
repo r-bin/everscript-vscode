@@ -40,3 +40,5 @@ export type {
 } from './transition-audit';
 export { REASON_LABELS, reasonToRole, classifyInstruction, classifyScriptLines } from './line-usage';
 export type { LineCategory, LineUsage } from './line-usage';
+export { segmentMergedScript, segmentInstructions } from './blocks';
+export type { SectionKind, ScriptSection, SegmentOptions } from './blocks';

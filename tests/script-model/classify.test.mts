@@ -250,4 +250,59 @@ const globals = new Map<number, TransitionGlobalInfo>([
     assert.strictEqual(model.reasonToRole('noop'), null);
 }
 
-console.log('script-model classify: 8 test groups passed');
+// 9. Block segmentation (room_init grouping, cutscene + exit_room split, unknown pre-op tracking, loot block)
+{
+    const enterIns = [
+        makeIns(0x14, [opU16(0x2443 - vm.SAVE_AREA), opE(term(0x31))]),
+        makeIns(0x1B, [opU16(0x23E9 - vm.SAVE_AREA), opU16(0x23EB - vm.SAVE_AREA), opU8(0), opU8(0)]),
+        makeIns(0x14, [opU16(0x23BF - vm.SAVE_AREA), opE(term(0x31))]),
+        makeIns(0x86, [opE(term(0x32))]),
+        makeIns(0x00, []),
+    ];
+    const enterSecs = model.segmentInstructions(enterIns, { kind: 'enter' });
+    assert.strictEqual(enterSecs.length, 1, 'enter script room init collapses into 1 single room_init block');
+    assert.strictEqual(enterSecs[0].kind, 'room_init');
+    assert.strictEqual(enterSecs[0].instructionCount, enterIns.length);
+
+    const cutExitIns = [
+        makeIns(0x81, []),
+        makeIns(0x51, [opU16(0x06E1)]),
+        makeIns(0xA3, [opU8(0x26)]),
+        makeIns(0x14, [opU16(0x234B - vm.SAVE_AREA), opE(term(0x31))]),
+        makeIns(0x22, [opU8(7), opU8(77), opU16(0x41)]),
+        makeIns(0x00, []),
+    ];
+    const exitPaths = model.decomposeExitPaths(meta('step-on', 0, 0x25), [toSteps(cutExitIns)], globals);
+    const cutExitSecs = model.segmentInstructions(cutExitIns, { kind: 'step-on', globals, exitPaths });
+    assert.strictEqual(cutExitSecs.length, 2, 'cutscene + exit_room split into 2 blocks');
+    assert.strictEqual(cutExitSecs[0].kind, 'cutscene');
+    assert.strictEqual(cutExitSecs[1].kind, 'exit_room');
+    assert.strictEqual(cutExitSecs[1].startLine, 2);
+    assert.strictEqual(cutExitSecs[1].endLine, 5);
+    assert.strictEqual(cutExitSecs[1].exit?.splitClean, true);
+
+    const dirtyExitIns = [
+        makeIns(0x14, [opU16(0x22EF - vm.SAVE_AREA), opE(term(0x30))]),
+        makeIns(0x22, [opU8(7), opU8(77), opU16(0x41)]),
+    ];
+    const dirtyPaths = model.decomposeExitPaths(meta('step-on', 1, 0x25), [toSteps(dirtyExitIns)], globals);
+    const dirtySecs = model.segmentInstructions(dirtyExitIns, { kind: 'step-on', globals, exitPaths: dirtyPaths });
+    assert.strictEqual(dirtySecs.length, 1);
+    assert.strictEqual(dirtySecs[0].kind, 'exit_room');
+    assert.strictEqual(dirtySecs[0].exit?.splitClean, false);
+    assert.deepStrictEqual(dirtySecs[0].exit?.unknownAddrs, [dirtyExitIns[0].address]);
+
+    const sniffIns = [
+        makeIns(0x08, [opE(term(0x05, 0x1D4)), opR16(0x948020)], 0x948020),
+        makeIns(0x18, [opU16(0x2391 - vm.SAVE_AREA), opE(term(0x04, 0x0214))]),
+        makeIns(0x17, [opU16(0x2395 - vm.SAVE_AREA), opU16(0x14)]),
+        makeIns(0xA3, [opU8(0x39)]),
+        makeIns(0x0C, [opU16(0x1D4), opE(term(0x05, (0x22EA - vm.SAVE_AREA) * 8))]),
+        makeIns(0x00, []),
+    ];
+    const lootSecs = model.segmentInstructions(sniffIns, { kind: 'b-trigger' });
+    assert.strictEqual(lootSecs.length, 1, 'loot script collapses into 1 loot block');
+    assert.strictEqual(lootSecs[0].kind, 'loot');
+}
+
+console.log('script-model classify: 9 test groups passed');

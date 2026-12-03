@@ -4,6 +4,7 @@
 //   --room <hex[,hex...]>  Inspect specific room IDs (e.g. --room 25,48,51,35,7b,7d,18)
 //   --doors-only           Show only exits, entrances, collisions, and enter invariants
 //   --reasons              Show full per-script reason, guard, memory, and opcode table
+//   --blocks               Show segmented semantic blocks per script (room_init, exit_room, etc.)
 //   --unknowns             Show only `other` scripts and exits with unknownPreOps
 //   --markdown | -m        Emit GitHub-Flavored Markdown report
 //   --json                 Emit structured JSON
@@ -15,7 +16,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ScriptRom } from '../../src/games/evermore/script-vm';
 import type {
-    DecomposedExit, EnterInvariantAudit, EntranceCandidate, ExitGroup, ScriptProfile, ScriptReason,
+    DecomposedExit, EnterInvariantAudit, EntranceCandidate, ExitGroup, ScriptProfile, ScriptReason, ScriptSection,
 } from '../../src/games/evermore/script-model';
 
 const require = createRequire(import.meta.url);
@@ -27,6 +28,7 @@ export interface CliOptions {
     rooms: number[] | null;
     doorsOnly: boolean;
     reasons: boolean;
+    blocks: boolean;
     unknowns: boolean;
     markdown: boolean;
     json: boolean;
@@ -38,6 +40,7 @@ export interface AuditReport {
     roomsFailed: Array<{ mapId: number; error: string }>;
     reasonCounts: Record<string, number>;
     profiles: ScriptProfile[];
+    sections: Array<{ mapId: number; kind: string; index: number; entry: number; blocks: ScriptSection[] }>;
     exits: DecomposedExit[];
     exitGroups: ExitGroup[];
     entrances: EntranceCandidate[];
@@ -46,13 +49,14 @@ export interface AuditReport {
 
 export function parseArgs(argv: string[]): CliOptions {
     const opts: CliOptions = {
-        rooms: null, doorsOnly: false, reasons: false, unknowns: false, markdown: false, json: false, help: false,
+        rooms: null, doorsOnly: false, reasons: false, blocks: false, unknowns: false, markdown: false, json: false, help: false,
     };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === '--help' || a === '-h') opts.help = true;
         else if (a === '--doors-only') opts.doorsOnly = true;
         else if (a === '--reasons') opts.reasons = true;
+        else if (a === '--blocks') opts.blocks = true;
         else if (a === '--unknowns') opts.unknowns = true;
         else if (a === '--markdown' || a === '-m') opts.markdown = true;
         else if (a === '--json') opts.json = true;
@@ -67,17 +71,24 @@ export function parseArgs(argv: string[]): CliOptions {
     return opts;
 }
 
-export function runAudit(rom: ScriptRom, roomIds: number[] | null = null): AuditReport {
+export function runAudit(rom: ScriptRom, roomIds: number[] | null = null, withBlocks = false): AuditReport {
     const totalRooms: number = vm.roomCount(rom);
     const ids = roomIds ?? Array.from({ length: totalRooms }, (_, i) => i);
     const globals = model.inspectTransitionGlobals(rom);
     const profiles: ScriptProfile[] = [];
+    const sections: AuditReport['sections'] = [];
     const exits: DecomposedExit[] = [];
     const enterAudits: EnterInvariantAudit[] = [];
     const roomsFailed: AuditReport['roomsFailed'] = [];
     const reasonCounts: Record<string, number> = {};
 
     const bump = (r: ScriptReason) => { reasonCounts[r] = (reasonCounts[r] ?? 0) + 1; };
+    const collectBlocks = (p: ScriptProfile, scriptExits: DecomposedExit[], ea?: EnterInvariantAudit) => {
+        if (!withBlocks) return;
+        const m = model.mergedScript(rom, p.meta.entry);
+        const blocks = model.segmentMergedScript(rom, m, { kind: p.meta.kind, globals, exitPaths: scriptExits, enterAudit: ea });
+        sections.push({ mapId: p.meta.mapId, kind: p.meta.kind, index: p.meta.index, entry: p.meta.entry, blocks });
+    };
 
     for (const mapId of ids) {
         if (!Number.isInteger(mapId) || mapId < 0 || mapId >= totalRooms) {
@@ -93,10 +104,11 @@ export function runAudit(rom: ScriptRom, roomIds: number[] | null = null): Audit
             const p: ScriptProfile = model.classifyRomScript(rom, { mapId, mapName, kind: 'enter', index: -1, entry: rs.enter });
             profiles.push(p);
             bump(p.reason);
-            enterAudits.push(model.auditEnterScript(p));
-            if (p.transitions.length > 0) {
-                exits.push(...model.decomposeExitPaths(p.meta, model.paths(rom, rs.enter).paths, globals));
-            }
+            const ea: EnterInvariantAudit = model.auditEnterScript(p);
+            enterAudits.push(ea);
+            const scriptExits = p.transitions.length > 0 ? model.decomposeExitPaths(p.meta, model.paths(rom, rs.enter).paths, globals) : [];
+            exits.push(...scriptExits);
+            collectBlocks(p, scriptExits, ea);
         }
 
         let stepIdx = 0;
@@ -112,9 +124,9 @@ export function runAudit(rom: ScriptRom, roomIds: number[] | null = null): Audit
             const p: ScriptProfile = model.classifyRomScript(rom, meta);
             profiles.push(p);
             bump(p.reason);
-            if (p.transitions.length > 0) {
-                exits.push(...model.decomposeExitPaths(meta, model.paths(rom, t.script).paths, globals));
-            }
+            const scriptExits = p.transitions.length > 0 ? model.decomposeExitPaths(meta, model.paths(rom, t.script).paths, globals) : [];
+            exits.push(...scriptExits);
+            collectBlocks(p, scriptExits);
         }
     }
 
@@ -123,6 +135,7 @@ export function runAudit(rom: ScriptRom, roomIds: number[] | null = null): Audit
         roomsFailed,
         reasonCounts,
         profiles,
+        sections,
         exits,
         exitGroups: model.groupWideDoorways(exits),
         entrances: model.extractEntrances(exits),
@@ -169,6 +182,15 @@ function formatSummary(r: AuditReport, opts: CliOptions): string {
             const writes = p.memory.saveWrites.map((w) => `${w.name}(${w.role})`).join(', ') || 'none';
             const ops = p.opcodes.counts.slice(0, 5).map((o) => `${o.name}×${o.count}`).join(', ');
             lines.push(`- [${hex2(p.meta.mapId)}] ${p.meta.kind}#${p.meta.index} ${hexSnes(p.meta.entry)} -> **${p.reason}** (${p.confidence}) | guards: ${guards} | writes: ${writes} | ops: ${ops}`);
+        }
+        lines.push('');
+    }
+
+    if (opts.blocks && r.sections.length > 0) {
+        lines.push(h('Script Blocks'));
+        for (const s of r.sections) {
+            const desc = s.blocks.map((b) => `${b.kind}[${b.instructionCount}ins:${b.title}]`).join(' -> ');
+            lines.push(`- [${hex2(s.mapId)}] ${s.kind}#${s.index} ${hexSnes(s.entry)}: ${desc || '(empty)'}`);
         }
         lines.push('');
     }
@@ -228,7 +250,7 @@ function main(): void {
     const romPath: string = require('../rom').romOrExit('evermore', opts.romPath);
     const bytes = new Uint8Array(readFileSync(romPath));
     const rom: ScriptRom = new vm.ScriptRom(bytes);
-    const report = runAudit(rom, opts.rooms);
+    const report = runAudit(rom, opts.rooms, opts.blocks);
     if (opts.json) console.log(JSON.stringify(report, null, 2));
     else console.log(formatSummary(report, opts));
 }

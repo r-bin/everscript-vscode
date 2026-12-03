@@ -28,7 +28,7 @@ var _scr = {
   liveWant: {},          // room id -> { live id: true }: the shown lines that compute one
   icons: {},             // icon key (enemy:11, loot:2049, weapon:24, dog:2) -> data URI | null, from the user's ROM
   hex: false,            // numbers in hex (off: decimal, as the host prints them; ScriptsListing.toHex)
-  usage: true,           // show inferred script purpose and per-line usage badges
+  blocks: true,          // group lines into semantic blocks (room initialization, exit room, spawns, cutscenes, loot)
   structured: true,      // the enter script as if/else/while (off: each instruction as printed, gotos and all)
   assume: { DEBUG: false, IN_ANIMATION: false, DOG_UNAVAILABLE: false, CHANGE_MUSIC: false }, // entry state (ScriptsListing.ENTRY_FLAGS)
   // Maps
@@ -104,8 +104,8 @@ function scrToolsHtml() {
       '<input type="checkbox" data-scr-toggle="clusters"' + (_scr.clusters ? ' checked' : '') + '> Clusters</label>' +
       '<label class="scr-check" title="Read the enter script as if / else / while. Off: each instruction as it is in the ROM, with its gotos">' +
       '<input type="checkbox" data-scr-toggle="structured"' + (_scr.structured ? ' checked' : '') + '> Structured</label>' +
-      '<label class="scr-check" title="Show inferred script purpose, guards, door-transition split, and per-line usage tags">' +
-      '<input type="checkbox" data-scr-toggle="usage"' + (_scr.usage ? ' checked' : '') + '> Usage</label>' +
+      '<label class="scr-check" title="Group lines into semantic blocks (room initialization, exit room, spawns, cutscenes, loot)">' +
+      '<input type="checkbox" data-scr-toggle="blocks"' + (_scr.blocks ? ' checked' : '') + '> Blocks</label>' +
       '<label class="scr-check" title="Numbers in hex. Off: in decimal, the way the listing reads them; addresses, bits and ids stay hex">' +
       '<input type="checkbox" data-scr-toggle="hex"' + (_scr.hex ? ' checked' : '') + '> Hex</label>';
   }

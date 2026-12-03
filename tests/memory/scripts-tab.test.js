@@ -95,14 +95,24 @@ async function romChecks(rom) {
         const enter = r.scripts.find((s) => s.key === 'enter');
         assert.strictEqual(enter.classification.reason, 'enter_redirect');
         assert.ok(enter.classification.enterAudit && Array.isArray(enter.classification.enterAudit.missingInvariants));
-        assert.ok(r.merged.lines.some((l) => !l.note && !l.brace && l.usage && ['handshake', 'invariant', 'camera', 'spawn'].includes(l.usage.category)), 'merged enter lines carry usage classification');
+        assert.ok(r.merged.sections && r.merged.sections.length >= 1, 'merged enter script is segmented into semantic blocks');
         const thraxx = rooms.roomScripts(rom, 0x18);
         assert.strictEqual(thraxx.scripts.find((s) => s.key === 'enter').classification.reason, 'enter');
+        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'room_init'), 'Thraxx has room_init block');
+        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'objects'), 'Thraxx has objects block');
+        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'spawns'), 'Thraxx has spawns block');
+        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'loop'), 'Thraxx has loop block');
         const hut = rooms.roomScripts(rom, 0x33);
+        assert.strictEqual(hut.merged.sections.length, 1, 'Strong Heart enter script collapses into 1 single room_init block');
+        assert.strictEqual(hut.merged.sections[0].kind, 'room_init');
         const hutExit = hut.scripts.find((s) => s.key === 'step:0');
         assert.strictEqual(hutExit.classification.reason, 'exit_door');
         assert.strictEqual(hutExit.classification.exitSplit.clean, true);
-        assert.ok(hutExit.rows.some((row) => row.usage && (row.usage.category === 'departure' || row.usage.category === 'destination_prep')), 'exit rows carry door-split usage tags');
+        assert.strictEqual(hutExit.sections.length, 1);
+        assert.strictEqual(hutExit.sections[0].kind, 'exit_room');
+        assert.strictEqual(hutExit.sections[0].exit.splitClean, true);
+        const feCutExit = rooms.triggerMerged(rom, r, 'step:9').merged;
+        assert.ok(feCutExit.sections.length >= 2 && feCutExit.sections[feCutExit.sections.length - 1].kind === 'exit_room', 'cutscene transition splits scene blocks from trailing exit_room block');
         const p = rooms.roomPicture(rom, 0x25);
         assert.ok(p.uri.startsWith('data:image/png'));
         assert.ok(s0.box.x + s0.box.w <= p.width && s0.box.y + s0.box.h <= p.height);
@@ -369,6 +379,10 @@ async function dom(rom) {
         assert.ok(await page.locator('#scr-mid td.scr-called').count() > 0, 'call $92:DE75 is open: its rows carry a bar');
         assert.ok((await page.textContent('#scr-mid')).includes('attach_script(DROP_HOOK, B, LOOT_DUST_REWARD);'));
         assert.strictEqual(await page.locator('#scr-mid img.scr-icon[title="WOLF"]').count(), 1, 'CHANGE_DOGGO = WOLF: the act 1 wolf, drawn from the ROM');
+        // Strong Heart's enter script groups into 1 single Room initialization block (not line by line).
+        assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-hdr').count(), 1, 'Strong Heart enter script renders 1 Room initialization block header');
+        assert.ok((await page.textContent('#scr-mid tr.scr-sec-hdr')).includes('Room initialization'));
+        assert.strictEqual(await page.locator('#scr-mid td.scr-u').count(), 0, 'no per-line usage column');
         await shot('hut');
         // A trigger reads like the enter script: merged (scriptsMerged), structured, its calls folded or open.
         await page.click('.scr-chips [data-scr-script="step:0"]');
@@ -376,12 +390,13 @@ async function dom(rom) {
         assert.ok(await page.locator('#scr-mid table.scr-rows .scr-fold').count() > 0, 'the step-on trigger is merged: its calls fold');
         assert.ok((await page.textContent('#scr-mid')).includes('load_map('));
         assert.ok((await page.textContent('#scr-mid .scr-cls-bar')).includes('Exit door'), 'classification bar shows inferred exit reason');
-        assert.ok(await page.locator('#scr-mid td.scr-u .scr-usage').count() > 0, 'per-line usage badges render');
-        await page.uncheck('[data-scr-toggle="usage"]');
-        assert.strictEqual(await page.locator('#scr-mid .scr-cls-bar').count(), 0, 'toggling Usage off hides classification bar');
-        assert.strictEqual(await page.locator('#scr-mid td.scr-u').count(), 0, 'toggling Usage off hides usage column');
-        await page.check('[data-scr-toggle="usage"]');
-        assert.ok(await page.locator('#scr-mid .scr-cls-bar').count() === 1 && await page.locator('#scr-mid td.scr-u .scr-usage').count() > 0);
+        assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-hdr').count(), 1, 'exit trigger renders 1 Exit room block header');
+        assert.ok((await page.textContent('#scr-mid tr.scr-sec-hdr')).includes('Exit room'));
+        await page.uncheck('[data-scr-toggle="blocks"]');
+        assert.strictEqual(await page.locator('#scr-mid .scr-cls-bar').count(), 0, 'toggling Blocks off hides classification bar');
+        assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-hdr').count(), 0, 'toggling Blocks off hides block headers');
+        await page.check('[data-scr-toggle="blocks"]');
+        assert.ok(await page.locator('#scr-mid .scr-cls-bar').count() === 1 && await page.locator('#scr-mid tr.scr-sec-hdr').count() === 1);
         await shot('hut-step');
         await page.click('.scr-arrivals [data-scr-arrive^="52|"]');
         await pump();
