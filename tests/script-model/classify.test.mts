@@ -287,10 +287,20 @@ const globals = new Map<number, TransitionGlobalInfo>([
     ];
     const dirtyPaths = model.decomposeExitPaths(meta('step-on', 1, 0x25), [toSteps(dirtyExitIns)], globals);
     const dirtySecs = model.segmentInstructions(dirtyExitIns, { kind: 'step-on', globals, exitPaths: dirtyPaths });
-    assert.strictEqual(dirtySecs.length, 1);
+    assert.strictEqual(dirtySecs.length, 2, 'exit_room container + nested state child for unknown pre-op');
     assert.strictEqual(dirtySecs[0].kind, 'exit_room');
+    assert.strictEqual(dirtySecs[0].depth, 0);
     assert.strictEqual(dirtySecs[0].exit?.splitClean, false);
     assert.deepStrictEqual(dirtySecs[0].exit?.unknownAddrs, [dirtyExitIns[0].address]);
+    assert.strictEqual(dirtySecs[1].parentId, 0);
+    assert.strictEqual(dirtySecs[1].depth, 1);
+    assert.strictEqual(dirtySecs[1].kind, 'state');
+    const dirtyExtracted = model.extractExitLogic(dirtySecs);
+    assert.strictEqual(dirtyExtracted.length, 1);
+    assert.deepStrictEqual(dirtyExtracted[0].exitLines, [1]);
+    assert.deepStrictEqual(dirtyExtracted[0].exitAddrs, [dirtyExitIns[1].address]);
+    assert.deepStrictEqual(dirtyExtracted[0].excludedLines, [0]);
+    assert.deepStrictEqual(dirtyExtracted[0].excludedAddrs, [dirtyExitIns[0].address]);
 
     const sniffIns = [
         makeIns(0x08, [opE(term(0x05, 0x1D4)), opR16(0x948020)], 0x948020),
@@ -305,4 +315,92 @@ const globals = new Map<number, TransitionGlobalInfo>([
     assert.strictEqual(lootSecs[0].kind, 'loot');
 }
 
-console.log('script-model classify: 9 test groups passed');
+// 10. Non-exclusive room_init container (scattered init lines + nested debug, objects, spawns)
+{
+    const debugFlagId = (0x22EB - vm.SAVE_AREA) * 8 + 3;
+    const mixedEnter = [
+        makeIns(0x14, [opU16(0x2443 - vm.SAVE_AREA), opE(term(0x31))]), // 0: CHANGE_DOGGO (init)
+        makeIns(0x09, [opE(term(0x05, debugFlagId)), opR16(0x948020)], 0x948020), // 1: DEBUG branch
+        makeIns(0x5C, [opE(term(0x33)), opE(term(0x31))]), // 2: object[3] = 1 (objects)
+        makeIns(0x1B, [opU16(0x23E9 - vm.SAVE_AREA), opU16(0x23EB - vm.SAVE_AREA), opU8(0), opU8(0)]), // 3: camera bounds (init)
+        makeIns(0xBA, [opU8(1), opU8(5), opU8(5)]), // 4: spawn (spawns)
+        makeIns(0x14, [opU16(0x23BF - vm.SAVE_AREA), opE(term(0x31))]), // 5: PACIFIED (init)
+        makeIns(0x86, [opE(term(0x32))]), // 6: music_volume (init)
+        makeIns(0x00, []), // 7: return
+    ];
+    assert.strictEqual(model.isDebugBranch(mixedEnter[1]), true);
+    const secs = model.segmentInstructions(mixedEnter, { kind: 'enter' });
+    const init = secs[0];
+    assert.strictEqual(init.kind, 'room_init');
+    assert.strictEqual(init.depth, 0);
+    assert.strictEqual(init.startLine, 0);
+    assert.strictEqual(init.endLine, 7);
+    assert.deepStrictEqual(init.ownLines, [0, 3, 5, 6, 7]);
+    assert.strictEqual(init.ownInstructionCount, 5);
+    assert.deepStrictEqual(init.init?.contains, ['debug', 'objects', 'spawns']);
+    const kids = secs.filter((s: { parentId?: number }) => s.parentId === init.id);
+    assert.deepStrictEqual(kids.map((k: { kind: string; depth: number; startLine: number }) => [k.kind, k.depth, k.startLine]), [
+        ['debug', 1, 1], ['objects', 1, 2], ['spawns', 1, 4],
+    ]);
+    assert.deepStrictEqual(model.sectionsAtLine(secs, 2).map((s: { kind: string }) => s.kind), ['room_init', 'objects']);
+    assert.deepStrictEqual(model.sectionsAtLine(secs, 3).map((s: { kind: string }) => s.kind), ['room_init']);
+}
+
+// 11. Non-exclusive exit_room + door-randomizer extractExitLogic (0x0d and 0x7b patterns)
+{
+    // Pattern A (0x0d): handshake at line 0, unrelated object[5]=1 + sound at lines 1..2, departure + load_map at lines 3..5
+    const exitA = [
+        makeIns(0x14, [opU16(0x22EC - vm.SAVE_AREA), opE(term(0x31))]), // 0: handshake (CASTLE_DOORWAY_ARRIVAL = 1 -> 0x22EC:4, here write for test)
+        makeIns(0x5C, [opE(term(0x35)), opE(term(0x31))]), // 1: object[5] = 1
+        makeIns(0x30, [opU8(0x46)]), // 2: sound(DOOR)
+        makeIns(0xA3, [opU8(0x00)]), // 3: call_id(FADE_OUT_STOP_MUSIC)
+        makeIns(0xA3, [opU8(0x26)]), // 4: call_id(PREPARE_...)
+        makeIns(0x22, [opU8(27), opU8(85), opU16(0x5D)]), // 5: load_map
+    ];
+    // Mark line 0 as handshake flag 0x22EC:4
+    exitA[0] = makeIns(0x0C, [opU16((0x22EC - vm.SAVE_AREA) * 8 + 4), opE(term(0x31))]);
+    const metaA = meta('step-on', 3, 0x0D);
+    const pathsA = model.decomposeExitPaths(metaA, [toSteps(exitA)], globals);
+    const secsA = model.segmentInstructions(exitA, { kind: 'step-on', globals, exitPaths: pathsA });
+    assert.strictEqual(secsA.length, 2, 'exit_room + nested objects child');
+    assert.strictEqual(secsA[0].kind, 'exit_room');
+    assert.deepStrictEqual(secsA[0].ownLines, [0, 3, 4, 5]);
+    assert.strictEqual(secsA[1].parentId, 0);
+    assert.strictEqual(secsA[1].depth, 1);
+    assert.strictEqual(secsA[1].kind, 'objects');
+    assert.deepStrictEqual(secsA[1].lines, [1, 2]);
+    assert.deepStrictEqual(model.sectionsAtLine(secsA, 1).map((s: { kind: string }) => s.kind), ['exit_room', 'objects']);
+
+    const extA = model.extractExitLogic(secsA);
+    assert.strictEqual(extA.length, 1);
+    assert.deepStrictEqual(extA[0].exitLines, [0, 3, 4, 5]);
+    assert.deepStrictEqual(extA[0].departureLines, [3, 4]);
+    assert.deepStrictEqual(extA[0].destinationPrepLines, [0, 5]);
+    assert.deepStrictEqual(extA[0].excludedLines, [1, 2]);
+    assert.strictEqual(extA[0].nestedSections.length, 1);
+    assert.strictEqual(extA[0].nestedSections[0].kind, 'objects');
+
+    // Pattern B (0x7b step#4): freeze(active()) + object[3] = 1 + yield + sound + sleep + PREPARE + HUT_HOUSE_TO_ENTER + load_map
+    const exitB = [
+        makeIns(0x2A, [opE(term(0x52))]), // 0: freeze(active())
+        makeIns(0x5C, [opE(term(0x33)), opE(term(0x31))]), // 1: object[3] = 1
+        makeIns(0x38, []), // 2: yield()
+        makeIns(0x30, [opU8(0x46)]), // 3: sound(DOOR)
+        makeIns(0xA7, [opU8(8)]), // 4: sleep(8)
+        makeIns(0xA3, [opU8(0x26)]), // 5: call_id(PREPARE_...)
+        makeIns(0x14, [opU16(0x234B - vm.SAVE_AREA), opE(term(0x31))]), // 6: HUT_HOUSE_TO_ENTER = 1
+        makeIns(0x22, [opU8(202), opU8(83), opU16(0x7D)]), // 7: load_map
+    ];
+    const metaB = meta('step-on', 4, 0x7B);
+    const pathsB = model.decomposeExitPaths(metaB, [toSteps(exitB)], globals);
+    const secsB = model.segmentInstructions(exitB, { kind: 'step-on', globals, exitPaths: pathsB });
+    assert.strictEqual(secsB.length, 2, 'no bogus cutscene block on freeze(active()); 1 exit_room + 1 nested objects');
+    assert.strictEqual(secsB[0].kind, 'exit_room');
+    assert.strictEqual(secsB[1].kind, 'objects');
+    assert.deepStrictEqual(secsB[1].lines, [0, 1, 2, 3, 4]);
+    const extB = model.extractExitLogic(secsB);
+    assert.deepStrictEqual(extB[0].exitLines, [5, 6, 7]);
+    assert.deepStrictEqual(extB[0].excludedLines, [0, 1, 2, 3, 4]);
+}
+
+console.log('script-model classify: 11 test groups passed');

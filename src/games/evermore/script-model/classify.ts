@@ -23,6 +23,10 @@ export const HANDSHAKE_FLAGS = new Set<string>([
     `${0x22EB}:6`, `${0x22EC}:4`, `${0x22F8}:2`, // DOORWAY_ARRIVAL, CASTLE_DOORWAY_ARRIVAL, DUCT_EXIT_ARRIVAL
 ]);
 
+export const DEBUG_FLAG_ADDR = 0x22EB;
+export const DEBUG_FLAG_BIT = 3;
+const DEBUG_FLAG_ID = (DEBUG_FLAG_ADDR - SAVE_AREA) * 8 + DEBUG_FLAG_BIT;
+
 /** Cross-act invariant RAM addresses and party-split flags. */
 export const INVARIANT_CELLS = new Set<number>([0x2261, 0x2348, 0x23BF, 0x2437, 0x2443]);
 
@@ -152,6 +156,12 @@ export function detectCharacterGate(expr: Expression): 'boy-only' | 'dog-only' |
     if (!who) return null;
     if (n.op === '==') return who === 'boy' ? 'boy-only' : 'dog-only';
     return who === 'boy' ? 'dog-only' : 'boy-only';
+}
+
+/** True when a conditional branch tests the DEBUG flag ($7E:22EB bit 3). */
+export function isDebugBranch(ins: Instruction): boolean {
+    if ((ins.opcode !== 0x08 && ins.opcode !== 0x09) || ins.operands[0]?.k !== 'E') return false;
+    return ins.operands[0].expr.terms.some((t) => t.spec.kind === 'flag' && t.spec.area === 'save' && t.value === DEBUG_FLAG_ID);
 }
 
 function extractGuards(instructions: Instruction[], loot: LootFacts[], names: Names): GuardProfile {

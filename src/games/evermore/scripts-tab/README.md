@@ -43,7 +43,7 @@ Behind the Music view: `docs/todo/audio-and-music.md` §1.
 | `webview/scripts-anim.js` | Animations view, the animation player |
 | `webview/scripts-maps.dom.ts` | Maps view: the section and panel builders, the frame player (bundle `ScriptsMaps`) |
 | `webview/scripts-listing.dom.ts` | Everscript view's enter listing: line state (variant, entry state, `} else {`), call depth, roles, the bounds and arrivals overlays, the slices table, the icons after their tokens, the Hex toggle (`toHex`: the host prints decimal), a trigger chip's picture (its spot cropped from the room picture, the loot it gives over it), and re-exports `scripts-usage.dom.ts` (bundle `ScriptsListing`) |
-| `webview/scripts-usage.dom.ts` | Script classification summary bar (reason, guards, door-split status, enter invariants, clickable block outline) and block section header banners (`sectionHeaderHtml`) |
+| `webview/scripts-usage.dom.ts` | Script classification summary bar (reason, guards, door-split status, enter invariants, hierarchical block outline) and nested block section header banners (`sectionHeadersHtml`, `sectionRowClass`) |
 | `webview/scripts-music.js` | Music view, the silent player |
 | `webview/scripts-init.js` | Binding, host messages |
 | `webview/scripts-tab.css` | Styles (`scr-` prefix) |

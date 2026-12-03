@@ -24,7 +24,7 @@ export { iconRefs, liveCells, liveObjectKey } from './icons';
 export {
     HANDSHAKE_CELLS, HANDSHAKE_FLAGS, INVARIANT_CELLS, MARKET_ITEM_ID,
     SNIFF_GLOBAL, CONTAINER_GLOBALS, SHOP_GLOBALS, SAVE_GLOBALS, TEXTBOX_GLOBALS,
-    OPCODE_TAGS, isSourcePreambleOpcode,
+    OPCODE_TAGS, isSourcePreambleOpcode, isDebugBranch,
     defaultClassifyNames, detectCharacterGate, classifyInstructions, classifyRomScript,
 } from './classify';
 export type {
@@ -40,5 +40,5 @@ export type {
 } from './transition-audit';
 export { REASON_LABELS, reasonToRole, classifyInstruction, classifyScriptLines } from './line-usage';
 export type { LineCategory, LineUsage } from './line-usage';
-export { segmentMergedScript, segmentInstructions } from './blocks';
-export type { SectionKind, ScriptSection, SegmentOptions } from './blocks';
+export { segmentMergedScript, segmentInstructions, sectionsAtLine, extractExitLogic } from './blocks';
+export type { SectionKind, ScriptSection, SegmentOptions, ExitLogicExtraction, ExitSectionMeta, ExtractedExitBlock } from './blocks';

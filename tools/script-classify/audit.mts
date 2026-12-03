@@ -146,6 +146,32 @@ export function runAudit(rom: ScriptRom, roomIds: number[] | null = null, withBl
 const hex2 = (n: number) => `0x${n.toString(16).padStart(2, '0')}`;
 const hexSnes = (n: number) => `$${n.toString(16).toUpperCase()}`;
 
+function formatBlockSummary(blocks: ScriptSection[]): string {
+    const byParent = new Map<number, ScriptSection[]>();
+    for (const b of blocks) {
+        if (b.parentId === undefined) continue;
+        const list = byParent.get(b.parentId) ?? [];
+        list.push(b);
+        byParent.set(b.parentId, list);
+    }
+    const kidCounts = (kids: ScriptSection[]): string => {
+        const counts = new Map<string, number>();
+        for (const k of kids) counts.set(k.kind, (counts.get(k.kind) ?? 0) + 1);
+        return [...counts.entries()].map(([k, n]) => (n > 1 ? `${k}×${n}` : k)).join(', ');
+    };
+    return blocks.filter((b) => b.depth === 0).map((b) => {
+        const kids = byParent.get(b.id) ?? [];
+        const nestedNote = kids.length ? ` (${kidCounts(kids)})` : '';
+        if (b.kind === 'room_init') return `room_init[${b.instructionCount}ins, ${b.ownInstructionCount}own${nestedNote}]`;
+        if (b.kind === 'exit_room' && b.exit) {
+            const exitOnly = b.exit.logic.exitAddrs.length;
+            const detail = b.exit.logic.excludedLines.length > 0 ? `, ${exitOnly} exit-only${nestedNote}` : '';
+            return `exit_room[${b.instructionCount}ins${detail}:${b.title}]`;
+        }
+        return `${b.kind}[${b.instructionCount}ins${nestedNote}:${b.title}]`;
+    }).join(' -> ');
+}
+
 function formatSummary(r: AuditReport, opts: CliOptions): string {
     const lines: string[] = [];
     const h = (s: string) => opts.markdown ? `## ${s}` : `=== ${s} ===`;
@@ -189,8 +215,7 @@ function formatSummary(r: AuditReport, opts: CliOptions): string {
     if (opts.blocks && r.sections.length > 0) {
         lines.push(h('Script Blocks'));
         for (const s of r.sections) {
-            const desc = s.blocks.map((b) => `${b.kind}[${b.instructionCount}ins:${b.title}]`).join(' -> ');
-            lines.push(`- [${hex2(s.mapId)}] ${s.kind}#${s.index} ${hexSnes(s.entry)}: ${desc || '(empty)'}`);
+            lines.push(`- [${hex2(s.mapId)}] ${s.kind}#${s.index} ${hexSnes(s.entry)}: ${formatBlockSummary(s.blocks) || '(empty)'}`);
         }
         lines.push('');
     }

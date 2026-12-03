@@ -72,6 +72,25 @@ async function unit() {
         assert.ok(!html.includes('__SCRIPTS_JS__'));
         assert.ok(html.includes('ScriptsMaps'));
     });
+    await test('sectionMap handles non-exclusive nested headers and exit exclusions', () => {
+        const ctx = {};
+        require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', 'dist', 'webview', 'scripts-listing.js'), 'utf8'), ctx);
+        const usage = ctx.ScriptsListing;
+        const sections = [
+            { id: 0, depth: 0, kind: 'room_init', title: 'Room initialization', summary: 'init', startLine: 0, endLine: 3, lines: [0, 1, 2, 3], ownLines: [0, 3], startAddr: 1, endAddr: 4, instructionCount: 4, ownInstructionCount: 2, init: { checksInAnimation: false, checksChangeMusic: false, selectorsRead: [], missingInvariants: [], contains: ['debug', 'objects'] } },
+            { id: 1, parentId: 0, depth: 1, kind: 'debug', title: 'Debug', summary: 'dbg', startLine: 0, endLine: 1, lines: [0, 1], ownLines: [0, 1], startAddr: 1, endAddr: 2, instructionCount: 1, ownInstructionCount: 1 },
+            { id: 2, parentId: 0, depth: 1, kind: 'objects', title: 'Room objects', summary: 'obj', startLine: 2, endLine: 2, lines: [2], ownLines: [2], startAddr: 3, endAddr: 3, instructionCount: 1, ownInstructionCount: 1 },
+        ];
+        const map = usage.sectionMap(sections, [0, 1, 2, 3], () => true);
+        assert.strictEqual(map.headers[0].length, 2, 'same-line parent and nested child both emit headers');
+        assert.deepStrictEqual([...map.inKinds[0]], ['room_init', 'debug']);
+        assert.deepStrictEqual([...map.inKinds[2]], ['room_init', 'objects']);
+        assert.deepStrictEqual([...map.inKinds[3]], ['room_init']);
+        assert.ok(usage.sectionRowClass(map, 2, 3, false).includes('scr-in-objects'));
+        assert.ok(usage.sectionRowClass(map, 2, 3, false).includes('scr-in-outer-room_init'));
+        assert.strictEqual(usage.sectionRowAttr(map, 2), ' data-secs="room_init,objects"');
+        assert.ok(usage.sectionHeadersHtml(map.headers[0], 2).includes('scr-sec-nested'));
+    });
 }
 
 async function romChecks(rom) {
@@ -97,11 +116,17 @@ async function romChecks(rom) {
         assert.ok(enter.classification.enterAudit && Array.isArray(enter.classification.enterAudit.missingInvariants));
         assert.ok(r.merged.sections && r.merged.sections.length >= 1, 'merged enter script is segmented into semantic blocks');
         const thraxx = rooms.roomScripts(rom, 0x18);
+        const { sectionsAtLine, extractExitLogic } = require('../../dist/games/evermore/script-model');
         assert.strictEqual(thraxx.scripts.find((s) => s.key === 'enter').classification.reason, 'enter');
-        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'room_init'), 'Thraxx has room_init block');
-        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'objects'), 'Thraxx has objects block');
-        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'spawns'), 'Thraxx has spawns block');
-        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'loop'), 'Thraxx has loop block');
+        const thInit = thraxx.merged.sections.filter((sec) => sec.kind === 'room_init' && sec.depth === 0);
+        assert.strictEqual(thInit.length, 1, 'Thraxx has 1 single top-level room_init container');
+        const thKids = thraxx.merged.sections.filter((sec) => sec.parentId === thInit[0].id);
+        for (const k of ['debug', 'objects', 'spawns', 'cutscene']) {
+            assert.ok(thKids.some((sec) => sec.kind === k), 'Thraxx room_init nests ' + k);
+        }
+        const objLine = thKids.find((sec) => sec.kind === 'objects').startLine;
+        assert.deepStrictEqual(sectionsAtLine(thraxx.merged.sections, objLine).map((s) => s.kind), ['room_init', 'objects']);
+        assert.ok(thraxx.merged.sections.some((sec) => sec.kind === 'loop' && sec.depth === 0), 'Thraxx keeps trailing boss loops at top level');
         const hut = rooms.roomScripts(rom, 0x33);
         assert.strictEqual(hut.merged.sections.length, 1, 'Strong Heart enter script collapses into 1 single room_init block');
         assert.strictEqual(hut.merged.sections[0].kind, 'room_init');
@@ -112,7 +137,24 @@ async function romChecks(rom) {
         assert.strictEqual(hutExit.sections[0].kind, 'exit_room');
         assert.strictEqual(hutExit.sections[0].exit.splitClean, true);
         const feCutExit = rooms.triggerMerged(rom, r, 'step:9').merged;
-        assert.ok(feCutExit.sections.length >= 2 && feCutExit.sections[feCutExit.sections.length - 1].kind === 'exit_room', 'cutscene transition splits scene blocks from trailing exit_room block');
+        const feTop = feCutExit.sections.filter((s) => s.depth === 0);
+        assert.ok(feTop.length >= 2 && feTop[feTop.length - 1].kind === 'exit_room', 'cutscene transition splits scene blocks from trailing exit_room block');
+        const feExt = extractExitLogic(feCutExit.sections);
+        assert.strictEqual(feExt.length, 1);
+        assert.ok(feExt[0].nestedSections.some((s) => s.kind === 'state'), '0x25 step:9 nests state cleanup inside exit_room');
+        assert.ok(feExt[0].excludedLines.length > 0 && feExt[0].exitLines.every((l) => !feExt[0].excludedLines.includes(l)));
+        const ebKeep = rooms.roomScripts(rom, 0x7b);
+        const ebExit4 = rooms.triggerMerged(rom, ebKeep, 'step:4').merged;
+        assert.strictEqual(ebExit4.sections.filter((s) => s.depth === 0).length, 1, '0x7b step:4 wraps freeze+object+exit in 1 exit_room container');
+        assert.ok(ebExit4.sections.some((s) => s.depth === 1 && s.kind === 'objects'), '0x7b step:4 nests door object block');
+        const ebExt4 = extractExitLogic(ebExit4.sections);
+        assert.strictEqual(ebExt4[0].exitAddrs.length, 3, '0x7b step:4 extracts only the 3 exit instructions');
+        const keepQueen = rooms.roomScripts(rom, 0x0d);
+        const kqExit = rooms.triggerMerged(rom, keepQueen, 'step:3').merged;
+        const kqExt = extractExitLogic(kqExit.sections);
+        assert.strictEqual(kqExt.length, 1);
+        assert.ok(kqExt[0].nestedSections.some((s) => s.kind === 'objects'), '0x0d step:3 nests unrelated object[5]=1');
+        assert.ok(kqExt[0].exitLines.includes(0) && kqExt[0].excludedLines.includes(1), '0x0d step:3 extracts non-contiguous exit logic');
         const p = rooms.roomPicture(rom, 0x25);
         assert.ok(p.uri.startsWith('data:image/png'));
         assert.ok(s0.box.x + s0.box.w <= p.width && s0.box.y + s0.box.h <= p.height);
@@ -334,6 +376,8 @@ async function dom(rom) {
         const thraxxPicture = await page.getAttribute('.scr-map img', 'src');
         assert.strictEqual(await page.locator('.scr-map image.scr-sprite').count(), 3, 'Thraxx: two claws and his heart');
         assert.ok(await page.locator('.scr-fold[aria-expanded="false"]').count() > 0, 'shared helpers start folded');
+        assert.ok(await page.locator('#scr-mid tr.scr-sec-hdr.scr-sec-nested').count() >= 4, 'Thraxx renders nested block headers inside room_init');
+        assert.ok(await page.locator('#scr-mid tr[data-secs*=","]').count() > 10, 'Thraxx rows belong to both outer room_init and nested child blocks');
         await shot('thraxx');
         assert.ok(await page.locator('.scr-rows .sx-kw').count() > 10, 'the lines are coloured');
         await page.click('tr[data-addr="93D235"] [data-goto="93D23B"]');

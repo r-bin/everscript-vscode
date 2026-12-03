@@ -5,7 +5,7 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 ## Owns
 - A room's scripts as the editor shows them (`buildRoomScriptModel`): listings in the compiler's
   notation, loot, doors, spawns; the arrivals index; script/block classification (`classify.ts`,
-  `blocks.ts`, `line-usage.ts`) and door-transition / enter-invariant audits (`transition-audit.ts`); the names
+  `blocks.ts`, `block-units.ts`, `exit-blocks.ts`, `line-usage.ts`) and door-transition / enter-invariant audits (`transition-audit.ts`); the names
   scripts touch (`names.json`, kept and frozen: docs/cleanup.md D4 — no new names, rewrite in our words over time).
 
 ## Dependencies

@@ -1,11 +1,16 @@
-// Ownership: pure HTML builders for script summary bars and semantic block headers in the
-// Scripts tab (re-exported by scripts-listing.dom.ts into global ScriptsListing).
+// Ownership: pure HTML builders for script summary bars and hierarchical semantic block headers
+// in the Scripts tab (re-exported by scripts-listing.dom.ts into global ScriptsListing).
 
 export interface ScriptSectionView {
-    id: number; kind: string; title: string; summary: string; condition?: string;
-    startLine: number; endLine: number; startAddr: number; endAddr: number; instructionCount: number;
-    exit?: { targetMap: number; targetName: string; tileX: number; tileY: number; enterDirection: number | null; selectorWrites: string[]; splitClean: boolean; unknownPreOps: string[]; unknownAddrs: number[] };
-    init?: { checksInAnimation: boolean; checksChangeMusic: boolean; selectorsRead: string[]; missingInvariants: string[] };
+    id: number; parentId?: number; depth?: number; kind: string; title: string; summary: string; condition?: string;
+    startLine: number; endLine: number; lines?: number[]; ownLines?: number[];
+    startAddr: number; endAddr: number; instructionCount: number; ownInstructionCount?: number;
+    exit?: {
+        targetMap: number; targetName: string; tileX: number; tileY: number; enterDirection: number | null;
+        selectorWrites: string[]; splitClean: boolean; unknownPreOps: string[]; unknownAddrs: number[];
+        logic?: { exitLines: number[]; excludedLines: number[]; nestedSectionIds: number[] };
+    };
+    init?: { checksInAnimation: boolean; checksChangeMusic: boolean; selectorsRead: string[]; missingInvariants: string[]; contains?: string[] };
 }
 
 export interface ScriptClassificationSummary {
@@ -14,6 +19,13 @@ export interface ScriptClassificationSummary {
     memory: { handshakes: string[]; objectsMutated: number[] };
     exitSplit?: { clean: boolean; paths: number; enterDirection: number | null; selectorWrites: string[]; unknownPreOps: string[] };
     enterAudit?: { checksInAnimation: boolean; checksChangeMusic: boolean; selectorsRead: string[]; missingInvariants: string[] };
+}
+
+export interface SectionRowMap {
+    headers: Record<number, ScriptSectionView[]>;
+    inKinds: Record<number, string[]>;
+    exitExcluded: Record<number, true>;
+    warn: Record<number, true>;
 }
 
 const esc = (s: unknown): string => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
@@ -26,7 +38,7 @@ const REASON_ROLE: Record<string, string> = {
 };
 
 const SEC_ICON: Record<string, string> = {
-    room_init: '⚙', exit_room: '⇥', loot: '◆', spawns: '👾', cutscene: '🎬', dialog: '💬',
+    room_init: '⚙', exit_room: '⇥', debug: '⚑', loot: '◆', spawns: '👾', cutscene: '🎬', dialog: '💬',
     objects: '▦', shop: '🪙', save_point: '💾', loop: '↻', guard: '⑂', state: '•',
 };
 
@@ -72,8 +84,9 @@ export function classificationHtml(cls: ScriptClassificationSummary | null | und
     if (sections && sections.length > 1) {
         pills.push('<span class="scr-dim">·</span>');
         for (const s of sections) {
-            pills.push('<button class="scr-cls-sec scr-sec-' + esc(s.kind) + '" data-scr-sec="' + s.id + '" title="Jump to ' + esc(s.title) + '">' +
-                (SEC_ICON[s.kind] || '•') + ' ' + esc(s.title) + '</button>');
+            const sub = (s.depth || 0) > 0;
+            pills.push('<button class="scr-cls-sec scr-sec-' + esc(s.kind) + (sub ? ' scr-cls-sub' : '') + '" data-scr-sec="' + s.id + '" title="Jump to ' + esc(s.title) + '">' +
+                (sub ? '↳ ' : '') + (SEC_ICON[s.kind] || '•') + ' ' + esc(s.title) + '</button>');
         }
     }
     return '<div class="scr-cls-bar">' + pills.join('') + '</div>';
@@ -81,43 +94,77 @@ export function classificationHtml(cls: ScriptClassificationSummary | null | und
 
 /** Full-width banner row introducing a logical script block. */
 export function sectionHeaderHtml(sec: ScriptSectionView, colSpan: number): string {
+    const depth = sec.depth || 0;
+    const nestCls = depth > 0 ? ' scr-sec-nested scr-sec-d' + Math.min(depth, 2) : '';
     const meta: string[] = [];
     if (sec.condition && sec.condition !== 'else') meta.push('<code class="scr-sec-cond">' + esc(sec.condition) + '</code>');
-    meta.push('<span class="scr-dim">' + sec.instructionCount + ' ins</span>');
+    if (sec.init?.contains?.length) {
+        meta.push('<span class="scr-dim">' + (sec.ownInstructionCount ?? sec.instructionCount) + ' own / ' + sec.instructionCount + ' ins · contains: ' + esc(sec.init.contains.join(', ')) + '</span>');
+    } else {
+        meta.push('<span class="scr-dim">' + sec.instructionCount + ' ins</span>');
+    }
     if (sec.exit) {
         meta.push(sec.exit.splitClean
             ? '<span class="scr-sec-ok" title="Preamble / departure / destination prep split cleanly">✓ clean split</span>'
             : '<span class="scr-sec-warn" title="Unknown pre-transition ops: ' + esc(sec.exit.unknownPreOps.join('; ')) + '">⚠ ' + sec.exit.unknownPreOps.length + ' unknown</span>');
         if (sec.exit.enterDirection != null) meta.push('<span class="scr-dim">dir=' + sec.exit.enterDirection + '</span>');
         if (sec.exit.selectorWrites.length) meta.push('<span class="scr-dim">[' + esc(sec.exit.selectorWrites.join(', ')) + ']</span>');
+        if (sec.exit.logic && sec.exit.logic.excludedLines.length > 0 && sec.lines) {
+            meta.push('<span class="scr-dim" title="Exit-only transition lines extracted; excluded lines stay in the source room">exit logic: ' + sec.exit.logic.exitLines.length + '/' + sec.lines.length + ' lines</span>');
+        }
     }
     if (sec.init) {
         const checks = [sec.init.checksInAnimation ? 'IN_ANIMATION' : '', sec.init.checksChangeMusic ? 'CHANGE_MUSIC' : '', ...sec.init.selectorsRead].filter(Boolean);
-        if (checks.length) meta.push('<span class="scr-dim">reads: ' + esc(checks.join(', ')) + '</span>');
+        if (checks.length) meta.push('<span class="scr-dim">' + (sec.init.contains?.length ? '· ' : '') + 'reads: ' + esc(checks.join(', ')) + '</span>');
         if (sec.init.missingInvariants.length) meta.push('<span class="scr-sec-warn" title="Cross-act invariants not explicitly written">missing: ' + esc(sec.init.missingInvariants.join(', ')) + '</span>');
     }
-    return '<tr class="scr-sec-hdr scr-sec-' + esc(sec.kind) + '" data-sec-id="' + sec.id + '" title="' + esc(sec.summary) + '">' +
-        '<td colspan="' + colSpan + '"><span class="scr-sec-badge">' + (SEC_ICON[sec.kind] || '•') + '</span> ' +
+    return '<tr class="scr-sec-hdr scr-sec-' + esc(sec.kind) + nestCls + '" data-sec-id="' + sec.id + '" title="' + esc(sec.summary) + '">' +
+        '<td colspan="' + colSpan + '"><span class="scr-sec-badge">' + (depth > 0 ? '↳ ' : '') + (SEC_ICON[sec.kind] || '•') + '</span> ' +
         '<span class="scr-sec-title">' + esc(sec.title) + '</span> ' + meta.join(' ') + '</td></tr>';
 }
 
-/** Map visible line indices to section headers (`headers`), block membership (`inKind`), and door-blocker addresses (`warn`). */
+export function sectionHeadersHtml(secs: ScriptSectionView[] | undefined, colSpan: number): string {
+    return secs && secs.length ? secs.map((s) => sectionHeaderHtml(s, colSpan)).join('') : '';
+}
+
+/** Map visible line indices to section header arrays (`headers`), stacked block memberships (`inKinds`), exit exclusions, and door-blocker addresses (`warn`). */
 export function sectionMap<T>(
     sections: ScriptSectionView[] | null | undefined,
     lines: T[],
     isVisible: (line: T) => boolean,
-): { headers: Record<number, ScriptSectionView>; inKind: Record<number, string>; warn: Record<number, true> } {
-    const headers: Record<number, ScriptSectionView> = {};
-    const inKind: Record<number, string> = {};
+): SectionRowMap {
+    const headers: Record<number, ScriptSectionView[]> = {};
+    const inKinds: Record<number, string[]> = {};
+    const exitExcluded: Record<number, true> = {};
     const warn: Record<number, true> = {};
-    if (!sections || !sections.length) return { headers, inKind, warn };
+    if (!sections || !sections.length) return { headers, inKinds, exitExcluded, warn };
     for (const s of sections) {
         let first = -1;
-        for (let i = Math.max(0, s.startLine); i <= Math.min(lines.length - 1, s.endLine); i++) {
-            if (isVisible(lines[i])) { if (first < 0) first = i; inKind[i] = s.kind; }
+        const lo = Math.max(0, s.startLine), hi = Math.min(lines.length - 1, s.endLine);
+        const idxs = s.lines && s.lines.length ? s.lines : (() => { const a: number[] = []; for (let i = lo; i <= hi; i++) a.push(i); return a; })();
+        for (const i of idxs) {
+            if (i < 0 || i >= lines.length || !isVisible(lines[i])) continue;
+            if (first < 0) first = i;
+            (inKinds[i] ??= []).push(s.kind);
         }
-        if (first >= 0) headers[first] = s;
+        if (first >= 0) (headers[first] ??= []).push(s);
+        for (const idx of s.exit?.logic?.excludedLines ?? []) exitExcluded[idx] = true;
         for (const a of s.exit?.unknownAddrs ?? []) warn[a] = true;
     }
-    return { headers, inKind, warn };
+    return { headers, inKinds, exitExcluded, warn };
+}
+
+export function sectionRowClass(sec: SectionRowMap | null | undefined, lineIdx: number, addr: number, bare: boolean): string {
+    const kinds = sec?.inKinds[lineIdx];
+    if (!kinds || !kinds.length) return '';
+    const inner = kinds[kinds.length - 1];
+    const outer = kinds.length > 1 ? ' scr-in-outer-' + kinds[0] : '';
+    const excl = sec!.exitExcluded[lineIdx] ? ' scr-exit-excl' : '';
+    const warn = !bare && sec!.warn[addr] ? ' scr-u-warn' : '';
+    return ' scr-in-' + inner + outer + excl + warn;
+}
+
+export function sectionRowAttr(sec: SectionRowMap | null | undefined, lineIdx: number): string {
+    const kinds = sec?.inKinds[lineIdx];
+    return kinds && kinds.length ? ' data-secs="' + kinds.join(',') + '"' : '';
 }

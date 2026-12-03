@@ -7,7 +7,7 @@ import { LOOT_CELLS } from './loot';
 import {
     CONTAINER_GLOBALS, HANDSHAKE_CELLS, HANDSHAKE_FLAGS, INVARIANT_CELLS, MARKET_ITEM_ID,
     OPCODE_TAGS, SAVE_GLOBALS, SHOP_GLOBALS, SNIFF_GLOBAL, TEXTBOX_GLOBALS,
-    defaultClassifyNames, detectCharacterGate, type ScriptKind, type ScriptReason,
+    defaultClassifyNames, detectCharacterGate, isDebugBranch, type ScriptKind, type ScriptReason,
 } from './classify';
 import type { DecomposedExit, DoorPhase, TransitionGlobalInfo } from './transition-audit';
 
@@ -34,7 +34,7 @@ export function reasonToRole(reason: ScriptReason): string | null {
 }
 
 export type LineCategory =
-    | 'guard' | 'departure' | 'destination_prep' | 'handshake' | 'invariant' | 'camera'
+    | 'debug' | 'guard' | 'departure' | 'destination_prep' | 'handshake' | 'invariant' | 'camera'
     | 'loot' | 'spawn' | 'dialog' | 'scene' | 'object' | 'audio' | 'shop' | 'save'
     | 'combat' | 'progress' | 'flow' | 'temp' | 'unknown_pre_op' | 'other';
 
@@ -71,6 +71,7 @@ export function classifyInstruction(
     const f: Fact = facts(ins);
 
     if (ins.opcode === 0x08 || ins.opcode === 0x09) {
+        if (isDebugBranch(ins)) return make('debug', 'debug', 'Debug-only branch guard (DEBUG flag $7E:22EB:3)');
         const expr = ins.operands[0]?.k === 'E' ? ins.operands[0].expr : null;
         const gate = expr ? detectCharacterGate(expr) : null;
         if (gate) return make('guard', 'guard', `Character gate (${gate})`);
@@ -197,6 +198,8 @@ export function classifyScriptLines(
             const detailList = phaseInfo.details.join('; ');
             if (phaseInfo.phase === 'source_preamble') {
                 usage = { ...usage, doorPhase: 'source_preamble', detail: `${usage.detail} (source preamble)` };
+            } else if (phaseInfo.phase === 'guard' && usage.category === 'debug') {
+                usage = { ...usage, doorPhase: 'guard', detail: `${usage.detail} (${detailList})` };
             } else {
                 const pm = PHASE_META[phaseInfo.phase];
                 const prefix = phaseInfo.phase === 'unknown_pre_op'
