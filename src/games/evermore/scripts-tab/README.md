@@ -32,6 +32,7 @@ Behind the Music view: `docs/todo/audio-and-music.md` §1.
 | `model/icons.ts` | The in-game pictures a listing's lines name (script-model `icons.ts`): an enemy's or character's first frame, a loot reward's or weapon's ring icon, a dog form's idle frame (injected `dogIcon`), the HUD portraits (`portrait:boy`, `portrait:dog`: injected `dogPortrait`), the era's currency for money (`money`; the era from the room's area), a room object in a state (as `soe://rom/assets/maps/<id>/objects/<n>/state_<s>.png`, keyed `object:<room>:<n>:<s>`); all from the user's ROM, sent with the room as `icons` |
 | `model/live.ts` | An object index a line computes (`object[<0x24f9>]`), read from the running game: one WRAM read through the injected `readMemory` (the emulator's, as `soe://ram/` reads it), answered as `scriptsLive`; the page asks once a second while such a line shows and redraws when the object changes. Keys `camera` and `unknown` are drawn as 📷 / ❓ |
 | `model/rooms.ts` | Room list, a room's scripts with trigger boxes and roles, the merged enter script, its camera-bound writes (a restating one warned), the arrivals, the enter script's characters as sprites, the room picture |
+| `model/classification.ts` | Script classification summary (`reason`, guards, door-transition split cleanliness, enter-script invariants) and per-line `usage` tags via `script-model` |
 | `model/alchemy.ts` | Formulas → `$91` blocks → animation records; records that signal `effect_done` (labels Animations) |
 | `model/map-sections.ts` | A room blob cut into its sections: bytes, fields, items |
 | `model/map-views.ts` | What a section or item looks like: the room overlay, triggers, objects; dispatch |
@@ -41,7 +42,8 @@ Behind the Music view: `docs/todo/audio-and-music.md` §1.
 | `webview/scripts-room.js` | Everscript view |
 | `webview/scripts-anim.js` | Animations view, the animation player |
 | `webview/scripts-maps.dom.ts` | Maps view: the section and panel builders, the frame player (bundle `ScriptsMaps`) |
-| `webview/scripts-listing.dom.ts` | Everscript view's enter listing: line state (variant, entry state, `} else {`), call depth, roles, the bounds and arrivals overlays, the slices table, the icons after their tokens, the Hex toggle (`toHex`: the host prints decimal), a trigger chip's picture (its spot cropped from the room picture, the loot it gives over it) (bundle `ScriptsListing`) |
+| `webview/scripts-listing.dom.ts` | Everscript view's enter listing: line state (variant, entry state, `} else {`), call depth, roles, the bounds and arrivals overlays, the slices table, the icons after their tokens, the Hex toggle (`toHex`: the host prints decimal), a trigger chip's picture (its spot cropped from the room picture, the loot it gives over it), and re-exports `scripts-usage.dom.ts` (bundle `ScriptsListing`) |
+| `webview/scripts-usage.dom.ts` | Script classification summary bar (reason, guards, door-split status, enter invariants) and per-line `Usage` badge cells |
 | `webview/scripts-music.js` | Music view, the silent player |
 | `webview/scripts-init.js` | Binding, host messages |
 | `webview/scripts-tab.css` | Styles (`scr-` prefix) |

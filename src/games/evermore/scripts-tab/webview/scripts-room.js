@@ -1,22 +1,7 @@
 // TODO port to TS (docs/todo/port-to-ts.md)
-// Ownership: the Scripts tab's Everscript view — a room's scripts (enter,
-// step-on, B-triggers) as decoded bytes or as the simulation's Everscript,
-// grouped by kind or by the simulation's clusters, and the room picture with
-// every trigger's box on the right. State lives in _scr (scripts-tab.js).
-//
-// The enter script is shown with its calls and started threads merged in
-// (script-model/merged.ts), each merged body a fold. Its variants (who stands
-// in the room per story state, simulation/variants.ts) are chips above it: the
-// chosen one's characters stand on the picture, and the lines it does not run
-// are greyed — `scr-off` when another variant runs them, `scr-dead` when none.
-// `_scr.structured` off shows each instruction as printed (`raw`) without the
-// braces: the bytes as they are, gotos and all. A called body is not indented
-// (it sits where its call is): a bar in the call's colour per call it sits in
-// marks it. Each row is tinted by its role (setup, exit, pickup, sniff spot,
-// scene), and so are the chips and the trigger boxes. The entry state (flags
-// set by the way you came in) is assumed clear, a chip each to flip; the
-// picture shows the camera bounds and the doors that lead here
-// (scripts-listing.dom.ts). A line's marks (script-vm print.ts) are squiggles.
+// Ownership: Scripts tab Everscript view (enter, step-on, B-triggers, decoded or simulated,
+// merged listings, variants, roles, entry state, camera bounds, arrivals, per-line usage).
+// State lives in _scr (scripts-tab.js). Line marks (script-vm print.ts) render as squiggles.
 
 var SCR_KIND = { entrance: 'Entrance', enter: 'Enter', step: 'Step-on', b: 'B-trigger' };
 var SCR_CLUSTER_ICON = { loot: '◆', transition: '⇥', dialog: '💬', cutscene: '🎬', script: '·' };
@@ -49,8 +34,9 @@ function scrRoomClusters() {
 
 function scrScriptChip(s) {
   var name = s.kind === 'enter' ? 'Enter' : (s.kind === 'b' ? 'B' : s.kind === 'entrance' ? 'E' : 'S') + s.index;
+  var clsNote = s.classification ? ' · ' + s.classification.label + (s.classification.exitSplit && !s.classification.exitSplit.clean ? ' ⚠' : '') : '';
   return '<button class="scr-chip' + (s.role ? ' scr-role-' + s.role : '') + (s.key === _scr.script ? ' scr-on' : '') + '" data-scr-script="' + scrEsc(s.key) + '" title="' +
-    scrEsc(SCR_KIND[s.kind] + (s.index != null ? ' #' + s.index : '') + ' · ' + s.addrHex + ' · ' + s.label) + '">' + name +
+    scrEsc(SCR_KIND[s.kind] + (s.index != null ? ' #' + s.index : '') + clsNote + ' · ' + s.addrHex + ' · ' + s.label) + '">' + name +
     ScriptsListing.chipPicture(s.box, scrRoomData().picture, s.lootKey ? _scr.icons[ScriptsListing.roomKey(s.lootKey, _scr.room)] : null) + '</button>';
 }
 
@@ -91,8 +77,9 @@ function scrLine(text, marks, icons) {
 
 function scrRowsHtml(s) {
   return '<table class="scr-rows"><tbody>' + s.rows.map(function (r) {
-    return '<tr class="' + (r.u ? 'scr-unk' : '') + (r.t ? ' scr-term' : '') + '" data-in="-1" data-addr="' + r.a.slice(1) + '"><td class="scr-a">' + r.a + '</td>' +
+    return '<tr class="' + (r.u ? 'scr-unk' : '') + (r.t ? ' scr-term' : '') + ScriptsListing.usageRowClass(r.usage, _scr.usage) + '" data-in="-1" data-addr="' + r.a.slice(1) + '"><td class="scr-a">' + r.a + '</td>' +
       '<td class="scr-b" title="' + scrEsc(r.b) + '">' + scrEsc(r.b.length > 24 ? r.b.slice(0, 23) + '…' : r.b) + '</td>' +
+      ScriptsListing.usageCellHtml(r.usage, _scr.usage) +
       '<td class="scr-s" style="padding-left:' + (8 + r.d * 14) + 'px">' + scrLine(r.s, r.m, r.i) + '</td></tr>';
   }).join('') + '</tbody></table>';
 }
@@ -122,6 +109,7 @@ function scrRenderRoom(mid, side) {
     (s.fromName ? ' · from <b>' + scrEsc(s.fromName) + '</b> (' + scrEsc(s.fromTrigger || '') + ')' : '') +
     ' · ' + s.rows.length + ' instructions' + (s.stop !== 'terminated' ? ' · <span class="scr-warn">' + scrEsc(s.stop) + '</span>' : '') +
     (facts.length ? '<br>' + facts.join(' · ') : '') + '</div>' +
+    (_scr.usage ? ScriptsListing.classificationHtml(s.classification) : '') +
     (_scr.everscript ? scrEverscriptHtml() : s.kind !== 'enter' ? scrTriggerHtml(s) : d.room.merged ? scrVariantsHtml() + scrMergedHtml(d.room.merged, s) : scrRowsHtml(s));
   scrRenderRoomSide(side, d, s);
 }
@@ -194,11 +182,12 @@ function scrMergedHtml(m, s) {
     if (r.brace && !structured) return '';
     var b = r.opens != null ? m.blocks[r.opens] : null, shut = b && scrFolded(b);
     var cls = (r.note ? 'scr-note-row' : r.untraced ? 'scr-unk' : '') + (r.terminal ? ' scr-term' : '') + (ScriptsListing.roleAt(r, m.blocks, s.role || '') ? ' scr-role-' + ScriptsListing.roleAt(r, m.blocks, s.role || '') : '')
-      + (live[i] ? ' scr-' + live[i] : '');
+      + (live[i] ? ' scr-' + live[i] : '') + ScriptsListing.usageRowClass(r.usage, _scr.usage);
     var bare = r.note || r.brace, text = !structured && r.raw ? r.raw : r.summary;
     var place = layout[i];
     return '<tr class="' + cls + '" data-in="' + r.in + '"' + (bare ? '' : ' data-addr="' + scrHex(r.addressSnes, 6) + '"') + (structured && r.raw ? ' title="' + scrEsc(r.raw) + '"' : '')
       + '><td class="scr-a">' + (bare ? '' : '$' + scrHex(r.addressSnes, 6)) + '</td>'
+      + ScriptsListing.usageCellHtml(bare ? null : r.usage, _scr.usage)
       + '<td class="scr-s' + (place.bars.length ? ' scr-called' : '') + '" style="' + ScriptsListing.layoutStyle(place) + '">'
       + (b ? '<button class="scr-fold" data-scr-fold="' + b.id + '" aria-expanded="' + !shut + '" title="' + (shut ? 'Show' : 'Hide') + ' the '
         + (b.kind === 'call' ? 'called script' : 'thread') + ' (' + b.size + ' lines)">' + (shut ? '▸' : '▾') + '</button>' : '')

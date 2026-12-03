@@ -1,19 +1,16 @@
-// Door-randomizer decomposition and invariant audit built on classify.mts.
+// Ownership: transition decomposition and enter-script invariant audit built on classify.ts.
 // Inspects transition globals, slices exit paths into guard / source preamble / departure /
-// destination prep / unknown ops, merges wide doorways into logical exit_ids, deduplicates
-// incoming arrivals into enter_ids (flagging coordinate collisions), and audits enter invariants.
+// destination prep / unknown ops (with per-instruction phases), merges wide doorways,
+// deduplicates incoming arrivals (flagging coordinate collisions), and audits enter invariants. Pure.
 
-import { createRequire } from 'node:module';
-import type { Fact, Instruction, ScriptRom } from '../../src/games/evermore/script-vm';
-import type { Step } from '../../src/games/evermore/script-model';
+import { Fact, Instruction, ScriptRom, facts, printed, walk } from '../script-vm';
+import { LOOT_CELLS } from './loot';
+import { flagName, globalScriptName, mapName, memoryName } from './names';
+import { Step } from './paths';
 import {
-    HANDSHAKE_CELLS, HANDSHAKE_FLAGS, LOOT_CELLS, isSourcePreambleOpcode,
+    HANDSHAKE_CELLS, HANDSHAKE_FLAGS, isSourcePreambleOpcode,
     type ScriptProfile, type ScriptTriggerMeta,
-} from './classify.mts';
-
-const require = createRequire(import.meta.url);
-const vm = require('../../dist/games/evermore/script-vm');
-const model = require('../../dist/games/evermore/script-model');
+} from './classify';
 
 export interface TransitionGlobalInfo {
     id: number; name: string; stopsMusic: boolean; startsMusic: boolean;
@@ -22,12 +19,17 @@ export interface TransitionGlobalInfo {
 
 export interface SelectorWrite { addr: number; bit?: number; name: string; value: number | null; }
 
+export type DoorPhase = 'guard' | 'source_preamble' | 'departure' | 'destination_prep' | 'unknown_pre_op';
+
+export interface ExitLinePhase { addr: number; phase: DoorPhase; detail: string; }
+
 export interface DecomposedExit {
     sourceMap: number; sourceMapName: string; kind: 'enter' | 'step-on' | 'b-trigger'; triggerIndex: number;
     rect?: { x1: number; y1: number; x2: number; y2: number }; scriptEntry: number; changeMapAt: number;
     targetMap: number; targetMapName: string; tileX: number; tileY: number; enterDirection: number | null;
     prepareGlobals: number[]; guards: string[]; sourcePreamble: string[]; departure: string[];
     destinationPrep: string[]; unknownPreOps: string[]; selectorWrites: SelectorWrite[]; splitClean: boolean;
+    linePhases: ExitLinePhase[];
 }
 
 export interface ExitGroup {
@@ -55,18 +57,18 @@ export function inspectTransitionGlobals(rom: ScriptRom, maxGlobal = 0x38): Map<
         let entry: number;
         try { entry = rom.globalScript(id); } catch { continue; }
         if (!rom.contains(entry)) continue;
-        const w = vm.walk(rom, [entry], false);
+        const w = walk(rom, [entry], false);
         let stopsMusic = false;
         let startsMusic = false;
         let setsInAnimation = false;
         let enterDirection: number | null = null;
         let fadesOut = false;
 
-        for (const ins of w.instructions.values() as Iterable<Instruction>) {
+        for (const ins of w.instructions.values()) {
             if (ins.opcode === 0x59) stopsMusic = true;
             if (ins.opcode === 0x58) startsMusic = true;
             if (ins.opcode === 0x27) fadesOut = true;
-            const f: Fact = vm.facts(ins);
+            const f: Fact = facts(ins);
             if (f.k === 'write' && f.area === 'save' && f.addr === 0x238D) {
                 if (f.value === 0) startsMusic = true;
                 else stopsMusic = true;
@@ -79,7 +81,7 @@ export function inspectTransitionGlobals(rom: ScriptRom, maxGlobal = 0x38): Map<
         const isPrepareRoomChange = setsInAnimation || (fadesOut && enterDirection !== null);
         out.set(id, {
             id,
-            name: model.globalScriptName(id) || `global_0x${id.toString(16)}`,
+            name: globalScriptName(id) || `global_0x${id.toString(16)}`,
             stopsMusic,
             startsMusic,
             setsInAnimation,
@@ -116,21 +118,27 @@ export function decomposeExitPaths(
         const unknownPreOps: string[] = [];
         const selectorWrites: SelectorWrite[] = [];
         const prepareGlobals: number[] = [];
+        const linePhases: ExitLinePhase[] = [];
         let enterDirection: number | null = null;
+
+        const record = (addr: number, phase: DoorPhase, list: string[], text: string) => {
+            list.push(text);
+            linePhases.push({ addr, phase, detail: text });
+        };
 
         for (const { ins, fact } of path) {
             if (ins.opcode === 0x08 || ins.opcode === 0x09) {
-                const condText = vm.printed(ins, {
-                    memory: (a: number) => model.memoryName(a) || `0x${a.toString(16)}`,
-                    flag: (a: number, m: number) => model.flagName(a, 31 - Math.clz32(m)) || `$${a.toString(16)}`,
+                const condText = printed(ins, {
+                    memory: (a: number) => memoryName(a) || `0x${a.toString(16)}`,
+                    flag: (a: number, m: number) => flagName(a, 31 - Math.clz32(m)) || `$${a.toString(16)}`,
                 }).text;
-                guards.push(condText);
+                record(ins.address, 'guard', guards, condText);
                 continue;
             }
 
             if (fact.k === 'changeMap' && fact.map !== null) {
                 const line = `load_map(0x${fact.map.toString(16).padStart(2, '0')}, ${fact.x}, ${fact.y})`;
-                destinationPrep.push(line);
+                record(ins.address, 'destination_prep', destinationPrep, line);
                 const sig = `${ins.address}:${fact.map}:${fact.x}:${fact.y}:${selectorKey(selectorWrites)}:${enterDirection ?? ''}`;
                 if (!seen.has(sig)) {
                     seen.add(sig);
@@ -143,7 +151,7 @@ export function decomposeExitPaths(
                         scriptEntry: meta.entry,
                         changeMapAt: ins.address,
                         targetMap: fact.map,
-                        targetMapName: model.mapName(fact.map) || `room_0x${fact.map.toString(16)}`,
+                        targetMapName: mapName(fact.map) || `room_0x${fact.map.toString(16)}`,
                         tileX: fact.x,
                         tileY: fact.y,
                         enterDirection,
@@ -155,6 +163,7 @@ export function decomposeExitPaths(
                         unknownPreOps,
                         selectorWrites,
                         splitClean: unknownPreOps.length === 0,
+                        linePhases,
                     });
                 }
                 break;
@@ -163,53 +172,52 @@ export function decomposeExitPaths(
             if (fact.k === 'call') {
                 if (fact.global !== null) {
                     const info = globals.get(fact.global);
-                    const gName = info?.name || model.globalScriptName(fact.global) || `global_0x${fact.global.toString(16)}`;
+                    const gName = info?.name || globalScriptName(fact.global) || `global_0x${fact.global.toString(16)}`;
                     if (info?.isPrepareRoomChange) {
-                        departure.push(`call_id(${gName})`);
+                        record(ins.address, 'departure', departure, `call_id(${gName})`);
                         prepareGlobals.push(fact.global);
                         if (info.enterDirection !== null) enterDirection = info.enterDirection;
                     } else if (info?.stopsMusic) {
-                        departure.push(`call_id(${gName})`);
+                        record(ins.address, 'departure', departure, `call_id(${gName})`);
                     } else {
-                        unknownPreOps.push(`call_id(${gName})`);
+                        record(ins.address, 'unknown_pre_op', unknownPreOps, `call_id(${gName})`);
                     }
                 } else {
-                    // Local call was inlined by paths(); track nothing extra unless it failed to inline.
-                    sourcePreamble.push(`call $${(ins.target ?? 0).toString(16)}`);
+                    record(ins.address, 'source_preamble', sourcePreamble, `call $${(ins.target ?? 0).toString(16)}`);
                 }
                 continue;
             }
 
             if (fact.k === 'start') {
-                unknownPreOps.push(`call_async $${(ins.target ?? 0).toString(16)}`);
+                record(ins.address, 'unknown_pre_op', unknownPreOps, `call_async $${(ins.target ?? 0).toString(16)}`);
                 continue;
             }
 
             if (ins.opcode === 0x27 || ins.opcode === 0x59) {
-                departure.push(ins.spec.name || `op_0x${ins.opcode.toString(16)}`);
+                record(ins.address, 'departure', departure, ins.spec.name || `op_0x${ins.opcode.toString(16)}`);
                 continue;
             }
 
             if (fact.k === 'music') {
-                destinationPrep.push(`music(${fact.index})`);
+                record(ins.address, 'destination_prep', destinationPrep, `music(${fact.index})`);
                 continue;
             }
 
             if (fact.k === 'write') {
                 if (fact.area !== 'save' || LOOT_CELLS.has(fact.addr)) {
-                    sourcePreamble.push(`write ${fact.area} 0x${fact.addr.toString(16)}`);
+                    record(ins.address, 'source_preamble', sourcePreamble, `write ${fact.area} 0x${fact.addr.toString(16)}`);
                 } else if (fact.addr === 0x238D) {
-                    departure.push(`CHANGE_MUSIC = ${fact.value ?? '?'}`);
+                    record(ins.address, 'departure', departure, `CHANGE_MUSIC = ${fact.value ?? '?'}`);
                 } else if (fact.addr === 0x238F) {
                     if (fact.value !== null) enterDirection = fact.value;
-                    destinationPrep.push(`TRANSITION_ENTER_DIRECTION = ${fact.value ?? '?'}`);
+                    record(ins.address, 'destination_prep', destinationPrep, `TRANSITION_ENTER_DIRECTION = ${fact.value ?? '?'}`);
                 } else if (HANDSHAKE_CELLS.has(fact.addr)) {
-                    const name = model.memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
+                    const name = memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
                     selectorWrites.push({ addr: fact.addr, name, value: fact.value });
-                    destinationPrep.push(`${name} = ${fact.value ?? '?'}`);
+                    record(ins.address, 'destination_prep', destinationPrep, `${name} = ${fact.value ?? '?'}`);
                 } else {
-                    const name = model.memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
-                    unknownPreOps.push(`${name} = ${fact.value ?? '?'}`);
+                    const name = memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
+                    record(ins.address, 'unknown_pre_op', unknownPreOps, `${name} = ${fact.value ?? '?'}`);
                 }
                 continue;
             }
@@ -217,31 +225,29 @@ export function decomposeExitPaths(
             if (fact.k === 'flag') {
                 const bit = 31 - Math.clz32(fact.mask);
                 if (fact.area !== 'save') {
-                    sourcePreamble.push(`flag ${fact.area} 0x${fact.addr.toString(16)}:${bit}`);
+                    record(ins.address, 'source_preamble', sourcePreamble, `flag ${fact.area} 0x${fact.addr.toString(16)}:${bit}`);
                 } else if (fact.addr === 0x22EB && bit === 5) {
-                    destinationPrep.push(`IN_ANIMATION = ${fact.value ?? '?'}`);
+                    record(ins.address, 'destination_prep', destinationPrep, `IN_ANIMATION = ${fact.value ?? '?'}`);
                 } else if (HANDSHAKE_FLAGS.has(`${fact.addr}:${bit}`)) {
-                    const name = model.flagName(fact.addr, bit) || `$${fact.addr.toString(16)}:${bit}`;
+                    const name = flagName(fact.addr, bit) || `$${fact.addr.toString(16)}:${bit}`;
                     selectorWrites.push({ addr: fact.addr, bit, name, value: fact.value });
-                    destinationPrep.push(`${name} = ${fact.value ?? '?'}`);
+                    record(ins.address, 'destination_prep', destinationPrep, `${name} = ${fact.value ?? '?'}`);
                 } else {
-                    const name = model.flagName(fact.addr, bit) || `$${fact.addr.toString(16)}:${bit}`;
-                    unknownPreOps.push(`${name} = ${fact.value ?? '?'}`);
+                    const name = flagName(fact.addr, bit) || `$${fact.addr.toString(16)}:${bit}`;
+                    record(ins.address, 'unknown_pre_op', unknownPreOps, `${name} = ${fact.value ?? '?'}`);
                 }
                 continue;
             }
 
             if (fact.k === 'tilePair') {
-                if (fact.area === 'save') unknownPreOps.push(`tilePair 0x${fact.xAddr.toString(16)}`);
-                else sourcePreamble.push(`tilePair ${fact.area}`);
+                if (fact.area === 'save') record(ins.address, 'unknown_pre_op', unknownPreOps, `tilePair 0x${fact.xAddr.toString(16)}`);
+                else record(ins.address, 'source_preamble', sourcePreamble, `tilePair ${fact.area}`);
                 continue;
             }
 
-            if (isSourcePreambleOpcode(ins.opcode)) {
-                sourcePreamble.push(ins.spec.name || `op_0x${ins.opcode.toString(16)}`);
-            } else {
-                unknownPreOps.push(ins.spec.name || `op_0x${ins.opcode.toString(16)}`);
-            }
+            const opName = ins.spec.name || `op_0x${ins.opcode.toString(16)}`;
+            if (isSourcePreambleOpcode(ins.opcode)) record(ins.address, 'source_preamble', sourcePreamble, opName);
+            else record(ins.address, 'unknown_pre_op', unknownPreOps, opName);
         }
     }
 
@@ -345,7 +351,7 @@ export function auditEnterScript(profile: ScriptProfile): EnterInvariantAudit {
         }
         for (const bit of r.bits) {
             if (HANDSHAKE_FLAGS.has(`${r.addr}:${bit}`) && !(r.addr === 0x22EB && bit === 5)) {
-                const name = model.flagName(r.addr, bit) || `$${r.addr.toString(16)}:${bit}`;
+                const name = flagName(r.addr, bit) || `$${r.addr.toString(16)}:${bit}`;
                 selectorsRead.push(name);
             }
         }

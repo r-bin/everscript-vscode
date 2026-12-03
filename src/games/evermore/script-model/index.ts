@@ -21,3 +21,22 @@ export { slicesOf } from './slices';
 export type { Slice, SliceArea, SliceKind } from './slices';
 export type { IconRef } from './icons';
 export { iconRefs, liveCells, liveObjectKey } from './icons';
+export {
+    HANDSHAKE_CELLS, HANDSHAKE_FLAGS, INVARIANT_CELLS, MARKET_ITEM_ID,
+    SNIFF_GLOBAL, CONTAINER_GLOBALS, SHOP_GLOBALS, SAVE_GLOBALS, TEXTBOX_GLOBALS,
+    OPCODE_TAGS, isSourcePreambleOpcode,
+    defaultClassifyNames, detectCharacterGate, classifyInstructions, classifyRomScript,
+} from './classify';
+export type {
+    ScriptKind, ScriptReason, ScriptTriggerMeta, MemoryWriteRole, SaveAccess,
+    MemoryProfile, GuardProfile, OpcodeSummary, ScriptProfile,
+} from './classify';
+export {
+    inspectTransitionGlobals, decomposeExitPaths, groupWideDoorways, extractEntrances, auditEnterScript,
+} from './transition-audit';
+export type {
+    TransitionGlobalInfo, SelectorWrite, DoorPhase, ExitLinePhase,
+    DecomposedExit, ExitGroup, EntranceCandidate, EnterInvariantAudit,
+} from './transition-audit';
+export { REASON_LABELS, reasonToRole, classifyInstruction, classifyScriptLines } from './line-usage';
+export type { LineCategory, LineUsage } from './line-usage';

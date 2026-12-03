@@ -12,6 +12,8 @@
 // `} else if` too) rules out its body or the rest of its chain; a later `NAME = v;` on a line that
 // runs changes the assumption from there on.
 
+export * from './scripts-usage.dom';
+
 interface Mark { severity: 'error' | 'warning'; message: string; find?: string; nth?: number }
 interface Line {
     addressSnes: number; summary: string; raw?: string; indent: number; in: number; thread: number;
@@ -168,7 +170,10 @@ export function chipPicture(box: { x: number; y: number; w: number; h: number } 
 export const ENTRY_FLAGS = ['DEBUG', 'IN_ANIMATION', 'DOG_UNAVAILABLE', 'CHANGE_MUSIC'];
 
 /** What each role is called in the legend. */
-const ROLE_NAMES: Record<string, string> = { init: 'room setup', exit: 'exit', loot: 'pickup', sniff: 'sniff spot', cutscene: 'scene' };
+const ROLE_NAMES: Record<string, string> = {
+    init: 'room setup', exit: 'exit', loot: 'pickup', sniff: 'sniff spot',
+    cutscene: 'scene', dialog: 'dialog', shop: 'shop', save: 'save', puzzle: 'puzzle',
+};
 
 const esc = (s: unknown): string => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 const hx = (v: number, d: number): string => v.toString(16).toUpperCase().padStart(d, '0');

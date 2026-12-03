@@ -1,5 +1,5 @@
-// CLI tool for Secret of Evermore script-reason inference and door-randomizer auditing.
-// Usage: node tools/door-rando/audit.mts [romPath] [options]
+// CLI tool for Secret of Evermore script-reason inference and door-transition auditing.
+// Usage: node tools/script-classify/audit.mts [romPath] [options]
 // Options:
 //   --room <hex[,hex...]>  Inspect specific room IDs (e.g. --room 25,48,51,35,7b,7d,18)
 //   --doors-only           Show only exits, entrances, collisions, and enter invariants
@@ -14,11 +14,9 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ScriptRom } from '../../src/games/evermore/script-vm';
-import { classifyRomScript, type ScriptProfile, type ScriptReason } from './classify.mts';
-import {
-    auditEnterScript, decomposeExitPaths, extractEntrances, groupWideDoorways, inspectTransitionGlobals,
-    type DecomposedExit, type EnterInvariantAudit, type EntranceCandidate, type ExitGroup,
-} from './doors-audit.mts';
+import type {
+    DecomposedExit, EnterInvariantAudit, EntranceCandidate, ExitGroup, ScriptProfile, ScriptReason,
+} from '../../src/games/evermore/script-model';
 
 const require = createRequire(import.meta.url);
 const vm = require('../../dist/games/evermore/script-vm');
@@ -72,7 +70,7 @@ export function parseArgs(argv: string[]): CliOptions {
 export function runAudit(rom: ScriptRom, roomIds: number[] | null = null): AuditReport {
     const totalRooms: number = vm.roomCount(rom);
     const ids = roomIds ?? Array.from({ length: totalRooms }, (_, i) => i);
-    const globals = inspectTransitionGlobals(rom);
+    const globals = model.inspectTransitionGlobals(rom);
     const profiles: ScriptProfile[] = [];
     const exits: DecomposedExit[] = [];
     const enterAudits: EnterInvariantAudit[] = [];
@@ -92,12 +90,12 @@ export function runAudit(rom: ScriptRom, roomIds: number[] | null = null): Audit
         const mapName: string = model.mapName(mapId) || `room_0x${mapId.toString(16)}`;
 
         if (rs.enter !== null && rom.contains(rs.enter)) {
-            const p = classifyRomScript(rom, { mapId, mapName, kind: 'enter', index: -1, entry: rs.enter });
+            const p: ScriptProfile = model.classifyRomScript(rom, { mapId, mapName, kind: 'enter', index: -1, entry: rs.enter });
             profiles.push(p);
             bump(p.reason);
-            enterAudits.push(auditEnterScript(p));
+            enterAudits.push(model.auditEnterScript(p));
             if (p.transitions.length > 0) {
-                exits.push(...decomposeExitPaths(p.meta, model.paths(rom, rs.enter).paths, globals));
+                exits.push(...model.decomposeExitPaths(p.meta, model.paths(rom, rs.enter).paths, globals));
             }
         }
 
@@ -111,11 +109,11 @@ export function runAudit(rom: ScriptRom, roomIds: number[] | null = null): Audit
                 mapId, mapName, kind: kind as 'step-on' | 'b-trigger', index, scriptId: t.id,
                 rect: { x1: t.x1, y1: t.y1, x2: t.x2, y2: t.y2 }, entry: t.script,
             };
-            const p = classifyRomScript(rom, meta);
+            const p: ScriptProfile = model.classifyRomScript(rom, meta);
             profiles.push(p);
             bump(p.reason);
             if (p.transitions.length > 0) {
-                exits.push(...decomposeExitPaths(meta, model.paths(rom, t.script).paths, globals));
+                exits.push(...model.decomposeExitPaths(meta, model.paths(rom, t.script).paths, globals));
             }
         }
     }
@@ -126,8 +124,8 @@ export function runAudit(rom: ScriptRom, roomIds: number[] | null = null): Audit
         reasonCounts,
         profiles,
         exits,
-        exitGroups: groupWideDoorways(exits),
-        entrances: extractEntrances(exits),
+        exitGroups: model.groupWideDoorways(exits),
+        entrances: model.extractEntrances(exits),
         enterAudits,
     };
 }
@@ -141,7 +139,7 @@ function formatSummary(r: AuditReport, opts: CliOptions): string {
     const cleanGroups = r.exitGroups.filter((g) => g.splitClean).length;
     const collisions = r.entrances.filter((e) => e.coordCollision);
 
-    lines.push(opts.markdown ? '# Door Randomizer Script & Door Audit' : 'Door Randomizer Script & Door Audit');
+    lines.push(opts.markdown ? '# Script Classification & Door Transition Audit' : 'Script Classification & Door Transition Audit');
     lines.push(`Rooms scanned: ${r.roomsScanned} (failed: ${r.roomsFailed.length})`);
     lines.push(`Scripts classified: ${r.profiles.length} (` +
         `high: ${r.profiles.filter((p) => p.confidence === 'high').length}, ` +
@@ -224,7 +222,7 @@ function formatSummary(r: AuditReport, opts: CliOptions): string {
 function main(): void {
     const opts = parseArgs(process.argv.slice(2));
     if (opts.help) {
-        console.log('Usage: node tools/door-rando/audit.mts [romPath] [--room 25,48,51] [--doors-only] [--reasons] [--unknowns] [--markdown] [--json]');
+        console.log('Usage: node tools/script-classify/audit.mts [romPath] [--room 25,48,51] [--doors-only] [--reasons] [--unknowns] [--markdown] [--json]');
         process.exit(0);
     }
     const romPath: string = require('../rom').romOrExit('evermore', opts.romPath);

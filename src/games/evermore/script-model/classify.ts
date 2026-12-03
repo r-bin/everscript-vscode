@@ -1,20 +1,17 @@
-// Pure script-reason classifier and structural profiler for Secret of Evermore room scripts.
-// Extracts: when a script triggers (kind, rect, entry guards), what WRAM/objects it reads or
-// alters, which opcodes/globals it uses, and its inferred purpose (loot, exit, cutscene, etc.).
+// Ownership: pure script-reason classifier and structural profiler for Secret of Evermore room
+// scripts. Extracts trigger metadata, entry guards, WRAM/object reads & writes, opcode/global
+// usage, and inferred script purpose (loot, exit, cutscene, etc.). Pure: takes ScriptRom or decoded instructions.
 
-import { createRequire } from 'node:module';
-import type { Expression, Fact, Instruction, Names, ScriptRom, Term } from '../../src/games/evermore/script-vm';
-import type { LootFacts, Step, TransitionFacts } from '../../src/games/evermore/script-model';
+import {
+    Expression, Fact, Instruction, Names, SAVE_AREA, ScriptRom, TEMP_AREA, Term,
+    constantValue, facts, tree, walk,
+} from '../script-vm';
+import { doorsOf, TransitionFacts } from './doors';
+import { LOOT_CELLS, LootFacts, lootOf } from './loot';
+import { flagName, globalScriptName, memoryName } from './names';
+import { paths, Step } from './paths';
 
-const require = createRequire(import.meta.url);
-const vm = require('../../dist/games/evermore/script-vm');
-const model = require('../../dist/games/evermore/script-model');
-
-export const SAVE_AREA: number = vm.SAVE_AREA; // 0x2258
-export const TEMP_AREA: number = vm.TEMP_AREA; // 0x2834
-export const LOOT_CELLS: Set<number> = model.LOOT_CELLS;
-
-/** Verified inter-room handshake RAM addresses (16-bit WRAM offsets in $7E). */
+/** Verified inter-room handshake RAM addresses (16-bit offsets from SAVE_AREA). */
 export const HANDSHAKE_CELLS = new Set<number>([
     0x234B, 0x234D, 0x234E, 0x2357, 0x2358, // HUT_HOUSE_TO_ENTER, CAVE_ENTRANCE/EXIT_ID, PYRAMID_LEVEL/SECTOR
     0x238D, 0x238F, 0x24C3, 0x24FD, 0x2551, // CHANGE_MUSIC, ENTER_DIR, PIPE_DEST, DUCT_SECTOR, WARP_RETURN
@@ -73,7 +70,7 @@ export interface ScriptProfile {
     transitions: TransitionFacts[]; loot: LootFacts[]; instructionCount: number; hasErrors: boolean;
 }
 
-const OPCODE_TAGS: Record<number, string> = {
+export const OPCODE_TAGS: Record<number, string> = {
     0x21: 'transition', 0x22: 'transition',
     0x50: 'text', 0x51: 'text', 0x52: 'text', 0x54: 'text', 0x55: 'text', 0x5A: 'text', 0x5B: 'text',
     0x6C: 'movement', 0x6D: 'movement', 0x6E: 'movement', 0x6F: 'movement', 0x73: 'movement', 0x9D: 'movement',
@@ -110,14 +107,14 @@ const OBJECT_OPCODES = new Set([0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x61]);
 const CUTSCENE_TEXT_OR_SCENE = new Set([0x6C, 0x6D, 0x6E, 0x6F, 0x73, 0x9D, 0x78, 0x79]);
 const PUZZLE_OR_EFFECT_OPCODES = new Set([0x20, 0x42, 0x43, 0x92, 0x93, 0x94, 0x95, 0x9E, 0xAA, 0xAC, 0xB9, 0xBB]);
 
-function defaultNames(): Names {
+export function defaultClassifyNames(): Names {
     return {
-        memory: (a: number) => model.memoryName(a) || `0x${a.toString(16)}`,
+        memory: (a: number) => memoryName(a) || `0x${a.toString(16)}`,
         flag: (a: number, m: number) => {
             const bit = 31 - Math.clz32(m);
-            return model.flagName(a, bit) || `$${a.toString(16)}&0x${m.toString(16).padStart(2, '0')}`;
+            return flagName(a, bit) || `$${a.toString(16)}&0x${m.toString(16).padStart(2, '0')}`;
         },
-        global: (id: number) => model.globalScriptName(id) || `global_0x${id.toString(16)}`,
+        global: (id: number) => globalScriptName(id) || `global_0x${id.toString(16)}`,
     };
 }
 
@@ -133,8 +130,7 @@ function exprTerms(ins: Instruction): Term[] {
 
 function termAddr(t: Term): number {
     const base = t.spec.area === 'save' ? SAVE_AREA : t.spec.area === 'temp' ? TEMP_AREA : 0;
-    if (t.spec.kind === 'flag') return base + ((t.value ?? 0) >> 3);
-    return base + (t.value ?? 0);
+    return base + (t.spec.kind === 'flag' ? ((t.value ?? 0) >> 3) : (t.value ?? 0));
 }
 
 function classifyWriteRole(addr: number, bit?: number): MemoryWriteRole {
@@ -145,22 +141,17 @@ function classifyWriteRole(addr: number, bit?: number): MemoryWriteRole {
     return 'progress';
 }
 
-function detectCharacterGate(expr: Expression): 'boy-only' | 'dog-only' | null {
-    const n = vm.tree(expr);
-    const checkEq = (left: { k: string; term?: Term }, right: { k: string; term?: Term }, op: string): 'boy-only' | 'dog-only' | null => {
-        if (left.k !== 'value' || right.k !== 'value' || !left.term || !right.term) return null;
-        const a = left.term.spec.name;
-        const b = right.term.spec.name;
-        const hasCtrl = a === 'active' || a === 'script_owner' || b === 'active' || b === 'script_owner';
-        if (!hasCtrl) return null;
-        const who = a === 'boy' || a === 'dog' ? a : b === 'boy' || b === 'dog' ? b : null;
-        if (!who) return null;
-        if (op === '==') return who === 'boy' ? 'boy-only' : 'dog-only';
-        if (op === '!=') return who === 'boy' ? 'dog-only' : 'boy-only';
-        return null;
-    };
-    if (n.k === 'binary' && (n.op === '==' || n.op === '!=')) return checkEq(n.left, n.right, n.op);
-    return null;
+export function detectCharacterGate(expr: Expression): 'boy-only' | 'dog-only' | null {
+    const n = tree(expr);
+    if (n.k !== 'binary' || (n.op !== '==' && n.op !== '!=')) return null;
+    if (n.left.k !== 'value' || n.right.k !== 'value') return null;
+    const a = n.left.term.spec.name;
+    const b = n.right.term.spec.name;
+    if (a !== 'active' && a !== 'script_owner' && b !== 'active' && b !== 'script_owner') return null;
+    const who = a === 'boy' || a === 'dog' ? a : b === 'boy' || b === 'dog' ? b : null;
+    if (!who) return null;
+    if (n.op === '==') return who === 'boy' ? 'boy-only' : 'dog-only';
+    return who === 'boy' ? 'dog-only' : 'boy-only';
 }
 
 function extractGuards(instructions: Instruction[], loot: LootFacts[], names: Names): GuardProfile {
@@ -169,7 +160,7 @@ function extractGuards(instructions: Instruction[], loot: LootFacts[], names: Na
     const storyFlagGates = new Set<string>();
 
     for (const ins of instructions) {
-        const f: Fact = vm.facts(ins);
+        const f: Fact = facts(ins);
         if (SIDE_EFFECT_FACTS.has(f.k) || SIDE_EFFECT_OPCODES.has(ins.opcode)) break;
         if ((ins.opcode === 0x08 || ins.opcode === 0x09) && ins.operands[0]?.k === 'E') {
             const expr = ins.operands[0].expr;
@@ -201,10 +192,8 @@ function extractGuards(instructions: Instruction[], loot: LootFacts[], names: Na
 function extractMemory(instructions: Instruction[], names: Names): MemoryProfile {
     const saveReads = new Map<number, { addr: number; name: string; bits: Set<number> }>();
     const saveWrites = new Map<number, { addr: number; name: string; bits: Set<number>; role: MemoryWriteRole; values: Array<number | null> }>();
-    const tempReads = new Set<number>();
-    const tempWrites = new Set<number>();
-    const localReads = new Set<number>();
-    const localWrites = new Set<number>();
+    const tempReads = new Set<number>(), tempWrites = new Set<number>();
+    const localReads = new Set<number>(), localWrites = new Set<number>();
     const objectsMutated = new Set<number>();
 
     const noteSaveRead = (addr: number, bit?: number) => {
@@ -214,8 +203,7 @@ function extractMemory(instructions: Instruction[], names: Names): MemoryProfile
     };
     const noteSaveWrite = (addr: number, bit: number | undefined, value: number | null) => {
         let entry = saveWrites.get(addr);
-        const role = classifyWriteRole(addr, bit);
-        if (!entry) { entry = { addr, name: names.memory?.(addr) ?? `0x${addr.toString(16)}`, bits: new Set(), role, values: [] }; saveWrites.set(addr, entry); }
+        if (!entry) { entry = { addr, name: names.memory?.(addr) ?? `0x${addr.toString(16)}`, bits: new Set(), role: classifyWriteRole(addr, bit), values: [] }; saveWrites.set(addr, entry); }
         if (bit !== undefined) entry.bits.add(bit);
         if (!entry.values.includes(value)) entry.values.push(value);
     };
@@ -229,7 +217,7 @@ function extractMemory(instructions: Instruction[], names: Names): MemoryProfile
             else if (t.spec.area === 'temp') tempReads.add(addr);
             else if (t.spec.area === 'local') localReads.add(addr);
         }
-        const f: Fact = vm.facts(ins);
+        const f: Fact = facts(ins);
         if (f.k === 'write') {
             if (f.area === 'save') noteSaveWrite(f.addr, undefined, f.value);
             else if (f.area === 'temp') tempWrites.add(f.addr);
@@ -247,7 +235,7 @@ function extractMemory(instructions: Instruction[], names: Names): MemoryProfile
             }
         }
         if (OBJECT_OPCODES.has(ins.opcode) && ins.operands[0]?.k === 'E') {
-            const c = vm.constantValue(ins.operands[0].expr);
+            const c = constantValue(ins.operands[0].expr);
             if (c !== null) objectsMutated.add(c);
         }
     }
@@ -279,7 +267,7 @@ function summarizeOpcodes(instructions: Instruction[], names: Names): OpcodeSumm
         });
         const tag = OPCODE_TAGS[ins.opcode];
         if (tag) tags.add(tag);
-        const f: Fact = vm.facts(ins);
+        const f: Fact = facts(ins);
         if (f.k === 'call') {
             if (f.global !== null) {
                 globals.set(f.global, names.global?.(f.global) ?? `global_0x${f.global.toString(16)}`);
@@ -351,11 +339,11 @@ export function classifyInstructions(
     meta: ScriptTriggerMeta,
     instructions: Instruction[],
     pathList: Step[][],
-    names: Names = defaultNames(),
+    names: Names = defaultClassifyNames(),
     hasErrors = false,
 ): ScriptProfile {
-    const transitions: TransitionFacts[] = model.doorsOf(pathList);
-    const loot: LootFacts[] = model.lootOf(pathList);
+    const transitions: TransitionFacts[] = doorsOf(pathList);
+    const loot: LootFacts[] = lootOf(pathList);
     const guards = extractGuards(instructions, loot, names);
     const memory = extractMemory(instructions, names);
     const opcodes = summarizeOpcodes(instructions, names);
@@ -364,18 +352,18 @@ export function classifyInstructions(
 }
 
 /** Walk a ROM script (following local calls and async starts, not shared global drivers) and classify it. */
-export function classifyRomScript(rom: ScriptRom, meta: ScriptTriggerMeta, names: Names = defaultNames()): ScriptProfile {
+export function classifyRomScript(rom: ScriptRom, meta: ScriptTriggerMeta, names: Names = defaultClassifyNames()): ScriptProfile {
     const seenScripts = new Set<number>([meta.entry]);
     const instructions = new Map<number, Instruction>();
     let hasErrors = false;
     const queue = [meta.entry];
     while (queue.length) {
         const entry = queue.pop()!;
-        const w = vm.walk(rom, [entry], false);
+        const w = walk(rom, [entry], false);
         if (w.errors.size > 0) hasErrors = true;
-        for (const [addr, ins] of w.instructions as Map<number, Instruction>) {
+        for (const [addr, ins] of w.instructions) {
             if (!instructions.has(addr)) instructions.set(addr, ins);
-            const f: Fact = vm.facts(ins);
+            const f: Fact = facts(ins);
             const isLocalSub = (f.k === 'call' && f.global === null) || f.k === 'start';
             if (isLocalSub && ins.target !== null && !seenScripts.has(ins.target) && rom.contains(ins.target)) {
                 seenScripts.add(ins.target);
@@ -384,6 +372,6 @@ export function classifyRomScript(rom: ScriptRom, meta: ScriptTriggerMeta, names
         }
     }
     const sorted = [...instructions.values()].sort((a, b) => a.address - b.address);
-    const pathResult = model.paths(rom, meta.entry);
+    const pathResult = paths(rom, meta.entry);
     return classifyInstructions(meta, sorted, pathResult.paths, names, hasErrors);
 }

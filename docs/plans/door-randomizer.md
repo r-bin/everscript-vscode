@@ -242,8 +242,8 @@ A door randomizer that only swaps `load_map` targets will softlock immediately u
 
 All four phases build directly on existing repo tools (`src/games/evermore/script-vm`, `src/games/evermore/script-model`, `tools/open-evermore/`, `tests/` + MesenCE headless verification):
 
-### Phase 0 — Automated Door & Invariant Audit Tool *(Built: `tools/door-rando/`)*
-- Implemented in `tools/door-rando/` (`npm run door-rando:audit`) on `ScriptRom` + `script-model` (`doorsOf`, `lootOf`, `paths`):
+### Phase 0 — Automated Door & Invariant Audit Tool *(Built: `script-model` + `tools/script-classify/`)*
+- Implemented in `src/games/evermore/script-model/` (`classify.ts`, `line-usage.ts`, `transition-audit.ts`) and `tools/script-classify/` (`npm run script:classify`) on `ScriptRom` + `script-model` (`doorsOf`, `lootOf`, `paths`):
   - Infers script reasons (`enter`, `enter_redirect`, `loot_sniff`, `loot_container`, `exit_door`, `exit_conditional`, `exit_special`, `cutscene_transition`, `cutscene`, `shop_or_trade`, `save_point`, `dialog`, `puzzle_or_switch`, `noop`, `other`) with triggers, guards, altered memory, and opcode profiles.
   - Auto-splits each `0x22` path into `guards` / `sourcePreamble` / `departure` / `destinationPrep` / `unknownPreOps`, groups wide doorways into `exit_id`s, deduplicates incoming arrivals into `enter_id`s (flagging coordinate collisions like `0x48`), and audits all enter scripts for cross-act invariants.
 

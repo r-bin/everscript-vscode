@@ -50,10 +50,34 @@
 .scr-unk .scr-s{color:var(--vscode-editorWarning-foreground,#cca700)}
 .scr-term .scr-s{opacity:.75}
 /* The merged enter script: lines only another variant runs, lines none does, notes, folds. */
-/* What a line, chip or trigger is for (script-model roleOf): setup, exit, pickup, sniff spot, scene. */
-.scr-pane{--role-init:79,140,255;--role-exit:255,110,80;--role-loot:255,205,60;--role-sniff:80,200,120;--role-cutscene:180,120,255}
+/* What a line, chip or trigger is for (script-model classify/roleOf): setup, exit, pickup, sniff spot, scene, dialog, shop, save, puzzle. */
+.scr-pane{--role-init:79,140,255;--role-exit:255,110,80;--role-loot:255,205,60;--role-sniff:80,200,120;--role-cutscene:180,120,255;--role-dialog:110,195,255;--role-shop:255,170,70;--role-save:130,225,185;--role-puzzle:215,155,255}
 .scr-role-init{--role:var(--role-init)}.scr-role-exit{--role:var(--role-exit)}.scr-role-loot{--role:var(--role-loot)}
-.scr-role-sniff{--role:var(--role-sniff)}.scr-role-cutscene{--role:var(--role-cutscene)}
+.scr-role-sniff{--role:var(--role-sniff)}.scr-role-cutscene{--role:var(--role-cutscene)}.scr-role-dialog{--role:var(--role-dialog)}
+.scr-role-shop{--role:var(--role-shop)}.scr-role-save{--role:var(--role-save)}.scr-role-puzzle{--role:var(--role-puzzle)}
+.scr-cls-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0 8px}
+.scr-cls-tag{display:inline-flex;align-items:center;gap:4px;font:11px var(--scr-mono);padding:1px 6px;border-radius:3px;border:1px solid var(--scr-line);background:var(--scr-card);color:inherit}
+.scr-cls-reason[class*="scr-role-"]{border-color:rgba(var(--role),.6);background:rgba(var(--role),.14)}
+.scr-cls-ok{border-color:rgba(80,200,120,.55);color:#89d185}
+.scr-cls-warn{border-color:rgba(204,167,0,.6);color:var(--vscode-editorWarning-foreground,#cca700)}
+.scr-pane .scr-rows td.scr-u{width:1%;padding:1px 4px;vertical-align:middle}
+.scr-usage{display:inline-block;font:10px/1.3 var(--scr-mono);padding:0 4px;border-radius:2px;border:1px solid var(--scr-line);background:rgba(128,128,128,.12);color:var(--scr-dim);white-space:nowrap}
+.scr-u-guard{color:#9cdcfe;border-color:rgba(156,220,254,.4);background:rgba(156,220,254,.10)}
+.scr-u-departure{color:#ff9e7d;border-color:rgba(255,110,80,.5);background:rgba(255,110,80,.14)}
+.scr-u-destination_prep{color:#ff6e50;border-color:rgba(255,110,80,.7);background:rgba(255,110,80,.20);font-weight:600}
+.scr-u-handshake{color:#4fc1ff;border-color:rgba(79,193,255,.5);background:rgba(79,193,255,.12)}
+.scr-u-invariant{color:#79b8ff;border-color:rgba(79,140,255,.5);background:rgba(79,140,255,.12)}
+.scr-u-camera{color:#4fc1ff;border-color:rgba(79,193,255,.4);background:rgba(79,193,255,.10)}
+.scr-u-loot{color:#ffcd3c;border-color:rgba(255,205,60,.5);background:rgba(255,205,60,.14)}
+.scr-u-spawn{color:#c586c0;border-color:rgba(180,120,255,.45);background:rgba(180,120,255,.12)}
+.scr-u-dialog{color:#6ec3ff;border-color:rgba(110,195,255,.45);background:rgba(110,195,255,.12)}
+.scr-u-scene{color:#b478ff;border-color:rgba(180,120,255,.4);background:rgba(180,120,255,.10)}
+.scr-u-object,.scr-u-progress{color:#d7ba7d;border-color:rgba(215,186,125,.4);background:rgba(215,186,125,.10)}
+.scr-u-shop{color:#ffaa46;border-color:rgba(255,170,70,.5);background:rgba(255,170,70,.12)}
+.scr-u-save{color:#82e1b9;border-color:rgba(130,225,185,.5);background:rgba(130,225,185,.12)}
+.scr-u-audio,.scr-u-combat{color:#89d185;border-color:rgba(137,209,133,.4);background:rgba(137,209,133,.10)}
+.scr-u-unknown_pre_op{color:var(--vscode-editorWarning-foreground,#cca700);border-color:rgba(204,167,0,.75);background:rgba(204,167,0,.18);font-weight:600}
+.scr-rows tr.scr-u-warn td.scr-s{background-color:rgba(204,167,0,.09)}
 .scr-rows tr[class*="scr-role-"]:not(.scr-role-init) td.scr-s{background-color:rgba(var(--role),.10)}
 .scr-chip[class*="scr-role-"]{box-shadow:inset 3px 0 rgba(var(--role),.9)}
 .scr-box[class*="scr-role-"]{fill:rgba(var(--role),.22)}

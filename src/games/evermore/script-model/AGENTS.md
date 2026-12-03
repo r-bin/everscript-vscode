@@ -4,8 +4,9 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 
 ## Owns
 - A room's scripts as the editor shows them (`buildRoomScriptModel`): listings in the compiler's
-  notation, loot, doors, spawns; the arrivals index; the names scripts touch (`names.json`, kept
-  and frozen: docs/cleanup.md D4 — no new names, rewrite in our words over time).
+  notation, loot, doors, spawns; the arrivals index; script/line usage classification (`classify.ts`,
+  `line-usage.ts`) and door-transition / enter-invariant audits (`transition-audit.ts`); the names
+  scripts touch (`names.json`, kept and frozen: docs/cleanup.md D4 — no new names, rewrite in our words over time).
 
 ## Dependencies
 - `../script-vm` (decoding, facts, printing), `../localizations` (script and room names), the
@@ -23,5 +24,6 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
   from the handler's (`animate`), so `PARAMETERS` maps operands to enums from the handlers.
 
 ## Tests
+- Unit: `tests/script-model/classify.test.mts`.
 - ROM: `tests/script-model/rom.test.js`; the simulation's `tests/simulation/loot.test.js` checks
   every pickup against what the model reads.
