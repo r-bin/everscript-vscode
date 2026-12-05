@@ -89,7 +89,7 @@ module.exports = {
       comment: 'The Scripts tab gets the animation renderer (sprites) and the silent music player (music) injected by extension.js; it imports libraries only.',
       severity: 'error',
       from: { path: '^src/games/evermore/scripts-tab/' },
-      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources)/' },
+      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|world-tab)/' },
     },
 
     {
@@ -97,7 +97,7 @@ module.exports = {
       comment: 'The Data tab gets the character list (sprites) injected by extension.js; it imports libraries only.',
       severity: 'error',
       from: { path: '^src/games/evermore/data-tab/' },
-      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|scripts-tab)/' },
+      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|scripts-tab|world-tab)/' },
     },
 
     {
@@ -105,7 +105,15 @@ module.exports = {
       comment: 'The Routes tab reads the room scripts through script-model; it imports libraries only.',
       severity: 'error',
       from: { path: '^src/games/evermore/routes/' },
-      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|scripts-tab|data-tab)/' },
+      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|scripts-tab|data-tab|world-tab)/' },
+    },
+
+    {
+      name: 'world-tab-no-features',
+      comment: 'The World tab builds the door/world graph through script-model; it imports libraries only.',
+      severity: 'error',
+      from: { path: '^src/games/evermore/world-tab/' },
+      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|scripts-tab|data-tab|routes)/' },
     },
 
     {

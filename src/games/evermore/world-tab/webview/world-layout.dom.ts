@@ -1,0 +1,174 @@
+// Ownership: deterministic Act-zoned, Area-grouped layout and SVG Bezier edge paths for WorldGraph.
+// Pure DOM-free geometry module bundled with world-tab.dom.ts.
+
+import type { ConnectionKind, WorldAct, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
+
+export interface NodeBox {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    cx: number;
+    cy: number;
+}
+
+export interface ActZone {
+    act: WorldAct;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
+export interface GraphLayout {
+    width: number;
+    height: number;
+    zones: ActZone[];
+    pos: Record<number, NodeBox>;
+}
+
+const ACT_ORDER: WorldAct[] = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'];
+const NODE_W = 156;
+const NODE_H = 40;
+const GAP_X = 36;
+const GAP_Y = 26;
+const ZONE_PAD_X = 24;
+const ZONE_PAD_TOP = 42;
+const ZONE_PAD_BOT = 24;
+const ZONE_GAP_X = 56;
+const OUTER_PAD = 28;
+
+export const KIND_META: Record<ConnectionKind, { label: string; color: string; dash?: string; desc: string }> = {
+    static_door: { label: 'Static Door (1:1)', color: '#3fb950', desc: 'Permanent bidirectional step-on door between 2 rooms' },
+    conditional_door: { label: 'Conditional Door', color: '#2dd4bf', desc: 'Story/flag/selector-gated step-on door' },
+    interactive_door: { label: 'Interactive (B-trig)', color: '#60a5fa', desc: 'B-button doorway, hatch, transporter, or ladder' },
+    selector_portal: { label: 'Selector Portal', color: '#a78bfa', desc: 'Multi-subroom portal staged via WRAM selector ($234B/$24C3/$24FD/...)' },
+    cutscene_door: { label: 'Cutscene Door', color: '#f59e0b', desc: 'Step-on/B-trigger with cutscene/animation preamble' },
+    cutscene_chain: { label: 'Cutscene Chain', color: '#f472b6', dash: '6 4', desc: 'Enter-script auto-redirect (string of cutscene rooms)' },
+    windwalker_flight: { label: 'Windwalker', color: '#38bdf8', dash: '8 4', desc: 'Mode 7 Windwalker flight destination' },
+    one_way_drop: { label: 'One-Way Drop', color: '#f87171', dash: '5 3', desc: 'One-way pit, chute, collapsing bridge, or arena warp' },
+    boss_death_exit: { label: 'Boss Death Exit', color: '#fb7185', dash: '3 3', desc: '0x3F attach_script (hook 0x0200/0x0300) boss defeat warp' },
+    escape_hook: { label: 'Escape / Wings', color: '#94a3b8', dash: '2 4', desc: '0x3F attach_script Escape/Wings exit to dungeon entrance' },
+    character_switch: { label: 'Select Switch', color: '#facc15', dash: '4 3', desc: 'Pyramid Boy/Dog Select-button room swap' },
+    self_loop: { label: 'Self Loop', color: '#64748b', dash: '2 2', desc: 'Same-room warp (A → A)' },
+};
+
+function orderActRooms(actRooms: readonly WorldNode[], edges: readonly WorldEdge[]): WorldNode[] {
+    const byArea = new Map<string, WorldNode[]>();
+    for (const r of actRooms) {
+        const list = byArea.get(r.area) ?? [];
+        list.push(r);
+        byArea.set(r.area, list);
+    }
+    const degree = (r: WorldNode) => r.outEdgeIds.length + r.inEdgeIds.length;
+    const areaScore = (list: WorldNode[]) => {
+        const maxDeg = Math.max(...list.map(degree));
+        const minId = Math.min(...list.map((r) => r.mapId));
+        return -maxDeg * 1000 + minId;
+    };
+    const areas = [...byArea.entries()].sort((a, b) => areaScore(a[1]) - areaScore(b[1]));
+    const ordered: WorldNode[] = [];
+    const adj = new Map<number, number[]>();
+    for (const e of edges) {
+        if (e.sourceMap === e.targetMap) continue;
+        (adj.get(e.sourceMap) ?? (() => { const l: number[] = []; adj.set(e.sourceMap, l); return l; })()).push(e.targetMap);
+        (adj.get(e.targetMap) ?? (() => { const l: number[] = []; adj.set(e.targetMap, l); return l; })()).push(e.sourceMap);
+    }
+    for (const [, list] of areas) {
+        const areaSet = new Set(list.map((r) => r.mapId));
+        const sorted = [...list].sort((a, b) => degree(b) - degree(a) || a.mapId - b.mapId);
+        const seen = new Set<number>();
+        for (const seed of sorted) {
+            if (seen.has(seed.mapId)) continue;
+            const q = [seed];
+            seen.add(seed.mapId);
+            while (q.length) {
+                const cur = q.shift()!;
+                ordered.push(cur);
+                for (const nid of adj.get(cur.mapId) ?? []) {
+                    if (!areaSet.has(nid) || seen.has(nid)) continue;
+                    const node = list.find((r) => r.mapId === nid);
+                    if (node) { seen.add(nid); q.push(node); }
+                }
+            }
+        }
+    }
+    return ordered;
+}
+
+/** Lay out all rooms into Act columns and compute bounding coordinates. */
+export function layoutWorldGraph(graph: WorldGraph): GraphLayout {
+    const byAct = new Map<WorldAct, WorldNode[]>();
+    for (const r of graph.rooms) {
+        const list = byAct.get(r.act) ?? [];
+        list.push(r);
+        byAct.set(r.act, list);
+    }
+
+    const pos: Record<number, NodeBox> = {};
+    const zones: ActZone[] = [];
+    let curX = OUTER_PAD;
+    let maxH = 420;
+
+    for (const act of ACT_ORDER) {
+        const list = byAct.get(act);
+        if (!list || list.length === 0) continue;
+        const ordered = orderActRooms(list, graph.edges);
+        const cols = list.length <= 8 ? 1 : list.length <= 20 ? 2 : 3;
+        const rows = Math.ceil(ordered.length / cols);
+        const zoneW = ZONE_PAD_X * 2 + cols * NODE_W + (cols - 1) * GAP_X;
+        const zoneH = ZONE_PAD_TOP + ZONE_PAD_BOT + rows * NODE_H + Math.max(0, rows - 1) * GAP_Y;
+        zones.push({ act, x: curX, y: OUTER_PAD, w: zoneW, h: zoneH });
+
+        ordered.forEach((node, idx) => {
+            const c = idx % cols;
+            const r = Math.floor(idx / cols);
+            const x = curX + ZONE_PAD_X + c * (NODE_W + GAP_X);
+            const y = OUTER_PAD + ZONE_PAD_TOP + r * (NODE_H + GAP_Y);
+            pos[node.mapId] = { x, y, w: NODE_W, h: NODE_H, cx: x + NODE_W / 2, cy: y + NODE_H / 2 };
+        });
+
+        curX += zoneW + ZONE_GAP_X;
+        if (OUTER_PAD + zoneH + OUTER_PAD > maxH) maxH = OUTER_PAD + zoneH + OUTER_PAD;
+    }
+
+    return { width: Math.max(800, curX - ZONE_GAP_X + OUTER_PAD), height: maxH, zones, pos };
+}
+
+/** Compute an SVG path `d` for an edge, separating parallel/bidirectional edges cleanly. */
+export function edgePathD(
+    e: Pick<WorldEdge, 'sourceMap' | 'targetMap'>,
+    a: NodeBox,
+    b: NodeBox,
+    slotIndex: number,
+    slotCount: number,
+): string {
+    if (e.sourceMap === e.targetMap) {
+        const x0 = a.x + a.w - 14;
+        const y0 = a.y + 4;
+        return `M${x0},${y0} C${x0 + 36},${y0 - 34} ${x0 + 44},${y0 + 28} ${a.x + a.w},${a.cy + 4}`;
+    }
+    const dx = b.cx - a.cx;
+    const dy = b.cy - a.cy;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const spread = slotCount <= 1 ? (e.sourceMap < e.targetMap ? 12 : -12) : (slotIndex - (slotCount - 1) / 2) * 20;
+    const crossBoost = Math.abs(dx) > 360 ? Math.min(80, Math.abs(dx) * 0.08) * (e.sourceMap < e.targetMap ? -1 : 1) : 0;
+    const curve = spread + crossBoost;
+    const mx = (a.cx + b.cx) / 2 + nx * curve;
+    const my = (a.cy + b.cy) / 2 + ny * curve;
+
+    // Trim endpoints to node box edges along direction toward control point.
+    const trim = (box: NodeBox, tx: number, ty: number) => {
+        const vx = tx - box.cx;
+        const vy = ty - box.cy;
+        const sx = vx === 0 ? 1e9 : (box.w / 2 + 2) / Math.abs(vx);
+        const sy = vy === 0 ? 1e9 : (box.h / 2 + 2) / Math.abs(vy);
+        const t = Math.min(1, Math.min(sx, sy));
+        return [Math.round(box.cx + vx * t), Math.round(box.cy + vy * t)];
+    };
+    const [x1, y1] = trim(a, mx, my);
+    const [x2, y2] = trim(b, mx, my);
+    return `M${x1},${y1} Q${Math.round(mx)},${Math.round(my)} ${x2},${y2}`;
+}

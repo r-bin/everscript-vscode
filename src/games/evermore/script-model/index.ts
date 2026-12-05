@@ -42,3 +42,9 @@ export { REASON_LABELS, reasonToRole, classifyInstruction, classifyScriptLines }
 export type { LineCategory, LineUsage } from './line-usage';
 export { segmentMergedScript, segmentInstructions, sectionsAtLine, extractExitLogic } from './blocks';
 export type { SectionKind, ScriptSection, SegmentOptions, ExitLogicExtraction, ExitSectionMeta, ExtractedExitBlock } from './blocks';
+export { buildWorldGraph, normalizeSelectorWrites } from './world-graph';
+export { classifyConnectionKind, traceCutsceneChains } from './world-graph-pairing';
+export type {
+    WorldAct, RoomRole, ConnectionKind, ShufflePool, EdgeSourceKind, SvgRect,
+    WorldEdge, WorldEntrance, WorldDoorPair, CutsceneChain, WorldNode, WorldGraphStats, WorldGraph,
+} from './world-graph-types';

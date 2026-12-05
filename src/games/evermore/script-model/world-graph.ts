@@ -1,0 +1,291 @@
+// Ownership: unified Evermore World Map & Door Connection Graph builder (pure; zero VS Code/DOM).
+// Scans all rooms, triggers, enter redirects, and 0x3F attach_script hooks; normalizes selectors,
+// delegates pairing/classification/chain tracing to world-graph-pairing.ts, and builds WorldGraph.
+
+import { Fact, Operand, ScriptRom, facts, roomCount, roomScripts, walk } from '../script-vm';
+import { classifyRomScript, type ScriptReason, type ScriptTriggerMeta } from './classify';
+import { mapName } from './names';
+import { paths } from './paths';
+import {
+    auditEnterScript, decomposeExitPaths, groupWideDoorways, inspectTransitionGlobals,
+    type DecomposedExit, type EnterInvariantAudit, type SelectorWrite, type TransitionGlobalInfo,
+} from './transition-audit';
+import { classifyConnectionKind, pairDoorEdges, shufflePoolOf, traceCutsceneChains } from './world-graph-pairing';
+import {
+    WORLD_ACTS, type ConnectionKind, type EdgeSourceKind, type RoomRole, type ShufflePool,
+    type SvgRect, type WorldAct, type WorldEdge, type WorldEntrance, type WorldGraph, type WorldNode,
+} from './world-graph-types';
+
+const WINDWALKER_PITS = new Set([0x04, 0x36, 0x39, 0x3A]);
+const MULTI_SUBROOM_HUBS = new Set([0x35, 0x3E, 0x48, 0x51, 0x63, 0x74, 0x7D]);
+const CUTSCENE_ONLY_MAPS = new Set([0x02, 0x31, 0x32, 0x53, 0x61]);
+const hex2 = (n: number): string => '0x' + n.toString(16).padStart(2, '0').toUpperCase();
+const u16Op = (op: Operand | undefined): number | undefined => (op?.k === 'u16' ? op.value : undefined);
+
+function actOf(fullName: string): WorldAct {
+    const head = fullName.split(' › ')[0] ?? '';
+    return (WORLD_ACTS as readonly string[]).includes(head) ? (head as WorldAct) : 'Other';
+}
+
+function areaAndShortOf(fullName: string): { area: string; shortName: string } {
+    const parts = fullName.split(' › ').map((s) => s.trim()).filter(Boolean);
+    if (parts.length >= 3) return { area: parts[1], shortName: parts.slice(2).join(' › ') };
+    if (parts.length === 2) return { area: parts[0], shortName: parts[1] };
+    return { area: 'Other', shortName: fullName };
+}
+
+/** Keep only the last write per (addr, bit) along a path so duplicate selector staging collapses. */
+export function normalizeSelectorWrites(writes: readonly SelectorWrite[]): SelectorWrite[] {
+    const byKey = new Map<string, SelectorWrite>();
+    for (const w of writes) byKey.set(`${w.addr}:${w.bit ?? ''}`, w);
+    return [...byKey.values()];
+}
+
+interface RawFallbackExit {
+    exit: DecomposedExit;
+    reason: ScriptReason;
+    sourceKind: EdgeSourceKind;
+    hookMask?: number;
+}
+
+function walkScriptExitsFallback(
+    rom: ScriptRom, meta: ScriptTriggerMeta, reason: ScriptReason,
+    existingLmAddrs: ReadonlySet<number>, sourceKind: EdgeSourceKind, hookMask?: number,
+): RawFallbackExit[] {
+    const out: RawFallbackExit[] = [];
+    const seen = new Set<number>([meta.entry]);
+    const queue = [meta.entry];
+    const lmSeen = new Set<number>();
+    while (queue.length) {
+        const entry = queue.pop()!;
+        const w = walk(rom, [entry], false);
+        for (const [addr, ins] of w.instructions) {
+            const f: Fact = facts(ins);
+            if (((f.k === 'call' && f.global === null) || f.k === 'start') && ins.target !== null && !seen.has(ins.target) && rom.contains(ins.target)) {
+                seen.add(ins.target);
+                queue.push(ins.target);
+            }
+            if (f.k === 'changeMap' && f.map !== null && !existingLmAddrs.has(addr) && !lmSeen.has(addr)) {
+                lmSeen.add(addr);
+                out.push({
+                    reason, sourceKind, hookMask,
+                    exit: {
+                        sourceMap: meta.mapId, sourceMapName: meta.mapName, kind: meta.kind, triggerIndex: meta.index,
+                        ...(meta.rect ? { rect: meta.rect } : {}), scriptEntry: meta.entry, changeMapAt: addr,
+                        targetMap: f.map, targetMapName: mapName(f.map) || `room_0x${f.map.toString(16)}`,
+                        tileX: f.x, tileY: f.y, enterDirection: null, prepareGlobals: [], guards: [],
+                        sourcePreamble: [], departure: [], destinationPrep: [],
+                        unknownPreOps: sourceKind === 'attach_script' ? [] : ['paths_fallback'],
+                        selectorWrites: [], splitClean: sourceKind === 'attach_script', linePhases: [],
+                    },
+                });
+            }
+        }
+    }
+    return out;
+}
+
+function collectAttachExits(
+    rom: ScriptRom, mapId: number, mapNameStr: string, entries: readonly number[],
+    globals: Map<number, TransitionGlobalInfo>, seenAttach: Set<string>,
+): RawFallbackExit[] {
+    const out: RawFallbackExit[] = [];
+    const seenScripts = new Set<number>(entries);
+    const queue = [...entries];
+    while (queue.length) {
+        const entry = queue.pop()!;
+        const w = walk(rom, [entry], false);
+        for (const ins of w.instructions.values()) {
+            const f = facts(ins);
+            if (((f.k === 'call' && f.global === null) || f.k === 'start') && ins.target !== null && !seenScripts.has(ins.target) && rom.contains(ins.target)) {
+                seenScripts.add(ins.target);
+                queue.push(ins.target);
+            }
+            if (ins.opcode !== 0x3E && ins.opcode !== 0x3F) continue;
+            const sid = ins.opcode === 0x3F ? u16Op(ins.operands[2]) : u16Op(ins.operands[1]);
+            const hookMask = ins.opcode === 0x3F ? u16Op(ins.operands[1]) : undefined;
+            if (sid === undefined) continue;
+            let target = -1;
+            try { target = rom.triggerScript(sid); } catch { continue; }
+            if (!rom.contains(target)) continue;
+            const key = `${mapId}:${target}:${hookMask ?? ''}`;
+            if (seenAttach.has(key)) continue;
+            seenAttach.add(key);
+            const meta: ScriptTriggerMeta = { mapId, mapName: mapNameStr, kind: 'b-trigger', index: -1, scriptId: sid, entry: target };
+            const pathExits = decomposeExitPaths(meta, paths(rom, target).paths, globals);
+            const lmSet = new Set(pathExits.map((e) => e.changeMapAt));
+            for (const ex of pathExits) {
+                ex.selectorWrites = normalizeSelectorWrites(ex.selectorWrites);
+                out.push({ exit: ex, reason: 'exit_special', sourceKind: 'attach_script', hookMask });
+            }
+            out.push(...walkScriptExitsFallback(rom, meta, 'exit_special', lmSet, 'attach_script', hookMask));
+        }
+    }
+    return out;
+}
+
+/** Build the complete Evermore World Map & Door Connection Graph from a ROM. */
+export function buildWorldGraph(rom: ScriptRom): WorldGraph {
+    const totalRooms = roomCount(rom);
+    const globals = inspectTransitionGlobals(rom);
+    const rawTriggerExits: DecomposedExit[] = [];
+    const reasonByExitSig = new Map<string, { reason: ScriptReason; guards: string[] }>();
+    const attachRecords: RawFallbackExit[] = [];
+    const roomRects = new Map<number, Map<string, SvgRect>>();
+    const enterAudits = new Map<number, EnterInvariantAudit>();
+    const roomOrigin = new Map<number, { originX: number; originY: number; hasEnter: boolean }>();
+    const seenAttach = new Set<string>();
+    const sigOf = (e: DecomposedExit) => `${e.sourceMap}:${e.kind}:${e.triggerIndex}:${e.changeMapAt}`;
+
+    for (let mapId = 0; mapId < totalRooms; mapId++) {
+        const rs = roomScripts(rom, mapId);
+        const fullName = mapName(mapId) || `room_${hex2(mapId)}`;
+        roomOrigin.set(mapId, { originX: rs.originX, originY: rs.originY, hasEnter: rs.enter !== null && rom.contains(rs.enter) });
+        const tRectMap = new Map<string, SvgRect>();
+        roomRects.set(mapId, tRectMap);
+
+        const scripts: ScriptTriggerMeta[] = [];
+        if (rs.enter !== null && rom.contains(rs.enter)) scripts.push({ mapId, mapName: fullName, kind: 'enter', index: -1, entry: rs.enter });
+        let stepIdx = 0;
+        let bIdx = 0;
+        for (const t of rs.triggers) {
+            if (!rom.contains(t.script)) continue;
+            const kind = t.kind === 'step' ? 'step-on' : 'b-trigger';
+            const index = t.kind === 'step' ? stepIdx++ : bIdx++;
+            tRectMap.set(`${kind}:${index}`, {
+                x1: (t.x1 - rs.originX) * 2, y1: (t.y1 - rs.originY) * 2,
+                x2: (t.x2 - rs.originX) * 2, y2: (t.y2 - rs.originY) * 2,
+            });
+            scripts.push({ mapId, mapName: fullName, kind, index, scriptId: t.id, rect: { x1: t.x1, y1: t.y1, x2: t.x2, y2: t.y2 }, entry: t.script });
+        }
+
+        for (const meta of scripts) {
+            const p = classifyRomScript(rom, meta);
+            if (meta.kind === 'enter') enterAudits.set(mapId, auditEnterScript(p));
+            const pathExits = decomposeExitPaths(meta, paths(rom, meta.entry).paths, globals);
+            const seenLm = new Set(pathExits.map((e) => e.changeMapAt));
+            const allForScript = [...pathExits, ...walkScriptExitsFallback(rom, meta, p.reason, seenLm, meta.kind).map((f) => f.exit)];
+            for (const ex of allForScript) {
+                ex.selectorWrites = normalizeSelectorWrites(ex.selectorWrites);
+                rawTriggerExits.push(ex);
+                reasonByExitSig.set(sigOf(ex), { reason: p.reason, guards: ex.guards });
+            }
+        }
+        attachRecords.push(...collectAttachExits(rom, mapId, fullName, scripts.map((s) => s.entry), globals, seenAttach));
+    }
+
+    const groups = groupWideDoorways(rawTriggerExits);
+    const edges: WorldEdge[] = [];
+    const selectorAddrsByEdge = new Map<number, number[]>();
+
+    for (const g of groups) {
+        const matching = rawTriggerExits.filter((e) =>
+            e.sourceMap === g.sourceMap && e.kind === g.kind && g.triggerIndices.includes(e.triggerIndex)
+            && e.targetMap === g.targetMap && e.tileX === g.tileX && e.tileY === g.tileY && e.enterDirection === g.enterDirection,
+        );
+        const metaInfo = matching.length ? reasonByExitSig.get(sigOf(matching[0])) : undefined;
+        const rectSvg = g.kind !== 'enter' ? roomRects.get(g.sourceMap)?.get(`${g.kind}:${g.triggerIndices[0]}`) : undefined;
+        const id = edges.length;
+        selectorAddrsByEdge.set(id, g.selectorWrites.map((s) => s.addr));
+        edges.push({
+            id, sourceMap: g.sourceMap, targetMap: g.targetMap, kind: 'static_door', sourceKind: g.kind,
+            triggerIndices: g.triggerIndices, scriptEntry: matching[0]?.scriptEntry ?? 0, changeMapAt: matching[0]?.changeMapAt ?? 0,
+            ...(rectSvg ? { rectSvg } : {}), tileX: g.tileX, tileY: g.tileY, enterDirection: g.enterDirection,
+            selectors: g.selectorWrites.map((s) => `${s.name}=${s.value ?? '?'}`),
+            guards: [...new Set(matching.flatMap((m) => m.guards))],
+            splitClean: g.splitClean, unknownPreOps: g.unknownPreOps,
+            bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'one_way',
+            reason: metaInfo?.reason ?? 'exit_door',
+        });
+    }
+
+    for (const rec of attachRecords) {
+        const ex = rec.exit;
+        const id = edges.length;
+        selectorAddrsByEdge.set(id, ex.selectorWrites.map((s) => s.addr));
+        edges.push({
+            id, sourceMap: ex.sourceMap, targetMap: ex.targetMap, kind: 'escape_hook', sourceKind: 'attach_script',
+            triggerIndices: [], scriptEntry: ex.scriptEntry, changeMapAt: ex.changeMapAt,
+            tileX: ex.tileX, tileY: ex.tileY, enterDirection: ex.enterDirection,
+            selectors: ex.selectorWrites.map((s) => `${s.name}=${s.value ?? '?'}`), guards: ex.guards,
+            splitClean: ex.splitClean, unknownPreOps: ex.unknownPreOps,
+            bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'special_hook',
+            reason: rec.reason, hookMask: rec.hookMask,
+        });
+    }
+
+    const doorPairs = pairDoorEdges(edges, roomRects);
+    const roomPairSet = new Set(edges.filter((e) => e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger').map((e) => `${e.sourceMap}->${e.targetMap}`));
+    for (const e of edges) {
+        e.kind = classifyConnectionKind({
+            sourceMap: e.sourceMap, targetMap: e.targetMap, sourceKind: e.sourceKind, reason: e.reason,
+            bidirectional: e.bidirectional, hasReverseRoom: roomPairSet.has(`${e.targetMap}->${e.sourceMap}`),
+            selectorAddrs: selectorAddrsByEdge.get(e.id) ?? [], selectorStrings: e.selectors, hookMask: e.hookMask,
+        });
+        e.shufflePool = shufflePoolOf(e);
+    }
+
+    const entByKey = new Map<string, WorldEntrance>();
+    for (const e of edges) {
+        const key = `${e.targetMap}:${e.tileX}:${e.tileY}:${e.enterDirection ?? ''}:${e.selectors.slice().sort().join(',')}`;
+        let ent = entByKey.get(key);
+        if (!ent) {
+            ent = { id: entByKey.size, mapId: e.targetMap, tileX: e.tileX, tileY: e.tileY, enterDirection: e.enterDirection, selectors: e.selectors, coordCollision: false, incomingEdgeIds: [] };
+            entByKey.set(key, ent);
+        }
+        ent.incomingEdgeIds.push(e.id);
+    }
+    const entrances = [...entByKey.values()];
+    const coordFreq = new Map<string, number>();
+    for (const ent of entrances) coordFreq.set(`${ent.mapId}:${ent.tileX}:${ent.tileY}`, (coordFreq.get(`${ent.mapId}:${ent.tileX}:${ent.tileY}`) ?? 0) + 1);
+    for (const ent of entrances) if ((coordFreq.get(`${ent.mapId}:${ent.tileX}:${ent.tileY}`) ?? 0) > 1) ent.coordCollision = true;
+
+    const nameLookup = (id: number) => mapName(id) || `room_${hex2(id)}`;
+    const cutsceneChains = traceCutsceneChains(edges, nameLookup);
+
+    const rooms: WorldNode[] = [];
+    for (let mapId = 0; mapId < totalRooms; mapId++) {
+        const name = nameLookup(mapId);
+        const { area, shortName } = areaAndShortOf(name);
+        const orig = roomOrigin.get(mapId) ?? { originX: 0, originY: 0, hasEnter: false };
+        const ea = enterAudits.get(mapId);
+        const outEdgeIds = edges.filter((e) => e.sourceMap === mapId).map((e) => e.id);
+        const inEdgeIds = edges.filter((e) => e.targetMap === mapId).map((e) => e.id);
+        const entranceIds = entrances.filter((ent) => ent.mapId === mapId).map((ent) => ent.id);
+        let role: RoomRole = 'normal';
+        if (!orig.hasEnter && outEdgeIds.length === 0 && inEdgeIds.length === 0) role = 'test_unused';
+        else if (WINDWALKER_PITS.has(mapId)) role = 'windwalker_hub';
+        else if (MULTI_SUBROOM_HUBS.has(mapId)) role = 'multi_subroom_hub';
+        else if (CUTSCENE_ONLY_MAPS.has(mapId)) role = 'cutscene_only';
+        else if (outEdgeIds.some((id) => edges[id].kind === 'boss_death_exit')) role = 'boss_arena';
+
+        rooms.push({
+            mapId, hex: hex2(mapId), name, shortName, act: actOf(name), area, role, hasEnter: orig.hasEnter,
+            originX: orig.originX, originY: orig.originY,
+            selectorsRead: ea?.selectorsRead ?? [], invariants: ea?.invariants ?? null,
+            checksInAnimation: ea?.checksInAnimation ?? false, checksChangeMusic: ea?.checksChangeMusic ?? false,
+            outEdgeIds, inEdgeIds, entranceIds, coupledCount: outEdgeIds.filter((id) => edges[id].bidirectional).length,
+        });
+    }
+
+    const byKind = {} as Record<ConnectionKind, number>;
+    const byAct = {} as Record<WorldAct, number>;
+    const byShufflePool = {} as Record<ShufflePool, number>;
+    for (const r of rooms) byAct[r.act] = (byAct[r.act] ?? 0) + 1;
+    let cleanEdges = 0;
+    let dirtyEdges = 0;
+    for (const e of edges) {
+        byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
+        byShufflePool[e.shufflePool] = (byShufflePool[e.shufflePool] ?? 0) + 1;
+        if (e.splitClean) cleanEdges++; else dirtyEdges++;
+    }
+
+    return {
+        rooms, edges, entrances, doorPairs, cutsceneChains,
+        stats: {
+            totalRooms: rooms.length, totalEdges: edges.length, totalEntrances: entrances.length,
+            coupledPairs: doorPairs.length, cutsceneChains: cutsceneChains.length,
+            cleanEdges, dirtyEdges, byKind, byAct, byShufflePool,
+        },
+    };
+}

@@ -2,6 +2,7 @@
  "//": "Test tiers (docs/cleanup.md 6.6, guide \u00a74). unit: no ROM, no browser, no built cores. rom: needs a ROM from the ROM library (skips without). dom: headless Chromium (Playwright). emulator: the built snes9x cores. Every tests/**/*.test.js is in one tier or in manual. Run: node tools/test.mts <tier...>",
  "unit": [
   "tests/script-model/classify.test.mts",
+  "tests/script-model/world-graph.test.mts",
   "tests/tools/heat-govern.test.mts",
   "tests/memory/activation.test.js",
   "tests/memory/bundle.test.js",
@@ -99,6 +100,7 @@
   "tests/memory/scripts-tab.test.js",
   "tests/memory/data-tab.test.js",
   "tests/memory/routes-tab.test.js",
+  "tests/memory/world-tab.test.mts",
   "tests/memory/code-tab.test.mts",
   "tests/mana/mana-panel-dom.test.js",
   "tests/mana/mana-map-editor-dom.test.js",

@@ -17,6 +17,7 @@ const musicDir   = path.join(HERE, '../../music/webview');
 const scriptsDir = path.join(HERE, '../../scripts-tab/webview');
 const dataDir    = path.join(HERE, '../../data-tab/webview');
 const routesDir  = path.join(HERE, '../../routes/webview');
+const worldDir   = path.join(HERE, '../../world-tab/webview');
 const codeDir    = path.join(HERE, '../../code-tab/webview');
 
 const fileCache = new Map<string, string>();
@@ -51,10 +52,10 @@ function inject(text: string, placeholder: string, content: string) {
 /** The page script's parts, each already read; `spritesData`, `romJs`, `musicJs`, `scriptsJs`, `dataJs` and `wramJs` may be absent. */
 interface MainJsParts {
   jsData: string; roomsData: string; scalingData: string; spritesData?: string; roomsJs: string; scalingJs: string; spritesJs?: string;
-  docsJs: string; rngJs: string; romJs?: string; musicJs?: string; scriptsJs?: string; dataJs?: string; routesJs?: string; codeJs?: string; wramJs?: string;
+  docsJs: string; rngJs: string; romJs?: string; musicJs?: string; scriptsJs?: string; dataJs?: string; routesJs?: string; worldJs?: string; codeJs?: string; wramJs?: string;
 }
 
-function buildMainJs({ jsData, roomsData, scalingData, spritesData, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs, musicJs, scriptsJs, dataJs, routesJs, codeJs, wramJs }: MainJsParts) {
+function buildMainJs({ jsData, roomsData, scalingData, spritesData, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs, musicJs, scriptsJs, dataJs, routesJs, worldJs, codeJs, wramJs }: MainJsParts) {
   let out = loadFile(path.join(HERE, 'shared.js'));
   for (const [placeholder, content] of [
     ['__JS_DATA__', jsData],
@@ -71,6 +72,7 @@ function buildMainJs({ jsData, roomsData, scalingData, spritesData, roomsJs, sca
     ['__SCRIPTS_JS__', scriptsJs || ''],
     ['__DATA_JS__', dataJs || ''],
     ['__ROUTES_JS__', routesJs || ''],
+    ['__WORLD_JS__', worldJs || ''],
     ['__CODE_JS__', codeJs || ''],
     ['__WRAM_JS__', wramJs || ''],
   ]) {
@@ -226,6 +228,7 @@ export const css = loadFile(path.join(coreWebviewDir, 'shared.css')) + '\n'
     + loadFile(path.join(scriptsDir, 'scripts-tab.css')) + '\n'
     + loadFile(path.join(dataDir, 'data-tab.css')) + '\n'
     + loadFile(path.join(routesDir, 'routes-tab.css')) + '\n'
+    + loadFile(path.join(worldDir, 'world-tab.css')) + '\n'
     + loadFile(path.join(codeDir, 'code-tab.css')) + '\n'
     + loadFile(path.join(HERE, 'ppu-views.css'));
 export function scalingJs() { return loadScalingJs(); }
@@ -247,6 +250,9 @@ export const scriptsJs = [pageBundle('scripts-maps'), pageBundle('scripts-listin
 export const dataJs = pageBundle('data-tab') + '\nDataTab.setupDataTab(function (m) { if (vs) vs.postMessage(m); }, typeof ACTIVE_TAB !== \'undefined\' ? ACTIVE_TAB : \'\');';
 // The Routes tab is TypeScript (routes-tab.dom.ts): its bundle declares `RoutesTab`; the page hands it `vs` and the Maps tab's room opener.
 export const routesJs = pageBundle('routes-tab') + '\nRoutesTab.setupRoutesTab(function (m) { if (vs) vs.postMessage(m); }, typeof ACTIVE_TAB !== \'undefined\' ? ACTIVE_TAB : \'\',' +
+  ' typeof gotoVanillaRoom === \'function\' ? gotoVanillaRoom : null);';
+// The World tab is TypeScript (world-tab.dom.ts): its bundle declares `WorldTab`; the page hands it `vs` and the Maps tab's room opener.
+export const worldJs = pageBundle('world-tab') + '\nWorldTab.setupWorldTab(function (m) { if (vs) vs.postMessage(m); }, typeof ACTIVE_TAB !== \'undefined\' ? ACTIVE_TAB : \'\',' +
   ' typeof gotoVanillaRoom === \'function\' ? gotoVanillaRoom : null);';
 // The Code tab is TypeScript (code-tab.dom.ts): its bundle declares `CodeTab`; the page hands it `vs`.
 export const codeJs = pageBundle('code-tab') + '\nCodeTab.setupCodeTab(function (m) { if (vs) vs.postMessage(m); }, typeof ACTIVE_TAB !== \'undefined\' ? ACTIVE_TAB : \'\');';

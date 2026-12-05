@@ -11,6 +11,7 @@ import { handlesMusicMessage, handleMusicMessage, buildMusicModel, trackSequence
 import { handlesScriptsMessage, handleScriptsMessage } from './scripts-tab';
 import { handlesDataMessage, handleDataMessage } from './data-tab';
 import { handlesRoutesMessage, handleRoutesMessage } from './routes';
+import { handlesWorldMessage, handleWorldMessage } from './world-tab';
 import { handlesCodeMessage, handleCodeMessage } from './code-tab';
 import { handlesEditorMessage, handleEditorMessage } from './rooms/editor-host';
 import { handlesSpritesMessage, handleSpritesMessage } from './sprites/radar-host';
@@ -222,6 +223,19 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                 open: (file) => fs.existsSync(file)
                     ? vscode.window.showTextDocument(vscode.Uri.file(file))
                     : vscode.window.showWarningMessage('Not in this install: ' + path.basename(file) + ' (the notes ship with the repository only).'),
+            });
+        } else if (handlesWorldMessage(msg.command)) {
+            const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+            handleWorldMessage(msg, {
+                post: (m) => radar.panel?.webview.postMessage(m),
+                loadRom: () => romReaders.loadRomBuffer(_ws, ''),
+                saveJson: async (content, defaultName) => {
+                    const uri = await vscode.window.showSaveDialog({ defaultUri: _ws ? vscode.Uri.file(path.join(_ws, defaultName)) : undefined, filters: { JSON: ['json'] } });
+                    if (!uri) return false;
+                    fs.writeFileSync(uri.fsPath, content, 'utf8');
+                    vscode.window.showInformationMessage(`Saved ${path.basename(uri.fsPath)}`);
+                    return true;
+                },
             });
         } else if (handlesCodeMessage(msg.command)) {
             // The Code tab (src/games/evermore/code-tab/README.md): every known routine, read from

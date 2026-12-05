@@ -1,0 +1,146 @@
+// Ownership: types for the Evermore World Map & Door Connection Graph (pure; zero VS Code/DOM/Node deps).
+
+export const WORLD_ACTS = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'] as const;
+
+export type WorldAct = typeof WORLD_ACTS[number];
+
+export type RoomRole = 'normal' | 'multi_subroom_hub' | 'boss_arena' | 'windwalker_hub' | 'cutscene_only' | 'test_unused';
+
+export type ConnectionKind =
+    | 'static_door'
+    | 'conditional_door'
+    | 'interactive_door'
+    | 'selector_portal'
+    | 'cutscene_door'
+    | 'cutscene_chain'
+    | 'windwalker_flight'
+    | 'one_way_drop'
+    | 'boss_death_exit'
+    | 'escape_hook'
+    | 'character_switch'
+    | 'self_loop';
+
+export type ShufflePool =
+    | 'coupled_door'
+    | 'selector_hub'
+    | 'shared_interior'
+    | 'one_way'
+    | 'windwalker'
+    | 'cutscene_excluded'
+    | 'special_hook'
+    | 'self_loop';
+
+export type EdgeSourceKind = 'enter' | 'step-on' | 'b-trigger' | 'attach_script';
+
+export interface SvgRect {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+}
+
+export interface WorldEdge {
+    id: number;
+    sourceMap: number;
+    targetMap: number;
+    kind: ConnectionKind;
+    sourceKind: EdgeSourceKind;
+    triggerIndices: number[];
+    scriptEntry: number;
+    changeMapAt: number;
+    rectSvg?: SvgRect;
+    tileX: number;
+    tileY: number;
+    enterDirection: number | null;
+    selectors: string[];
+    guards: string[];
+    splitClean: boolean;
+    unknownPreOps: string[];
+    bidirectional: boolean;
+    pairedEdgeId: number | null;
+    pairMethod: 'geometry' | 'selector' | null;
+    shufflePool: ShufflePool;
+    reason: string;
+    hookMask?: number;
+}
+
+export interface WorldEntrance {
+    id: number;
+    mapId: number;
+    tileX: number;
+    tileY: number;
+    enterDirection: number | null;
+    selectors: string[];
+    coordCollision: boolean;
+    incomingEdgeIds: number[];
+}
+
+export interface WorldDoorPair {
+    id: number;
+    edgeA: number;
+    edgeB: number;
+    mapA: number;
+    mapB: number;
+    method: 'geometry' | 'selector';
+    clean: boolean;
+}
+
+export interface CutsceneChain {
+    id: number;
+    label: string;
+    rooms: number[];
+    edgeIds: number[];
+    kinds: ConnectionKind[];
+}
+
+export interface WorldInvariants {
+    setsDogBreed: boolean;
+    setsCurrency: boolean;
+    setsPacified: boolean;
+    setsMapPalette: boolean;
+    setsMusicVolume: boolean;
+    touchesPartySplit: boolean;
+}
+
+export interface WorldNode {
+    mapId: number;
+    hex: string;
+    name: string;
+    shortName: string;
+    act: WorldAct;
+    area: string;
+    role: RoomRole;
+    hasEnter: boolean;
+    originX: number;
+    originY: number;
+    selectorsRead: string[];
+    invariants: WorldInvariants | null;
+    checksInAnimation: boolean;
+    checksChangeMusic: boolean;
+    outEdgeIds: number[];
+    inEdgeIds: number[];
+    entranceIds: number[];
+    coupledCount: number;
+}
+
+export interface WorldGraphStats {
+    totalRooms: number;
+    totalEdges: number;
+    totalEntrances: number;
+    coupledPairs: number;
+    cutsceneChains: number;
+    cleanEdges: number;
+    dirtyEdges: number;
+    byKind: Record<ConnectionKind, number>;
+    byAct: Record<WorldAct, number>;
+    byShufflePool: Record<ShufflePool, number>;
+}
+
+export interface WorldGraph {
+    rooms: WorldNode[];
+    edges: WorldEdge[];
+    entrances: WorldEntrance[];
+    doorPairs: WorldDoorPair[];
+    cutsceneChains: CutsceneChain[];
+    stats: WorldGraphStats;
+}

@@ -10,6 +10,8 @@ Status: **Phase 0 audit built (`🟨`); Phases 1–4 not started (`🟥`).** See
 | [../plans/door-randomizer.md](../plans/door-randomizer.md) | Architectural design: `PREPARE_ROOM_CHANGE_*` / `FADE_IN` decoupling, custom opcode `enter_portal`, `ENTRANCE_TABLE`, `PORTAL_SHUFFLE_TABLE`, `$8C:CE99` enter hook, and softlock hazards |
 | [../scripts/block-detection.md](../scripts/block-detection.md) | How `script-model` classifies scripts and segments `room_init`, `enter`, `exit_room`, `cutscene`, etc. |
 | [../../tools/script-classify/README.md](../../tools/script-classify/README.md) | CLI audit tool (`npm run script:classify`) |
+| [../../tools/door-graph/README.md](../../tools/door-graph/README.md) | World Map & Door Graph dumper / standalone HTML visualizer (`npm run door:graph`) |
+| [../../src/games/evermore/world-tab/README.md](../../src/games/evermore/world-tab/README.md) | Visual **🌐 World** tab inside the VS Code Memory Radar panel |
 
 ## Quick Audit
 
@@ -17,4 +19,6 @@ Status: **Phase 0 audit built (`🟨`); Phases 1–4 not started (`🟥`).** See
 npm run build:ts
 npm run script:classify -- --doors-only
 npm run script:classify -- --room 04,18,25,33,7b,0d --blocks
+npm run door:graph -- --markdown
+npm run door:graph -- --json out/door-graph.json --html out/door-graph.html
 ```

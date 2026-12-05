@@ -1,0 +1,51 @@
+/* World tab (src/games/evermore/world-tab). Shares .scr-pane layout tokens from scripts-tab.css. */
+.wld-pane .scr-body{grid-template-columns:minmax(190px,245px) minmax(420px,1.55fr) minmax(270px,340px)}
+.wld-top{gap:8px;padding:6px 8px}
+.wld-stats{font-size:11.5px;color:var(--scr-dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wld-stats b{color:var(--vscode-foreground,#ccc)}
+.wld-clean-stat{color:var(--vscode-charts-green,#89d185)}
+.wld-dirty-stat{color:var(--vscode-charts-orange,#d18616)}
+.wld-sel{background:var(--vscode-dropdown-background,#3c3c3c);color:var(--vscode-dropdown-foreground,#ccc);border:1px solid var(--vscode-dropdown-border,#4a4a4a);border-radius:3px;padding:3px 6px;font:12px inherit}
+.wld-search{width:170px}
+.wld-actions{display:inline-flex;gap:4px;margin-left:auto;flex-shrink:0}
+.wld-filters{display:flex;flex-wrap:wrap;gap:4px;padding:5px 8px;border-bottom:1px solid var(--scr-line);background:var(--scr-card);flex-shrink:0}
+.wld-kchip{display:inline-flex;align-items:center;gap:5px;opacity:.55;border-color:var(--scr-line);background:transparent}
+.wld-kchip.wld-kon{opacity:1;border-color:var(--kcol);background:rgba(128,128,128,.12)}
+.wld-dot{width:8px;height:8px;border-radius:50%;background:var(--kcol);display:inline-block;flex-shrink:0}
+.wld-canvas-wrap{position:relative;padding:0;overflow:hidden;background:radial-gradient(circle at 20% 20%,rgba(79,193,255,.04),transparent 60%),var(--vscode-editor-background,#1e1e1e);cursor:grab;user-select:none}
+.wld-canvas-wrap:active{cursor:grabbing}
+#wld-svg{display:block;width:100%;height:100%}
+.wld-hud{position:absolute;left:10px;bottom:8px;font-size:11px;color:var(--scr-dim);background:rgba(20,20,24,.78);padding:3px 8px;border-radius:4px;border:1px solid var(--scr-line);pointer-events:none}
+.wld-zone rect{fill:rgba(128,128,128,.05);stroke:var(--scr-line);stroke-width:1.2}
+.wld-zone text{fill:var(--scr-dim);font:700 13px var(--vscode-font-family,-apple-system,sans-serif);text-transform:uppercase;letter-spacing:.08em}
+.wld-edge{fill:none;stroke-width:1.6;opacity:.62;cursor:pointer;transition:opacity .12s}
+.wld-edge:hover,.wld-edge.wld-lit{opacity:1;stroke-width:2.8}
+.wld-edge.wld-esel{opacity:1;stroke-width:3.6;filter:drop-shadow(0 0 3px rgba(255,255,255,.45))}
+.wld-edge.wld-dim,.wld-node.wld-dim{opacity:.14}
+.wld-node{cursor:pointer}
+.wld-node rect{fill:var(--scr-card);stroke:var(--scr-line);stroke-width:1.4}
+.wld-node:hover rect{stroke:#4fc1ff;stroke-width:2}
+.wld-node.wld-nsel rect{stroke:#fff;stroke-width:2.4;fill:rgba(79,193,255,.16)}
+.wld-node.wld-role-multi_subroom_hub rect{stroke:#a78bfa;stroke-width:2}
+.wld-node.wld-role-windwalker_hub rect{stroke:#38bdf8;stroke-width:2}
+.wld-node.wld-role-boss_arena rect{stroke:#fb7185;stroke-width:2}
+.wld-node.wld-role-cutscene_only rect{stroke:#f472b6;stroke-dasharray:4 2}
+.wld-node.wld-role-test_unused rect{stroke:#64748b;stroke-dasharray:2 2;opacity:.65}
+.wld-nhex{fill:var(--vscode-textPreformat-foreground,#d7ba7d);font:700 10.5px var(--scr-mono)}
+.wld-ncnt{fill:var(--scr-dim);font:10px var(--scr-mono)}
+.wld-nname{fill:var(--vscode-foreground,#d4d4d4);font:11.5px var(--vscode-font-family,-apple-system,sans-serif)}
+.wld-side{font-size:12.5px}
+.wld-kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 10px;margin:6px 0 10px;align-items:baseline}
+.wld-kv>span:nth-child(odd){color:var(--scr-dim);font-size:11.5px;white-space:nowrap}
+.wld-sec-h{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--scr-dim);margin:12px 0 5px;padding-bottom:3px;border-bottom:1px solid var(--scr-line)}
+.wld-erow{border:1px solid var(--scr-line);border-radius:4px;padding:5px 7px;margin-bottom:5px;cursor:pointer;background:rgba(128,128,128,.05)}
+.wld-erow:hover{background:var(--scr-hover);border-color:#4fc1ff}
+.wld-emeta{font:11px var(--scr-mono);color:var(--scr-dim);margin-top:3px;word-break:break-word}
+.wld-kbadge{display:inline-block;font:10.5px var(--scr-mono);padding:0 5px;border-radius:3px;border:1px solid var(--kcol);color:var(--kcol);background:rgba(128,128,128,.08)}
+.wld-link{cursor:pointer;color:var(--vscode-textLink-foreground,#4fc1ff)}
+.wld-link:hover{text-decoration:underline}
+.wld-ok{color:var(--vscode-charts-green,#89d185)}
+.wld-bad{color:var(--vscode-charts-orange,#d18616)}
+.wld-chain-step{padding:3px 6px;border:1px solid var(--scr-line);border-radius:3px;background:rgba(128,128,128,.06)}
+.wld-chain-arr{padding:2px 10px;font:11px var(--scr-mono);color:var(--scr-dim)}
+.wld-pane [hidden]{display:none !important}
