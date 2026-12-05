@@ -153,6 +153,20 @@ Every detected exit group (`641` total) was scored against five criteria: `split
 
 **Takeaway:** **Omnitopia (`0` Grade A)** and **Podunk (`0` Grade A)** have zero Grade-A exits today (Omnitopia ducts/transporters are all Grade C/D due to `tilePair 0x23b9` + `call_async $92ded8` and `$7E:24FF..2505`), while **Prehistoria (`53%` A)**, **Antiqua (`41%` A)**, and **Gothica (`33%` A)** already have `236` ready-to-shuffle Grade-A doors. Fixing `D2` + `D4` promotes most of Grade C (`228` exits) directly into Grade A/B.
 
+### 2.4 Exits to Improve (Actionable Inventory)
+
+Grouping all non-A exits (`405` exit groups + `51` Grade-F gaps) by the concrete fix required:
+
+| Priority Cluster | Affected Exits (Rooms / Scripts) | Exits Improved | Fix |
+|---|---|---:|---|
+| **1. Unclassified playable door handshakes** | `0x68 step-on#6..10 → 0x30` (`$7E:234C=1..5`), `0x1f`/`0x20`/`0x21 → 0x22` (`$7E:24F7`), `0x5e`/`0x5f → 0x5d` (`$7E:23B9=1..3`), `0x35`/`0x7d` (`$7E:22EC:1`), `0x08`/`0x0a ↔ 0x0c` (`$7E:22EC:6`), `0x11 → 0x0d` (`$7E:22F5:2`), `0x43 b-trigger#3,#4` (`$7E:24FF..2505`, `$22F8:3`), `0x0d`/`0x4f` (`DOGGO_CLOSE=0`), `0x55`/`0x56` (`Unknown 'mids flag=1`), `0x17` (`on bug legs=1`), `0x05`/`0x06`/`0x4f` (`Falling into a pit=1`, `0x23db`), `0x30`/`0x68` (`0x2350=0`), `0x0a`/`0x4f` (`DESERT WRAP`) | **~56** Grade C playable doors → A/B | `D4` |
+| **2. Source-side resets & cleanup in playable doors** | `0x25 step-on#10,#11` & `0x5c step-on#1` (16 FE village flags), `0x06 step-on#1,#15,#16,#26` (`$22e4:3..4`, `$22e0:1`, `0x2381..2387`, `player_control`), `0x0a step-on#6,#7` (`Market timer`), `0x3c step-on#0`, `0x3e step-on#8`, `0x5c step-on#0`, `0x65 step-on#28` | **~10** Grade C playable doors → A/B | `D4` |
+| **3. Dog Maze & Metroplex `cutscene_transition` doors** | `30` rooms (`165` dirty groups): led by Ivor Dog Maze `0x71` (31), `0x73` (20), `0x72` (10) via `$7E:24B3`/`24B5`/`24B7`; Omnitopia ducts `0x48` (14), `0x42` (3), `0x00` (2), `0x44` (2), `0x54` (2), `0x7e` (1) via `tilePair 0x23b9` + `call_async $92ded8`; Volcano pipes `0x3d` (11); Windwalker pits `0x04`/`0x36`/`0x39`/`0x3a` (9 each); `0x74` (5) | **165** Grade C `cutscene_transition` → B (or A for Dog Maze/ducts) | `D4` |
+| **4. Spurious `selectorWrites` branch duplicates** | `0x71`/`0x72 → 0x73` (41 groups for 20 holes), `0x06 → 0x56`/`0x58`, Windwalker `0x04`/`0x36`/`0x39`/`0x3a`, `0x39 → 0x11`, `0x25:step-on#5 → 0x51` | Collapses duplicate groups & phantom collisions (`189 → <80`) | `D3` |
+| **5. Missing `exit_room` blocks & `ExitSectionMeta`** | `13` exit groups with `hasBlock: false` (`0x1b step-on#5`, `0x71 step-on#21` ×2, `0x1d`/`0x22`×4/`0x43`/`0x46`×2/`0x7c`×2 `enter#-1`); plus `12` no-meta `exit_room` blocks (`0x14 enter`, `0x37 step-on#2`, `0x46 enter` ×2, `0x4a b-trigger#0..7`) | **25** Grade D/F broken exits → B/C | `D2` |
+| **6. `enter_redirect` room-init leakage** | `44` enter scripts (`85` dirty groups): led by `0x39` (14), `0x36` (6), `0x3a` (6), `0x22` (4), `0x31` (3), `0x46` (3), `0x4d` (3) | **85** Grade D `enter_redirect` → B | `D4` |
+| **7. Unseen `0x3F attach_script` transitions** | `11` Escape/Wings hooks (`0x5c`–`0x66`), `14` Pyramid Select-switch (`0x06`/`0x55`/`0x56`), `6` Boss-death exits (`0x09→0x0a`, `0x2a→0x2b`, `0x3f→0x53`, `0x46→0x38`, `0x5c→0x51`, `0x6d→0x6c`) | **39** unseen Grade F transitions surfaced | `D5` |
+
 ---
 
 ## 3. Is Exit ↔ Entrance 1:1? (Full World Topology)
