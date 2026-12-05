@@ -56,6 +56,9 @@ export interface WorldEdge {
     guards: string[];
     splitClean: boolean;
     unknownPreOps: string[];
+    sourcePreamble?: string[];
+    departure?: string[];
+    destinationPrep?: string[];
     bidirectional: boolean;
     pairedEdgeId: number | null;
     pairMethod: 'geometry' | 'selector' | null;
@@ -91,6 +94,8 @@ export interface CutsceneChain {
     rooms: number[];
     edgeIds: number[];
     kinds: ConnectionKind[];
+    handoffs?: string[];
+    triggerStart?: boolean;
 }
 
 export interface WorldInvariants {

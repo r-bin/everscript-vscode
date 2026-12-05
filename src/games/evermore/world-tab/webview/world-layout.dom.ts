@@ -48,8 +48,8 @@ export interface EdgeCategoryMeta {
 }
 
 export const EDGE_CATEGORIES: readonly EdgeCategoryMeta[] = [
-    { id: 'doors', label: 'Doors', color: '#3fb950', kinds: ['static_door', 'conditional_door', 'interactive_door', 'selector_portal'] },
-    { id: 'cutscenes', label: 'Cutscenes', color: '#f472b6', kinds: ['cutscene_door', 'cutscene_chain', 'boss_death_exit'] },
+    { id: 'doors', label: 'Doors', color: '#3fb950', kinds: ['static_door', 'conditional_door', 'interactive_door', 'cutscene_door', 'selector_portal'] },
+    { id: 'cutscenes', label: 'Cutscenes', color: '#f472b6', kinds: ['cutscene_chain', 'boss_death_exit'] },
     { id: 'special', label: 'Warps & Hooks', color: '#38bdf8', kinds: ['windwalker_flight', 'one_way_drop', 'escape_hook', 'character_switch'] },
     { id: 'loops', label: 'Intra-Room', color: '#e879f9', kinds: ['self_loop'] },
 ];
@@ -59,7 +59,7 @@ const KIND_CATEGORY: Record<ConnectionKind, EdgeCategory> = {
     conditional_door: 'doors',
     interactive_door: 'doors',
     selector_portal: 'doors',
-    cutscene_door: 'cutscenes',
+    cutscene_door: 'doors',
     cutscene_chain: 'cutscenes',
     boss_death_exit: 'cutscenes',
     windwalker_flight: 'special',
@@ -76,7 +76,7 @@ export const KIND_META: Record<ConnectionKind, { label: string; color: string; d
     conditional_door: { label: 'Conditional Door', color: '#2dd4bf', desc: 'Story/flag/selector-gated step-on door' },
     interactive_door: { label: 'Interactive (B-trig)', color: '#60a5fa', desc: 'B-button doorway, hatch, transporter, or ladder' },
     selector_portal: { label: 'Selector Portal', color: '#a78bfa', desc: 'Multi-subroom portal staged via WRAM selector ($234B/$24C3/$24FD/...)' },
-    cutscene_door: { label: 'Cutscene Door', color: '#f59e0b', desc: 'Step-on/B-trigger with cutscene/animation preamble' },
+    cutscene_door: { label: 'Cutscene Door', color: '#f59e0b', desc: 'Playable doorway with a cutscene/animation preamble (shown under Doors)' },
     cutscene_chain: { label: 'Cutscene Chain', color: '#f472b6', dash: '6 4', desc: 'Enter-script auto-redirect (string of cutscene rooms)' },
     windwalker_flight: { label: 'Windwalker', color: '#38bdf8', dash: '8 4', desc: 'Mode 7 Windwalker flight destination' },
     one_way_drop: { label: 'One-Way Drop', color: '#f87171', dash: '5 3', desc: 'One-way pit, chute, collapsing bridge, or arena warp' },

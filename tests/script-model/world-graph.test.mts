@@ -57,9 +57,29 @@ test('classifyConnectionKind distinguishes static_door, boss_death_exit, cutscen
         sourceMap: 0x31, targetMap: 0x02, sourceKind: 'enter', reason: 'enter_redirect',
         bidirectional: false, hasReverseRoom: false, selectorAddrs: [], selectorStrings: [],
     }), 'cutscene_chain');
+
+    // Ordinary 1:1 geometry-paired doorways writing a selector stay static_door (same color both ways); shared hubs stay selector_portal.
+    assert.strictEqual(model.classifyConnectionKind({
+        sourceMap: 0x3B, targetMap: 0x3C, sourceKind: 'step-on', reason: 'exit_door',
+        bidirectional: true, hasReverseRoom: true, pairMethod: 'geometry',
+        selectorAddrs: [0x234B], selectorStrings: ['Hut/house to enter=1'],
+    }), 'static_door');
+
+    assert.strictEqual(model.classifyConnectionKind({
+        sourceMap: 0x34, targetMap: 0x35, sourceKind: 'step-on', reason: 'exit_door',
+        bidirectional: false, hasReverseRoom: true, pairMethod: null,
+        selectorAddrs: [0x234B], selectorStrings: ['Hut/house to enter=2'],
+    }), 'selector_portal');
 });
 
-test('traceCutsceneChains builds connected room chains and omits duplicates', () => {
+test('findCutsceneDetourEdgeIds and traceCutsceneChains enforce selector-guard handoffs', () => {
+    const mockEdges = [
+        { id: 0, sourceMap: 0x1A, targetMap: 0x78, kind: 'cutscene_chain' as const, sourceKind: 'step-on' as const, bidirectional: false, selectors: ['Hut/house to enter=141'], guards: [] },
+        { id: 1, sourceMap: 0x77, targetMap: 0x78, kind: 'cutscene_chain' as const, sourceKind: 'step-on' as const, bidirectional: false, selectors: ['Hut/house to enter=48'], guards: [] },
+        { id: 2, sourceMap: 0x78, targetMap: 0x21, kind: 'cutscene_chain' as const, sourceKind: 'enter' as const, bidirectional: false, selectors: ['Hut/house to enter=0'], guards: ['(Byte)Hut/house to enter == 0x8d'] },
+    ];
+    const detours = model.findCutsceneDetourEdgeIds(mockEdges);
+    assert.ok(detours.has(0) && !detours.has(1), 'only matching non-zero selector triggers cutscene detour');
     const chains = model.traceCutsceneChains([
         { id: 0, sourceMap: 0x31, targetMap: 0x02, kind: 'cutscene_chain' },
         { id: 1, sourceMap: 0x02, targetMap: 0x32, kind: 'cutscene_chain' },
@@ -68,6 +88,7 @@ test('traceCutsceneChains builds connected room chains and omits duplicates', ()
     ], (id: number) => `Act › Area › Room ${id.toString(16)}`);
     assert.strictEqual(chains.length, 1);
     assert.deepStrictEqual(chains[0].rooms, [0x31, 0x02, 0x32, 0x03]);
+    assert.strictEqual(chains[0].handoffs?.length, 3);
 });
 
 if (ROM && existsSync(ROM)) {
@@ -100,8 +121,23 @@ if (ROM && existsSync(ROM)) {
         assert.ok(g.edges.some((e) => e.kind === 'character_switch'));
     });
 
-    test('traces Podunk intro cutscene chains', () => {
+    test('traces Podunk intro and below-chessboard Queen cutscene chains with WRAM handoffs', () => {
         assert.ok(g.cutsceneChains.some((c) => c.rooms[0] === 0x31 && c.rooms.includes(0x02) && c.rooms.includes(0x32)));
+        const from1A = g.cutsceneChains.filter((c) => c.rooms[0] === 0x1A);
+        const queen = from1A.find((c) => c.rooms.includes(0x78) && c.rooms.includes(0x21));
+        assert.ok(queen, 'expected 0x1A -> 0x78 -> 0x21 Queen cutscene chain');
+        assert.ok(!from1A.some((c) => c.rooms.includes(0x78) && c.rooms.includes(0x6E)), '0x1A must not branch into unguarded 0x78 -> 0x6E fallback');
+        assert.ok(queen!.handoffs?.some((h) => h.includes('Hut/house to enter')), 'Queen chain must surface selector handoff');
+    });
+
+    test('classifies 0x3B <-> 0x3C volcano doors symmetrically and populates extraction phase arrays', () => {
+        const volcanoEdges = g.edges.filter((e) => (e.sourceMap === 0x3B && e.targetMap === 0x3C) || (e.sourceMap === 0x3C && e.targetMap === 0x3B));
+        assert.ok(volcanoEdges.length >= 2);
+        for (const e of volcanoEdges) {
+            assert.notStrictEqual(e.kind, 'selector_portal', `edge #${e.id} (${e.sourceMap.toString(16)}->${e.targetMap.toString(16)}) should not be selector_portal`);
+        }
+        assert.ok(g.edges.some((e) => (e.destinationPrep?.length ?? 0) > 0), 'destinationPrep should be populated on edges');
+        assert.ok(g.edges.some((e) => (e.departure?.length ?? 0) > 0), 'departure should be populated on edges');
     });
 
     test('detects intra-room pseudo-transitions in Volcano (0x3C), Oglin Cave (0x4B), and Dark Forest (0x22)', () => {

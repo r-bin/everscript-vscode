@@ -7,7 +7,9 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 | `render-world-tab.ts` | Pure `.wld-pane` HTML scaffold (toolbar with Graph / Map Atlas toggle, connection-kind filter strip, 3-column rail / SVG viewport / inspector) |
 | `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`) with ROM-keyed `WorldGraph` and map render cache |
 | `map-render.ts` | On-demand room composite renderer (`renderWorldMapThumbnail`, box downscaling for large maps) |
-| `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets, and curved SVG edge paths |
+| `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets (`Doors` includes `cutscene_door`), and curved SVG edge paths |
+| `webview/world-inspector.dom.ts` | Rail filters and right-hand Inspector for rooms, edges, bundles, and multi-room cutscene chains |
+| `webview/world-inspector-format.dom.ts` | Door Randomizer phase split (`Relocate w/ Dest` vs `Stays w/ Source`), 1:1 matching summary, and overview diagnostics |
 | `webview/world-atlas-layout.dom.ts` | Optional Map Atlas layout sized by ROM header dimensions, trigger/entrance anchors, and viewport culling |
 | `webview/world-atlas-solver.dom.ts` | Zero-overlap, crossing-minimizing 2D port-aware component placement solver for Map Atlas |
 | `webview/world-canvas-input.dom.ts` | Canvas pan/drag, Mac trackpad pinch-to-zoom, two-finger scroll, hover trace, and resize handling |

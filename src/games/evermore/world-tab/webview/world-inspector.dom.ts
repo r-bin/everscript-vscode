@@ -3,6 +3,7 @@
 
 import type { ConnectionKind, CutsceneChain, WorldAct, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
 import { EDGE_CATEGORIES, KIND_META, bundleVisibleEdges, edgePathInfo, type GraphLayout } from './world-layout.dom';
+import { edgeExtractionHtml, overviewDiagnosticsHtml, roomMatchingSummaryHtml } from './world-inspector-format.dom';
 
 const KIND_ORDER = Object.keys(KIND_META) as ConnectionKind[];
 const ACT_LIST: readonly WorldAct[] = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'];
@@ -22,12 +23,14 @@ function edgeRowHtml(g: WorldGraph, e: WorldEdge, isOut: boolean): string {
     const trig = e.sourceKind === 'attach_script' ? `attach(${e.hookMask ? '0x' + e.hookMask.toString(16) : ''})`
         : e.sourceKind === 'enter' ? 'enter'
         : `${e.sourceKind}#${e.triggerIndices.join(',')}`;
+    const prepCount = e.destinationPrep?.length ?? 0;
     return `<div class="wld-erow" data-wld-edge="${e.id}">` +
         `<span class="wld-kbadge" style="--kcol:${m.color}">${esc(m.label)}</span> ` +
         `<span class="wld-link" data-wld-room="${peer?.mapId ?? 0}"><code>${peer?.hex ?? '?'}</code> ${esc(peer?.shortName ?? '?')}</span>` +
         `<div class="wld-emeta">${esc(trig)} → (${e.tileX},${e.tileY}) · dir=${e.enterDirection ?? '-'} · ` +
-        `${e.bidirectional ? `<b>1:1 ${e.pairMethod}</b>` : e.shufflePool} · ` +
-        `${e.splitClean ? '<span class="wld-ok">clean</span>' : `<span class="wld-bad">${e.unknownPreOps.length} unk</span>`}</div></div>`;
+        `${e.bidirectional ? `<span class="wld-ok"><b>Matched 1:1</b> (${e.pairMethod})</span>` : `Unmatched (${e.shufflePool})`} · ` +
+        `prep=${prepCount}op · ` +
+        `${e.splitClean ? '<span class="wld-ok">optimal</span>' : `<span class="wld-bad">${e.unknownPreOps.length} review</span>`}</div></div>`;
 }
 
 export function renderFiltersHtml(
@@ -119,11 +122,16 @@ export function renderInspectorHtml(
         const c: CutsceneChain = g.cutsceneChains[sel.chain];
         const steps = c.rooms.map((id, i) => {
             const r = roomById(g, id);
-            const kind = i < c.kinds.length ? `<div class="wld-chain-arr">↓ ${i + 1}. ${esc(KIND_META[c.kinds[i]].label)}</div>` : '';
+            const handoff = c.handoffs?.[i];
+            const eid = c.edgeIds[i];
+            const kind = i < c.kinds.length
+                ? `<div class="wld-chain-arr wld-link" data-wld-edge="${eid}">↓ ${i + 1}. ${esc(KIND_META[c.kinds[i]].label)} (Edge #${eid})` +
+                  (handoff ? `<div class="wld-handoff">${esc(handoff)}</div>` : '') + `</div>`
+                : '';
             return `<div class="wld-chain-step"><span class="wld-link" data-wld-room="${id}"><code>${r?.hex}</code> ${esc(r?.name)}</span></div>${kind}`;
         }).join('');
         return `<div class="wld-head-row"><div class="scr-h">Cutscene Chain #${c.id}</div>${clearBtn}</div>` +
-            `<div class="scr-sub">${c.rooms.length} rooms · ${c.edgeIds.length} transitions</div>${steps}`;
+            `<div class="scr-sub">${c.rooms.length} rooms · ${c.edgeIds.length} transitions · Persistent WRAM sequence</div>${steps}`;
     }
 
     if (sel.edge !== null && g.edges[sel.edge]) {
@@ -149,6 +157,7 @@ export function renderInspectorHtml(
             `<span>Guards</span><span>${e.guards.length ? e.guards.map((x) => `<code>${esc(x)}</code>`).join('<br>') : '<span class="scr-dim">none</span>'}</span>` +
             `<span>Split</span><span>${e.splitClean ? '<span class="wld-ok">clean</span>' : `<span class="wld-bad">${esc(e.unknownPreOps.join('; '))}</span>`}</span>` +
             `</div>` +
+            edgeExtractionHtml(e) +
             (e.pairedEdgeId !== null ? `<button class="scr-btn wld-jump" data-wld-edge="${e.pairedEdgeId}">Inspect Reverse Edge #${e.pairedEdgeId}</button>` : '') +
             siblingHtml;
     }
@@ -173,7 +182,7 @@ export function renderInspectorHtml(
             `<div class="wld-kv" style="margin-top:8px">` +
             `<span>Invariants</span><span>${esc(inv)}</span>` +
             `<span>Selectors</span><span>${r.selectorsRead.length ? r.selectorsRead.map((s) => `<code>${esc(s)}</code>`).join(' ') : '<span class="scr-dim">none</span>'}</span>` +
-            `<span>Coupled 1:1</span><span><b>${r.coupledCount}</b> of ${r.outEdgeIds.length} exits</span>` +
+            roomMatchingSummaryHtml(g, r) +
             `</div>` +
             `<div class="wld-sec-h">Outgoing Exits (${r.outEdgeIds.length})</div>${outs || '<div class="scr-dim">None</div>'}` +
             `<div class="wld-sec-h">Incoming Entrances (${r.inEdgeIds.length} edges → ${r.entranceIds.length} pads)</div>${ins || '<div class="scr-dim">None</div>'}`;
@@ -182,6 +191,7 @@ export function renderInspectorHtml(
     const s = g.stats;
     return `<div class="scr-h">Evermore World Topology</div>` +
         `<div class="scr-sub">Click any room box, edge arrow, or cutscene chain to inspect transitions.</div>` +
+        overviewDiagnosticsHtml(g) +
         `<div class="wld-sec-h">Shuffle Pools (${s.totalEdges} edges)</div>` +
         `<div class="wld-kv">` +
         Object.entries(s.byShufflePool).map(([k, v]) => `<span><code>${esc(k)}</code></span><span><b>${v}</b></span>`).join('') +

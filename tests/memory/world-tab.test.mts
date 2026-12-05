@@ -43,19 +43,19 @@ function syntheticGraph(): WorldGraph {
             { mapId: 0x31, hex: '0x31', name: 'Podunk › Podunk › town 1965', shortName: 'town 1965', act: 'Podunk', area: 'Podunk', role: 'cutscene_only', hasEnter: true, originX: 0, originY: 0, widthTiles: 98, heightTiles: 20, selectorsRead: [], invariants: null, checksInAnimation: false, checksChangeMusic: false, outEdgeIds: [2], inEdgeIds: [], entranceIds: [], coupledCount: 0 },
         ],
         edges: [
-            { id: 0, sourceMap: 0x33, targetMap: 0x34, kind: 'static_door', sourceKind: 'step-on', triggerIndices: [0], scriptEntry: 0x940000, changeMapAt: 0x940010, rectSvg: { x1: 16, y1: 18, x2: 20, y2: 20 }, tileX: 18, tileY: 35, enterDirection: 1, selectors: [], guards: [], splitClean: true, unknownPreOps: [], bidirectional: true, pairedEdgeId: 1, pairMethod: 'geometry', shufflePool: 'coupled_door', reason: 'exit_door' },
-            { id: 1, sourceMap: 0x34, targetMap: 0x33, kind: 'static_door', sourceKind: 'step-on', triggerIndices: [0], scriptEntry: 0x940100, changeMapAt: 0x940110, rectSvg: { x1: 16, y1: 36, x2: 20, y2: 38 }, tileX: 19, tileY: 21, enterDirection: 3, selectors: [], guards: [], splitClean: true, unknownPreOps: [], bidirectional: true, pairedEdgeId: 0, pairMethod: 'geometry', shufflePool: 'coupled_door', reason: 'exit_door' },
-            { id: 2, sourceMap: 0x31, targetMap: 0x33, kind: 'cutscene_chain', sourceKind: 'enter', triggerIndices: [], scriptEntry: 0x920000, changeMapAt: 0x920020, tileX: 4, tileY: 4, enterDirection: null, selectors: [], guards: [], splitClean: false, unknownPreOps: ['fade_in'], bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'cutscene_excluded', reason: 'enter_redirect' },
+            { id: 0, sourceMap: 0x33, targetMap: 0x34, kind: 'static_door', sourceKind: 'step-on', triggerIndices: [0], scriptEntry: 0x940000, changeMapAt: 0x940010, rectSvg: { x1: 16, y1: 18, x2: 20, y2: 20 }, tileX: 18, tileY: 35, enterDirection: 1, selectors: [], guards: [], splitClean: true, unknownPreOps: [], sourcePreamble: [], departure: ['fade_out'], destinationPrep: ['IN_ANIMATION = 1', 'LOAD_MAP(0x34)'], bidirectional: true, pairedEdgeId: 1, pairMethod: 'geometry', shufflePool: 'coupled_door', reason: 'exit_door' },
+            { id: 1, sourceMap: 0x34, targetMap: 0x33, kind: 'cutscene_door', sourceKind: 'step-on', triggerIndices: [0], scriptEntry: 0x940100, changeMapAt: 0x940110, rectSvg: { x1: 16, y1: 36, x2: 20, y2: 38 }, tileX: 19, tileY: 21, enterDirection: 3, selectors: [], guards: [], splitClean: true, unknownPreOps: [], sourcePreamble: ['boy_walk'], departure: ['fade_out'], destinationPrep: ['LOAD_MAP(0x33)'], bidirectional: true, pairedEdgeId: 0, pairMethod: 'geometry', shufflePool: 'coupled_door', reason: 'cutscene_transition' },
+            { id: 2, sourceMap: 0x31, targetMap: 0x33, kind: 'cutscene_chain', sourceKind: 'enter', triggerIndices: [], scriptEntry: 0x920000, changeMapAt: 0x920020, tileX: 4, tileY: 4, enterDirection: null, selectors: ['Hut/house to enter=1'], guards: ['!IntroSeen'], splitClean: false, unknownPreOps: ['fade_in'], sourcePreamble: [], departure: [], destinationPrep: ['Hut/house to enter = 1'], bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'cutscene_excluded', reason: 'enter_redirect' },
         ],
         entrances: [
             { id: 0, mapId: 0x34, tileX: 18, tileY: 35, enterDirection: 1, selectors: [], coordCollision: false, incomingEdgeIds: [0] },
             { id: 1, mapId: 0x33, tileX: 19, tileY: 21, enterDirection: 3, selectors: [], coordCollision: false, incomingEdgeIds: [1] },
         ],
         doorPairs: [{ id: 0, edgeA: 0, edgeB: 1, mapA: 0x33, mapB: 0x34, method: 'geometry', clean: true }],
-        cutsceneChains: [{ id: 0, label: '0x31 town 1965 → 0x33 outside', rooms: [0x31, 0x33], edgeIds: [2], kinds: ['cutscene_chain'] }],
+        cutsceneChains: [{ id: 0, label: '0x31 town 1965 → 0x33 outside', rooms: [0x31, 0x33], edgeIds: [2], kinds: ['cutscene_chain'], handoffs: ['if !IntroSeen → sets Hut/house to enter=1'] }],
         stats: {
             totalRooms: 3, totalEdges: 3, totalEntrances: 2, coupledPairs: 1, cutsceneChains: 1, cleanEdges: 2, dirtyEdges: 1,
-            byKind: { static_door: 2, conditional_door: 0, interactive_door: 0, selector_portal: 0, cutscene_door: 0, cutscene_chain: 1, windwalker_flight: 0, one_way_drop: 0, boss_death_exit: 0, escape_hook: 0, character_switch: 0, self_loop: 0 },
+            byKind: { static_door: 1, conditional_door: 0, interactive_door: 0, selector_portal: 0, cutscene_door: 1, cutscene_chain: 1, windwalker_flight: 0, one_way_drop: 0, boss_death_exit: 0, escape_hook: 0, character_switch: 0, self_loop: 0 },
             byAct: { Podunk: 1, Prehistoria: 2, Antiqua: 0, Gothica: 0, Omnitopia: 0, Other: 0 },
             byShufflePool: { coupled_door: 2, selector_hub: 0, shared_interior: 0, one_way: 0, windwalker: 0, cutscene_excluded: 1, special_hook: 0, self_loop: 0 },
         },
@@ -235,12 +235,14 @@ async function dom(rom: Buffer | null) {
         const sideText = await page.textContent('#wld-side');
         assert.ok(sideText && sideText.includes('0x33'));
         assert.ok(sideText.includes('Outgoing Exits'));
+        assert.ok(sideText.includes('Matching') && sideText.includes('Extraction'));
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-room-selected.png') });
         }
         await page.click('#wld-side [data-wld-edge]');
         const edgeText = await page.textContent('#wld-side');
         assert.ok(edgeText && edgeText.includes('Edge #'));
+        assert.ok(edgeText.includes('Door Randomizer Split') && edgeText.includes('Relocate w/ Dest') && edgeText.includes('Stays w/ Source'));
         await page.click('#wld-side [data-wld-clear]');
         assert.strictEqual(await page.locator('#wld-viewport .wld-edges-hi .wld-edge').count(), 0);
         await page.click('#wld-rail [data-wld-room="51"]');
@@ -249,11 +251,16 @@ async function dom(rom: Buffer | null) {
         await page.click('.tab[data-tab="world"]');
     });
 
-    await test('selecting a cutscene chain highlights foreground step edges even when Cutscenes filter is off', async () => {
+    await test('selecting a cutscene chain highlights foreground step edges and shows WRAM handoff even when Cutscenes filter is off', async () => {
         await page.click('[data-wld-preset="doors"]');
+        assert.strictEqual(await page.locator('#wld-filters [data-wld-cat="doors"].wld-cat-on').count(), 1);
+        assert.strictEqual(await page.locator('#wld-filters [data-wld-kind="cutscene_door"].wld-kon').count(), 1);
+        assert.strictEqual(await page.locator('#wld-filters [data-wld-cat="cutscenes"].wld-cat-on').count(), 0);
         await page.click('#wld-rail [data-wld-chain="0"]');
         const sideText = await page.textContent('#wld-side');
         assert.ok(sideText && sideText.includes('Cutscene Chain #0'));
+        assert.ok(sideText.includes('Persistent WRAM sequence'));
+        assert.ok(await page.locator('#wld-side .wld-handoff').count() >= 1);
         assert.ok(await page.locator('#wld-viewport .wld-edges-hi .wld-edge').count() >= 1);
         assert.ok(await page.locator('#wld-viewport .wld-step-badge').count() >= 1);
         if (process.env.WORLD_TAB_SHOT) {
@@ -353,14 +360,25 @@ async function dom(rom: Buffer | null) {
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-prehistoria.png') });
             if (rom) {
-                await page.click('#wld-rail [data-wld-room="60"]');
+                await page.click('#wld-rail [data-wld-room="59"]');
                 await pump();
-                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-volcano-3c.png') });
+                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-volcano-3b-3c.png') });
 
                 await page.selectOption('#wld-act', 'Gothica');
                 await page.click('#wld-rail [data-wld-room="34"]');
                 await pump();
                 await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-forest-22.png') });
+
+                const queenIdx = await page.evaluate(() => {
+                    const els = [...document.querySelectorAll('#wld-rail [data-wld-chain]')];
+                    const hit = els.find((el) => el.textContent?.includes('0x1A') && el.textContent?.includes('0x21'));
+                    return hit?.getAttribute('data-wld-chain') ?? null;
+                });
+                if (queenIdx !== null) {
+                    await page.click(`#wld-rail [data-wld-chain="${queenIdx}"]`);
+                    await pump();
+                    await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-queen-chain.png') });
+                }
 
                 await page.click('#wld-side [data-wld-clear]');
                 await page.selectOption('#wld-act', 'Antiqua');

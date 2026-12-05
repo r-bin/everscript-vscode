@@ -10,7 +10,9 @@ import {
     auditEnterScript, decomposeExitPaths, groupWideDoorways, inspectTransitionGlobals,
     type DecomposedExit, type EnterInvariantAudit, type SelectorWrite, type TransitionGlobalInfo,
 } from './transition-audit';
-import { classifyConnectionKind, pairDoorEdges, shufflePoolOf, traceCutsceneChains } from './world-graph-pairing';
+import {
+    classifyConnectionKind, findCutsceneDetourEdgeIds, pairDoorEdges, shufflePoolOf, traceCutsceneChains,
+} from './world-graph-pairing';
 import { collectPseudoTransitions } from './world-graph-pseudo';
 import {
     WORLD_ACTS, type ConnectionKind, type EdgeSourceKind, type RoomRole, type ShufflePool,
@@ -212,6 +214,9 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
             selectors: g.selectorWrites.map((s) => `${s.name}=${s.value ?? '?'}`),
             guards: [...new Set(matching.flatMap((m) => m.guards))],
             splitClean: g.splitClean, unknownPreOps: g.unknownPreOps,
+            sourcePreamble: matching[0]?.sourcePreamble ?? [],
+            departure: matching[0]?.departure ?? [],
+            destinationPrep: matching[0]?.destinationPrep ?? [],
             bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'one_way',
             reason: metaInfo?.reason ?? 'exit_door',
         });
@@ -227,6 +232,9 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
             tileX: ex.tileX, tileY: ex.tileY, enterDirection: ex.enterDirection,
             selectors: ex.selectorWrites.map((s) => `${s.name}=${s.value ?? '?'}`), guards: ex.guards,
             splitClean: ex.splitClean, unknownPreOps: ex.unknownPreOps,
+            sourcePreamble: ex.sourcePreamble,
+            departure: ex.departure,
+            destinationPrep: ex.destinationPrep,
             bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'special_hook',
             reason: rec.reason, hookMask: rec.hookMask,
         });
@@ -252,6 +260,7 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
                 triggerIndices: [pe.triggerIndex], scriptEntry: pe.scriptEntry, changeMapAt: pe.changeMapAt,
                 ...(pe.rectSvg ? { rectSvg: pe.rectSvg } : {}), tileX: pe.tileX, tileY: pe.tileY,
                 enterDirection: null, selectors: [], guards: [], splitClean: true, unknownPreOps: [],
+                sourcePreamble: [], departure: [], destinationPrep: [`pseudo_warp(${pe.tileX}, ${pe.tileY})`],
                 bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'self_loop', reason: pe.reason,
             });
         }
@@ -259,12 +268,14 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
     }
 
     const doorPairs = pairDoorEdges(edges, roomRects);
+    const cutsceneDetours = findCutsceneDetourEdgeIds(edges);
     const roomPairSet = new Set(edges.filter((e) => e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger').map((e) => `${e.sourceMap}->${e.targetMap}`));
     for (const e of edges) {
         e.kind = classifyConnectionKind({
             sourceMap: e.sourceMap, targetMap: e.targetMap, sourceKind: e.sourceKind, reason: e.reason,
             bidirectional: e.bidirectional, hasReverseRoom: roomPairSet.has(`${e.targetMap}->${e.sourceMap}`),
-            selectorAddrs: selectorAddrsByEdge.get(e.id) ?? [], selectorStrings: e.selectors, hookMask: e.hookMask,
+            selectorAddrs: selectorAddrsByEdge.get(e.id) ?? [], selectorStrings: e.selectors,
+            pairMethod: e.pairMethod, isCutsceneDetour: cutsceneDetours.has(e.id), hookMask: e.hookMask,
         });
         e.shufflePool = shufflePoolOf(e);
     }
