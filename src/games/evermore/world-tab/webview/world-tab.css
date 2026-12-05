@@ -73,7 +73,8 @@
 .wld-atlas-zone text{font-size:16px;letter-spacing:.1em}
 .wld-atlas-node .wld-atlas-card{fill:#141820;stroke-width:1.6}
 .wld-atlas-node:hover .wld-atlas-card{stroke:#4fc1ff !important;stroke-width:2.4}
-.wld-atlas-node.wld-nsel .wld-atlas-card{stroke:#fff !important;stroke-width:3}
+.wld-node.wld-nsel{opacity:1 !important}
+.wld-atlas-node.wld-nsel .wld-atlas-card{stroke:#fff !important;stroke-width:3.2;filter:drop-shadow(0 0 8px rgba(79,193,255,.65))}
 .wld-atlas-hdr{pointer-events:none}
 .wld-atlas-stripe{pointer-events:none}
 .wld-atlas-title{fill:var(--vscode-foreground,#e5e7eb);font:600 10.5px var(--vscode-font-family,-apple-system,sans-serif);pointer-events:none}

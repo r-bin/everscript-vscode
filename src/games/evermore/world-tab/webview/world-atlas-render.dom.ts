@@ -90,7 +90,10 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
     for (const e of bgEdges) pushTrig(e);
     for (const e of hiEdges) pushTrig(e);
 
-    const nodes = g.rooms.map((r) => {
+    const orderedRooms = selectedRoom !== null
+        ? [...g.rooms].sort((a, b) => (a.mapId === selectedRoom ? 1 : 0) - (b.mapId === selectedRoom ? 1 : 0))
+        : g.rooms;
+    const nodes = orderedRooms.map((r) => {
         const box = lay.pos[r.mapId];
         if (!box || (actFilter && r.act !== actFilter && !hiRooms.has(r.mapId))) return '';
         const visible = visRooms.has(r.mapId) || hiRooms.has(r.mapId);

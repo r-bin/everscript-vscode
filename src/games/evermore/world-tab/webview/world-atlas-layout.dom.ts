@@ -2,13 +2,12 @@
 // Pure DOM-free geometry module bundled with world-tab.dom.ts.
 
 import type { SvgRect, WorldAct, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
+import { ATLAS_GAP, placeActComponents } from './world-atlas-solver.dom';
 import type { ActZone, NodeBox } from './world-layout.dom';
 
 export const ATLAS_TILE_UNITS = 8;
 export const ATLAS_UNIT_8PX = 4;
 export const ATLAS_HEADER_H = 22;
-const ATLAS_GAP = 64;
-const ATLAS_MIN_GAP = 36;
 const ZONE_PAD = 36;
 const ZONE_HEADER_H = 44;
 const ZONE_GAP_X = 110;
@@ -55,85 +54,13 @@ function makeBox(r: WorldNode, x: number, y: number): AtlasNodeBox {
     return { x, y, w: imgW, h, cx: x + imgW / 2, cy: y + h / 2, imgY: y + ATLAS_HEADER_H, imgW, imgH, widthTiles: wt, heightTiles: ht, act: r.act };
 }
 
-function overlapsAny(x: number, y: number, w: number, h: number, placed: readonly AtlasNodeBox[]): boolean {
-    for (const b of placed) {
-        if (x < b.x + b.w + ATLAS_MIN_GAP && x + w + ATLAS_MIN_GAP > b.x && y < b.y + b.h + ATLAS_MIN_GAP && y + h + ATLAS_MIN_GAP > b.y) {
-            return true;
-        }
-    }
-    return false;
-}
-
-function preferredSide(uBox: AtlasNodeBox, edge: WorldEdge | undefined, uIsSource: boolean): 'east' | 'west' | 'south' | 'north' {
-    let nx = 0.5;
-    let ny = 0.5;
-    if (edge) {
-        if (uIsSource && edge.rectSvg) {
-            nx = clamp(((edge.rectSvg.x1 + edge.rectSvg.x2) / 2) / Math.max(1, uBox.widthTiles * 2), 0, 1);
-            ny = clamp(((edge.rectSvg.y1 + edge.rectSvg.y2) / 2) / Math.max(1, uBox.heightTiles * 2), 0, 1);
-        } else if (!uIsSource) {
-            nx = clamp(edge.tileX / Math.max(1, uBox.widthTiles * 2), 0, 1);
-            ny = clamp(edge.tileY / Math.max(1, uBox.heightTiles * 2), 0, 1);
-        }
-    }
-    const dLeft = nx;
-    const dRight = 1 - nx;
-    const dTop = ny;
-    const dBot = 1 - ny;
-    const m = Math.min(dLeft, dRight, dTop, dBot);
-    if (m === dRight) return 'east';
-    if (m === dLeft) return 'west';
-    if (m === dBot) return 'south';
-    return 'north';
-}
-
-function anchorPoint(box: AtlasNodeBox, edge: WorldEdge | undefined, isSource: boolean): { x: number; y: number } {
-    if (edge && isSource && edge.rectSvg) return triggerRectInAtlas(box, edge.rectSvg);
-    if (edge && !isSource) return entrancePointInAtlas(box, edge.tileX, edge.tileY);
+function portOn(box: AtlasNodeBox, e: WorldEdge, isSource: boolean): { x: number; y: number } {
+    if (isSource && e.rectSvg) return triggerRectInAtlas(box, e.rectSvg);
+    if (!isSource) return entrancePointInAtlas(box, e.tileX, e.tileY);
     return { x: box.cx, y: box.imgY + box.imgH / 2 };
 }
 
-function placeNeighbor(uBox: AtlasNodeBox, vNode: WorldNode, edge: WorldEdge | undefined, uIsSource: boolean, placed: readonly AtlasNodeBox[]): AtlasNodeBox {
-    const vBase = makeBox(vNode, 0, 0);
-    const side = preferredSide(uBox, edge, uIsSource);
-    const uPt = anchorPoint(uBox, edge, uIsSource);
-    const vPt = anchorPoint(vBase, edge, !uIsSource);
-    let idealX = uBox.x;
-    let idealY = uBox.y;
-    if (side === 'east') {
-        idealX = uBox.x + uBox.w + ATLAS_GAP;
-        idealY = Math.round(uPt.y - vPt.y);
-    } else if (side === 'west') {
-        idealX = uBox.x - vBase.w - ATLAS_GAP;
-        idealY = Math.round(uPt.y - vPt.y);
-    } else if (side === 'south') {
-        idealX = Math.round(uPt.x - vPt.x);
-        idealY = uBox.y + uBox.h + ATLAS_GAP;
-    } else {
-        idealX = Math.round(uPt.x - vPt.x);
-        idealY = uBox.y - vBase.h - ATLAS_GAP;
-    }
-    if (!overlapsAny(idealX, idealY, vBase.w, vBase.h, placed)) return makeBox(vNode, idealX, idealY);
-
-    const step = 48;
-    const dirVec = side === 'east' ? [1, 0] : side === 'west' ? [-1, 0] : side === 'south' ? [0, 1] : [0, -1];
-    const perpVec = dirVec[0] !== 0 ? [0, 1] : [1, 0];
-    for (let ring = 1; ring <= 24; ring++) {
-        for (let k = -ring; k <= ring; k++) {
-            const cx = idealX + dirVec[0] * ring * step + perpVec[0] * k * step;
-            const cy = idealY + dirVec[1] * ring * step + perpVec[1] * k * step;
-            if (!overlapsAny(cx, cy, vBase.w, vBase.h, placed)) return makeBox(vNode, cx, cy);
-        }
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-            const cx = idealX + dx * ring * step;
-            const cy = idealY + dy * ring * step;
-            if (!overlapsAny(cx, cy, vBase.w, vBase.h, placed)) return makeBox(vNode, cx, cy);
-        }
-    }
-    return makeBox(vNode, idealX, idealY);
-}
-
-/** Lay out all rooms sized by their ROM header inside Act-highlighted zones. */
+/** Lay out all rooms sized by their ROM header inside Act-highlighted zones with zero overlaps. */
 export function layoutWorldAtlas(graph: WorldGraph): AtlasLayout {
     const byId = new Map<number, WorldNode>(graph.rooms.map((r) => [r.mapId, r]));
     const byAct = new Map<WorldAct, WorldNode[]>();
@@ -152,55 +79,9 @@ export function layoutWorldAtlas(graph: WorldGraph): AtlasLayout {
         const list = byAct.get(act);
         if (!list || list.length === 0) continue;
         const actSet = new Set(list.map((r) => r.mapId));
-        const adj = new Map<number, Array<{ peer: number; edge: WorldEdge; isSource: boolean }>>();
-        for (const e of graph.edges) {
-            if (e.sourceMap === e.targetMap || !actSet.has(e.sourceMap) || !actSet.has(e.targetMap)) continue;
-            const l1 = adj.get(e.sourceMap) ?? [];
-            l1.push({ peer: e.targetMap, edge: e, isSource: true });
-            adj.set(e.sourceMap, l1);
-            const l2 = adj.get(e.targetMap) ?? [];
-            l2.push({ peer: e.sourceMap, edge: e, isSource: false });
-            adj.set(e.targetMap, l2);
-        }
+        const actEdges = graph.edges.filter((e) => actSet.has(e.sourceMap) && actSet.has(e.targetMap));
+        const components = placeActComponents(list, actEdges, makeBox, portOn);
 
-        const deg = (r: WorldNode) => r.outEdgeIds.length + r.inEdgeIds.length;
-        const sorted = [...list].sort((a, b) => deg(b) - deg(a) || a.mapId - b.mapId);
-        const seen = new Set<number>();
-        const components: Array<{ boxes: Array<{ id: number; box: AtlasNodeBox }>; w: number; h: number }> = [];
-
-        for (const seed of sorted) {
-            if (seen.has(seed.mapId)) continue;
-            seen.add(seed.mapId);
-            const placedMap = new Map<number, AtlasNodeBox>([[seed.mapId, makeBox(seed, 0, 0)]]);
-            const placedList: AtlasNodeBox[] = [placedMap.get(seed.mapId)!];
-            const queue = [seed.mapId];
-            while (queue.length) {
-                const uid = queue.shift()!;
-                const uBox = placedMap.get(uid)!;
-                const nbrs = (adj.get(uid) ?? []).slice().sort((a, b) => deg(byId.get(b.peer)!) - deg(byId.get(a.peer)!) || a.peer - b.peer);
-                for (const { peer, edge, isSource } of nbrs) {
-                    if (seen.has(peer)) continue;
-                    seen.add(peer);
-                    const vNode = byId.get(peer);
-                    if (!vNode) continue;
-                    const vBox = placeNeighbor(uBox, vNode, edge, isSource, placedList);
-                    placedMap.set(peer, vBox);
-                    placedList.push(vBox);
-                    queue.push(peer);
-                }
-            }
-            const minX = Math.min(...placedList.map((b) => b.x));
-            const minY = Math.min(...placedList.map((b) => b.y));
-            const maxX = Math.max(...placedList.map((b) => b.x + b.w));
-            const maxY = Math.max(...placedList.map((b) => b.y + b.h));
-            const boxes = [...placedMap.entries()].map(([id, b]) => {
-                const r = byId.get(id)!;
-                return { id, box: makeBox(r, b.x - minX, b.y - minY) };
-            });
-            components.push({ boxes, w: maxX - minX, h: maxY - minY });
-        }
-
-        components.sort((a, b) => b.boxes.length - a.boxes.length || b.w * b.h - a.w * a.h);
         const maxShelfW = Math.max(900, components[0]?.w ?? 900);
         let sx = 0;
         let sy = 0;
@@ -213,8 +94,7 @@ export function layoutWorldAtlas(graph: WorldGraph): AtlasLayout {
                 shelfH = 0;
             }
             for (const { id, box } of comp.boxes) {
-                const r = byId.get(id)!;
-                pos[id] = makeBox(r, curX + ZONE_PAD + sx + box.x, OUTER_PAD + ZONE_HEADER_H + sy + box.y);
+                pos[id] = makeBox(byId.get(id)!, curX + ZONE_PAD + sx + box.x, OUTER_PAD + ZONE_HEADER_H + sy + box.y);
             }
             zoneContentW = Math.max(zoneContentW, sx + comp.w);
             sx += comp.w + ATLAS_GAP;

@@ -12,6 +12,8 @@ const require = createRequire(import.meta.url);
 const { renderRadarHtml } = require('../../dist/games/evermore/memory/render-radar');
 const { buildWorldTabHtml, handlesWorldMessage, handleWorldMessage } = require('../../dist/games/evermore/world-tab');
 const { encodePngDataUri } = require('../../dist/games/evermore/maps');
+const { ScriptRom } = require('../../dist/games/evermore/script-vm');
+const { buildWorldGraph } = require('../../dist/games/evermore/script-model');
 const ROM = require('../../dist/games').romPath('evermore');
 
 let passed = 0;
@@ -105,6 +107,49 @@ async function unit() {
         const vis = ctx.WorldTab!.visibleAtlasRooms(lay, { tx: -p31.x + 100, ty: -p31.y + 100, scale: 1, vw: p31.w + 200, vh: p31.h + 200 });
         assert.ok(vis.includes(0x31));
         assert.ok(!vis.includes(0x33) && !vis.includes(0x34), 'off-screen rooms must be culled');
+    });
+
+    await test('layoutWorldAtlas has zero overlaps and minimal crossings on ROM', () => {
+        const ctx: { WorldTab?: { layoutWorldAtlas: (g: WorldGraph) => { pos: Record<number, { x: number; y: number; w: number; h: number; imgY: number; cx: number; cy: number; act: string }> } } } = {};
+        vm.runInNewContext(readFileSync('dist/webview/world-tab.js', 'utf8'), ctx);
+        const romBuf = ROM && existsSync(ROM) ? readFileSync(ROM) : null;
+        const g: WorldGraph = romBuf ? buildWorldGraph(new ScriptRom(romBuf.length % 0x8000 === 0x200 ? romBuf.subarray(0x200) : romBuf)) : syntheticGraph();
+        const lay = ctx.WorldTab!.layoutWorldAtlas(g);
+        const ids = Object.keys(lay.pos).map(Number);
+        for (let i = 0; i < ids.length; i++) {
+            const a = lay.pos[ids[i]];
+            for (let j = i + 1; j < ids.length; j++) {
+                const b = lay.pos[ids[j]];
+                assert.strictEqual(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y, false, `rooms ${ids[i]} and ${ids[j]} overlap`);
+            }
+        }
+        if (romBuf) {
+            const ccw = (p1x: number, p1y: number, p2x: number, p2y: number, p3x: number, p3y: number) => (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+            const cross = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number) =>
+                ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) && ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy);
+            const seen = new Set<number>();
+            const segs: Array<{ s: number; t: number; x1: number; y1: number; x2: number; y2: number; act: string }> = [];
+            for (const e of g.edges) {
+                if (seen.has(e.id) || e.sourceMap === e.targetMap) continue;
+                if (!['static_door', 'conditional_door', 'interactive_door', 'selector_portal'].includes(e.kind)) continue;
+                seen.add(e.id);
+                if (e.pairedEdgeId !== null) seen.add(e.pairedEdgeId);
+                const a = lay.pos[e.sourceMap], b = lay.pos[e.targetMap];
+                if (!a || !b || a.act !== b.act) continue;
+                const x1 = e.rectSvg ? a.x + ((e.rectSvg.x1 + e.rectSvg.x2) / 2) * 4 : a.cx;
+                const y1 = e.rectSvg ? a.imgY + ((e.rectSvg.y1 + e.rectSvg.y2) / 2) * 4 : a.cy;
+                segs.push({ s: e.sourceMap, t: e.targetMap, x1, y1, x2: b.x + e.tileX * 4, y2: b.imgY + e.tileY * 4, act: a.act });
+            }
+            let crossings = 0;
+            for (let i = 0; i < segs.length; i++) {
+                for (let j = i + 1; j < segs.length; j++) {
+                    if (segs[i].act !== segs[j].act) continue;
+                    if (segs[i].s === segs[j].s || segs[i].s === segs[j].t || segs[i].t === segs[j].s || segs[i].t === segs[j].t) continue;
+                    if (cross(segs[i].x1, segs[i].y1, segs[i].x2, segs[i].y2, segs[j].x1, segs[j].y1, segs[j].x2, segs[j].y2)) crossings++;
+                }
+            }
+            assert.ok(crossings <= 25, `expected <= 25 intra-Act door crossings, got ${crossings}`);
+        }
     });
 }
 
@@ -252,12 +297,39 @@ async function dom(rom: Buffer | null) {
         assert.ok(!renderRequests.includes(0x34), 'off-screen Prehistoria room 0x34 must not be re-requested');
         assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="51"] .wld-atlas-img').count(), 0);
 
-        // Zoom into room 0x33 in Prehistoria for a close-up screenshot of triggers, entrances, and map image.
+        // Zoom into room 0x33 in Prehistoria, then test hover -> click selection and drag-release click handling.
         await page.selectOption('#wld-act', 'Prehistoria');
+        await page.click('#wld-rail [data-wld-room="51"]');
+        await pump();
+
+        await page.click('#wld-side [data-wld-clear]');
+        await page.locator('#wld-viewport [data-wld-node="51"] .wld-atlas-card').hover();
+        assert.strictEqual(await page.locator('#wld-viewport.wld-hovering').count(), 1, 'hovering should set .wld-hovering');
+        await page.locator('#wld-viewport [data-wld-node="51"] .wld-atlas-card').click();
+        assert.strictEqual(await page.locator('#wld-viewport.wld-hovering').count(), 0, 'click must clear .wld-hovering');
+        assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="51"].wld-nsel').count(), 1, 'clicked room must gain .wld-nsel');
+        const selOpacity = await page.evaluate(() => getComputedStyle(document.querySelector('#wld-viewport [data-wld-node="51"]')!).opacity);
+        assert.strictEqual(selOpacity, '1', 'selected map must stay at full opacity');
+
+        const wrapBox = (await page.locator('#wld-canvas-wrap').boundingBox())!;
+        await page.mouse.move(wrapBox.x + 120, wrapBox.y + 120);
+        await page.mouse.down();
+        await page.mouse.move(wrapBox.x + 160, wrapBox.y + 160);
+        await page.mouse.move(wrapBox.x - 40, wrapBox.y + 160);
+        await page.mouse.up();
+        await page.click('#wld-rail [data-wld-room="52"]');
+        assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="52"].wld-nsel').count(), 1, 'click after drag-release outside canvas must select room');
+
         await page.click('#wld-rail [data-wld-room="51"]');
         await pump();
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-prehistoria.png') });
+            if (rom) {
+                await page.click('#wld-side [data-wld-clear]');
+                await page.selectOption('#wld-act', 'Antiqua');
+                await pump();
+                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-antiqua.png') });
+            }
         }
 
         // Switch back to Graph mode cleanly.

@@ -141,6 +141,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     function renderGraph(): void {
         if (!st.graph || !st.layout) return;
+        clearHover();
         const g = st.graph;
         if (st.viewMode === 'atlas' && !st.atlasLayout) st.atlasLayout = layoutWorldAtlas(g);
         const visRooms = new Set<number>(g.rooms.filter((r) => worldRoomMatches(r, st.actFilter, st.query)).map((r) => r.mapId));
@@ -193,21 +194,28 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     }
 
     // Pan & wheel zoom on SVG canvas
-    let dragging = false, moved = false, dragX = 0, dragY = 0;
+    let dragging = false, moved = false, downX = 0, downY = 0, dragX = 0, dragY = 0;
+    let movedTimer: ReturnType<typeof setTimeout> | null = null;
     elWrap.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
-        dragging = true; moved = false; dragX = e.clientX; dragY = e.clientY;
+        clearHover();
+        if (movedTimer !== null) { clearTimeout(movedTimer); movedTimer = null; }
+        dragging = true; moved = false;
+        downX = dragX = e.clientX; downY = dragY = e.clientY;
     });
     window.addEventListener('pointermove', (e) => {
         if (!dragging) return;
         const dx = e.clientX - dragX, dy = e.clientY - dragY;
-        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) moved = true;
         dragX = e.clientX; dragY = e.clientY;
         st.tx += dx; st.ty += dy;
         applyTransform();
         scheduleAtlasSync();
     });
-    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointerup', () => {
+        dragging = false;
+        if (moved) movedTimer = setTimeout(() => { moved = false; movedTimer = null; }, 0);
+    });
     elWrap.addEventListener('wheel', (e) => {
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
@@ -242,9 +250,12 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     elSvg.addEventListener('pointerleave', clearHover);
 
     pane.addEventListener('click', (e) => {
-        if (moved) { moved = false; return; }
         const t = e.target as Element | null;
         if (!t) return;
+        if (moved) {
+            moved = false;
+            if (elWrap.contains(t)) return;
+        }
 
         const openMaps = t.closest<HTMLElement>('[data-wld-open-maps]');
         if (openMaps && gotoRoom) {
