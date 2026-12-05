@@ -9,10 +9,10 @@
  * - Target Routine:   select_attack_level_by_stamina ($9082D8) [RTL]
  * - Test Method:      G1 differential testing (trampoline + 4th MB bridge in snes9x / cpu65816)
  * - Initial ROM ASM:  89 instructions (225 bytes)
- * - Compiled C ASM:   218 instructions [Calypsi 65816 -O1 --speed]
+ * - Compiled C ASM:   216 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   2.4x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      b1567e75b1154201
+ * - Rating Hash:      f83e15c412036b9a
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -28,6 +28,7 @@
 #define ENTITY_ATK_ANIM_TIER3_ROM  0x8E003Eu
 
 SOE_BIND(select_attack_level_by_stamina, 0x9082D8, RTL);
+void anim_select_attack_tier3_bind(soe_regs r);
 
 /**
  * Chooses the entity attack animation slot ($8E:0038..$8E:003E) according to
@@ -66,5 +67,5 @@ void select_attack_level_by_stamina_bind(soe_regs r) {
 
     r->a = anim_id;
     soe_nz16(r, anim_id);
-    soe_call_rtl(0x908317u, r);
+    anim_select_attack_tier3_bind(r);              /* BRA $8317: a tail into that routine's C (marks in its file) */
 }

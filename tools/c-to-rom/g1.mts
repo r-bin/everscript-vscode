@@ -217,7 +217,8 @@ function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: string[], 
             // a store (not a push: those write at S) into the stack below S, where the C keeps its frames
             const w = (bank & 0x40) === 0 || bank === 0x7E ? off : -1;
             if (w >= 0 && w < cpu.s && w > s.regs.s - 0x200) stackWrite = true;
-            if ((bank & 0x40) === 0 && off >= 0x2000 && off < 0x8000) io.push(`${hex(a)}=${v.toString(16)}`);
+            // every system bank ($00-$3F, $80-$BF) reaches the same I/O: `STA $4202` with DB $80 and soe_io_write16(0x4202) match
+            if ((bank & 0x40) === 0 && off >= 0x2000 && off < 0x8000) io.push(`${hex(off)}=${v.toString(16)}`);
             bus.write(a, v);
         },
     };

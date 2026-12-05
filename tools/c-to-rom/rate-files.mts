@@ -112,14 +112,21 @@ for (const b of targetBindings) {
     const cInsnCount = codeLines.length;
     const insnExpansion = (cInsnCount / Math.max(1, initialAsm.length)).toFixed(1);
 
+    // `G1-UNTESTABLE: <why>` in the file: G1 cannot run the routine (a wait on hardware its harness lacks), so no
+    // parity is claimed
+    const untestable = /G1-UNTESTABLE:\s*(.+)/.exec(content)?.[1].replace(/\s*\*\/\s*$/, '').trim();
+    const method = untestable ? `none: G1 cannot run it (${untestable})`
+        : 'G1 differential testing (trampoline + 4th MB bridge in snes9x / cpu65816)';
+    const closeness = untestable ? 'unverified (prove it in a replay)'
+        : '100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)';
     const ratingBlock = `/*
  * Routine Rating & Verification:
  * - Target Routine:   ${b.name} (${hex(b.addr)}) [${b.ret}]
- * - Test Method:      G1 differential testing (trampoline + 4th MB bridge in snes9x / cpu65816)
+ * - Test Method:      ${method}
  * - Initial ROM ASM:  ${initialAsm.length} instructions (${initialBytes} bytes)
  * - Compiled C ASM:   ${cInsnCount} instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   ${insnExpansion}x instructions vs ROM
- * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
+ * - ASM Closeness:    ${closeness}
  * - Rating Hash:      ${currentHash}
  * - Rating Status:    VALID (unmodified since rating)
  */\n`;

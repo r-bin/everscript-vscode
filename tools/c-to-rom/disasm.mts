@@ -64,12 +64,15 @@ export function disassemble(rom: Uint8Array, pc: number, count: number, m8 = fal
 
 /** Every instruction reachable from `entry` inside its bank without following calls: branches and jumps with a
  * fixed target are followed, RTS/RTL/RTI and indirect jumps end a path. Sorted by address. */
-export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 = false, x8 = false, max = 2000): Line[] {
+/** `tails`: file offsets the walk does not enter (code a C runs as ROM through soe_call_*, reached by a tail jump or by
+ * falling into it). BRK, COP and STP end a path: they halt this game's CPU. */
+export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 = false, x8 = false, max = 2000,
+    tails: Set<number> = new Set()): Line[] {
     const seen = new Map<number, Line>();
     const todo: [number, boolean, boolean][] = [[entry, m8, x8]];
     while (todo.length && seen.size < max) {
         let [pc, pm, px] = todo.pop()!;
-        while (!seen.has(pc) && seen.size < max) {
+        while (!seen.has(pc) && seen.size < max && !(pc !== entry && tails.has(pc & 0x3FFFFF))) {
             const [l] = disassemble(rom, pc, 1, pm, px, cdl);
             seen.set(pc, l);
             ({ m8: pm, x8: px } = l);
@@ -80,7 +83,7 @@ export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 
             const branch = OPCODES[op].mode === 'rel8' || OPCODES[op].mode === 'rel16';
             if (branch && target) todo.push([parseInt(target[1], 16), pm, px]);
             if (op === 0x4C) todo.push([(pc & 0xFF0000) | (l.bytes[1] | l.bytes[2] << 8), pm, px]);   // JMP abs
-            if ([0x60, 0x6B, 0x40, 0x80, 0x82, 0x4C, 0x5C, 0x6C, 0x7C, 0xDC, 0xDB].includes(op)) break;
+            if ([0x60, 0x6B, 0x40, 0x80, 0x82, 0x4C, 0x5C, 0x6C, 0x7C, 0xDC, 0xDB, 0x00, 0x02].includes(op)) break;
             pc = (pc & 0xFF0000) | ((pc + l.bytes.length) & 0xFFFF);
         }
     }

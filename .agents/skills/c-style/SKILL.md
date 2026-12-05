@@ -78,14 +78,23 @@ before/after (script opcode 0x6E): `docs/reverse-engineering/c-readability.md`.
 The recomp runs this C on the host and charges it by walking the ROM's bytes between marks
 (the SecretOfEvermoreRecomp repository: soe_cost.c, and game-rtl.md §4b of its docs). G1 runs the ROM build, where all of
 this is a no-op, so a mistake here shows only as a replay desync:
-- **Marks.** `SOE_AT` at the entry, at every branch target the C takes (loop heads too), and on the
+- **Marks.** `SOE_AT` at the entry, at every branch target the C takes (a loop head on every pass), and on the
   fall-through of a branch when a later branch has the same target. An unmarked taken branch is walked as
-  not taken. `node tools/c-to-rom/check-marks.mts [name]` lists unmarked targets.
+  not taken. The last mark stays wanted: after a loop whose back branch targets it, mark the exit block before
+  the next `soe_io_*` or `soe_call_*`, or the walk takes the loop again. A mark lives in one file only (the
+  callee's, a shared helper's or a header's; the tools follow `_bind(`, helper calls and local headers); a second
+  copy aborts the walk. A mark inside an expression keeps the ROM build identical: `c ? (SOE_AT(0x943A), v) : d`.
+  `node tools/c-to-rom/check-marks.mts [name]` lists unmarked targets; it cannot tell a misplaced mark.
+- **A marks-only edit** needs no G1 when the host object code without `SOE_COST` is unchanged (clang -O2,
+  objdump); anything else (I/O, restructuring) needs G1. Ratings: `rate-files.mts --update <one name>`.
 - **Pushes.** The walk writes what PHA/PHX/PHY/PHP leave below S (the replays hash it) when it knows the
   value; for a register the asm loaded or computed, say it: `SOE_PUSH(0xD57B, a)` before the next mark.
-- **I/O.** `soe_io_read8/16` and `soe_io_write8/16`, not `IO8`/`IO16` (an lvalue cannot tell a read from
-  a write on the host; the recomp times each at the asm's instruction).
+- **I/O.** `soe_io_read8/16` and `soe_io_write8/16`, not `IO8`/`IO16` or `ABS16(r, 0x4202)` (an lvalue cannot
+  tell a read from a write on the host; the recomp times each at the asm's instruction), in the asm's order. A C
+  using them for a DB-relative register (`STA $2116`) runs only with DB in a system bank (manifest `sdb`).
 - **Host-safe memory.** No raw `SOE_FAR` pointers. `ROM8/16` only for ROM: `$8E:000F,x` with X a WRAM
   record is WRAM through a mirror, so `LONG16`.
 - **Calls.** `soe_call_rtl/rts` with `r` as the asm's registers at the JSL/JSR, and the C must have done
-  exactly what the asm did before it: the ROM code may finish the routine from behind the call.
+  exactly what the asm did before it: the ROM code may finish the routine from behind the call. A tail (JMP,
+  BRA, JML or falling into the target) works too: the ROM code then finishes the routine, so nothing may follow
+  the call in the C. When the target has bound C, calling its `<name>_bind(r)` is the alternative.

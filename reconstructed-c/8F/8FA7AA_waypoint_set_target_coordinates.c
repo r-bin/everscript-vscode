@@ -9,10 +9,10 @@
  * - Target Routine:   waypoint_set_target_coordinates ($8FA7AA) [RTL]
  * - Test Method:      G1 differential testing (trampoline + 4th MB bridge in snes9x / cpu65816)
  * - Initial ROM ASM:  57 instructions (122 bytes)
- * - Compiled C ASM:   241 instructions [Calypsi 65816 -O1 --speed]
+ * - Compiled C ASM:   239 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   4.2x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      7a8e7bf96be81544
+ * - Rating Hash:      b24a32c6ba1cb110
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -20,6 +20,7 @@
 #include "soe_ram.h"
 
 SOE_BIND(waypoint_set_target_coordinates, 0x8FA7AA, RTL);
+void companion_waypoint_history_poll_bind(soe_regs r);
 
 /**
  * Stores destination coordinates from DP $46/$48/$44 into the waypoint slot at
@@ -48,5 +49,5 @@ void waypoint_set_target_coordinates_bind(soe_regs r) {
     r->p &= (uint8_t)~(SOE_M | SOE_X);
     soe_nz8(r, z_val);
 
-    soe_call_rtl(0x8FA723u, r);
+    companion_waypoint_history_poll_bind(r);    /* JMP $A723: a tail into that routine's C (marks in its file) */
 }

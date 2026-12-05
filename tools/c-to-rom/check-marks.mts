@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { REPO, stripHeader } from './emu.mts';
 import { walk, cdlFor } from './disasm.mts';
 import { bindings, sourceFiles } from './build.mts';
+import { marksWithCalledC, romCallTargets } from './manifest.mts';
 
 const require = createRequire(import.meta.url);
 const a = process.argv.slice(2);
@@ -26,14 +27,15 @@ const CONDITIONAL = new Set([0x10, 0x30, 0x50, 0x70, 0x90, 0xB0, 0xD0, 0xF0]);
 const hex = (n: number, w: number) => n.toString(16).toUpperCase().padStart(w, '0');
 
 let unmarked = 0, checked = 0, missing = 0;
-for (const b of bindings(sourceFiles())) {
+const all = bindings(sourceFiles());
+for (const b of all) {
     if (filters.length && !filters.some(f => b.name === f || b.file.includes(f))) continue;
-    const text = readFileSync(join(REPO, b.file), 'utf8');
-    const marks = new Set([...text.matchAll(/SOE_AT\(\s*0x([0-9A-Fa-f]{1,4})\s*\)/g)].map(m => parseInt(m[1], 16)));
+    const marks = marksWithCalledC(b.file, all);
     if (!marks.size) { unmarked++; continue; }
     checked++;
     const at = cdl ? cdl[b.addr & 0x3FFFFF] : 0;
-    const lines = walk(rom, b.addr, cdl, !!(at & 0x20), !!(at & 0x10));
+    const code = readFileSync(join(REPO, b.file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+    const lines = walk(rom, b.addr, cdl, !!(at & 0x20), !!(at & 0x10), 2000, romCallTargets(code));
     const want: string[] = [];
     for (const l of lines) {
         if (!CONDITIONAL.has(l.bytes[0])) continue;

@@ -9,10 +9,10 @@
  * - Target Routine:   entity_anim_set_walk ($90824B) [RTL]
  * - Test Method:      G1 differential testing (trampoline + 4th MB bridge in snes9x / cpu65816)
  * - Initial ROM ASM:  47 instructions (115 bytes)
- * - Compiled C ASM:   109 instructions [Calypsi 65816 -O1 --speed]
+ * - Compiled C ASM:   107 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   2.3x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      7002f13041c82256
+ * - Rating Hash:      1340481b8efa0207
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -22,6 +22,7 @@
 #define ENTITY_TYPE_IDLE_ANIM_ROM   0x8E0032u
 
 SOE_BIND(entity_anim_set_walk, 0x90824B, RTL);
+void anim_start_record_bind(soe_regs r);
 
 /**
  * Selects walk or idle animation script ID from the parent entity's $8E:0000
@@ -46,5 +47,5 @@ void entity_anim_set_walk_bind(soe_regs r) {
     r->a = anim_id;
     r->x = anim_id;
     soe_nz16(r, anim_id);
-    soe_call_rtl(0x908124u, r);
+    anim_start_record_bind(r);    /* JMP $8124: a tail into that routine's C (marks in its file) */
 }
