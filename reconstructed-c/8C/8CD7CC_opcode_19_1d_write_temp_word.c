@@ -31,6 +31,7 @@ SOE_BIND(sub_8CD7DB, 0x8CD7DB, RTS);
  */
 void sub_8CD7DB_bind(soe_regs r) {
     uint16_t target = r->a;
+    SOE_PUSH(0xD7DB, target);          /* PHA: the walk cannot know A after ADC [$82] */
     soe_call_rtl(0x8CEA43u, r);
     r->x = target;
     ABS16(r, target) = r->a;

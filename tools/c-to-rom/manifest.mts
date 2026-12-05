@@ -28,6 +28,17 @@ function dbRelative(op: number): boolean {
     return [0x0E, 0x2E, 0x4E, 0x6E, 0xCE, 0xEE, 0x0C, 0x1C, 0x1E, 0x3E, 0x5E, 0x7E, 0xDE, 0xFE, 0x2C, 0x3C, 0x8C, 0x8E,
         0x9C, 0x9E, 0xAC, 0xAE, 0xBC, 0xBE, 0xCC, 0xEC].includes(op);
 }
+/** A DB-relative operand whose address the bank can move into a system bank's I/O area ($2000-$7FFF): indexed and
+ * indirect modes, or a fixed address inside that area. A fixed address below $2000 or from $8000 is WRAM or ROM in every
+ * bank soe_bus maps, so it needs no DB gate. */
+function dbRisky(l: Line): boolean {
+    const op = l.bytes[0], g = op & 0x03, mode = op & 0x1F;
+    const fixed = (g === 0x01 || g === 0x03) ? mode === 0x0D
+        : [0x0E, 0x2E, 0x4E, 0x6E, 0xCE, 0xEE, 0x0C, 0x1C, 0x2C, 0x8C, 0x8E, 0x9C, 0xAC, 0xAE, 0xCC, 0xEC].includes(op);
+    if (!fixed) return true;
+    const a = l.bytes[1] | l.bytes[2] << 8;
+    return a >= 0x2000 && a < 0x8000;
+}
 const LONG = (op: number) => (op & 0x03) === 0x03 && ((op & 0x1F) === 0x0F || (op & 0x1F) === 0x1F);
 const isIo = (a: number) => (a >= 0x2100 && a < 0x2200) || (a >= 0x4200 && a < 0x4400);
 
@@ -36,7 +47,8 @@ export interface ManifestRow {
     entry: string; body: string; ret: 'RTL' | 'RTS';
     /** Entry widths as the CDL recorded them (null: the entry was never recorded). */
     m8: boolean | null; x8: boolean | null;
-    /** The asm has DB-relative operands: the C runs only with DB in WRAM's banks. */
+    /** The asm (callees included) has a DB-relative operand that DB could move into I/O (dbRisky): the C runs only with
+     * DB $7E/$7F. */
     wdb: boolean;
     insns: number;
     /** A backward branch or jump inside the routine: no static bound on its path. */
@@ -51,6 +63,8 @@ export interface ManifestRow {
     io: string[]; c_soe_io: number; c_raw_io: number;
     pushes: string[]; c_soe_push: number;
     indirect_jumps: number;
+    /** Other bindings whose C this C calls directly (`<name>_bind(r)`): compiled with it, and their blockers are its own. */
+    c_deps: string[];
     /** Why the recomp cannot bind it as it stands (empty: it can). */
     blockers: string[];
 }
@@ -82,7 +96,7 @@ function calleeClosure(rom: Uint8Array, cdl: Uint8Array, entry: number, m8: bool
         if (loops(lines)) loop = true;
         for (const l of lines) {
             const op = l.bytes[0];
-            if (dbRelative(op)) wdb = true;
+            if (dbRelative(op) && dbRisky(l)) wdb = true;
             if (op === 0xFC || op === 0x7C || op === 0x6C || op === 0xDC) loop = true;   // through a table: no static closure
             if (op === 0x5C) visit(l.bytes[3] << 16 | l.bytes[1] | l.bytes[2] << 8, l.m8, l.x8, depth + 1);   // JML: a tail
             if (op === 0x20) visit((l.pc & 0xFF0000) | l.bytes[1] | l.bytes[2] << 8, l.m8, l.x8, depth + 1);
@@ -123,7 +137,7 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
         if (op === 0x6C || op === 0x7C || op === 0xDC) indirect++;
         if (PUSHES[op]) pushes.push(PUSHES[op]);
         if (dbRelative(op)) {
-            wdb = true;
+            if (dbRisky(l)) wdb = true;
             if (l.bytes.length === 3 && isIo(l.bytes[1] | l.bytes[2] << 8)) io.add((l.bytes[1] | l.bytes[2] << 8).toString(16).toUpperCase());
         }
         if (LONG(op) && !(l.bytes[3] & 0x40) && isIo(l.bytes[1] | l.bytes[2] << 8)) io.add((l.bytes[1] | l.bytes[2] << 8).toString(16).toUpperCase());
@@ -140,7 +154,8 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
         branches, entry_marked: marks.has(b.addr & 0xFFFF), unmarked_targets: unmarked,
         calls: [...calls], c_calls_rom: count(/soe_call_(rtl|rts)\(/g),
         io: [...io], c_soe_io: count(/soe_io_(read|write)(8|16)\(/g), c_raw_io: count(/\bIO(8|16)\(/g),
-        pushes, c_soe_push: count(/SOE_PUSH\(/g), indirect_jumps: indirect, blockers: [],
+        pushes, c_soe_push: count(/SOE_PUSH\(/g), indirect_jumps: indirect,
+        c_deps: [...new Set([...code.matchAll(/\b(\w+)_bind\s*\(/g)].map(m => m[1]).filter(n => n !== b.name))], blockers: [],
     };
     const bl = row.blockers;
     if (m8 === null) bl.push('entry never recorded in the CDL (widths unknown)');
@@ -149,6 +164,7 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
     else if (unmarked.length) bl.push('branch targets without a mark: ' + unmarked.join(' '));
     if (row.c_raw_io) bl.push('raw IO8/IO16 in the C (use soe_io_*)');
     if (io.size && !row.c_soe_io) bl.push('I/O registers ' + [...io].join(' ') + ' not through soe_io_*');
+    if (/\bsoe_stp\s*\(/.test(code)) bl.push('STP (soe_stp): the host has no stopped CPU');
     return row;
 }
 
@@ -156,7 +172,24 @@ export function manifest(romPath?: string): ManifestRow[] {
     const rom = stripHeader(new Uint8Array(readFileSync(romPath || require('../rom').baseRomOrExit('evermore'))));
     const cdl = cdlFor(rom);
     if (!cdl) throw new Error('manifest: no CDL library for this ROM (record one: cdl-recorder skill)');
-    return bindings(sourceFiles()).map(b => rowFor(rom, cdl, b));
+    const rows = bindings(sourceFiles()).map(b => rowFor(rom, cdl, b));
+    // a C that calls another binding's C inlines it: that C is charged by the same walk, so its blockers are this one's
+    const byName = new Map(rows.map(r => [r.name, r]));
+    const own = new Map(rows.map(r => [r.name, [...r.blockers]]));
+    for (const r of rows) {
+        const seen = new Set<string>(), todo = [...r.c_deps];
+        while (todo.length) {
+            const n = todo.pop()!;
+            if (seen.has(n) || n === r.name) continue;
+            seen.add(n);
+            const d = byName.get(n);
+            if (!d) { r.blockers.push(`calls ${n}_bind, which no SOE_BIND defines`); continue; }
+            for (const b of own.get(n)!) r.blockers.push(`through ${n}: ${b}`);
+            todo.push(...d.c_deps);
+        }
+        r.c_deps = [...seen];
+    }
+    return rows;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

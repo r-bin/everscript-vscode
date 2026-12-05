@@ -53,6 +53,7 @@ SOE_BIND(companion_idle_sniff_and_scratch_random_dice_roll, 0x8FAB92, RTL)
     if (val == 0) {
         SOE_AT(0xABA1);
         uint16_t saved_a = r->a;
+        SOE_PUSH(0xABA1, saved_a);        /* PHA: A from LDA $000E,y, which the walk does not know */
         soe_call_rtl(0x80859BUL, r);
         soe_carry(r, true);
         a = soe_ror16(r, r->a);

@@ -37,5 +37,6 @@ void load_sprite_palette_bind(soe_regs r)
 
     r->y = saved_y;
     r->db = old_db;
+    soe_nz8(r, old_db);                /* PLB, the last instruction before the RTL, sets N and Z */
 }
 
