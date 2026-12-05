@@ -43,10 +43,10 @@ SOE_BIND(companion_idle_sniff_and_scratch_random_dice_roll, 0x8FAB92, RTL)
     }
 
     SOE_AT(0xAB9C);
-    val = RAM16(0x0E94);
+    val = ABS16(r, 0x0E94);           /* LSR abs: DB-relative */
     carry = (val & 0x0001) != 0;
     val >>= 1;
-    RAM16(0x0E94) = val;
+    ABS16(r, 0x0E94) = val;
     soe_carry(r, carry);
     soe_nz16(r, val);
 
@@ -56,7 +56,7 @@ SOE_BIND(companion_idle_sniff_and_scratch_random_dice_roll, 0x8FAB92, RTL)
         soe_call_rtl(0x80859BUL, r);
         soe_carry(r, true);
         a = soe_ror16(r, r->a);
-        RAM16(0x0E94) = a;
+        ABS16(r, 0x0E94) = a;
         r->a = saved_a;
         soe_nz16(r, saved_a);
     }
@@ -91,7 +91,7 @@ check_state_branch:
     }
 
     SOE_AT(0xABC6);
-    a = RAM16(0x0EB8);
+    a = ABS16(r, 0x0EB8);
     r->a = a;
     soe_nz16(r, a);
     soe_bit_imm(r, a, 0x0001);
@@ -102,9 +102,9 @@ check_state_branch:
 
 clear_target:
     SOE_AT(0xABCF);
-    r->a = 0;
-    soe_nz16(r, 0);
-    ABSI16(r, 0x0064, r->y) = 0;
+    r->a = r->d;                      /* TDC: the direct page register, not a constant */
+    soe_nz16(r, r->a);
+    ABSI16(r, 0x0064, r->y) = r->a;
     return;
 
 smooth_steer:

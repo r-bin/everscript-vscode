@@ -78,9 +78,22 @@ extern const uint8_t *g_rom;         /* the ROM image (HiROM, file order) */
 #define ROM8(bus)   (*(const uint8_t SOE_FAR *)(uint32_t)(bus))
 #define ROM16(bus)  (*(const uint16_t SOE_FAR *)(uint32_t)(bus))
 #else
+/* A long read through the bus, as the ROM build's far pointer reads it: a system bank ($00-$3F, $80-$BF) below
+ * $2000 is the low WRAM mirror, not ROM. `LDA $8E001B,x` with X a WRAM record pointer reads WRAM $0A8B, so a
+ * "table" whose bank is a system bank may be WRAM (physical_damage_into_pending_0x76: the defence of the target).
+ * A function, so the address is evaluated once. */
 #define SOE_ROM_OFFSET(bus) ((uint32_t)(bus) & 0x3FFFFF)
-#define ROM8(bus)   (g_rom[SOE_ROM_OFFSET(bus)])
-#define ROM16(bus)  ((uint16_t)(g_rom[SOE_ROM_OFFSET(bus)] | g_rom[SOE_ROM_OFFSET(bus) + 1] << 8))
+static inline uint8_t soe_bus_rom8(uint32_t bus) {
+    const uint32_t bank = (bus >> 16) & 0xFF, off = bus & 0xFFFF;
+    if (bank == 0x7E || bank == 0x7F) return g_ram[bus & 0x1FFFF];
+    if (!(bank & 0x40) && off < 0x2000) return g_ram[off];
+    return g_rom[SOE_ROM_OFFSET(bus)];
+}
+static inline uint16_t soe_bus_rom16(uint32_t bus) {
+    return (uint16_t)(soe_bus_rom8(bus) | soe_bus_rom8((bus + 1) & 0xFFFFFF) << 8);   /* long addressing carries into the bank */
+}
+#define ROM8(bus)   soe_bus_rom8((uint32_t)(bus))
+#define ROM16(bus)  soe_bus_rom16((uint32_t)(bus))
 #endif
 #define ROM24(bus)  ((uint32_t)ROM16(bus) | (uint32_t)ROM8((uint32_t)(bus) + 2) << 16)
 

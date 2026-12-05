@@ -8,7 +8,7 @@ name: companion_idle_sniff_and_scratch_random_dice_roll
 title: Directional steering and wander heading updater with RNG decimation
 confidence: verified
 tags: [reconstructed-c, g1-pass, rng]
-evidence: ["reconstructed-c/8F/8FAB92_companion_idle_sniff_and_scratch_random_dice_roll.c passes Gate G1 (31/31 reference states, 492/492 fuzzed, mutation caught)"]
+evidence: ["disasm: $ABCF is TDC (A = the direct page register) before STA $0064,y; $0E94 and $0EB8 are DB-relative absolute operands", "reconstructed-c/8F/8FAB92_companion_idle_sniff_and_scratch_random_dice_roll.c passes Gate G1 (31/31 reference states, 492/492 fuzzed, mutation caught)"]
 ---
 Directional steering and wander heading updater with RNG decimation.
 
@@ -21,8 +21,11 @@ Updates companion/entity heading and directional wandering:
    - If set: invokes `calc_8way_direction_with_random_jitter` ($8F:AB6E) and directly commits the direction into heading field `+$22,Y`.
    - If clear: invokes `calc_8way_direction_with_random_jitter` ($8F:AB6E), temporarily saves the suggested heading in direct page `$12`, and evaluates angular difference `(suggested - current + 1) & 0x0E`. If the angular step is >= 3 (a non-trivial turn), updates heading `+$22,Y = suggested`; otherwise retains the existing heading (smooth steering damping).
 6. `check_state_branch` ($ABBE):
-   - If status flag `+$16,Y & #$0004` is clear, clears target tracking slot `+$64,Y = 0`.
-   - If set, inspects system mode flag `$0EB8 & #$0001`; if set, clears `+$64,Y = 0`, else leaves it unchanged.
+   - If status flag `+$16,Y & #$0004` is clear, stores D into the target tracking slot `+$64,Y` (`TDC; STA`: 0 while
+     the direct page is $0000, as in the field).
+   - If set, inspects system mode flag `$0EB8 & #$0001`; if set, the same store, else leaves it unchanged.
+
+`$0E94` and `$0EB8` are read through DB (absolute operands), not fixed WRAM bank `$7E`.
 
 ## Callers
 - `$8F:9C24` (`companion_waypoint_prune_and_steer`)

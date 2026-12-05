@@ -91,7 +91,7 @@ function writeReport({ out, romPath, sha1, rom, inputs, exp, rebuild, recomp, lo
         '## Outputs', '',
         '- `asar/` — Asar project (`main.asm`, `banks/`, …), `asar/build/out.sfc` + `out.sym` (WLA symbols) + `out.cdl`',
         '- `asar/mesen/labels.mlb`, `asar/mesen/rom.cdl` — load in Mesen2 (Debugger → Import labels / CDL)',
-        '- `asar/recomp/cfg/` — snesrecomp seeds, `asar/recomp/annotations.tsv` — names for the generated C (the recomp\'s `tools/import.mts` copies both)',
+        '- `asar/recomp/cfg/` — snesrecomp seeds, `asar/recomp/annotations.tsv` — names for the generated C, `asar/recomp/bindings.json` — the C bindings manifest (the recomp\'s `tools/import.mts` copies all three)',
         '- `asar.log`, `report.json`', '',
         '## Steps', '',
         ...log.map(s => `- ${s.name}: ${(s.ms / 1000).toFixed(1)} s`), '',

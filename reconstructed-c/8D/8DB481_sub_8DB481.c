@@ -29,7 +29,7 @@ SOE_BIND(sub_8DB481, 0x8DB481, RTL) {
         x++;
         uint8_t c = (a & 0x8000u) ? 1u : 0u;
         a = (uint16_t)(a << 1);
-        uint8_t m = *(uint8_t SOE_FAR *)(db_base + x);
+        uint8_t m = LONG8(db_base + x);           /* ADC $0000,x: DB-relative, through the bus */
         uint8_t a_lo = (uint8_t)a;
         uint16_t sum = (uint16_t)(a_lo + m + c);
         uint8_t out = (uint8_t)sum;

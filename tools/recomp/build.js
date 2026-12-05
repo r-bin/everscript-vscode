@@ -103,6 +103,13 @@ function main() {
         return { result: r };
     }).result;
 
+    // The bindings manifest beside the seeds (tools/c-to-rom/manifest.mts): the recomp generates its C bindings from it.
+    step('bindings manifest: reconstructed-c SOE_BINDs for the recomp', () => {
+        const r = run(process.execPath, [path.join(REPO, 'tools/c-to-rom/manifest.mts'), '--rom', romPath, '--out', path.join(asarDir, 'recomp', 'bindings.json')]);
+        if (r.status !== 0) return { ok: false, reason: r.out.trim().split('\n').pop() };
+        return { summary: r.out.trim() };
+    });
+
     const asar = o.asar || process.env.ASAR || which('asar') || [path.resolve(REPO, '../asar/asar/bin/asar')].find(p => fs.existsSync(p));
     const rebuild = step('rebuild: asar -> byte-identical check', () => {
         if (!asar) return { ok: false, reason: 'asar not found (--asar or ASAR)' };

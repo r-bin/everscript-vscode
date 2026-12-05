@@ -20,6 +20,7 @@
 #include "soe_ram.h"
 
 SOE_BIND(projectile_cluster_sync_master_id, 0x90D68F, RTS) {
+    SOE_AT(0xD68F);
     uint16_t master = ABSI16(r, 0x0EE1u, r->y);
 
     soe_cmp16(r, master, ABS16(r, PROJECTILE_CLUSTER_MASTER_ENTITY_ADDR));
@@ -27,10 +28,13 @@ SOE_BIND(projectile_cluster_sync_master_id, 0x90D68F, RTS) {
         uint16_t x = 0x0051u;
         ABS16(r, PROJECTILE_CLUSTER_MASTER_ENTITY_ADDR) = master;
         for (;;) {
+            SOE_AT(0xD69D);
             uint16_t slot_id = ABSI16(r, 0x0EE1u, x);
             soe_cmp16(r, slot_id, ABS16(r, PROJECTILE_CLUSTER_MASTER_ENTITY_ADDR));
             if ((r->p & SOE_Z) == 0u) {
                 ABSI16(r, 0x0ECAu, x) = 0x0000u;
+            } else {
+                SOE_AT(0xD6A8);
             }
             soe_carry(r, true);
             x = soe_sbc16(r, x, 0x001Bu);
@@ -42,6 +46,7 @@ SOE_BIND(projectile_cluster_sync_master_id, 0x90D68F, RTS) {
         master = ABS16(r, PROJECTILE_CLUSTER_MASTER_ENTITY_ADDR);
     }
 
+    SOE_AT(0xD6B3);
     ABS16(r, PROJECTILE_CLUSTER_TRACKING_DIST_ADDR) = master;
     ABS16(r, PROJECTILE_CLUSTER_TRACKING_VELOCITY_ADDR) = 0x0001u;
     ABS16(r, PROJECTILE_CLUSTER_TRACKING_RATE_ADDR) = 0xFFFFu;

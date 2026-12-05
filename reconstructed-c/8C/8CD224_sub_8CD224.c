@@ -18,8 +18,10 @@
 #include "soe.h"
 
 SOE_BIND(sub_8CD224, 0x8CD224, RTS) {
+    SOE_AT(0xD224);
     r->y = r->a;
     if (r->a == 0u) {
+        SOE_AT(0xD242);
         soe_nz16(r, 0u);
         r->p |= SOE_C;
         return;
@@ -27,9 +29,9 @@ SOE_BIND(sub_8CD224, 0x8CD224, RTS) {
     uint16_t thread_y = DP16(r, 0x7Eu);
     uint16_t a = (uint16_t)(r->a - 1u);
     soe_carry(r, false);
-    uint16_t low = soe_adc16(r, a, RAM16(0x0B19u));
+    uint16_t low = soe_adc16(r, a, ABS16(r, 0x0B19u));          /* ADC abs: DB-relative */
     ABSI16(r, 0x0005u, thread_y) = low;
-    uint16_t high = soe_adc16(r, RAM16(0x0B1Bu), 0u);
+    uint16_t high = soe_adc16(r, ABS16(r, 0x0B1Bu), 0u);
     ABSI16(r, 0x0007u, thread_y) = high;
     ABSI16(r, 0x0003u, thread_y) = 0x0004u;
     r->a = 0x0004u;
