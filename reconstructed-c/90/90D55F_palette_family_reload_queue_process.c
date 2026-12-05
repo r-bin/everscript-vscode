@@ -15,7 +15,7 @@
  * - Compiled C ASM:   172 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   7.8x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      64257bc6e6bc1c89
+ * - Rating Hash:      6dcd5fc33065d6f9
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -50,6 +50,7 @@ SOE_BIND(palette_family_reload_queue_process, 0x90D55F, RTL)
             soe_bit_imm(r, a, 0x00FF);
             if (!(r->p & SOE_Z)) {
                 SOE_AT(0xD57B);
+                SOE_PUSH(0xD57B, a);
                 soe_call_rts(0x90D58CUL, r);
                 SOE_AT(0xD57F);
                 r->a = a;
@@ -70,6 +71,7 @@ SOE_BIND(palette_family_reload_queue_process, 0x90D55F, RTL)
                 r->x = (uint16_t)(r->x - 1);
                 soe_nz16(r, r->x);
             }
+            SOE_AT(0xD58A);
         }
 
         SOE_AT(0xD571);

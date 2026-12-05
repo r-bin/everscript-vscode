@@ -18,7 +18,7 @@
  * - Compiled C ASM:   845 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   11.9x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      4dc0206a47729c67
+ * - Rating Hash:      42b393a2e71762f2
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -128,6 +128,7 @@ check_attacker:
     x = RAM16(0x3DDF);
     r->x = x;
     while (true) {
+        SOE_AT(0xD7F5);
         soe_call_rts(0x8FD82FUL, r);
         if (!(r->p & SOE_C)) {
             SOE_AT(0xD7FA);

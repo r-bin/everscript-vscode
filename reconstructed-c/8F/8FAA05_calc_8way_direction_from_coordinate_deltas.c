@@ -16,7 +16,7 @@
  * - Compiled C ASM:   233 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   6.0x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      63b47a1ef367cd37
+ * - Rating Hash:      be0d600cf15e194f
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -39,6 +39,7 @@ SOE_BIND(calc_8way_direction_from_coordinate_deltas, 0x8FAA05, RTL)
         a = (uint16_t)(dx - 1);
         a ^= 0xFFFF;
     } else {
+        SOE_AT(0xAA0F);
         a = (uint16_t)dx;
     }
     abs_dx = a;
@@ -52,6 +53,7 @@ SOE_BIND(calc_8way_direction_from_coordinate_deltas, 0x8FAA05, RTL)
         a = (uint16_t)(dy - 1);
         a ^= 0xFFFF;
     } else {
+        SOE_AT(0xAA19);
         a = (uint16_t)dy;
     }
     abs_dy = a;
@@ -110,6 +112,7 @@ diagonal:
             r->a = 0x000A;
         }
     } else {
+        SOE_AT(0xAA45);
         if (dy < 0) {
             SOE_AT(0xAA49);
             r->a = 0x0002;

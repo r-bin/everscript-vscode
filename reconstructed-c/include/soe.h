@@ -40,6 +40,19 @@ void soe_at(uint16_t pc);
 #define SOE_AT(pc) ((void)0)
 #endif
 
+/*
+ * SOE_PUSH(pc, value): the asm's push at $pc (PHA, PHX, PHY, PHP) leaves this value below S. The recomp writes those
+ * bytes as the asm does (the replays hash all of WRAM); its walk knows most pushed values itself (entry registers,
+ * immediates, transfers, pulls, returned calls) and needs this only for a register the asm loaded from memory or
+ * computed. Give it before the next mark after the push. Nothing in the ROM build.
+ */
+#ifdef SOE_COST
+void soe_push_value(uint16_t pc, uint16_t value);
+#define SOE_PUSH(pc, value) soe_push_value((pc), (uint16_t)(value))
+#else
+#define SOE_PUSH(pc, value) ((void)0)
+#endif
+
 #ifdef __CALYPSI_TARGET_65816__
 #define SOE_FAR __far
 #else
@@ -78,6 +91,21 @@ extern const uint8_t *g_rom;         /* the ROM image (HiROM, file order) */
 #else
 #define IO8(addr)   (*(volatile uint8_t *)&g_io[(addr) & 0xFFFF])
 #define IO16(addr)  (*(volatile uint16_t *)&g_io[(addr) & 0xFFFF])
+#endif
+
+/* An I/O read or write kept apart, for C the recomp binds: there each access is timed on the bus at the asm's own
+ * instruction (SecretOfEvermoreRecomp src/soe_bindings.c, soe_io_*), which IO8/IO16 as an lvalue cannot tell apart
+ * (a read and a write of $2140 are different ports). The ROM build is the same volatile access. */
+#if defined(SOE_COST) && !defined(__CALYPSI_TARGET_65816__)
+uint8_t soe_io_read8(uint32_t addr);
+uint16_t soe_io_read16(uint32_t addr);
+void soe_io_write8(uint32_t addr, uint8_t v);
+void soe_io_write16(uint32_t addr, uint16_t v);
+#else
+#define soe_io_read8(addr)      IO8(addr)
+#define soe_io_read16(addr)     IO16(addr)
+#define soe_io_write8(addr, v)  ((void)(IO8(addr) = (uint8_t)(v)))
+#define soe_io_write16(addr, v) ((void)(IO16(addr) = (uint16_t)(v)))
 #endif
 
 /* ---- A bound routine: the CPU state at its entry, and what it leaves ----

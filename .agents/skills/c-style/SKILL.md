@@ -48,3 +48,20 @@ follows the asm instruction by instruction (`AGENTS.md` rule 11).
 - **Rated files.** An edit changes a rated file's hash: rerun `tools/c-to-rom/rate-files.mts --update
   --rom <rom>`, G1, and, if the file is bound, the recomp's replay 01 gate.
 - **Old files** are raised when you bind or touch them, not in a sweep of their own.
+
+## What the recomp's binding needs (host build; G1 cannot see these)
+
+The recomp runs this C on the host and charges it by walking the ROM's bytes between marks
+(the SecretOfEvermoreRecomp repository: soe_cost.c, and game-rtl.md §4b of its docs). G1 runs the ROM build, where all of
+this is a no-op, so a mistake here shows only as a replay desync:
+- **Marks.** `SOE_AT` at the entry, at every branch target the C takes (loop heads too), and on the
+  fall-through of a branch when a later branch has the same target. An unmarked taken branch is walked as
+  not taken. `node tools/c-to-rom/check-marks.mts [name]` lists unmarked targets.
+- **Pushes.** The walk writes what PHA/PHX/PHY/PHP leave below S (the replays hash it) when it knows the
+  value; for a register the asm loaded or computed, say it: `SOE_PUSH(0xD57B, a)` before the next mark.
+- **I/O.** `soe_io_read8/16` and `soe_io_write8/16`, not `IO8`/`IO16` (an lvalue cannot tell a read from
+  a write on the host; the recomp times each at the asm's instruction).
+- **Host-safe memory.** No raw `SOE_FAR` pointers. `ROM8/16` only for ROM: `$8E:000F,x` with X a WRAM
+  record is WRAM through a mirror, so `LONG16`.
+- **Calls.** `soe_call_rtl/rts` with `r` as the asm's registers at the JSL/JSR, and the C must have done
+  exactly what the asm did before it: the ROM code may finish the routine from behind the call.

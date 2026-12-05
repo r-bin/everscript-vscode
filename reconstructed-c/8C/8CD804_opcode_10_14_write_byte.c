@@ -16,7 +16,7 @@
  * - Compiled C ASM:   133 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   12.1x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      394b007f9cff7419
+ * - Rating Hash:      65050e083a3620f7
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -35,6 +35,7 @@ SOE_BIND(sub_8CD807, 0x8CD807, RTS)
     uint16_t target = soe_adc16(r, r->a, inline_off);
     r->a = target;
 
+    SOE_PUSH(0xD80E, target);                                /* PHA: the address its PLX takes back */
     soe_call_rtl(0x8CEA43u, r);
 
     r->x = target;
