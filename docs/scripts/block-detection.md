@@ -8,7 +8,7 @@ How Everscript classifies room scripts and groups decoded instructions into read
 
 Script analysis serves two different consumers, and mixing their needs into one noisy UI was the main reason earlier block output was hard to read:
 
-1. **Human script reading (Scripts tab)** — When inspecting a room's enter script or a trigger, you want to know **what kind of script or section** you are looking at: *Room initialization*, *Room arrival*, *Exit room*, *Cutscene*, *Dialog*, *Loot*, *Shop / trade*, *Save point*, *Debug*, *Loop*, or *Switch / puzzle*.
+1. **Human script reading (Scripts tab)** — When inspecting a room's enter script or a trigger, you want to know **what kind of script or section** you are looking at: *Room initialization*, *Room arrival*, *Exit room*, *Boss script*, *Cutscene*, *Dialog*, *Loot*, *Shop / trade*, *Save point*, *Debug*, or *Loop* (unmatched routine lines stay unmarked rather than emitting noise banners).
 2. **Door-randomizer extraction (`exit-blocks.ts`)** — When decomposing an exit trigger for shuffling, the randomizer needs to know *exactly* which lines perform departure/destination setup vs. unrelated source-room work (`object[3] = 1`, `sound()`, `sleep()`).
 
 **Core rule:** Keep the visual block model focused on **high-level script-kind blocks**. Absorb routine micro-operations (`object[]` writes, enemy/NPC `spawn()` calls, single entry guards, scratch writes, and bare `freeze()`) into their enclosing block, while keeping door-randomizer line partitioning (`extractExitLogic`) intact under the hood.
@@ -31,7 +31,7 @@ Script analysis serves two different consumers, and mixing their needs into one 
 
 ### Layer 2 — High-Level Semantic Blocks (`blocks.ts`)
 
-`segmentMergedScript` (for merged listings with inlined local calls and async threads) and `segmentInstructions` (for flat instruction rows) group instructions into **12 `SectionKind` block types**:
+`segmentMergedScript` (for merged listings with inlined local calls and async threads) and `segmentInstructions` (for flat instruction rows) group instructions into **11 `SectionKind` block types** (lines that do not match a specific block kind remain unmarked):
 
 | `SectionKind` | Title | Detection Signals | Typical Role |
 |---|---|---|---|
@@ -46,7 +46,6 @@ Script analysis serves two different consumers, and mixing their needs into one 
 | `save_point` | `Save point` | `0x8C` (`save_menu`) or `SAVE_GLOBALS` (`0x4D`–`0x4F`) | Inn/alchemist save prompts |
 | `debug` | `Debug` | Conditional branch testing `DEBUG` flag (`$7E:22EB` bit 3, `isDebugBranch`) | Developer-only warp/test branches (nests inside `room_init`) |
 | `loop` | `Loop` | `while (...)` loops or branches wrapping only a loop + glue | Ongoing per-frame room/boss/AI loops (kept at `depth = 0`) |
-| `puzzle` | `Switch / puzzle` | Fallback for substantive non-init logic (e.g. switches, triggers, combat/alchemy effects) not matching a more specific kind | Triggers that toggle state/objects without a transition or scene |
 
 ---
 
@@ -64,13 +63,13 @@ To keep listings scannable and reflect what each section of an enter or trigger 
   Contiguous sibling blocks at the same scope (`(parentRef, depth)`) with compatible conditions (`!prev.condition || !d.condition || prev.condition === d.condition`) and no intervening parent code merge automatically:
   - `cutscene` + `cutscene`, `cutscene` + `dialog`, `dialog` + `cutscene` → single `Cutscene` block
   - `boss` + `boss` → single `Boss script` block
-  - `dialog` + `dialog`, `debug` + `debug`, `puzzle` + `puzzle` → single merged block
+  - `dialog` + `dialog`, `debug` + `debug` → single merged block
 - **`Room initialization` owns only setup; cutscenes, boss scripts, exits, arrivals, and loops stay top-level.**
   In an enter script, `room_init` wraps only contiguous room-initialization runs (nesting `debug` at `depth = 1`). Whenever a `cutscene`, `boss`, `enter` (arrival), `exit_room`, or `loop` occurs—even mid-enter-script—it is emitted at top level (`depth = 0`).
 - **Keep `if / else if / else` chains intact (`isElseBranch`).**
   When a `Cutscene`, `Boss script`, `Room arrival`, or `Exit room` block begins on an `else if` or `else` branch (such as `} else if (INSIDE_OUTRO) {`), its banner starts on the **first body line** inside the branch so the `} else if (...) {` header stays visually attached to its preceding `if`.
 - **Absorb leading glue/prep before branches and recognize dialog/Windwalker ops.**
-  Leading `flow`/`audio`/`departure`/`handshake` lines before an `if` branch (`carryGlue`) attach to that branch rather than emitting a 1-instruction `Switch / puzzle` block (and only attach to `exit_room` when `isExitPrepOnly`). Dialog helpers (`OPEN_MESSAGE_BOX`, `NPC_DIALOGUE_START`/`STOP`, `DIALOGUE_SELECTION` `$7E:2545`, `dialogue_next` `0x80`) classify as `dialog`, and Windwalker landing/flight cells (`WINDWALKER_LOCATION` `$7E:237B`, `WINDWALKER_LOCATION_HELPER` `$7E:237D`, `WW_LANDING_SET_BEFORE_LOADING_FIRE_PIT_FROM_OW` `$7E:22E5:3`) classify as transition handshakes (`destination_prep` inside `exit_room`).
+  Leading `flow`/`audio`/`departure`/`handshake` lines before an `if` branch (`carryGlue`) attach to that branch when it emits a block (and only attach to `exit_room` when `isExitPrepOnly`); unattached glue and unmatched fallback lines stay unmarked. Dialog helpers (`OPEN_MESSAGE_BOX`, `NPC_DIALOGUE_START`/`STOP`, `DIALOGUE_SELECTION` `$7E:2545`, `dialogue_next` `0x80`) classify as `dialog`, and Windwalker landing/flight cells (`WINDWALKER_LOCATION` `$7E:237B`, `WINDWALKER_LOCATION_HELPER` `$7E:237D`, `WW_LANDING_SET_BEFORE_LOADING_FIRE_PIT_FROM_OW` `$7E:22E5:3`) classify as transition handshakes (`destination_prep` inside `exit_room`).
 
 ---
 
@@ -88,14 +87,15 @@ Even though `exit_room` displays as **one minimal block** in the Scripts tab, `c
 | Room / Script | Behavior | High-Level Blocks |
 |---|---|---|
 | **`0x04` Crustacia > fire pit** (`enter`) | Setup, landing branch, `FADE_IN`, Windwalker cutscene | `Room initialization` → `Room arrival` (`WW_LANDING_*`) → `Room initialization` → `Cutscene` (`WINDWALKER_UNLOCKED`) |
-| **`0x04` Crustacia > fire pit** (`step:1`) | Takeoff cutscene, destination menu, Mode 7 flight | Clean `Cutscene` + minimal `Exit room` blocks (`WINDWALKER_LOCATION_HELPER` inside `exit_room`; zero `Switch / puzzle` splits) |
+| **`0x04` Crustacia > fire pit** (`step:1`) | Takeoff cutscene, destination menu, Mode 7 flight | Clean `Cutscene` + minimal `Exit room` blocks (`WINDWALKER_LOCATION_HELPER` inside `exit_room`; zero stray splits) |
 | **`0x18` Thraxx's chamber** (`enter`) | Setup + `Debug`, Thraxx boss hooks, showcase, boss loops | `Room initialization` (nesting `Debug`) → `Boss script` → `Cutscene` (`RUNNING_SHOWCASE`) → 2× `Loop · boss script` (all non-init blocks top-level) |
 | **`0x26` Jungle > west** (`enter`) | Setup + camera pan cutscene (`$94E5CA..$94E5E1`) | `Room initialization` → top-level `Cutscene` (7 ins: `walk_by`, `CAMERA_PAN_*`, `wait`, `unfreeze`) |
-| **`0x36` Fire pits > both pits** (`enter`) | Setup + `Debug`, `INSIDE_OUTRO` cutscenes, `mode7_scene` + `load_map` | `Room initialization` (nesting `Debug`) → top-level `Cutscene` / `Room arrival` / minimal `Exit room` (single Nobilia exit, `mode7_scene` not duplicated) |
+| **`0x36` Fire pits > both pits** (`enter`) | Setup + `Debug`, `INSIDE_OUTRO` cutscenes, `mode7_scene` + `load_map` | `Room initialization` (nesting `Debug`) → top-level `Cutscene` / `Room arrival` / minimal `Exit room` (single 2-ins Nobilia exit; `mode7_scene` prep stays unmarked and not duplicated) |
 | **`0x38` Jungle > south** (`enter`) | Setup + `RUNNING_SHOWCASE` + planetfall | `Room initialization` → top-level `Cutscene` (`RUNNING_SHOWCASE`) → top-level `Cutscene` (`!<0x22ab, 0x40>`) |
 | **`0x0D` Ebon Keep** (`enter` & `step:3`) | Open `call $98:e45d` cutscene + exit; `object[5]=1` + `load_map` | `0x0D enter` splits `call $98:e45d` into `Cutscene` + minimal `Exit room`; `0x0D step:3` yields minimal 3-ins `Exit room` |
-| **`0x7B` Ebon Keep** (`step:4`) | `object[3]=1` door open + `PREPARE` + `HUT_HOUSE_TO_ENTER` + `load_map` | `Switch / puzzle` (door object animation) → minimal 3-ins `Exit room` |
+| **`0x7B` Ebon Keep** (`step:4`) | `object[3]=1` door open + `PREPARE` + `HUT_HOUSE_TO_ENTER` + `load_map` | Unmarked door object animation → minimal 3-ins `Exit room` |
 | **`0x33` Strong Heart's hut** (`enter` / `step:0`) | Room setup / clean exit | 1 `Room initialization` / 1 `Exit room` (`✓ clean split`) |
+| **`0x34` Strong Heart's hut > inside** (`step:0`) | `music_volume(100%)` before `FADE_OUT_STOP_MUSIC` + `PREPARE` + `load_map` | Unmarked `music_volume(100%)` → minimal 3-ins `Exit room` |
 
 ---
 

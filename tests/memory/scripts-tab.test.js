@@ -168,10 +168,18 @@ async function romChecks(rom) {
         assert.ok(feExt[0].exitLines.length >= 3);
         const ebKeep = rooms.roomScripts(rom, 0x7b);
         const ebExit4 = rooms.triggerMerged(rom, ebKeep, 'step:4').merged;
+        assert.ok(!ebExit4.sections.some((s) => s.kind === 'puzzle'), '0x7b step:4 has zero puzzle blocks');
         const ebExitSec = ebExit4.sections.find((s) => s.kind === 'exit_room');
         assert.strictEqual(ebExitSec.instructionCount, 3, '0x7b step:4 keeps exit_room minimal (3 ins)');
         const ebExt4 = extractExitLogic(ebExit4.sections);
         assert.strictEqual(ebExt4[0].exitAddrs.length, 3, '0x7b step:4 extracts only the 3 exit instructions');
+        const shInside = rooms.roomScripts(rom, 0x34);
+        const shStep0 = rooms.triggerMerged(rom, shInside, 'step:0').merged;
+        assert.ok(!shStep0.sections.some((s) => s.kind === 'puzzle'), '0x34 step:0 leaves music_volume(100%) unmarked with zero puzzle blocks');
+        assert.strictEqual(shStep0.sections.length, 1);
+        assert.strictEqual(shStep0.sections[0].kind, 'exit_room');
+        assert.strictEqual(shStep0.sections[0].instructionCount, 3);
+        assert.ok(!firePitsBoth.merged.sections.some((s) => s.kind === 'puzzle'), '0x36 enter has zero puzzle blocks');
         const keepQueen = rooms.roomScripts(rom, 0x0d);
         assert.ok(keepQueen.merged.sections.some((s) => s.kind === 'cutscene') && keepQueen.merged.sections.some((s) => s.kind === 'exit_room' && s.instructionCount <= 3), '0x0d enter splits open call into cutscene + minimal exit_room');
         const kqExit = rooms.triggerMerged(rom, keepQueen, 'step:3').merged;
@@ -466,10 +474,11 @@ async function dom(rom) {
         await page.check('[data-scr-toggle="blocks"]');
         assert.ok(await page.locator('#scr-mid .scr-cls-bar').count() === 1 && await page.locator('#scr-mid tr.scr-sec-hdr').count() === 1);
         await shot('hut-step');
-        // 0x36 (Fire pits > both pits): Exit chip from Enter + unbroken nested Debug rail + else-if body banner
+        // 0x36 (Fire pits > both pits): Exit chip from Enter + unbroken nested Debug rail + else-if body banner + zero Switch / puzzle banners
         await page.click('[data-scr-pick="room:54"]');
         await pump();
         assert.ok(await page.locator('.scr-chips [data-scr-exit^="enter|"]').count() >= 1, '0x36 Exit chips include exits from inside Enter');
+        assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-puzzle').count(), 0, '0x36 enter shows zero Switch / puzzle banners');
         await shot('firepits');
         await page.click('.scr-chips [data-scr-exit^="enter|"]');
         assert.ok(await page.locator('#scr-mid tr.sx-flash').count() === 1, 'clicking an Exit chip flashes its load_map line');
@@ -491,6 +500,11 @@ async function dom(rom) {
         await page.click('.scr-arrivals [data-scr-arrive^="52|"]');
         await pump();
         assert.ok((await page.textContent('#scr-mid')).includes('inside'), 'an arrival opens the room it comes from');
+        await page.click('.scr-chips [data-scr-script="step:0"]');
+        await pump();
+        assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-puzzle').count(), 0, '0x34 step:0 shows zero Switch / puzzle banners');
+        assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-hdr').count(), 1, '0x34 step:0 shows only 1 Exit room banner');
+        await shot('hut-inside-step0');
         await page.click('[data-scr-pick="room:37"]');
         await pump();
         await page.click('.scr-map rect[data-scr-script="step:0"]');

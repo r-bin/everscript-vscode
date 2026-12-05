@@ -287,12 +287,12 @@ const globals = new Map<number, TransitionGlobalInfo>([
     ];
     const dirtyPaths = model.decomposeExitPaths(meta('step-on', 1, 0x25), [toSteps(dirtyExitIns)], globals);
     const dirtySecs = model.segmentInstructions(dirtyExitIns, { kind: 'step-on', globals, exitPaths: dirtyPaths });
-    assert.strictEqual(dirtySecs.length, 2, 'unknown pre-op stays outside minimal exit_room block');
-    assert.strictEqual(dirtySecs[0].kind, 'puzzle');
-    assert.strictEqual(dirtySecs[1].kind, 'exit_room');
-    assert.strictEqual(dirtySecs[1].depth, 0);
-    assert.strictEqual(dirtySecs[1].exit?.splitClean, false);
-    assert.deepStrictEqual(dirtySecs[1].exit?.unknownAddrs, [dirtyExitIns[0].address]);
+    assert.strictEqual(dirtySecs.length, 1, 'unknown pre-op stays outside minimal exit_room block without emitting puzzle block');
+    assert.strictEqual(dirtySecs[0].kind, 'exit_room');
+    assert.strictEqual(dirtySecs[0].startLine, 1);
+    assert.strictEqual(dirtySecs[0].depth, 0);
+    assert.strictEqual(dirtySecs[0].exit?.splitClean, false);
+    assert.deepStrictEqual(dirtySecs[0].exit?.unknownAddrs, [dirtyExitIns[0].address]);
     const dirtyExtracted = model.extractExitLogic(dirtySecs);
     assert.strictEqual(dirtyExtracted.length, 1);
     assert.deepStrictEqual(dirtyExtracted[0].exitLines, [1]);
@@ -380,10 +380,9 @@ const globals = new Map<number, TransitionGlobalInfo>([
     const metaB = meta('step-on', 4, 0x7B);
     const pathsB = model.decomposeExitPaths(metaB, [toSteps(exitB)], globals);
     const secsB = model.segmentInstructions(exitB, { kind: 'step-on', globals, exitPaths: pathsB });
-    assert.strictEqual(secsB.length, 2, '0x7b step:4 separates source door object animation from minimal exit_room');
-    assert.strictEqual(secsB[0].kind, 'puzzle');
-    assert.strictEqual(secsB[1].kind, 'exit_room');
-    assert.deepStrictEqual(secsB[1].lines, [5, 6, 7]);
+    assert.strictEqual(secsB.length, 1, '0x7b step:4 keeps source door animation unmarked and emits only minimal exit_room');
+    assert.strictEqual(secsB[0].kind, 'exit_room');
+    assert.deepStrictEqual(secsB[0].lines, [5, 6, 7]);
     const extB = model.extractExitLogic(secsB);
     assert.deepStrictEqual(extB[0].exitLines, [5, 6, 7]);
 }
@@ -407,8 +406,7 @@ const globals = new Map<number, TransitionGlobalInfo>([
         makeIns(0x00, []),
     ];
     const puzSecs = model.segmentInstructions(freezeObj, { kind: 'b-trigger' });
-    assert.strictEqual(puzSecs.length, 1);
-    assert.strictEqual(puzSecs[0].kind, 'puzzle', 'bare freeze + object does not become a cutscene');
+    assert.strictEqual(puzSecs.length, 0, 'bare freeze + object emits neither cutscene nor fallback puzzle block');
 }
 
 // 13. Dialog ops (OPEN_MESSAGE_BOX, DIALOGUE_SELECTION, dialogue_next), Windwalker handshakes & leading glue
@@ -487,4 +485,46 @@ const globals = new Map<number, TransitionGlobalInfo>([
     assert.strictEqual(bossSecs[1].parentId, undefined);
 }
 
-console.log('script-model classify: 15 test groups passed');
+// 16. No fallback puzzle blocks before exits or on plain loops
+{
+    const volBeforeExit = [
+        makeIns(0x86, [opE(term(0x04, 0xFF))]),           // 0: music_volume(100%)
+        makeIns(0xA3, [opU8(0x00)]),                       // 1: call_id(FADE_OUT_STOP_MUSIC)
+        makeIns(0xA3, [opU8(0x26)]),                       // 2: call_id(PREPARE_...)
+        makeIns(0x22, [opU8(19), opU8(21), opU16(0x33)]),  // 3: load_map(STRONGHEART_EXTERIOR)
+    ];
+    const volPaths = model.decomposeExitPaths(meta('step-on', 0, 0x34), [toSteps(volBeforeExit)], globals);
+    const volSecs = model.segmentInstructions(volBeforeExit, { kind: 'step-on', globals, exitPaths: volPaths });
+    assert.strictEqual(volSecs.length, 1, 'music_volume before exit stays unmarked without Switch / puzzle');
+    assert.strictEqual(volSecs[0].kind, 'exit_room');
+    assert.strictEqual(volSecs[0].startLine, 1);
+
+    const m7FullExit = [
+        makeIns(0x14, [opU16(0x22E5 - vm.SAVE_AREA), opE(term(0x31))]),   // 0: WW_LANDING = 1
+        makeIns(0x14, [opU16(0x22EF - vm.SAVE_AREA), opE(term(0x31))]),   // 1: unknown state write
+        makeIns(0x99, [opU8(21), opU8(0), opU8(0), opU8(0), opU8(0), opU8(0)]), // 2: mode7_scene
+        makeIns(0x18, [opU16(0x238F - vm.SAVE_AREA), opE(term(0x30))]),   // 3: TRANSITION_ENTER_DIRECTION = 0
+        makeIns(0x22, [opU8(29), opU8(25), opU16(0x3A)]),                 // 4: load_map(FIREPIT_NOBILIA)
+    ];
+    const m7FullPaths = model.decomposeExitPaths(meta('step-on', 1, 0x36), [toSteps(m7FullExit)], globals);
+    const m7FullSecs = model.segmentInstructions(m7FullExit, { kind: 'step-on', globals, exitPaths: m7FullPaths });
+    assert.strictEqual(m7FullSecs.length, 1, 'mode7_scene + unknown pre-op stays unmarked before minimal exit_room');
+    assert.strictEqual(m7FullSecs[0].kind, 'exit_room');
+    assert.deepStrictEqual(m7FullSecs[0].lines, [3, 4]);
+
+    const plainLoopMerged = {
+        lines: [
+            { addressSnes: -1, opcode: 0x08, summary: 'while (signed ACTIVE_CHAR_Y < signed TRANSIT_ORIGIN_Y) {', indent: 0, in: -1, thread: 0 },
+            { addressSnes: -1, opcode: 0x38, summary: 'yield();', indent: 1, in: -1, thread: 0 },
+            { addressSnes: -1, opcode: 0x00, summary: '}', indent: 0, in: -1, thread: 0, brace: true },
+        ],
+        blocks: [],
+        slices: [],
+    };
+    const loopSecs = model.segmentMergedScript(null as never, plainLoopMerged as never, { kind: 'step-on' });
+    assert.strictEqual(loopSecs.length, 1);
+    assert.strictEqual(loopSecs[0].kind, 'loop');
+    assert.strictEqual(loopSecs[0].title, 'Loop');
+}
+
+console.log('script-model classify: 16 test groups passed');

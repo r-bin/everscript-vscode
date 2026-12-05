@@ -78,7 +78,8 @@ function scrLine(text, marks, icons) {
 
 function scrRowsHtml(s) {
   var sec = _scr.blocks ? ScriptsListing.sectionMap(s.sections, s.rows, function () { return true; }) : null;
-  return '<table class="scr-rows"><tbody>' + s.rows.map(function (r, i) {
+  var hasBlk = sec && s.sections && s.sections.length ? ' scr-has-blocks' : '';
+  return '<table class="scr-rows' + hasBlk + '"><tbody>' + s.rows.map(function (r, i) {
     var hdr = ScriptsListing.sectionHeadersHtml(sec && sec.headers[i], 3, sec && sec.parentKinds);
     var addr = parseInt(r.a.slice(1), 16) || 0;
     var inCls = ScriptsListing.sectionRowClass(sec, i, addr, false);
@@ -183,7 +184,8 @@ function scrMergedHtml(m, s) {
   var layout = ScriptsListing.callLayout(m.lines, m.blocks, function (r) { return structured ? (r.indent != null ? r.indent : r.depth) : (r.flat || 0); });
   m.blocks.forEach(function (b) { folded[b.id] = scrFolded(b) || (b.parent >= 0 && folded[b.parent]); });
   var sec = _scr.blocks ? ScriptsListing.sectionMap(m.sections, m.lines, function (r) { return !(r.in >= 0 && folded[r.in]) && !(r.brace && !structured); }) : null;
-  return (structured && enter ? ScriptsListing.entryHtml(_scr.assume) : '') + '<table class="scr-rows"><tbody>' + m.lines.map(function (r, i) {
+  var hasBlk = sec && m.sections && m.sections.length ? ' scr-has-blocks' : '';
+  return (structured && enter ? ScriptsListing.entryHtml(_scr.assume) : '') + '<table class="scr-rows' + hasBlk + '"><tbody>' + m.lines.map(function (r, i) {
     if (r.in >= 0 && folded[r.in]) return '';
     if (r.brace && !structured) return '';
     var b = r.opens != null ? m.blocks[r.opens] : null, shut = b && scrFolded(b);

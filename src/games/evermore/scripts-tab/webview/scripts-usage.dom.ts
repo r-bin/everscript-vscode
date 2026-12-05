@@ -40,7 +40,7 @@ const REASON_ROLE: Record<string, string> = {
 
 const SEC_ICON: Record<string, string> = {
     room_init: '⚙', enter: '⇤', exit_room: '⇥', boss: '⚔', cutscene: '🎬', dialog: '💬',
-    loot: '◆', shop: '🪙', save_point: '💾', debug: '⚑', loop: '↻', puzzle: '◇',
+    loot: '◆', shop: '🪙', save_point: '💾', debug: '⚑', loop: '↻',
 };
 
 const trunc = (s: string, max: number): string => (s.length > max ? s.slice(0, max - 1) + '…' : s);
