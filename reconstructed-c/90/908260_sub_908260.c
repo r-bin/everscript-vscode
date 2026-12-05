@@ -12,7 +12,7 @@
  * - Compiled C ASM:   85 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   2.0x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      f7cac406344183cd
+ * - Rating Hash:      791234c19664e70b
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -25,6 +25,7 @@ SOE_BIND(sub_908260, 0x908260, RTL);
  * fallback animation ID from A for X before tail-jumping into $90:8124.
  */
 void sub_908260_bind(soe_regs r) {
+    SOE_AT(0x8260);
     uint16_t fallback = r->a;
     DP16(r, 0x12u) = fallback;
 
@@ -37,6 +38,9 @@ void sub_908260_bind(soe_regs r) {
     if (moving == 0u) {
         r->x = fallback;
         soe_nz16(r, fallback);
+    } else {
+        SOE_AT(0x826E);
     }
+
     soe_call_rtl(0x908124u, r);
 }

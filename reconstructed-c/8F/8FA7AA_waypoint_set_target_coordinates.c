@@ -12,7 +12,7 @@
  * - Compiled C ASM:   241 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   4.2x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      72b67d74b9fe6f04
+ * - Rating Hash:      7a8e7bf96be81544
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -27,7 +27,9 @@ SOE_BIND(waypoint_set_target_coordinates, 0x8FA7AA, RTL);
  * tail-jumps to the proximity evaluation helper ($8F:A723).
  */
 void waypoint_set_target_coordinates_bind(soe_regs r) {
-    uint16_t slot = DP16(r, DP_CHILD_RECORD);
+    SOE_AT(0xA7AA);
+    uint16_t slot
+ = DP16(r, DP_CHILD_RECORD);
     uint16_t px_x = DP16(r, 0x46u);
     uint16_t px_y = DP16(r, 0x48u);
 

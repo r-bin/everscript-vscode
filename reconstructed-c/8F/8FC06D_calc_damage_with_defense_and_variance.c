@@ -12,7 +12,7 @@
  * - Compiled C ASM:   101 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   4.2x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      55339da10c8660f5
+ * - Rating Hash:      4973a87bb6fb1b44
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -20,7 +20,9 @@
 SOE_BIND(calc_damage_with_defense_and_variance, 0x8FC06D, RTL);
 
 void calc_damage_with_defense_and_variance_bind(soe_regs r) {
-    DP16(r, 0x12u) = r->a;
+    SOE_AT(0xC06D);
+    DP16
+(r, 0x12u) = r->a;
     r->x = ABSI16(r, 0x0060u, r->y);
     uint16_t def = (uint16_t)(ROM16(0x8E001Bu + r->x) >> 2);
     r->p &= (uint8_t)~SOE_C;

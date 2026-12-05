@@ -12,7 +12,7 @@
  * - Compiled C ASM:   199 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   9.5x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      3f117f4138e5c13c
+ * - Rating Hash:      c4344494e22e9636
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -27,6 +27,7 @@ SOE_BIND(anim_record_check_script_ref_matches, 0x908139, RTL);
  * restarts the slot animation via $90:817B.
  */
 void anim_record_check_script_ref_matches_bind(soe_regs r) {
+    SOE_AT(0x8139);
     uint16_t anim_off = ROM16(ANIM_RECORD_ROM_BASE + r->x);
     uint16_t slot_off = ABSI16(r, 0x0003u, r->y);
     r->a = anim_off;

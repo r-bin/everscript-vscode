@@ -12,7 +12,7 @@
  * - Compiled C ASM:   242 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   5.1x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      233e9b15bc1286c6
+ * - Rating Hash:      669646d2dc256d89
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -27,6 +27,7 @@ SOE_BIND(particle_emitter_bind_entity_coordinates, 0x8FA78A, RTL);
  * tail-jumps into the proximity evaluation helper ($8F:A723).
  */
 void particle_emitter_bind_entity_coordinates_bind(soe_regs r) {
+    SOE_AT(0xA78A);
     uint16_t slot = DP16(r, DP_CHILD_RECORD);
     uint16_t entity = r->y;
 

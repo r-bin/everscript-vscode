@@ -9,10 +9,10 @@
  * - Target Routine:   entity_anim_set_walk ($90824B) [RTL]
  * - Test Method:      G1 differential testing (trampoline + 4th MB bridge in snes9x / cpu65816)
  * - Initial ROM ASM:  47 instructions (115 bytes)
- * - Compiled C ASM:   117 instructions [Calypsi 65816 -O1 --speed]
- * - Code Expansion:   2.5x instructions vs ROM
+ * - Compiled C ASM:   109 instructions [Calypsi 65816 -O1 --speed]
+ * - Code Expansion:   2.3x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      68eab1de5ea0e61f
+ * - Rating Hash:      7002f13041c82256
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -28,13 +28,19 @@ SOE_BIND(entity_anim_set_walk, 0x90824B, RTL);
  * descriptor based on movement state (+0x64) and tail-jumps to $90:8124.
  */
 void entity_anim_set_walk_bind(soe_regs r) {
+    SOE_AT(0x824B);
     uint16_t entity = DP16(r, DP_PARENT_ENTITY);
     uint16_t type_desc = ABS16(r, (uint16_t)(entity + 0x0060u));
     uint16_t moving = (uint16_t)(ABS16(r, (uint16_t)(entity + 0x0064u)) & 0x00FFu);
 
-    uint16_t anim_id = (moving != 0u)
-        ? ROM16(ENTITY_TYPE_WALK_ANIM_ROM + type_desc)
-        : ROM16(ENTITY_TYPE_IDLE_ANIM_ROM + type_desc);
+    uint16_t anim_id;
+    if (moving != 0u) {
+        anim_id = ROM16(ENTITY_TYPE_WALK_ANIM_ROM + type_desc);
+    } else {
+        SOE_AT(0x8293);
+        anim_id = ROM16(ENTITY_TYPE_IDLE_ANIM_ROM + type_desc);
+    }
+
 
     r->y = entity;
     r->a = anim_id;

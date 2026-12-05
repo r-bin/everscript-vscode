@@ -1,6 +1,7 @@
 // The bindings manifest: one row per SOE_BIND in reconstructed-c/, with what the recomp needs to bind it without hand
 // code (SecretOfEvermoreRecomp tools/bindings.mts writes its SOE_LEAVES rows, `hle` lines and CMake list from it) and
-// what keeps a binding from being exact (missing marks, I/O not through soe_io_*, a loop with no bound, 8-bit X).
+// what keeps a binding from being exact (missing marks, I/O not through soe_io_*). The generic helper takes the entry's
+// X width from m8/x8, and the host's soe_stp hands over to the ROM at the STP (recomp src/soe_bindings.c).
 // Facts only (addresses, widths, counts): no ROM bytes. Read from the user's ROM, its CDL library and the C.
 //
 //   node tools/c-to-rom/manifest.mts [--out <file>] [--rom <file>] [--summary]
@@ -159,12 +160,10 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
     };
     const bl = row.blockers;
     if (m8 === null) bl.push('entry never recorded in the CDL (widths unknown)');
-    if (x8) bl.push('8-bit X at the entry (the generic helper binds 16-bit X only)');
     if (branches && marks.size === 0) bl.push(`${branches} branches and no SOE_AT marks`);
     else if (unmarked.length) bl.push('branch targets without a mark: ' + unmarked.join(' '));
     if (row.c_raw_io) bl.push('raw IO8/IO16 in the C (use soe_io_*)');
     if (io.size && !row.c_soe_io) bl.push('I/O registers ' + [...io].join(' ') + ' not through soe_io_*');
-    if (/\bsoe_stp\s*\(/.test(code)) bl.push('STP (soe_stp): the host has no stopped CPU');
     return row;
 }
 

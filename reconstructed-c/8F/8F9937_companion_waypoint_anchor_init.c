@@ -16,7 +16,7 @@
  * - Compiled C ASM:   266 instructions [Calypsi 65816 -O1 --speed]
  * - Code Expansion:   4.9x instructions vs ROM
  * - ASM Closeness:    100% state parity per call (A, X, Y, S, D, DB, P, WRAM, I/O order match ROM)
- * - Rating Hash:      544ee2c13e8c7fac
+ * - Rating Hash:      282cb4afab7099ab
  * - Rating Status:    VALID (unmodified since rating)
  */
 #include "soe.h"
@@ -25,6 +25,7 @@ void companion_waypoint_history_poll_bind(soe_regs r);
 
 SOE_BIND(companion_waypoint_anchor_init, 0x8F9937, RTL)
 {
+    SOE_AT(0x9937);
     uint16_t x = DP16(r, 0x4E), y = DP16(r, 0x4C), a;
 
     r->x = x;
