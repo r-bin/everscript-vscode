@@ -81,6 +81,7 @@ if (ROM && existsSync(ROM)) {
             assert.ok((g.stats.byAct[act as keyof typeof g.stats.byAct] ?? 0) > 0, `missing act ${act}`);
         }
         assert.strictEqual(g.rooms[0x15].role, 'test_unused');
+        assert.ok((g.rooms[0x33].widthTiles ?? 0) > 0 && (g.rooms[0x33].heightTiles ?? 0) > 0, 'room 0x33 should expose header dimensions');
     });
 
     test('finds > 150 coupled 1:1 door pairs including 0x33 <-> 0x34 and 0x48 Metroplex ducts', () => {

@@ -133,14 +133,14 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
     const attachRecords: RawFallbackExit[] = [];
     const roomRects = new Map<number, Map<string, SvgRect>>();
     const enterAudits = new Map<number, EnterInvariantAudit>();
-    const roomOrigin = new Map<number, { originX: number; originY: number; hasEnter: boolean }>();
+    const roomMeta = new Map<number, { originX: number; originY: number; widthTiles: number; heightTiles: number; hasEnter: boolean }>();
     const seenAttach = new Set<string>();
     const sigOf = (e: DecomposedExit) => `${e.sourceMap}:${e.kind}:${e.triggerIndex}:${e.changeMapAt}`;
 
     for (let mapId = 0; mapId < totalRooms; mapId++) {
         const rs = roomScripts(rom, mapId);
         const fullName = mapName(mapId) || `room_${hex2(mapId)}`;
-        roomOrigin.set(mapId, { originX: rs.originX, originY: rs.originY, hasEnter: rs.enter !== null && rom.contains(rs.enter) });
+        roomMeta.set(mapId, { originX: rs.originX, originY: rs.originY, widthTiles: rs.widthTiles, heightTiles: rs.heightTiles, hasEnter: rs.enter !== null && rom.contains(rs.enter) });
         const tRectMap = new Map<string, SvgRect>();
         roomRects.set(mapId, tRectMap);
 
@@ -184,7 +184,17 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
             && e.targetMap === g.targetMap && e.tileX === g.tileX && e.tileY === g.tileY && e.enterDirection === g.enterDirection,
         );
         const metaInfo = matching.length ? reasonByExitSig.get(sigOf(matching[0])) : undefined;
-        const rectSvg = g.kind !== 'enter' ? roomRects.get(g.sourceMap)?.get(`${g.kind}:${g.triggerIndices[0]}`) : undefined;
+        let rectSvg: SvgRect | undefined;
+        if (g.kind !== 'enter') {
+            const srcRects = roomRects.get(g.sourceMap);
+            for (const idx of g.triggerIndices) {
+                const r = srcRects?.get(`${g.kind}:${idx}`);
+                if (!r) continue;
+                rectSvg = rectSvg
+                    ? { x1: Math.min(rectSvg.x1, r.x1), y1: Math.min(rectSvg.y1, r.y1), x2: Math.max(rectSvg.x2, r.x2), y2: Math.max(rectSvg.y2, r.y2) }
+                    : { ...r };
+            }
+        }
         const id = edges.length;
         selectorAddrsByEdge.set(id, g.selectorWrites.map((s) => s.addr));
         edges.push({
@@ -247,7 +257,7 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
     for (let mapId = 0; mapId < totalRooms; mapId++) {
         const name = nameLookup(mapId);
         const { area, shortName } = areaAndShortOf(name);
-        const orig = roomOrigin.get(mapId) ?? { originX: 0, originY: 0, hasEnter: false };
+        const orig = roomMeta.get(mapId) ?? { originX: 0, originY: 0, widthTiles: 0, heightTiles: 0, hasEnter: false };
         const ea = enterAudits.get(mapId);
         const outEdgeIds = edges.filter((e) => e.sourceMap === mapId).map((e) => e.id);
         const inEdgeIds = edges.filter((e) => e.targetMap === mapId).map((e) => e.id);
@@ -262,6 +272,7 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
         rooms.push({
             mapId, hex: hex2(mapId), name, shortName, act: actOf(name), area, role, hasEnter: orig.hasEnter,
             originX: orig.originX, originY: orig.originY,
+            widthTiles: orig.widthTiles, heightTiles: orig.heightTiles,
             selectorsRead: ea?.selectorsRead ?? [], invariants: ea?.invariants ?? null,
             checksInAnimation: ea?.checksInAnimation ?? false, checksChangeMusic: ea?.checksChangeMusic ?? false,
             outEdgeIds, inEdgeIds, entranceIds, coupledCount: outEdgeIds.filter((id) => edges[id].bidirectional).length,

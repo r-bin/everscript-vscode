@@ -35,7 +35,8 @@
 .wld-edge.wld-dim,.wld-ebadge.wld-dim,.wld-node.wld-dim{opacity:.14}
 #wld-viewport.wld-hovering .wld-edge:not(.wld-hlit),#wld-viewport.wld-hovering .wld-ebadge:not(.wld-hlit),#wld-viewport.wld-hovering .wld-node:not(.wld-hlit){opacity:.14}
 #wld-viewport.wld-hovering .wld-edge.wld-hlit{opacity:1;stroke-width:2.8}
-#wld-viewport.wld-hovering .wld-node.wld-hlit rect{stroke:#4fc1ff;stroke-width:2}
+#wld-viewport.wld-hovering .wld-node.wld-hlit:not(.wld-atlas-node) rect{stroke:#4fc1ff;stroke-width:2}
+#wld-viewport.wld-hovering .wld-atlas-node.wld-hlit .wld-atlas-card{stroke:#4fc1ff !important;stroke-width:2.4}
 .wld-ebadge{cursor:pointer}
 .wld-ebadge rect{fill:#141418;stroke-width:1.1}
 .wld-ebadge text{fill:#e5e7eb;font:700 9.5px var(--scr-mono);text-anchor:middle}
@@ -43,14 +44,14 @@
 .wld-step-badge circle{stroke:#141418;stroke-width:1.4}
 .wld-step-badge text{fill:#111;font:700 10px var(--scr-mono);text-anchor:middle}
 .wld-node{cursor:pointer}
-.wld-node rect{fill:var(--vscode-editorWidget-background,#252526);stroke:var(--scr-line);stroke-width:1.4}
-.wld-node:hover rect{stroke:#4fc1ff;stroke-width:2}
-.wld-node.wld-nsel rect{stroke:#fff;stroke-width:2.4;fill:rgba(79,193,255,.16)}
-.wld-node.wld-role-multi_subroom_hub rect{stroke:#a78bfa;stroke-width:2}
-.wld-node.wld-role-windwalker_hub rect{stroke:#38bdf8;stroke-width:2}
-.wld-node.wld-role-boss_arena rect{stroke:#fb7185;stroke-width:2}
-.wld-node.wld-role-cutscene_only rect{stroke:#f472b6;stroke-dasharray:4 2}
-.wld-node.wld-role-test_unused rect{stroke:#64748b;stroke-dasharray:2 2;opacity:.65}
+.wld-node:not(.wld-atlas-node) rect{fill:var(--vscode-editorWidget-background,#252526);stroke:var(--scr-line);stroke-width:1.4}
+.wld-node:not(.wld-atlas-node):hover rect{stroke:#4fc1ff;stroke-width:2}
+.wld-node.wld-nsel:not(.wld-atlas-node) rect{stroke:#fff;stroke-width:2.4;fill:rgba(79,193,255,.16)}
+.wld-node.wld-role-multi_subroom_hub:not(.wld-atlas-node) rect{stroke:#a78bfa;stroke-width:2}
+.wld-node.wld-role-windwalker_hub:not(.wld-atlas-node) rect{stroke:#38bdf8;stroke-width:2}
+.wld-node.wld-role-boss_arena:not(.wld-atlas-node) rect{stroke:#fb7185;stroke-width:2}
+.wld-node.wld-role-cutscene_only:not(.wld-atlas-node) rect{stroke:#f472b6;stroke-dasharray:4 2}
+.wld-node.wld-role-test_unused:not(.wld-atlas-node) rect{stroke:#64748b;stroke-dasharray:2 2;opacity:.65}
 .wld-nhex{fill:var(--vscode-textPreformat-foreground,#d7ba7d);font:700 10.5px var(--scr-mono)}
 .wld-ncnt{fill:var(--scr-dim);font:10px var(--scr-mono)}
 .wld-nname{fill:var(--vscode-foreground,#e0e0e0);font:11.5px var(--vscode-font-family,-apple-system,sans-serif)}
@@ -68,4 +69,24 @@
 .wld-bad{color:var(--vscode-charts-orange,#d18616)}
 .wld-chain-step{padding:3px 6px;border:1px solid var(--scr-line);border-radius:3px;background:rgba(128,128,128,.06)}
 .wld-chain-arr{padding:2px 10px;font:11px var(--scr-mono);color:var(--scr-dim)}
+.wld-atlas-zone rect{stroke-width:2}
+.wld-atlas-zone text{font-size:16px;letter-spacing:.1em}
+.wld-atlas-node .wld-atlas-card{fill:#141820;stroke-width:1.6}
+.wld-atlas-node:hover .wld-atlas-card{stroke:#4fc1ff !important;stroke-width:2.4}
+.wld-atlas-node.wld-nsel .wld-atlas-card{stroke:#fff !important;stroke-width:3}
+.wld-atlas-hdr{pointer-events:none}
+.wld-atlas-stripe{pointer-events:none}
+.wld-atlas-title{fill:var(--vscode-foreground,#e5e7eb);font:600 10.5px var(--vscode-font-family,-apple-system,sans-serif);pointer-events:none}
+.wld-atlas-ph{pointer-events:none}
+.wld-atlas-ph-id{fill:#94a3b8;font:700 12px var(--scr-mono)}
+.wld-atlas-ph-dim{fill:#64748b;font:10px var(--scr-mono)}
+.wld-atlas-node.wld-has-img .wld-atlas-ph{display:none}
+.wld-atlas-img{image-rendering:pixelated;pointer-events:none}
+.wld-trig{cursor:pointer;stroke-width:1.4;transition:opacity .12s}
+.wld-trig-step{fill:rgba(255,105,180,.28);stroke:#ff69b4}
+.wld-trig-b{fill:rgba(255,204,0,.24);stroke:#ffcc00}
+.wld-trig:hover{stroke:#fff;stroke-width:2}
+.wld-ent-pin{fill:#22c55e;stroke:#052e16;stroke-width:1.3;pointer-events:all}
+.wld-ent-pin.wld-ent-multi{fill:#34d399;stroke:#fbbf24;stroke-width:1.6}
+.wld-atlas-edge{opacity:.8;stroke-width:2}
 .wld-pane [hidden]{display:none !important}

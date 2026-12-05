@@ -5,11 +5,13 @@ import assert from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import vm from 'node:vm';
 import type { WorldGraph } from '../../src/games/evermore/script-model';
 
 const require = createRequire(import.meta.url);
 const { renderRadarHtml } = require('../../dist/games/evermore/memory/render-radar');
 const { buildWorldTabHtml, handlesWorldMessage, handleWorldMessage } = require('../../dist/games/evermore/world-tab');
+const { encodePngDataUri } = require('../../dist/games/evermore/maps');
 const ROM = require('../../dist/games').romPath('evermore');
 
 let passed = 0;
@@ -34,13 +36,13 @@ const deps = (rom: Buffer | null, posted: object[]) => ({
 function syntheticGraph(): WorldGraph {
     return {
         rooms: [
-            { mapId: 0x33, hex: '0x33', name: 'Prehistoria › Strong Heart › outside', shortName: 'outside', act: 'Prehistoria', area: 'Strong Heart', role: 'normal', hasEnter: true, originX: 0, originY: 0, selectorsRead: [], invariants: null, checksInAnimation: true, checksChangeMusic: true, outEdgeIds: [0], inEdgeIds: [1], entranceIds: [0], coupledCount: 1 },
-            { mapId: 0x34, hex: '0x34', name: 'Prehistoria › Strong Heart › inside', shortName: 'inside', act: 'Prehistoria', area: 'Strong Heart', role: 'normal', hasEnter: true, originX: 0, originY: 0, selectorsRead: [], invariants: null, checksInAnimation: true, checksChangeMusic: true, outEdgeIds: [1], inEdgeIds: [0], entranceIds: [1], coupledCount: 1 },
-            { mapId: 0x31, hex: '0x31', name: 'Podunk › Podunk › town 1965', shortName: 'town 1965', act: 'Podunk', area: 'Podunk', role: 'cutscene_only', hasEnter: true, originX: 0, originY: 0, selectorsRead: [], invariants: null, checksInAnimation: false, checksChangeMusic: false, outEdgeIds: [2], inEdgeIds: [], entranceIds: [], coupledCount: 0 },
+            { mapId: 0x33, hex: '0x33', name: 'Prehistoria › Strong Heart › outside', shortName: 'outside', act: 'Prehistoria', area: 'Strong Heart', role: 'normal', hasEnter: true, originX: 0, originY: 0, widthTiles: 20, heightTiles: 16, selectorsRead: [], invariants: null, checksInAnimation: true, checksChangeMusic: true, outEdgeIds: [0], inEdgeIds: [1], entranceIds: [0], coupledCount: 1 },
+            { mapId: 0x34, hex: '0x34', name: 'Prehistoria › Strong Heart › inside', shortName: 'inside', act: 'Prehistoria', area: 'Strong Heart', role: 'normal', hasEnter: true, originX: 0, originY: 0, widthTiles: 18, heightTiles: 18, selectorsRead: [], invariants: null, checksInAnimation: true, checksChangeMusic: true, outEdgeIds: [1], inEdgeIds: [0], entranceIds: [1], coupledCount: 1 },
+            { mapId: 0x31, hex: '0x31', name: 'Podunk › Podunk › town 1965', shortName: 'town 1965', act: 'Podunk', area: 'Podunk', role: 'cutscene_only', hasEnter: true, originX: 0, originY: 0, widthTiles: 98, heightTiles: 20, selectorsRead: [], invariants: null, checksInAnimation: false, checksChangeMusic: false, outEdgeIds: [2], inEdgeIds: [], entranceIds: [], coupledCount: 0 },
         ],
         edges: [
-            { id: 0, sourceMap: 0x33, targetMap: 0x34, kind: 'static_door', sourceKind: 'step-on', triggerIndices: [0], scriptEntry: 0x940000, changeMapAt: 0x940010, tileX: 18, tileY: 35, enterDirection: 1, selectors: [], guards: [], splitClean: true, unknownPreOps: [], bidirectional: true, pairedEdgeId: 1, pairMethod: 'geometry', shufflePool: 'coupled_door', reason: 'exit_door' },
-            { id: 1, sourceMap: 0x34, targetMap: 0x33, kind: 'static_door', sourceKind: 'step-on', triggerIndices: [0], scriptEntry: 0x940100, changeMapAt: 0x940110, tileX: 19, tileY: 21, enterDirection: 3, selectors: [], guards: [], splitClean: true, unknownPreOps: [], bidirectional: true, pairedEdgeId: 0, pairMethod: 'geometry', shufflePool: 'coupled_door', reason: 'exit_door' },
+            { id: 0, sourceMap: 0x33, targetMap: 0x34, kind: 'static_door', sourceKind: 'step-on', triggerIndices: [0], scriptEntry: 0x940000, changeMapAt: 0x940010, rectSvg: { x1: 16, y1: 18, x2: 20, y2: 20 }, tileX: 18, tileY: 35, enterDirection: 1, selectors: [], guards: [], splitClean: true, unknownPreOps: [], bidirectional: true, pairedEdgeId: 1, pairMethod: 'geometry', shufflePool: 'coupled_door', reason: 'exit_door' },
+            { id: 1, sourceMap: 0x34, targetMap: 0x33, kind: 'static_door', sourceKind: 'step-on', triggerIndices: [0], scriptEntry: 0x940100, changeMapAt: 0x940110, rectSvg: { x1: 16, y1: 36, x2: 20, y2: 38 }, tileX: 19, tileY: 21, enterDirection: 3, selectors: [], guards: [], splitClean: true, unknownPreOps: [], bidirectional: true, pairedEdgeId: 0, pairMethod: 'geometry', shufflePool: 'coupled_door', reason: 'exit_door' },
             { id: 2, sourceMap: 0x31, targetMap: 0x33, kind: 'cutscene_chain', sourceKind: 'enter', triggerIndices: [], scriptEntry: 0x920000, changeMapAt: 0x920020, tileX: 4, tileY: 4, enterDirection: null, selectors: [], guards: [], splitClean: false, unknownPreOps: ['fade_in'], bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'cutscene_excluded', reason: 'enter_redirect' },
         ],
         entrances: [
@@ -68,18 +70,41 @@ async function unit() {
         assert.ok(!html.includes('__WORLD_JS__'));
     });
 
-    await test('handlesWorldMessage claims only worldInit and worldExport', () => {
+    await test('handlesWorldMessage claims worldInit, worldExport, and worldRenderMap', () => {
         assert.ok(handlesWorldMessage('worldInit'));
         assert.ok(handlesWorldMessage('worldExport'));
+        assert.ok(handlesWorldMessage('worldRenderMap'));
         assert.ok(!handlesWorldMessage('routesInit'));
         assert.ok(!handlesWorldMessage('constructor'));
     });
 
-    await test('host handles missing ROM gracefully', () => {
-        const posted: Array<{ command: string; rom?: boolean }> = [];
+    await test('host handles missing ROM and invalid mapId gracefully', () => {
+        const posted: Array<{ command: string; rom?: boolean; imageUri?: string | null; error?: string }> = [];
         handleWorldMessage({ command: 'worldInit' }, deps(null, posted));
         assert.strictEqual(posted[0].command, 'worldGraph');
         assert.strictEqual(posted[0].rom, false);
+        handleWorldMessage({ command: 'worldRenderMap', mapId: 0x33 }, deps(null, posted));
+        assert.strictEqual(posted[1].command, 'worldMapRender');
+        assert.strictEqual(posted[1].imageUri, null);
+        handleWorldMessage({ command: 'worldRenderMap', mapId: -1 }, deps(null, posted));
+        assert.strictEqual(posted[2].command, 'worldMapRender');
+        assert.ok(posted[2].error);
+    });
+
+    await test('layoutWorldAtlas sizes maps from header dimensions without overlap and culls off-screen maps', () => {
+        const ctx: { WorldTab?: { layoutWorldAtlas: (g: WorldGraph) => { width: number; height: number; zones: Array<{ act: string }>; pos: Record<number, { x: number; y: number; w: number; h: number }> }; visibleAtlasRooms: (lay: unknown, view: { tx: number; ty: number; scale: number; vw: number; vh: number }, opts?: { actFilter?: string }) => number[] } } = {};
+        vm.runInNewContext(readFileSync('dist/webview/world-tab.js', 'utf8'), ctx);
+        const lay = ctx.WorldTab!.layoutWorldAtlas(syntheticGraph());
+        assert.ok(lay.zones.some((z) => z.act === 'Podunk') && lay.zones.some((z) => z.act === 'Prehistoria'));
+        assert.ok(lay.pos[0x33].w > lay.pos[0x34].w && lay.pos[0x31].w > lay.pos[0x33].w);
+        const a = lay.pos[0x33], b = lay.pos[0x34];
+        const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        assert.strictEqual(overlap, false, 'connected rooms must not overlap');
+        // View centered tightly around Podunk room 0x31 should exclude Prehistoria rooms 0x33 and 0x34.
+        const p31 = lay.pos[0x31];
+        const vis = ctx.WorldTab!.visibleAtlasRooms(lay, { tx: -p31.x + 100, ty: -p31.y + 100, scale: 1, vw: p31.w + 200, vh: p31.h + 200 });
+        assert.ok(vis.includes(0x31));
+        assert.ok(!vis.includes(0x33) && !vis.includes(0x34), 'off-screen rooms must be culled');
     });
 }
 
@@ -97,23 +122,32 @@ async function dom(rom: Buffer | null) {
     const html = renderRadarHtml({ kind: 'function', name: 'f', startLine: 0, endLine: 1 }, new Map(), [], new Map(), new Map(), [], 'radar', null);
     await page.setContent(html.replace('<head>', '<head>' + stub));
 
+    const TINY_PNG = encodePngDataUri({ width: 1, height: 1, data: new Uint8Array([32, 40, 48, 255]) });
+    const renderRequests: number[] = [];
     const out: object[] = [];
     const pump = async () => {
-        const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string }> }).__posted.splice(0));
-        for (const m of asked) {
-            if (handlesWorldMessage(m.command)) {
-                if (rom) handleWorldMessage(m, deps(rom, out));
-                else out.push({ command: 'worldGraph', graph: syntheticGraph(), rom: true });
+        for (let round = 0; round < 20; round++) {
+            const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string; mapId?: number }> }).__posted.splice(0));
+            if (asked.length === 0) break;
+            for (const m of asked) {
+                if (handlesWorldMessage(m.command)) {
+                    if (m.command === 'worldRenderMap' && typeof m.mapId === 'number') renderRequests.push(m.mapId);
+                    if (rom) handleWorldMessage(m, deps(rom, out));
+                    else if (m.command === 'worldRenderMap') out.push({ command: 'worldMapRender', mapId: m.mapId, imageUri: TINY_PNG });
+                    else out.push({ command: 'worldGraph', graph: syntheticGraph(), rom: true });
+                }
             }
+            for (const m of out.splice(0)) await page.evaluate((x) => window.postMessage(x, '*'), m);
+            await page.waitForTimeout(40);
         }
-        for (const m of out.splice(0)) await page.evaluate((x) => window.postMessage(x, '*'), m);
-        await page.waitForTimeout(80);
     };
 
-    await test('renders default bundled Doors view with category & detail filters', async () => {
+    await test('renders default bundled Doors view in Graph mode without requesting map renders', async () => {
         await page.click('.tab[data-tab="world"]');
         await pump();
         const expectedRooms = rom ? 127 : 3;
+        assert.strictEqual(await page.locator('[data-wld-mode="graph"].scr-on').count(), 1);
+        assert.strictEqual(renderRequests.length, 0, 'Graph mode should stay default and not render map thumbnails');
         assert.strictEqual(await page.locator('#wld-viewport .wld-node').count(), expectedRooms);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat]').count(), 4);
         assert.strictEqual(await page.locator('#wld-filters .wld-kchip').count(), 12);
@@ -180,6 +214,57 @@ async function dom(rom: Buffer | null) {
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-chain-selected.png') });
         }
+    });
+
+    await test('optional Map Atlas mode sizes maps by header, shows Act zones, triggers, entrances, and lazy-renders only on-screen maps', async () => {
+        await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-preset="doors"]');
+        await page.selectOption('#wld-act', 'Prehistoria');
+        await page.click('[data-wld-mode="atlas"]');
+        await pump();
+        assert.strictEqual(await page.locator('[data-wld-mode="atlas"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('#wld-viewport .wld-atlas-zone').count(), 1);
+        assert.ok(await page.locator('#wld-viewport .wld-trig-step').count() >= 2, 'step-on triggers should render on maps');
+        assert.ok(await page.locator('#wld-viewport .wld-ent-pin').count() >= 2, 'entrance pins should render on maps');
+        assert.ok(await page.locator('#wld-viewport .wld-atlas-edge').count() >= 1, 'trigger->entrance connections should render');
+
+        // Verify proportional header dimensions: 0x33 (48x32) is wider/taller than 0x34 (24x20).
+        const atlasStats = await page.evaluate(() => {
+            const n33 = document.querySelector('[data-wld-node="51"] .wld-atlas-card');
+            const n34 = document.querySelector('[data-wld-node="52"] .wld-atlas-card');
+            const mountedImgs = document.querySelectorAll('#wld-viewport .wld-atlas-img').length;
+            return {
+                w33: Number(n33?.getAttribute('width') || 0),
+                h33: Number(n33?.getAttribute('height') || 0),
+                w34: Number(n34?.getAttribute('width') || 0),
+                h34: Number(n34?.getAttribute('height') || 0),
+                mountedImgs,
+            };
+        });
+        assert.ok(atlasStats.w33 > atlasStats.w34 && atlasStats.h33 !== atlasStats.h34, 'room dimensions must follow ROM header');
+        assert.ok(atlasStats.mountedImgs >= 1, 'visible maps should mount rendered images');
+
+        // Filter back to Podunk so Prehistoria maps leave screen, and check Podunk room (0x31) renders while off-screen rooms unmount.
+        renderRequests.length = 0;
+        await page.selectOption('#wld-act', 'Podunk');
+        await pump();
+        assert.ok(renderRequests.includes(0x31), 'on-screen Podunk room 0x31 should request render');
+        assert.ok(!renderRequests.includes(0x34), 'off-screen Prehistoria room 0x34 must not be re-requested');
+        assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="51"] .wld-atlas-img').count(), 0);
+
+        // Zoom into room 0x33 in Prehistoria for a close-up screenshot of triggers, entrances, and map image.
+        await page.selectOption('#wld-act', 'Prehistoria');
+        await page.click('#wld-rail [data-wld-room="51"]');
+        await pump();
+        if (process.env.WORLD_TAB_SHOT) {
+            await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-prehistoria.png') });
+        }
+
+        // Switch back to Graph mode cleanly.
+        await page.selectOption('#wld-act', '');
+        await page.click('[data-wld-mode="graph"]');
+        assert.strictEqual(await page.locator('[data-wld-mode="graph"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('#wld-viewport .wld-atlas-node').count(), 0);
     });
 
     await test('no page errors', () => assert.deepStrictEqual(errors, []));

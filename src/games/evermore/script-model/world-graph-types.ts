@@ -113,6 +113,8 @@ export interface WorldNode {
     hasEnter: boolean;
     originX: number;
     originY: number;
+    widthTiles?: number;
+    heightTiles?: number;
     selectorsRead: string[];
     invariants: WorldInvariants | null;
     checksInAnimation: boolean;

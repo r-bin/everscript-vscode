@@ -1,0 +1,267 @@
+// Ownership: Map Atlas SVG renderer (Act zones, header-sized room cards, triggers, entrances, edges)
+// and bounded on-screen lazy <image> mount/unmount queue. Bundled with world-tab.dom.ts.
+
+import type { WorldEdge, WorldGraph } from '../../script-model/world-graph-types';
+import {
+    ACT_STYLE, ATLAS_HEADER_H, atlasEdgeItems, atlasEdgePathInfo, entrancePointInAtlas,
+    triggerRectInAtlas, visibleAtlasRooms, type AtlasLayout, type AtlasNodeBox,
+} from './world-atlas-layout.dom';
+import { esc, roomById } from './world-inspector.dom';
+import { KIND_META } from './world-layout.dom';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const CACHE_MAX = 48;
+const MAX_IN_FLIGHT = 2;
+
+export interface AtlasRenderParams {
+    graph: WorldGraph;
+    layout: AtlasLayout;
+    visRooms: ReadonlySet<number>;
+    bgEdges: readonly WorldEdge[];
+    hiEdges: readonly WorldEdge[];
+    hiRooms: ReadonlySet<number>;
+    hasFocus: boolean;
+    bundleEdges: boolean;
+    actFilter: string;
+    selectedRoom: number | null;
+    selectedEdge: number | null;
+    chainStepMap: ReadonlyMap<number, number> | null;
+}
+
+export interface AtlasViewBox {
+    tx: number;
+    ty: number;
+    scale: number;
+    vw: number;
+    vh: number;
+}
+
+export interface AtlasSyncStatus {
+    onScreen: number;
+    loaded: number;
+    pending: number;
+}
+
+const pairKey = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+function renderAtlasEdgesWithSlots<T extends { primary: Pick<WorldEdge, 'sourceMap' | 'targetMap' | 'rectSvg' | 'tileX' | 'tileY'> }>(
+    items: readonly T[],
+    pos: Record<number, AtlasNodeBox>,
+    draw: (item: T, d: string, mx: number, my: number) => string,
+): string {
+    const totals = new Map<string, number>();
+    const seen = new Map<string, number>();
+    for (const item of items) {
+        const pk = pairKey(item.primary.sourceMap, item.primary.targetMap);
+        totals.set(pk, (totals.get(pk) ?? 0) + 1);
+    }
+    const parts: string[] = [];
+    for (const item of items) {
+        const p = item.primary;
+        if (!pos[p.sourceMap] || !pos[p.targetMap]) continue;
+        const pk = pairKey(p.sourceMap, p.targetMap);
+        const idx = seen.get(pk) ?? 0;
+        seen.set(pk, idx + 1);
+        const info = atlasEdgePathInfo(p, pos, idx, totals.get(pk) ?? 1);
+        if (info.d) parts.push(draw(item, info.d, info.mx, info.my));
+    }
+    return parts.join('');
+}
+
+/** Render Act-highlighted zones, ROM-header-sized map placeholders, triggers, entrances, and edges. */
+export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
+    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap } = p;
+    const zones = lay.zones
+        .filter((z) => !actFilter || z.act === actFilter)
+        .map((z) => {
+            const st = ACT_STYLE[z.act];
+            return `<g class="wld-zone wld-atlas-zone" data-wld-act="${z.act}">` +
+                `<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12" style="fill:${st.fill};stroke:${st.stroke}"/>` +
+                `<text x="${z.x + 14}" y="${z.y + 28}" style="fill:${st.text}">${esc(z.act)} (${z.count})</text></g>`;
+        }).join('');
+
+    const trigByRoom = new Map<number, WorldEdge[]>();
+    const pushTrig = (e: WorldEdge) => {
+        if (!e.rectSvg || (e.sourceKind !== 'step-on' && e.sourceKind !== 'b-trigger')) return;
+        const list = trigByRoom.get(e.sourceMap) ?? [];
+        list.push(e);
+        trigByRoom.set(e.sourceMap, list);
+    };
+    for (const e of bgEdges) pushTrig(e);
+    for (const e of hiEdges) pushTrig(e);
+
+    const nodes = g.rooms.map((r) => {
+        const box = lay.pos[r.mapId];
+        if (!box || (actFilter && r.act !== actFilter && !hiRooms.has(r.mapId))) return '';
+        const visible = visRooms.has(r.mapId) || hiRooms.has(r.mapId);
+        const ndim = (!visible) || (hasFocus && !hiRooms.has(r.mapId));
+        const cls = `wld-node wld-atlas-node wld-role-${r.role}${selectedRoom === r.mapId ? ' wld-nsel' : ''}${ndim ? ' wld-dim' : ''}`;
+        const st = ACT_STYLE[r.act];
+        const maxChars = Math.max(6, Math.floor((box.w - 58) / 6.2));
+        const label = r.shortName.length > maxChars ? r.shortName.slice(0, maxChars - 1) + '…' : r.shortName;
+
+        const trigs = (trigByRoom.get(r.mapId) ?? []).map((e) => {
+            const tr = triggerRectInAtlas(box, e.rectSvg!);
+            const tcls = e.sourceKind === 'step-on' ? 'wld-trig wld-trig-step' : 'wld-trig wld-trig-b';
+            const dst = roomById(g, e.targetMap);
+            const tip = `${e.sourceKind} → ${dst?.hex ?? '?'} ${dst?.shortName ?? ''} (${KIND_META[e.kind].label})`;
+            return `<rect class="${tcls}" data-wld-edge="${e.id}" x="${(tr.x - box.x).toFixed(1)}" y="${(tr.y - box.y).toFixed(1)}" width="${tr.w.toFixed(1)}" height="${tr.h.toFixed(1)}"><title>${esc(tip)}</title></rect>`;
+        }).join('');
+
+        const ents = r.entranceIds.map((eid) => {
+            const ent = g.entrances[eid];
+            if (!ent) return '';
+            const ep = entrancePointInAtlas(box, ent.tileX, ent.tileY);
+            const tip = `Entrance (${ent.tileX}, ${ent.tileY})${ent.enterDirection !== null ? ` · dir=${ent.enterDirection}` : ''} · ${ent.incomingEdgeIds.length} in`;
+            const ecls = ent.coordCollision ? 'wld-ent-pin wld-ent-multi' : 'wld-ent-pin';
+            return `<circle class="${ecls}" cx="${(ep.x - box.x).toFixed(1)}" cy="${(ep.y - box.y).toFixed(1)}" r="3.4"><title>${esc(tip)}</title></circle>`;
+        }).join('');
+
+        return `<g class="${cls}" data-wld-node="${r.mapId}" transform="translate(${box.x},${box.y})">` +
+            `<rect class="wld-atlas-card" width="${box.w}" height="${box.h}" rx="5" stroke="${st.stroke}"/>` +
+            `<rect class="wld-atlas-hdr" width="${box.w}" height="${ATLAS_HEADER_H}" rx="4" fill="${st.header}"/>` +
+            `<rect class="wld-atlas-stripe" width="4" height="${ATLAS_HEADER_H}" rx="2" fill="${st.stroke}"/>` +
+            `<text class="wld-nhex" x="8" y="15">${r.hex}</text>` +
+            `<text class="wld-atlas-title" x="42" y="15">${esc(label)}</text>` +
+            `<text class="wld-ncnt" x="${box.w - 6}" y="15" text-anchor="end">${box.widthTiles}×${box.heightTiles}</text>` +
+            `<g class="wld-atlas-ph">` +
+            `<rect x="0" y="${ATLAS_HEADER_H}" width="${box.w}" height="${box.imgH}" fill="#141820"/>` +
+            `<text class="wld-atlas-ph-id" x="${box.w / 2}" y="${ATLAS_HEADER_H + box.imgH / 2 - 4}" text-anchor="middle">${r.hex}</text>` +
+            `<text class="wld-atlas-ph-dim" x="${box.w / 2}" y="${ATLAS_HEADER_H + box.imgH / 2 + 12}" text-anchor="middle">${box.widthTiles}×${box.heightTiles} tiles</text>` +
+            `</g>` +
+            `<g class="wld-atlas-img-slot" data-wld-img-slot="${r.mapId}"></g>` +
+            trigs + ents + `</g>`;
+    }).join('');
+
+    const dim = hasFocus ? ' wld-dim' : '';
+    const bgItems = atlasEdgeItems(bgEdges, bundleEdges);
+    const bgSvg = renderAtlasEdgesWithSlots(bgItems, lay.pos, (item, d) => {
+        const e = item.primary;
+        const m = KIND_META[e.kind];
+        const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
+        const startArr = item.bidirectional ? ' marker-start="url(#wld-arr)"' : '';
+        const ids = item.edgeIds.join(',');
+        const tip = `${roomById(g, e.sourceMap)?.hex} ${item.bidirectional ? '↔' : '→'} ${roomById(g, e.targetMap)?.hex} (${m.label})`;
+        return `<path class="wld-edge wld-atlas-edge${item.bidirectional ? ' wld-bundled' : ''}${dim}" data-wld-edge="${e.id}" data-wld-bundle-ids="${ids}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash}${startArr} marker-end="url(#wld-arr)"><title>${esc(tip)}</title></path>`;
+    });
+
+    const hiItems = hiEdges.map((e) => ({ primary: e }));
+    const hiSvg = hiItems.length > 0
+        ? renderAtlasEdgesWithSlots(hiItems, lay.pos, (item, d, mx, my) => {
+            const e = item.primary;
+            const m = KIND_META[e.kind];
+            const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
+            const sel = selectedEdge === e.id ? ' wld-esel' : '';
+            let h = `<path class="wld-edge wld-atlas-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})</title></path>`;
+            const step = chainStepMap?.get(e.id);
+            if (step !== undefined) {
+                h += `<g class="wld-step-badge" data-wld-edge="${e.id}" transform="translate(${mx},${my})"><circle r="8" fill="${m.color}"/><text y="3.5">${step}</text></g>`;
+            }
+            return h;
+        })
+        : '';
+
+    return `<g class="wld-zones">${zones}</g><g class="wld-nodes">${nodes}</g><g class="wld-edges-bg">${bgSvg}</g><g class="wld-edges-hi">${hiSvg}</g>`;
+}
+
+export interface AtlasRenderQueue {
+    sync(elViewport: Element, layout: AtlasLayout, view: AtlasViewBox, actFilter: string): AtlasSyncStatus;
+    onMapRendered(mapId: number, imageUri: string | null, elViewport: Element, layout: AtlasLayout | null, view: AtlasViewBox, actFilter: string, active: boolean): AtlasSyncStatus;
+    clearMounted(): void;
+    reset(): void;
+}
+
+/** Lazy viewport-culled map thumbnail requester with bounded LRU cache and DOM mount/unmount. */
+export function createAtlasRenderQueue(post: (msg: object) => void): AtlasRenderQueue {
+    const cache = new Map<number, string | null>();
+    const inFlight = new Set<number>();
+    const mounted = new Set<number>();
+    let pendingQueue: number[] = [];
+
+    function mountImage(elViewport: Element, mapId: number, box: AtlasNodeBox, uri: string): void {
+        const slot = elViewport.querySelector(`[data-wld-img-slot="${mapId}"]`);
+        const node = elViewport.querySelector(`[data-wld-node="${mapId}"]`);
+        if (!slot || !node) return;
+        const img = document.createElementNS(SVG_NS, 'image');
+        img.setAttribute('x', '0');
+        img.setAttribute('y', String(ATLAS_HEADER_H));
+        img.setAttribute('width', String(box.imgW));
+        img.setAttribute('height', String(box.imgH));
+        img.setAttribute('preserveAspectRatio', 'none');
+        img.setAttribute('class', 'wld-atlas-img');
+        img.setAttribute('href', uri);
+        slot.replaceChildren(img);
+        node.classList.add('wld-has-img');
+        mounted.add(mapId);
+    }
+
+    function unmountImage(elViewport: Element, mapId: number): void {
+        const slot = elViewport.querySelector(`[data-wld-img-slot="${mapId}"]`);
+        const node = elViewport.querySelector(`[data-wld-node="${mapId}"]`);
+        if (slot) slot.replaceChildren();
+        if (node) node.classList.remove('wld-has-img');
+        mounted.delete(mapId);
+    }
+
+    function pump(): void {
+        while (inFlight.size < MAX_IN_FLIGHT && pendingQueue.length > 0) {
+            const id = pendingQueue.shift()!;
+            if (cache.has(id) || inFlight.has(id)) continue;
+            inFlight.add(id);
+            post({ command: 'worldRenderMap', mapId: id });
+        }
+    }
+
+    function sync(elViewport: Element, layout: AtlasLayout, view: AtlasViewBox, actFilter: string): AtlasSyncStatus {
+        const onScreenIds = visibleAtlasRooms(layout, view, { actFilter, minScreenPx: 16, maxCount: 32 });
+        const activeSet = new Set(onScreenIds);
+
+        for (const id of [...mounted]) {
+            if (!activeSet.has(id)) unmountImage(elViewport, id);
+        }
+
+        pendingQueue = [];
+        let loaded = 0;
+        for (const id of onScreenIds) {
+            if (cache.has(id)) {
+                const uri = cache.get(id)!;
+                cache.delete(id);
+                cache.set(id, uri);
+                loaded++;
+                if (uri && !mounted.has(id) && layout.pos[id]) mountImage(elViewport, id, layout.pos[id], uri);
+            } else if (!inFlight.has(id)) {
+                pendingQueue.push(id);
+            }
+        }
+        pump();
+        return { onScreen: onScreenIds.length, loaded, pending: pendingQueue.length + inFlight.size };
+    }
+
+    function onMapRendered(
+        mapId: number, imageUri: string | null, elViewport: Element,
+        layout: AtlasLayout | null, view: AtlasViewBox, actFilter: string, active: boolean,
+    ): AtlasSyncStatus {
+        inFlight.delete(mapId);
+        cache.delete(mapId);
+        cache.set(mapId, imageUri);
+        while (cache.size > CACHE_MAX) {
+            const oldest = cache.keys().next().value;
+            if (oldest === undefined) break;
+            cache.delete(oldest);
+        }
+        if (active && layout) return sync(elViewport, layout, view, actFilter);
+        return { onScreen: 0, loaded: 0, pending: 0 };
+    }
+
+    return {
+        sync,
+        onMapRendered,
+        clearMounted() { mounted.clear(); },
+        reset() {
+            cache.clear();
+            inFlight.clear();
+            mounted.clear();
+            pendingQueue = [];
+        },
+    };
+}

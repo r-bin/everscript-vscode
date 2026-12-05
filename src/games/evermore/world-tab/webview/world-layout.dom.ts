@@ -288,3 +288,62 @@ export function bundleVisibleEdges(edges: readonly WorldEdge[]): BundledEdge[] {
     }
     return out;
 }
+
+/** Compute bounding box around a room and up to 5 connected neighbors for focus fitting. */
+export function roomFocusBox(
+    lay: Pick<GraphLayout, 'pos'>,
+    graph: WorldGraph,
+    mapId: number,
+    enabledKinds: ReadonlySet<ConnectionKind>,
+): { x: number; y: number; w: number; h: number } | null {
+    const box = lay.pos[mapId];
+    if (!box) return null;
+    const boxes = [box];
+    const r = graph.rooms[mapId]?.mapId === mapId ? graph.rooms[mapId] : graph.rooms.find((x) => x.mapId === mapId);
+    if (r) {
+        for (const eid of [...r.outEdgeIds, ...r.inEdgeIds]) {
+            const e = graph.edges[eid];
+            if (!e || !enabledKinds.has(e.kind)) continue;
+            const peer = e.sourceMap === mapId ? lay.pos[e.targetMap] : lay.pos[e.sourceMap];
+            if (peer && boxes.length < 6) boxes.push(peer);
+        }
+    }
+    const minX = Math.min(...boxes.map((b) => b.x)) - 60;
+    const minY = Math.min(...boxes.map((b) => b.y)) - 60;
+    const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + 60;
+    const maxY = Math.max(...boxes.map((b) => b.y + b.h)) + 60;
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+export type WorldPreset = 'doors' | 'cutscenes' | 'rando' | 'all' | '';
+export const ALL_KINDS = Object.keys(KIND_META) as ConnectionKind[];
+export const PRESET_KINDS: Record<Exclude<WorldPreset, ''>, ReadonlySet<ConnectionKind>> = {
+    doors: new Set<ConnectionKind>(EDGE_CATEGORIES[0].kinds),
+    cutscenes: new Set<ConnectionKind>(EDGE_CATEGORIES[1].kinds),
+    rando: new Set<ConnectionKind>(['static_door', 'conditional_door', 'interactive_door', 'selector_portal', 'windwalker_flight', 'one_way_drop']),
+    all: new Set<ConnectionKind>(ALL_KINDS),
+};
+
+export function matchWorldPreset(enabled: ReadonlySet<ConnectionKind>): WorldPreset {
+    for (const [k, s] of Object.entries(PRESET_KINDS)) {
+        if (enabled.size === s.size && [...enabled].every((x) => s.has(x))) return k as WorldPreset;
+    }
+    return '';
+}
+
+export function worldRoomMatches(r: WorldNode, actFilter: string, query: string): boolean {
+    if (actFilter && r.act !== actFilter) return false;
+    if (!query) return true;
+    return `${r.hex} ${r.name} ${r.area} ${r.role}`.toLowerCase().includes(query.toLowerCase());
+}
+
+export function worldEdgeVisible(
+    e: WorldEdge,
+    enabledKinds: ReadonlySet<ConnectionKind>,
+    preset: WorldPreset,
+    visibleRooms: ReadonlySet<number>,
+): boolean {
+    if (!enabledKinds.has(e.kind)) return false;
+    if (preset === 'rando' && (e.shufflePool === 'cutscene_excluded' || e.shufflePool === 'self_loop')) return false;
+    return visibleRooms.has(e.sourceMap) || visibleRooms.has(e.targetMap);
+}

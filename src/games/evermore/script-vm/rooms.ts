@@ -33,10 +33,12 @@ export interface RoomScripts {
     /** Where the enter script's packed pointer is (bus), and the packed value. */
     enterPointer: number;
     enterPacked: number;
-    /** The room's data blob (bus), trigger origin in 16px tiles, and its two trigger tables. */
+    /** The room's data blob (bus), trigger origin and size in 16px tiles, and its two trigger tables. */
     blob: number;
     originX: number;
     originY: number;
+    widthTiles: number;
+    heightTiles: number;
     step: TriggerTable;
     b: TriggerTable;
     triggers: Trigger[];
@@ -74,6 +76,7 @@ export function roomScripts(rom: ScriptRom, room: number): RoomScripts {
     return {
         room, enter, enterPointer: 0x800000 | enterAt, enterPacked: packed, blob,
         originX: busU8(bytes, blob), originY: busU8(bytes, blob + 1),
+        widthTiles: busU8(bytes, blob + 2), heightTiles: busU8(bytes, blob + 3),
         step: tables.step, b: tables.b, triggers,
     };
 }

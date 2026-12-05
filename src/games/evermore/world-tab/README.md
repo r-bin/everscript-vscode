@@ -4,8 +4,11 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 
 | File | What |
 |---|---|
-| `render-world-tab.ts` | Pure `.wld-pane` HTML scaffold (toolbar, connection-kind filter strip, 3-column rail / SVG viewport / inspector) |
-| `host.ts` | Host message handler (`worldInit`, `worldExport`) with ROM-keyed `WorldGraph` cache |
-| `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped layout and curved SVG edge paths |
-| `webview/world-tab.dom.ts` | Pan/zoom SVG canvas, preset & kind filters, cutscene-chain highlighter, room & edge inspector, `Open in Maps` deep link |
+| `render-world-tab.ts` | Pure `.wld-pane` HTML scaffold (toolbar with Graph / Map Atlas toggle, connection-kind filter strip, 3-column rail / SVG viewport / inspector) |
+| `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`) with ROM-keyed `WorldGraph` and map render cache |
+| `map-render.ts` | On-demand room composite renderer (`renderWorldMapThumbnail`, box downscaling for large maps) |
+| `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets, and curved SVG edge paths |
+| `webview/world-atlas-layout.dom.ts` | Optional Map Atlas layout sized by ROM header dimensions, trigger/entrance anchors, and viewport culling |
+| `webview/world-atlas-render.dom.ts` | Map Atlas SVG renderer and bounded lazy `<image>` mount/unmount queue |
+| `webview/world-tab.dom.ts` | Pan/zoom SVG canvas, mode toggle, preset & kind filters, cutscene-chain highlighter, room & edge inspector, `Open in Maps` deep link |
 | `webview/world-tab.css` | Shared-token styling for nodes, 12 connection kinds, and inspector panels |
