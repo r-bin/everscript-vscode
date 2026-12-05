@@ -39,7 +39,7 @@ const REASON_ROLE: Record<string, string> = {
 };
 
 const SEC_ICON: Record<string, string> = {
-    room_init: '⚙', enter: '⇤', exit_room: '⇥', cutscene: '🎬', dialog: '💬',
+    room_init: '⚙', enter: '⇤', exit_room: '⇥', boss: '⚔', cutscene: '🎬', dialog: '💬',
     loot: '◆', shop: '🪙', save_point: '💾', debug: '⚑', loop: '↻', puzzle: '◇',
 };
 

@@ -6,8 +6,8 @@ import { Fact, Instruction, Names, ScriptRom, decodeAt, facts } from '../script-
 import { LOOT_CELLS } from './loot';
 import {
     CONTAINER_GLOBALS, DIALOGUE_GLOBALS, DIALOGUE_SELECTION_ADDR, HANDSHAKE_CELLS, HANDSHAKE_FLAGS, INVARIANT_CELLS,
-    MARKET_ITEM_ID, OPCODE_TAGS, SAVE_GLOBALS, SCENE_CAMERA_CELLS, SHOP_GLOBALS, SNIFF_GLOBAL, TEXTBOX_GLOBALS,
-    defaultClassifyNames, detectCharacterGate, isDebugBranch, type ScriptKind, type ScriptReason,
+    MARKET_ITEM_ID, OPCODE_TAGS, SAVE_GLOBALS, SCENE_CAMERA_CELLS, SHOP_GLOBALS, SNIFF_GLOBAL, SPAWN_PARAM_CELLS, TEXTBOX_GLOBALS,
+    defaultClassifyNames, detectCharacterGate, isBossAttachScript, isDebugBranch, type ScriptKind, type ScriptReason,
 } from './classify';
 import type { DecomposedExit, DoorPhase, TransitionGlobalInfo } from './transition-audit';
 
@@ -35,7 +35,7 @@ export function reasonToRole(reason: ScriptReason): string | null {
 
 export type LineCategory =
     | 'debug' | 'guard' | 'departure' | 'destination_prep' | 'handshake' | 'invariant' | 'camera'
-    | 'loot' | 'spawn' | 'dialog' | 'scene' | 'object' | 'audio' | 'shop' | 'save'
+    | 'boss' | 'loot' | 'spawn' | 'dialog' | 'scene' | 'object' | 'audio' | 'shop' | 'save'
     | 'combat' | 'progress' | 'flow' | 'temp' | 'unknown_pre_op' | 'other';
 
 export interface LineUsage {
@@ -102,6 +102,7 @@ export function classifyInstruction(
                 return make('departure', 'departure', `Transition helper ${gName} (sets IN_ANIMATION${dir})`);
             }
             if (info?.stopsMusic) return make('departure', 'departure', `Transition helper ${gName} (fade/music stop)`);
+            if (info?.startsMusic) return make('audio', 'audio', `Starts music (${gName})`);
             return make('flow', 'call', `Calls global ${gName}`);
         }
         return make('flow', 'call', `Calls local script $${(ins.target ?? 0).toString(16)}`);
@@ -137,6 +138,7 @@ export function classifyInstruction(
         }
         if (INVARIANT_CELLS.has(addr)) return make('invariant', 'invariant', `Cross-act invariant ${label}`);
         if (SCENE_CAMERA_CELLS.has(addr)) return make('scene', 'scene', `Scripted camera pan ${label}`);
+        if (SPAWN_PARAM_CELLS.has(addr)) return make('spawn', 'spawn', `Spawn parameter ${label}`);
         if (addr === MARKET_ITEM_ID) return make('shop', 'shop', `Writes ${label}`);
         if (addr === DIALOGUE_SELECTION_ADDR) return make('dialog', 'dialog', `Stores dialogue choice ${label}`);
         return make('progress', 'state', `Mutates save state ${label}`);
@@ -145,12 +147,16 @@ export function classifyInstruction(
     if (f.k === 'spawn') return make('spawn', 'spawn', `Spawn entity (${f.spawner ? 'spawner' : 'actor'})`);
     if (f.k === 'text') return make('dialog', 'dialog', 'Display dialog text');
 
+    if (isBossAttachScript(ins)) return make('boss', 'boss', 'Attaches boss damage/death script');
+
     const tag = OPCODE_TAGS[ins.opcode];
     if (tag === 'text') return make('dialog', 'dialog', 'Dialog / text UI operation');
+    if (tag === 'spawn') return make('spawn', 'spawn', 'Spawn / entity lifecycle');
     if (tag === 'object') return make('object', 'object', 'Mutate room object state');
     if (tag === 'shop' || tag === 'currency') return make('shop', 'shop', 'Shop / currency operation');
     if (tag === 'save_menu') return make('save', 'save', 'Save menu operation');
-    if (tag === 'combat' || tag === 'alchemy' || tag === 'mode7') return make('combat', tag, `${tag} operation`);
+    if (tag === 'mode7') return make('scene', 'mode7', 'Mode 7 flight / scene');
+    if (tag === 'combat' || tag === 'alchemy') return make('combat', tag, `${tag} operation`);
     if (tag === 'audio') return make('audio', 'audio', 'Audio / sound effect');
     if (tag === 'cutscene_lock' || tag === 'movement' || tag === 'animation' || tag === 'freeze' || tag === 'fade') {
         return make('scene', 'scene', `Presentation / ${tag}`);
@@ -210,7 +216,9 @@ export function classifyScriptLines(
                 const preserveRich = phaseInfo.phase === 'unknown_pre_op'
                     && (usage.category === 'dialog' || usage.category === 'scene' || usage.category === 'spawn'
                         || usage.category === 'loot' || usage.category === 'shop' || usage.category === 'save'
-                        || usage.category === 'object' || usage.category === 'debug');
+                        || usage.category === 'object' || usage.category === 'debug' || usage.category === 'audio'
+                        || usage.category === 'camera' || usage.category === 'invariant' || usage.category === 'handshake'
+                        || usage.category === 'flow' || usage.category === 'temp' || usage.category === 'other');
                 usage = preserveRich
                     ? { category: usage.category, label: usage.label, detail: prefix + detailList, doorPhase: phaseInfo.phase }
                     : { category: pm.category, label: pm.label, detail: prefix + detailList, doorPhase: phaseInfo.phase };

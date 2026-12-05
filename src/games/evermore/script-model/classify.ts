@@ -31,8 +31,11 @@ const DEBUG_FLAG_ID = (DEBUG_FLAG_ADDR - SAVE_AREA) * 8 + DEBUG_FLAG_BIT;
 /** Cross-act invariant RAM addresses and party-split flags. */
 export const INVARIANT_CELLS = new Set<number>([0x2261, 0x2348, 0x23BF, 0x2437, 0x2443]);
 
-/** Scripted camera focus/pan registers (CAMERA_SCRIPTED_TARGET_X/Y, CAMERA_PAN_VELOCITY). */
-export const SCENE_CAMERA_CELLS = new Set<number>([0x242B, 0x242D, 0x242F]);
+/** Scripted camera focus/pan & transit registers (CAMERA_SCRIPTED_TARGET_X/Y, CAMERA_PAN_VELOCITY, TRANSIT_DEST_X/Y). */
+export const SCENE_CAMERA_CELLS = new Set<number>([0x242B, 0x242D, 0x242F, 0x24A1, 0x24A3]);
+
+/** Spawn modifier registers (NEXT_ENEMY_FOLLOWS_ENTITY) paired with entity spawn instructions. */
+export const SPAWN_PARAM_CELLS = new Set<number>([0x2533]);
 
 export const MARKET_ITEM_ID = 0x2463;
 export const DIALOGUE_SELECTION_ADDR = 0x2545;
@@ -86,7 +89,7 @@ export const OPCODE_TAGS: Record<number, string> = {
     0x6C: 'movement', 0x6D: 'movement', 0x6E: 'movement', 0x6F: 'movement', 0x73: 'movement', 0x9D: 'movement',
     0x74: 'movement', 0x75: 'movement', 0x76: 'movement', 0x77: 'movement',
     0x78: 'animation', 0x79: 'animation', 0x62: 'animation',
-    0x3C: 'spawn', 0xA2: 'spawn', 0xBA: 'spawn', 0xC2: 'spawn',
+    0x3C: 'spawn', 0x9B: 'spawn', 0xA2: 'spawn', 0xBA: 'spawn', 0xC2: 'spawn',
     0x88: 'shop', 0x89: 'shop', 0x8A: 'shop',
     0x0A: 'currency', 0x0B: 'currency', 0x7C: 'currency', 0x7D: 'currency', 0x7E: 'currency',
     0x84: 'currency', 0x85: 'currency', 0x8E: 'currency', 0x8F: 'currency',
@@ -95,7 +98,7 @@ export const OPCODE_TAGS: Record<number, string> = {
     0x5C: 'object', 0x5D: 'object', 0x5E: 'object', 0x5F: 'object', 0x60: 'object', 0x61: 'object',
     0x81: 'cutscene_lock', 0x2A: 'freeze', 0x2B: 'freeze', 0x2C: 'freeze', 0x2D: 'freeze',
     0xBC: 'freeze', 0xBD: 'freeze', 0xBE: 'freeze', 0xBF: 'freeze', 0xC0: 'freeze', 0xC1: 'freeze',
-    0x26: 'fade', 0x27: 'fade', 0x90: 'fade', 0x91: 'fade',
+    0x26: 'fade', 0x27: 'fade', 0x90: 'fade', 0x91: 'fade', 0x97: 'fade',
     0x99: 'mode7',
     0x92: 'combat', 0x93: 'combat', 0xBB: 'combat',
     0x63: 'alchemy', 0x9E: 'alchemy', 0xAC: 'alchemy',
@@ -168,6 +171,15 @@ export function detectCharacterGate(expr: Expression): 'boy-only' | 'dog-only' |
 export function isDebugBranch(ins: Instruction): boolean {
     if ((ins.opcode !== 0x08 && ins.opcode !== 0x09) || ins.operands[0]?.k !== 'E') return false;
     return ins.operands[0].expr.terms.some((t) => t.spec.kind === 'flag' && t.spec.area === 'save' && t.value === DEBUG_FLAG_ID);
+}
+
+const PLAYER_TERMS = new Set(['boy', 'dog', 'active', 'inactive']);
+
+/** True when 0x3F attach_script hooks a DAMAGE ($0100) or DEATH ($0200) handler onto a spawned boss/entity. */
+export function isBossAttachScript(ins: Instruction): boolean {
+    if (ins.opcode !== 0x3F || ins.operands[1]?.k !== 'u16' || (ins.operands[1].value & 0x0300) === 0) return false;
+    if (ins.operands[0]?.k !== 'E' || constantValue(ins.operands[0].expr) !== null) return false;
+    return !ins.operands[0].expr.terms.some((t) => t.spec.name !== undefined && PLAYER_TERMS.has(t.spec.name));
 }
 
 function extractGuards(instructions: Instruction[], loot: LootFacts[], names: Names): GuardProfile {

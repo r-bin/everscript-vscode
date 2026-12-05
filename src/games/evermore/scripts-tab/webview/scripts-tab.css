@@ -62,7 +62,7 @@
 .scr-cls-warn{border-color:rgba(204,167,0,.6);color:var(--vscode-editorWarning-foreground,#cca700)}
 .scr-cls-sec{font:10.5px var(--scr-mono);padding:1px 6px;border-radius:3px;border:1px solid rgba(var(--sec,140,140,140),.45);background:rgba(var(--sec,140,140,140),.12);color:inherit;cursor:pointer}
 .scr-cls-sec:hover{background:rgba(var(--sec,140,140,140),.24)}
-.scr-sec-room_init,.scr-sec-enter{--sec:79,140,255}.scr-sec-exit_room{--sec:255,110,80}.scr-sec-debug{--sec:225,130,200}.scr-sec-loot{--sec:255,205,60}
+.scr-sec-room_init,.scr-sec-enter{--sec:79,140,255}.scr-sec-exit_room{--sec:255,110,80}.scr-sec-boss{--sec:240,115,115}.scr-sec-debug{--sec:225,130,200}.scr-sec-loot{--sec:255,205,60}
 .scr-sec-cutscene,.scr-sec-loop{--sec:180,120,255}.scr-sec-dialog{--sec:110,195,255}
 .scr-sec-puzzle{--sec:215,155,255}.scr-sec-shop{--sec:255,170,70}.scr-sec-save_point{--sec:130,225,185}
 .scr-cls-sub{opacity:.88;font-size:10.5px}
@@ -78,7 +78,7 @@
 .scr-sec-ok{color:#89d185;font-weight:600}.scr-sec-warn{color:var(--vscode-editorWarning-foreground,#cca700);font-weight:600}
 .scr-pane .scr-rows tr[class*="scr-in-"] td.scr-a{padding-left:10px;border-left:2px solid rgba(var(--sec,140,140,140),.65)}
 .scr-pane .scr-rows tr.scr-in-room_init,.scr-pane .scr-rows tr.scr-in-enter{--sec:79,140,255}
-.scr-pane .scr-rows tr.scr-in-exit_room{--sec:255,110,80}.scr-pane .scr-rows tr.scr-in-debug{--sec:225,130,200}.scr-pane .scr-rows tr.scr-in-loot{--sec:255,205,60}
+.scr-pane .scr-rows tr.scr-in-exit_room{--sec:255,110,80}.scr-pane .scr-rows tr.scr-in-boss{--sec:240,115,115}.scr-pane .scr-rows tr.scr-in-debug{--sec:225,130,200}.scr-pane .scr-rows tr.scr-in-loot{--sec:255,205,60}
 .scr-pane .scr-rows tr.scr-in-cutscene,.scr-pane .scr-rows tr.scr-in-loop{--sec:180,120,255}.scr-pane .scr-rows tr.scr-in-dialog{--sec:110,195,255}
 .scr-pane .scr-rows tr.scr-in-puzzle{--sec:215,155,255}.scr-pane .scr-rows tr.scr-in-shop{--sec:255,170,70}.scr-pane .scr-rows tr.scr-in-save_point{--sec:130,225,185}
 .scr-pane .scr-rows tr.scr-in-outer-room_init td.scr-a{border-left:2px solid rgba(79,140,255,.6);box-shadow:inset 2px 0 0 0 transparent,inset 4px 0 0 0 rgba(var(--sec,140,140,140),.8)}

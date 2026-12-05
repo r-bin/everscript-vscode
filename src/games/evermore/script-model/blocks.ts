@@ -17,20 +17,13 @@ import type { DecomposedExit, EnterInvariantAudit, TransitionGlobalInfo } from '
 export { extractExitLogic };
 export type { ExitLogicExtraction, ExitSectionMeta, ExtractedExitBlock };
 
-export type SectionKind =
-    | 'room_init' | 'enter' | 'exit_room' | 'cutscene' | 'dialog'
-    | 'loot' | 'shop' | 'save_point' | 'debug' | 'loop' | 'puzzle';
-
+export type SectionKind = 'room_init' | 'enter' | 'exit_room' | 'boss' | 'cutscene' | 'dialog' | 'loot' | 'shop' | 'save_point' | 'debug' | 'loop' | 'puzzle';
 export interface ScriptSection {
     id: number; parentId?: number; depth: number; kind: SectionKind; title: string; summary: string; condition?: string;
     startLine: number; endLine: number; lines: number[]; ownLines: number[];
     startAddr: number; endAddr: number; addrs: number[]; ownAddrs: number[];
-    instructionCount: number; ownInstructionCount: number;
-    exit?: ExitSectionMeta;
-    init?: {
-        checksInAnimation: boolean; checksChangeMusic: boolean; selectorsRead: string[];
-        missingInvariants: string[]; contains: SectionKind[];
-    };
+    instructionCount: number; ownInstructionCount: number; exit?: ExitSectionMeta;
+    init?: { checksInAnimation: boolean; checksChangeMusic: boolean; selectorsRead: string[]; missingInvariants: string[]; contains: SectionKind[]; };
 }
 
 export interface SegmentOptions {
@@ -52,7 +45,7 @@ interface DraftSection {
 const INIT_COND_RE = /\b(IN_ANIMATION|CHANGE_MUSIC|DOORWAY_ARRIVAL|CASTLE_DOORWAY_ARRIVAL|LOAD_EAST_CASTLE|DUCT_EXIT_ARRIVAL|HUT_HOUSE_TO_ENTER|CAVE_ENTRANCE|CAVE_EXIT|PYRAMID_|PIPE_DEST|DUCT_SECTOR|WARP_RETURN)\b/;
 
 const KIND_TITLES: Record<SectionKind, string> = {
-    room_init: 'Room initialization', enter: 'Room arrival', exit_room: 'Exit room',
+    room_init: 'Room initialization', enter: 'Room arrival', exit_room: 'Exit room', boss: 'Boss script',
     cutscene: 'Cutscene', dialog: 'Dialog', loot: 'Loot',
     shop: 'Shop / trade', save_point: 'Save point', debug: 'Debug', loop: 'Loop', puzzle: 'Switch / puzzle',
 };
@@ -66,34 +59,26 @@ function dominantKind(s: Signals): SectionKind {
     if (s.hasLootDriver || s.hasLootWrite) return 'loot';
     if (s.hasShop) return 'shop';
     if (s.hasSave) return 'save_point';
+    if (s.hasBoss) return 'boss';
+    if (s.hasSpawn) return 'cutscene';
     if (s.hasCutscene) return 'cutscene';
     if (s.hasDialog) return 'dialog';
     if (s.hasDebug) return 'debug';
     return 'puzzle';
 }
 
-const isPureInitBranch = (u: Unit): boolean =>
-    u.kind === 'branch' && u.signals.isInitCompat && !!u.condition && (INIT_COND_RE.test(u.condition) || u.condition === 'else');
-
-const isLoopWrap = (u: Unit): boolean =>
-    u.kind === 'branch' && u.children.some((c) => c.kind === 'loop')
-    && u.children.every((c) => c.kind === 'loop' || c.signals.isGlue || c.signals.isReturnOnly);
-
-const isMajorNonExitUnit = (u: Unit): boolean => {
-    const s = u.signals;
-    return s.hasDebug || s.hasCutscene || s.hasDialog || s.hasLootDriver || s.hasLootWrite || s.hasShop || s.hasSave;
-};
-
+const isLoopWrap = (u: Unit): boolean => u.kind === 'branch' && u.children.some((c) => c.kind === 'loop') && u.children.every((c) => c.kind === 'loop' || c.signals.isGlue || c.signals.isReturnOnly);
+const isMajorNonExitUnit = (u: Unit): boolean => { const s = u.signals; return s.hasDebug || s.hasBoss || s.hasCutscene || s.hasDialog || s.hasLootDriver || s.hasLootWrite || s.hasShop || s.hasSave; };
 const isExitLogicUnit = (u: Unit): boolean => {
     const s = u.signals;
     if (s.hasLoadMap || s.isReturnOnly) return true;
-    if (s.hasObject || s.hasUnknownPreOp || s.hasDebug || s.hasCutscene || s.hasDialog || s.hasSpawn || s.hasLootWrite) return false;
+    if (s.hasObject || s.hasUnknownPreOp || s.hasDebug || s.hasCutscene || s.hasDialog || s.hasSpawn || s.hasLootWrite || s.hasBoss) return false;
     return s.hasExitPrep || s.cats.has('destination_prep');
 };
 
 function mergeableKind(a: SectionKind, b: SectionKind): SectionKind | null {
     if ((a === 'cutscene' || a === 'dialog') && (b === 'cutscene' || b === 'dialog')) return (a === 'cutscene' || b === 'cutscene') ? 'cutscene' : 'dialog';
-    return (a === b && (a === 'puzzle' || a === 'debug')) ? a : null;
+    return (a === b && (a === 'puzzle' || a === 'debug' || a === 'boss' || a === 'room_init')) ? a : null;
 }
 
 function coalesceSiblings(drafts: DraftSection[], codeLines: ReadonlySet<number>): DraftSection[] {
@@ -103,7 +88,8 @@ function coalesceSiblings(drafts: DraftSection[], codeLines: ReadonlySet<number>
     for (const d of sorted) {
         const key = `${d.parentRef ?? 'root'}:${d.depth}`, prev = lastByScope.get(key);
         const merged = prev ? mergeableKind(prev.kind, d.kind) : null;
-        if (prev && merged && !hasCodeBetween(prev.endLine, d.startLine) && !out.some((o) => o !== prev && o.startLine > prev.endLine && o.startLine < d.startLine)) {
+        const condOk = prev !== undefined && (!prev.condition || !d.condition || prev.condition === d.condition);
+        if (prev && merged && condOk && !hasCodeBetween(prev.endLine, d.startLine) && !out.some((o) => o !== prev && o.startLine > prev.endLine && o.startLine < d.startLine)) {
             prev.kind = merged; prev.title = KIND_TITLES[merged];
             prev.endLine = Math.max(prev.endLine, d.endLine); prev.lines = range(prev.startLine, prev.endLine);
             prev.addrs = [...new Set([...prev.addrs, ...d.addrs])]; prev.endAddr = prev.addrs[prev.addrs.length - 1] ?? prev.endAddr;
@@ -157,11 +143,11 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
         }
     };
 
-    const emitBranchUnit = (u: Unit, parentRef: number | undefined, depth: number, prefix: Unit[] = []): void => {
-        const dom = dominantKind(u.signals), lw = isLoopWrap(u);
+    const emitBranchUnit = (u: Unit, parentRef: number | undefined, depth: number, prefix: Unit[] = [], kindOverride?: SectionKind): void => {
+        const dom = kindOverride ?? dominantKind(u.signals), lw = isLoopWrap(u);
         const k: SectionKind = (u.kind === 'loop' || lw) ? 'loop' : dom;
         const title = (u.kind === 'loop' || lw) ? `Loop · ${KIND_TITLES[dom].toLowerCase()}` : u.kind === 'thread' ? `Thread · ${KIND_TITLES[dom].toLowerCase()}` : KIND_TITLES[k];
-        const body = (depth > 0 && u.isElseBranch && u.children.length > 0) ? u.children : [u];
+        const body = (u.isElseBranch && u.children.length > 0) ? u.children : [u];
         makeDraft(k, [...prefix, ...body], title, u.condition ? `Branch (${u.condition})` : `${KIND_TITLES[k]} block`, parentRef, depth, u.condition);
     };
 
@@ -183,14 +169,11 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
     const emitExitSection = (slice: Unit[], anchor: Unit, parentRef: number | undefined, depth: number, condition?: string): void => {
         const ex = anchor.signals.exitTargetAddr !== undefined ? exitByAddr.get(anchor.signals.exitTargetAddr) : undefined;
         const sec = makeDraft(
-            'exit_room', slice,
-            ex ? `Exit room → ${ex.targetMapName} (${ex.tileX}, ${ex.tileY})` : 'Exit room',
+            'exit_room', slice, ex ? `Exit room → ${ex.targetMapName} (${ex.tileX}, ${ex.tileY})` : 'Exit room',
             ex ? (ex.splitClean ? 'Clean transition split' : `${ex.unknownPreOps.length} unknown pre-op(s)`) : 'Map transition sequence',
             parentRef, depth, condition,
         );
-        sec.exitRaw = ex;
-        sec.exitFallback = anchor.signals.exitFallback;
-        sec.exitEntries = slice.flatMap((u) => u.signals.lineEntries);
+        sec.exitRaw = ex; sec.exitFallback = anchor.signals.exitFallback; sec.exitEntries = slice.flatMap((u) => u.signals.lineEntries);
         const body = slice.length === 1 && slice[0].kind === 'branch' ? slice[0].children : slice;
         for (let idx = 0; idx < body.length;) {
             if (isExitLogicUnit(body[idx])) { idx++; continue; }
@@ -202,7 +185,12 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
         }
     };
 
-    const emitSubUnits = (subUnits: Unit[], parentRef: number | undefined, depth: number, initInterior: boolean): void => {
+    const isSubInit = (u: Unit): boolean => opts.kind === 'enter' && u.signals.isInitCompat && !u.signals.isDebugBranch && !u.signals.isArrivalBranch
+        && u.kind !== 'loop' && u.kind !== 'thread' && !u.signals.hasLoop
+        && (u.signals.cats.has('camera') || u.signals.cats.has('invariant') || u.signals.cats.has('handshake')
+            || (u.kind === 'branch' && !!u.condition && INIT_COND_RE.test(u.condition)));
+
+    const emitSubUnits = (subUnits: Unit[], parentRef: number | undefined, depth: number): void => {
         const claimed = new Set<number>();
         for (let i = 0; i < subUnits.length; i++) {
             if (claimed.has(i) || subUnits[i].kind !== 'simple' || !subUnits[i].signals.hasLoadMap) continue;
@@ -210,9 +198,8 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
             while (lo > 0 && !claimed.has(lo - 1)) {
                 const p = subUnits[lo - 1];
                 if (!p.signals.hasLoadMap && !p.signals.hasLootDriver && !p.signals.hasLootWrite && !p.signals.hasShop
-                    && !p.signals.hasSave && !p.signals.hasCutscene && !p.signals.hasDialog && !p.signals.hasSpawn
-                    && ((p.kind === 'simple' && (p.signals.isExitPreamble || p.signals.hasDebug))
-                        || (p.kind === 'branch' && (p.signals.hasExitPrep || p.signals.hasDebug)))) { lo--; continue; }
+                    && !p.signals.hasSave && !p.signals.hasCutscene && !p.signals.hasDialog && !p.signals.hasSpawn && !p.signals.hasBoss
+                    && p.signals.isExitPrepOnly) { lo--; continue; }
                 break;
             }
             let hi = i;
@@ -242,21 +229,23 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
         const pending: Array<{ u: Unit; kind: SectionKind | 'glue' }> = [];
         const carryGlue: Unit[] = [];
         const takeCarry = (): Unit[] => carryGlue.splice(0, carryGlue.length);
-        const isGlueUnit = (u: Unit): boolean => u.signals.isGlue || (u.signals.hasExitPrep && !u.signals.hasLoadMap
-            && !u.signals.hasObject && !u.signals.hasSpawn && !u.signals.hasCutscene && !u.signals.hasDialog
-            && !u.signals.hasLootWrite && !u.signals.hasShop && !u.signals.hasSave && !u.signals.hasDebug);
-        const isInitSceneGlue = (u: Unit): boolean => pending.length > 0 && u.kind === 'simple'
-            && !u.signals.isReturnOnly && !u.signals.cats.has('invariant') && !u.signals.cats.has('camera')
-            && !u.signals.cats.has('handshake') && !u.signals.cats.has('departure')
-            && (u.signals.isGlue || (u.signals.hasFreeze && !u.signals.hasCutscene));
+        const isGlueUnit = (u: Unit): boolean => {
+            const s = u.signals;
+            if (s.isGlue || (s.hasFreeze && !s.hasCutscene)) return true;
+            if (s.hasLoadMap || s.hasBoss || s.hasLoop || s.hasDebug || s.hasObject || s.hasSpawn
+                || s.hasCutscene || s.hasDialog || s.hasLootWrite || s.hasShop || s.hasSave || s.hasBranch) return false;
+            return s.hasExitPrep || [...s.cats].every((c) => c === 'flow' || c === 'temp' || c === 'audio' || c === 'other');
+        };
         const flushPending = () => {
-            if (initInterior) {
-                while (pending.length && pending[pending.length - 1].kind === 'glue'
-                    && !pending[pending.length - 1].u.signals.cats.has('flow') && !pending[pending.length - 1].u.signals.hasFreeze) pending.pop();
-            }
             if (!pending.length) return;
             if (pending.every((p) => p.kind === 'glue')) {
-                if (!initInterior) for (const p of pending) carryGlue.push(p.u);
+                const glue = pending.map((p) => p.u), prev = [...drafts].reverse().find((x) => x.parentRef === parentRef && x.depth === depth);
+                if (opts.kind === 'enter' && prev?.kind === 'room_init' && !carryGlue.length && !glue.some((u) => u.signals.hasExitPrep)) {
+                    const entries = glue.flatMap((u) => u.signals.lineEntries);
+                    prev.endLine = Math.max(prev.endLine, glue[glue.length - 1].endLine); prev.lines = range(prev.startLine, prev.endLine);
+                    prev.addrs = [...new Set([...prev.addrs, ...uniqAddrs(entries)])]; prev.endAddr = prev.addrs[prev.addrs.length - 1] ?? prev.endAddr;
+                    prev.instructionCount += glue.reduce((n, u) => n + u.signals.instructionCount, 0); prev.summary = `${prev.instructionCount} instruction(s)`;
+                } else for (const u of glue) carryGlue.push(u);
                 pending.length = 0; return;
             }
             const run = [...takeCarry().map((u) => ({ u, kind: 'glue' as const })), ...pending];
@@ -265,6 +254,7 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
         const attachCarryTo = (startLine: number): boolean => {
             const d = drafts.find((x) => x.parentRef === parentRef && x.depth === depth && x.startLine === startLine);
             if (!d || !carryGlue.length) return false;
+            if (d.kind === 'exit_room' && !carryGlue.every((u) => u.signals.isExitPrepOnly)) return false;
             const glue = takeCarry(), entries = glue.flatMap((u) => u.signals.lineEntries);
             d.startLine = glue[0].startLine; d.lines = range(d.startLine, d.endLine);
             d.addrs = [...new Set([...uniqAddrs(entries), ...d.addrs])]; d.startAddr = d.addrs[0] ?? d.startAddr;
@@ -276,48 +266,69 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
         for (let i = 0; i < subUnits.length; i++) {
             if (claimed.has(i)) { flushPending(); attachCarryTo(subUnits[i].startLine); continue; }
             const u = subUnits[i];
-            if (initInterior && isInitSceneGlue(u)) { pending.push({ u, kind: 'glue' }); continue; }
-            if (initInterior && (isPureInitBranch(u) || u.signals.isInitCompat)) { flushPending(); continue; }
-            if (u.kind === 'simple') { pending.push({ u, kind: isGlueUnit(u) ? 'glue' : dominantKind(u.signals) }); continue; }
+            if (u.kind === 'simple') { pending.push({ u, kind: isGlueUnit(u) ? 'glue' : isSubInit(u) ? 'room_init' : dominantKind(u.signals) }); continue; }
             flushPending();
             if (u.signals.hasLoadMap && !u.signals.isDebugBranch) {
-                if (u.signals.hasCutscene || u.signals.hasDialog || u.signals.hasLootWrite || u.signals.hasLootDriver) {
-                    emitSubUnits(u.children, parentRef, depth, initInterior);
+                const s = u.signals;
+                if (s.hasCutscene || s.hasDialog || s.hasLootWrite || s.hasLootDriver || s.hasObject || s.hasSpawn || s.hasUnknownPreOp || s.hasBoss || s.hasLoop) {
+                    emitSubUnits(u.children, parentRef, depth);
                     if (u.children.length) attachCarryTo(u.children[0].startLine);
                 } else {
-                    const body = (depth > 0 && u.isElseBranch && u.children.length > 0) ? u.children : [u];
-                    emitExitSection([...takeCarry(), ...body], u, parentRef, depth, u.condition);
+                    const body = (u.isElseBranch && u.children.length > 0) ? u.children : [u];
+                    const carry = carryGlue.every((c) => c.signals.isExitPrepOnly) ? takeCarry() : [];
+                    emitExitSection([...carry, ...body], u, parentRef, depth, u.condition);
                 }
                 continue;
             }
-            emitBranchUnit(u, parentRef, depth, takeCarry());
+            emitBranchUnit(u, parentRef, depth, takeCarry(), isSubInit(u) ? 'room_init' : undefined);
         }
         flushPending();
-        if (carryGlue.length && !initInterior && !carryGlue.every((u) => u.signals.isReturnOnly || u.signals.isGlue)) {
+        if (carryGlue.length && !carryGlue.every((u) => u.signals.isReturnOnly || u.signals.isGlue)) {
             emitSimpleRun(carryGlue.map((u) => ({ u, kind: 'glue' as const })), parentRef, depth);
         }
     };
 
-    let bodyStart = 0;
     let initSec: DraftSection | undefined;
     if (opts.kind === 'enter' && units.length > 0) {
-        let endBeforeReturn = units.length - 1;
-        while (endBeforeReturn >= 0 && units[endBeforeReturn].signals.isReturnOnly) endBeforeReturn--;
-        let initEnd = endBeforeReturn;
-        while (initEnd >= 0 && (units[initEnd].kind === 'loop' || units[initEnd].kind === 'thread' || isLoopWrap(units[initEnd]))) initEnd--;
-        if (initEnd === endBeforeReturn) initEnd = units.length - 1;
-        const initSlice = units.slice(0, initEnd + 1);
-        const hasRealInit = initSlice.some((u) =>
-            u.signals.cats.has('invariant') || u.signals.cats.has('camera') || u.signals.cats.has('handshake')
-            || u.signals.cats.has('departure') || isPureInitBranch(u) || u.signals.hasDebug
-            || u.signals.hasObject || u.signals.hasSpawn || u.signals.isArrivalBranch);
-        if (hasRealInit) {
-            initSec = makeDraft('room_init', initSlice, 'Room initialization', 'Room setup, camera bounds, entry handshakes, and cross-act invariants', undefined, 0);
-            emitSubUnits(initSlice, initSec.ref, 1, true);
-            bodyStart = initEnd + 1;
+        const isInitUnit = (u: Unit): boolean =>
+            (u.signals.isInitCompat && u.kind !== 'loop' && u.kind !== 'thread' && !isLoopWrap(u) && !u.signals.hasLoop && !u.signals.hasBoss)
+            || u.signals.isDebugBranch;
+        const isSoftBridge = (u: Unit): boolean => u.kind === 'simple' && !u.signals.isReturnOnly
+            && (u.signals.isGlue || (u.signals.hasFreeze && !u.signals.hasCutscene))
+            && !u.signals.cats.has('invariant') && !u.signals.cats.has('camera')
+            && !u.signals.cats.has('handshake') && !u.signals.cats.has('departure')
+            && !u.signals.hasObject && !u.signals.hasSpawn;
+        const nextNonInitIdx = (start: number): number => {
+            let k = start;
+            while (k < units.length && isSoftBridge(units[k])) k++;
+            return k;
+        };
+        for (let i = 0; i < units.length;) {
+            if (isInitUnit(units[i])) {
+                let j = i + 1;
+                while (j < units.length && isInitUnit(units[j])) j++;
+                const run = units.slice(i, j);
+                if (!run.every((u) => u.signals.isReturnOnly)) {
+                    const sec = makeDraft('room_init', run, 'Room initialization', 'Room setup, camera bounds, entry handshakes, and cross-act invariants', undefined, 0);
+                    if (!initSec) initSec = sec;
+                    for (const u of run) if (u.signals.isDebugBranch) emitBranchUnit(u, sec.ref, 1);
+                }
+                i = j;
+            } else {
+                let j = i + 1;
+                while (j < units.length) {
+                    if (!isInitUnit(units[j])) { j++; continue; }
+                    const k = nextNonInitIdx(j);
+                    if (k > j && k < units.length && !isInitUnit(units[k])) { j = k; continue; }
+                    break;
+                }
+                emitSubUnits(units.slice(i, j), undefined, 0);
+                i = j;
+            }
         }
+    } else if (units.length > 0) {
+        emitSubUnits(units, undefined, 0);
     }
-    if (bodyStart < units.length) emitSubUnits(units.slice(bodyStart), undefined, 0, false);
 
     drafts = coalesceSiblings(drafts, collectCodeLines(units));
     if (initSec) {
@@ -342,24 +353,15 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
     return drafts.map((d) => {
         const directChildren = childrenByRef.get(d.ref) ?? [];
         const childLineSet = new Set<number>(), childAddrs = new Set<number>();
-        for (const c of directChildren) {
-            for (const l of c.lines) childLineSet.add(l);
-            for (const a of c.addrs) childAddrs.add(a);
-        }
-        const ownLines = d.lines.filter((l) => !childLineSet.has(l));
-        const ownAddrs = d.addrs.filter((a) => !childAddrs.has(a));
+        for (const c of directChildren) { for (const l of c.lines) childLineSet.add(l); for (const a of c.addrs) childAddrs.add(a); }
+        const ownLines = d.lines.filter((l) => !childLineSet.has(l)), ownAddrs = d.addrs.filter((a) => !childAddrs.has(a));
         const ownInstructionCount = Math.max(0, d.instructionCount - directChildren.reduce((n, c) => n + c.instructionCount, 0));
-        const nestedIds = directChildren.map((c) => idByRef.get(c.ref)!);
-        const exit = d.kind === 'exit_room' ? buildExitMeta(d.exitRaw, computeExitLogic(d.exitEntries ?? [], childLineSet, nestedIds), d.exitFallback) : undefined;
+        const exit = d.kind === 'exit_room' ? buildExitMeta(d.exitRaw, computeExitLogic(d.exitEntries ?? [], childLineSet, directChildren.map((c) => idByRef.get(c.ref)!)), d.exitFallback) : undefined;
         return {
-            id: idByRef.get(d.ref)!,
-            ...(d.parentRef !== undefined ? { parentId: idByRef.get(d.parentRef)! } : {}),
-            depth: d.depth, kind: d.kind, title: d.title, summary: d.summary,
-            ...(d.condition ? { condition: d.condition } : {}),
-            startLine: d.startLine, endLine: d.endLine, lines: d.lines, ownLines,
-            startAddr: d.startAddr, endAddr: d.endAddr, addrs: d.addrs, ownAddrs,
-            instructionCount: d.instructionCount, ownInstructionCount,
-            ...(exit ? { exit } : {}), ...(d.init ? { init: d.init } : {}),
+            id: idByRef.get(d.ref)!, ...(d.parentRef !== undefined ? { parentId: idByRef.get(d.parentRef)! } : {}),
+            depth: d.depth, kind: d.kind, title: d.title, summary: d.summary, ...(d.condition ? { condition: d.condition } : {}),
+            startLine: d.startLine, endLine: d.endLine, lines: d.lines, ownLines, startAddr: d.startAddr, endAddr: d.endAddr, addrs: d.addrs, ownAddrs,
+            instructionCount: d.instructionCount, ownInstructionCount, ...(exit ? { exit } : {}), ...(d.init ? { init: d.init } : {}),
         };
     });
 }

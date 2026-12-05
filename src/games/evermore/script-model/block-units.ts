@@ -12,9 +12,10 @@ export interface Signals {
     cats: Set<LineCategory>; addrs: number[]; lineEntries: ExitLineEntry[]; instructionCount: number;
     hasLoadMap: boolean; hasLootDriver: boolean; hasLootWrite: boolean; hasSpawn: boolean;
     hasCutscene: boolean; hasFreeze: boolean; hasDialog: boolean; hasObject: boolean;
-    hasShop: boolean; hasSave: boolean; hasDebug: boolean; isDebugBranch: boolean; isArrivalBranch: boolean;
+    hasShop: boolean; hasSave: boolean; hasBoss: boolean; hasLoop: boolean;
+    hasDebug: boolean; isDebugBranch: boolean; isArrivalBranch: boolean;
     hasExitPrep: boolean; hasUnknownPreOp: boolean; hasBranch: boolean;
-    isReturnOnly: boolean; isExitPreamble: boolean; isInitCompat: boolean; isGlue: boolean;
+    isReturnOnly: boolean; isExitPreamble: boolean; isExitPrepOnly: boolean; isInitCompat: boolean; isGlue: boolean;
     exitTargetAddr?: number; exitFallback?: { targetMap?: number; tileX?: number; tileY?: number };
 }
 
@@ -30,12 +31,12 @@ export interface UnitOptions {
 
 const ARRIVAL_COND_RE = /\b(WW_LANDING_|WINDWALKER_LOCATION|DOORWAY_ARRIVAL|CASTLE_DOORWAY_ARRIVAL|DUCT_EXIT_ARRIVAL|HUT_HOUSE_TO_ENTER|CAVE_ENTRANCE|CAVE_EXIT|PIPE_DEST|DUCT_SECTOR|DUCT_ENTRANCE_SECTOR|PYRAMID_ENTRANCE_SECTOR|WARP_RETURN)\b/;
 
-const FREEZE_OPCODES = new Set([0x2A, 0x2B, 0x2C, 0x2D, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1]);
+const NON_STANDALONE_SCENE_OPCODES = new Set([0x2A, 0x2B, 0x2C, 0x2D, 0x99, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1]);
 const GLUE_CATS = new Set<LineCategory>(['flow', 'temp', 'audio']);
 const COND_HEAD_RE = /^(?:\} else )?(?:if|while) \((.*)\) \{$/;
 
 export const isLoadMapLine = (u: LineUsage, op: number): boolean =>
-    op === 0x22 || op === 0x21 || op === 0x99 || (u.category === 'destination_prep' && u.label === 'load map');
+    op === 0x22 || op === 0x21 || (u.category === 'destination_prep' && u.label === 'load map');
 
 export function uniqAddrs(entries: readonly ExitLineEntry[], exclude?: ReadonlySet<number>): number[] {
     const out: number[] = [], seen = new Set<number>();
@@ -54,25 +55,27 @@ export function computeSignals(
     const hasLoadMap = usages.some((u, i) => isLoadMapLine(u, opcodes[i]));
     const hasLootDriver = usages.some((u) => u.category === 'loot' && (u.label === 'sniff' || u.label === 'loot') && u.detail.startsWith('Calls '));
     const hasLootWrite = cats.has('loot'), hasSpawn = cats.has('spawn'), hasDialog = cats.has('dialog');
-    const hasCutscene = usages.some((u, i) => u.category === 'scene' && !FREEZE_OPCODES.has(opcodes[i]));
-    const hasFreeze = usages.some((u, i) => u.category === 'scene' && FREEZE_OPCODES.has(opcodes[i]));
-    const hasObject = cats.has('object'), hasShop = cats.has('shop'), hasSave = cats.has('save');
+    const hasCutscene = usages.some((u, i) => u.category === 'scene' && !NON_STANDALONE_SCENE_OPCODES.has(opcodes[i]));
+    const hasFreeze = usages.some((u, i) => u.category === 'scene' && NON_STANDALONE_SCENE_OPCODES.has(opcodes[i]));
+    const hasObject = cats.has('object'), hasShop = cats.has('shop'), hasSave = cats.has('save'), hasBoss = cats.has('boss');
     const hasDebug = isDebugHead || cats.has('debug');
     const hasExitPrep = cats.has('departure') || cats.has('destination_prep') || cats.has('handshake');
     const hasUnknownPreOp = cats.has('unknown_pre_op') || usages.some((u) => u.doorPhase === 'unknown_pre_op');
     const hasBranch = cats.has('guard');
     const isReturnOnly = opcodes.length > 0 && opcodes.every((op) => op === 0x00);
-    const blocked = hasSpawn || hasCutscene || hasDialog || hasLootWrite || hasShop || hasSave || hasLoadMap;
+    const blocked = hasSpawn || hasCutscene || hasDialog || hasLootWrite || hasShop || hasSave || hasLoadMap || hasBoss;
     const addrs = uniqAddrs(lineEntries);
     const loadEntry = hasLoadMap ? lineEntries.find((_, i) => i < opcodes.length && isLoadMapLine(usages[i], opcodes[i])) : undefined;
     return {
         cats, addrs, lineEntries, instructionCount: directCount, hasLoadMap, hasLootDriver, hasLootWrite,
-        hasSpawn, hasCutscene, hasFreeze, hasDialog, hasObject, hasShop, hasSave, hasDebug, isDebugBranch: isDebugHead,
-        isArrivalBranch: false,
+        hasSpawn, hasCutscene, hasFreeze, hasDialog, hasObject, hasShop, hasSave, hasBoss, hasLoop: false,
+        hasDebug, isDebugBranch: isDebugHead, isArrivalBranch: false,
         hasExitPrep, hasUnknownPreOp, hasBranch, isReturnOnly,
         isExitPreamble: !blocked && (hasExitPrep || hasUnknownPreOp || usages.some((u) => u.doorPhase === 'source_preamble')
             || hasObject || hasFreeze || cats.has('audio') || cats.has('flow') || cats.has('temp')),
-        isInitCompat: !hasLoadMap && !hasCutscene && !hasDialog && !hasLootWrite && !hasLootDriver && !hasShop && !hasSave && !hasDebug,
+        isExitPrepOnly: !blocked && !hasObject && !hasDebug && !hasUnknownPreOp && !hasFreeze && !cats.has('progress')
+            && (hasExitPrep || cats.has('destination_prep')),
+        isInitCompat: !hasLoadMap && !hasCutscene && !hasDialog && !hasLootWrite && !hasLootDriver && !hasShop && !hasSave && !hasDebug && !hasBoss,
         isGlue: !blocked && !hasObject && !hasDebug && !hasExitPrep && !hasUnknownPreOp && !hasBranch && !hasFreeze
             && [...cats].every((c) => GLUE_CATS.has(c) || c === 'other'),
         exitTargetAddr: loadEntry?.addr ?? (hasLoadMap ? addrs[addrs.length - 1] : undefined),
@@ -93,7 +96,8 @@ function mergeSignals(children: Unit[], directCount: number, headEntry?: ExitLin
     const hasLoadMap = has((s) => s.hasLoadMap), hasLootDriver = has((s) => s.hasLootDriver), hasLootWrite = has((s) => s.hasLootWrite);
     const hasSpawn = has((s) => s.hasSpawn), hasCutscene = has((s) => s.hasCutscene), hasFreeze = has((s) => s.hasFreeze);
     const hasDialog = has((s) => s.hasDialog), hasObject = has((s) => s.hasObject);
-    const hasShop = has((s) => s.hasShop), hasSave = has((s) => s.hasSave);
+    const hasShop = has((s) => s.hasShop), hasSave = has((s) => s.hasSave), hasBoss = has((s) => s.hasBoss);
+    const hasLoop = children.some((c) => c.kind === 'loop' || c.kind === 'thread' || c.signals.hasLoop);
     const hasExitPrep = has((s) => s.hasExitPrep), hasUnknownPreOp = has((s) => s.hasUnknownPreOp);
     const hasBranch = headEntry?.category === 'guard' || has((s) => s.hasBranch);
     const hasArrivalBody = hasObject || hasSpawn || hasCutscene || hasDialog;
@@ -101,14 +105,16 @@ function mergeSignals(children: Unit[], directCount: number, headEntry?: ExitLin
     return {
         cats, addrs: uniqAddrs(lineEntries), lineEntries, instructionCount: directCount,
         hasLoadMap, hasLootDriver, hasLootWrite, hasSpawn, hasCutscene, hasFreeze,
-        hasDialog, hasObject, hasShop, hasSave, hasDebug, isDebugBranch: isDebugHead,
-        isArrivalBranch,
-        hasExitPrep, hasUnknownPreOp, hasBranch,
+        hasDialog, hasObject, hasShop, hasSave, hasBoss, hasLoop, hasDebug, isDebugBranch: isDebugHead,
+        isArrivalBranch, hasExitPrep, hasUnknownPreOp, hasBranch,
         isReturnOnly: !headEntry && every((s) => s.isReturnOnly),
         isExitPreamble: (!headEntry?.category || headEntry.category !== 'scene')
-            && every((s) => s.isExitPreamble) && !hasLoadMap && !hasSpawn && !hasCutscene && !hasDialog && !hasLootWrite && !hasShop && !hasSave,
-        isInitCompat: !isDebugHead && !isArrivalBranch && !hasLoadMap && !hasCutscene && !hasDialog && !hasLootWrite && !hasLootDriver && !hasShop && !hasSave && !hasDebug,
-        isGlue: !isDebugHead && !hasObject && !hasDebug && every((s) => s.isGlue),
+            && every((s) => s.isExitPreamble) && !hasLoadMap && !hasSpawn && !hasCutscene && !hasDialog && !hasLootWrite && !hasShop && !hasSave && !hasBoss && !hasLoop,
+        isExitPrepOnly: !isDebugHead && !hasLoadMap && !hasObject && !hasDebug && !hasUnknownPreOp && !hasCutscene && !hasDialog && !hasSpawn
+            && !hasLootWrite && !hasShop && !hasSave && !hasFreeze && !hasBoss && !hasLoop && hasExitPrep
+            && every((s) => s.isExitPrepOnly || s.isGlue || s.isReturnOnly),
+        isInitCompat: !isDebugHead && !isArrivalBranch && !hasLoadMap && !hasCutscene && !hasDialog && !hasLootWrite && !hasLootDriver && !hasShop && !hasSave && !hasDebug && !hasBoss && !hasLoop,
+        isGlue: !isDebugHead && !hasObject && !hasDebug && !hasBoss && !hasLoop && every((s) => s.isGlue),
         exitTargetAddr: children.find((c) => c.signals.exitTargetAddr !== undefined)?.signals.exitTargetAddr,
     };
 }
@@ -134,10 +140,6 @@ export function buildMergedUnits(
         for (let b = blockId; b >= 0; b = blocks[b].parent) if (b === ancestor) return true;
         return false;
     };
-    const isUnderFolded = (blockId: number, stopAt: number): boolean => {
-        for (let b = blockId; b >= 0 && b !== stopAt; b = blocks[b].parent) if (blocks[b].folded) return true;
-        return false;
-    };
     const usageOf = (l: MergedLine): { usage: LineUsage; op: number } => {
         const u = usageMap.get(l.addressSnes);
         if (u) return { usage: u, op: l.opcode };
@@ -159,31 +161,22 @@ export function buildMergedUnits(
                 i++; continue;
             }
             if (l.opens != null && blocks[l.opens]?.kind === 'call') {
-                const b = blocks[l.opens], end = Math.min(hi, i + b.size);
-                const usages: LineUsage[] = [], entries: ExitLineEntry[] = [], ops: number[] = [];
-                const head = usageOf(l);
-                usages.push(head.usage); ops.push(head.op);
-                entries.push({ line: i, addr: l.addressSnes, category: head.usage.category, doorPhase: head.usage.doorPhase, isLoadMap: isLoadMapLine(head.usage, head.op), isReturn: false, foldedBody: false });
+                const b = blocks[l.opens], end = Math.min(hi, i + b.size), head = usageOf(l);
+                const headEntry: ExitLineEntry = { line: i, addr: l.addressSnes, category: head.usage.category, doorPhase: head.usage.doorPhase, isLoadMap: isLoadMapLine(head.usage, head.op), isReturn: false, foldedBody: false };
                 if (b.folded) {
+                    const entries: ExitLineEntry[] = [headEntry];
                     for (let j = i + 1; j <= end; j++) {
                         if (!lines[j].note && !lines[j].brace) {
                             entries.push({ line: j, addr: lines[j].addressSnes, category: head.usage.category, doorPhase: head.usage.doorPhase, isLoadMap: false, isReturn: false, foldedBody: true });
                         }
                     }
+                    out.push({ kind: 'simple', startLine: i, endLine: end, signals: computeSignals([head.usage], entries, 1, [head.op]), children: [] });
                 } else {
-                    for (let j = i + 1; j <= end; j++) {
-                        const sub = lines[j];
-                        if (sub.note || sub.brace) continue;
-                        if (isUnderFolded(sub.in, b.id)) {
-                            entries.push({ line: j, addr: sub.addressSnes, category: usages[usages.length - 1]?.category ?? 'flow', doorPhase: usages[usages.length - 1]?.doorPhase, isLoadMap: false, isReturn: false, foldedBody: true });
-                            continue;
-                        }
-                        const s = usageOf(sub);
-                        usages.push(s.usage); ops.push(s.op);
-                        entries.push({ line: j, addr: sub.addressSnes, category: s.usage.category, doorPhase: s.usage.doorPhase, isLoadMap: isLoadMapLine(s.usage, s.op), isReturn: s.op === 0x00, foldedBody: false });
-                    }
+                    const children = parseRange(i + 1, end, b.id);
+                    const sig = mergeSignals(children, 1 + children.reduce((n, c) => n + c.signals.instructionCount, 0), headEntry);
+                    const splitCall = (sig.hasLoadMap && (sig.hasCutscene || sig.hasDialog || sig.hasLootWrite || sig.hasLootDriver || sig.hasObject || sig.hasSpawn || sig.hasBoss)) || sig.hasLoop;
+                    out.push({ kind: splitCall ? 'branch' : 'simple', startLine: i, endLine: end, signals: sig, children: splitCall ? children : [] });
                 }
-                out.push({ kind: 'simple', startLine: i, endLine: end, signals: computeSignals(usages, entries, 1, ops), children: [] });
                 i = end + 1; continue;
             }
             const d = l.indent, isWhile = l.in === baseBlock && /^while \(/.test(l.summary);
