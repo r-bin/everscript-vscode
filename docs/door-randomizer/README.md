@@ -1,0 +1,20 @@
+# Door Randomizer (Zelda 3-Style)
+
+Status: **Phase 0 audit built (`🟨`); Phases 1–4 not started (`🟥`).** See [progress.md](progress.md) for current readiness, full-ROM block-detection evaluation, and what remains.
+
+## Documents
+
+| Page | What it covers |
+|---|---|
+| [progress.md](progress.md) | Where we are, what else we need (`D1`–`D7` + Phases 1–4), 127-room block-detection quality & 1:1 pairing evaluation |
+| [../plans/door-randomizer.md](../plans/door-randomizer.md) | Architectural design: `PREPARE_ROOM_CHANGE_*` / `FADE_IN` decoupling, custom opcode `enter_portal`, `ENTRANCE_TABLE`, `PORTAL_SHUFFLE_TABLE`, `$8C:CE99` enter hook, and softlock hazards |
+| [../scripts/block-detection.md](../scripts/block-detection.md) | How `script-model` classifies scripts and segments `room_init`, `enter`, `exit_room`, `cutscene`, etc. |
+| [../../tools/script-classify/README.md](../../tools/script-classify/README.md) | CLI audit tool (`npm run script:classify`) |
+
+## Quick Audit
+
+```sh
+npm run build:ts
+npm run script:classify -- --doors-only
+npm run script:classify -- --room 04,18,25,33,7b,0d --blocks
+```

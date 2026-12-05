@@ -1,12 +1,35 @@
 # Door Randomizer & Block Detection: Progress
 
-Back to [door-randomizer.md](door-randomizer.md) · [../scripts/block-detection.md](../scripts/block-detection.md). Update this page alongside every Phase 0–4 fix.
+Back to [README.md](README.md) · [../plans/door-randomizer.md](../plans/door-randomizer.md) · [../scripts/block-detection.md](../scripts/block-detection.md). Update this page alongside every Phase 0–4 fix.
 
 Legend: 🟩 tested and working · 🟨 in progress, or works with a known gap · 🟥 open or not working · — not applicable
 
-> **Verdict (2026-12-05, `v0.490.1`):** **🟨 Partial — solid foundation, not yet clean enough for unattended door shuffling.**
->
-> Across all **127 rooms (`0x00`–`0x7E`) / 2,396 scripts**, block segmentation runs with **0 crashes** (`2,097` scripts segmented, `299` intentionally unmarked) and **`81.4%` (`288 / 354`)** of non-cutscene playable door exit groups split cleanly, with **`181` exact 1:1 mutual bidirectional door pairs (`362` trigger exits)** verified geometrically. However, **6 concrete detector defects** (folded-call hidden exits, `paths()` truncation/async misses, an `ARRIVAL_COND_RE` word-boundary bug missing half of all arrival rooms, un-normalized `selectorWrites` inflating coordinate collisions, unclassified door handshakes/source cleanup ops, and `39` unseen `attach_script` Escape/Boss-death transitions) must be closed before Phase 0 is 🟩.
+---
+
+## 0. Executive Summary (2026-12-05, `v0.490.1`)
+
+### How far are we in the process?
+- **Phase 0 (Automated Door & Invariant Audit): 🟨 Built, needs cleanup.** `src/games/evermore/script-model/` and `tools/script-classify/` (`npm run script:classify`) scan all **127 rooms / 2,396 scripts** with zero crashes, classify script purposes, decompose exit paths, extract entrances, and audit enter-script invariants.
+- **Phases 1–4 (PoC → Base ROM Portal Engine → Door Graph & Solver → MesenCE Verification): 🟥 Not started.**
+
+### What else do we need?
+1. **Finish Phase 0 detector fixes (`D1`–`D6` in §5):**
+   - Fix `ARRIVAL_COND_RE` / `INIT_COND_RE` so multi-subroom arrivals (`0x35`, `0x3e`, `0x48`, `0x55`, `0x56`, `0x74`, Omnitopia ducts) emit `enter` blocks (`D1`).
+   - Unfold/inspect folded calls & async `thread`s and fix `paths()` truncation so all `740` room `load_map`s have metadata (`D2`).
+   - Deduplicate `selectorWrites` to last-write-wins & collapse branch duplicates (`D3`).
+   - Classify the remaining door handshakes (`$7E:24B3`/`24B5`/`24B7`, `$7E:24F7`, `$7E:22EC:1`/`6`, `$7E:24FF..2505`, `DOGGO_CLOSE`, etc.) & source preamble ops (`D4`).
+   - Walk `0x3F attach_script` hooks (`39` Escape/Wings, Pyramid Select-switch, and Boss-death exits) (`D5`).
+   - Add geometric + selector-aware 1:1 door-pair matching to emit the coupled vs one-way vs shared-exit door graph (`D6`).
+2. **Build the randomizer runtime (Phases 1–4 in [../plans/door-randomizer.md](../plans/door-randomizer.md)):**
+   - **Phase 1:** Decoupled Portal PoC in `tools/open-evermore/demos/` (separate departure fade/walk from `IN_ANIMATION` + `TRANSITION_ENTER_DIRECTION`, swap two `0x51` huts + one cross-act door in MesenCE).
+   - **Phase 2:** Base ROM Portal Engine (`enter_portal(u16 exit_id)` custom opcode `0x01`, `ENTRANCE_TABLE`, `PORTAL_SHUFFLE_TABLE`, `$8C:CE99` act-invariant enter hook, `RETURN_EXIT_ID` for shared exits, proven vanilla-identical via `sample-playbacks`).
+   - **Phase 3:** `door-graph.json`, reachability/logic solver (Boy/Dog splits, weapon/alchemy/boss gates), and 1 KB `PORTAL_SHUFFLE_TABLE` seed patcher.
+   - **Phase 4:** Automated headless MesenCE seed walker + Escape/Return failsafe.
+
+### How is the quality of our current block detection?
+- **Non-door semantic blocks (`room_init`, `cutscene`, `loot`, `boss`, `loop`, `dialog`, `shop`, `save_point`, `debug`): 🟩 Good.** Runs across all 2,396 scripts with **0 crashes** (`2,097` segmented, `299` intentionally unmarked `puzzle_or_switch` / `other` / `noop`).
+- **Exit blocks (`exit_room`): 🟨 Mixed (`81.4%` clean on playable doors).** `288 / 354` non-cutscene playable door exit groups split cleanly and **`181` exact 1:1 mutual bidirectional door pairs (`362` exits)** already match geometrically, but `16` `load_map`s are hidden in folded calls/loops, `12` `exit_room` blocks lack target metadata, `66` playable doors have `unknownPreOps`, and `39` `attach_script` exits are unseen.
+- **Room arrival blocks (`enter`): 🟥 Broken on half of arrival hubs.** Only `20 / 40` selector-reading enter scripts emit `enter` blocks because of a regex word-boundary bug (`D1`).
 
 ---
 
@@ -118,7 +141,7 @@ Neither `classifyRomScript` nor `audit.mts` follows script IDs passed to `0x3F a
 
 **Short answer: No — Evermore is ~65% classic 1:1 coupled doors, with ~35% divided between genuine non-1:1 mechanics and fixable detector artifacts.**
 
-To test 1:1 pairing empirically across all `555` trigger-based exit groups (`step-on` + `b-trigger`), each exit `A → B` landing at 8px tile `(tileX, tileY)` was compared against every reverse trigger `B → A` whose map rect in 8px SVG space is `[(x1 - offX) * 2, (y1 - offY) * 2] .. [(x2 - offX) * 2, (y2 - offY) * 2]` ([rooms-map-coordinates.md](../rooms-map-coordinates.md)):
+To test 1:1 pairing empirically across all `555` trigger-based exit groups (`step-on` + `b-trigger`), each exit `A → B` landing at 8px tile `(tileX, tileY)` was compared against every reverse trigger `B → A` whose map rect in 8px SVG space is `[(x1 - offX) * 2, (y1 - offY) * 2] .. [(x2 - offX) * 2, (y2 - offY) * 2]` ([../rooms-map-coordinates.md](../rooms-map-coordinates.md)):
 
 | Topology Class (Trigger Exit Groups) | Exit Groups | % of 555 | What It Represents |
 |---|---:|---:|---|
@@ -177,4 +200,4 @@ Only `0x15` (Brian's test room) has no enter script. Across the `126` present en
 
 | Date | Version | What |
 |---|---|---|
-| 2026-12-05 | `v0.490.1` | Full-ROM baseline evaluation (`127` rooms, `2,396` scripts, `641` exit groups, `591` entrances, `181` 1:1 door pairs); documented `D1`–`D7` |
+| 2026-12-05 | `v0.490.1` | Moved progress report to `docs/door-randomizer/` with `README.md`; full-ROM baseline (`127` rooms, `2,396` scripts, `641` exit groups, `591` entrances, `181` 1:1 door pairs); documented `D1`–`D7` |

@@ -25,7 +25,7 @@ pickups. Written from the game's own interpreter and checked against the running
 | [arrivals.md](arrivals.md) | The doors that lead *into* a room |
 | [block-detection.md](block-detection.md) | Script classification and high-level semantic block detection (`room_init`, `enter`, `exit_room`, `cutscene`, …) |
 | [../plans/door-randomizer.md](../plans/door-randomizer.md) | Door randomizer architecture: separating exits from entrances, portal table, enter-script hooks |
-| [../plans/door-randomizer-progress.md](../plans/door-randomizer-progress.md) | Door randomizer & block-detection progress: 127-room evaluation, 1:1 door pairing, fix queue |
+| [../door-randomizer/progress.md](../door-randomizer/progress.md) | Door randomizer & block-detection progress: 127-room evaluation, 1:1 door pairing, fix queue |
 | [enemy_spawns.md](enemy_spawns.md) | Which NPCs a script places, and where |
 | [trigger-modernization.md](trigger-modernization.md) | Trigger exit detection, companion/enemy triggers (a design spec) |
 | [room-simulation.md](room-simulation.md) | Deciding which branch an enter script takes (not built) |

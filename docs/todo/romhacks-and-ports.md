@@ -87,7 +87,8 @@ boy + dog 2P to ported Mana/Terranigma characters and netplay.
 
 ## 4. Door Randomizer (Zelda 3-style)
 
-Architectural analysis & phased design: [`docs/plans/door-randomizer.md`](../plans/door-randomizer.md).
+Architectural analysis & phased design: [`docs/plans/door-randomizer.md`](../plans/door-randomizer.md);
+progress & block-detection audit: [`docs/door-randomizer/progress.md`](../door-randomizer/progress.md).
 Documents how vanilla `load_map` (`0x22`), `PREPARE_ROOM_CHANGE_*`, `FADE_IN` (`$92:A050`),
 multi-subroom selectors, and cross-act invariants work, and lays out the Portal Table + custom
 opcode + enter-hook architecture (`ENTRANCE_TABLE` + 1 KB `PORTAL_SHUFFLE_TABLE`).

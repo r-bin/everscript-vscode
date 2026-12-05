@@ -128,4 +128,4 @@ Inspect block segmentation from the CLI on any room(s):
 npm run script:classify -- --room 04,18,25,33,7b,0d --blocks
 ```
 
-For the full-ROM (127-room) block-detection evaluation and door-randomizer readiness scorecard, see [`../plans/door-randomizer-progress.md`](../plans/door-randomizer-progress.md).
+For the full-ROM (127-room) block-detection evaluation and door-randomizer readiness scorecard, see [`../door-randomizer/progress.md`](../door-randomizer/progress.md).

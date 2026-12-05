@@ -1,6 +1,6 @@
 # Door Randomizer for Secret of Evermore — Architectural Analysis & Design
 
-> Status: **design & architectural analysis.** Grounded in the US ROM's script VM (`docs/scripts/`), room-enter disassembly (`docs/disassembly/engine-core/room-enter.md`), and Open Evermore (`docs/open-evermore/`). Phase 0 audit is built; implementation of Phases 1–4 is not yet started — see [door-randomizer-progress.md](door-randomizer-progress.md) for current readiness and block-detection evaluation.
+> Status: **design & architectural analysis.** Grounded in the US ROM's script VM (`docs/scripts/`), room-enter disassembly (`docs/disassembly/engine-core/room-enter.md`), and Open Evermore (`docs/open-evermore/`). Phase 0 audit is built; implementation of Phases 1–4 is not yet started — see [`docs/door-randomizer/progress.md`](../door-randomizer/progress.md) for current readiness and block-detection evaluation.
 
 ---
 
@@ -242,7 +242,7 @@ A door randomizer that only swaps `load_map` targets will softlock immediately u
 
 All four phases build directly on existing repo tools (`src/games/evermore/script-vm`, `src/games/evermore/script-model`, `tools/open-evermore/`, `tests/` + MesenCE headless verification):
 
-### Phase 0 — Automated Door & Invariant Audit Tool *(Built: `script-model` + `tools/script-classify/`, 🟨 [progress & gaps](door-randomizer-progress.md))*
+### Phase 0 — Automated Door & Invariant Audit Tool *(Built: `script-model` + `tools/script-classify/`, 🟨 [progress & gaps](../door-randomizer/progress.md))*
 - Implemented in `src/games/evermore/script-model/` (`classify.ts`, `line-usage.ts`, `transition-audit.ts`) and `tools/script-classify/` (`npm run script:classify`) on `ScriptRom` + `script-model` (`doorsOf`, `lootOf`, `paths`):
   - Infers script reasons (`enter`, `enter_redirect`, `loot_sniff`, `loot_container`, `exit_door`, `exit_conditional`, `exit_special`, `cutscene_transition`, `cutscene`, `shop_or_trade`, `save_point`, `dialog`, `puzzle_or_switch`, `noop`, `other`) with triggers, guards, altered memory, and opcode profiles.
   - Auto-splits each `0x22` path into `guards` / `sourcePreamble` / `departure` / `destinationPrep` / `unknownPreOps`, groups wide doorways into `exit_id`s, deduplicates incoming arrivals into `enter_id`s (flagging coordinate collisions like `0x48`), and audits all enter scripts for cross-act invariants.
