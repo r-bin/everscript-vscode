@@ -139,6 +139,20 @@ Neither `classifyRomScript` nor `audit.mts` follows script IDs passed to `0x3F a
   - `0x6d` Aquagoth → `0x6c` Ivor well (`$97:E629`, `0x6d` has no other exit!)
 - **Global script `load_map`s (`23` total in `0x59`–`0x69`)**: `0x59` Attract Mode (`4`), `0x5a` Credits (`7`), `0x5c`–`0x66` Escape (`11`), `0x69` Raptors victory (`1`).
 
+### 2.3 Per-Exit Quality Rating (All 641 Exit Groups + Unseen Gaps)
+
+Every detected exit group (`641` total) was scored against five criteria: `splitClean`, `exit_room` block resolved, `enterDirection !== null`, `exit_door`/`exit_conditional`, and mutual 1:1 geometric pairing:
+
+| Grade | Criteria | Count | % of 641 | Breakdown by `ScriptReason` | By Region (`Pre / Ant / Got / Omn / Pod`) |
+|---|---|---:|---:|---|---|
+| **A** | Clean split + `exit_room` block + `enterDirection` + mutual 1:1 pair (`exit_door` / `exit_conditional`) | **236** | **36.8%** | `216` `exit_door`, `20` `exit_conditional` | `80 / 64 / 92 / 0 / 0` |
+| **B** | Clean split + `exit_room` block, but non-1:1 / one-way / self-loop / `no-enterDir` / `cutscene_transition` / clean `enter_redirect` | **89** | **13.9%** | `35` `exit_door`, `17` `exit_conditional`, `36` `cutscene_transition`, `1` `enter_redirect` | `21 / 9 / 57 / 1 / 1` |
+| **C** | `exit_room` block resolved, but `splitClean = false` (unclassified handshake or source preamble, `D4`) | **228** | **35.6%** | `60` `exit_door`, `4` `exit_conditional`, `2` `exit_special`, `162` `cutscene_transition` | `37 / 65 / 88 / 38 / 0` |
+| **D** | `enter_redirect` room-init leakage (`85`) or missing `exit_room` block from folded call / cap (`3` `cutscene_transition` + `11` `enter_redirect` overlaps) | **88** | **13.7%** | `85` `enter_redirect`, `3` `cutscene_transition` | `13 / 18 / 41 / 9 / 7` |
+| **F** *(gaps)* | `exit_room` block without `ExitSectionMeta` (`targetMap = -1`) or completely unseen `0x3F attach_script` `load_map` | **51** *(12 + 39)* | *(outside 641)* | `12` no-meta `exit_room` (`0x14`, `0x37`, `0x46` ×2, `0x4a` ×8) + `39` `attach_script` | — |
+
+**Takeaway:** **Omnitopia (`0` Grade A)** and **Podunk (`0` Grade A)** have zero Grade-A exits today (Omnitopia ducts/transporters are all Grade C/D due to `tilePair 0x23b9` + `call_async $92ded8` and `$7E:24FF..2505`), while **Prehistoria (`53%` A)**, **Antiqua (`41%` A)**, and **Gothica (`33%` A)** already have `236` ready-to-shuffle Grade-A doors. Fixing `D2` + `D4` promotes most of Grade C (`228` exits) directly into Grade A/B.
+
 ---
 
 ## 3. Is Exit ↔ Entrance 1:1? (Full World Topology)
