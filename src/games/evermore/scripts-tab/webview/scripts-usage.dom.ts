@@ -23,6 +23,7 @@ export interface ScriptClassificationSummary {
 
 export interface SectionRowMap {
     headers: Record<number, ScriptSectionView[]>;
+    parentKinds: Record<number, string>;
     inKinds: Record<number, string[]>;
     exitExcluded: Record<number, true>;
     warn: Record<number, true>;
@@ -92,9 +93,11 @@ export function classificationHtml(cls: ScriptClassificationSummary | null | und
 }
 
 /** Single-line quiet banner row introducing a logical script block. */
-export function sectionHeaderHtml(sec: ScriptSectionView, colSpan: number): string {
+export function sectionHeaderHtml(sec: ScriptSectionView, colSpan: number, parentKind?: string): string {
     const depth = sec.depth || 0;
-    const nestCls = depth > 0 ? ' scr-sec-nested scr-sec-d' + Math.min(depth, 2) : '';
+    const nestCls = depth > 0
+        ? ' scr-sec-nested scr-sec-d' + Math.min(depth, 2) + (parentKind ? ' scr-in-outer-' + esc(parentKind) : '')
+        : '';
     const tip: string[] = [sec.summary];
     if (sec.condition && sec.condition !== 'else') tip.push('if (' + sec.condition + ')');
     if (sec.init) {
@@ -113,7 +116,7 @@ export function sectionHeaderHtml(sec: ScriptSectionView, colSpan: number): stri
         }
     }
     const parts: string[] = [
-        '<span class="scr-sec-badge">' + (SEC_ICON[sec.kind] || '•') + '</span>',
+        '<span class="scr-sec-badge">' + (depth > 0 ? '↳ ' : '') + (SEC_ICON[sec.kind] || '•') + '</span>',
         '<span class="scr-sec-title">' + esc(sec.title) + '</span>',
     ];
     if (sec.condition && sec.condition !== 'else') {
@@ -129,22 +132,33 @@ export function sectionHeaderHtml(sec: ScriptSectionView, colSpan: number): stri
         '<td colspan="' + colSpan + '"><div class="scr-sec-row">' + parts.join('') + '</div></td></tr>';
 }
 
-export function sectionHeadersHtml(secs: ScriptSectionView[] | undefined, colSpan: number): string {
-    return secs && secs.length ? secs.map((s) => sectionHeaderHtml(s, colSpan)).join('') : '';
+export function sectionHeadersHtml(
+    secs: ScriptSectionView[] | undefined,
+    colSpan: number,
+    parentKinds?: Record<number, string>,
+): string {
+    return secs && secs.length ? secs.map((s) => sectionHeaderHtml(s, colSpan, parentKinds?.[s.id])).join('') : '';
 }
 
-/** Map visible line indices to section header arrays (`headers`), stacked block memberships (`inKinds`), exit exclusions, and door-blocker addresses (`warn`). */
+/** Map visible line indices to section header arrays (`headers`), parent kinds, stacked block memberships (`inKinds`), exit exclusions, and door-blocker addresses (`warn`). */
 export function sectionMap<T>(
     sections: ScriptSectionView[] | null | undefined,
     lines: T[],
     isVisible: (line: T) => boolean,
 ): SectionRowMap {
     const headers: Record<number, ScriptSectionView[]> = {};
+    const parentKinds: Record<number, string> = {};
     const inKinds: Record<number, string[]> = {};
     const exitExcluded: Record<number, true> = {};
     const warn: Record<number, true> = {};
-    if (!sections || !sections.length) return { headers, inKinds, exitExcluded, warn };
+    if (!sections || !sections.length) return { headers, parentKinds, inKinds, exitExcluded, warn };
+    const byId = new Map<number, ScriptSectionView>();
+    for (const s of sections) byId.set(s.id, s);
     for (const s of sections) {
+        if (s.parentId !== undefined) {
+            const p = byId.get(s.parentId);
+            if (p) parentKinds[s.id] = p.kind;
+        }
         let first = -1;
         const lo = Math.max(0, s.startLine), hi = Math.min(lines.length - 1, s.endLine);
         const idxs = s.lines && s.lines.length ? s.lines : (() => { const a: number[] = []; for (let i = lo; i <= hi; i++) a.push(i); return a; })();
@@ -157,7 +171,7 @@ export function sectionMap<T>(
         for (const idx of s.exit?.logic?.excludedLines ?? []) exitExcluded[idx] = true;
         for (const a of s.exit?.unknownAddrs ?? []) warn[a] = true;
     }
-    return { headers, inKinds, exitExcluded, warn };
+    return { headers, parentKinds, inKinds, exitExcluded, warn };
 }
 
 export function sectionRowClass(sec: SectionRowMap | null | undefined, lineIdx: number, addr: number, bare: boolean): string {

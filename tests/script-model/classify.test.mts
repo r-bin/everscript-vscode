@@ -416,4 +416,31 @@ const globals = new Map<number, TransitionGlobalInfo>([
     assert.strictEqual(puzSecs[0].kind, 'puzzle', 'bare freeze + object does not become a cutscene');
 }
 
-console.log('script-model classify: 12 test groups passed');
+// 13. Dialog ops (OPEN_MESSAGE_BOX, DIALOGUE_SELECTION, dialogue_next), Windwalker handshakes & leading glue
+{
+    const wwChoiceExit = [
+        makeIns(0xA3, [opU8(0x00)]),                                      // 0: call_id(FADE_OUT_STOP_MUSIC)
+        makeIns(0x81, []),                                                // 1: cutscene_lock()
+        makeIns(0xA3, [opU8(0x02)]),                                      // 2: call_id(OPEN_MESSAGE_BOX)
+        makeIns(0x51, [opU16(0x16B9)]),                                   // 3: text(...)
+        makeIns(0x18, [opU16(0x2545 - vm.SAVE_AREA), opE(term(0x30))]),   // 4: DIALOGUE_SELECTION = 0
+        makeIns(0x55, []),                                                // 5: text_end()
+        makeIns(0x80, []),                                                // 6: dialogue_next()
+        makeIns(0x18, [opU16(0x237D - vm.SAVE_AREA), opE(term(0x32))]),   // 7: WINDWALKER_LOCATION_HELPER = 2
+        makeIns(0x22, [opU8(29), opU8(25), opU16(0x04)]),                 // 8: load_map(0x04)
+    ];
+    const m = meta('step-on', 1, 0x04);
+    const ep = model.decomposeExitPaths(m, [toSteps(wwChoiceExit)], globals);
+    assert.strictEqual(ep[0].splitClean, true, 'dialog helpers + WINDWALKER_LOCATION_HELPER leave clean door split');
+    assert.strictEqual(ep[0].selectorWrites[0].addr, 0x237D);
+    const secs = model.segmentInstructions(wwChoiceExit, { kind: 'step-on', globals, exitPaths: ep });
+    assert.strictEqual(secs.length, 2, 'clean cutscene -> exit_room with zero bogus puzzle blocks');
+    assert.strictEqual(secs[0].kind, 'cutscene');
+    assert.strictEqual(secs[0].startLine, 0, 'leading FADE_OUT_STOP_MUSIC attaches to cutscene instead of puzzle');
+    assert.strictEqual(secs[1].kind, 'exit_room');
+    assert.strictEqual(secs[1].startLine, 7, 'WINDWALKER_LOCATION_HELPER starts the exit_room block');
+    const ext = model.extractExitLogic(secs);
+    assert.deepStrictEqual(ext[0].destinationPrepLines, [7, 8]);
+}
+
+console.log('script-model classify: 13 test groups passed');

@@ -89,11 +89,11 @@ async function unit() {
         assert.ok(usage.sectionRowClass(map, 2, 3, false).includes('scr-in-cutscene'));
         assert.ok(usage.sectionRowClass(map, 2, 3, false).includes('scr-in-outer-room_init'));
         assert.strictEqual(usage.sectionRowAttr(map, 2), ' data-secs="room_init,cutscene"');
-        const hdr0 = usage.sectionHeadersHtml(map.headers[0], 2);
-        assert.ok(hdr0.includes('scr-sec-nested') && hdr0.includes('scr-sec-row'));
+        const hdr0 = usage.sectionHeadersHtml(map.headers[0], 2, map.parentKinds);
+        assert.ok(hdr0.includes('scr-sec-nested') && hdr0.includes('scr-in-outer-room_init') && hdr0.includes('↳ ⚑') && hdr0.includes('scr-sec-row'));
         const row0Body = hdr0.split('<div class="scr-sec-row">')[1].split('</div>')[0];
         assert.ok(!row0Body.includes('missing:') && hdr0.includes('missing: dog'), 'verbose missing invariants live in tooltip, not inline header');
-        const hdr2 = usage.sectionHeadersHtml(map.headers[2], 2);
+        const hdr2 = usage.sectionHeadersHtml(map.headers[2], 2, map.parentKinds);
         assert.ok(hdr2.includes('…</code>') && hdr2.includes('title="VERY_LONG_CONDITION_EXPRESSION_THAT_EXCEEDS_LIMIT"'));
     });
 }
@@ -139,6 +139,15 @@ async function romChecks(rom) {
         const fpKids = firePit.merged.sections.filter((sec) => sec.parentId === fpInit[0].id);
         assert.ok(!fpKids.some((sec) => sec.kind === 'objects' || sec.kind === 'spawns'), 'Fire pit absorbs minor objects/spawns');
         assert.ok(fpKids.some((sec) => sec.kind === 'enter' || sec.kind === 'cutscene'), 'Fire pit focuses on arrival/cutscene blocks');
+        const fpStep1 = rooms.triggerMerged(rom, firePit, 'step:1').merged;
+        assert.ok(!fpStep1.sections.some((sec) => sec.kind === 'puzzle'), '0x04 step:1 has no bogus Switch / puzzle splits on dialog/Windwalker ops');
+        assert.ok(fpStep1.sections.some((sec) => sec.kind === 'exit_room'), '0x04 step:1 detects exit_room blocks');
+        const firePitsBoth = rooms.roomScripts(rom, 0x36);
+        assert.ok(firePitsBoth.exits.some((e) => e.scriptKey === 'enter'), '0x36 exits list includes exits inside Enter script');
+        const fp36Cut = firePitsBoth.merged.sections.find((sec) => sec.kind === 'cutscene' && sec.condition === 'INSIDE_OUTRO' && sec.startLine > 200);
+        assert.ok(fp36Cut && !firePitsBoth.merged.lines[fp36Cut.startLine].summary.includes('else if'), 'else-if cutscene banner starts inside the branch body, keeping else-if chain in parent');
+        const feStep5 = rooms.triggerMerged(rom, r, 'step:5').merged;
+        assert.ok(!feStep5.sections.some((sec) => sec.kind === 'puzzle'), '0x25 step:5 absorbs HUT_HOUSE_TO_ENTER=7 into Exit room without puzzle block');
         const hut = rooms.roomScripts(rom, 0x33);
         assert.strictEqual(hut.merged.sections.length, 1, 'Strong Heart enter script collapses into 1 single room_init block');
         assert.strictEqual(hut.merged.sections[0].kind, 'room_init');
@@ -386,7 +395,7 @@ async function dom(rom) {
         const thraxxPicture = await page.getAttribute('.scr-map img', 'src');
         assert.strictEqual(await page.locator('.scr-map image.scr-sprite').count(), 3, 'Thraxx: two claws and his heart');
         assert.ok(await page.locator('.scr-fold[aria-expanded="false"]').count() > 0, 'shared helpers start folded');
-        assert.ok(await page.locator('#scr-mid tr.scr-sec-hdr.scr-sec-nested').count() >= 2, 'Thraxx renders only major nested block headers inside room_init');
+        assert.ok(await page.locator('#scr-mid tr.scr-sec-hdr.scr-sec-nested.scr-in-outer-room_init').count() >= 2, 'Thraxx nested headers preserve outer room_init rail');
         assert.ok(await page.locator('#scr-mid tr[data-secs*=","]').count() > 5, 'Thraxx rows belong to both outer room_init and nested child blocks');
         await shot('thraxx');
         assert.ok(await page.locator('.scr-rows .sx-kw').count() > 10, 'the lines are coloured');
@@ -446,12 +455,29 @@ async function dom(rom) {
         assert.ok((await page.textContent('#scr-mid .scr-cls-bar')).includes('Exit door'), 'classification bar shows inferred exit reason');
         assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-hdr').count(), 1, 'exit trigger renders 1 Exit room block header');
         assert.ok((await page.textContent('#scr-mid tr.scr-sec-hdr')).includes('Exit room'));
+        assert.ok(await page.locator('.scr-chips [data-scr-exit]').count() >= 2, 'top Exit chips list outgoing exits');
         await page.uncheck('[data-scr-toggle="blocks"]');
         assert.strictEqual(await page.locator('#scr-mid .scr-cls-bar').count(), 0, 'toggling Blocks off hides classification bar');
         assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-hdr').count(), 0, 'toggling Blocks off hides block headers');
         await page.check('[data-scr-toggle="blocks"]');
         assert.ok(await page.locator('#scr-mid .scr-cls-bar').count() === 1 && await page.locator('#scr-mid tr.scr-sec-hdr').count() === 1);
         await shot('hut-step');
+        // 0x36 (Fire pits > both pits): Exit chip from Enter + unbroken nested Debug rail + else-if body banner
+        await page.click('[data-scr-pick="room:54"]');
+        await pump();
+        assert.ok(await page.locator('.scr-chips [data-scr-exit^="enter|"]').count() >= 1, '0x36 Exit chips include exits from inside Enter');
+        await shot('firepits');
+        await page.click('.scr-chips [data-scr-exit^="enter|"]');
+        assert.ok(await page.locator('#scr-mid tr.sx-flash').count() === 1, 'clicking an Exit chip flashes its load_map line');
+        // 0x04 step:1 (Crustacia fire pit takeoff): clean Cutscene + Exit room with zero Switch / puzzle splits
+        await page.click('[data-scr-pick="room:4"]');
+        await pump();
+        await page.click('.scr-chips [data-scr-script="step:1"]');
+        await pump();
+        assert.strictEqual(await page.locator('#scr-mid tr.scr-sec-puzzle').count(), 0, '0x04 step:1 shows zero Switch / puzzle banners');
+        await shot('firepit-step1');
+        await page.click('[data-scr-pick="room:51"]');
+        await pump();
         await page.click('.scr-arrivals [data-scr-arrive^="52|"]');
         await pump();
         assert.ok((await page.textContent('#scr-mid')).includes('inside'), 'an arrival opens the room it comes from');

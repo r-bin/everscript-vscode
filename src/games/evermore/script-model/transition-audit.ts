@@ -8,8 +8,8 @@ import { LOOT_CELLS } from './loot';
 import { flagName, globalScriptName, mapName, memoryName } from './names';
 import { Step } from './paths';
 import {
-    HANDSHAKE_CELLS, HANDSHAKE_FLAGS, isSourcePreambleOpcode,
-    type ScriptProfile, type ScriptTriggerMeta,
+    DIALOGUE_GLOBALS, DIALOGUE_SELECTION_ADDR, HANDSHAKE_CELLS, HANDSHAKE_FLAGS, TEXTBOX_GLOBALS,
+    isSourcePreambleOpcode, type ScriptProfile, type ScriptTriggerMeta,
 } from './classify';
 
 export interface TransitionGlobalInfo {
@@ -179,6 +179,8 @@ export function decomposeExitPaths(
                         if (info.enterDirection !== null) enterDirection = info.enterDirection;
                     } else if (info?.stopsMusic) {
                         record(ins.address, 'departure', departure, `call_id(${gName})`);
+                    } else if (TEXTBOX_GLOBALS.has(fact.global) || DIALOGUE_GLOBALS.has(fact.global)) {
+                        record(ins.address, 'source_preamble', sourcePreamble, `call_id(${gName})`);
                     } else {
                         record(ins.address, 'unknown_pre_op', unknownPreOps, `call_id(${gName})`);
                     }
@@ -215,6 +217,9 @@ export function decomposeExitPaths(
                     const name = memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
                     selectorWrites.push({ addr: fact.addr, name, value: fact.value });
                     record(ins.address, 'destination_prep', destinationPrep, `${name} = ${fact.value ?? '?'}`);
+                } else if (fact.addr === DIALOGUE_SELECTION_ADDR) {
+                    const name = memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
+                    record(ins.address, 'source_preamble', sourcePreamble, `${name} = ${fact.value ?? '?'}`);
                 } else {
                     const name = memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
                     record(ins.address, 'unknown_pre_op', unknownPreOps, `${name} = ${fact.value ?? '?'}`);

@@ -39,6 +39,11 @@ function roomList() {
 
 type Box = { x: number; y: number; w: number; h: number };
 type Origin = { x: number; y: number };
+type ExitChip = {
+    index: number; scriptKey: string; sourceLabel: string;
+    toMap: number; toName: string; x: number; y: number;
+    at: number; atHex: string; box?: Box;
+};
 type ScriptView = {
     key: string; kind: string; index: number | null; address: number; addrHex: string; label: string; stop: string;
     rows: { a: string; op: string; b: string; s: string; d: number; t: boolean; u: boolean; m?: RoomScript['instructions'][number]['marks']; i?: RoomScript['instructions'][number]['icons'] }[];
@@ -215,6 +220,26 @@ function roomScripts(rom: Uint8Array, id: number) {
     const scripts = [...entrances, enterView];
     model.stepOn.forEach((t, i) => scripts.push(scriptView(rom, sr, id, mapName, t, 'step', i, origin)));
     model.bTrigger.forEach((t, i) => scripts.push(scriptView(rom, sr, id, mapName, t, 'b', i, origin)));
+    const boxByKey = new Map<string, Box>();
+    for (const sv of scripts) if (sv.box && sv.kind !== 'entrance') boxByKey.set(sv.key, sv.box);
+    const exits: ExitChip[] = [];
+    const seenExit = new Set<string>();
+    const addExits = (scriptKey: string, sourceLabel: string, list: RoomScript['transitions']) => {
+        for (const t of list) {
+            const k = `${scriptKey}:${t.at}`;
+            if (seenExit.has(k)) continue;
+            seenExit.add(k);
+            const box = boxByKey.get(scriptKey);
+            exits.push({
+                index: exits.length, scriptKey, sourceLabel,
+                toMap: t.mapId, toName: t.mapName || `Room $${hex(t.mapId, 2)}`,
+                x: t.x, y: t.y, at: t.at, atHex: hex(t.at, 6), ...(box ? { box } : {}),
+            });
+        }
+    };
+    addExits('enter', 'Enter', model.enter.transitions);
+    model.stepOn.forEach((t, i) => addExits('step:' + i, 'S' + i, t.transitions));
+    model.bTrigger.forEach((t, i) => addExits('b:' + i, 'B' + i, t.transitions));
     let merged: ReturnType<typeof mergedEnterScript> = null;
     try { merged = mergedEnterScript(rom, id); } catch { merged = null; }
     if (merged) {
@@ -225,7 +250,7 @@ function roomScripts(rom: Uint8Array, id: number) {
     const size = { w: room.header.widthTiles * 16, h: room.header.heightTiles * 16 };
     const bounds = merged ? cameraBounds(sr, merged, size) : [];
     return {
-        id, idHex: hex(id, 2), name: getMapName(id) || '', scripts, merged, sprites: spawnSprites(rom, model.enter.spawns),
+        id, idHex: hex(id, 2), name: getMapName(id) || '', scripts, exits, merged, sprites: spawnSprites(rom, model.enter.spawns),
         size, bounds, arrivals: arrivalsOf(rom, id),
     };
 }

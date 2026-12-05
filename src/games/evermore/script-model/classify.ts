@@ -14,12 +14,13 @@ import { paths, Step } from './paths';
 /** Verified inter-room handshake RAM addresses (16-bit offsets from SAVE_AREA). */
 export const HANDSHAKE_CELLS = new Set<number>([
     0x234B, 0x234D, 0x234E, 0x2357, 0x2358, // HUT_HOUSE_TO_ENTER, CAVE_ENTRANCE/EXIT_ID, PYRAMID_LEVEL/SECTOR
+    0x237B, 0x237D,                         // WINDWALKER_LOCATION, WINDWALKER_LOCATION_HELPER (MODE7_FLIGHT_STATUS_FLAG)
     0x238D, 0x238F, 0x24C3, 0x24FD, 0x2551, // CHANGE_MUSIC, ENTER_DIR, PIPE_DEST, DUCT_SECTOR, WARP_RETURN
 ]);
 
 /** Verified inter-room handshake flags (`addr:bit`). */
 export const HANDSHAKE_FLAGS = new Set<string>([
-    `${0x22DD}:6`, `${0x22EB}:4`, `${0x22EB}:5`, // LOAD_EAST_CASTLE, quicksand handoff, IN_ANIMATION
+    `${0x22DD}:6`, `${0x22E5}:3`, `${0x22EB}:4`, `${0x22EB}:5`, // LOAD_EAST_CASTLE, WW_LANDING_..., quicksand handoff, IN_ANIMATION
     `${0x22EB}:6`, `${0x22EC}:4`, `${0x22F8}:2`, // DOORWAY_ARRIVAL, CASTLE_DOORWAY_ARRIVAL, DUCT_EXIT_ARRIVAL
 ]);
 
@@ -31,10 +32,12 @@ const DEBUG_FLAG_ID = (DEBUG_FLAG_ADDR - SAVE_AREA) * 8 + DEBUG_FLAG_BIT;
 export const INVARIANT_CELLS = new Set<number>([0x2261, 0x2348, 0x23BF, 0x2437, 0x2443]);
 
 export const MARKET_ITEM_ID = 0x2463;
+export const DIALOGUE_SELECTION_ADDR = 0x2545;
 export const SNIFF_GLOBAL = 0x39;
 export const CONTAINER_GLOBALS = new Set([0x3A, 0x3B]);
 export const SHOP_GLOBALS = new Set([0x47, 0x48, 0x49, 0x4B, 0x50, 0x53, 0x54, 0x55]);
 export const SAVE_GLOBALS = new Set([0x4D, 0x4E, 0x4F]);
+export const DIALOGUE_GLOBALS = new Set([0x32, 0x33]);
 export const TEXTBOX_GLOBALS = new Set([0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x09, 0x0A, 0x0B, 0x0D, 0x0E, 0x13, 0x18]);
 
 export type ScriptKind = 'enter' | 'step-on' | 'b-trigger';
@@ -76,7 +79,7 @@ export interface ScriptProfile {
 
 export const OPCODE_TAGS: Record<number, string> = {
     0x21: 'transition', 0x22: 'transition',
-    0x50: 'text', 0x51: 'text', 0x52: 'text', 0x54: 'text', 0x55: 'text', 0x5A: 'text', 0x5B: 'text',
+    0x50: 'text', 0x51: 'text', 0x52: 'text', 0x54: 'text', 0x55: 'text', 0x5A: 'text', 0x5B: 'text', 0x80: 'text',
     0x6C: 'movement', 0x6D: 'movement', 0x6E: 'movement', 0x6F: 'movement', 0x73: 'movement', 0x9D: 'movement',
     0x74: 'movement', 0x75: 'movement', 0x76: 'movement', 0x77: 'movement',
     0x78: 'animation', 0x79: 'animation', 0x62: 'animation',

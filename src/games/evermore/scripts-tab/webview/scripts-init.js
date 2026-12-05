@@ -32,13 +32,45 @@ function scrGoto(label) {
   hit.classList.add('sx-flash');
 }
 
-function scrJumpSection(id) {
-  var el = document.querySelector('#scr-mid tr[data-sec-id="' + id + '"]');
+function scrFlashRow(el) {
   if (!el) return;
   el.scrollIntoView({ block: 'center' });
   el.classList.remove('sx-flash');
   void el.offsetWidth;
   el.classList.add('sx-flash');
+}
+
+function scrJumpSection(id) { scrFlashRow(document.querySelector('#scr-mid tr[data-sec-id="' + id + '"]')); }
+
+function scrJumpToAddr(atHex) {
+  var hit = document.querySelector('#scr-mid tr[data-addr="' + atHex + '"]');
+  if (hit) { scrFlashRow(hit); return true; }
+  var m = scrShownMerged();
+  if (!m) return false;
+  var addr = parseInt(atHex, 16);
+  var line = m.lines.find(function (l) { return l.addressSnes === addr; });
+  if (!line || line.in < 0) return false;
+  var k = _scr.room + ':' + _scr.script, folds = (_scr.folds[k] = _scr.folds[k] || {});
+  for (var b = line.in; b >= 0; b = m.blocks[b].parent) folds[b] = false;
+  scrRenderMain();
+  hit = document.querySelector('#scr-mid tr[data-addr="' + atHex + '"]');
+  scrFlashRow(hit);
+  return !!hit;
+}
+
+function scrRunPendingJump() {
+  var p = _scr.pendingJump;
+  if (!p || p.scriptKey !== _scr.script) return;
+  if (scrJumpToAddr(p.atHex)) _scr.pendingJump = null;
+}
+
+function scrJumpExit(value) {
+  var i = value.indexOf('|'), scriptKey = value.slice(0, i), atHex = value.slice(i + 1);
+  _scr.script = scriptKey;
+  _scr.pendingJump = { scriptKey: scriptKey, atHex: atHex };
+  scrAskSim();
+  scrRenderMain();
+  scrRunPendingJump();
 }
 
 /** A door picked on the map or in the list: open the room it is in at that script. */
@@ -53,7 +85,8 @@ function scrOnClick(e, pane) {
   var t;
   if ((t = scrClosest(e.target, 'scrView', pane))) { _scr.view = t.dataset.scrView; scrStopPlayer(); scrStopMusic(); scrRender(); return; }
   if ((t = scrClosest(e.target, 'scrPick', pane))) { scrPick(t.dataset.scrPick); return; }
-  if ((t = scrClosest(e.target, 'scrScript', pane))) { _scr.script = t.dataset.scrScript; scrAskSim(); scrRenderMain(); return; }
+  if ((t = scrClosest(e.target, 'scrScript', pane))) { _scr.pendingJump = null; _scr.script = t.dataset.scrScript; scrAskSim(); scrRenderMain(); return; }
+  if ((t = scrClosest(e.target, 'scrExit', pane))) { scrJumpExit(t.dataset.scrExit); return; }
   if ((t = scrClosest(e.target, 'scrVariant', pane))) { _scr.variantPick[_scr.room] = Number(t.dataset.scrVariant); scrRenderMain(); return; }
   if ((t = scrClosest(e.target, 'scrFold', pane))) { scrToggleFold(Number(t.dataset.scrFold)); return; }
   if ((t = scrClosest(e.target, 'scrAssume', pane))) { _scr.assume[t.dataset.scrAssume] = !_scr.assume[t.dataset.scrAssume]; scrRenderMain(); return; }

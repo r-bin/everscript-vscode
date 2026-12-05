@@ -65,6 +65,10 @@ To keep listings scannable without a header banner every two lines:
   - `puzzle` + `puzzle` → single `Switch / puzzle` block
 - **Non-exclusive nesting only for major blocks.**
   `room_init` owns scattered setup lines (`ownLines` / `ownInstructionCount`) while nesting only major embedded blocks (`debug`, `enter`, `cutscene`, `exit_room`, `dialog`, `loot`, `shop`, `save_point`). Trailing `loop` and `thread` blocks stay at top level (`depth = 0`).
+- **Keep `if / else if / else` chains intact (`isElseBranch`).**
+  When a nested block inside `room_init` (such as `} else if (INSIDE_OUTRO) {`) is an `else if` or `else` branch, its banner starts on the **first body line** inside the branch so the `} else if (...) {` header remains visually attached to its parent `if` chain.
+- **Absorb leading glue/prep before branches and recognize dialog/Windwalker ops.**
+  Leading `flow`/`audio`/`departure`/`handshake` lines before an `if` branch (`carryGlue`) attach to that branch rather than emitting a 1-instruction `Switch / puzzle` block. Dialog helpers (`OPEN_MESSAGE_BOX`, `NPC_DIALOGUE_START`/`STOP`, `DIALOGUE_SELECTION` `$7E:2545`, `dialogue_next` `0x80`) classify as `dialog`, and Windwalker landing/flight cells (`WINDWALKER_LOCATION` `$7E:237B`, `WINDWALKER_LOCATION_HELPER` `$7E:237D`, `WW_LANDING_SET_BEFORE_LOADING_FIRE_PIT_FROM_OW` `$7E:22E5:3`) classify as transition handshakes (`destination_prep` inside `exit_room`).
 
 ---
 
@@ -73,7 +77,7 @@ To keep listings scannable without a header banner every two lines:
 Even though `exit_room` displays as **one clean block** in the Scripts tab (instead of splitting out nested `Room objects` or `State / logic` headers), `computeExitLogic` and `extractExitLogic` still partition every line inside an `exit_room` span:
 
 - **`departureLines` / `departureAddrs`**: `FADE_OUT_STOP_MUSIC`, `PREPARE_ROOM_CHANGE_*`, fade-out (`0x27`), music stop (`0x59`), `CHANGE_MUSIC` writes.
-- **`destinationPrepLines` / `destinationPrepAddrs`**: `load_map` (`0x22`), destination selectors (`HUT_HOUSE_TO_ENTER`, `CAVE_ENTRANCE_ID`, etc.), and transition handshakes (`IN_ANIMATION`, `TRANSITION_ENTER_DIRECTION`, `DOORWAY_ARRIVAL`, `CASTLE_DOORWAY_ARRIVAL`).
+- **`destinationPrepLines` / `destinationPrepAddrs`**: `load_map` (`0x22`), destination selectors (`HUT_HOUSE_TO_ENTER`, `CAVE_ENTRANCE_ID`, `WINDWALKER_LOCATION`, `WINDWALKER_LOCATION_HELPER`, etc.), and transition handshakes (`IN_ANIMATION`, `TRANSITION_ENTER_DIRECTION`, `DOORWAY_ARRIVAL`, `CASTLE_DOORWAY_ARRIVAL`, `WW_LANDING_SET_BEFORE_LOADING_FIRE_PIT_FROM_OW`).
 - **`exitLines` / `exitAddrs`**: union of `departureLines` + `destinationPrepLines`.
 - **`excludedLines` / `excludedAddrs` / `excludedKinds`**: source-room work (`objects`, `state`, `scene`, `debug`, `spawns`, `dialog`) that stays behind in the source room when an exit is wired to a new destination.
 
@@ -84,9 +88,10 @@ If an `exit_room` contains a *major* embedded block (such as a `debug` branch or
 | Room / Script | Old Behavior | Simplified High-Level Blocks |
 |---|---|---|
 | **`0x04` Crustacia > fire pit** (`enter`) | `Room initialization` + `Room objects` (2 ins) + `Spawns` + 2× `Cutscene` | `Room initialization` (absorbs `object[]` & `IN_ANIMATION`/`CHANGE_MUSIC`) nesting `Room arrival` (`WW_LANDING_*`) and 1 merged `Cutscene` |
+| **`0x04` Crustacia > fire pit** (`step:1`) | Split with bogus 1-ins `Switch / puzzle` blocks on `FADE_OUT_STOP_MUSIC`, `OPEN_MESSAGE_BOX`, `DIALOGUE_SELECTION`, `WINDWALKER_LOCATION_HELPER` | Clean `Cutscene` + `Exit room` blocks (`WINDWALKER_LOCATION_HELPER` inside `exit_room`; zero `Switch / puzzle` splits) |
 | **`0x18` Thraxx's chamber** (`enter`) | `Room initialization` + `Debug` + `Room objects` + `Spawns` + `Cutscene` + `Loop` | `Room initialization` nesting `Debug` + `Cutscene` (boss `object[]`/`spawn()` absorbed), followed by top-level `Loop` |
-| **`0x33` Strong Heart's hut** (`enter`) | 1 `Room initialization` | 1 `Room initialization` |
-| **`0x33` Strong Heart's hut** (`step:0`) | 1 `Exit room` | 1 `Exit room` (`✓ clean split`) |
+| **`0x36` Fire pits > both pits** (`enter`) | `Cutscene` banner above `} else if (INSIDE_OUTRO) {`, broken blue rail across `Debug` | Unbroken `Room initialization` left rail around nested `Debug`, `Room arrival`, `Cutscene` (banner inside `} else if`), `Exit room`, and top-level `Loop` |
+| **`0x33` Strong Heart's hut** (`enter` / `step:0`) | 1 `Room initialization` / 1 `Exit room` | 1 `Room initialization` / 1 `Exit room` (`✓ clean split`) |
 | **`0x7B` Ebon Keep** (`step:4`) | `Exit room` + nested `Room objects` (5 lines) | 1 `Exit room` (`extractExitLogic` still isolates 3 `exitAddrs` vs. 5 `excludedLines`, `excludedKinds: ['objects']`) |
 | **`0x0D` Queen's room** (`step:3`) | `Exit room` + nested `Room objects` (`object[5] = 1`) | 1 `Exit room` (`extractExitLogic` still extracts non-contiguous `[0, 3, 4, 5]` vs. excluded `[1, 2]`) |
 | **`0x25` Fire Eyes' Village** (`step:9`) | `Cutscene` + `Exit room` + nested `State / logic` | `Cutscene` → `Exit room` (`unknownAddrs` and `excludedKinds: ['state']` preserved in `exit.logic`) |
@@ -95,9 +100,10 @@ If an `exit_room` contains a *major* embedded block (such as a `debug` branch or
 
 ## 5. Scripts Tab Presentation (`scripts-usage.dom.ts`, `scripts-tab.css`)
 
+- **Top `Exit` chip row (`X0`, `X1`, …)**: rendered right below `Entrance` in `scripts-room.js`, listing every outgoing `load_map` transition from `Enter`, `Step-on`, and `B-trigger` scripts; clicking an `Exit` chip opens its script (unfolding any enclosing call if needed) and flashes the `load_map` row.
 - **Summary bar (`classificationHtml`)**: shows the inferred script reason pill (`Room enter`, `Exit door`, `Sniff spot`, etc.), essential guards (`boy-only`/`dog-only`, `taken: ...`), one compact audit pill (`✓ clean split` / `⚠ N unknown` or `✓ invariants ok` / `⚠ N missing invariants`), and clickable jump buttons when a script has multiple blocks. Detailed evidence, confidence, and selector/flag lists live in hover tooltips.
-- **Single-line section headers (`sectionHeaderHtml`)**: each block banner renders on one horizontal line (`<div class="scr-sec-row">`) with icon, block title, optional truncated condition chip (max 34 chars, full expression on hover), optional `✓`/`⚠ N` exit indicator, and right-aligned instruction count. Verbose metadata (`own / total ins`, `contains`, `reads`, `missing`, `exit logic` ratios) is kept in the row's `title` tooltip so it never wraps or repeats the top bar.
-- **Calm row accents**: one 2 px left border on the address cell (`td.scr-a`) identifies the innermost block without double-border indentation shifts or competing background washes over syntax-highlighted code.
+- **Single-line section headers (`sectionHeaderHtml`)**: each block banner renders on one horizontal line (`<div class="scr-sec-row">`) with icon (prefixed with `↳` when nested inside a parent), block title, optional truncated condition chip (max 34 chars, full expression on hover), optional `✓`/`⚠ N` exit indicator, and right-aligned instruction count. Verbose metadata (`own / total ins`, `contains`, `reads`, `missing`, `exit logic` ratios) is kept in the row's `title` tooltip so it never wraps or repeats the top bar.
+- **Unbroken nested rails**: block-covered rows share uniform left padding on `td.scr-a` (no address column jitter); top-level rows draw a 2 px outer rail, while nested headers and rows (`Debug` or `Cutscene` inside `Room initialization`) keep the parent's continuous outer 2 px border and draw the nested block's stripe alongside it via `box-shadow`.
 
 ---
 

@@ -5,8 +5,8 @@
 import { Fact, Instruction, Names, ScriptRom, decodeAt, facts } from '../script-vm';
 import { LOOT_CELLS } from './loot';
 import {
-    CONTAINER_GLOBALS, HANDSHAKE_CELLS, HANDSHAKE_FLAGS, INVARIANT_CELLS, MARKET_ITEM_ID,
-    OPCODE_TAGS, SAVE_GLOBALS, SHOP_GLOBALS, SNIFF_GLOBAL, TEXTBOX_GLOBALS,
+    CONTAINER_GLOBALS, DIALOGUE_GLOBALS, DIALOGUE_SELECTION_ADDR, HANDSHAKE_CELLS, HANDSHAKE_FLAGS, INVARIANT_CELLS,
+    MARKET_ITEM_ID, OPCODE_TAGS, SAVE_GLOBALS, SHOP_GLOBALS, SNIFF_GLOBAL, TEXTBOX_GLOBALS,
     defaultClassifyNames, detectCharacterGate, isDebugBranch, type ScriptKind, type ScriptReason,
 } from './classify';
 import type { DecomposedExit, DoorPhase, TransitionGlobalInfo } from './transition-audit';
@@ -95,7 +95,7 @@ export function classifyInstruction(
             if (CONTAINER_GLOBALS.has(f.global)) return make('loot', 'loot', `Calls ${gName} (container driver)`);
             if (SHOP_GLOBALS.has(f.global)) return make('shop', 'shop', `Calls ${gName}`);
             if (SAVE_GLOBALS.has(f.global)) return make('save', 'save', `Calls ${gName}`);
-            if (TEXTBOX_GLOBALS.has(f.global)) return make('dialog', 'dialog', `Calls ${gName}`);
+            if (TEXTBOX_GLOBALS.has(f.global) || DIALOGUE_GLOBALS.has(f.global)) return make('dialog', 'dialog', `Calls ${gName}`);
             const info = opts?.globals?.get(f.global);
             if (info?.isPrepareRoomChange) {
                 const dir = info.enterDirection !== null ? `, dir=${info.enterDirection}` : '';
@@ -137,6 +137,7 @@ export function classifyInstruction(
         }
         if (INVARIANT_CELLS.has(addr)) return make('invariant', 'invariant', `Cross-act invariant ${label}`);
         if (addr === MARKET_ITEM_ID) return make('shop', 'shop', `Writes ${label}`);
+        if (addr === DIALOGUE_SELECTION_ADDR) return make('dialog', 'dialog', `Stores dialogue choice ${label}`);
         return make('progress', 'state', `Mutates save state ${label}`);
     }
 
@@ -205,7 +206,13 @@ export function classifyScriptLines(
                 const prefix = phaseInfo.phase === 'unknown_pre_op'
                     ? 'Unknown pre-transition op (blocks clean door split): '
                     : `Door ${phaseInfo.phase.replace('_', ' ')}: `;
-                usage = { category: pm.category, label: pm.label, detail: prefix + detailList, doorPhase: phaseInfo.phase };
+                const preserveRich = phaseInfo.phase === 'unknown_pre_op'
+                    && (usage.category === 'dialog' || usage.category === 'scene' || usage.category === 'spawn'
+                        || usage.category === 'loot' || usage.category === 'shop' || usage.category === 'save'
+                        || usage.category === 'object' || usage.category === 'debug');
+                usage = preserveRich
+                    ? { category: usage.category, label: usage.label, detail: prefix + detailList, doorPhase: phaseInfo.phase }
+                    : { category: pm.category, label: pm.label, detail: prefix + detailList, doorPhase: phaseInfo.phase };
             }
         }
         out.set(addr, usage);

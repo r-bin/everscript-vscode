@@ -57,11 +57,7 @@ const KIND_TITLES: Record<SectionKind, string> = {
     shop: 'Shop / trade', save_point: 'Save point', debug: 'Debug', loop: 'Loop', puzzle: 'Switch / puzzle',
 };
 
-const range = (lo: number, hi: number): number[] => {
-    const out: number[] = [];
-    for (let i = lo; i <= hi; i++) out.push(i);
-    return out;
-};
+const range = (lo: number, hi: number): number[] => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
 
 function dominantKind(s: Signals): SectionKind {
     if (s.isDebugBranch) return 'debug';
@@ -96,41 +92,26 @@ const isExitLogicUnit = (u: Unit): boolean => {
 };
 
 function mergeableKind(a: SectionKind, b: SectionKind): SectionKind | null {
-    if ((a === 'cutscene' || a === 'dialog') && (b === 'cutscene' || b === 'dialog')) {
-        return (a === 'cutscene' || b === 'cutscene') ? 'cutscene' : 'dialog';
-    }
-    if (a === b && (a === 'puzzle' || a === 'debug')) return a;
-    return null;
+    if ((a === 'cutscene' || a === 'dialog') && (b === 'cutscene' || b === 'dialog')) return (a === 'cutscene' || b === 'cutscene') ? 'cutscene' : 'dialog';
+    return (a === b && (a === 'puzzle' || a === 'debug')) ? a : null;
 }
 
 function coalesceSiblings(drafts: DraftSection[], codeLines: ReadonlySet<number>): DraftSection[] {
     const sorted = [...drafts].sort((a, b) => a.startLine - b.startLine || a.depth - b.depth || b.endLine - a.endLine);
-    const hasCodeBetween = (lo: number, hi: number): boolean => {
-        for (let l = lo + 1; l < hi; l++) if (codeLines.has(l)) return true;
-        return false;
-    };
-    const out: DraftSection[] = [];
-    const lastByScope = new Map<string, DraftSection>();
+    const hasCodeBetween = (lo: number, hi: number): boolean => { for (let l = lo + 1; l < hi; l++) if (codeLines.has(l)) return true; return false; };
+    const out: DraftSection[] = [], lastByScope = new Map<string, DraftSection>();
     for (const d of sorted) {
-        const key = `${d.parentRef ?? 'root'}:${d.depth}`;
-        const prev = lastByScope.get(key);
+        const key = `${d.parentRef ?? 'root'}:${d.depth}`, prev = lastByScope.get(key);
         const merged = prev ? mergeableKind(prev.kind, d.kind) : null;
-        const gapClear = prev !== undefined && !hasCodeBetween(prev.endLine, d.startLine)
-            && !out.some((o) => o !== prev && o.startLine > prev.endLine && o.startLine < d.startLine);
-        if (prev && merged && gapClear) {
-            prev.kind = merged;
-            prev.title = KIND_TITLES[merged];
-            prev.endLine = Math.max(prev.endLine, d.endLine);
-            prev.lines = range(prev.startLine, prev.endLine);
-            prev.addrs = [...new Set([...prev.addrs, ...d.addrs])];
-            prev.endAddr = prev.addrs[prev.addrs.length - 1] ?? prev.endAddr;
-            prev.instructionCount += d.instructionCount;
-            prev.summary = `${prev.instructionCount} instruction(s)`;
+        if (prev && merged && !hasCodeBetween(prev.endLine, d.startLine) && !out.some((o) => o !== prev && o.startLine > prev.endLine && o.startLine < d.startLine)) {
+            prev.kind = merged; prev.title = KIND_TITLES[merged];
+            prev.endLine = Math.max(prev.endLine, d.endLine); prev.lines = range(prev.startLine, prev.endLine);
+            prev.addrs = [...new Set([...prev.addrs, ...d.addrs])]; prev.endAddr = prev.addrs[prev.addrs.length - 1] ?? prev.endAddr;
+            prev.instructionCount += d.instructionCount; prev.summary = `${prev.instructionCount} instruction(s)`;
             if (prev.condition !== d.condition) delete prev.condition;
             continue;
         }
-        out.push(d);
-        lastByScope.set(key, d);
+        out.push(d); lastByScope.set(key, d);
     }
     return out;
 }
@@ -149,10 +130,8 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
         const addrs = uniqAddrs(entries);
         const startLine = slice[0].startLine, endLine = slice[slice.length - 1].endLine;
         const d: DraftSection = {
-            ref: nextRef++, ...(parentRef !== undefined ? { parentRef } : {}), depth,
-            kind, title, summary, ...(condition ? { condition } : {}),
-            startLine, endLine, lines: range(startLine, endLine),
-            startAddr: addrs[0] ?? 0, endAddr: addrs[addrs.length - 1] ?? 0, addrs,
+            ref: nextRef++, ...(parentRef !== undefined ? { parentRef } : {}), depth, kind, title, summary, ...(condition ? { condition } : {}),
+            startLine, endLine, lines: range(startLine, endLine), startAddr: addrs[0] ?? 0, endAddr: addrs[addrs.length - 1] ?? 0, addrs,
             instructionCount: slice.reduce((n, u) => n + u.signals.instructionCount, 0),
         };
         drafts.push(d);
@@ -178,11 +157,12 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
         }
     };
 
-    const emitBranchUnit = (u: Unit, parentRef: number | undefined, depth: number): void => {
+    const emitBranchUnit = (u: Unit, parentRef: number | undefined, depth: number, prefix: Unit[] = []): void => {
         const dom = dominantKind(u.signals), lw = isLoopWrap(u);
         const k: SectionKind = (u.kind === 'loop' || lw) ? 'loop' : dom;
         const title = (u.kind === 'loop' || lw) ? `Loop · ${KIND_TITLES[dom].toLowerCase()}` : u.kind === 'thread' ? `Thread · ${KIND_TITLES[dom].toLowerCase()}` : KIND_TITLES[k];
-        makeDraft(k, [u], title, u.condition ? `Branch (${u.condition})` : `${KIND_TITLES[k]} block`, parentRef, depth, u.condition);
+        const body = (depth > 0 && u.isElseBranch && u.children.length > 0) ? u.children : [u];
+        makeDraft(k, [...prefix, ...body], title, u.condition ? `Branch (${u.condition})` : `${KIND_TITLES[k]} block`, parentRef, depth, u.condition);
     };
 
     const emitRuns = (slice: Unit[], parentRef: number | undefined, depth: number, treatFreezeAsGlue: boolean): void => {
@@ -260,27 +240,56 @@ function segmentTree(units: Unit[], opts: SegmentOptions): ScriptSection[] {
         }
 
         const pending: Array<{ u: Unit; kind: SectionKind | 'glue' }> = [];
-        const flushPending = () => { emitSimpleRun(pending, parentRef, depth); pending.length = 0; };
+        const carryGlue: Unit[] = [];
+        const takeCarry = (): Unit[] => carryGlue.splice(0, carryGlue.length);
+        const isGlueUnit = (u: Unit): boolean => u.signals.isGlue || (u.signals.hasExitPrep && !u.signals.hasLoadMap
+            && !u.signals.hasObject && !u.signals.hasSpawn && !u.signals.hasCutscene && !u.signals.hasDialog
+            && !u.signals.hasLootWrite && !u.signals.hasShop && !u.signals.hasSave && !u.signals.hasDebug);
+        const flushPending = () => {
+            if (!pending.length) return;
+            if (pending.every((p) => p.kind === 'glue')) {
+                if (!initInterior) for (const p of pending) carryGlue.push(p.u);
+                pending.length = 0; return;
+            }
+            const run = [...takeCarry().map((u) => ({ u, kind: 'glue' as const })), ...pending];
+            pending.length = 0;
+            emitSimpleRun(run, parentRef, depth);
+        };
+        const attachCarryTo = (startLine: number): boolean => {
+            const d = drafts.find((x) => x.parentRef === parentRef && x.depth === depth && x.startLine === startLine);
+            if (!d || !carryGlue.length) return false;
+            const glue = takeCarry(), entries = glue.flatMap((u) => u.signals.lineEntries);
+            d.startLine = glue[0].startLine;
+            d.lines = range(d.startLine, d.endLine);
+            d.addrs = [...new Set([...uniqAddrs(entries), ...d.addrs])];
+            d.startAddr = d.addrs[0] ?? d.startAddr;
+            d.instructionCount += glue.reduce((n, u) => n + u.signals.instructionCount, 0);
+            if (d.exitEntries) d.exitEntries = [...entries, ...d.exitEntries];
+            return true;
+        };
 
         for (let i = 0; i < subUnits.length; i++) {
-            if (claimed.has(i)) { flushPending(); continue; }
+            if (claimed.has(i)) { flushPending(); attachCarryTo(subUnits[i].startLine); continue; }
             const u = subUnits[i];
             if (initInterior && (isPureInitBranch(u) || u.signals.isInitCompat)) { flushPending(); continue; }
-            if (u.kind === 'simple') {
-                pending.push({ u, kind: u.signals.isGlue ? 'glue' : dominantKind(u.signals) }); continue;
-            }
+            if (u.kind === 'simple') { pending.push({ u, kind: isGlueUnit(u) ? 'glue' : dominantKind(u.signals) }); continue; }
             flushPending();
             if (u.signals.hasLoadMap && !u.signals.isDebugBranch) {
                 if (u.signals.hasCutscene || u.signals.hasDialog || u.signals.hasLootWrite || u.signals.hasLootDriver) {
                     emitSubUnits(u.children, parentRef, depth, initInterior);
+                    if (u.children.length) attachCarryTo(u.children[0].startLine);
                 } else {
-                    emitExitSection([u], u, parentRef, depth, u.condition);
+                    const body = (depth > 0 && u.isElseBranch && u.children.length > 0) ? u.children : [u];
+                    emitExitSection([...takeCarry(), ...body], u, parentRef, depth, u.condition);
                 }
                 continue;
             }
-            emitBranchUnit(u, parentRef, depth);
+            emitBranchUnit(u, parentRef, depth, takeCarry());
         }
         flushPending();
+        if (carryGlue.length && !initInterior && !carryGlue.every((u) => u.signals.isReturnOnly || u.signals.isGlue)) {
+            emitSimpleRun(carryGlue.map((u) => ({ u, kind: 'glue' as const })), parentRef, depth);
+        }
     };
 
     let bodyStart = 0;

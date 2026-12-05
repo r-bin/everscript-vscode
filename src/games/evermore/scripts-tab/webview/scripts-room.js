@@ -9,27 +9,26 @@ var SCR_CLUSTER_ICON = { loot: '◆', transition: '⇥', dialog: '💬', cutscen
 function scrRoomData() { return _scr.room == null ? null : _scr.rooms[_scr.room]; }
 
 function scrSelectRoom(id) {
-  _scr.room = id; _scr.script = 'enter';
+  _scr.room = id; _scr.script = 'enter'; _scr.pendingJump = null;
   if (!_scr.rooms[id]) { _scr.rooms[id] = 'pending'; scrPost({ command: 'scriptsRoom', id: id }); }
   if (!_scr.variants[id]) { _scr.variants[id] = 'pending'; scrPost({ command: 'scriptsVariants', id: id }); }
   scrAskSim();
 }
-
-/** Asks the host for the simulation of the selected script (and the room's clusters) when a toggle needs it. */
 function scrAskSim() {
   if (!(_scr.everscript || _scr.clusters) || _scr.room == null) return;
   var k = _scr.room + ':' + _scr.script;
-  if (_scr.sims[k]) return;
-  _scr.sims[k] = 'pending';
-  scrPost({ command: 'scriptsSim', room: _scr.room, key: _scr.script });
+  if (!_scr.sims[k]) { _scr.sims[k] = 'pending'; scrPost({ command: 'scriptsSim', room: _scr.room, key: _scr.script }); }
+}
+function scrRoomClusters() {
+  for (var k in _scr.sims) { var s = _scr.sims[k]; if (k.indexOf(_scr.room + ':') === 0 && s && s.clusters) return s.clusters; }
+  return null;
 }
 
-function scrRoomClusters() {
-  for (var k in _scr.sims) {
-    var s = _scr.sims[k];
-    if (k.indexOf(_scr.room + ':') === 0 && s && s.clusters) return s.clusters;
-  }
-  return null;
+function scrExitChip(x) {
+  var pic = x.box ? ScriptsListing.chipPicture(x.box, scrRoomData().picture, null) : ' <span class="scr-dim">' + scrEsc(x.sourceLabel) + '</span>';
+  var on = _scr.script === x.scriptKey ? ' scr-on' : '';
+  return '<button class="scr-chip scr-role-exit' + on + '" data-scr-exit="' + scrEsc(x.scriptKey + '|' + x.atHex) + '" title="' +
+    scrEsc('Exit #' + x.index + ' · ' + x.sourceLabel + ' → ' + x.toName + ' (' + x.x + ', ' + x.y + ') · $' + x.atHex) + '">X' + x.index + pic + '</button>';
 }
 
 function scrScriptChip(s) {
@@ -43,13 +42,14 @@ function scrScriptChip(s) {
 function scrScriptListHtml(room) {
   var byKey = {}, out = [];
   room.scripts.forEach(function (s) { byKey[s.key] = s; });
+  var exitsRow = room.exits && room.exits.length ? '<div class="scr-chips-row"><span class="scr-chips-h">Exit</span>' + room.exits.map(scrExitChip).join('') + '</div>' : '';
   var clusters = _scr.clusters ? scrRoomClusters() : null;
   if (_scr.clusters && !clusters) out.push('<div class="scr-note">Simulating the room…</div>');
   if (clusters && clusters.error) out.push('<div class="scr-note scr-warn">Clusters: ' + scrEsc(clusters.error) + '</div>');
   if (clusters && !clusters.error) {
-    var used = {};
-    var entrances = room.scripts.filter(function (s) { return s.kind === 'entrance'; });
+    var used = {}, entrances = room.scripts.filter(function (s) { return s.kind === 'entrance'; });
     if (entrances.length) out.push('<div class="scr-chips-row"><span class="scr-chips-h">Entrance</span>' + entrances.map(scrScriptChip).join('') + '</div>');
+    if (exitsRow) out.push(exitsRow);
     out.push('<div class="scr-chips-row"><span class="scr-chips-h">Enter</span>' + scrScriptChip(byKey.enter) + '</div>');
     clusters.forEach(function (c) {
       out.push('<div class="scr-chips-row"><span class="scr-chips-h" title="' + scrEsc(c.kind) + '">' + (SCR_CLUSTER_ICON[c.kind] || '·') + ' ' + scrEsc(c.title) + '</span>' +
@@ -62,6 +62,7 @@ function scrScriptListHtml(room) {
   ['entrance', 'enter', 'step', 'b'].forEach(function (kind) {
     var list = room.scripts.filter(function (s) { return s.kind === kind; });
     if (list.length) out.push('<div class="scr-chips-row"><span class="scr-chips-h">' + SCR_KIND[kind] + '</span>' + list.map(scrScriptChip).join('') + '</div>');
+    if (kind === 'entrance' && exitsRow) out.push(exitsRow);
   });
   return out.join('');
 }
@@ -78,7 +79,7 @@ function scrLine(text, marks, icons) {
 function scrRowsHtml(s) {
   var sec = _scr.blocks ? ScriptsListing.sectionMap(s.sections, s.rows, function () { return true; }) : null;
   return '<table class="scr-rows"><tbody>' + s.rows.map(function (r, i) {
-    var hdr = ScriptsListing.sectionHeadersHtml(sec && sec.headers[i], 3);
+    var hdr = ScriptsListing.sectionHeadersHtml(sec && sec.headers[i], 3, sec && sec.parentKinds);
     var addr = parseInt(r.a.slice(1), 16) || 0;
     var inCls = ScriptsListing.sectionRowClass(sec, i, addr, false);
     return hdr + '<tr class="' + (r.u ? 'scr-unk' : '') + (r.t ? ' scr-term' : '') + inCls + '" data-in="-1" data-addr="' + r.a.slice(1) + '"' + ScriptsListing.sectionRowAttr(sec, i) + '><td class="scr-a">' + r.a + '</td>' +
@@ -187,7 +188,7 @@ function scrMergedHtml(m, s) {
     if (r.brace && !structured) return '';
     var b = r.opens != null ? m.blocks[r.opens] : null, shut = b && scrFolded(b);
     var bare = r.note || r.brace, text = !structured && r.raw ? r.raw : r.summary, place = layout[i];
-    var hdr = ScriptsListing.sectionHeadersHtml(sec && sec.headers[i], 2);
+    var hdr = ScriptsListing.sectionHeadersHtml(sec && sec.headers[i], 2, sec && sec.parentKinds);
     var inCls = ScriptsListing.sectionRowClass(sec, i, r.addressSnes, bare);
     var cls = (r.note ? 'scr-note-row' : r.untraced ? 'scr-unk' : '') + (r.terminal ? ' scr-term' : '') + (ScriptsListing.roleAt(r, m.blocks, s.role || '') ? ' scr-role-' + ScriptsListing.roleAt(r, m.blocks, s.role || '') : '')
       + (live[i] ? ' scr-' + live[i] : '') + inCls;
@@ -243,5 +244,5 @@ function scrOnRoomMessage(msg) {
     _scr.sims[msg.room + ':' + msg.key] = msg.error ? { everscript: { error: msg.error }, clusters: { error: msg.error } }
       : { everscript: msg.everscript, clusters: msg.clusters };
   }
-  if (_scr.view === 'room') scrRenderMain();
+  if (_scr.view === 'room') { scrRenderMain(); if (msg.command === 'scriptsMerged' || msg.command === 'scriptsRoom') scrRunPendingJump(); }
 }

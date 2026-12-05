@@ -17,6 +17,7 @@ var _scr = {
   room: null,            // selected room id
   rooms: {},             // id -> { room, picture }
   script: 'enter',       // selected script key in the room
+  pendingJump: null,     // { scriptKey, atHex } when jumping to an Exit chip target
   everscript: false,     // show the simulation's Everscript instead of the bytes
   clusters: false,       // group the room's triggers by the simulation's clusters
   sims: {},              // room + ':' + key -> { everscript, clusters } | 'pending'

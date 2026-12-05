@@ -20,7 +20,7 @@ export interface Signals {
 
 export interface Unit {
     kind: 'simple' | 'branch' | 'loop' | 'thread';
-    startLine: number; endLine: number; condition?: string; signals: Signals; children: Unit[];
+    startLine: number; endLine: number; condition?: string; isElseBranch?: boolean; signals: Signals; children: Unit[];
 }
 
 export interface UnitOptions {
@@ -59,7 +59,8 @@ export function computeSignals(
     const hasObject = cats.has('object'), hasShop = cats.has('shop'), hasSave = cats.has('save');
     const hasDebug = isDebugHead || cats.has('debug');
     const hasExitPrep = cats.has('departure') || cats.has('destination_prep') || cats.has('handshake');
-    const hasUnknownPreOp = cats.has('unknown_pre_op'), hasBranch = cats.has('guard');
+    const hasUnknownPreOp = cats.has('unknown_pre_op') || usages.some((u) => u.doorPhase === 'unknown_pre_op');
+    const hasBranch = cats.has('guard');
     const isReturnOnly = opcodes.length > 0 && opcodes.every((op) => op === 0x00);
     const blocked = hasSpawn || hasCutscene || hasDialog || hasLootWrite || hasShop || hasSave || hasLoadMap;
     const addrs = uniqAddrs(lineEntries);
@@ -206,8 +207,9 @@ export function buildMergedUnits(
                     ? { line: i, addr: l.addressSnes, category: head.usage.category, doorPhase: head.usage.doorPhase, isLoadMap: false, isReturn: false }
                     : undefined;
                 const isArrivalHead = !isWhile && !isElse && !!cond && ARRIVAL_COND_RE.test(cond);
+                const isElseBranch = !isWhile && (isElse || /^\} else if \(/.test(l.summary));
                 const sig = mergeSignals(children, 1 + children.reduce((n, c) => n + c.signals.instructionCount, 0), headEntry, head.usage.category === 'debug', isArrivalHead);
-                out.push({ kind: isWhile ? 'loop' : 'branch', startLine: i, endLine: end, condition: cond, signals: sig, children });
+                out.push({ kind: isWhile ? 'loop' : 'branch', startLine: i, endLine: end, condition: cond, ...(isElseBranch ? { isElseBranch } : {}), signals: sig, children });
                 i = end + 1; continue;
             }
             const { usage, op } = usageOf(l);
