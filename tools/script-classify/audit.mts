@@ -165,7 +165,8 @@ function formatBlockSummary(blocks: ScriptSection[]): string {
         if (b.kind === 'room_init') return `room_init[${b.instructionCount}ins, ${b.ownInstructionCount}own${nestedNote}]`;
         if (b.kind === 'exit_room' && b.exit) {
             const exitOnly = b.exit.logic.exitAddrs.length;
-            const detail = b.exit.logic.excludedLines.length > 0 ? `, ${exitOnly} exit-only${nestedNote}` : '';
+            const excl = b.exit.logic.excludedKinds?.length ? `, excl: ${b.exit.logic.excludedKinds.join(',')}` : '';
+            const detail = b.exit.logic.excludedLines.length > 0 ? `, ${exitOnly} exit-only${excl}${nestedNote}` : '';
             return `exit_room[${b.instructionCount}ins${detail}:${b.title}]`;
         }
         return `${b.kind}[${b.instructionCount}ins${nestedNote}:${b.title}]`;

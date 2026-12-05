@@ -287,20 +287,18 @@ const globals = new Map<number, TransitionGlobalInfo>([
     ];
     const dirtyPaths = model.decomposeExitPaths(meta('step-on', 1, 0x25), [toSteps(dirtyExitIns)], globals);
     const dirtySecs = model.segmentInstructions(dirtyExitIns, { kind: 'step-on', globals, exitPaths: dirtyPaths });
-    assert.strictEqual(dirtySecs.length, 2, 'exit_room container + nested state child for unknown pre-op');
+    assert.strictEqual(dirtySecs.length, 1, 'dirty exit collapses into 1 exit_room block (no nested state banner)');
     assert.strictEqual(dirtySecs[0].kind, 'exit_room');
     assert.strictEqual(dirtySecs[0].depth, 0);
     assert.strictEqual(dirtySecs[0].exit?.splitClean, false);
     assert.deepStrictEqual(dirtySecs[0].exit?.unknownAddrs, [dirtyExitIns[0].address]);
-    assert.strictEqual(dirtySecs[1].parentId, 0);
-    assert.strictEqual(dirtySecs[1].depth, 1);
-    assert.strictEqual(dirtySecs[1].kind, 'state');
     const dirtyExtracted = model.extractExitLogic(dirtySecs);
     assert.strictEqual(dirtyExtracted.length, 1);
     assert.deepStrictEqual(dirtyExtracted[0].exitLines, [1]);
     assert.deepStrictEqual(dirtyExtracted[0].exitAddrs, [dirtyExitIns[1].address]);
     assert.deepStrictEqual(dirtyExtracted[0].excludedLines, [0]);
     assert.deepStrictEqual(dirtyExtracted[0].excludedAddrs, [dirtyExitIns[0].address]);
+    assert.deepStrictEqual(dirtyExtracted[0].excludedKinds, ['state']);
 
     const sniffIns = [
         makeIns(0x08, [opE(term(0x05, 0x1D4)), opR16(0x948020)], 0x948020),
@@ -315,15 +313,15 @@ const globals = new Map<number, TransitionGlobalInfo>([
     assert.strictEqual(lootSecs[0].kind, 'loot');
 }
 
-// 10. Non-exclusive room_init container (scattered init lines + nested debug, objects, spawns)
+// 10. High-level room_init absorbs objects & spawns; only major blocks (debug) nest
 {
     const debugFlagId = (0x22EB - vm.SAVE_AREA) * 8 + 3;
     const mixedEnter = [
         makeIns(0x14, [opU16(0x2443 - vm.SAVE_AREA), opE(term(0x31))]), // 0: CHANGE_DOGGO (init)
         makeIns(0x09, [opE(term(0x05, debugFlagId)), opR16(0x948020)], 0x948020), // 1: DEBUG branch
-        makeIns(0x5C, [opE(term(0x33)), opE(term(0x31))]), // 2: object[3] = 1 (objects)
+        makeIns(0x5C, [opE(term(0x33)), opE(term(0x31))]), // 2: object[3] = 1 (absorbed into room_init)
         makeIns(0x1B, [opU16(0x23E9 - vm.SAVE_AREA), opU16(0x23EB - vm.SAVE_AREA), opU8(0), opU8(0)]), // 3: camera bounds (init)
-        makeIns(0xBA, [opU8(1), opU8(5), opU8(5)]), // 4: spawn (spawns)
+        makeIns(0xBA, [opU8(1), opU8(5), opU8(5)]), // 4: spawn (absorbed into room_init)
         makeIns(0x14, [opU16(0x23BF - vm.SAVE_AREA), opE(term(0x31))]), // 5: PACIFIED (init)
         makeIns(0x86, [opE(term(0x32))]), // 6: music_volume (init)
         makeIns(0x00, []), // 7: return
@@ -335,41 +333,35 @@ const globals = new Map<number, TransitionGlobalInfo>([
     assert.strictEqual(init.depth, 0);
     assert.strictEqual(init.startLine, 0);
     assert.strictEqual(init.endLine, 7);
-    assert.deepStrictEqual(init.ownLines, [0, 3, 5, 6, 7]);
-    assert.strictEqual(init.ownInstructionCount, 5);
-    assert.deepStrictEqual(init.init?.contains, ['debug', 'objects', 'spawns']);
+    assert.deepStrictEqual(init.ownLines, [0, 2, 3, 4, 5, 6, 7]);
+    assert.strictEqual(init.ownInstructionCount, 7);
+    assert.deepStrictEqual(init.init?.contains, ['debug']);
     const kids = secs.filter((s: { parentId?: number }) => s.parentId === init.id);
     assert.deepStrictEqual(kids.map((k: { kind: string; depth: number; startLine: number }) => [k.kind, k.depth, k.startLine]), [
-        ['debug', 1, 1], ['objects', 1, 2], ['spawns', 1, 4],
+        ['debug', 1, 1],
     ]);
-    assert.deepStrictEqual(model.sectionsAtLine(secs, 2).map((s: { kind: string }) => s.kind), ['room_init', 'objects']);
-    assert.deepStrictEqual(model.sectionsAtLine(secs, 3).map((s: { kind: string }) => s.kind), ['room_init']);
+    assert.deepStrictEqual(model.sectionsAtLine(secs, 1).map((s: { kind: string }) => s.kind), ['room_init', 'debug']);
+    assert.deepStrictEqual(model.sectionsAtLine(secs, 2).map((s: { kind: string }) => s.kind), ['room_init']);
+    assert.deepStrictEqual(model.sectionsAtLine(secs, 4).map((s: { kind: string }) => s.kind), ['room_init']);
 }
 
-// 11. Non-exclusive exit_room + door-randomizer extractExitLogic (0x0d and 0x7b patterns)
+// 11. Single exit_room block + door-randomizer extractExitLogic (0x0d and 0x7b patterns)
 {
     // Pattern A (0x0d): handshake at line 0, unrelated object[5]=1 + sound at lines 1..2, departure + load_map at lines 3..5
     const exitA = [
-        makeIns(0x14, [opU16(0x22EC - vm.SAVE_AREA), opE(term(0x31))]), // 0: handshake (CASTLE_DOORWAY_ARRIVAL = 1 -> 0x22EC:4, here write for test)
+        makeIns(0x0C, [opU16((0x22EC - vm.SAVE_AREA) * 8 + 4), opE(term(0x31))]), // 0: CASTLE_DOORWAY_ARRIVAL = 1
         makeIns(0x5C, [opE(term(0x35)), opE(term(0x31))]), // 1: object[5] = 1
         makeIns(0x30, [opU8(0x46)]), // 2: sound(DOOR)
         makeIns(0xA3, [opU8(0x00)]), // 3: call_id(FADE_OUT_STOP_MUSIC)
         makeIns(0xA3, [opU8(0x26)]), // 4: call_id(PREPARE_...)
         makeIns(0x22, [opU8(27), opU8(85), opU16(0x5D)]), // 5: load_map
     ];
-    // Mark line 0 as handshake flag 0x22EC:4
-    exitA[0] = makeIns(0x0C, [opU16((0x22EC - vm.SAVE_AREA) * 8 + 4), opE(term(0x31))]);
     const metaA = meta('step-on', 3, 0x0D);
     const pathsA = model.decomposeExitPaths(metaA, [toSteps(exitA)], globals);
     const secsA = model.segmentInstructions(exitA, { kind: 'step-on', globals, exitPaths: pathsA });
-    assert.strictEqual(secsA.length, 2, 'exit_room + nested objects child');
+    assert.strictEqual(secsA.length, 1, 'exit_room stays 1 clean block (no nested objects banner)');
     assert.strictEqual(secsA[0].kind, 'exit_room');
-    assert.deepStrictEqual(secsA[0].ownLines, [0, 3, 4, 5]);
-    assert.strictEqual(secsA[1].parentId, 0);
-    assert.strictEqual(secsA[1].depth, 1);
-    assert.strictEqual(secsA[1].kind, 'objects');
-    assert.deepStrictEqual(secsA[1].lines, [1, 2]);
-    assert.deepStrictEqual(model.sectionsAtLine(secsA, 1).map((s: { kind: string }) => s.kind), ['exit_room', 'objects']);
+    assert.deepStrictEqual(model.sectionsAtLine(secsA, 1).map((s: { kind: string }) => s.kind), ['exit_room']);
 
     const extA = model.extractExitLogic(secsA);
     assert.strictEqual(extA.length, 1);
@@ -377,8 +369,7 @@ const globals = new Map<number, TransitionGlobalInfo>([
     assert.deepStrictEqual(extA[0].departureLines, [3, 4]);
     assert.deepStrictEqual(extA[0].destinationPrepLines, [0, 5]);
     assert.deepStrictEqual(extA[0].excludedLines, [1, 2]);
-    assert.strictEqual(extA[0].nestedSections.length, 1);
-    assert.strictEqual(extA[0].nestedSections[0].kind, 'objects');
+    assert.deepStrictEqual(extA[0].excludedKinds, ['objects']);
 
     // Pattern B (0x7b step#4): freeze(active()) + object[3] = 1 + yield + sound + sleep + PREPARE + HUT_HOUSE_TO_ENTER + load_map
     const exitB = [
@@ -394,13 +385,35 @@ const globals = new Map<number, TransitionGlobalInfo>([
     const metaB = meta('step-on', 4, 0x7B);
     const pathsB = model.decomposeExitPaths(metaB, [toSteps(exitB)], globals);
     const secsB = model.segmentInstructions(exitB, { kind: 'step-on', globals, exitPaths: pathsB });
-    assert.strictEqual(secsB.length, 2, 'no bogus cutscene block on freeze(active()); 1 exit_room + 1 nested objects');
+    assert.strictEqual(secsB.length, 1, '0x7b step:4 wraps freeze+object+exit in 1 clean exit_room block');
     assert.strictEqual(secsB[0].kind, 'exit_room');
-    assert.strictEqual(secsB[1].kind, 'objects');
-    assert.deepStrictEqual(secsB[1].lines, [0, 1, 2, 3, 4]);
     const extB = model.extractExitLogic(secsB);
     assert.deepStrictEqual(extB[0].exitLines, [5, 6, 7]);
     assert.deepStrictEqual(extB[0].excludedLines, [0, 1, 2, 3, 4]);
+    assert.deepStrictEqual(extB[0].excludedKinds, ['scene', 'objects']);
 }
 
-console.log('script-model classify: 11 test groups passed');
+// 12. Cutscene + dialog coalescing & bare freeze does not trigger bogus cutscene
+{
+    const sceneIns = [
+        makeIns(0x81, []),
+        makeIns(0x51, [opU16(0x0100)]),
+        makeIns(0x55, []),
+        makeIns(0x6C, [opE(term(0x52)), opU8(1), opU8(2)]),
+        makeIns(0x00, []),
+    ];
+    const sceneSecs = model.segmentInstructions(sceneIns, { kind: 'step-on' });
+    assert.strictEqual(sceneSecs.length, 1, 'cutscene + dialog coalesce into 1 cutscene block');
+    assert.strictEqual(sceneSecs[0].kind, 'cutscene');
+
+    const freezeObj = [
+        makeIns(0x2A, [opE(term(0x52))]),
+        makeIns(0x5C, [opE(term(0x31)), opE(term(0x31))]),
+        makeIns(0x00, []),
+    ];
+    const puzSecs = model.segmentInstructions(freezeObj, { kind: 'b-trigger' });
+    assert.strictEqual(puzSecs.length, 1);
+    assert.strictEqual(puzSecs[0].kind, 'puzzle', 'bare freeze + object does not become a cutscene');
+}
+
+console.log('script-model classify: 12 test groups passed');

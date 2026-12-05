@@ -18,7 +18,7 @@ npm run script:classify -- --room 25,48,51,35,7b,7d,18 --reasons
 | `--room <hex[,hex...]>` | Inspect specific rooms (omit to scan all rooms) |
 | `--doors-only` | Show only exits, entrances, coordinate collisions, and enter invariants |
 | `--reasons` | Include per-script reason, guards, memory writes, and top opcodes |
-| `--blocks` | Show hierarchical non-exclusive semantic blocks (`room_init` with nested sub-blocks, `exit_room` with exit-only vs excluded counts, etc.) per script |
+| `--blocks` | Show high-level semantic blocks (`room_init`, `enter`, `exit_room` with exit-only vs excluded kinds, `cutscene`, etc.) per script — see [`docs/scripts/block-detection.md`](../../docs/scripts/block-detection.md) |
 | `--unknowns` | Show only `other` scripts and exit transitions with `unknownPreOps` |
 | `--markdown` / `-m` | Emit GitHub-Flavored Markdown |
 | `--json` | Emit structured JSON |

@@ -14,6 +14,7 @@ export interface ExitLogicExtraction {
     destinationPrepAddrs: number[];
     excludedLines: number[];
     excludedAddrs: number[];
+    excludedKinds: string[];
     nestedSectionIds: number[];
 }
 
@@ -58,6 +59,7 @@ export interface ExtractedExitBlock<T extends ExitSectionLike = ExitSectionLike>
     destinationPrepAddrs: number[];
     excludedLines: number[];
     excludedAddrs: number[];
+    excludedKinds: string[];
     nestedSections: T[];
 }
 
@@ -77,6 +79,16 @@ function pushUnique(target: number[], seen: Set<number>, value: number): void {
     target.push(value);
 }
 
+function excludedKindOf(cat: LineCategory): string | null {
+    if (cat === 'object') return 'objects';
+    if (cat === 'progress' || cat === 'unknown_pre_op') return 'state';
+    if (cat === 'scene') return 'scene';
+    if (cat === 'debug') return 'debug';
+    if (cat === 'spawn') return 'spawns';
+    if (cat === 'dialog') return 'dialog';
+    return null;
+}
+
 /** Partition an exit_room block's lines into exit-only transition logic vs excluded source-room work. */
 export function computeExitLogic(
     entries: readonly ExitLineEntry[],
@@ -87,17 +99,23 @@ export function computeExitLogic(
     const departureLines: number[] = [], departureAddrs: number[] = [];
     const destinationPrepLines: number[] = [], destinationPrepAddrs: number[] = [];
     const excludedLines: number[] = [], excludedAddrs: number[] = [];
+    const excludedKinds: string[] = [];
 
     const seenExitLine = new Set<number>(), seenExitAddr = new Set<number>();
     const seenDepLine = new Set<number>(), seenDepAddr = new Set<number>();
     const seenDestLine = new Set<number>(), seenDestAddr = new Set<number>();
     const seenExclLine = new Set<number>(), seenExclAddr = new Set<number>();
+    const noteExclKind = (cat: LineCategory) => {
+        const k = excludedKindOf(cat);
+        if (k && !excludedKinds.includes(k)) excludedKinds.push(k);
+    };
 
     for (const e of entries) {
         const directAddr = !e.foldedBody && e.addr > 0 ? e.addr : -1;
         if (childLineSet.has(e.line)) {
             pushUnique(excludedLines, seenExclLine, e.line);
             if (directAddr >= 0) pushUnique(excludedAddrs, seenExclAddr, directAddr);
+            noteExclKind(e.category);
             continue;
         }
         if (e.isReturn) continue;
@@ -121,6 +139,7 @@ export function computeExitLogic(
         }
         pushUnique(excludedLines, seenExclLine, e.line);
         if (directAddr >= 0) pushUnique(excludedAddrs, seenExclAddr, directAddr);
+        noteExclKind(e.category);
     }
 
     return {
@@ -128,6 +147,7 @@ export function computeExitLogic(
         departureLines, departureAddrs,
         destinationPrepLines, destinationPrepAddrs,
         excludedLines, excludedAddrs,
+        excludedKinds,
         nestedSectionIds,
     };
 }
@@ -197,6 +217,7 @@ export function extractExitLogic<T extends ExitSectionLike>(sections: readonly T
             destinationPrepAddrs: m.logic.destinationPrepAddrs,
             excludedLines: m.logic.excludedLines,
             excludedAddrs: m.logic.excludedAddrs,
+            excludedKinds: m.logic.excludedKinds,
             nestedSections,
         });
     }

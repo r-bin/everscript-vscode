@@ -8,7 +8,7 @@ export interface ScriptSectionView {
     exit?: {
         targetMap: number; targetName: string; tileX: number; tileY: number; enterDirection: number | null;
         selectorWrites: string[]; splitClean: boolean; unknownPreOps: string[]; unknownAddrs: number[];
-        logic?: { exitLines: number[]; excludedLines: number[]; nestedSectionIds: number[] };
+        logic?: { exitLines: number[]; excludedLines: number[]; excludedKinds?: string[]; nestedSectionIds: number[] };
     };
     init?: { checksInAnimation: boolean; checksChangeMusic: boolean; selectorsRead: string[]; missingInvariants: string[]; contains?: string[] };
 }
@@ -38,89 +38,95 @@ const REASON_ROLE: Record<string, string> = {
 };
 
 const SEC_ICON: Record<string, string> = {
-    room_init: '⚙', exit_room: '⇥', debug: '⚑', loot: '◆', spawns: '👾', cutscene: '🎬', dialog: '💬',
-    objects: '▦', shop: '🪙', save_point: '💾', loop: '↻', guard: '⑂', state: '•',
+    room_init: '⚙', enter: '⇤', exit_room: '⇥', cutscene: '🎬', dialog: '💬',
+    loot: '◆', shop: '🪙', save_point: '💾', debug: '⚑', loop: '↻', puzzle: '◇',
 };
 
-/** Compact summary bar for a script's inferred purpose, guards, door-split / enter invariants, and clickable block outline. */
+const trunc = (s: string, max: number): string => (s.length > max ? s.slice(0, max - 1) + '…' : s);
+
+/** Compact summary bar for a script's inferred purpose, key guards/audits, and clickable block outline. */
 export function classificationHtml(cls: ScriptClassificationSummary | null | undefined, sections?: ScriptSectionView[] | null): string {
     if (!cls) return '';
     const pills: string[] = [];
     const role = REASON_ROLE[cls.reason] || '';
     const roleCls = role ? ' scr-role-' + role : '';
-    pills.push('<span class="scr-cls-tag scr-cls-reason' + roleCls + '" title="' + esc(cls.evidence.join('; ') + ' (' + cls.confidence + ' confidence)') + '">' +
-        esc(cls.label) + ' <span class="scr-dim">' + esc(cls.confidence) + '</span></span>');
+    const tipParts = [...cls.evidence];
+    if (cls.confidence) tipParts.push(cls.confidence + ' confidence');
+    if (cls.guards.selectorGates.length) tipParts.push('selectors: ' + cls.guards.selectorGates.join(', '));
+    if (cls.guards.storyFlagGates.length) tipParts.push('flags: ' + cls.guards.storyFlagGates.join(', '));
+    pills.push('<span class="scr-cls-tag scr-cls-reason' + roleCls + '" title="' + esc(tipParts.join(' · ')) + '">' + esc(cls.label) + '</span>');
 
     if (cls.guards.characterGate) pills.push('<span class="scr-cls-tag" title="Character gate">' + esc(cls.guards.characterGate) + '</span>');
     if (cls.guards.alreadyTakenFlag) pills.push('<span class="scr-cls-tag" title="Already-taken flag">taken: ' + esc(cls.guards.alreadyTakenFlag) + '</span>');
-    if (cls.guards.selectorGates.length) {
-        pills.push('<span class="scr-cls-tag" title="Selector gates: ' + esc(cls.guards.selectorGates.join(', ')) + '">sel: ' +
-            esc(cls.guards.selectorGates.slice(0, 2).join(', ')) + (cls.guards.selectorGates.length > 2 ? '…' : '') + '</span>');
-    }
-    if (cls.guards.storyFlagGates.length) {
-        pills.push('<span class="scr-cls-tag" title="Story flag gates: ' + esc(cls.guards.storyFlagGates.join(', ')) + '">' +
-            cls.guards.storyFlagGates.length + ' flag gate' + (cls.guards.storyFlagGates.length > 1 ? 's' : '') + '</span>');
-    }
+
     if (cls.exitSplit) {
         const es = cls.exitSplit;
+        const tip: string[] = [es.clean ? `All ${es.paths} exit path(s) decompose cleanly` : `Unknown pre-transition ops: ${es.unknownPreOps.join('; ')}`];
+        if (es.enterDirection != null) tip.push('dir=' + es.enterDirection);
+        if (es.selectorWrites.length) tip.push('writes: ' + es.selectorWrites.join(', '));
         pills.push(es.clean
-            ? '<span class="scr-cls-tag scr-cls-ok" title="All ' + es.paths + ' exit path(s) decompose cleanly">✓ clean door split</span>'
-            : '<span class="scr-cls-tag scr-cls-warn" title="Unknown pre-transition ops: ' + esc(es.unknownPreOps.join('; ')) + '">⚠ ' + es.unknownPreOps.length + ' unknown pre-op' + (es.unknownPreOps.length > 1 ? 's' : '') + '</span>');
-        if (es.enterDirection != null) pills.push('<span class="scr-cls-tag" title="TRANSITION_ENTER_DIRECTION">dir=' + es.enterDirection + '</span>');
-        if (es.selectorWrites.length) pills.push('<span class="scr-cls-tag" title="Handshake selectors written">' + esc(es.selectorWrites.join(', ')) + '</span>');
+            ? '<span class="scr-cls-tag scr-cls-ok" title="' + esc(tip.join(' · ')) + '">✓ clean split</span>'
+            : '<span class="scr-cls-tag scr-cls-warn" title="' + esc(tip.join(' · ')) + '">⚠ ' + es.unknownPreOps.length + ' unknown</span>');
     }
     if (cls.enterAudit) {
         const ea = cls.enterAudit;
         const checks = [ea.checksInAnimation ? 'IN_ANIMATION' : '', ea.checksChangeMusic ? 'CHANGE_MUSIC' : '', ...ea.selectorsRead].filter(Boolean);
-        if (checks.length) pills.push('<span class="scr-cls-tag" title="Transition handshakes read on entry">reads: ' + esc(checks.join(', ')) + '</span>');
-        pills.push(ea.missingInvariants.length
-            ? '<span class="scr-cls-tag scr-cls-warn" title="Cross-act invariants not written here">missing: ' + esc(ea.missingInvariants.join(', ')) + '</span>'
-            : '<span class="scr-cls-tag scr-cls-ok" title="Sets dog breed, currency, pacified, palette, and volume">✓ invariants ok</span>');
-    }
-    if (cls.memory.objectsMutated.length) {
-        pills.push('<span class="scr-cls-tag" title="Room objects mutated: ' + esc(cls.memory.objectsMutated.join(', ')) + '">' +
-            cls.memory.objectsMutated.length + ' obj' + (cls.memory.objectsMutated.length > 1 ? 's' : '') + '</span>');
+        const tip: string[] = [];
+        if (checks.length) tip.push('reads: ' + checks.join(', '));
+        if (ea.missingInvariants.length) tip.push('missing cross-act invariants: ' + ea.missingInvariants.join(', '));
+        else tip.push('Sets dog breed, currency, pacified, palette, and volume');
+        const missN = ea.missingInvariants.length;
+        pills.push(missN
+            ? '<span class="scr-cls-tag scr-cls-warn" title="' + esc(tip.join(' · ')) + '">⚠ ' + missN + ' missing invariant' + (missN > 1 ? 's' : '') + '</span>'
+            : '<span class="scr-cls-tag scr-cls-ok" title="' + esc(tip.join(' · ')) + '">✓ invariants ok</span>');
     }
     if (sections && sections.length > 1) {
         pills.push('<span class="scr-dim">·</span>');
         for (const s of sections) {
             const sub = (s.depth || 0) > 0;
             pills.push('<button class="scr-cls-sec scr-sec-' + esc(s.kind) + (sub ? ' scr-cls-sub' : '') + '" data-scr-sec="' + s.id + '" title="Jump to ' + esc(s.title) + '">' +
-                (sub ? '↳ ' : '') + (SEC_ICON[s.kind] || '•') + ' ' + esc(s.title) + '</button>');
+                (SEC_ICON[s.kind] || '•') + ' ' + esc(s.title) + '</button>');
         }
     }
     return '<div class="scr-cls-bar">' + pills.join('') + '</div>';
 }
 
-/** Full-width banner row introducing a logical script block. */
+/** Single-line quiet banner row introducing a logical script block. */
 export function sectionHeaderHtml(sec: ScriptSectionView, colSpan: number): string {
     const depth = sec.depth || 0;
     const nestCls = depth > 0 ? ' scr-sec-nested scr-sec-d' + Math.min(depth, 2) : '';
-    const meta: string[] = [];
-    if (sec.condition && sec.condition !== 'else') meta.push('<code class="scr-sec-cond">' + esc(sec.condition) + '</code>');
-    if (sec.init?.contains?.length) {
-        meta.push('<span class="scr-dim">' + (sec.ownInstructionCount ?? sec.instructionCount) + ' own / ' + sec.instructionCount + ' ins · contains: ' + esc(sec.init.contains.join(', ')) + '</span>');
-    } else {
-        meta.push('<span class="scr-dim">' + sec.instructionCount + ' ins</span>');
+    const tip: string[] = [sec.summary];
+    if (sec.condition && sec.condition !== 'else') tip.push('if (' + sec.condition + ')');
+    if (sec.init) {
+        if (sec.init.contains?.length) tip.push(`${sec.ownInstructionCount ?? sec.instructionCount} own / ${sec.instructionCount} total · contains: ${sec.init.contains.join(', ')}`);
+        const checks = [sec.init.checksInAnimation ? 'IN_ANIMATION' : '', sec.init.checksChangeMusic ? 'CHANGE_MUSIC' : '', ...sec.init.selectorsRead].filter(Boolean);
+        if (checks.length) tip.push('reads: ' + checks.join(', '));
+        if (sec.init.missingInvariants.length) tip.push('missing: ' + sec.init.missingInvariants.join(', '));
     }
     if (sec.exit) {
-        meta.push(sec.exit.splitClean
-            ? '<span class="scr-sec-ok" title="Preamble / departure / destination prep split cleanly">✓ clean split</span>'
-            : '<span class="scr-sec-warn" title="Unknown pre-transition ops: ' + esc(sec.exit.unknownPreOps.join('; ')) + '">⚠ ' + sec.exit.unknownPreOps.length + ' unknown</span>');
-        if (sec.exit.enterDirection != null) meta.push('<span class="scr-dim">dir=' + sec.exit.enterDirection + '</span>');
-        if (sec.exit.selectorWrites.length) meta.push('<span class="scr-dim">[' + esc(sec.exit.selectorWrites.join(', ')) + ']</span>');
+        tip.push(sec.exit.splitClean ? 'Clean transition split' : 'Unknown pre-ops: ' + sec.exit.unknownPreOps.join('; '));
+        if (sec.exit.enterDirection != null) tip.push('dir=' + sec.exit.enterDirection);
+        if (sec.exit.selectorWrites.length) tip.push(sec.exit.selectorWrites.join(', '));
         if (sec.exit.logic && sec.exit.logic.excludedLines.length > 0 && sec.lines) {
-            meta.push('<span class="scr-dim" title="Exit-only transition lines extracted; excluded lines stay in the source room">exit logic: ' + sec.exit.logic.exitLines.length + '/' + sec.lines.length + ' lines</span>');
+            const excl = sec.exit.logic.excludedKinds?.length ? ` (excluded: ${sec.exit.logic.excludedKinds.join(', ')})` : '';
+            tip.push(`exit logic: ${sec.exit.logic.exitLines.length}/${sec.lines.length} lines${excl}`);
         }
     }
-    if (sec.init) {
-        const checks = [sec.init.checksInAnimation ? 'IN_ANIMATION' : '', sec.init.checksChangeMusic ? 'CHANGE_MUSIC' : '', ...sec.init.selectorsRead].filter(Boolean);
-        if (checks.length) meta.push('<span class="scr-dim">' + (sec.init.contains?.length ? '· ' : '') + 'reads: ' + esc(checks.join(', ')) + '</span>');
-        if (sec.init.missingInvariants.length) meta.push('<span class="scr-sec-warn" title="Cross-act invariants not explicitly written">missing: ' + esc(sec.init.missingInvariants.join(', ')) + '</span>');
+    const parts: string[] = [
+        '<span class="scr-sec-badge">' + (SEC_ICON[sec.kind] || '•') + '</span>',
+        '<span class="scr-sec-title">' + esc(sec.title) + '</span>',
+    ];
+    if (sec.condition && sec.condition !== 'else') {
+        parts.push('<code class="scr-sec-cond" title="' + esc(sec.condition) + '">' + esc(trunc(sec.condition, 34)) + '</code>');
     }
-    return '<tr class="scr-sec-hdr scr-sec-' + esc(sec.kind) + nestCls + '" data-sec-id="' + sec.id + '" title="' + esc(sec.summary) + '">' +
-        '<td colspan="' + colSpan + '"><span class="scr-sec-badge">' + (depth > 0 ? '↳ ' : '') + (SEC_ICON[sec.kind] || '•') + '</span> ' +
-        '<span class="scr-sec-title">' + esc(sec.title) + '</span> ' + meta.join(' ') + '</td></tr>';
+    if (sec.exit) {
+        parts.push(sec.exit.splitClean
+            ? '<span class="scr-sec-ok">✓</span>'
+            : '<span class="scr-sec-warn">⚠ ' + sec.exit.unknownPreOps.length + '</span>');
+    }
+    parts.push('<span class="scr-sec-count">' + sec.instructionCount + ' ins</span>');
+    return '<tr class="scr-sec-hdr scr-sec-' + esc(sec.kind) + nestCls + '" data-sec-id="' + sec.id + '" title="' + esc(tip.join(' · ')) + '">' +
+        '<td colspan="' + colSpan + '"><div class="scr-sec-row">' + parts.join('') + '</div></td></tr>';
 }
 
 export function sectionHeadersHtml(secs: ScriptSectionView[] | undefined, colSpan: number): string {
