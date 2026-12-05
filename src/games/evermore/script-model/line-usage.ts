@@ -6,7 +6,7 @@ import { Fact, Instruction, Names, ScriptRom, decodeAt, facts } from '../script-
 import { LOOT_CELLS } from './loot';
 import {
     CONTAINER_GLOBALS, DIALOGUE_GLOBALS, DIALOGUE_SELECTION_ADDR, HANDSHAKE_CELLS, HANDSHAKE_FLAGS, INVARIANT_CELLS,
-    MARKET_ITEM_ID, OPCODE_TAGS, SAVE_GLOBALS, SHOP_GLOBALS, SNIFF_GLOBAL, TEXTBOX_GLOBALS,
+    MARKET_ITEM_ID, OPCODE_TAGS, SAVE_GLOBALS, SCENE_CAMERA_CELLS, SHOP_GLOBALS, SNIFF_GLOBAL, TEXTBOX_GLOBALS,
     defaultClassifyNames, detectCharacterGate, isDebugBranch, type ScriptKind, type ScriptReason,
 } from './classify';
 import type { DecomposedExit, DoorPhase, TransitionGlobalInfo } from './transition-audit';
@@ -136,6 +136,7 @@ export function classifyInstruction(
             return make('handshake', 'handshake', `Transition handshake ${label}`);
         }
         if (INVARIANT_CELLS.has(addr)) return make('invariant', 'invariant', `Cross-act invariant ${label}`);
+        if (SCENE_CAMERA_CELLS.has(addr)) return make('scene', 'scene', `Scripted camera pan ${label}`);
         if (addr === MARKET_ITEM_ID) return make('shop', 'shop', `Writes ${label}`);
         if (addr === DIALOGUE_SELECTION_ADDR) return make('dialog', 'dialog', `Stores dialogue choice ${label}`);
         return make('progress', 'state', `Mutates save state ${label}`);

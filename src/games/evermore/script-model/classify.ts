@@ -31,6 +31,9 @@ const DEBUG_FLAG_ID = (DEBUG_FLAG_ADDR - SAVE_AREA) * 8 + DEBUG_FLAG_BIT;
 /** Cross-act invariant RAM addresses and party-split flags. */
 export const INVARIANT_CELLS = new Set<number>([0x2261, 0x2348, 0x23BF, 0x2437, 0x2443]);
 
+/** Scripted camera focus/pan registers (CAMERA_SCRIPTED_TARGET_X/Y, CAMERA_PAN_VELOCITY). */
+export const SCENE_CAMERA_CELLS = new Set<number>([0x242B, 0x242D, 0x242F]);
+
 export const MARKET_ITEM_ID = 0x2463;
 export const DIALOGUE_SELECTION_ADDR = 0x2545;
 export const SNIFF_GLOBAL = 0x39;

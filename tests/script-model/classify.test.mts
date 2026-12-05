@@ -443,4 +443,27 @@ const globals = new Map<number, TransitionGlobalInfo>([
     assert.deepStrictEqual(ext[0].destinationPrepLines, [7, 8]);
 }
 
-console.log('script-model classify: 13 test groups passed');
+// 14. Scripted camera pans + wait/unfreeze inside room_init form one single Cutscene block
+{
+    const camCutscene = [
+        makeIns(0x86, [opE(term(0x04, 100))]),                                             // 0: music_volume(39%) (room_init)
+        makeIns(0x6D, [opE(term(0x52)), opU8(0xFC), opU8(0)]),                            // 1: walk_by(script_owner(), -4, 0)
+        makeIns(0x18, [opU16(0x242F - vm.SAVE_AREA), opE(term(0x04, 16))]),               // 2: CAMERA_PAN_SPEED = 16
+        makeIns(0x1B, [opU16(0x242B - vm.SAVE_AREA), opU16(0x242D - vm.SAVE_AREA), opU8(0), opU8(32)]), // 3: (CAMERA_PAN_X, CAMERA_PAN_Y) = (0, 32)
+        makeIns(0x2E, [opE(term(0x52))]),                                                 // 4: wait(active())
+        makeIns(0x2B, [opE(term(0x52))]),                                                 // 5: unfreeze(active())
+        makeIns(0x18, [opU16(0x242B - vm.SAVE_AREA), opE(term(0x04, 0xFFFF))]),           // 6: CAMERA_PAN_X = -1
+        makeIns(0x18, [opU16(0x242F - vm.SAVE_AREA), opE(term(0x04, 128))]),              // 7: CAMERA_PAN_SPEED = 128
+        makeIns(0x00, []),                                                                // 8: return
+    ];
+    const secs = model.segmentInstructions(camCutscene, { kind: 'enter' });
+    assert.strictEqual(secs.length, 2, 'room_init + 1 nested cutscene block');
+    assert.strictEqual(secs[0].kind, 'room_init');
+    assert.strictEqual(secs[1].kind, 'cutscene');
+    assert.strictEqual(secs[1].parentId, secs[0].id);
+    assert.strictEqual(secs[1].startLine, 1);
+    assert.strictEqual(secs[1].endLine, 7);
+    assert.strictEqual(secs[1].instructionCount, 7);
+}
+
+console.log('script-model classify: 14 test groups passed');

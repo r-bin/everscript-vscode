@@ -8,7 +8,7 @@ import { LOOT_CELLS } from './loot';
 import { flagName, globalScriptName, mapName, memoryName } from './names';
 import { Step } from './paths';
 import {
-    DIALOGUE_GLOBALS, DIALOGUE_SELECTION_ADDR, HANDSHAKE_CELLS, HANDSHAKE_FLAGS, TEXTBOX_GLOBALS,
+    DIALOGUE_GLOBALS, DIALOGUE_SELECTION_ADDR, HANDSHAKE_CELLS, HANDSHAKE_FLAGS, SCENE_CAMERA_CELLS, TEXTBOX_GLOBALS,
     isSourcePreambleOpcode, type ScriptProfile, type ScriptTriggerMeta,
 } from './classify';
 
@@ -217,7 +217,7 @@ export function decomposeExitPaths(
                     const name = memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
                     selectorWrites.push({ addr: fact.addr, name, value: fact.value });
                     record(ins.address, 'destination_prep', destinationPrep, `${name} = ${fact.value ?? '?'}`);
-                } else if (fact.addr === DIALOGUE_SELECTION_ADDR) {
+                } else if (fact.addr === DIALOGUE_SELECTION_ADDR || SCENE_CAMERA_CELLS.has(fact.addr)) {
                     const name = memoryName(fact.addr) || `0x${fact.addr.toString(16)}`;
                     record(ins.address, 'source_preamble', sourcePreamble, `${name} = ${fact.value ?? '?'}`);
                 } else {
@@ -245,7 +245,9 @@ export function decomposeExitPaths(
             }
 
             if (fact.k === 'tilePair') {
-                if (fact.area === 'save') record(ins.address, 'unknown_pre_op', unknownPreOps, `tilePair 0x${fact.xAddr.toString(16)}`);
+                if (fact.area === 'save' && SCENE_CAMERA_CELLS.has(fact.xAddr)) {
+                    record(ins.address, 'source_preamble', sourcePreamble, `tilePair 0x${fact.xAddr.toString(16)}`);
+                } else if (fact.area === 'save') record(ins.address, 'unknown_pre_op', unknownPreOps, `tilePair 0x${fact.xAddr.toString(16)}`);
                 else record(ins.address, 'source_preamble', sourcePreamble, `tilePair ${fact.area}`);
                 continue;
             }
