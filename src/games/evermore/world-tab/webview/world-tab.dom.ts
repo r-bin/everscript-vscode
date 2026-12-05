@@ -5,6 +5,7 @@
 import type { ConnectionKind, WorldGraph } from '../../script-model/world-graph-types';
 import { layoutWorldAtlas, visibleAtlasRooms, type AtlasLayout } from './world-atlas-layout.dom';
 import { createAtlasRenderQueue, renderAtlasViewportSvgHtml, type AtlasSyncStatus } from './world-atlas-render.dom';
+import { bindWorldCanvasInput } from './world-canvas-input.dom';
 import { computeWorldFocus, esc, renderFiltersHtml, renderInspectorHtml, renderRailHtml, renderViewportSvgHtml } from './world-inspector.dom';
 import {
     ALL_KINDS, EDGE_CATEGORIES, PRESET_KINDS, layoutWorldGraph, matchWorldPreset, roomFocusBox,
@@ -12,7 +13,7 @@ import {
 } from './world-layout.dom';
 
 type ViewMode = 'graph' | 'atlas';
-const GRAPH_HUD = 'Hover room to trace · Drag to pan · Scroll to zoom · Esc clears focus';
+const GRAPH_HUD = 'Hover room to trace · Pinch / ⌘+Scroll to zoom · Two-finger / Drag to pan · Esc clears focus';
 
 function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom: ((id: number) => void) | null): void {
     if (typeof window === 'undefined' || !window.addEventListener) return;
@@ -69,7 +70,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     function updateHud(status?: AtlasSyncStatus): void {
         if (st.viewMode !== 'atlas') { elHud.textContent = GRAPH_HUD; return; }
         const progress = status ? ` · ${status.loaded}/${status.onScreen} maps rendered` : '';
-        elHud.textContent = `Map Atlas · Pink=Step-on · Yellow=B-trig · Green=Entrance${progress} · Drag/Scroll`;
+        elHud.textContent = `Map Atlas · Pink=Step-on · Yellow=B-trig · Green=Entrance${progress} · Pinch/⌘+Scroll zoom · Two-finger/Drag pan`;
     }
 
     function syncAtlasNow(): void {
@@ -193,69 +194,27 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         if (activeLayout()) fitGraph();
     }
 
-    // Pan & wheel zoom on SVG canvas
-    let dragging = false, moved = false, downX = 0, downY = 0, dragX = 0, dragY = 0;
-    let movedTimer: ReturnType<typeof setTimeout> | null = null;
-    elWrap.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        clearHover();
-        if (movedTimer !== null) { clearTimeout(movedTimer); movedTimer = null; }
-        dragging = true; moved = false;
-        downX = dragX = e.clientX; downY = dragY = e.clientY;
-    });
-    window.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        const dx = e.clientX - dragX, dy = e.clientY - dragY;
-        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) moved = true;
-        dragX = e.clientX; dragY = e.clientY;
-        st.tx += dx; st.ty += dy;
-        applyTransform();
-        scheduleAtlasSync();
-    });
-    window.addEventListener('pointerup', () => {
-        dragging = false;
-        if (moved) movedTimer = setTimeout(() => { moved = false; movedTimer = null; }, 0);
-    });
-    elWrap.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.12 : 0.89;
-        const rect = elWrap.getBoundingClientRect();
-        const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-        const nextScale = Math.max(minZoom(), Math.min(maxZoom(), st.scale * factor));
-        st.tx = mx - ((mx - st.tx) / st.scale) * nextScale;
-        st.ty = my - ((my - st.ty) / st.scale) * nextScale;
-        st.scale = nextScale;
-        applyTransform();
-        scheduleAtlasSync();
-    }, { passive: false });
-
     function clearHover(): void {
         elViewport.classList.remove('wld-hovering');
         elViewport.querySelectorAll('.wld-hlit').forEach((el) => el.classList.remove('wld-hlit'));
     }
-    elSvg.addEventListener('pointerover', (e) => {
-        if (dragging || st.hasFocus) return;
-        const node = (e.target as Element | null)?.closest<HTMLElement>('[data-wld-node]');
-        if (!node) { clearHover(); return; }
-        const id = node.dataset.wldNode!;
-        clearHover();
-        elViewport.classList.add('wld-hovering');
-        node.classList.add('wld-hlit');
-        elViewport.querySelectorAll<HTMLElement>(`[data-src="${id}"], [data-dst="${id}"]`).forEach((el) => {
-            el.classList.add('wld-hlit');
-            const peer = el.dataset.src === id ? el.dataset.dst : el.dataset.src;
-            if (peer) elViewport.querySelector(`[data-wld-node="${peer}"]`)?.classList.add('wld-hlit');
-        });
+
+    const canvasInput = bindWorldCanvasInput({
+        elWrap, elSvg, elViewport,
+        getTransform: () => ({ tx: st.tx, ty: st.ty, scale: st.scale }),
+        setTransform: (next) => { st.tx = next.tx; st.ty = next.ty; st.scale = next.scale; applyTransform(); },
+        getZoomBounds: () => ({ min: minZoom(), max: maxZoom() }),
+        getHasFocus: () => st.hasFocus,
+        clearHover,
+        onPanChange: scheduleAtlasSync,
+        onZoomChange: scheduleAtlasSync,
+        onResize: scheduleAtlasSync,
     });
-    elSvg.addEventListener('pointerleave', clearHover);
 
     pane.addEventListener('click', (e) => {
         const t = e.target as Element | null;
         if (!t) return;
-        if (moved) {
-            moved = false;
-            if (elWrap.contains(t)) return;
-        }
+        if (canvasInput.consumeCanvasDrag() && elWrap.contains(t)) return;
 
         const openMaps = t.closest<HTMLElement>('[data-wld-open-maps]');
         if (openMaps && gotoRoom) {
@@ -312,7 +271,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         if (zoomBtn) {
             const z = zoomBtn.dataset.wldZoom;
             if (z === 'fit') fitGraph();
-            else { st.scale = Math.max(minZoom(), Math.min(maxZoom(), st.scale * (z === 'in' ? 1.25 : 0.8))); applyTransform(); syncAtlasNow(); }
+            else canvasInput.zoomByCenter(z === 'in' ? 1.25 : 0.8);
             return;
         }
 

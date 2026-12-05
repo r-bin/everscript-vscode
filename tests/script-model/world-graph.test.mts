@@ -103,6 +103,20 @@ if (ROM && existsSync(ROM)) {
     test('traces Podunk intro cutscene chains', () => {
         assert.ok(g.cutsceneChains.some((c) => c.rooms[0] === 0x31 && c.rooms.includes(0x02) && c.rooms.includes(0x32)));
     });
+
+    test('detects intra-room pseudo-transitions in Volcano (0x3C), Oglin Cave (0x4B), and Dark Forest (0x22)', () => {
+        const intra3C = g.edges.filter((e) => e.sourceMap === 0x3C && e.targetMap === 0x3C);
+        assert.ok(intra3C.length >= 16, `expected >= 16 intra-room edges in 0x3C, got ${intra3C.length}`);
+        assert.ok(intra3C.some((e) => e.bidirectional), '0x3C intra-room corridors should pair bidirectionally');
+
+        const intra4B = g.edges.filter((e) => e.sourceMap === 0x4B && e.targetMap === 0x4B);
+        assert.ok(intra4B.length >= 30, `expected >= 30 intra-room edges in 0x4B, got ${intra4B.length}`);
+        assert.ok(intra4B.some((e) => e.bidirectional), '0x4B intra-room chambers should pair bidirectionally');
+
+        const intra22 = g.edges.filter((e) => e.sourceMap === 0x22 && e.targetMap === 0x22 && e.sourceKind === 'step-on');
+        assert.ok(intra22.length >= 17, `expected >= 17 intra-room step-on triggers in 0x22, got ${intra22.length}`);
+        assert.ok(g.rooms[0x22].entranceIds.length >= 17, `expected >= 17 entrances in 0x22, got ${g.rooms[0x22].entranceIds.length}`);
+    });
 } else {
     console.log('\nworld-graph — ROM: no Evermore ROM in library — skipped');
 }

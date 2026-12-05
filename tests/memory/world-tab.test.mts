@@ -322,9 +322,46 @@ async function dom(rom: Buffer | null) {
 
         await page.click('#wld-rail [data-wld-room="51"]');
         await pump();
+
+        // Trackpad pinch-to-zoom (ctrlKey wheel) must zoom proportionally anchored at cursor, and plain 2D wheel must pan.
+        const parseTx = (t: string | null) => {
+            const m = t?.match(/translate\(([-0-9.]+),([-0-9.]+)\)\s*scale\(([-0-9.]+)\)/);
+            return m ? { tx: Number(m[1]), ty: Number(m[2]), scale: Number(m[3]) } : null;
+        };
+        const beforePinch = parseTx(await page.locator('#wld-viewport').getAttribute('transform'))!;
+        const cx = wrapBox.x + wrapBox.width / 2, cy = wrapBox.y + wrapBox.height / 2;
+        await page.evaluate(({ x, y }) => {
+            document.getElementById('wld-canvas-wrap')!.dispatchEvent(new WheelEvent('wheel', {
+                deltaY: -20, ctrlKey: true, clientX: x, clientY: y, bubbles: true, cancelable: true,
+            }));
+        }, { x: cx, y: cy });
+        const afterPinch = parseTx(await page.locator('#wld-viewport').getAttribute('transform'))!;
+        assert.ok(afterPinch.scale > beforePinch.scale && afterPinch.scale < beforePinch.scale * 1.4, 'pinch-zoom should zoom smoothly');
+        const wx0 = (wrapBox.width / 2 - beforePinch.tx) / beforePinch.scale;
+        const wx1 = (wrapBox.width / 2 - afterPinch.tx) / afterPinch.scale;
+        assert.ok(Math.abs(wx0 - wx1) < 1, 'pinch-zoom must stay anchored under cursor');
+
+        await page.evaluate(() => {
+            document.getElementById('wld-canvas-wrap')!.dispatchEvent(new WheelEvent('wheel', {
+                deltaX: 40, deltaY: 30, ctrlKey: false, bubbles: true, cancelable: true,
+            }));
+        });
+        const afterPan = parseTx(await page.locator('#wld-viewport').getAttribute('transform'))!;
+        assert.strictEqual(afterPan.scale, afterPinch.scale, 'two-finger wheel pan must not change zoom');
+        assert.ok(Math.abs((afterPinch.tx - 40) - afterPan.tx) < 0.3 && Math.abs((afterPinch.ty - 30) - afterPan.ty) < 0.3, 'two-finger wheel must pan 2D');
+
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-prehistoria.png') });
             if (rom) {
+                await page.click('#wld-rail [data-wld-room="60"]');
+                await pump();
+                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-volcano-3c.png') });
+
+                await page.selectOption('#wld-act', 'Gothica');
+                await page.click('#wld-rail [data-wld-room="34"]');
+                await pump();
+                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-forest-22.png') });
+
                 await page.click('#wld-side [data-wld-clear]');
                 await page.selectOption('#wld-act', 'Antiqua');
                 await pump();

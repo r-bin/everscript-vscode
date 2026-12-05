@@ -11,6 +11,7 @@ import {
     type DecomposedExit, type EnterInvariantAudit, type SelectorWrite, type TransitionGlobalInfo,
 } from './transition-audit';
 import { classifyConnectionKind, pairDoorEdges, shufflePoolOf, traceCutsceneChains } from './world-graph-pairing';
+import { collectPseudoTransitions } from './world-graph-pseudo';
 import {
     WORLD_ACTS, type ConnectionKind, type EdgeSourceKind, type RoomRole, type ShufflePool,
     type SvgRect, type WorldAct, type WorldEdge, type WorldEntrance, type WorldGraph, type WorldNode,
@@ -134,11 +135,13 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
     const roomRects = new Map<number, Map<string, SvgRect>>();
     const enterAudits = new Map<number, EnterInvariantAudit>();
     const roomMeta = new Map<number, { originX: number; originY: number; widthTiles: number; heightTiles: number; hasEnter: boolean }>();
+    const roomScriptsCache = new Map<number, ReturnType<typeof roomScripts>>();
     const seenAttach = new Set<string>();
     const sigOf = (e: DecomposedExit) => `${e.sourceMap}:${e.kind}:${e.triggerIndex}:${e.changeMapAt}`;
 
     for (let mapId = 0; mapId < totalRooms; mapId++) {
         const rs = roomScripts(rom, mapId);
+        roomScriptsCache.set(mapId, rs);
         const fullName = mapName(mapId) || `room_${hex2(mapId)}`;
         roomMeta.set(mapId, { originX: rs.originX, originY: rs.originY, widthTiles: rs.widthTiles, heightTiles: rs.heightTiles, hasEnter: rs.enter !== null && rom.contains(rs.enter) });
         const tRectMap = new Map<string, SvgRect>();
@@ -187,12 +190,17 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
         let rectSvg: SvgRect | undefined;
         if (g.kind !== 'enter') {
             const srcRects = roomRects.get(g.sourceMap);
-            for (const idx of g.triggerIndices) {
-                const r = srcRects?.get(`${g.kind}:${idx}`);
-                if (!r) continue;
-                rectSvg = rectSvg
-                    ? { x1: Math.min(rectSvg.x1, r.x1), y1: Math.min(rectSvg.y1, r.y1), x2: Math.max(rectSvg.x2, r.x2), y2: Math.max(rectSvg.y2, r.y2) }
-                    : { ...r };
+            const firstRect = srcRects?.get(`${g.kind}:${g.triggerIndices[0]}`);
+            if (firstRect) {
+                rectSvg = { ...firstRect };
+                for (const idx of g.triggerIndices) {
+                    const r = srcRects?.get(`${g.kind}:${idx}`);
+                    if (!r) continue;
+                    // Only union adjacent tiles of one doorway (prevents shared router scripts from merging distant pads).
+                    const adjacent = r.x1 <= rectSvg.x2 + 6 && r.x2 >= rectSvg.x1 - 6 && r.y1 <= rectSvg.y2 + 6 && r.y2 >= rectSvg.y1 - 6;
+                    if (!adjacent) continue;
+                    rectSvg = { x1: Math.min(rectSvg.x1, r.x1), y1: Math.min(rectSvg.y1, r.y1), x2: Math.max(rectSvg.x2, r.x2), y2: Math.max(rectSvg.y2, r.y2) };
+                }
             }
         }
         const id = edges.length;
@@ -224,6 +232,32 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
         });
     }
 
+    const existingIntraSigs = new Set<string>();
+    for (const e of edges) {
+        if (e.sourceMap === e.targetMap) {
+            for (const idx of e.triggerIndices) existingIntraSigs.add(`${e.sourceMap}:${e.sourceKind}:${idx}:${e.tileX}:${e.tileY}`);
+        }
+    }
+    const extraRouterLandings: Array<{ mapId: number; tileX: number; tileY: number }> = [];
+    for (let mapId = 0; mapId < totalRooms; mapId++) {
+        const rs = roomScriptsCache.get(mapId);
+        const tRects = roomRects.get(mapId);
+        if (!rs || !tRects) continue;
+        const pseudo = collectPseudoTransitions(rom, mapId, rs, tRects, existingIntraSigs);
+        for (const pe of pseudo.edges) {
+            const id = edges.length;
+            selectorAddrsByEdge.set(id, []);
+            edges.push({
+                id, sourceMap: pe.sourceMap, targetMap: pe.sourceMap, kind: 'self_loop', sourceKind: pe.kind,
+                triggerIndices: [pe.triggerIndex], scriptEntry: pe.scriptEntry, changeMapAt: pe.changeMapAt,
+                ...(pe.rectSvg ? { rectSvg: pe.rectSvg } : {}), tileX: pe.tileX, tileY: pe.tileY,
+                enterDirection: null, selectors: [], guards: [], splitClean: true, unknownPreOps: [],
+                bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'self_loop', reason: pe.reason,
+            });
+        }
+        extraRouterLandings.push(...pseudo.extraLandings);
+    }
+
     const doorPairs = pairDoorEdges(edges, roomRects);
     const roomPairSet = new Set(edges.filter((e) => e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger').map((e) => `${e.sourceMap}->${e.targetMap}`));
     for (const e of edges) {
@@ -244,6 +278,12 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
             entByKey.set(key, ent);
         }
         ent.incomingEdgeIds.push(e.id);
+    }
+    for (const l of extraRouterLandings) {
+        const prefix = `${l.mapId}:${l.tileX}:${l.tileY}:`;
+        if (![...entByKey.keys()].some((k) => k.startsWith(prefix))) {
+            entByKey.set(`${prefix}:`, { id: entByKey.size, mapId: l.mapId, tileX: l.tileX, tileY: l.tileY, enterDirection: null, selectors: [], coordCollision: false, incomingEdgeIds: [] });
+        }
     }
     const entrances = [...entByKey.values()];
     const coordFreq = new Map<string, number>();

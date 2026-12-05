@@ -51,7 +51,7 @@ export const EDGE_CATEGORIES: readonly EdgeCategoryMeta[] = [
     { id: 'doors', label: 'Doors', color: '#3fb950', kinds: ['static_door', 'conditional_door', 'interactive_door', 'selector_portal'] },
     { id: 'cutscenes', label: 'Cutscenes', color: '#f472b6', kinds: ['cutscene_door', 'cutscene_chain', 'boss_death_exit'] },
     { id: 'special', label: 'Warps & Hooks', color: '#38bdf8', kinds: ['windwalker_flight', 'one_way_drop', 'escape_hook', 'character_switch'] },
-    { id: 'loops', label: 'Self Loops', color: '#64748b', kinds: ['self_loop'] },
+    { id: 'loops', label: 'Intra-Room', color: '#e879f9', kinds: ['self_loop'] },
 ];
 
 const KIND_CATEGORY: Record<ConnectionKind, EdgeCategory> = {
@@ -83,7 +83,7 @@ export const KIND_META: Record<ConnectionKind, { label: string; color: string; d
     boss_death_exit: { label: 'Boss Death Exit', color: '#fb7185', dash: '3 3', desc: '0x3F attach_script (hook 0x0200/0x0300) boss defeat warp' },
     escape_hook: { label: 'Escape / Wings', color: '#94a3b8', dash: '2 4', desc: '0x3F attach_script Escape/Wings exit to dungeon entrance' },
     character_switch: { label: 'Select Switch', color: '#facc15', dash: '4 3', desc: 'Pyramid Boy/Dog Select-button room swap' },
-    self_loop: { label: 'Self Loop', color: '#64748b', dash: '2 2', desc: 'Same-room warp (A → A)' },
+    self_loop: { label: 'Intra-Room / Pseudo', color: '#e879f9', dash: '5 3', desc: 'Same-room doorway, chamber warp, or pseudo-transition (0x22/0x20/0x1B+0x43/0x42)' },
 };
 
 function orderActRooms(actRooms: readonly WorldNode[], edges: readonly WorldEdge[]): WorldNode[] {
@@ -318,7 +318,7 @@ export function roomFocusBox(
 export type WorldPreset = 'doors' | 'cutscenes' | 'rando' | 'all' | '';
 export const ALL_KINDS = Object.keys(KIND_META) as ConnectionKind[];
 export const PRESET_KINDS: Record<Exclude<WorldPreset, ''>, ReadonlySet<ConnectionKind>> = {
-    doors: new Set<ConnectionKind>(EDGE_CATEGORIES[0].kinds),
+    doors: new Set<ConnectionKind>([...EDGE_CATEGORIES[0].kinds, 'self_loop']),
     cutscenes: new Set<ConnectionKind>(EDGE_CATEGORIES[1].kinds),
     rando: new Set<ConnectionKind>(['static_door', 'conditional_door', 'interactive_door', 'selector_portal', 'windwalker_flight', 'one_way_drop']),
     all: new Set<ConnectionKind>(ALL_KINDS),

@@ -115,6 +115,33 @@ export function pairDoorEdges(
             doorPairs.push({ id: doorPairs.length, edgeA: e.id, edgeB: r.id, mapA: e.sourceMap, mapB: r.sourceMap, method: 'selector', clean: e.splitClean && r.splitClean });
         }
     }
+
+    // Intra-room chamber pairing (e.g. 0x3C Volcano, 0x4B Oglin Cave) — kept outside doorPairs so rando counts stay unchanged.
+    const intraEdges = edges.filter((e) =>
+        (e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger') && e.sourceMap === e.targetMap && e.rectSvg && rectDist(e.tileX, e.tileY, e.rectSvg) > 6,
+    );
+    const bestIntra = new Map<number, number>();
+    for (const e of intraEdges) {
+        const targetRects = roomRects.get(e.sourceMap);
+        let bestD = Infinity, bestId = -1;
+        for (const r of intraEdges) {
+            if (r.id === e.id || r.sourceMap !== e.sourceMap) continue;
+            for (const idx of r.triggerIndices) {
+                const rect = targetRects?.get(`${r.sourceKind}:${idx}`);
+                if (!rect) continue;
+                const d = rectDist(e.tileX, e.tileY, rect);
+                if (d < bestD) { bestD = d; bestId = r.id; }
+            }
+        }
+        if (bestD <= PAIR_DIST_MAX && bestId >= 0) bestIntra.set(e.id, bestId);
+    }
+    for (const [idA, idB] of bestIntra) {
+        if (idA >= idB || bestIntra.get(idB) !== idA) continue;
+        const a = edges[idA], b = edges[idB];
+        a.bidirectional = true; a.pairedEdgeId = idB; a.pairMethod = 'geometry';
+        b.bidirectional = true; b.pairedEdgeId = idA; b.pairMethod = 'geometry';
+    }
+
     return doorPairs;
 }
 

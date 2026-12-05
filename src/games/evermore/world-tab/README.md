@@ -10,6 +10,7 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 | `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets, and curved SVG edge paths |
 | `webview/world-atlas-layout.dom.ts` | Optional Map Atlas layout sized by ROM header dimensions, trigger/entrance anchors, and viewport culling |
 | `webview/world-atlas-solver.dom.ts` | Zero-overlap, crossing-minimizing 2D port-aware component placement solver for Map Atlas |
+| `webview/world-canvas-input.dom.ts` | Canvas pan/drag, Mac trackpad pinch-to-zoom, two-finger scroll, hover trace, and resize handling |
 | `webview/world-atlas-render.dom.ts` | Map Atlas SVG renderer and bounded lazy `<image>` mount/unmount queue |
 | `webview/world-tab.dom.ts` | Pan/zoom SVG canvas, mode toggle, preset & kind filters, cutscene-chain highlighter, room & edge inspector, `Open in Maps` deep link |
 | `webview/world-tab.css` | Shared-token styling for nodes, 12 connection kinds, and inspector panels |

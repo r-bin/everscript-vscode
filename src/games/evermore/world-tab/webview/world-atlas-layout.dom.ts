@@ -146,7 +146,7 @@ export function atlasEdgeItems(edges: readonly WorldEdge[], bundleEdges: boolean
     const out: AtlasEdgeItem[] = [];
     for (const e of edges) {
         if (consumed.has(e.id)) continue;
-        if (e.pairedEdgeId !== null && byId.has(e.pairedEdgeId) && e.sourceMap !== e.targetMap) {
+        if (e.pairedEdgeId !== null && byId.has(e.pairedEdgeId)) {
             consumed.add(e.id);
             consumed.add(e.pairedEdgeId);
             out.push({ primary: e, bidirectional: true, edgeIds: [e.id, e.pairedEdgeId] });
@@ -174,9 +174,9 @@ export function atlasEdgePathInfo(
     const x2 = Math.round(tPt.x);
     const y2 = Math.round(tPt.y);
 
-    if (e.sourceMap === e.targetMap) {
-        const cx = Math.round((x1 + x2) / 2 + 34);
-        const cy = Math.round(Math.min(y1, y2) - 36);
+    if (e.sourceMap === e.targetMap && Math.hypot(x2 - x1, y2 - y1) < 24) {
+        const cx = Math.round((x1 + x2) / 2 + 16);
+        const cy = Math.round(Math.min(y1, y2) - 18);
         return { d: `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`, mx: Math.round(0.25 * x1 + 0.5 * cx + 0.25 * x2), my: Math.round(0.25 * y1 + 0.5 * cy + 0.25 * y2) };
     }
     const dx = x2 - x1;
