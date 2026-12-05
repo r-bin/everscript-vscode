@@ -19,6 +19,7 @@ Last updated 2026-10-12 (v0.201.9).
 | [c-compilation-hirom-memory-map.md](c-compilation-hirom-memory-map.md) | **C compilation & HiROM memory map**: lessons from zelda3, LoROM vs HiROM, and linker/RTL architecture |
 | [asm-to-c-compilers.md](asm-to-c-compilers.md) | **SNES 65816 C compilation & parity**: compiler benchmark (Calypsi, loomcc, vbcc), setup, direct page, and ~1.0x parity guide |
 | [c-to-rom.md](c-to-rom.md) | **From reconstructed C to a game that plays identically**: zelda3 / smw / Super Metroid recomp compared, a worked `hle_func` example, gates per routine |
+| [c-readability.md](c-readability.md) | **Readable reconstructed C**: our bound C next to the MMX and Lufia 2 recomps, a worked before/after, what to do next and what not to copy |
 | [ghidra.md](ghidra.md) | **Ghidra + ghidra-snes**: what for, plugin gaps, setup with workarounds, VFS |
 | [docs/recomp/](https://github.com/r-bin/SecretOfEvermoreRecomp/blob/develop/docs/README.md) | **Static recompilation (snesrecomp)**: [setup](https://github.com/r-bin/SecretOfEvermoreRecomp/blob/develop/docs/setup.md), [Game RTL glue](https://github.com/r-bin/SecretOfEvermoreRecomp/blob/develop/docs/game-rtl.md), [debugging](https://github.com/r-bin/SecretOfEvermoreRecomp/blob/develop/docs/debugging.md), [bugs & roadmap](https://github.com/r-bin/SecretOfEvermoreRecomp/blob/develop/docs/bugs-and-todos.md) |
 | [rea.md](rea.md) | **REA** (MCP over Ghidra): answers, spike recipe and results |

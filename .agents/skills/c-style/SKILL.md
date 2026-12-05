@@ -1,6 +1,6 @@
 ---
 name: c-style
-description: Use when writing, binding or touching a file in reconstructed-c/: how readable bound C should look (enums, structs, names, comments, no magic numbers) without changing what it does.
+description: Use when writing, binding or touching a file in reconstructed-c/: how bound C reads like a program (names, named calls, comments, no magic numbers) without changing what it does.
 applyTo: "reconstructed-c/**"
 ---
 
@@ -36,6 +36,30 @@ follows the asm instruction by instruction (`AGENTS.md` rule 11).
   - Constants, bit masks, sizes, table addresses: a `#define` or enum near the top of the file.
 - **Numbers that stay.** `SOE_AT(0x9821)` marks and the return address of a hand-over are ROM
   addresses, which is what they mean. So are the small arithmetic steps of the asm (`+ 2`, `<< 1`).
+
+## Read like a program, not like the CPU
+
+The test: can someone with no asm open tell what each line does in the game? Evidence and a worked
+before/after (script opcode 0x6E): `docs/reverse-engineering/c-readability.md`.
+
+- **The file header says what, in game terms.** First line: `$BB:AAAA name (knowledge entry), RTL/RTS`.
+  Then what it does for the game, its inputs and outputs, and what is surprising. The rating block goes below.
+- **Call routines by name.** `soe_call_rtl(0x8FAAD3u, r)` makes the reader look the address up. Look it up
+  yourself (`soe://bus/<addr>` gives the name and a summary) and write a `#define` at the top of the file,
+  named after the routine, with a short comment. If the callee has no name yet, keep the address
+  and say what the call is for.
+- **Name repeated byte patterns.** A read-and-advance pair (`LONG16(SOE_DPPTR(r, ptr)) & 0xFF`, then
+  `ptr + 1`) becomes a `static inline` helper with a name, like `script_read_u8(r)`, used everywhere. A helper
+  only names code: it must compile to the same steps.
+- **Flag helpers are for flags someone reads.** Keep `soe_nz16` / `soe_carry` / `soe_rol16` where the
+  caller or a later branch uses the flag. Say who, in a short comment (`/* caller tests C */`).
+- **Marks keep the logic's shape.** When `SOE_AT` marks force a condition into a branch tree, compute each
+  test once into a named `bool` and keep a single place where the outcome happens. Check that the tree
+  means what the old condition meant, and run G1 on the file. This split is where a `== 0` turns into
+  `!= 0`, and the recomp's replay shows that only as a desync many frames later.
+- **Do not write:** one `goto` label per instruction (that models the CPU, not the routine); names that are
+  only addresses (`sub_8299`); timing checks inside the routine (beam position and cycle budgets belong to
+  the recomp's glue); ROM bytes as a guard (AGENTS.md §0.1).
 
 ## Rules that keep it honest
 
