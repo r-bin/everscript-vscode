@@ -72,17 +72,18 @@ Non-transition scripts account for the remaining `1,807` scripts (`81` `enter`, 
 
 ### 2.2 Six Concrete Detector Defects
 
-#### 1. Folded calls and loops hide `16` `load_map`s from `exit_room` blocks
+#### 1. Folded calls, folded parents, and listing cap hide `16` `load_map`s from `exit_room` blocks
 `buildMergedUnits` (`src/games/evermore/script-model/block-units.ts` lines 166–173) collapses any block where `b.folded === true` into a single `simple` unit whose `isLoadMap` flag is forced `false` for all inner lines. As a result, `16` reachable `load_map` instructions (`0x22`) produce **no `exit_room` block**:
 - **Folded call hiding `load_map` (`11`)**: `0x1b` Desert of Doom (`step-on#5`, `#14`, `#15` → `0x4f`), `0x1d` Vigor arena (`enter` → `0x4d`), `0x43` Omnitopia control room (`enter` ×2 → `0x00`), `0x51` Prehistoria huts (`enter` → `0x25`), `0x71` Ivor kitchen (`enter` and `step-on#21` → `0x73`), `0x7c` Castle outside (`enter` ×2 → `0x6e` / `0x5d`).
-- **Open call inside `0x22` Dark Forest `enter` (`4`)**: `$99bc8c..$99bccb` sit inside a non-folded call block in a script that hits `paths()` truncation.
-- **Unmerged instruction in `0x46` Professor's lab `enter` (`1`)**: `$9bcdd4` is reached by `walk()`/`paths()` but absent from `mergedScript`.
+- **Open call inside a folded parent `call` (`4`)**: in `0x22` Dark Forest `enter`, `$99bc8c..$99bccb` sit inside an unfolded `call` (`blkFolded: false`) whose *parent* `call` block has `folded: true`, so `buildMergedUnits` never recurses into it.
+- **Listing-length truncation in `mergedScript` (`1`)**: in `0x46` Professor's lab `enter` (`$9bdc6c`), the listing hits `4,050` lines and truncates `$9bc8d5` (`… not merged: the listing is long enough`), dropping `$9bcdd4` before `buildMergedUnits` ever sees it.
 
 #### 2. `paths()` misses `13` `load_map`s → `12` `exit_room` blocks lack target metadata
 `walk()` reaches `740` `load_map` instructions across room scripts, while `paths()` reaches `727` (`13` missed). Because `segmentTree` relies on `opts.exitPaths` (`changeMapAt`) to populate `ExitSectionMeta`, **`12` emitted `exit_room` blocks fall back to `targetMap = -1`**:
-- **256-path truncation (`truncated: true`)**: `0x14` Tinker's room `enter` (`$9986be`), `0x46` Lab `enter` (`$9bd888..$9bd88c`, 2 blocks), `0x51` Huts `enter`, `0x71` Kitchen `enter`.
-- **Async `thread` body not traversed by `paths()`**: `0x4a` Final boss `b-trigger#0..7` (`$9bb4ea` → `0x53` Sandpits, `8` trigger blocks) sits inside a `thread` block.
-- **Missed path in `0x37` Gomi's tower `step-on#2`**: `$99a301` → `0x7a` (`Ivor Tower sewer outlet`) is in an open `call` block (`pathsCount: 2, truncated: false`) yet absent from `exitPaths`.
+- **Async `thread` (`fact.k === 'start'`) not traversed by `paths()` (`9` blocks)**: `paths.ts` line 60 only inlines `fact.k === 'call' && fact.global === null` and ignores `fact.k === 'start'`. This breaks:
+  - `0x37` Gomi's tower `step-on#2` (`$99a301` → `0x7a`, `pathsCount: 2, truncated: false` — inside `thread` → `call` → `call`).
+  - `0x4a` Final boss `b-trigger#0..7` (`$9bb4ea` → `0x53`, `8` trigger blocks — inside `thread`).
+- **256-path truncation (`MAX_PATHS = 256`, `truncated: true`) (`3` blocks + `1` hidden)**: `0x14` Tinker's room `enter` (`$9986be` → `0x70`), `0x46` Lab `enter` (`$9bd88c` → `0x32`, 2 blocks), plus `0x51` and `0x71` `enter`s (which were already hidden by folded calls).
 
 #### 3. `ARRIVAL_COND_RE` & `INIT_COND_RE` word-boundary bug breaks Room Arrival (`enter`) detection
 In `src/games/evermore/script-model/block-units.ts` line 32 and `blocks.ts` line 45, the regexes end with a trailing `\b` and require a leading `\b` on `DUCT_EXIT_ARRIVAL`:
@@ -109,18 +110,21 @@ Result: **only `20 / 40` selector-reading enter scripts emit `enter` blocks** (`
 Applying last-write-wins normalization alone drops raw groups `641 → 631`, entrances `591 → 581`, and collisions `189 → 177`; collapsing spurious branch duplicates eliminates dozens more.
 
 #### 5. Unclassified door handshakes and source-side preamble ops (`316 / 641` dirty groups)
-Even among playable doors (`exit_door` / `exit_conditional` / `exit_special`), `66 / 354` are flagged dirty (`splitClean = false`) because `transition-audit.ts` does not yet recognize several real door handshakes and source-side cleanup patterns:
-- **Unclassified destination/transition handshakes**:
-  - `$7E:24B3` (`70` dirty exits), `$7E:24B5`, `$7E:24B7` — Ivor Dog Maze (`0x71`/`0x72`/`0x73`) chute/floor handshakes.
-  - `$7E:24F7` — Dark Forest (`0x1f`, `0x20`, `0x21`) destination room index (`169`, `119`, `146`, `-6`).
-  - `$7E:22EC:1` (`0x35`, `0x7d`) & `$7E:22EC:6` (`0x0a` ↔ `0x0c`), `$7E:22F5:2` (`0x11` → `0x0d`).
-  - `$7E:24FF..2505` + `$7E:22F8:3` — Omnitopia (`0x43` `b-trigger#3,#4`) transporter coordinates.
-  - `DOGGO_CLOSE = 0` (`8` playable doors: `0x0d`, `0x4f`), `on bug legs = 1` (`6` exits in `0x17`), `Falling into a pit = 1` (`0x05`, `0x06`, `0x4f`), `Unknown 'mids flag = 1` (`9` exits in `0x06`, `0x55`, `0x56`), `Dog unavailable` (`0x30`, `0x71`), `Coming from north end` + `DESERT WRAP X/Y` (`0x0a` → `0x1b`), `0x2350 = 0` (`0x30`), `0x23db = 32/48` (`0x05`, `0x06`).
-- **Unclassified source-side preamble / cleanup ops**:
-  - `tilePair 0x23b9` + `call_async $92ded8` (Omnitopia duct hatch open animation in `0x00`, `0x42`, `0x44`, `0x54`, `0x7e`).
-  - `0x24ab` (`162`), `0x24af` (`232`), `0x24ad` (`64`), `0x24b1` (`69`), `0x249d`/`0x249f`, `tilePair 0x249d`, `write_word_at`, `shake_screen` (`116`), `SCREEN SHAKING MAGNITUDE X/Y`, `attribute_bit` (`123`), `apply_screen_layers` (`64`), `open_message_box`/`_transparent` (`88`), `player_control` (`36`).
-  - `0x25` Fire Eyes' village (`step-on#10, #11`): clears 16 village state flags (`$22ef:7`, `$22f0:0..7`, `$22f1:0..2`, `0x2367`, `0x246f`, `0x2471`) on exit to `0x38`/`0x5b`.
-  - `enter_redirect` (`85 / 86` dirty): room-init work (`CHANGE_DOGGO`, `PACIFIED`, `0x2348`, `apply_screen_layers`, `tilePair 0x23e9/0x23ed`, `attach_script`, `Fade-in / start music`) runs before a conditional `load_map` and gets dumped into `unknownPreOps`.
+Of the `354` playable door exit groups (`exit_door` / `exit_conditional` / `exit_special`), **`66` are flagged dirty (`splitClean = false`)** — and in `exit_room` block segmentation, all `36` playable `exit_room` blocks with `excludedLines` have `exclKinds: []` (only branch `if`/`else` headers and one `sleep(16)` in `0x1a:step-on#1`). The `66` dirty playable doors break down cleanly into two gaps in `transition-audit.ts`:
+- **Unclassified destination selectors & transition handshakes (`~56` groups)**:
+  - `$7E:234C` (`1..5`) — **5** exits in `0x68` Crustacia outside (`step-on#6..10` → `0x30` Pirate ship cabins; missing subroom selector from `HANDSHAKE_CELLS`).
+  - `$7E:24F7` (`169, 119, 146, -6`) — **4** exits in `0x1f`/`0x20`/`0x21` Dark Forest (`step-on` → `0x22` destination room index).
+  - `$7E:23B9` (`1, 2, 3`) — **3** exits in `0x5e`/`0x5f` → `0x5d` Ebon Keep courtyard (`0x23b9 = ?` also in `0x06`).
+  - `$7E:22EC:1` (`0/1`) — **3** exits (`0x35 step-on#2` → `0x59`, `0x7d step-on#1,10` & `#2,11` → `0x7c`).
+  - `$7E:22EC:6` (`0/1`) — **3** exits (`0x08 step-on#1`, `0x0a step-on#9,#10` ↔ `0x0c`), plus `$7E:22F5:2 = 1` (`0x11 step-on#1` → `0x0d`).
+  - `$7E:24FF..2505` + `$7E:22F8:3` — **2** exits (`0x43 b-trigger#3,#4` Omnitopia transporters).
+  - `DOGGO_CLOSE = 0` (**8** exits: `0x0d step-on#0..3`, `0x4f step-on#19..21,#24`), `Unknown 'mids flag = 1` + `Dog/Boy unavailable` (**9** exits: `0x55`, `0x56`), `on bug legs = 1` (**6** exits: `0x17`), `Falling into a pit = 1` + `0x23db = 32/48` (**3** exits: `0x05`, `0x06`, `0x4f`), `0x2350 = 0` + `Dog unavailable = 0` (**4** exits: `0x30`, `0x68`), `Coming from north end` + `DESERT WRAP X?/Y?` (**2** exits: `0x0a`, `0x4f`).
+- **Source-side state resets / story flags before `load_map` (`~10` playable groups)**:
+  - `0x25` (`step-on#10,#11`) and `0x5c` (`step-on#1`): clear 16 Fire Eyes' village flags (`$22ef:7`, `$22f0:0..7`, `$22f1:0..2`, `0x2367`, `0x246f`, `0x2471`).
+  - `0x06` (`step-on#1,#15,#26` clearing `$22e4:3..4`, `$22e0:1`; `step-on#16` writing `0x2381..2387` + `player_control`), `0x0a` (`Market timer expired = 0`), `0x3c` (`Volcano - Viper commander spawn? = 1`), `0x3e` (`$22ee:2 = 0`), `0x5c` (`Act1 Raptors fought = 1`), `0x65` (`Swamp leafpad activated = 1`).
+- **`cutscene_transition` (`165 / 201` dirty) & `enter_redirect` (`85 / 86` dirty)**:
+  - `cutscene_transition` mixes Ivor Dog Maze handshakes (`$7E:24B3`/`$24B5`/`$24B7` + `player_control`), Omnitopia duct hatches (`tilePair 0x23b9` + `call_async $92ded8`), and cutscene ops (`shake_screen`, `attribute_bit`, `apply_screen_layers`, `open_message_box`/`_transparent`, `call_id(Fade-in / start music)`).
+  - `enter_redirect` walks from the `enter` script's entry point, pulling room-init work (`CHANGE_DOGGO`, `PACIFIED`, `0x2348`, `tilePair 0x23e9/0x23ed`, `attach_script`, `apply_screen_layers`) into `unknownPreOps`.
 
 #### 6. `39` `load_map` transitions live inside `0x3F attach_script` hooks (unseen by door audit)
 Neither `classifyRomScript` nor `audit.mts` follows script IDs passed to `0x3F attach_script` (operand `u16` script ID resolved via `ScriptRom.triggerScript()`), which hides **39 real `load_map` transitions**:
@@ -189,9 +193,9 @@ Only `0x15` (Brian's test room) has no enter script. Across the `126` present en
 | ID | Task | Owner File(s) | Target Metric (Done = 🟩) | State |
 |---|---|---|---|---|
 | **D1** | Fix `ARRIVAL_COND_RE` / `INIT_COND_RE` word boundaries + add `LOAD_EAST_CASTLE`, `PYRAMID_CURRENT_LEVEL`, `PRISON_CELL_EXIT_ID`, `PRISON_TOWN_EXIT` | `src/games/evermore/script-model/block-units.ts`, `blocks.ts` | `40 / 40` selector-reading enter scripts emit clean `enter` blocks (`0` missed hubs) | 🟥 |
-| **D2** | Unfold/inspect folded calls and async `thread`s containing `load_map`; raise/eliminate `paths()` truncation around exits | `block-units.ts`, `paths.ts` | `740 / 740` room `load_map`s covered by `exit_room` blocks; `0` blocks with `targetMap = -1` | 🟥 |
+| **D2** | Unfold/inspect folded calls (and folded-parent calls) containing `load_map`; traverse `fact.k === 'start'` threads in `paths.ts` and raise/bypass `MAX_PATHS = 256` & `mergedScript` line-cap truncation around exits | `block-units.ts`, `merged.ts`, `paths.ts` | `740 / 740` room `load_map`s covered by `exit_room` blocks; `0` blocks with `targetMap = -1` | 🟥 |
 | **D3** | Normalize `selectorWrites` to last-write-wins + collapse spurious conditional branch duplicates | `transition-audit.ts` | Eliminate phantom collisions (`0x73`, fire pits, `0x56`/`0x58`, `0x11`, `0x51`) | 🟥 |
-| **D4** | Classify remaining door handshakes (`$7E:24B3`/`$24B5`/`$24B7`, `$7E:24F7`, `$7E:22EC:1`/`$22EC:6`, `$7E:24FF..2505`, `$22F8:3`, `DOGGO_CLOSE`, etc.) & source preamble ops; separate `enter_redirect` room init | `classify.ts`, `line-usage.ts`, `transition-audit.ts` | `~100%` clean split on playable door exits (`354 / 354`) | 🟥 |
+| **D4** | Classify remaining door handshakes (`$7E:234C`, `$7E:23B9`, `$7E:24B3`/`24B5`/`24B7`, `$7E:24F7`, `$7E:22EC:1`/`6`, `$7E:22F5:2`, `$7E:24FF..2505`, `$22F8:3`, `DOGGO_CLOSE`, etc.) & source preamble/cleanup ops; separate `enter_redirect` room init | `classify.ts`, `line-usage.ts`, `transition-audit.ts` | `~100%` clean split on playable door exits (`354 / 354`) | 🟥 |
 | **D5** | Walk `0x3F attach_script` (`0x0001` Escape/Select, `0x0200`/`0x0300` Boss Death) in audit | `transition-audit.ts`, `tools/script-classify/audit.mts` | All `39` attached-script `load_map`s surfaced and typed (`escape_hook`, `boss_exit`, `character_switch`) | 🟥 |
 | **D6** | Add geometric + selector-aware 1:1 door-pair matcher (`(raw - off) * 2` + `$7E:24FD` Metroplex pairing) to `audit.mts` | `transition-audit.ts`, `tools/script-classify/audit.mts` | Automated coupled-pair / one-way / shared-exit door graph report | 🟥 |
 | **D7** | Phase 1 Decoupled Portal PoC (`tools/open-evermore/demos/`) | `tools/open-evermore/` | Two `0x51` huts + one cross-act door proven in MesenCE | 🟥 |
