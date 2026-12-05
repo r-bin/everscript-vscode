@@ -8,10 +8,10 @@ function buildWorldTabHtml(): string {
         '<span class="scr-title">World Map</span>' +
         '<span class="wld-stats" id="wld-stats">Loading…</span>' +
         '<div class="scr-seg wld-presets" role="group">' +
-        '<button class="scr-seg-btn scr-on" data-wld-preset="all">All</button>' +
-        '<button class="scr-seg-btn" data-wld-preset="walkable">Walkable Doors</button>' +
-        '<button class="scr-seg-btn" data-wld-preset="cutscenes">Cutscene Chains</button>' +
+        '<button class="scr-seg-btn scr-on" data-wld-preset="doors">Doors</button>' +
+        '<button class="scr-seg-btn" data-wld-preset="cutscenes">Cutscenes</button>' +
         '<button class="scr-seg-btn" data-wld-preset="rando">Door Rando</button>' +
+        '<button class="scr-seg-btn" data-wld-preset="all">All</button>' +
         '</div>' +
         '<select class="wld-sel" id="wld-act" title="Filter by Act">' +
         '<option value="">All Acts</option>' +
@@ -41,7 +41,7 @@ function buildWorldTabHtml(): string {
         '</defs>' +
         '<g id="wld-viewport"></g>' +
         '</svg>' +
-        '<div class="wld-hud" id="wld-hud">Drag to pan · Scroll to zoom · Click room or edge to inspect</div>' +
+        '<div class="wld-hud" id="wld-hud">Hover room to trace · Drag to pan · Scroll to zoom · Esc clears focus</div>' +
         '</div>' +
         '<div class="scr-side wld-side" id="wld-side"><div class="scr-empty">Select a room, edge, or cutscene chain.</div></div>' +
         '</div>' +

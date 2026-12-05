@@ -110,13 +110,15 @@ async function dom(rom: Buffer | null) {
         await page.waitForTimeout(80);
     };
 
-    await test('renders all rooms, edges, and filter chips on World tab open', async () => {
+    await test('renders default bundled Doors view with category & detail filters', async () => {
         await page.click('.tab[data-tab="world"]');
         await pump();
         const expectedRooms = rom ? 127 : 3;
         assert.strictEqual(await page.locator('#wld-viewport .wld-node').count(), expectedRooms);
-        assert.ok(await page.locator('#wld-viewport .wld-edge').count() >= 3);
+        assert.strictEqual(await page.locator('#wld-filters [data-wld-cat]').count(), 4);
         assert.strictEqual(await page.locator('#wld-filters .wld-kchip').count(), 12);
+        assert.strictEqual(await page.locator('#wld-filters .wld-kdetails[hidden]').count(), 1);
+        assert.strictEqual(await page.locator('[data-wld-preset="doors"].scr-on').count(), 1);
         const box = await page.locator('#wld-viewport .wld-node').first().boundingBox();
         assert.ok(box && box.width > 10 && box.height > 10, 'node must render with non-zero size');
         if (process.env.WORLD_TAB_SHOT) {
@@ -124,16 +126,32 @@ async function dom(rom: Buffer | null) {
         }
     });
 
-    await test('presets and kind filter pills update rendered edges cleanly', async () => {
-        const before = await page.locator('#wld-viewport .wld-edge').count();
-        await page.click('[data-wld-preset="walkable"]');
-        const walkable = await page.locator('#wld-viewport .wld-edge').count();
-        assert.ok(walkable < before, 'walkable preset should hide cutscene_chain edges');
-        await page.click('[data-wld-preset="all"]');
-        assert.strictEqual(await page.locator('#wld-viewport .wld-edge').count(), before);
+    await test('toggling Doors, Cutscenes, Bundle parallel, and Kinds details works cleanly', async () => {
+        const doorsBundled = await page.locator('#wld-viewport .wld-edge').count();
+        await page.click('[data-wld-cat="cutscenes"]');
+        const bothBundled = await page.locator('#wld-viewport .wld-edge').count();
+        assert.ok(bothBundled > doorsBundled, 'enabling Cutscenes should add edges on top of Doors');
+        if (process.env.WORLD_TAB_SHOT) {
+            await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-cutscenes.png') });
+        }
+
+        await page.click('[data-wld-bundle]');
+        const bothUnbundled = await page.locator('#wld-viewport .wld-edge').count();
+        assert.ok(rom ? bothUnbundled > bothBundled : bothUnbundled >= bothBundled, 'unbundling should expand parallel links');
+
+        await page.click('[data-wld-cat="doors"]');
+        const cutscenesOnly = await page.locator('#wld-viewport .wld-edge').count();
+        assert.ok(cutscenesOnly < bothUnbundled, 'toggling Doors off should leave only Cutscenes');
+
+        await page.click('[data-wld-details]');
+        assert.strictEqual(await page.locator('#wld-filters .wld-kdetails[hidden]').count(), 0);
+        await page.click('[data-wld-details]');
+        await page.click('[data-wld-bundle]');
+        await page.click('[data-wld-preset="doors"]');
+        assert.strictEqual(await page.locator('#wld-viewport .wld-edge').count(), doorsBundled);
     });
 
-    await test('selecting a room populates inspector and opens Maps tab on click', async () => {
+    await test('selecting a room populates inspector, supports Clear Focus and Open in Maps', async () => {
         await page.click('#wld-rail [data-wld-room="51"]');
         const sideText = await page.textContent('#wld-side');
         assert.ok(sideText && sideText.includes('0x33'));
@@ -144,16 +162,21 @@ async function dom(rom: Buffer | null) {
         await page.click('#wld-side [data-wld-edge]');
         const edgeText = await page.textContent('#wld-side');
         assert.ok(edgeText && edgeText.includes('Edge #'));
+        await page.click('#wld-side [data-wld-clear]');
+        assert.strictEqual(await page.locator('#wld-viewport .wld-edges-hi .wld-edge').count(), 0);
         await page.click('#wld-rail [data-wld-room="51"]');
         await page.click('#wld-side [data-wld-open-maps]');
         assert.strictEqual(await page.locator('.tab[data-tab="rooms"].tab-active').count(), 1);
         await page.click('.tab[data-tab="world"]');
     });
 
-    await test('selecting a cutscene chain highlights its rooms and fits viewport', async () => {
+    await test('selecting a cutscene chain highlights foreground step edges even when Cutscenes filter is off', async () => {
+        await page.click('[data-wld-preset="doors"]');
         await page.click('#wld-rail [data-wld-chain="0"]');
         const sideText = await page.textContent('#wld-side');
         assert.ok(sideText && sideText.includes('Cutscene Chain #0'));
+        assert.ok(await page.locator('#wld-viewport .wld-edges-hi .wld-edge').count() >= 1);
+        assert.ok(await page.locator('#wld-viewport .wld-step-badge').count() >= 1);
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-chain-selected.png') });
         }

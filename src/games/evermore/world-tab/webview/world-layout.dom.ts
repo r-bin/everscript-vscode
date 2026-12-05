@@ -30,13 +30,46 @@ export interface GraphLayout {
 const ACT_ORDER: WorldAct[] = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'];
 const NODE_W = 156;
 const NODE_H = 40;
-const GAP_X = 36;
-const GAP_Y = 26;
+const GAP_X = 52;
+const GAP_Y = 36;
 const ZONE_PAD_X = 24;
 const ZONE_PAD_TOP = 42;
 const ZONE_PAD_BOT = 24;
-const ZONE_GAP_X = 56;
+const ZONE_GAP_X = 84;
 const OUTER_PAD = 28;
+
+export type EdgeCategory = 'doors' | 'cutscenes' | 'special' | 'loops';
+
+export interface EdgeCategoryMeta {
+    id: EdgeCategory;
+    label: string;
+    color: string;
+    kinds: readonly ConnectionKind[];
+}
+
+export const EDGE_CATEGORIES: readonly EdgeCategoryMeta[] = [
+    { id: 'doors', label: 'Doors', color: '#3fb950', kinds: ['static_door', 'conditional_door', 'interactive_door', 'selector_portal'] },
+    { id: 'cutscenes', label: 'Cutscenes', color: '#f472b6', kinds: ['cutscene_door', 'cutscene_chain', 'boss_death_exit'] },
+    { id: 'special', label: 'Warps & Hooks', color: '#38bdf8', kinds: ['windwalker_flight', 'one_way_drop', 'escape_hook', 'character_switch'] },
+    { id: 'loops', label: 'Self Loops', color: '#64748b', kinds: ['self_loop'] },
+];
+
+const KIND_CATEGORY: Record<ConnectionKind, EdgeCategory> = {
+    static_door: 'doors',
+    conditional_door: 'doors',
+    interactive_door: 'doors',
+    selector_portal: 'doors',
+    cutscene_door: 'cutscenes',
+    cutscene_chain: 'cutscenes',
+    boss_death_exit: 'cutscenes',
+    windwalker_flight: 'special',
+    one_way_drop: 'special',
+    escape_hook: 'special',
+    character_switch: 'special',
+    self_loop: 'loops',
+};
+
+export const categoryOfKind = (kind: ConnectionKind): EdgeCategory => KIND_CATEGORY[kind];
 
 export const KIND_META: Record<ConnectionKind, { label: string; color: string; dash?: string; desc: string }> = {
     static_door: { label: 'Static Door (1:1)', color: '#3fb950', desc: 'Permanent bidirectional step-on door between 2 rooms' },
@@ -135,29 +168,40 @@ export function layoutWorldGraph(graph: WorldGraph): GraphLayout {
     return { width: Math.max(800, curX - ZONE_GAP_X + OUTER_PAD), height: maxH, zones, pos };
 }
 
-/** Compute an SVG path `d` for an edge, separating parallel/bidirectional edges cleanly. */
-export function edgePathD(
+export interface EdgePathInfo {
+    d: string;
+    mx: number;
+    my: number;
+}
+
+/** Compute SVG path `d` plus Bezier curve midpoint `(mx, my)` for badges/step numbers. */
+export function edgePathInfo(
     e: Pick<WorldEdge, 'sourceMap' | 'targetMap'>,
     a: NodeBox,
     b: NodeBox,
     slotIndex: number,
     slotCount: number,
-): string {
+): EdgePathInfo {
     if (e.sourceMap === e.targetMap) {
         const x0 = a.x + a.w - 14;
         const y0 = a.y + 4;
-        return `M${x0},${y0} C${x0 + 36},${y0 - 34} ${x0 + 44},${y0 + 28} ${a.x + a.w},${a.cy + 4}`;
+        return {
+            d: `M${x0},${y0} C${x0 + 36},${y0 - 34} ${x0 + 44},${y0 + 28} ${a.x + a.w},${a.cy + 4}`,
+            mx: Math.round(a.x + a.w + 20),
+            my: Math.round(y0 - 6),
+        };
     }
     const dx = b.cx - a.cx;
     const dy = b.cy - a.cy;
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len;
     const ny = dx / len;
-    const spread = slotCount <= 1 ? (e.sourceMap < e.targetMap ? 12 : -12) : (slotIndex - (slotCount - 1) / 2) * 20;
+    const step = slotCount <= 1 ? 0 : Math.min(18, 120 / Math.max(1, slotCount - 1));
+    const spread = slotCount <= 1 ? (e.sourceMap < e.targetMap ? 12 : -12) : (slotIndex - (slotCount - 1) / 2) * step;
     const crossBoost = Math.abs(dx) > 360 ? Math.min(80, Math.abs(dx) * 0.08) * (e.sourceMap < e.targetMap ? -1 : 1) : 0;
     const curve = spread + crossBoost;
-    const mx = (a.cx + b.cx) / 2 + nx * curve;
-    const my = (a.cy + b.cy) / 2 + ny * curve;
+    const cx = (a.cx + b.cx) / 2 + nx * curve;
+    const cy = (a.cy + b.cy) / 2 + ny * curve;
 
     // Trim endpoints to node box edges along direction toward control point.
     const trim = (box: NodeBox, tx: number, ty: number) => {
@@ -168,7 +212,79 @@ export function edgePathD(
         const t = Math.min(1, Math.min(sx, sy));
         return [Math.round(box.cx + vx * t), Math.round(box.cy + vy * t)];
     };
-    const [x1, y1] = trim(a, mx, my);
-    const [x2, y2] = trim(b, mx, my);
-    return `M${x1},${y1} Q${Math.round(mx)},${Math.round(my)} ${x2},${y2}`;
+    const [x1, y1] = trim(a, cx, cy);
+    const [x2, y2] = trim(b, cx, cy);
+    return {
+        d: `M${x1},${y1} Q${Math.round(cx)},${Math.round(cy)} ${x2},${y2}`,
+        mx: Math.round(0.25 * x1 + 0.5 * cx + 0.25 * x2),
+        my: Math.round(0.25 * y1 + 0.5 * cy + 0.25 * y2),
+    };
+}
+
+/** Backwards-compatible wrapper returning only the SVG path string. */
+export function edgePathD(
+    e: Pick<WorldEdge, 'sourceMap' | 'targetMap'>,
+    a: NodeBox,
+    b: NodeBox,
+    slotIndex: number,
+    slotCount: number,
+): string {
+    return edgePathInfo(e, a, b, slotIndex, slotCount).d;
+}
+
+export interface BundledEdge {
+    primary: WorldEdge;
+    kind: ConnectionKind;
+    category: EdgeCategory;
+    sourceMap: number;
+    targetMap: number;
+    bidirectional: boolean;
+    edgeIds: number[];
+    count: number;
+}
+
+const KIND_PRIORITY: Partial<Record<ConnectionKind, number>> = {
+    static_door: 1,
+    conditional_door: 2,
+    interactive_door: 3,
+    selector_portal: 4,
+    cutscene_chain: 5,
+    cutscene_door: 6,
+};
+
+/** Collapse parallel edges between the same unordered room pair & category into a single clean arrow. */
+export function bundleVisibleEdges(edges: readonly WorldEdge[]): BundledEdge[] {
+    const groups = new Map<string, WorldEdge[]>();
+    for (const e of edges) {
+        const cat = categoryOfKind(e.kind);
+        const a = e.sourceMap;
+        const b = e.targetMap;
+        const key = a === b ? `loop-${a}` : (a < b ? `${a}-${b}-${cat}` : `${b}-${a}-${cat}`);
+        const list = groups.get(key);
+        if (list) list.push(e); else groups.set(key, [e]);
+    }
+    const out: BundledEdge[] = [];
+    for (const list of groups.values()) {
+        let primary = list[0];
+        let bestPri = KIND_PRIORITY[primary.kind] ?? 99;
+        let hasFwd = false;
+        let hasRev = false;
+        const s0 = primary.sourceMap;
+        for (const e of list) {
+            if (e.sourceMap === s0) hasFwd = true; else hasRev = true;
+            const pri = KIND_PRIORITY[e.kind] ?? 99;
+            if (pri < bestPri) { bestPri = pri; primary = e; }
+        }
+        out.push({
+            primary,
+            kind: primary.kind,
+            category: categoryOfKind(primary.kind),
+            sourceMap: primary.sourceMap,
+            targetMap: primary.targetMap,
+            bidirectional: hasFwd && hasRev && primary.sourceMap !== primary.targetMap,
+            edgeIds: list.map((e) => e.id),
+            count: list.length,
+        });
+    }
+    return out;
 }

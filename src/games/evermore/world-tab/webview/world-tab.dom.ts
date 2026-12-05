@@ -3,17 +3,15 @@
 // Strictly follows webview-dom-safety: dataset bind guard, target walk-up, [hidden] CSS, no alerts.
 
 import type { ConnectionKind, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
-import { esc, renderInspectorHtml } from './world-inspector.dom';
-import { KIND_META, edgePathD, layoutWorldGraph, type GraphLayout } from './world-layout.dom';
+import { esc, renderFiltersHtml, renderInspectorHtml, renderRailHtml, renderViewportSvgHtml } from './world-inspector.dom';
+import { EDGE_CATEGORIES, KIND_META, layoutWorldGraph, type GraphLayout } from './world-layout.dom';
 
-type Preset = 'all' | 'walkable' | 'cutscenes' | 'rando';
+type Preset = 'doors' | 'cutscenes' | 'rando' | 'all' | '';
 
 const ALL_KINDS = Object.keys(KIND_META) as ConnectionKind[];
-const WALKABLE_KINDS = new Set<ConnectionKind>(['static_door', 'conditional_door', 'interactive_door', 'selector_portal', 'cutscene_door', 'windwalker_flight', 'one_way_drop', 'boss_death_exit']);
-const CUTSCENE_KINDS = new Set<ConnectionKind>(['cutscene_chain', 'cutscene_door', 'boss_death_exit']);
+const DOORS_KINDS = new Set<ConnectionKind>(EDGE_CATEGORIES[0].kinds);
+const CUTSCENE_KINDS = new Set<ConnectionKind>(EDGE_CATEGORIES[1].kinds);
 const RANDO_KINDS = new Set<ConnectionKind>(['static_door', 'conditional_door', 'interactive_door', 'selector_portal', 'windwalker_flight', 'one_way_drop']);
-
-const KIND_ORDER = ALL_KINDS;
 
 function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom: ((id: number) => void) | null): void {
     if (typeof window === 'undefined' || !window.addEventListener) return;
@@ -26,13 +24,18 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         layout: null as GraphLayout | null,
         requested: false,
         error: '',
-        preset: 'all' as Preset,
-        enabledKinds: new Set<ConnectionKind>(ALL_KINDS),
+        preset: 'doors' as Preset,
+        enabledKinds: new Set<ConnectionKind>(DOORS_KINDS),
+        bundleEdges: true,
+        showDetails: false,
+        chainsCollapsed: false,
         actFilter: '',
         query: '',
         selectedRoom: null as number | null,
         selectedEdge: null as number | null,
         selectedChain: null as number | null,
+        selectedBundle: null as number[] | null,
+        hasFocus: false,
         tx: 0,
         ty: 0,
         scale: 1,
@@ -81,15 +84,27 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         return visibleRooms.has(e.sourceMap) || visibleRooms.has(e.targetMap);
     }
 
+    function sameSet(a: ReadonlySet<ConnectionKind>, b: ReadonlySet<ConnectionKind>): boolean {
+        if (a.size !== b.size) return false;
+        for (const k of a) if (!b.has(k)) return false;
+        return true;
+    }
+
+    function syncPresetButtons(): void {
+        const sets: Record<string, ReadonlySet<ConnectionKind>> = {
+            doors: DOORS_KINDS, cutscenes: CUTSCENE_KINDS, rando: RANDO_KINDS, all: new Set(ALL_KINDS),
+        };
+        let matched: Preset = '';
+        for (const [k, s] of Object.entries(sets)) if (sameSet(st.enabledKinds, s)) { matched = k as Preset; break; }
+        st.preset = matched;
+        pane!.querySelectorAll<HTMLElement>('[data-wld-preset]').forEach((b) => {
+            b.classList.toggle('scr-on', b.dataset.wldPreset === matched);
+        });
+    }
+
     function renderFilters(): void {
         if (!st.graph) { elFilters.innerHTML = ''; return; }
-        const counts = st.graph.stats.byKind;
-        elFilters.innerHTML = KIND_ORDER.map((k) => {
-            const m = KIND_META[k];
-            const on = st.enabledKinds.has(k);
-            return `<button class="scr-chip wld-kchip${on ? ' wld-kon' : ''}" data-wld-kind="${k}" title="${esc(m.desc)}" style="--kcol:${m.color}">` +
-                `<span class="wld-dot"></span>${esc(m.label)} <b>${counts[k] ?? 0}</b></button>`;
-        }).join('');
+        elFilters.innerHTML = renderFiltersHtml(st.graph, st.enabledKinds, st.bundleEdges, st.showDetails);
     }
 
     function renderStats(): void {
@@ -100,55 +115,29 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             `<span class="wld-clean-stat">${s.cleanEdges} clean</span> / <span class="wld-dirty-stat">${s.dirtyEdges} dirty</span>`;
     }
 
-    function renderRail(visibleRooms: ReadonlySet<number>): void {
-        if (!st.graph) return;
-        const g = st.graph;
-        const out: string[] = [];
-        out.push(`<div class="scr-group">Cutscene & Boss Chains (${g.cutsceneChains.length})</div>`);
-        for (const c of g.cutsceneChains.slice(0, 20)) {
-            const sel = st.selectedChain === c.id ? ' scr-sel' : '';
-            out.push(`<div class="scr-item${sel}" data-wld-chain="${c.id}" title="${esc(c.rooms.map((id) => g.rooms[id]?.hex).join(' → '))}">` +
-                `<span class="scr-item-main">${esc(c.label)}</span><span class="scr-item-sub">${c.rooms.length}r</span></div>`);
-        }
-
-        const acts = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'] as const;
-        for (const act of acts) {
-            const list = g.rooms.filter((r) => r.act === act && visibleRooms.has(r.mapId));
-            if (list.length === 0) continue;
-            out.push(`<div class="scr-group">${act} (${list.length})</div>`);
-            for (const r of list) {
-                const sel = st.selectedRoom === r.mapId ? ' scr-sel' : '';
-                out.push(`<div class="scr-item${sel}" data-wld-room="${r.mapId}">` +
-                    `<code>${r.hex}</code> <span class="scr-item-main">${esc(r.shortName)}</span>` +
-                    `<span class="scr-item-sub">${r.outEdgeIds.length}↗ ${r.inEdgeIds.length}↙</span></div>`);
-            }
-        }
-        elRail.innerHTML = out.join('') || '<div class="scr-empty">No matching rooms.</div>';
-    }
-
     function renderGraph(): void {
         if (!st.graph || !st.layout) return;
         const g = st.graph;
-        const lay = st.layout;
         const visRooms = new Set<number>(g.rooms.filter(roomMatches).map((r) => r.mapId));
-        const visEdges = g.edges.filter((e) => edgeVisible(e, visRooms));
 
         // Highlight set when a room, edge, or cutscene chain is selected.
         const hiRooms = new Set<number>();
-        const hiEdges = new Set<number>();
+        const hiEdgeIds = new Set<number>();
         let hasFocus = false;
+        let chainStepMap: Map<number, number> | null = null;
         if (st.selectedChain !== null && g.cutsceneChains[st.selectedChain]) {
             hasFocus = true;
             const c = g.cutsceneChains[st.selectedChain];
             c.rooms.forEach((id) => hiRooms.add(id));
-            c.edgeIds.forEach((id) => hiEdges.add(id));
+            chainStepMap = new Map();
+            c.edgeIds.forEach((id, i) => { hiEdgeIds.add(id); chainStepMap!.set(id, i + 1); });
         } else if (st.selectedEdge !== null && g.edges[st.selectedEdge]) {
             hasFocus = true;
             const e = g.edges[st.selectedEdge];
-            hiEdges.add(e.id);
+            hiEdgeIds.add(e.id);
             hiRooms.add(e.sourceMap);
             hiRooms.add(e.targetMap);
-            if (e.pairedEdgeId !== null) hiEdges.add(e.pairedEdgeId);
+            if (e.pairedEdgeId !== null) hiEdgeIds.add(e.pairedEdgeId);
         } else if (st.selectedRoom !== null && g.rooms[st.selectedRoom]) {
             hasFocus = true;
             const r = g.rooms[st.selectedRoom];
@@ -156,73 +145,50 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             for (const eid of [...r.outEdgeIds, ...r.inEdgeIds]) {
                 const e = g.edges[eid];
                 if (!st.enabledKinds.has(e.kind)) continue;
-                hiEdges.add(eid);
+                hiEdgeIds.add(eid);
                 hiRooms.add(e.sourceMap);
                 hiRooms.add(e.targetMap);
             }
         }
+        st.hasFocus = hasFocus;
 
-        // Group parallel edges between same unordered room pair to separate Bezier curves.
-        const pairTotals = new Map<string, number>();
-        const pairSeen = new Map<string, number>();
-        for (const e of visEdges) {
-            const pk = e.sourceMap < e.targetMap ? `${e.sourceMap}-${e.targetMap}` : `${e.targetMap}-${e.sourceMap}`;
-            pairTotals.set(pk, (pairTotals.get(pk) ?? 0) + 1);
-        }
-
-        const parts: string[] = [];
-        for (const z of lay.zones) {
-            if (st.actFilter && z.act !== st.actFilter) continue;
-            parts.push(`<g class="wld-zone"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8"/>` +
-                `<text x="${z.x + 12}" y="${z.y + 24}">${esc(z.act)}</text></g>`);
-        }
-
-        for (const e of visEdges) {
-            const a = lay.pos[e.sourceMap];
-            const b = lay.pos[e.targetMap];
-            if (!a || !b) continue;
-            const pk = e.sourceMap < e.targetMap ? `${e.sourceMap}-${e.targetMap}` : `${e.targetMap}-${e.sourceMap}`;
-            const idx = pairSeen.get(pk) ?? 0;
-            pairSeen.set(pk, idx + 1);
-            const d = edgePathD(e, a, b, idx, pairTotals.get(pk) ?? 1);
-            const m = KIND_META[e.kind];
-            const lit = hiEdges.has(e.id);
-            const dim = hasFocus && !lit;
-            const sel = st.selectedEdge === e.id;
-            const cls = `wld-edge${lit ? ' wld-lit' : ''}${dim ? ' wld-dim' : ''}${sel ? ' wld-esel' : ''}`;
-            const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
-            parts.push(`<path class="${cls}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(g.rooms[e.sourceMap]?.hex)} → ${esc(g.rooms[e.targetMap]?.hex)} (${esc(m.label)})</title></path>`);
-        }
-
-        for (const r of g.rooms) {
-            const box = lay.pos[r.mapId];
-            if (!box) continue;
-            if (st.actFilter && r.act !== st.actFilter) continue;
-            const visible = visRooms.has(r.mapId) || hiRooms.has(r.mapId);
-            const dim = (!visible) || (hasFocus && !hiRooms.has(r.mapId));
-            const sel = st.selectedRoom === r.mapId;
-            const cls = `wld-node wld-role-${r.role}${sel ? ' wld-nsel' : ''}${dim ? ' wld-dim' : ''}`;
-            const label = r.shortName.length > 20 ? r.shortName.slice(0, 19) + '…' : r.shortName;
-            parts.push(`<g class="${cls}" data-wld-node="${r.mapId}" transform="translate(${box.x},${box.y})">` +
-                `<rect width="${box.w}" height="${box.h}" rx="5"/>` +
-                `<text class="wld-nhex" x="7" y="15">${r.hex}</text>` +
-                `<text class="wld-ncnt" x="${box.w - 7}" y="15" text-anchor="end">${r.outEdgeIds.length}↗ ${r.inEdgeIds.length}↙</text>` +
-                `<text class="wld-nname" x="7" y="30">${esc(label)}</text></g>`);
-        }
-
-        elViewport.innerHTML = parts.join('');
+        const bgEdges = g.edges.filter((e) => !hiEdgeIds.has(e.id) && edgeVisible(e, visRooms));
+        const hiEdges = [...hiEdgeIds].map((id) => g.edges[id]).filter(Boolean);
+        elViewport.innerHTML = renderViewportSvgHtml({
+            graph: g,
+            layout: st.layout,
+            visRooms,
+            bgEdges,
+            hiEdges,
+            hiRooms,
+            hasFocus,
+            bundleEdges: st.bundleEdges,
+            actFilter: st.actFilter,
+            selectedRoom: st.selectedRoom,
+            selectedEdge: st.selectedEdge,
+            chainStepMap,
+        });
         elSvg.setAttribute('viewBox', `0 0 ${elWrap.clientWidth || 900} ${elWrap.clientHeight || 580}`);
         applyTransform();
-        renderRail(visRooms);
+        elRail.innerHTML = renderRailHtml(g, visRooms, st.actFilter, st.query, st.selectedRoom, st.selectedChain, st.chainsCollapsed);
     }
 
     function renderInspector(): void {
         if (!st.graph) { elSide.innerHTML = `<div class="scr-empty">${esc(st.error || 'No graph loaded.')}</div>`; return; }
         elSide.innerHTML = renderInspectorHtml(
             st.graph,
-            { room: st.selectedRoom, edge: st.selectedEdge, chain: st.selectedChain },
+            { room: st.selectedRoom, edge: st.selectedEdge, chain: st.selectedChain, bundleIds: st.selectedBundle },
             Boolean(gotoRoom),
         );
+    }
+
+    function clearSelection(): void {
+        st.selectedRoom = null;
+        st.selectedEdge = null;
+        st.selectedChain = null;
+        st.selectedBundle = null;
+        renderGraph();
+        renderInspector();
     }
 
     function refreshAll(): void {
@@ -277,6 +243,27 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         applyTransform();
     }, { passive: false });
 
+    // Hover focus highlighting without rebuilding SVG
+    function clearHover(): void {
+        elViewport.classList.remove('wld-hovering');
+        elViewport.querySelectorAll('.wld-hlit').forEach((el) => el.classList.remove('wld-hlit'));
+    }
+    elSvg.addEventListener('pointerover', (e) => {
+        if (dragging || st.hasFocus) return;
+        const node = (e.target as Element | null)?.closest<HTMLElement>('[data-wld-node]');
+        if (!node) { clearHover(); return; }
+        const id = node.dataset.wldNode!;
+        clearHover();
+        elViewport.classList.add('wld-hovering');
+        node.classList.add('wld-hlit');
+        elViewport.querySelectorAll<HTMLElement>(`[data-src="${id}"], [data-dst="${id}"]`).forEach((el) => {
+            el.classList.add('wld-hlit');
+            const peer = el.dataset.src === id ? el.dataset.dst : el.dataset.src;
+            if (peer) elViewport.querySelector(`[data-wld-node="${peer}"]`)?.classList.add('wld-hlit');
+        });
+    });
+    elSvg.addEventListener('pointerleave', clearHover);
+
     // Single delegated click handler on pane (walks up via closest)
     pane.addEventListener('click', (e) => {
         if (moved) { moved = false; return; }
@@ -294,17 +281,34 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const presetBtn = t.closest<HTMLElement>('[data-wld-preset]');
         if (presetBtn) {
             const p = presetBtn.dataset.wldPreset as Preset;
-            st.preset = p;
-            pane.querySelectorAll('[data-wld-preset]').forEach((b) => b.classList.toggle('scr-on', b === presetBtn));
-            st.enabledKinds = new Set(p === 'walkable' ? WALKABLE_KINDS : p === 'cutscenes' ? CUTSCENE_KINDS : p === 'rando' ? RANDO_KINDS : ALL_KINDS);
+            st.enabledKinds = new Set(p === 'doors' ? DOORS_KINDS : p === 'cutscenes' ? CUTSCENE_KINDS : p === 'rando' ? RANDO_KINDS : ALL_KINDS);
+            syncPresetButtons();
             refreshAll();
             return;
         }
+
+        const catBtn = t.closest<HTMLElement>('[data-wld-cat]');
+        if (catBtn) {
+            const cat = EDGE_CATEGORIES.find((c) => c.id === catBtn.dataset.wldCat);
+            if (cat) {
+                const anyOn = cat.kinds.some((k) => st.enabledKinds.has(k));
+                for (const k of cat.kinds) if (anyOn) st.enabledKinds.delete(k); else st.enabledKinds.add(k);
+                syncPresetButtons();
+                refreshAll();
+            }
+            return;
+        }
+
+        if (t.closest('[data-wld-bundle]')) { st.bundleEdges = !st.bundleEdges; refreshAll(); return; }
+        if (t.closest('[data-wld-details]')) { st.showDetails = !st.showDetails; renderFilters(); return; }
+        if (t.closest('[data-wld-toggle-chains]')) { st.chainsCollapsed = !st.chainsCollapsed; renderGraph(); return; }
+        if (t.closest('[data-wld-clear]')) { clearSelection(); return; }
 
         const kindBtn = t.closest<HTMLElement>('[data-wld-kind]');
         if (kindBtn) {
             const k = kindBtn.dataset.wldKind as ConnectionKind;
             if (st.enabledKinds.has(k)) st.enabledKinds.delete(k); else st.enabledKinds.add(k);
+            syncPresetButtons();
             refreshAll();
             return;
         }
@@ -322,7 +326,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const chainEl = t.closest<HTMLElement>('[data-wld-chain]');
         if (chainEl && st.graph && st.layout) {
             const cid = Number(chainEl.dataset.wldChain);
-            st.selectedChain = cid; st.selectedRoom = null; st.selectedEdge = null;
+            st.selectedChain = cid; st.selectedRoom = null; st.selectedEdge = null; st.selectedBundle = null;
             const boxes = st.graph.cutsceneChains[cid]?.rooms.map((id) => st.layout!.pos[id]).filter(Boolean) ?? [];
             if (boxes.length) {
                 const minX = Math.min(...boxes.map((b) => b.x)) - 40, minY = Math.min(...boxes.map((b) => b.y)) - 40;
@@ -336,6 +340,8 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const edgeEl = t.closest<HTMLElement>('[data-wld-edge]');
         if (edgeEl) {
             st.selectedEdge = Number(edgeEl.dataset.wldEdge);
+            const rawIds = edgeEl.dataset.wldBundleIds;
+            st.selectedBundle = rawIds ? rawIds.split(',').map(Number) : null;
             st.selectedRoom = null; st.selectedChain = null;
             renderGraph(); renderInspector();
             return;
@@ -344,17 +350,15 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const roomEl = t.closest<HTMLElement>('[data-wld-room], [data-wld-node]');
         if (roomEl) {
             const id = Number(roomEl.dataset.wldRoom ?? roomEl.dataset.wldNode);
-            st.selectedRoom = id; st.selectedEdge = null; st.selectedChain = null;
+            st.selectedRoom = id; st.selectedEdge = null; st.selectedChain = null; st.selectedBundle = null;
             renderGraph(); renderInspector();
             return;
         }
 
-        if (t === elSvg || t === elWrap) {
-            st.selectedRoom = null; st.selectedEdge = null; st.selectedChain = null;
-            renderGraph(); renderInspector();
-        }
+        if (t === elSvg || t === elWrap) clearSelection();
     });
 
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.hasFocus) clearSelection(); });
     elAct.addEventListener('change', () => { st.actFilter = elAct.value; renderGraph(); renderInspector(); });
     elSearch.addEventListener('input', () => { st.query = elSearch.value.trim(); renderGraph(); });
 

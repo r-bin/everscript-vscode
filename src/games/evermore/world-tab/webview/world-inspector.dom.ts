@@ -1,8 +1,11 @@
 // Ownership: right-hand inspector HTML builders for the World tab (room, edge, cutscene chain, summary).
 // Pure HTML formatting module imported by world-tab.dom.ts.
 
-import type { CutsceneChain, WorldEdge, WorldGraph } from '../../script-model/world-graph-types';
-import { KIND_META } from './world-layout.dom';
+import type { ConnectionKind, CutsceneChain, WorldAct, WorldEdge, WorldGraph } from '../../script-model/world-graph-types';
+import { EDGE_CATEGORIES, KIND_META, bundleVisibleEdges, edgePathInfo, type GraphLayout } from './world-layout.dom';
+
+const KIND_ORDER = Object.keys(KIND_META) as ConnectionKind[];
+const ACT_LIST: readonly WorldAct[] = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'];
 
 export const esc = (s: unknown): string => String(s == null ? '' : s)
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
@@ -21,25 +24,114 @@ function edgeRowHtml(g: WorldGraph, e: WorldEdge, isOut: boolean): string {
         `${e.splitClean ? '<span class="wld-ok">clean</span>' : `<span class="wld-bad">${e.unknownPreOps.length} unk</span>`}</div></div>`;
 }
 
+export function renderFiltersHtml(
+    g: WorldGraph,
+    enabledKinds: ReadonlySet<ConnectionKind>,
+    bundleEdges: boolean,
+    showDetails: boolean,
+): string {
+    const counts = g.stats.byKind;
+    const cats = EDGE_CATEGORIES.map((cat) => {
+        const onCount = cat.kinds.filter((k) => enabledKinds.has(k)).length;
+        const total = cat.kinds.reduce((sum, k) => sum + (counts[k] ?? 0), 0);
+        const cls = onCount === cat.kinds.length ? ' wld-cat-on' : onCount > 0 ? ' wld-cat-partial' : '';
+        return `<button class="scr-chip wld-cat${cls}" data-wld-cat="${cat.id}" style="--kcol:${cat.color}" ` +
+            `title="Toggle all ${esc(cat.label)} connections">` +
+            `<span class="wld-dot"></span>${esc(cat.label)} <b>${total}</b></button>`;
+    }).join('');
+
+    const controls = `<span class="wld-fsep"></span>` +
+        `<button class="scr-chip wld-cat${bundleEdges ? ' wld-cat-on' : ''}" data-wld-bundle="1" style="--kcol:#4fc1ff" ` +
+        `title="Collapse parallel links between the same two rooms">Bundle parallel</button>` +
+        `<button class="scr-chip wld-dtog${showDetails ? ' scr-on' : ''}" data-wld-details="1" aria-expanded="${showDetails}" ` +
+        `title="Show/hide all 12 fine-grained transition mechanisms">Kinds ${showDetails ? '▴' : '▾'}</button>`;
+
+    const details = KIND_ORDER.map((k) => {
+        const m = KIND_META[k];
+        const on = enabledKinds.has(k);
+        return `<button class="scr-chip wld-kchip${on ? ' wld-kon' : ''}" data-wld-kind="${k}" title="${esc(m.desc)}" style="--kcol:${m.color}">` +
+            `<span class="wld-dot"></span>${esc(m.label)} <b>${counts[k] ?? 0}</b></button>`;
+    }).join('');
+
+    return `<div class="wld-fbar">${cats}${controls}</div>` +
+        `<div class="wld-kdetails"${showDetails ? '' : ' hidden'}>${details}</div>`;
+}
+
+export function renderRailHtml(
+    g: WorldGraph,
+    visibleRooms: ReadonlySet<number>,
+    actFilter: string,
+    query: string,
+    selectedRoom: number | null,
+    selectedChain: number | null,
+    chainsCollapsed: boolean,
+): string {
+    const out: string[] = [];
+    const q = query.toLowerCase();
+    const chains = g.cutsceneChains.filter((c) => {
+        if (actFilter && !c.rooms.some((id) => g.rooms[id]?.act === actFilter)) return false;
+        if (!q) return true;
+        if (c.label.toLowerCase().includes(q)) return true;
+        return c.rooms.some((id) => {
+            const r = g.rooms[id];
+            return r && `${r.hex} ${r.name}`.toLowerCase().includes(q);
+        });
+    });
+
+    out.push(`<div class="scr-group wld-group-tog" data-wld-toggle-chains="1" title="Collapse/expand cutscene & boss chains">` +
+        `${chainsCollapsed ? '▸' : '▾'} Cutscene & Boss Chains (${chains.length})</div>`);
+    if (!chainsCollapsed) {
+        for (const c of chains) {
+            const sel = selectedChain === c.id ? ' scr-sel' : '';
+            out.push(`<div class="scr-item${sel}" data-wld-chain="${c.id}" title="${esc(c.rooms.map((id) => g.rooms[id]?.hex).join(' → '))}">` +
+                `<span class="scr-item-main">${esc(c.label)}</span><span class="scr-item-sub">${c.rooms.length}r</span></div>`);
+        }
+        if (chains.length === 0) out.push(`<div class="scr-empty" style="padding:4px 10px">No matching chains.</div>`);
+    }
+
+    for (const act of ACT_LIST) {
+        const list = g.rooms.filter((r) => r.act === act && visibleRooms.has(r.mapId));
+        if (list.length === 0) continue;
+        out.push(`<div class="scr-group">${act} (${list.length})</div>`);
+        for (const r of list) {
+            const sel = selectedRoom === r.mapId ? ' scr-sel' : '';
+            out.push(`<div class="scr-item${sel}" data-wld-room="${r.mapId}">` +
+                `<code>${r.hex}</code> <span class="scr-item-main">${esc(r.shortName)}</span>` +
+                `<span class="scr-item-sub">${r.outEdgeIds.length}↗ ${r.inEdgeIds.length}↙</span></div>`);
+        }
+    }
+    return out.join('') || '<div class="scr-empty">No matching rooms.</div>';
+}
+
 export function renderInspectorHtml(
     g: WorldGraph,
-    sel: { room: number | null; edge: number | null; chain: number | null },
+    sel: { room: number | null; edge: number | null; chain: number | null; bundleIds?: readonly number[] | null },
     hasGotoRoom: boolean,
 ): string {
+    const clearBtn = `<button class="scr-btn wld-clear" data-wld-clear="1" title="Clear focus (Esc)">Clear Focus</button>`;
     if (sel.chain !== null && g.cutsceneChains[sel.chain]) {
         const c: CutsceneChain = g.cutsceneChains[sel.chain];
         const steps = c.rooms.map((id, i) => {
             const r = g.rooms[id];
-            const kind = i < c.kinds.length ? `<div class="wld-chain-arr">↓ ${esc(KIND_META[c.kinds[i]].label)}</div>` : '';
+            const kind = i < c.kinds.length ? `<div class="wld-chain-arr">↓ ${i + 1}. ${esc(KIND_META[c.kinds[i]].label)}</div>` : '';
             return `<div class="wld-chain-step"><span class="wld-link" data-wld-room="${id}"><code>${r?.hex}</code> ${esc(r?.name)}</span></div>${kind}`;
         }).join('');
-        return `<div class="scr-h">Cutscene Chain #${c.id}</div><div class="scr-sub">${c.rooms.length} rooms · ${c.edgeIds.length} transitions</div>${steps}`;
+        return `<div class="wld-head-row"><div class="scr-h">Cutscene Chain #${c.id}</div>${clearBtn}</div>` +
+            `<div class="scr-sub">${c.rooms.length} rooms · ${c.edgeIds.length} transitions</div>${steps}`;
     }
 
     if (sel.edge !== null && g.edges[sel.edge]) {
         const e = g.edges[sel.edge];
         const src = g.rooms[e.sourceMap], dst = g.rooms[e.targetMap], m = KIND_META[e.kind];
-        return `<div class="scr-h">Edge #${e.id}: ${src?.hex} → ${dst?.hex}</div>` +
+        const siblings = (sel.bundleIds ?? []).filter((id) => g.edges[id]);
+        const siblingHtml = siblings.length > 1
+            ? `<div class="wld-sec-h">Links between these rooms (${siblings.length})</div>` +
+              siblings.map((id) => {
+                  const se = g.edges[id];
+                  return edgeRowHtml(g, se, se.sourceMap === e.sourceMap);
+              }).join('')
+            : '';
+        return `<div class="wld-head-row"><div class="scr-h">Edge #${e.id}: ${src?.hex} → ${dst?.hex}</div>${clearBtn}</div>` +
             `<div class="scr-sub"><span class="wld-kbadge" style="--kcol:${m.color}">${esc(m.label)}</span> · pool: <code>${esc(e.shufflePool)}</code></div>` +
             `<div class="wld-kv">` +
             `<span>From</span><span class="wld-link" data-wld-room="${e.sourceMap}"><code>${src?.hex}</code> ${esc(src?.name)}</span>` +
@@ -51,7 +143,8 @@ export function renderInspectorHtml(
             `<span>Guards</span><span>${e.guards.length ? e.guards.map((x) => `<code>${esc(x)}</code>`).join('<br>') : '<span class="scr-dim">none</span>'}</span>` +
             `<span>Split</span><span>${e.splitClean ? '<span class="wld-ok">clean</span>' : `<span class="wld-bad">${esc(e.unknownPreOps.join('; '))}</span>`}</span>` +
             `</div>` +
-            (e.pairedEdgeId !== null ? `<button class="scr-btn wld-jump" data-wld-edge="${e.pairedEdgeId}">Inspect Reverse Edge #${e.pairedEdgeId}</button>` : '');
+            (e.pairedEdgeId !== null ? `<button class="scr-btn wld-jump" data-wld-edge="${e.pairedEdgeId}">Inspect Reverse Edge #${e.pairedEdgeId}</button>` : '') +
+            siblingHtml;
     }
 
     if (sel.room !== null && g.rooms[sel.room]) {
@@ -67,7 +160,7 @@ export function renderInspectorHtml(
             r.invariants.setsMapPalette ? 'palette' : '',
             r.invariants.setsMusicVolume ? 'vol' : '',
         ].filter(Boolean).join(' · ') : 'no enter script';
-        return `<div class="scr-h"><code>${r.hex}</code> ${esc(r.shortName)}</div>` +
+        return `<div class="wld-head-row"><div class="scr-h"><code>${r.hex}</code> ${esc(r.shortName)}</div>${clearBtn}</div>` +
             `<div class="scr-sub">${esc(r.act)} › ${esc(r.area)} · role: <code>${esc(r.role)}</code></div>` +
             (hasGotoRoom ? `<button class="scr-btn wld-open-maps" data-wld-open-maps="${r.mapId}">Open in Maps</button>` : '') +
             `<div class="wld-kv" style="margin-top:8px">` +
@@ -86,4 +179,102 @@ export function renderInspectorHtml(
         `<div class="wld-kv">` +
         Object.entries(s.byShufflePool).map(([k, v]) => `<span><code>${esc(k)}</code></span><span><b>${v}</b></span>`).join('') +
         `</div>`;
+}
+
+const pairKey = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+function renderEdgesWithSlots<T extends { sourceMap: number; targetMap: number }>(
+    items: readonly T[],
+    lay: GraphLayout,
+    draw: (item: T, d: string, mx: number, my: number) => string,
+): string {
+    const totals = new Map<string, number>();
+    const seen = new Map<string, number>();
+    for (const item of items) {
+        const pk = pairKey(item.sourceMap, item.targetMap);
+        totals.set(pk, (totals.get(pk) ?? 0) + 1);
+    }
+    const parts: string[] = [];
+    for (const item of items) {
+        const a = lay.pos[item.sourceMap], b = lay.pos[item.targetMap];
+        if (!a || !b) continue;
+        const pk = pairKey(item.sourceMap, item.targetMap);
+        const idx = seen.get(pk) ?? 0;
+        seen.set(pk, idx + 1);
+        const info = edgePathInfo(item, a, b, idx, totals.get(pk) ?? 1);
+        parts.push(draw(item, info.d, info.mx, info.my));
+    }
+    return parts.join('');
+}
+
+export interface ViewportRenderParams {
+    graph: WorldGraph;
+    layout: GraphLayout;
+    visRooms: ReadonlySet<number>;
+    bgEdges: readonly WorldEdge[];
+    hiEdges: readonly WorldEdge[];
+    hiRooms: ReadonlySet<number>;
+    hasFocus: boolean;
+    bundleEdges: boolean;
+    actFilter: string;
+    selectedRoom: number | null;
+    selectedEdge: number | null;
+    chainStepMap: ReadonlyMap<number, number> | null;
+}
+
+/** Render layered Act zones, background edges, room cards, and foreground focused edges. */
+export function renderViewportSvgHtml(p: ViewportRenderParams): string {
+    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap } = p;
+    const zones = lay.zones
+        .filter((z) => !actFilter || z.act === actFilter)
+        .map((z) => `<g class="wld-zone"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8"/><text x="${z.x + 12}" y="${z.y + 24}">${esc(z.act)}</text></g>`)
+        .join('');
+
+    const dim = hasFocus ? ' wld-dim' : '';
+    const bgSvg = bundleEdges
+        ? renderEdgesWithSlots(bundleVisibleEdges(bgEdges), lay, (b, d, mx, my) => {
+            const m = KIND_META[b.kind];
+            const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
+            const startArr = b.bidirectional ? ' marker-start="url(#wld-arr)"' : '';
+            const ids = b.edgeIds.join(',');
+            const tip = `${g.rooms[b.sourceMap]?.hex} ${b.bidirectional ? '↔' : '→'} ${g.rooms[b.targetMap]?.hex} (${m.label}${b.count > 1 ? ` ×${b.count}` : ''})`;
+            let h = `<path class="wld-edge wld-bundled${dim}" data-wld-edge="${b.primary.id}" data-wld-bundle-ids="${ids}" data-src="${b.sourceMap}" data-dst="${b.targetMap}" d="${d}" stroke="${m.color}"${dash}${startArr} marker-end="url(#wld-arr)"><title>${esc(tip)}</title></path>`;
+            if (b.count > 1) {
+                const lbl = `×${b.count}`;
+                const bw = lbl.length * 6.5 + 8;
+                h += `<g class="wld-ebadge${dim}" data-wld-edge="${b.primary.id}" data-wld-bundle-ids="${ids}" data-src="${b.sourceMap}" data-dst="${b.targetMap}" transform="translate(${mx},${my})"><rect x="${(-bw / 2).toFixed(1)}" y="-8" width="${bw.toFixed(1)}" height="16" rx="8" stroke="${m.color}"/><text y="3.5">${lbl}</text></g>`;
+            }
+            return h;
+        })
+        : renderEdgesWithSlots(bgEdges, lay, (e, d) => {
+            const m = KIND_META[e.kind];
+            const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
+            return `<path class="wld-edge${dim}" data-wld-edge="${e.id}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(g.rooms[e.sourceMap]?.hex)} → ${esc(g.rooms[e.targetMap]?.hex)} (${esc(m.label)})</title></path>`;
+        });
+
+    const nodes = g.rooms.map((r) => {
+        const box = lay.pos[r.mapId];
+        if (!box || (actFilter && r.act !== actFilter && !hiRooms.has(r.mapId))) return '';
+        const visible = visRooms.has(r.mapId) || hiRooms.has(r.mapId);
+        const ndim = (!visible) || (hasFocus && !hiRooms.has(r.mapId));
+        const cls = `wld-node wld-role-${r.role}${selectedRoom === r.mapId ? ' wld-nsel' : ''}${ndim ? ' wld-dim' : ''}`;
+        const label = r.shortName.length > 20 ? r.shortName.slice(0, 19) + '…' : r.shortName;
+        return `<g class="${cls}" data-wld-node="${r.mapId}" transform="translate(${box.x},${box.y})"><rect width="${box.w}" height="${box.h}" rx="5"/><text class="wld-nhex" x="7" y="15">${r.hex}</text><text class="wld-ncnt" x="${box.w - 7}" y="15" text-anchor="end">${r.outEdgeIds.length}↗ ${r.inEdgeIds.length}↙</text><text class="wld-nname" x="7" y="30">${esc(label)}</text></g>`;
+    }).join('');
+
+    const hiSvg = hiEdges.length > 0
+        ? renderEdgesWithSlots(hiEdges, lay, (e, d, mx, my) => {
+            const m = KIND_META[e.kind];
+            const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
+            const sel = selectedEdge === e.id ? ' wld-esel' : '';
+            let h = `<path class="wld-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(g.rooms[e.sourceMap]?.hex)} → ${esc(g.rooms[e.targetMap]?.hex)} (${esc(m.label)})</title></path>`;
+            const step = chainStepMap?.get(e.id);
+            if (step !== undefined) {
+                h += `<g class="wld-step-badge" data-wld-edge="${e.id}" transform="translate(${mx},${my})"><circle r="8" fill="${m.color}"/><text y="3.5">${step}</text></g>`;
+            }
+            return h;
+        })
+        : '';
+
+    return `<g class="wld-zones">${zones}</g><g class="wld-edges-bg">${bgSvg}</g><g class="wld-nodes">${nodes}</g><g class="wld-edges-hi">${hiSvg}</g>`;
 }
