@@ -221,7 +221,12 @@ function writeRecompSeeds({ lib, rom, map, index, known, outDir, exclusions = NO
     // Routines the recomp's glue replaces with C (its seed-exclusions.txt `hle` lines).
     for (const [pc24, h] of exclusions.hle) {
         bankLines(pc24 >>> 16).push(`hle_func ${hex(pc24 & 0xFFFF, 4).toLowerCase()} ${h.fn}    # ${h.reason}`);
-        if (h.body !== undefined) {
+        if (h.body !== undefined && namedPcs.has(h.body)) {
+            // The body is another routine's entry (anim_vm_tick: a JSL, then it falls into $90:80D2): that `func`
+            // root compiles it already, and the glue yields to the body by address. A second `func` at the same pc
+            // renames the entry and leaves its other widths' variants undefined (regen: "not link-closed").
+            bankLines(h.body >>> 16).push(`# ${h.fn}_body ${hex(h.body & 0xFFFF, 4).toLowerCase()}: the entry of a seeded func, compiled by that root`);
+        } else if (h.body !== undefined) {
             const bo = map.busToRom(h.body);
             const bm = bo >= 0 && !(lib.ext[bo] & EXT_SEEN_M16) && (lib.cdl[bo] & CDL_ACC_8) ? 1 : 0;
             const bx = bo >= 0 && !(lib.ext[bo] & EXT_SEEN_X16) && (lib.cdl[bo] & CDL_IDX_8) ? 1 : 0;

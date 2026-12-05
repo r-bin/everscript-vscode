@@ -55,6 +55,27 @@ target has a mark somewhere.
   the old path.
 - Built; **no replay run**. The 117 rows bound today keep their behaviour until the next import.
 
+## State in the recomp (2026-12-06, v0.501.1): all bound, replay 01 not in sync yet
+
+Recomp branch `c-binding` (commit 2c5c708, WIP, not on its `develop`): `recomp/bindings.txt` names **302 generic rows**
+(all 321 minus the 19 a hand-written helper already binds; its `tools/bindings.mts` now refuses those). 70 new loops
+are parked at `bound=999999`. Regen and build pass; **replay 01 differs at key 1500** (last good 1440). The bisect was
+stopped before it named a culprit. Progress and the open steps: recomp `docs/progress-internal.md`, "All 321 manifest
+rows"; bugs: its `docs/bugs-and-todos.md` §2 (2026-12-06).
+
+Fixed here on the way (v0.501.1):
+- `recomp-seeds.ts`: no `func <x>_body` seed where a func is seeded already (`anim_vm_tick`'s body is the entry of
+  `entity_anim_frame_advance_step`; the duplicate stopped the regen).
+- `wram_game_state_dma_zero_fill`: its `STZ $2F28` runs under DB `$80` (unmapped, so `$7E:2F28` is never cleared:
+  knowledge entry); the C writes it through `soe_io_write16`, G1 passes. The manifest now blocks any `sdb` row with a
+  fixed DB-relative operand in `$2000-$7FFF` that the C does not reach through `soe_io_*`.
+- `soe.h`: `soe_block_move` tells the recomp's cost walk A/X/Y (`soe_cost_move`, SOE_COST only; the ROM build is
+  unchanged).
+
+To continue: in the recomp's `c-binding/` worktree, import from this checkout, `tools/regen.sh`, build, then
+`bindings-proof.mts bisect <rom> --jobs 4` (the main worktree is back on `develop`, but its `build/` and `src/gen`
+are still the WIP build: regen there before ctest on `develop`).
+
 ## Next: bind and prove in the recomp
 
 1. `npm run recomp` (writes the manifest), recomp `tools/import.mts`. **The import changes some of the 117 bound

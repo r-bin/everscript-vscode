@@ -207,6 +207,7 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
     const closure = calleeClosure(rom, cdl, b.addr, !!m8, !!x8, asRom);
     const calls = new Set<string>(), io = new Set<string>(), pushes: string[] = [], unmarked: string[] = [];
     let branches = 0, indirect = 0, wdb = false, sdb = false, loop = false;
+    const unmapped = new Set<number>();   // fixed DB-relative operands in $2000-$7FFF that are no I/O register
     for (const l of lines) {
         const op = l.bytes[0];
         const bank = l.pc & 0xFF0000;
@@ -225,6 +226,8 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
         if (dbRelative(op)) {
             if (dbRisky(l)) wdb = true;
             if (dbIo(l)) sdb = true;
+            const a = dbFixed(l);
+            if (a !== null && a >= 0x2000 && a < 0x8000 && !isIo(a)) unmapped.add(a);
             if (l.bytes.length === 3 && isIo(l.bytes[1] | l.bytes[2] << 8)) io.add((l.bytes[1] | l.bytes[2] << 8).toString(16).toUpperCase());
         }
         if (LONG(op) && !(l.bytes[3] & 0x40) && isIo(l.bytes[1] | l.bytes[2] << 8)) io.add((l.bytes[1] | l.bytes[2] << 8).toString(16).toUpperCase());
@@ -254,6 +257,12 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
         const reached = reachable(rom, cdl, b.addr, !!m8, !!x8);
     reachedBy.set(row, { asRom, reached });   // checked per file in manifest(): the targets are read per file
     if (row.c_raw_io) bl.push('raw IO8/IO16 in the C (use soe_io_*)');
+    // with DB in a system bank such an operand is no WRAM (open bus: wram_game_state_dma_zero_fill's STZ $2F28); the
+    // recomp's host bus aborts on it, soe_io_* does the access as the hardware does
+    if (row.sdb) for (const a of unmapped) {
+        if (!new RegExp(`soe_io_(read|write)(8|16)\\(\\s*0x0*${a.toString(16)}\\b`, 'i').test(code))
+            bl.push(`$${a.toString(16).toUpperCase()} is unmapped while DB is a system bank (sdb): reach it through soe_io_*`);
+    }
     if (io.size && !row.c_soe_io) bl.push('I/O registers ' + [...io].join(' ') + ' not through soe_io_*');
     return row;
 }
