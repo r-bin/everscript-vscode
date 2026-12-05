@@ -48,9 +48,9 @@ export interface EdgeCategoryMeta {
 }
 
 export const EDGE_CATEGORIES: readonly EdgeCategoryMeta[] = [
-    { id: 'doors', label: 'Doors', color: '#3fb950', kinds: ['static_door', 'conditional_door', 'interactive_door', 'cutscene_door', 'selector_portal'] },
+    { id: 'doors', label: 'Doors', color: '#3fb950', kinds: ['static_door', 'conditional_door', 'interactive_door', 'cutscene_door', 'selector_portal', 'one_way_drop'] },
     { id: 'cutscenes', label: 'Cutscenes', color: '#f472b6', kinds: ['cutscene_chain', 'boss_death_exit'] },
-    { id: 'special', label: 'Warps & Hooks', color: '#38bdf8', kinds: ['windwalker_flight', 'one_way_drop', 'escape_hook', 'character_switch'] },
+    { id: 'special', label: 'Warps & Hooks', color: '#38bdf8', kinds: ['windwalker_flight', 'escape_hook', 'character_switch'] },
     { id: 'loops', label: 'Intra-Room', color: '#e879f9', kinds: ['self_loop'] },
 ];
 
@@ -63,7 +63,7 @@ const KIND_CATEGORY: Record<ConnectionKind, EdgeCategory> = {
     cutscene_chain: 'cutscenes',
     boss_death_exit: 'cutscenes',
     windwalker_flight: 'special',
-    one_way_drop: 'special',
+    one_way_drop: 'doors',
     escape_hook: 'special',
     character_switch: 'special',
     self_loop: 'loops',
@@ -79,7 +79,7 @@ export const KIND_META: Record<ConnectionKind, { label: string; color: string; d
     cutscene_door: { label: 'Cutscene Door', color: '#f59e0b', desc: 'Playable doorway with a cutscene/animation preamble (shown under Doors)' },
     cutscene_chain: { label: 'Cutscene Chain', color: '#f472b6', dash: '6 4', desc: 'Enter-script auto-redirect (string of cutscene rooms)' },
     windwalker_flight: { label: 'Windwalker', color: '#38bdf8', dash: '8 4', desc: 'Mode 7 Windwalker flight destination' },
-    one_way_drop: { label: 'One-Way Drop', color: '#f87171', dash: '5 3', desc: 'One-way pit, chute, collapsing bridge, or arena warp' },
+    one_way_drop: { label: 'One-Way Door', color: '#38bdf8', dash: '6 3', desc: 'Playable one-way exit/drop with no reverse doorway (shown under Doors)' },
     boss_death_exit: { label: 'Boss Death Exit', color: '#fb7185', dash: '3 3', desc: '0x3F attach_script (hook 0x0200/0x0300) boss defeat warp' },
     escape_hook: { label: 'Escape / Wings', color: '#94a3b8', dash: '2 4', desc: '0x3F attach_script Escape/Wings exit to dungeon entrance' },
     character_switch: { label: 'Select Switch', color: '#facc15', dash: '4 3', desc: 'Pyramid Boy/Dog Select-button room swap' },
@@ -320,9 +320,27 @@ export const ALL_KINDS = Object.keys(KIND_META) as ConnectionKind[];
 export const PRESET_KINDS: Record<Exclude<WorldPreset, ''>, ReadonlySet<ConnectionKind>> = {
     doors: new Set<ConnectionKind>([...EDGE_CATEGORIES[0].kinds, 'self_loop']),
     cutscenes: new Set<ConnectionKind>(EDGE_CATEGORIES[1].kinds),
-    rando: new Set<ConnectionKind>(['static_door', 'conditional_door', 'interactive_door', 'selector_portal', 'windwalker_flight', 'one_way_drop']),
+    rando: new Set<ConnectionKind>(EDGE_CATEGORIES[0].kinds),
     all: new Set<ConnectionKind>(ALL_KINDS),
 };
+
+const RANDOMISABLE_POOLS = new Set(['coupled_door', 'shared_interior', 'selector_hub', 'one_way']);
+
+/** Whether an edge belongs to a doorway pool eligible for door randomization. */
+export function isRandomisableDoor(e: Pick<WorldEdge, 'shufflePool'>): boolean {
+    return RANDOMISABLE_POOLS.has(e.shufflePool);
+}
+
+/** Audit color/stroke for judging door randomizer detection (1:1 Optimal vs Review vs One-way). */
+export function randoAuditStyle(e: Pick<WorldEdge, 'bidirectional' | 'splitClean' | 'shufflePool'>): { color: string; dash?: string; label: string } {
+    if (!isRandomisableDoor(e)) return { color: '#94a3b8', dash: '3 3', label: `Excluded (${e.shufflePool})` };
+    if (e.bidirectional) {
+        return e.splitClean
+            ? { color: '#3fb950', label: '1:1 Optimal' }
+            : { color: '#f59e0b', label: '1:1 Needs review' };
+    }
+    return { color: '#38bdf8', dash: '6 3', label: 'One-way / Unpaired' };
+}
 
 export function matchWorldPreset(enabled: ReadonlySet<ConnectionKind>): WorldPreset {
     for (const [k, s] of Object.entries(PRESET_KINDS)) {
@@ -342,8 +360,9 @@ export function worldEdgeVisible(
     enabledKinds: ReadonlySet<ConnectionKind>,
     preset: WorldPreset,
     visibleRooms: ReadonlySet<number>,
+    randomisableOnly = false,
 ): boolean {
     if (!enabledKinds.has(e.kind)) return false;
-    if (preset === 'rando' && (e.shufflePool === 'cutscene_excluded' || e.shufflePool === 'self_loop')) return false;
+    if ((randomisableOnly || preset === 'rando') && !isRandomisableDoor(e)) return false;
     return visibleRooms.has(e.sourceMap) || visibleRooms.has(e.targetMap);
 }

@@ -31,6 +31,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         preset: 'doors' as WorldPreset,
         enabledKinds: new Set<ConnectionKind>(PRESET_KINDS.doors),
         bundleEdges: true,
+        randomisableOnly: false,
         showDetails: false,
         chainsCollapsed: false,
         actFilter: '',
@@ -68,9 +69,12 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     });
 
     function updateHud(status?: AtlasSyncStatus): void {
-        if (st.viewMode !== 'atlas') { elHud.textContent = GRAPH_HUD; return; }
+        const audit = st.randomisableOnly
+            ? 'Randomisable audit · Green=1:1 Optimal · Amber=1:1 Review · Cyan dashed=One-way/Unpaired · '
+            : '';
+        if (st.viewMode !== 'atlas') { elHud.textContent = audit + GRAPH_HUD; return; }
         const progress = status ? ` · ${status.loaded}/${status.onScreen} maps rendered` : '';
-        elHud.textContent = `Map Atlas · Pink=Step-on · Yellow=B-trig · Green=Entrance${progress} · Pinch/⌘+Scroll zoom · Two-finger/Drag pan`;
+        elHud.textContent = `${audit}Map Atlas · Pink=Step-on · Yellow=B-trig · Green=Entrance${progress} · Pinch/⌘+Scroll zoom · Two-finger/Drag pan`;
     }
 
     function syncAtlasNow(): void {
@@ -129,7 +133,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     function renderFilters(): void {
         if (!st.graph) { elFilters.innerHTML = ''; return; }
-        elFilters.innerHTML = renderFiltersHtml(st.graph, st.enabledKinds, st.bundleEdges, st.showDetails);
+        elFilters.innerHTML = renderFiltersHtml(st.graph, st.enabledKinds, st.bundleEdges, st.showDetails, st.randomisableOnly);
     }
 
     function renderStats(): void {
@@ -148,14 +152,15 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const visRooms = new Set<number>(g.rooms.filter((r) => worldRoomMatches(r, st.actFilter, st.query)).map((r) => r.mapId));
         const { hiRooms, hiEdgeIds, hasFocus, chainStepMap } = computeWorldFocus(g, st.enabledKinds, {
             room: st.selectedRoom, edge: st.selectedEdge, chain: st.selectedChain,
-        });
+        }, st.randomisableOnly);
         st.hasFocus = hasFocus;
 
-        const bgEdges = g.edges.filter((e) => !hiEdgeIds.has(e.id) && worldEdgeVisible(e, st.enabledKinds, st.preset, visRooms));
+        const bgEdges = g.edges.filter((e) => !hiEdgeIds.has(e.id) && worldEdgeVisible(e, st.enabledKinds, st.preset, visRooms, st.randomisableOnly));
         const hiEdges = [...hiEdgeIds].map((id) => g.edges[id]).filter(Boolean);
         const params = {
             graph: g, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges: st.bundleEdges,
             actFilter: st.actFilter, selectedRoom: st.selectedRoom, selectedEdge: st.selectedEdge, chainStepMap,
+            randomisableOnly: st.randomisableOnly,
         };
         elViewport.innerHTML = st.viewMode === 'atlas' && st.atlasLayout
             ? renderAtlasViewportSvgHtml({ ...params, layout: st.atlasLayout })
@@ -239,6 +244,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         if (presetBtn) {
             const p = presetBtn.dataset.wldPreset as Exclude<WorldPreset, ''>;
             st.enabledKinds = new Set(PRESET_KINDS[p] ?? ALL_KINDS);
+            st.randomisableOnly = p === 'rando';
             syncPresetButtons(); refreshAll();
             return;
         }
@@ -254,6 +260,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             return;
         }
 
+        if (t.closest('[data-wld-rando-only]')) { st.randomisableOnly = !st.randomisableOnly; syncPresetButtons(); refreshAll(); return; }
         if (t.closest('[data-wld-bundle]')) { st.bundleEdges = !st.bundleEdges; refreshAll(); return; }
         if (t.closest('[data-wld-details]')) { st.showDetails = !st.showDetails; renderFilters(); return; }
         if (t.closest('[data-wld-toggle-chains]')) { st.chainsCollapsed = !st.chainsCollapsed; renderGraph(); return; }

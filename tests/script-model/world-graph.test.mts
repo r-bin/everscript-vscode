@@ -153,6 +153,26 @@ if (ROM && existsSync(ROM)) {
         assert.ok(intra22.length >= 17, `expected >= 17 intra-room step-on triggers in 0x22, got ${intra22.length}`);
         assert.ok(g.rooms[0x22].entranceIds.length >= 17, `expected >= 17 entrances in 0x22, got ${g.rooms[0x22].entranceIds.length}`);
     });
+
+    test('includes Raptor (0x5C) and Thraxx (0x18) northern exits as one_way_drop with trigger rects', () => {
+        const raptorNorth = g.edges.find((e) => e.sourceMap === 0x5C && e.targetMap === 0x25 && e.kind === 'one_way_drop');
+        assert.ok(raptorNorth && raptorNorth.rectSvg, 'Raptor northern exit 0x5C -> 0x25 must exist with trigger rect');
+        const thraxxNorth = g.edges.find((e) => e.sourceMap === 0x18 && e.targetMap === 0x67 && e.kind === 'one_way_drop');
+        assert.ok(thraxxNorth && thraxxNorth.rectSvg, 'Thraxx northern exit 0x18 -> 0x67 must exist with trigger rect');
+    });
+
+    test('resolves Quicksand Field (0x59) sandpit spit-out destinations away from source pits', () => {
+        const pits59 = g.edges.filter((e) => e.sourceMap === 0x59 && e.targetMap === 0x59 && e.reason === 'pseudo_transition_router');
+        assert.ok(pits59.length >= 30, `expected >= 30 sandpit spit-out edges in 0x59, got ${pits59.length}`);
+        const sameSpot = pits59.filter((e) => e.rectSvg && e.tileX >= e.rectSvg.x1 && e.tileX <= e.rectSvg.x2 && e.tileY >= e.rectSvg.y1 && e.tileY <= e.rectSvg.y2);
+        assert.strictEqual(sameSpot.length, 0, 'no sandpit should point back onto its own trigger rect');
+        const pit0 = pits59.filter((e) => e.triggerIndices.includes(40));
+        assert.ok(pit0.some((e) => e.tileX === 15 && e.tileY === 38), 'Pit 0 (step#40) must spit out to Pit 1 (15, 38)');
+        const pit13 = pits59.filter((e) => e.triggerIndices.includes(1));
+        assert.ok(pit13.length >= 5, `Pit 13 (step#1) should fan out to pits 6..11, got ${pit13.length}`);
+        assert.ok(pit13.some((e) => e.tileX === 43 && e.tileY === 96) && pit13.some((e) => e.tileX === 25 && e.tileY === 84));
+        assert.ok(pit13[0].destinationPrep?.some((s) => s.startsWith('sandpit(')), 'sandpit destinationPrep note expected');
+    });
 } else {
     console.log('\nworld-graph — ROM: no Evermore ROM in library — skipped');
 }

@@ -6,5 +6,5 @@ tags: [mode7, flight, scripts]
 confidence: verified
 evidence: ["disasm", "cdl"]
 ---
-Mode 7 / Flight Subsystem: Array of 5 16-bit registers staging landing destination region ID, world X/Y landing coordinates, heading angle, and elevation parameters ($7E:237F..$7E:2388, 10 bytes; configured by Windwalker flight scripts at $92:A411 and $95:932F).
+Mode 7 / Flight Subsystem: Array of 5 16-bit registers staging landing destination region ID, world X/Y landing coordinates, heading angle, and elevation parameters ($7E:237F..$7E:2388, 10 bytes; configured by Windwalker flight scripts at $92:A411 and $95:932F). Also reused in Prehistoria `0x59` (Quicksand Field) as a fall counter: `$93:a59a` forces the first sandpit fall (`== 0`) to Pit 0 and `$93:a817` increments `$7E:237F` after tutorial text.
 

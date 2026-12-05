@@ -2,7 +2,7 @@
 // Pure HTML formatting module imported by world-tab.dom.ts.
 
 import type { ConnectionKind, CutsceneChain, WorldAct, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
-import { EDGE_CATEGORIES, KIND_META, bundleVisibleEdges, edgePathInfo, type GraphLayout } from './world-layout.dom';
+import { EDGE_CATEGORIES, KIND_META, bundleVisibleEdges, edgePathInfo, isRandomisableDoor, randoAuditStyle, type GraphLayout } from './world-layout.dom';
 import { edgeExtractionHtml, overviewDiagnosticsHtml, roomMatchingSummaryHtml } from './world-inspector-format.dom';
 
 const KIND_ORDER = Object.keys(KIND_META) as ConnectionKind[];
@@ -38,6 +38,7 @@ export function renderFiltersHtml(
     enabledKinds: ReadonlySet<ConnectionKind>,
     bundleEdges: boolean,
     showDetails: boolean,
+    randomisableOnly = false,
 ): string {
     const counts = g.stats.byKind;
     const cats = EDGE_CATEGORIES.map((cat) => {
@@ -49,7 +50,11 @@ export function renderFiltersHtml(
             `<span class="wld-dot"></span>${esc(cat.label)} <b>${total}</b></button>`;
     }).join('');
 
+    const randoCount = g.edges.filter(isRandomisableDoor).length;
     const controls = `<span class="wld-fsep"></span>` +
+        `<button class="scr-chip wld-cat${randomisableOnly ? ' wld-cat-on' : ''}" data-wld-rando-only="1" style="--kcol:#3fb950" ` +
+        `title="Show only doors classified as randomisable with audit colors (Green=1:1 Optimal, Amber=1:1 Review, Cyan dashed=One-way)">` +
+        `<span class="wld-dot"></span>Randomisable <b>${randoCount}</b></button>` +
         `<button class="scr-chip wld-cat${bundleEdges ? ' wld-cat-on' : ''}" data-wld-bundle="1" style="--kcol:#4fc1ff" ` +
         `title="Collapse parallel links between the same two rooms">Bundle parallel</button>` +
         `<button class="scr-chip wld-dtog${showDetails ? ' scr-on' : ''}" data-wld-details="1" aria-expanded="${showDetails}" ` +
@@ -236,6 +241,7 @@ export function computeWorldFocus(
     g: WorldGraph,
     enabledKinds: ReadonlySet<ConnectionKind>,
     sel: { room: number | null; edge: number | null; chain: number | null },
+    randomisableOnly = false,
 ): FocusState {
     const hiRooms = new Set<number>();
     const hiEdgeIds = new Set<number>();
@@ -261,7 +267,7 @@ export function computeWorldFocus(
             hiRooms.add(r.mapId);
             for (const eid of [...r.outEdgeIds, ...r.inEdgeIds]) {
                 const e = g.edges[eid];
-                if (!e || !enabledKinds.has(e.kind)) continue;
+                if (!e || !enabledKinds.has(e.kind) || (randomisableOnly && !isRandomisableDoor(e))) continue;
                 hiEdgeIds.add(eid);
                 hiRooms.add(e.sourceMap);
                 hiRooms.add(e.targetMap);
@@ -284,11 +290,13 @@ export interface ViewportRenderParams {
     selectedRoom: number | null;
     selectedEdge: number | null;
     chainStepMap: ReadonlyMap<number, number> | null;
+    randomisableOnly?: boolean;
 }
 
 /** Render layered Act zones, background edges, room cards, and foreground focused edges. */
 export function renderViewportSvgHtml(p: ViewportRenderParams): string {
-    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap } = p;
+    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap, randomisableOnly } = p;
+    const edgeVis = (e: WorldEdge) => (randomisableOnly ? randoAuditStyle(e) : KIND_META[e.kind]);
     const zones = lay.zones
         .filter((z) => !actFilter || z.act === actFilter)
         .map((z) => `<g class="wld-zone"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8"/><text x="${z.x + 12}" y="${z.y + 24}">${esc(z.act)}</text></g>`)
@@ -297,7 +305,7 @@ export function renderViewportSvgHtml(p: ViewportRenderParams): string {
     const dim = hasFocus ? ' wld-dim' : '';
     const bgSvg = bundleEdges
         ? renderEdgesWithSlots(bundleVisibleEdges(bgEdges), lay, (b, d, mx, my) => {
-            const m = KIND_META[b.kind];
+            const m = edgeVis(b.primary);
             const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
             const startArr = b.bidirectional ? ' marker-start="url(#wld-arr)"' : '';
             const ids = b.edgeIds.join(',');
@@ -311,7 +319,7 @@ export function renderViewportSvgHtml(p: ViewportRenderParams): string {
             return h;
         })
         : renderEdgesWithSlots(bgEdges, lay, (e, d) => {
-            const m = KIND_META[e.kind];
+            const m = edgeVis(e);
             const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
             return `<path class="wld-edge${dim}" data-wld-edge="${e.id}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})</title></path>`;
         });
@@ -328,7 +336,7 @@ export function renderViewportSvgHtml(p: ViewportRenderParams): string {
 
     const hiSvg = hiEdges.length > 0
         ? renderEdgesWithSlots(hiEdges, lay, (e, d, mx, my) => {
-            const m = KIND_META[e.kind];
+            const m = edgeVis(e);
             const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
             const sel = selectedEdge === e.id ? ' wld-esel' : '';
             let h = `<path class="wld-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})</title></path>`;

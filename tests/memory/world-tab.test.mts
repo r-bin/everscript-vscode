@@ -255,6 +255,7 @@ async function dom(rom: Buffer | null) {
         await page.click('[data-wld-preset="doors"]');
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat="doors"].wld-cat-on').count(), 1);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-kind="cutscene_door"].wld-kon').count(), 1);
+        assert.strictEqual(await page.locator('#wld-filters [data-wld-kind="one_way_drop"].wld-kon').count(), 1);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat="cutscenes"].wld-cat-on').count(), 0);
         await page.click('#wld-rail [data-wld-chain="0"]');
         const sideText = await page.textContent('#wld-side');
@@ -268,8 +269,21 @@ async function dom(rom: Buffer | null) {
         }
     });
 
-    await test('optional Map Atlas mode sizes maps by header, shows Act zones, triggers, entrances, and lazy-renders only on-screen maps', async () => {
+    await test('Randomisable toggle filters to randomisable doorways and switches to audit colors and HUD legend', async () => {
         await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-preset="all"]');
+        const allCount = await page.locator('#wld-viewport .wld-edge').count();
+        await page.click('[data-wld-rando-only]');
+        assert.strictEqual(await page.locator('[data-wld-rando-only].wld-cat-on').count(), 1);
+        const randoCount = await page.locator('#wld-viewport .wld-edge').count();
+        assert.ok(randoCount > 0 && randoCount < allCount, `Randomisable should filter out excluded edges (${randoCount} < ${allCount})`);
+        const hud = await page.textContent('#wld-hud');
+        assert.ok(hud && hud.includes('Randomisable audit'), 'HUD must show audit color legend');
+        await page.click('[data-wld-rando-only]');
+        assert.strictEqual(await page.locator('[data-wld-rando-only].wld-cat-on').count(), 0);
+    });
+
+    await test('optional Map Atlas mode sizes maps by header, shows Act zones, triggers, entrances, and lazy-renders only on-screen maps', async () => {
         await page.click('[data-wld-preset="doors"]');
         await page.selectOption('#wld-act', 'Prehistoria');
         await page.click('[data-wld-mode="atlas"]');
@@ -363,6 +377,24 @@ async function dom(rom: Buffer | null) {
                 await page.click('#wld-rail [data-wld-room="59"]');
                 await pump();
                 await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-volcano-3b-3c.png') });
+
+                await page.click('#wld-rail [data-wld-room="92"]');
+                await pump();
+                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-raptors-5c.png') });
+
+                await page.click('#wld-rail [data-wld-room="24"]');
+                await pump();
+                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-thraxx-18.png') });
+
+                await page.click('#wld-rail [data-wld-room="89"]');
+                await pump();
+                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-sandpits-59.png') });
+
+                await page.click('#wld-side [data-wld-clear]');
+                await page.click('[data-wld-rando-only]');
+                await pump();
+                await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-rando-audit.png') });
+                await page.click('[data-wld-rando-only]');
 
                 await page.selectOption('#wld-act', 'Gothica');
                 await page.click('#wld-rail [data-wld-room="34"]');

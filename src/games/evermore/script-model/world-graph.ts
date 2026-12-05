@@ -260,7 +260,7 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
                 triggerIndices: [pe.triggerIndex], scriptEntry: pe.scriptEntry, changeMapAt: pe.changeMapAt,
                 ...(pe.rectSvg ? { rectSvg: pe.rectSvg } : {}), tileX: pe.tileX, tileY: pe.tileY,
                 enterDirection: null, selectors: [], guards: [], splitClean: true, unknownPreOps: [],
-                sourcePreamble: [], departure: [], destinationPrep: [`pseudo_warp(${pe.tileX}, ${pe.tileY})`],
+                sourcePreamble: [], departure: [], destinationPrep: [pe.prepNote ?? `pseudo_warp(${pe.tileX}, ${pe.tileY})`],
                 bidirectional: false, pairedEdgeId: null, pairMethod: null, shufflePool: 'self_loop', reason: pe.reason,
             });
         }

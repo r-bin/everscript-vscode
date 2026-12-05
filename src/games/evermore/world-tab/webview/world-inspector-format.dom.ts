@@ -2,6 +2,7 @@
 // for the World tab right-hand inspector. Pure.
 
 import type { WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
+import { isRandomisableDoor, randoAuditStyle } from './world-layout.dom';
 
 const esc = (s: unknown): string => String(s == null ? '' : s)
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
@@ -20,8 +21,14 @@ export function edgeExtractionHtml(e: WorldEdge): string {
     const matchText = e.bidirectional
         ? `<span class="wld-ok">Matched 1:1 (${esc(e.pairMethod)})</span>`
         : `<span class="wld-bad">Unmatched (${esc(e.shufflePool)})</span>`;
+    const rando = isRandomisableDoor(e);
+    const audit = randoAuditStyle(e);
+    const randoStatus = rando
+        ? `<span class="${e.bidirectional && !e.splitClean ? 'wld-bad' : 'wld-ok'}">Yes — ${esc(audit.label)}</span>`
+        : `<span class="scr-dim">${esc(audit.label)}</span>`;
     return `<div class="wld-sec-h">Door Randomizer Split · ${matchText}</div>` +
         `<div class="wld-kv">` +
+        `<span>Randomisable</span><span>${randoStatus}</span>` +
         `<span>Extraction</span><span>${status}</span>` +
         `<span>Relocate w/ Dest</span><span>${codeListHtml(prep, 'none (direct load_map)')}</span>` +
         `<span>Stays w/ Source</span><span>` +
@@ -53,6 +60,9 @@ export function overviewDiagnosticsHtml(g: WorldGraph): string {
     const trigEdges = g.edges.filter((e) => e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger');
     const matched = trigEdges.filter((e) => e.bidirectional).length;
     const unmatched = trigEdges.length - matched;
+    const randoEdges = g.edges.filter(isRandomisableDoor);
+    const randoOpt = randoEdges.filter((e) => e.splitClean).length;
+    const randoRev = randoEdges.length - randoOpt;
     const chainsHtml = g.cutsceneChains.slice(0, 6).map((c) =>
         `<div class="wld-erow" data-wld-chain="${c.id}">` +
         `<b>${esc(c.label)}</b> <span class="scr-dim">(${c.edgeIds.length} hops)</span>` +
@@ -61,6 +71,7 @@ export function overviewDiagnosticsHtml(g: WorldGraph): string {
     ).join('');
     return `<div class="wld-sec-h">Door Matching &amp; Extraction</div>` +
         `<div class="wld-kv">` +
+        `<span>Randomisable</span><span><b>${randoEdges.length}</b> doors (<span class="wld-ok">${randoOpt} optimal</span> · <span class="wld-bad">${randoRev} review</span>)</span>` +
         `<span>1:1 Pairs</span><span><span class="wld-ok"><b>${s.coupledPairs}</b> pairs</span> (${matched} matched / ${unmatched} unmatched triggers)</span>` +
         `<span>Next-Room Prep</span><span><span class="wld-ok"><b>${s.cleanEdges}</b> optimal</span> · <span class="wld-bad"><b>${s.dirtyEdges}</b> needs review</span></span>` +
         `</div>` +
