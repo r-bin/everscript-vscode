@@ -8,7 +8,7 @@ title: The maze of a Dark Forest the game generates (Forest tab's in-game builds
 lifetime: room
 confidence: confirmed
 tags: [dark-forest, room, scratch, script-vm, custom]
-evidence: ["evs: src/games/evermore/dark-forest/evs/dark-forest.evs writes it (enum MAZE, generated from model/shifting.ts BLOCK)", "emulator: tools/dark-forest/walk.mts --dynamic read it at every cell of Medium, Easy (loops, shifting) and part-2 builds and found it equal to the model byte for byte (v0.509.0)", "census: room 0x22's own scripts use temp bytes 0-14 only; Everscript's CUSTOM_MEMORY starts at $7E:2891"]
+evidence: ["evs: src/games/evermore/dark-forest/evs/dark-forest.evs writes it (enum MAZE, generated from model/shifting.ts BLOCK)", "emulator: tools/dark-forest/walk.mts --dynamic read it at every cell of Medium, Easy (loops, shifting) and part-2 builds and found it equal to the model byte for byte (v0.509.0); again with the way-first growth for Medium, Easy, Hard and Insane part 2 (v0.510.0)", "census: room 0x22's own scripts use temp bytes 0-14 only; Everscript's CUSTOM_MEMORY starts at $7E:2891"]
 see: [knowledge/wram/TEMP_COMPILER_ARENA.md]
 ---
 [CUSTOM] Only in ROMs the Forest tab builds with "In the game" or "Shifting"; vanilla never writes here.
@@ -25,5 +25,6 @@ Room 0x22's enter script fills it when it is empty, and any room load clears it 
 | 15 | 2 | EXTRA | the vanilla cell whose sniff spot / vendor / Oglin this cell shows (`-2` none); room 0x22's `temp[1] == cell` tests read this word instead |
 | 17 | 8 | LOOPS | 4 words: `(cell + 1) \| direction << 8`, 0 none |
 | 25 | 17 | HOSTS | the cell each extra moved to, `$FF` none |
+| 17 | 18 | (bitmap) | only while PHASE has bit 16: bit = cell number, set when the cell is in the growing tree; spans LOOPS and HOSTS bytes 0-9 |
 | 42 | 35 | TREE | 2 bits a cell: the direction it points (0 N, 1 E, 2 S, 3 W) |
-| 77 | 1 | PHASE | 1 tree ready, 2 moves done, 4 came in by the exit side, 8 first cell looked up |
+| 77 | 1 | PHASE | 1 the arrival cell has its sides, 2 done, 4 came in by the exit side, 8 first cell looked up, 16 growing (LOOPS/HOSTS are the bitmap) |

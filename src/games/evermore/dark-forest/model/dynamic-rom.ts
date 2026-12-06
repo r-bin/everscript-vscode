@@ -131,8 +131,9 @@ export function forestEvsHeader(rom: Uint8Array, cfg: DynamicConfig): string {
     const inp = dynamicInputs(rom, forest), sites = forestSites(rom, forest);
     const [p1, p2] = cfg.parts;
     const fcfg: [string, number][] = [
-        ['W1', p1.w], ['H1', p1.h], ['K1', p1.moves], ['L1', p1.loops], ['S1', p1.shiftMoves],
-        ['W2', p2.w], ['H2', p2.h], ['K2', p2.moves], ['L2', p2.loops], ['S2', p2.shiftMoves],
+        ['W1', p1.w], ['H1', p1.h], ['L1', p1.loops], ['S1', p1.shiftMoves],
+        ['W2', p2.w], ['H2', p2.h], ['L2', p2.loops], ['S2', p2.shiftMoves],
+        ['STRAIGHT', cfg.shape.straight], ['TOWARD', cfg.shape.toward], ['BRANCH', cfg.shape.branch],
         ['LOOPS', p1.loops + p2.loops], ['OWLS', cfg.owls ? 1 : 0], ['SHIFT', cfg.shifting ? 1 : 0], ['SEED', cfg.seed],
         ['V_ENTRANCE', inp.vexit[0]], ['V_DOUBLES', inp.vexit[1]], ['V_BRIDGE', inp.vexit[2]], ['V_BOSS', inp.vexit[3]],
         ['NEXTRA', inp.extras.length],

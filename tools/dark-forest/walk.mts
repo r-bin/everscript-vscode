@@ -178,6 +178,9 @@ function run(M: any): void {
         const ready = until(() => { waited++; return block()[0] !== 0 && isCell(s16(CELL)) && r16(TEMPLATE) > 0; }, 4000);
         check(`the enter script generated part ${block()[0]} (${waited} frames from the room load to the first cell)`, ready);
         if (!ready) { process.exit(1); }
+        let grown = 0;
+        const done = until(() => { grown++; return (block()[Sh.BLOCK.PHASE] & Sh.PHASE.DONE) !== 0; }, 6000);
+        check(`the maze is done ${grown} frames after the first cell showed`, done);
         const first = Sh.decodeBlock(block());
         const model = Sh.generate(cfg, extras, first.state, first.seed);
         let cell = s16(CELL);

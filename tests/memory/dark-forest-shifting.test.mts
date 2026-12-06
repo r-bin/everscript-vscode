@@ -14,7 +14,7 @@ function test(name: string, fn: () => void): void {
     try { fn(); console.log(`  ✓ ${name}`); passed++; } catch (e) { console.error(`  ✗ ${name}\n    ${e instanceof Error ? e.stack : e}`); failed++; }
 }
 
-type Forest = { state: number; w: number; h: number; base: number; origin: number; entry: number; exit: number; phase: number; sides(c: number): number; route(): number[]; move(f: number): void; reroot(c: number): void; template(c: number): number };
+type Forest = { count: { retries: number }; state: number; w: number; h: number; base: number; origin: number; entry: number; exit: number; phase: number; sides(c: number): number; route(): number[]; move(f: number): void; reroot(c: number): void; template(c: number): number };
 /** Extras as dynamicInputs gives them (a made-up set: templates of both parts). */
 const extras = [{ cell: 12, template: 3, part: 1 }, { cell: 95, template: 9, part: 1 }, { cell: 155, template: 7, part: 2 }];
 const cells = (f: Forest) => { const out: number[] = []; for (let r = 0; r < f.h; r++) for (let k = 0; k < f.w; k++) out.push(r * 10 + k); return out; };
@@ -66,14 +66,38 @@ test('exits: part 1 north in row 0 and east in the last column; part 2 west in c
     }
 });
 
-test('the cell you came into keeps its sides while the moves run (from either side)', () => {
-    const cfg = S.dynamicConfig('hard');
-    for (let seed = 1; seed < 30; seed++) for (const fromExit of [false, true]) {
-        const f = S.generate(cfg, extras, 1, seed, fromExit);
-        // The tree alone, re-rooted: what the first room change showed.
-        const g = S.generate({ ...cfg, parts: cfg.parts.map((p: object) => ({ ...p, moves: 0, loops: 0 })) }, extras, 1, seed, fromExit);
-        const arrival = fromExit ? f.exit : f.entry;
-        assert.strictEqual(f.sides(arrival), g.sides(arrival), `seed ${seed}: cell ${arrival}`);
+test('the cell you came into: shown once the first step is taken, it keeps those two sides (its exit and one) to the end', () => {
+    for (const d of M.DIFFICULTIES) for (const loops of [false, true]) {
+        const cfg = S.dynamicConfig(d, { loops });
+        for (let seed = 1; seed < 30; seed++) for (const part of [1, 2]) for (const fromExit of [false, true]) {
+            const f = S.generate(cfg, extras, part, seed, fromExit);
+            const arrival = fromExit ? f.exit : f.entry;
+            assert.strictEqual(bits(f.sides(arrival)), 2, `${d} seed ${seed} part ${part}: cell ${arrival}`);
+        }
+    }
+});
+
+/** Turns and junctions on the way from the entrance to the exit: every way cell has two sides on the way (an end: one and its exit), a third is a side passage. */
+function wayShape(f: Forest): { turns: number; junctions: number } {
+    const way = f.route();
+    let turns = 0, junctions = 0;
+    for (let i = 2; i < way.length; i++) if (way[i] - way[i - 1] !== way[i - 1] - way[i - 2]) turns++;
+    for (const c of way) junctions += bits(f.sides(c)) - 2;
+    return { turns, junctions };
+}
+
+test('harder levels: more turns and more junctions on the way (mean over 200 seeds, each part)', () => {
+    for (const part of [1, 2]) {
+        const means = M.DIFFICULTIES.map((d: string) => {
+            const cfg = S.dynamicConfig(d);
+            let turns = 0, junctions = 0;
+            for (let seed = 1; seed <= 200; seed++) { const w = wayShape(S.generate(cfg, extras, part, seed * 331)); turns += w.turns; junctions += w.junctions; }
+            return { d, turns: turns / 200, junctions: junctions / 200 };
+        });
+        for (let i = 1; i < means.length; i++) {
+            assert.ok(means[i].turns > means[i - 1].turns, `part ${part}: turns ${JSON.stringify(means)}`);
+            assert.ok(means[i].junctions > means[i - 1].junctions, `part ${part}: junctions ${JSON.stringify(means)}`);
+        }
     }
 });
 

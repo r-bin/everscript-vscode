@@ -5,17 +5,22 @@
 // block the game holds with this model's. Pure.
 //
 // A maze is a tree: every cell points at one neighbour, all pointers lead to one cell, the origin.
-// Two cells are joined when one points at the other. A move points the origin at a random neighbour,
-// which becomes the new origin: the maze stays a tree (one way between any two cells), so the exit
-// stays reachable however often it moves. Cells are local numbers `row * 10 + column`; the game's cell
+// Two cells are joined when one points at the other. The tree is grown way first: a walk from the cell
+// you came into to the far exit (it prefers turning, and on easier levels heads for the exit), then a
+// side passage off the way's cells, then the rest of the forest grown from the way (every side passage
+// is a junction you must choose at). Shifting is Origin Shift: a move points the origin at a random
+// neighbour, which becomes the new origin; the maze stays a tree (one way between any two cells), so
+// the exit stays reachable however often it moves. Cells are local numbers `row * 10 + column`; the game's cell
 // (`temp[1]`) is `BASE + local`, BASE 0 for the first part and 150 for the second, as in vanilla.
 
 import { TEMPLATES, templateOf } from './maze';
+import { STEP, growTree } from './grow';
+import type { Shape } from './grow';
+export type { Shape } from './grow';
 import type { Difficulty, Exit, Maze, Side } from './maze';
 
 /** Directions as the matrix stores them (two bits): 0 north, 1 east, 2 south, 3 west. Side bits: 1 << direction. */
 const DIRS: readonly Side[] = ['N', 'E', 'S', 'W'];
-const STEP = [-10, 1, 10, -1];
 /** Side mask (N 1, E 2, S 4, W 8) -> template, 0 for none (no sides, or the cross). */
 export const SIDES_OF: readonly number[] = Array.from({ length: 16 }, (_, mask) => {
     const key = DIRS.filter((_, d) => mask & (1 << d)).join('');
@@ -32,11 +37,12 @@ export const BLOCK = {
     LOOPS: 17, HOSTS: 25, TREE: 42, PHASE: 77, SIZE: 78,
 } as const;
 /**
- * PHASE bits: the tree is there (the first cell can be looked up), the moves are done (any cell can), you
- * came in by the exit side, the first cell was looked up (shifting starts with the next room change: the
- * first one runs while the generator still draws random numbers).
+ * PHASE bits: the cell you came into has its sides (it can be looked up), the maze is done (any cell can),
+ * you came in by the exit side, the first cell was looked up (shifting starts with the next room change:
+ * the first one runs while the generator still draws random numbers), the tree is growing (LOOPS and
+ * HOSTS are its bitmap meanwhile).
  */
-export const PHASE = { TREE: 1, DONE: 2, FROM_EXIT: 4, SEEN: 8 } as const;
+export const PHASE = { TREE: 1, DONE: 2, FROM_EXIT: 4, SEEN: 8, GROWING: 16 } as const;
 /**
  * Where the block starts in the temp area. Room 0x22's own scripts use temp bytes 0-14 (the flag byte 0,
  * the words at 1, 3, 5, 7, 9, 11 and 13; census in docs/scripts/dark-forest.md §6). Everscript's
@@ -53,9 +59,10 @@ const MAX_LOOPS = 4, NONE = 0, NO_HOST = 0xff, NO_EXTRA = 0xfffe;
 /** No frozen cell. */
 const FREE = -1;
 
-export interface PartConfig { w: number; h: number; moves: number; loops: number; shiftMoves: number }
+export interface PartConfig { w: number; h: number; loops: number; shiftMoves: number }
 export interface DynamicConfig {
     parts: [PartConfig, PartConfig];
+    shape: Shape;
     /** The owl perches on every cell of the way from the part's entrance to its exit. */
     owls: boolean;
     /** Shift on every room change (off: the maze stays as it was made until you leave). */
@@ -69,22 +76,21 @@ export interface Extra { cell: number; template: number; part: 1 | 2 }
 export interface CanopyTables { wide: number[]; narrow: number[]; owlSpot: number[] }
 
 /**
- * Sizes, initial moves (k per cell) and loops per difficulty (docs/scripts/dark-forest.md §6). Loops only
- * when asked. The script VM interprets every move (about 1.4 frames each); they run while you stand in
- * the first cell, and the next room change waits for them, so k stays at 1-2: the binary tree is already
- * a maze, the moves loosen its long north and west corridors.
+ * Sizes, shape and loops per difficulty (docs/scripts/dark-forest.md §6). Loops only when asked. Harder:
+ * a bigger grid, a way that turns more and heads less for the exit, more junctions on it (measured over
+ * many seeds in §6: turns and junctions on the way grow with the level).
  */
-const SIZES: Record<Difficulty, { p1: [number, number]; p2: [number, number]; k: number; loops: number }> = {
-    easy: { p1: [5, 6], p2: [4, 3], k: 1, loops: 4 },
-    medium: { p1: [7, 10], p2: [6, 4], k: 2, loops: 2 },
-    hard: { p1: [9, 12], p2: [8, 5], k: 2, loops: 2 },
-    insane: { p1: [9, 14], p2: [9, 10], k: 2, loops: 1 },
+const SIZES: Record<Difficulty, { p1: [number, number]; p2: [number, number]; shape: Shape; loops: number }> = {
+    easy: { p1: [5, 6], p2: [4, 3], shape: { straight: 128, toward: 128, branch: 128 }, loops: 4 },
+    medium: { p1: [7, 10], p2: [6, 4], shape: { straight: 166, toward: 77, branch: 192 }, loops: 2 },
+    hard: { p1: [9, 12], p2: [8, 5], shape: { straight: 192, toward: 38, branch: 256 }, loops: 2 },
+    insane: { p1: [9, 14], p2: [9, 10], shape: { straight: 218, toward: 0, branch: 256 }, loops: 1 },
 };
 
 export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; owls?: boolean; shifting?: boolean; seed?: number } = {}): DynamicConfig {
     const s = SIZES[difficulty];
-    const part = ([w, h]: [number, number]): PartConfig => ({ w, h, moves: s.k * w * h, loops: opts.loops ? s.loops : 0, shiftMoves: (w * h) >> 2 });
-    return { parts: [part(s.p1), part(s.p2)], owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff };
+    const part = ([w, h]: [number, number]): PartConfig => ({ w, h, loops: opts.loops ? s.loops : 0, shiftMoves: (w * h) >> 2 });
+    return { parts: [part(s.p1), part(s.p2)], shape: { ...s.shape }, owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff };
 }
 
 /** Problems with a config the native code would not survive. */
@@ -94,8 +100,9 @@ export function configProblems(c: DynamicConfig): string[] {
         if (p.w < 4 || p.w > 9) out.push(`part ${k + 1}: width ${p.w} (4-9: column 9 holds the east exits' numbers)`);
         if (p.h < 2 || p.h > (k === 0 ? 14 : 10)) out.push(`part ${k + 1}: height ${p.h} (part 1 rows 0-13, part 2 rows 15-24)`);
         if (p.loops > MAX_LOOPS) out.push(`part ${k + 1}: at most ${MAX_LOOPS} loops`);
-        if (p.moves > 0x7fff || p.shiftMoves > 0x7fff) out.push(`part ${k + 1}: too many moves`);
+        if (p.shiftMoves > 0x7fff) out.push(`part ${k + 1}: too many moves`);
     });
+    for (const [k, v] of Object.entries(c.shape)) if (!(v >= 0 && v <= 256)) out.push(`${k}: ${v} (a chance out of 256)`);
     return out;
 }
 
@@ -112,8 +119,8 @@ export class Forest {
     tree = new Uint8Array(35);
     loops: number[] = [NONE, NONE, NONE, NONE];
     hosts: number[] = new Array(MAX_HOSTS).fill(NO_HOST);
-    /** Rewires, reversals and refusals (counted by the model only). */
-    count = { rewired: 0, reversed: 0, refused: 0 };
+    /** Rewires, reversals and refusals, and how often the growth started over (counted by the model only). */
+    count = { rewired: 0, reversed: 0, refused: 0, retries: 0 };
 
     get limit(): number { return this.h * 10; }
     /** A loop entry's cell and direction. */
@@ -190,17 +197,14 @@ export class Forest {
 
 /**
  * Generate part `part` (1 or 2) from `seed` (non-zero), as the game does: the enter script places the
- * exits, then a thread of its own builds the tree, re-roots it at the exit (PHASE.TREE: the first cell can
- * be shown), makes the moves with the cell you came into frozen (you stand in it meanwhile; `fromExit`:
- * you came in by the exit side), adds the loops and re-roots again (PHASE.DONE). Extras are placed by
- * {@link lookup}.
+ * exits, then a thread of its own grows the tree from the cell you came into (`fromExit`: you came in by
+ * the exit side; PHASE.TREE once that cell has its sides), adds the loops and re-roots at the exit
+ * (PHASE.DONE). Extras are placed by {@link lookup}.
  */
 export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed: number, fromExit = false): Forest {
     const f = new Forest(), pc = cfg.parts[part - 1];
     f.state = part; f.w = pc.w; f.h = pc.h; f.base = part === 1 ? 0 : 150; f.rng = seed; f.seed = seed;
-    // Exits.
-    // The tree leans to the top-left corner (the origin it starts from), so the far exits go away from
-    // it: the Doubles exit and the bridge in the lower half, Timberdrake's exit in the right half.
+    // Exits: the Doubles exit and the bridge in the lower half, Timberdrake's exit in the right half.
     const low = f.h >> 1, mid = f.w >> 1;
     if (part === 1) {
         f.entry = 1 + f.below(f.w - 2);
@@ -213,24 +217,9 @@ export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed
         if (row === 1 && col === 1) col = f.w - 2;
         f.exit = col;
     }
-    // A binary tree: every cell points north or west; row 0 west, column 0 north; the origin top left.
-    const north = part === 1 ? f.entry : f.exit;
-    for (let r = 0; r < f.h; r++) for (let k = 0; k < f.w; k++) {
-        const c = r * 10 + k;
-        if (c === 0) continue;
-        let d: number;
-        if (r === 0) d = 3;
-        else if (k === 0) d = 0;
-        else if (c - 10 === north) d = 3;                    // the north exit keeps a side for its exit
-        else if (part === 2 && c - 1 === f.entry) d = 0;     // so does the bridge, in column 0
-        else d = f.below(2) === 0 ? 0 : 3;
-        f.setPtr(c, d);
-    }
-    f.origin = 0;
-    f.reroot(f.exit);
-    f.phase = PHASE.TREE | (fromExit ? PHASE.FROM_EXIT : 0);
+    f.phase = fromExit ? PHASE.FROM_EXIT : 0;
     const arrival = fromExit ? f.exit : f.entry;
-    for (let i = 0; i < pc.moves; i++) f.move(arrival);
+    growTree(f, arrival, fromExit ? f.entry : f.exit, cfg.shape);
     // Loops: extra passages between cells that both have room for a side.
     for (let added = 0, tries = pc.loops * 8; added < pc.loops && tries > 0; tries--) {
         const r = f.below(f.h), k = f.below(f.w), d = f.below(2) === 0 ? 1 : 2;
@@ -264,7 +253,8 @@ export function lookup(f: Forest, cfg: DynamicConfig, extras: Extra[], cell: num
     f.extra = NO_EXTRA;
     const n = Math.min(extras.length, MAX_HOSTS);
     const here = f.hosts.slice(0, n).indexOf(local);
-    if (here >= 0) {
+    // Not before PHASE.DONE: HOSTS is the growing tree's bitmap then (the cell you came into, an exit cell, hosts nothing anyway).
+    if (!(f.phase & PHASE.DONE)) { /* nothing */ } else if (here >= 0) {
         if (extras[here].template === t) f.extra = extras[here].cell;
     } else if (local !== f.entry && local !== f.exit) {
         const i = extras.slice(0, n).findIndex((x, k) => x.part === f.state && x.template === t && f.hosts[k] === NO_HOST);

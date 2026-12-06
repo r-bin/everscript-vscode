@@ -124,7 +124,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             '</div>');
         if (st.play) out.push(`<div class="scr-note">${st.play}</div>`);
         if (st.mode !== 'rom' && st.pick !== 'vanilla') out.push('<div class="scr-note">One forest the game could make (this seed). Play writes no maze: on every visit the enter script ' +
-            'generates one into the temp area (an Origin Shift tree, 2 bits a cell) from the frame counter' + (st.mode === 'shifting' ? ', and every room change shifts it, never the cell you walk into' : '') +
+            'generates one into the temp area (a tree grown way first, 2 bits a cell; harder: more turns and junctions) from the frame counter' + (st.mode === 'shifting' ? ', and every room change shifts it, never the cell you walk into' : '') +
             '. Leaving the room clears it. See <code>docs/scripts/dark-forest.md</code> §6.</div>');
         out.push('<div class="scr-side-h dfo-h">Templates</div><div class="dfo-legend">' +
             [...st.pictures.values()].map((p) => `<div class="dfo-tpl" title="Template ${p.id}, area ${p.area}"><img src="${p.uri}"><span>${p.id} · ${esc(p.sides)}</span></div>`).join('') + '</div>');

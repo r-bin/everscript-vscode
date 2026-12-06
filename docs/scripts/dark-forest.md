@@ -212,16 +212,48 @@ change looks every cell up in that block. Leaving loads another room, and the ro
 temp area, so the next visit gets a new forest. The design and the reasons behind it:
 [../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md).
 
-**The maze** is an Origin Shift tree: every cell points at one neighbour (2 bits), and all pointers lead
-to one cell, the origin. Two cells are joined when one points at the other, so there is one way between
-any two cells. A move points the origin at a random neighbour, which becomes the new origin. The
-result is again a tree, so the exit stays reachable after any number of moves. A move is refused
-when it would give a cell a fourth side (room 0x22 has no cross template), double a loop, or change a
-frozen cell. The start is a binary tree (every cell north or west). The cells below the north exit and
-east of the bridge keep a side free for their exit. Sides → template is one 16-entry table.
-Re-rooting at the exit turns the pointers on the way round without changing a passage. After it,
-following the pointers from any cell is the way out, and the owl perches on the way from the
-entrance.
+**The maze** is a tree: every cell points at one neighbour (2 bits), and all pointers lead to one cell,
+the origin. Two cells are joined when one points at the other, so there is one way between any two
+cells. No cell may get a fourth side (room 0x22 has no cross template), counting an exit cell's exit.
+Sides → template is one 16-entry table. Re-rooting at the exit turns the pointers on the way round
+without changing a passage. After it, following the pointers from any cell is the way out, and the owl
+perches on the way from the entrance.
+
+**Growing it, way first** (v0.510.0; `growTree` in `model/grow.ts`). The tree is rooted at the cell
+you came into, which takes one side into the forest only:
+1. **The first step** from that cell. Its sides are now final, so it can be shown (PHASE bit 1).
+2. **The way**: a walk from there that backs up at dead ends (depth first) until the far exit joins.
+   At each step, going straight on is left out on a roll below *straight* (more turns), and the
+   directions nearer the far exit are kept on a roll below *toward* (a shorter, more direct way).
+3. **Side passages**: walking the way back from the far exit, each cell gets one on a roll below
+   *branch*: a junction where you must choose.
+4. **The rest** is grown depth first from each cell of the way, its side passages first. A cell the
+   walk backed out of had no free neighbour, so every cell still out is next to the way or a side
+   passage. If one ends up with every neighbour at three sides, the growth starts over after step 1.
+   Over all 65,535 seeds, every difficulty, both parts and both arrivals, that happened at most 3
+   times in a row (Easy part 2, 4 × 3), never on Hard or Insane part 2 from the entrance.
+
+The chances (out of 256) by difficulty: Easy straight 128, toward 128, branch 128; Medium 166, 77, 192;
+Hard 192, 38, 256; Insane 218, 0, 256. Means over 1,000 seeds × both arrivals (the model), part 1 /
+part 2, against the binary tree with Origin Shift moves this replaced:
+
+| | way (cells) | turns on it | junctions on it | was: way, turns, junctions |
+|---|---|---|---|---|
+| Easy | 11.5 / 6.0 | 7.6 / 3.3 | 4.4 / 2.4 | 11 / 5, 5 / 1.4, 5.5 / 2.4 |
+| Medium | 25.7 / 11.6 | 20.2 / 8.1 | 10.5 / 4.7 | 19 / 9, 9 / 3, 9.5 / 3.9 |
+| Hard | 40.5 / 18.7 | 34.0 / 14.6 | 16.6 / 7.8 | 24 / 12, 12 / 4, 12 / 5.5 |
+| Insane | 54.9 / 40.5 | 48.2 / 35.0 | 19.0 / 14.4 | 27 / 17, 13 / 6, 14 / 8.6 |
+
+A side passage holds ~3-5 cells (the cost of a wrong turn). The old start leaned to the top-left
+corner: part 2's bridge (west) and boss exit (north) were joined along the left column and top row,
+with Origin Shift moves too few to break that up. Even fully stirred, Origin Shift only reaches a
+uniformly random tree (way ~1.5-1.8× the distance between the exits, measured), so it stays the
+shifting step only.
+
+**Shifting** is Origin Shift: a move points the origin at a random neighbour, which becomes the new
+origin. The result is again a tree, so the exit stays reachable after any number of moves. A move is
+refused when it would give a cell a fourth side, double a loop, or change a frozen cell. Each move
+wears the grown shape down a little.
 
 **The block** (`$7E:2843`-`$2890`, temp bytes 15-92; layout in
 `localizations/knowledge/wram/DARK_FOREST_MAZE_BLOCK.md`, source of truth `model/shifting.ts` `BLOCK`).
@@ -242,12 +274,18 @@ variables are its threads' locals (`arg[]`), not temp.
 | `$99:B84B` | sub 6's owl chain | `forest_owl`: the owl on the way out, at the spot that goes with the canopy, else hidden; then `call $99:BA5E` (the enemies) |
 
 **Asynchronous generation** (the owner's tip). The enter script only places the exits (they decide the
-arrival cell) and starts the generator. The generator builds the tree, one row a frame, and re-roots it
-at the exit. That sets PHASE bit 1, and the first cell can be shown. Then it makes the moves, two a
-frame, with the arrival cell frozen (you stand in it meanwhile), adds the loops (never on that cell) and
-re-roots. That sets bit 2. The first room change waits for bit 1, every later one for bit 2. The
-generator ends itself when STATE is 0, i.e. when a room load cleared the block. Shifting starts with
-the second room change, because the first one runs while the generator still draws random numbers.
+arrival cell) and starts the generator. The generator takes the first step (PHASE bit 1: the first cell
+can be shown), grows the rest, two steps a frame, adds the loops (never on the arrival cell) and
+re-roots at the exit. That sets bit 2. The first room change waits for bit 1, every later one for bit 2.
+The generator ends itself when STATE is 0, i.e. when a room load cleared the block. Shifting starts
+with the second room change, because the first one runs while the generator still draws random
+numbers.
+
+While it grows (PHASE bit 16), LOOPS and HOSTS are a bitmap of the cells already in the tree (bit = cell
+number, 18 bytes from LOOPS), so `sides` reads no loops and the room change places no extras then (the
+arrival cell is an exit cell and hosts none anyway). Cells not yet in the tree point away from the
+arrival cell's exit side, so none seems to point at it while it is shown. At the end LOOPS is cleared,
+HOSTS set back to `$FF`, and bit 16 cleared.
 
 **Per-cell extras.** Sniff spots, the vendor and the Oglin are tests `temp[1] == cell` in sub 5, sub 6 and
 the B triggers. Their `temp[1]` read now reads EXTRA (a byte patch, the same size). An extra lands
@@ -256,24 +294,26 @@ when you first enter a cell of its template that hosts nothing (never the two ex
 same-template cell puts them in the right spot. The signs stay off: their texts were written for the
 vanilla layout.
 
-**Sizes** (cells, initial moves): Easy 5 × 6 / 4 × 3, 1 move a cell; Medium 7 × 10 / 6 × 4, Hard 9 × 12 /
-8 × 5, Insane 9 × 14 / 9 × 10, 2 moves a cell. Loops (4 / 2 / 2 / 1) only with Loops on. Shifting: a
-quarter of the part's cells in moves per room change. Few moves keep some of the binary tree's lean
-to the top-left corner, so the far exits sit away from it (the Doubles exit and the bridge in the lower
-half, Timberdrake's exit in the right half). Mean routes over 199 seeds (the model): Easy 10, Medium 18,
-Hard 23, Insane 27 steps for part 1. Baked mazes of the same difficulty are longer.
+**Sizes** (cells): Easy 5 × 6 / 4 × 3; Medium 7 × 10 / 6 × 4; Hard 9 × 12 / 8 × 5; Insane 9 × 14 /
+9 × 10. Loops (4 / 2 / 2 / 1) only with Loops on. Shifting: a quarter of the part's cells in moves per
+room change. The far exits sit apart (the Doubles exit and the bridge in the lower half,
+Timberdrake's exit in the right half).
 
-**Cost.** The script VM is slow: one evaluation of a cell's sides takes about a frame. With the tree
-alone in the way, the first cell appears ~135-150 frames after the room load (vanilla ~80). The moves
-of Medium (140) then run for ~3 s while you look round. Placing the extras when the part was made
+**Cost.** The script VM is slow: a growing step costs about a frame and a half. The first cell appears
+~130 frames after the room load (vanilla ~80). The rest grows while you look round, measured from
+then (`walk.mts --dynamic`): Medium 218 frames, Hard 354, Medium part 2 83, Insane part 2 266, Easy
+170. A later room change waits for it. What made it affordable: the bitmap indexed by cell number (no
+division), a cell's sides counted only when it has a free neighbour and was not just joined, and the
+four neighbours checked unrolled (Hard: 624 → 354 frames). Placing the extras when the part was made
 (every candidate cell's sides) took ~400 frames, which is why they are placed on entry. A native
-variant (`model/forest.asm`, custom opcode way A) is kept but not built.
+variant (`model/forest.asm`, custom opcode way A) is kept but not built; it still makes the old binary
+tree with moves.
 
 **The VM quirk this hit:** a shift by a count of 0 gives 0 ([vm.md](vm.md)), so the generator shifts by
 `s + 2` and back by 2.
 
-**Building.** The tab writes a header per ROM (enum MAZE from `BLOCK`, enum FCFG: sizes and vanilla's
-exit numbers, enum FSITE: the hook sites, and macros with the canopy and owl instructions read from the
+**Building.** The tab writes a header per ROM (enum MAZE from `BLOCK`, enum FCFG: sizes, the shape
+chances (STRAIGHT, TOWARD, BRANCH) and vanilla's exit numbers, enum FSITE: the hook sites, and macros with the canopy and owl instructions read from the
 ROM as `eval` bytes), puts `dark-forest.evs` after it, and runs the Everscript compiler of the
 configured repository (`everscript.repoPath`, else a sibling `everscript` checkout). It then applies the
 IPS to a 4 MB copy that already has the EXTRA reads, enemies off (if asked) and the intro going to
@@ -314,3 +354,7 @@ room 0x21.
   1234 (21 moves, out to room 0x1F), Easy with loops and shifting seed 99 (out to 0x1F), and Medium
   part 2 from the bridge (out to room 0x20). Clearing the temp area while the generator ran ended
   its thread.
+- The way-first growth (v0.510.0), the same walk: Medium seed 1234 (25 moves), Easy with loops and
+  shifting seed 99, Medium part 2, Hard seed 777 (58 moves) and Insane part 2 with loops seed 4321
+  (13 moves: a short seed, 16 cells in the tree, the loop cuts 2) all matched the model byte for byte
+  and left through the right exit (rooms 0x1F / 0x20).

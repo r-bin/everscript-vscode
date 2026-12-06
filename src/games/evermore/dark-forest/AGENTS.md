@@ -4,7 +4,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 
 ## Owns
 - The radar panel's **Forest** tab: reading room 0x22's maze, the generator, the Play ROM, the pane and `webview/`.
-- The forest the game generates (Maze: In the game / Shifting): `evs/dark-forest.evs` (the generator, Everscript), `model/shifting.ts` (its reference model), `model/dynamic-rom.ts` (hook sites, the per-ROM header, the ROM from the compiler's IPS), `evs-compile.ts` (runs the sibling everscript compiler). `model/forest.asm` is a native variant, kept, not built.
+- The forest the game generates (Maze: In the game / Shifting): `evs/dark-forest.evs` (the generator, Everscript), `model/shifting.ts` (its reference model; `model/grow.ts` its growth), `model/dynamic-rom.ts` (hook sites, the per-ROM header, the ROM from the compiler's IPS), `evs-compile.ts` (runs the sibling everscript compiler). `model/forest.asm` is a native variant of the old binary tree + moves, kept, not built.
 
 ## Dependencies
 - Libraries only: `../script-vm`, `../maps`, `platform/`. `.depcruise.js` rule `dark-forest-no-features`.
@@ -22,8 +22,10 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `buildForestRom` never touches the user's buffer and reads its result back as the maze before returning it.
 - A per-cell extra (sniff, sign, NPC, owl) stays only on a cell whose template did not change.
 - In-game forest: the maze block is `$7E:2843`-`$2890` (temp bytes 15-92): room 0x22 uses temp bytes 0-14, Everscript's CUSTOM_MEMORY starts at `$2891`; never widen it past either. `shifting.ts` `BLOCK` is the one layout (the header's enum MAZE is generated from it).
-- `dark-forest.evs` and `shifting.ts` take the same steps with the same random numbers (xorshift16); change both together and rerun the --dynamic walks. Every expression parenthesized; no run-time shift count can be 0 (the VM gives 0, docs/scripts/vm.md); a `var` name resolves only in the function that declares it (later functions use `arg[]` slots); call an `@async` function only after its definition (a forward call loses `@async`).
+- `dark-forest.evs` and `shifting.ts` / `grow.ts` take the same steps with the same random numbers (xorshift16); change both together and rerun the --dynamic walks. Every expression parenthesized; no run-time shift count can be 0 (the VM gives 0, docs/scripts/vm.md); a `var` name resolves only in the function that declares it (later functions use `arg[]` slots); call an `@async` function only after its definition (a forward call loses `@async`).
 - The generator draws random numbers only in its own thread until PHASE.DONE; the room change draws none before (no extras on the arrival cell, no shift in the first room change).
+- While PHASE.GROWING (16), LOOPS and HOSTS hold the growing tree's bitmap: anything that reads them before PHASE.DONE must skip them (`sides` skips loops, the lookup skips extras). Cells not yet grown point away from the arrival cell's exit side, so the arrival cell can be shown meanwhile.
+- Growth changes are judged by the model's means (turns and junctions on the way rise with difficulty: `dark-forest-shifting.test.mts`) and by time in the game (`walk.mts --dynamic` prints frames until done; docs/scripts/dark-forest.md §6 Cost).
 
 ## Tests
 - `tests/memory/dark-forest.test.mts` — unit (generator, ASCII, problems), ROM (vanilla maze, inference, round trip, pictures), DOM (Playwright; skips without it). `DARK_FOREST_SHOT=<dir>` saves screenshots.
