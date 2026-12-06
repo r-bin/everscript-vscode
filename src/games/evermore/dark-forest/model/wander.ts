@@ -26,7 +26,13 @@ import type { Growing } from './grow';
 import type { Difficulty } from './maze';
 
 /** growBlock's branch chance out of 256 per difficulty: more junctions the harder (measured: dark-forest.md §6). */
-export const BLOCK_BRANCH: Record<Difficulty, number> = { easy: 32, medium: 64, hard: 96, insane: 112 };
+export const BLOCK_BRANCH: Record<Difficulty, number> = { easy: 48, medium: 112, hard: 176, insane: 224 };
+/**
+ * growBlock's chance out of 256 that a hunt joins a corridor cell when it can (one cell already points at
+ * it: it becomes a junction, a T) rather than the first neighbour it finds, often a dead end's tip, which
+ * only lengthens a corridor. More crossings the harder (owner, v0.515.0; measured: dark-forest.md §6).
+ */
+export const BLOCK_JOIN: Record<Difficulty, number> = { easy: 64, medium: 128, hard: 192, insane: 256 };
 /** At most this many coarse routes per part (the game picks one by a random number). */
 export const ROUTES = 16;
 /** At most this many blocks per part (the header packs a route into 5 words of 3 blocks). */
@@ -273,29 +279,50 @@ export function wanderPlan(sizes: [[number, number], [number, number]], difficul
  * Grow the Wandering tree of route `route` (the exits are placed): every pointer `outward` (away from the
  * arrival's exit side, so no cell seems to point at the cell you came into), each block's corner pointed
  * through its door (the last block's is the origin, on the exit), then the block you came into (PHASE.TREE:
- * that cell has its sides), then the other blocks in order, each a {@link growBlock} tree (the staircase
- * when that gets stuck). `branch`: {@link growBlock}'s.
+ * that cell has its sides), then the other blocks nearest first ({@link growOrder}), each a {@link growBlock}
+ * tree (the staircase when that gets stuck). `branch`, `join`: {@link growBlock}'s. `grown(b)`: called after
+ * each block (the game sets its bit in MAZE.RNG: a room change shows a cell once it is {@link readyCell}).
  */
-export function growWander(f: Growing, p: WanderPart, route: WanderRoute, arrival: number, outward: number, branch: number): void {
+export function growWander(f: Growing, p: WanderPart, route: WanderRoute, arrival: number, outward: number, branch: number, join: number, grown?: (b: number) => void): void {
     const nb = (p.xs.length - 1) * (p.ys.length - 1);
     f.tree.fill(outward * 0x55);
     for (let b = 0; b < nb; b++) {
         const c = route.code[b], { k } = cornerOf(blockRect(p, b), c & 3);
         if (c >> 2 === ORIGIN_OUT) f.origin = k; else f.setPtr(k, c >> 2);
     }
-    const first = blockOf(p, arrival);
-    for (let i = -1; i < nb; i++) {
-        const b = i < 0 ? first : i;
-        if (i === first) continue;
+    for (const b of growOrder(p, blockOf(p, arrival))) {
         const r = blockRect(p, b), corner = route.code[b] & 3;
-        if (!growBlock(f, r, cornerOf(r, corner).k, outsideSides(p, route, b, f.entry), branch)) { stats.stuck++; staircase(f, r, corner); }
+        if (!growBlock(f, r, cornerOf(r, corner).k, outsideSides(p, route, b, f.entry), branch, join)) { stats.stuck++; staircase(f, r, corner); }
         stats.blocks++;
-        if (i < 0) f.phase |= 1; // PHASE.TREE
+        grown?.(b);
+        f.phase |= 1; // PHASE.TREE (after the first: the block you came into)
     }
 }
 
 /**
- * The cells of block `b` that take a side from outside it, as `growBlock`'s bits: the door cells of its
+ * The order the game grows the blocks in (v0.515.0): by distance in blocks (rows + columns) from `first`,
+ * the block you came into, then by number; so the blocks round you are ready first. The game walks it flat:
+ * distance × block, `distance = i / nb` (one loop, no nesting: compile time).
+ */
+export function growOrder(p: Pick<WanderPart, 'xs' | 'ys'>, first: number): number[] {
+    const cols = p.xs.length - 1, nb = cols * (p.ys.length - 1);
+    const dist = (b: number) => Math.abs((b % cols) - (first % cols)) + Math.abs(Math.floor(b / cols) - Math.floor(first / cols));
+    return [...Array(nb).keys()].sort((a, b) => dist(a) - dist(b) || a - b);
+}
+
+/**
+ * Local cell `c` has its final sides once its block and the blocks of its neighbours are grown (`grown`:
+ * a bit per block, MAZE.RNG in the game; no loops: those come after). A cell of a block not grown yet holds
+ * a placeholder pointer that may point at `c`; inside a grown block every pointer is final, and the doors
+ * (corner pointers) were set first. The room change waits for this, not for the whole maze.
+ */
+export function readyCell(p: Pick<WanderPart, 'xs' | 'ys'>, w: number, h: number, grown: number, c: number): boolean {
+    const near = [c, c >= 10 ? c - 10 : -1, Math.floor(c / 10) < h - 1 ? c + 10 : -1, c % 10 > 0 ? c - 1 : -1, c % 10 < w - 1 ? c + 1 : -1];
+    return near.every((x) => x < 0 || ((grown >> blockOf(p, x)) & 1) === 1);
+}
+
+/**
+ * The cells of block `b` that take a side, as `growBlock`'s bits: the door cells of its
  * neighbours whose door leads into it (a door goes from a block's corner across the side it lies on, so
  * only the 4 neighbours can have one) and the entrance.
  */
@@ -351,7 +378,7 @@ function staircase(f: Growing, r: Rect, corner: number): void {
  * corridor; {@link BLOCK_BRANCH}). Returns false when a cell is left with no neighbour that has room (the caller grows the staircase).
  * Cells are numbered in the block `(row - y0) * 3 + column - x0`, a bit each in `inTree` and `full`.
  */
-function growBlock(f: Growing, r: Rect, k: number, outside: number, branch: number): boolean {
+function growBlock(f: Growing, r: Rect, k: number, outside: number, branch: number, join: number): boolean {
     const at = (c: number) => 1 << ((Math.floor(c / 10) - r.y0) * 3 + (c % 10) - r.x0);
     const inside = (c: number, d: number): boolean => {
         const row = Math.floor(c / 10), col = c % 10;
@@ -360,7 +387,7 @@ function growBlock(f: Growing, r: Rect, k: number, outside: number, branch: numb
     // A cell is full once 2 cells point at it (1 when it takes a side from outside); k never is.
     let inTree = at(k), full = 0, once = 0;
     /** `u` joins the tree by pointing `d` at `v`. */
-    const join = (u: number, d: number, v: number): void => {
+    const add = (u: number, d: number, v: number): void => {
         f.setPtr(u, d);
         inTree |= at(u);
         if (v === k) return;
@@ -376,7 +403,7 @@ function growBlock(f: Growing, r: Rect, k: number, outside: number, branch: numb
             let d = f.below(4);
             while (!(m & (1 << d))) d = (d + 1) & 3;
             const n = cur + STEP[d];
-            join(n, d ^ 2, cur);
+            add(n, d ^ 2, cur);
             cur = n; left--;
             continue;
         }
@@ -386,9 +413,15 @@ function growBlock(f: Growing, r: Rect, k: number, outside: number, branch: numb
         const u = (r.y0 + f.below(r.y1 - r.y0 + 1)) * 10 + r.x0 + f.below(r.x1 - r.x0 + 1);
         if (inTree & at(u)) continue;
         const s = f.below(4);
-        for (let j = 0; j < 4; j++) {
-            const d = (s + j) & 3, v = u + STEP[d];
-            if (inside(u, d) && (inTree & at(v)) && !(full & at(v))) { join(u, d, v); cur = u; left--; break; }
+        // A corridor cell first (it becomes a T), on a roll below `join`; else the first with room.
+        let pass = f.below(256) < join ? 0 : 1;
+        for (; pass < 2; pass++) {
+            let j = 0;
+            for (; j < 4; j++) {
+                const d = (s + j) & 3, v = u + STEP[d];
+                if (inside(u, d) && (inTree & at(v)) && !(full & at(v)) && (pass === 1 || (once & at(v)))) { add(u, d, v); cur = u; left--; break; }
+            }
+            if (j < 4) break;
         }
     }
     return true;

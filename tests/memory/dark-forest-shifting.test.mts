@@ -158,8 +158,31 @@ test('wandering: the arrival cell has its final sides once its block is grown (P
         const setPtr = f.setPtr.bind(f);
         f.setPtr = (c: number, v: number) => { if (!stop) setPtr(c, v); };
         Object.defineProperty(f, 'phase', { get: () => 0, set: (v: number) => { if (v & S.PHASE.TREE) stop = true; } });
-        Wn.growWander(f, plan, route, arrival, part === 1 ? (fromExit ? 3 : 2) : (fromExit ? 2 : 1), cfg.blockBranch);
+        Wn.growWander(f, plan, route, arrival, part === 1 ? (fromExit ? 3 : 2) : (fromExit ? 2 : 1), cfg.blockBranch, cfg.blockJoin);
         assert.strictEqual(f.sides(arrival), done.sides(arrival), `${d} seed ${seed} part ${part}: cell ${arrival}`);
+    }
+});
+
+test('wandering: a cell is final once its block and its neighbours\' blocks are grown (readyCell; the room change waits for that, not the whole maze); the nearest blocks first', () => {
+    for (const d of M.DIFFICULTIES) for (let seed = 1; seed < 30; seed++) for (const part of [1, 2]) for (const fromExit of [false, true]) {
+        const cfg = S.dynamicConfig(d, { wander: true });
+        const done = S.generate(cfg, extras, part, seed * 17, fromExit);
+        const plan = cfg.wander[part - 1], f = new S.Forest();
+        f.rng = seed * 17;
+        const route = plan.routes[f.below(plan.routes.length)];
+        f.below(route.entryN);
+        Object.assign(f, { state: part, w: done.w, h: done.h, entry: done.entry, exit: done.exit });
+        const arrival = fromExit ? done.exit : done.entry;
+        let grown = 0, first = -1;
+        const seen = new Map<number, number>();
+        Wn.growWander(f, plan, route, arrival, part === 1 ? (fromExit ? 3 : 2) : (fromExit ? 2 : 1), cfg.blockBranch, cfg.blockJoin, (b: number) => {
+            if (first < 0) first = b;
+            grown |= 1 << b;
+            for (const c of cells(f)) if (!seen.has(c) && Wn.readyCell(plan, f.w, f.h, grown, c)) seen.set(c, f.sides(c));
+        });
+        assert.strictEqual(first, Wn.blockOf(plan, arrival));
+        assert.strictEqual(seen.size, f.w * f.h);
+        for (const [c, sides] of seen) assert.strictEqual(sides, done.sides(c), `${d} seed ${seed} part ${part}: cell ${c}`);
     }
 });
 
@@ -230,23 +253,27 @@ test('wandering: reach and stretch rise with difficulty (part 1); on Hard and In
     }
 });
 
-test('wandering blocks: random trees (the staircase under 1 % of blocks); junctions on the way rise with difficulty; the way runs straight 6 cells at most on average', () => {
+test('wandering blocks: random trees (the staircase under 1 % of blocks); junctions on the way and the share of junction cells rise with difficulty; the way runs straight 6 cells at most on average', () => {
     Wn.stats.blocks = 0; Wn.stats.stuck = 0;
-    const onWay: number[] = [];
+    const onWay: number[] = [], share: number[] = [];
     for (const d of M.DIFFICULTIES) {
         const cfg = S.dynamicConfig(d, { wander: true });
-        let junctions = 0, straight = 0;
+        let junctions = 0, straight = 0, ts = 0, all = 0;
         for (let seed = 1; seed <= 200; seed++) {
             const f = S.generate(cfg, extras, 1, seed * 331), way = f.route();
             junctions += way.filter((c: number) => f.degree(c) === 3).length / 200;
+            for (const c of cells(f)) { all++; if (f.degree(c) === 3) ts++; }
             let run = 1, best = 1;
             for (let i = 2; i < way.length; i++) { run = way[i] - way[i - 1] === way[i - 1] - way[i - 2] ? run + 1 : 1; best = Math.max(best, run); }
             straight += best / 200;
         }
         onWay.push(junctions);
+        share.push(ts / all);
         assert.ok(straight <= 6, `${d}: longest straight run ${straight}`);
     }
     for (let i = 1; i < onWay.length; i++) assert.ok(onWay[i] > onWay[i - 1], JSON.stringify(onWay));
+    // v0.515.0 (owner: more crossings, more the harder): ~16 / 20 / 24 / 29 % (was 16-18 % on every level).
+    for (let i = 1; i < share.length; i++) assert.ok(share[i] > share[i - 1] + 0.02, `junction cells ${JSON.stringify(share)}`);
     assert.ok(Wn.stats.stuck * 100 < Wn.stats.blocks, `${Wn.stats.stuck} of ${Wn.stats.blocks} blocks stuck`);
 });
 

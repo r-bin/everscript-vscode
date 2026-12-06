@@ -170,6 +170,7 @@ function run(M: any): void {
     function walkDynamic(): void {
         const Sh = require('../../dist/games/evermore/dark-forest/model/shifting');
         const Mz = require('../../dist/games/evermore/dark-forest/model/maze');
+        const Wn = require('../../dist/games/evermore/dark-forest/model/wander');
         const { cfg } = DYNAMIC;
         const block = (): number[] => Array.from({ length: Sh.BLOCK.SIZE }, (_, i) => M.readMemory(Sh.MAZE_AT + i));
         const walkPad = (pad: number, ok: () => boolean, max: number) => { for (let i = 0; i < max; i++) { if (ok()) return true; frames(1, pad); } return ok(); };
@@ -189,6 +190,8 @@ function run(M: any): void {
             const b = block(), f = Sh.decodeBlock(b), c = cell - f.base;
             if (f.phase & Sh.PHASE.DONE) return f.template(c);
             if (cfg.parts[0].loops + cfg.parts[1].loops) return -1;
+            // Wandering: once its block and its neighbours' are grown (their bits in MAZE.RNG; wander.ts readyCell).
+            if (cfg.wander) return Wn.readyCell(cfg.wander[f.state - 1], f.w, f.h, b[Sh.BLOCK.RNG] | (b[Sh.BLOCK.RNG + 1] << 8), c) ? f.template(c) : -1;
             // Settled (the .evs `settled`): growing, not re-rooting, in the tree, and every neighbour in it or the cell full.
             if (!cfg.twisty || (f.phase & (Sh.PHASE.GROWING | 128)) !== Sh.PHASE.GROWING || !inTree(b, c)) return -1;
             const STEPS = [-10, 1, 10, -1];
@@ -224,15 +227,25 @@ function run(M: any): void {
             const stand = Number(process.env.WALK_STAND ?? 150);
             frames(Math.min(60, stand)); // the room change's fade-in (the game does not tick)
             const t0 = tick();
-            frames(Math.max(0, stand - 60));
-            if (stand > 60) standing.push((100 * ((tick() - t0) & 0xffff)) / (stand - 60));
+            let stood = Math.max(0, stand - 60);
+            if (process.env.WALK_WINDOWS && moves === 0) {
+                // The first cell, where the generator works: ticks per 30 frames until it is done (or 600 frames).
+                const win: string[] = [];
+                for (let k = 0; k < 20 && (k * 30 < stand - 60 || (phase() & Sh.PHASE.DONE) === 0); k++) {
+                    const a = tick(); frames(30); win.push(`${Math.round((100 * ((tick() - a) & 0xffff)) / 30)}%/${phase()}`);
+                }
+                console.log(`    first cell, per 30 frames (game speed / phase): ${win.join(' ')}`);
+                stood = 30 * win.length;
+            } else frames(stood);
+            if (stood > 0) standing.push((100 * ((tick() - t0) & 0xffff)) / stood);
             if (process.env.WALK_WINDOWS) console.log(`    standing in ${cell}: ${Math.round(standing[standing.length - 1])} %, phase ${phase()}`);
             // The way on: the tree's pointers lead to the far exit once the way is grown (or the maze done); the
             // cell you came into has one side into the forest, so a player can go on at once.
             const f = Sh.decodeBlock(block());
             const early = cfg.twisty && moves === 0 && (f.phase & (Sh.PHASE.WAY | Sh.PHASE.DONE)) === 0;
             // (not while the tree is re-rooted: bit 128, pointers half turned)
-            if (!early) until(() => (phase() & (Sh.PHASE.WAY | Sh.PHASE.DONE)) !== 0 && (phase() & 128) === 0, 6000);
+            // (Wandering: a shown cell's pointer is final and leads to the exit: go on at once)
+            if (!early && !cfg.wander) until(() => (phase() & (Sh.PHASE.WAY | Sh.PHASE.DONE)) !== 0 && (phase() & 128) === 0, 6000);
             Object.assign(f, Sh.decodeBlock(block()));
             const exitCell = f.base + f.exit;
             const tpl = r16(TEMPLATE); // the template the game shows

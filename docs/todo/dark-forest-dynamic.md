@@ -14,7 +14,7 @@ design as proposed.
 **Route shape** (2026-12-06): the ways are mostly an L (Fast) or a diagonal zigzag (Twisty). Proposals
 and measures: [dark-forest-fun-mazes.md](dark-forest-fun-mazes.md).
 
-**Open (v0.512.0):** Twisty with cells settled early can give a cell four sides (no template): seen once,
+**Likely fixed in v0.515.0 (below):** Twisty with cells settled early can give a cell four sides (no template): seen once,
 Insane part 1, `walk.mts --dynamic` with `WALK_DELAY=7 WALK_STAND=20`, cell 86. Suspects: `serve` (side
 passages until full) against a cell the walk's head or a paused `free_dirs` mask still counts as free;
 the final sweep. Reproduce with that walk, read the block when cell 86 is shown, compare the degree rule.
@@ -22,6 +22,14 @@ Broader (2026-12-06, v0.512.0 and v0.512.1 alike): Twisty **Hard**, `WALK_STAND=
 two of four walks fail in both builds: a step the model calls open is blocked (`no step`), or the finished
 maze's neighbours disagree (`cell 85 E and cell 86 W disagree`). Insane passed all four in v0.512.1. Only
 with an impatient player (room changes that wait: `serve`), so the settling path is the suspect.
+New suspect (v0.515.0, found reading the room change, not yet reproduced): a settled cell shown early
+was not an exit cell, so the room change could place an extra on it (`extra_unplaced`, a 1-in-2 roll)
+and write its number into HOSTS, which is the growing tree's bitmap while PHASE.GROWING. A cell then
+seems in the tree or out of it wrongly: that gives exactly a fourth side or two neighbours that
+disagree. v0.515.0 places no extra before DONE (as the model's `lookup` always did). Checked: Twisty
+Hard, `WALK_STAND=20`, the v0.514.0 script against v0.515.0's: old 2 of 4 bad (`WALK_DELAY=11`: the
+finished maze not playable; `3`: 400 moves without reaching the exit), new 8 of 8 passed (delays 0, 1, 3,
+5, 7, 9, 11, 13). Likely fixed; close after Insane impatient walks pass too.
 
 Builds on [../scripts/dark-forest.md](../scripts/dark-forest.md)
 (how room 0x22 stores its maze) and the 🌲 Forest tab (`src/games/evermore/dark-forest/`), which today

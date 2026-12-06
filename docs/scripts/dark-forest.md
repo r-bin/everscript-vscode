@@ -301,13 +301,23 @@ Fast and Twisty give a way that is an L or a diagonal. Wandering decides the big
    (`wroute_load`: 5 bits a block, corner | door; `wroute_ends`: the entrance cells and the exit, the last
    block's corner). The game picks one by a random number: no search at run time, no temp bytes.
 3. **The game grows it.** K points through its door into the next block (the last block's K is the
-   origin, on the exit). The corners are set first, then your block (PHASE bit 1), then the rest, paced
-   (`spend`). Each block is a **random tree rooted at K** (`growBlock`, v0.514.0): hunt and kill. A walk
+   origin, on the exit). The corners are set first, then your block (PHASE bit 1), then the rest nearest
+   first (`growOrder`, v0.515.0: by rows + columns of blocks from yours), paced (`spend`). Each block is a
+   **random tree rooted at K** (`growBlock`, v0.514.0): hunt and kill. A walk
    from K steps into a random neighbour not in the tree yet and points it back, until it has none, or
-   sooner on a roll below `WBRANCH` (Easy 32, Medium 64, Hard 96, Insane 112 of 256: more junctions the
-   harder). Then it hunts: random cells of the block until one not in the tree has a neighbour in it with
-   room; that one joins there and the walk goes on from it. At most 64 hunts a block, then the staircase
-   below (2 of 20,100 blocks in the model).
+   sooner on a roll below `WBRANCH` (`BLOCK_BRANCH`: Easy 48, Medium 112, Hard 176, Insane 224 of 256;
+   until v0.515.0 32 / 64 / 96 / 112). Then it hunts: random cells of the block until one not in the tree
+   has a neighbour in it with room; that one joins there and the walk goes on from it. On a roll below
+   `WJOIN` (`BLOCK_JOIN`: 64 / 128 / 192 / 256, v0.515.0) the hunt joins a *corridor* cell when it can
+   (one cell points at it already, so it becomes a junction, a T) rather than the first neighbour from a
+   random direction, which is often a dead end's tip and only lengthens a corridor. At most 64 hunts a
+   block, then the staircase below (2 of 20,100 blocks in the model).
+4. **A cell is shown once it is final**, not once the maze is done (v0.515.0; no loops): its block and
+   the blocks of its 4 neighbours are grown (`readyCell`; the game keeps a bit per grown block in
+   MAZE.RNG). A pointer inside a grown block is final and the doors were set first; a cell of a block not
+   grown yet holds the placeholder pointer, which may point at the cell, hence the neighbours' blocks.
+   With the nearest blocks grown first, a player never catches up with the generator (walked at 20
+   frames a cell: every room change 26-27 frames, Hard with shifting 44).
    Until v0.514.0 every block was that staircase: a cell on K's row or column points along it, any
    other one of K's two directions at random. The owner found it boring: each block's row and column
    lined up with the next block's into long straight corridors, and the cells left over became rows of
@@ -330,7 +340,22 @@ blocks is the same, so the count of pieces inside them is too), and the coarse r
 the inside of each block is stirred. The moves start from a random cell (re-rooted there; back on the exit
 after them), so over time every block shifts, not only the exit's.
 
-Measured (the model, means over 400 seeds, part 1; reach: cells within one step, 8 ways, of the way;
+**More crossings** (v0.515.0, the owner: "more crossings, more with higher difficulty"). No template is a
+cross, so a crossing is a T: a cell with 3 sides. The model, 400 seeds (way, reach, stretch as below):
+
+| part 1 | way | reach | stretch | junctions on the way | junction cells (v0.514.0) | dead ends: count, mean length, one cell |
+|---|---|---|---|---|---|---|
+| Easy | 13.7 | 79 % | 2.47 | 4.0 | 16 % (16 %) | 4.8, 3.0, 33 % |
+| Medium | 36.2 | 89 % | 3.18 | 11.4 | 20 % (17 %) | 14.1, 2.0, 54 % |
+| Hard | 57.5 | 95 % | 4.50 | 23.1 | 24 % (18 %) | 26.2, 1.8, 53 % |
+| Insane | 69.1 | 97 % | 4.68 | 32.9 | 29 % (18 %) | 36.1, 1.5, 64 % |
+
+Part 2: Hard 24 %, Insane 28 % junction cells (were 18 %, 19 %). The price: in blocks of 3 × 3 more
+junctions means shorter side passages (Insane: two thirds of the dead ends are one cell) and a slightly
+shorter way (Hard stretch 4.73 → 4.50). The join preference alone barely counts (+1 point): the lever
+is branching; always branching with the preference gives 32 %, with 66-72 % one-cell dead ends.
+
+Measured in v0.514.0 (the model, means over 400 seeds, part 1; reach: cells within one step, 8 ways, of the way;
 stretch: way length over the exits' distance; run: mean straight stretch on the way):
 
 | | way | reach | stretch | run | junctions on the way | staircase blocks (v0.513.0): way, reach, stretch, run | was (Fast / Twisty): reach, stretch, run |
@@ -375,15 +400,18 @@ variables are its threads' locals (`arg[]`), not temp.
 arrival cell) and starts the generator. The generator gets the arrival cell its sides first (PHASE bit
 1: the first cell can be shown; Fast: its row done, Twisty: the first step), grows the rest (Fast: a row
 a frame, Twisty: paced, see Cost), adds the loops (never on the arrival cell) and re-roots at the exit.
-That sets bit 2. The first room change waits for bit 1, every later one for bit 2 or (Twisty) for its
-cell to settle.
+That sets bit 2. The first room change waits for bit 1 (with PHASE.HURRY set since v0.515.0: the screen
+is black, the generator need not pause), every later one for bit 2 or (Twisty) for its cell to settle or
+(Wandering) for its cell to be ready (its block and its neighbours' grown).
 The generator ends itself when STATE is 0, i.e. when a room load cleared the block. Shifting starts
 with the second room change, because the first one runs while the generator still draws random
 numbers.
 
 While it grows (PHASE bit 16), LOOPS and HOSTS are a bitmap of the cells already in the tree (bit = cell
 number, 18 bytes from LOOPS), so `sides` reads no loops and the room change places no extras then (the
-arrival cell is an exit cell and hosts none anyway). Cells not yet in the tree point away from the
+arrival cell is an exit cell and hosts none anyway). No extra is placed before bit 2 at all (as the
+model's `lookup`; until v0.515.0 the script could place one on a cell shown early, Twisty settled,
+writing into that bitmap). Cells not yet in the tree point away from the
 arrival cell's exit side, so none seems to point at it while it is shown. At the end LOOPS is cleared,
 HOSTS set back to `$FF`, and bit 16 cleared.
 
@@ -416,10 +444,19 @@ slowest second fell to 50 % (slices add up past a frame). Before pacing: 354 fra
 | Shifting, Hard (8 moves) | 127 | 40 | 100 % | 36 (27 moves: 61) |
 | Twisty, Hard / Insane | 133 | 1134 / 1141 (~19 s) | 95 % / 98 % | 26-27 |
 | Twisty, Medium part 2, Loops | 133 | 304 | 98 % | 21 |
+| Wandering v0.514.0, Medium / Hard | 147 / 155 | ~90 / ~240 | 50-57 % (Hard ~7 s) | 27 |
+| Wandering, Medium / Hard (+ shifting) / Insane | 137-156 | ~120 / ~450 / over 660 | 97-100 % | 27 / 44 / 27, never waits |
 
 The first second after the first cell is the fade-in (the game does not tick then). A room change
 before the maze is done waits, on a black screen, for the rest: with Twisty that can be ~19 s.
 Shifting is capped at 8 moves a room change (`SHIFT_MOVES`, ~1.5 frames each).
+Wandering (v0.515.0): the block's walk divided by 10 for every neighbour it checked, about 2 frames of VM
+work a step, so the game ran at ~55 % for seconds after you walked in. Now a cell is a bit (row * 3 +
+column in its block) and its neighbours are the bit shifted by 3 or 1, tested against the block's masks
+(no division; walk and hunt unrolled). A step is two slices, a hunt that finds a cell three, the block's
+setup two: slices of about a frame ran the game at 100 % in a quiet cell and ~80 % in a busy one (the
+enemies' frame plus a slice no longer fit). Growing takes longer (Insane ~10 s), which the per-block
+readiness hides (frames after the first cell, `WALK_WINDOWS=1`).
 What made Twisty affordable at all: the bitmap indexed by cell number (no
 division), a cell's sides counted only when it has a free neighbour and was not just joined, and the
 four neighbours checked unrolled (Hard: 624 → 354 frames). Placing the extras when the part was made
@@ -489,7 +526,9 @@ room 0x21.
   room change at most 35 frames, the game at full speed. **Open:** one Insane Twisty forest
   (`WALK_DELAY=7 WALK_STAND=20`) showed cell 86 with four sides (template 0), the block agreeing: some
   path (likely `serve` settling a cell early, or the final sweep) breaks the three-side cap. Recorded in
-  [../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md).
+  [../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md). Likely fixed in v0.515.0: the room
+  change placed extras on settled cells, writing into the growing tree's bitmap (impatient Twisty Hard:
+  8 of 8 walks pass, the old script fails 2 of 4).
 - Compile time (v0.512.1): Twisty 167 s → 16 s (Fast 6 s), the same steps (`serve` flat, `grow` serves
   through its own `free_dirs`). Every walk of the emulator tier passed; impatient Twisty Hard fails two of
   four walks in v0.512.0 and v0.512.1 alike (the open item above, now seen on Hard too).
