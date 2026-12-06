@@ -12,6 +12,7 @@ Status: **Phase 0 audit built (`🟨`); Phases 1–4 not started (`🟥`).** See
 | [../scripts/block-detection.md](../scripts/block-detection.md) | How `script-model` classifies scripts and segments `room_init`, `enter`, `exit_room`, `cutscene`, etc. |
 | [../../tools/script-classify/README.md](../../tools/script-classify/README.md) | CLI audit tool (`npm run script:classify`) |
 | [../../tools/door-graph/README.md](../../tools/door-graph/README.md) | World Map & Door Graph dumper / standalone HTML visualizer (`npm run door:graph`) |
+| [../../tools/door-randomizer/README.md](../../tools/door-randomizer/README.md) | Door Exit Extractor & Chaos Mode patcher (`npm run door:rando`) |
 | [../../src/games/evermore/world-tab/README.md](../../src/games/evermore/world-tab/README.md) | Visual **🌐 World** tab inside the VS Code Memory Radar panel |
 
 ## Quick Audit
@@ -22,4 +23,5 @@ npm run script:classify -- --doors-only
 npm run script:classify -- --room 04,18,25,33,7b,0d --blocks
 npm run door:graph -- --markdown
 npm run door:graph -- --json out/door-graph.json --html out/door-graph.html
+npm run door:rando -- --chaos --seed 42 --report out/door-randomizer/report.md --spoiler out/door-randomizer/spoiler.json
 ```

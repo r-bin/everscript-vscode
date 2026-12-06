@@ -23,6 +23,7 @@ Node 26 runs the `.mts` files directly. Tools find a ROM through the ROM library
 | `simulation/` | Sweep every room with the simulation; trace the real scheduler; exit cut-offs | `node tools/simulation/*.js` |
 | `script-classify/` | Infer script reasons, decompose door transitions, and audit enter invariants ([README](script-classify/README.md)) | `npm run script:classify` |
 | `door-graph/` | Dump all 127 rooms, exits, entrances, 1:1 pairs, and cutscene chains as JSON / Markdown / interactive HTML ([README](door-graph/README.md)) | `npm run door:graph` |
+| `door-randomizer/` | Extract randomisable door exits to the 4th MB extension (`0x22` → `0x29 u24 0x00`) and shuffle symmetrically in Chaos Mode ([README](door-randomizer/README.md)) | `npm run door:rando` |
 | `routes/` | Play an enemy killing the Boy in the real game many times: the check of the Routes tab's fight model | `node tools/routes/fight-in-game.mts --trials 80` |
 | `mana/` | Compare a Mana map's picture / step events with the running game; find a map by picture | `node tools/mana/*.js` |
 | `variants/` | Find table addresses in other Evermore releases (the scans: `variant-scans.js`) | `node tools/variants/analyze-variant.js` |

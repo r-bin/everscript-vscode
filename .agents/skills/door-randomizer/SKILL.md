@@ -1,0 +1,52 @@
+---
+name: door-randomizer
+description: Use when working on Secret of Evermore door randomization: world graph classification, exit-vs-arrival splitting, 4th-MB relocation, symmetric 2-way pairing, and cross-act invariants.
+---
+
+# Door Randomizer Architecture
+
+How Secret of Evermore door randomization works across `src/games/evermore/script-model/`, `src/games/evermore/world-tab/`, and `tools/door-randomizer/`. Design docs: `docs/door-randomizer/README.md`, `docs/plans/door-randomizer.md`, `docs/door-randomizer/world-tab-audit.md`.
+
+## 1. What Counts as a Randomisable Door
+
+`buildWorldGraph` (`src/games/evermore/script-model/world-graph.ts`) classifies every transition into a `shufflePool` (`world-graph-pairing.ts`). Only four pools are eligible for door randomization (`RANDOMISABLE_POOLS` in `src/games/evermore/world-tab/webview/world-layout.dom.ts` and `tools/door-randomizer/extract.mts`):
+
+| Pool | Meaning |
+|---|---|
+| `coupled_door` | Mutual 1:1 bidirectional doors paired by trigger geometry or Metroplex selector |
+| `shared_interior` | Doors touching multi-subroom hubs (`0x35`, `0x48`, `0x51`, `0x63`, `0x74`, `0x7D`) |
+| `selector_hub` | Portals writing a subroom selector (`HUT_HOUSE_TO_ENTER`, `CAVE_ENTRANCE_ID`, `PIPE_DESTINATION_ID`, `DUCT_ENTRANCE_SECTOR_ID`) |
+| `one_way` | Playable trigger exits with no reverse doorway (drops, chutes, one-way doors) |
+
+Excluded pools: `cutscene_excluded` (`enter_redirect`, cutscene chains, cutscene-only maps `0x02`/`0x31`/`0x32`/`0x53`/`0x61`), `special_hook` (`0x3F attach_script` Escape/Wings, Pyramid Select switch, boss-death exits), `windwalker`, and `self_loop`.
+
+## 2. Departure vs Arrival Split
+
+Evermore door globals (`0x19`–`0x2E`, `0x31` at `$92:9EC0`–`$92:A03B`) mix two independent halves (`docs/door-randomizer/world-tab-audit.md`):
+- **Departure (stays with Exit A):** `fade_out`, `walk_by_direct(script_owner(), dx, dy)`, `sleep(16)`, plus door objects, sounds, and story flags.
+- **Arrival (moves to Extension for Entrance B):** `IN_ANIMATION = 1` (`$7E:22EB:5`), `TRANSITION_ENTER_DIRECTION` (`$7E:238F`), subroom selectors, and `0x22 load_map(x, y, map)`.
+
+`extractEdgeExitScript` (`src/games/evermore/script-model/exit-block-audit.ts`) unfolds the next-room prep writes out of fused door globals (`from <global>`) while leaving source animations behind.
+
+## 3. In-Place 5-Byte Relocation & 4th-MB Extension
+
+- `0x22 load_map(u8 x, u8 y, u16 map)` is **5 bytes**.
+- Replacing it in place with `0x29 <packed u24> 0x00` (`call` + `end`, also **5 bytes**) preserves all script addresses, trigger pointer tables, and relative jumps (`r16`, `rb`, `cb`, `c16`) without moving vanilla scripts.
+- **Always end with `0x00` (`end`), never `0x4D` (`nop`):** `0x22` has `flow: 'end'`; putting `0x00` at byte +4 stops both the VM and static `walk()`/`paths()` at the call site.
+- Relocated arrival scripts live in the 4th MB upper halves (`$B0..$BF:8000..FFFF`, default file `0x318000` / `$B1:8000`), never crossing a 64 KB bank boundary (`ExtensionAllocator` in `tools/door-randomizer/bytecode.mts`).
+- **Bank `$B0` OOB hazard (`$80:D113`):** Mode 2 sky projection reads `$B0:E293..$B0:E6D1` (file `0x30E293..0x30E6D1`). `extendRomTo4Mb` mirrors those bytes from the 3 MB ROM and `ExtensionAllocator` always skips `[0x30E293, 0x30E6D2)`.
+
+## 4. Symmetric 2-Way Chaos Pairing
+
+For every extracted bidirectional pair `(a, b)` where `pairedEdgeId` matches mutually:
+- `exit(a)` leaves `a.sourceMap`; `arrival(b)` lands in `a.sourceMap` right in front of doorway `a`.
+- Shuffling `2N` paired doorways into new pairs `(X, Y)` wires `exit(X) → arrival(vanilla_partner(Y))` and `exit(Y) → arrival(vanilla_partner(X))`.
+- Walking through `X` lands at `Y`; immediately walking back through `Y` returns directly to `X`. Unpaired `one_way` doors permute separately among themselves.
+
+## 5. Cross-Act Invariants & Hard Traps
+
+When crossing acts in Chaos Mode (`buildCrossActHygiene` in `tools/door-randomizer/chaos.mts`):
+- **`$7E:2348` (`CURRENCY_CURRENT` / `AMMO_RESERVED_2348`) is `u8` (1 byte)!** Adjacent `$7E:2349` is `AMMO_SELECTED_TYPE`. Always emit `0x10` (`write_byte`), never `0x17` (`write_word_const`). Values: `0` Talons, `3` Jewels, `6` Gold, `9` Credits.
+- **`u16` state:** `$7E:2443` `DOG_FORM_REQUEST` (`2` Wolf, `6` Greyhound, `8` Poodle, `10` Podunk, `12` Toaster), `$7E:238D` `CHANGE_MUSIC` (`1` + `0x59 music_fade_out`), `$7E:238F` `TRANSITION_ENTER_DIRECTION` (`0` when none), `$7E:2437` `MAP_PALETTE_INDEX` (`0`), `$7E:23BF` `PACIFIED` (`0`), plus `0x86 music_volume(0xFF)`.
+- **Shared `0x22` safety:** Never relocate a `0x22` reachable from an enter/excluded script or shared by conflicting destinations (`shared_with_excluded`, `shared_load_map_subroutine`). Never NOP a prep line used by multiple branches or after a branch merge.
+- **Wide doorways:** One `WorldEdge` can represent multiple adjacent trigger rects in `triggerIndices`; patch every rect's `0x22` site atomically.
