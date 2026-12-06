@@ -22,3 +22,4 @@
 .dfo-legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin:6px 0}
 .dfo-tpl{display:flex;flex-direction:column;align-items:center;gap:2px;font:11px var(--scr-mono,monospace);color:var(--scr-dim)}
 .dfo-tpl img{width:56px;height:56px;object-fit:fill;image-rendering:pixelated;border:1px solid var(--scr-line);border-radius:2px}
+.dfo-owl{font-size:13px;pointer-events:none;paint-order:stroke;stroke:#000;stroke-width:2px}

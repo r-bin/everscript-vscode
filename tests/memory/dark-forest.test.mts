@@ -36,7 +36,15 @@ async function romTests(buf: Buffer) {
         assert.strictEqual(forest.cells.get(45), 4, 'cell 45 is listed for templates 4 and 5: the first wins');
         // Sub 6's `arg[0] == 0` / `== 3` test the enemy roll, not cells 0 and 3: turning them off spawned enemies everywhere.
         assert.ok(forest.extras.every((x: { cell: number }) => forest.cells.has(x.cell)), 'every extra names a vanilla cell');
-        assert.strictEqual(forest.extras.length, 74);
+        assert.strictEqual(forest.extras.length, 27, 'sniff, signs and NPCs; the owl chain is read on its own');
+        // The exits: read from the room-change script's tests and the load_map after each.
+        assert.deepStrictEqual(forest.exitSites.map((x: { label: string; value: number }) => `${x.label}:${x.value}`), ['entrance:-6', 'doubles:119', 'bridge:169', 'boss:146']);
+        assert.strictEqual(forest.arrivalSites.length, 5, 'enter script: temp[1] = -6 twice, 119, 169, 146');
+        // The owl: 11 spots, on every one of vanilla's 47 route cells, each spot going with a canopy choice.
+        const onRoute = new Set(M.routes(vanilla).flatMap((r: { cells: number[] }) => r.cells));
+        assert.strictEqual(forest.owl.spots.length, 11);
+        assert.deepStrictEqual([...forest.owl.spotOf.keys()].sort((a: number, b: number) => a - b), [...onRoute].sort((a, b) => a - b));
+        assert.strictEqual(forest.owl.spotOfCanopy.size, 12);
     });
 
     await test('the vanilla maze has no problems; routes 29 and 16 steps; 4 loops', () => {
@@ -69,8 +77,8 @@ async function romTests(buf: Buffer) {
         }
     });
 
-    for (const difficulty of ['easy', 'medium', 'hard']) {
-        await test(`${difficulty}: the Play ROM reads back as the maze, starts in room 0x21, keeps vanilla's bytes outside its patches`, () => {
+    for (const difficulty of ['easy', 'medium', 'hard', 'insane']) {
+        await test(`${difficulty}: the Play ROM reads back as the maze (cells, exits, owls), starts in room 0x21, keeps vanilla's bytes outside its patches`, () => {
             const maze = M.generate(vanilla, difficulty, 1234, R.extraCells(forest));
             assert.deepStrictEqual(M.problems(maze), []);
             const { rom: out, report } = R.buildForestRom(bytes, maze, { seed: 1234, enemies: false });
@@ -80,6 +88,11 @@ async function romTests(buf: Buffer) {
             assert.deepStrictEqual([...back.cells].sort((a, b) => a[0] - b[0]), [...maze.cells].sort((a, b) => a[0] - b[0]));
             assert.strictEqual(report.start.room, 0x21);
             assert.strictEqual(report.enemies, false);
+            const key = (x: { label: string; cell: number; side: string; to: number }[]) => x.map((e) => `${e.label}:${e.cell}${e.side}${e.to}`).sort().join();
+            assert.strictEqual(key(back.exits), key(maze.exits));
+            const onRoute = [...new Set(M.routes(maze).flatMap((r: { cells: number[] }) => r.cells))].sort((a, b) => (a as number) - (b as number));
+            assert.deepStrictEqual(R.owlCells(back), onRoute);
+            assert.deepStrictEqual(report.owls, onRoute);
             // Outside the extension, only the redirects, the extras' constants, the enemy roll, the intro and the header differ.
             let differ = 0;
             for (let i = 0; i < 0x300000; i++) if (out[i] !== bytes[i]) differ++;
@@ -88,10 +101,20 @@ async function romTests(buf: Buffer) {
         });
     }
 
-    await test('the vanilla maze builds too (nothing changed, every extra kept)', () => {
-        const { report } = R.buildForestRom(bytes, vanilla, {});
+    await test('the vanilla maze builds too (nothing changed, every extra kept, the exits and owls as they were)', () => {
+        const { rom: out, report } = R.buildForestRom(bytes, vanilla, {});
         assert.strictEqual(report.changed, 0);
         assert.strictEqual(report.extrasOff.length, 0);
+        assert.deepStrictEqual(report.exits.map((e: { to: number }) => e.to).sort(), [-6, 119, 146, 169].sort());
+        const back = R.readForest(out);
+        for (const [c, k] of forest.owl.spotOf) assert.deepStrictEqual(back.owl.spots[back.owl.spotOf.get(c)].bytes, forest.owl.spots[k].bytes, `owl spot of cell ${c}`);
+    });
+
+    await test('owls off: the owl chain only hides the owl', () => {
+        const maze = M.generate(vanilla, 'medium', 9, R.extraCells(forest));
+        const { rom: out, report } = R.buildForestRom(bytes, maze, { owls: false });
+        assert.deepStrictEqual(report.owls, []);
+        assert.deepStrictEqual(R.owlCells(R.readForest(out)), []);
     });
 
     await test('host: forestInit answers the templates and the vanilla maze; forestGenerate a maze', () => {
@@ -159,13 +182,32 @@ async function dom(buf: Buffer | null) {
         assert.ok((await page.locator('#dfo-side').innerText()).includes('seed 77'));
         // A new footprint each seed: hard grows it to 100-115 % of vanilla's 140 cells.
         const n = await page.locator('.dfo-grid [data-dfo-cell]').count();
-        assert.ok(n >= 130 && n <= 165, `${n} cells`);
+        assert.ok(n >= 140 && n <= 190, `${n} cells`);
+        assert.ok(await page.locator('.dfo-grid .dfo-owl').count() > 20, 'owls on the route');
         await shot('forest-hard.png');
         await page.click('[data-dfo-view="ascii"]');
         const text = await page.locator('.dfo-ascii').innerText();
         assert.ok(/[╔╗╚╝═║]/.test(text) && text.includes('entrance'), text);
         await shot('forest-hard-ascii.png');
         await page.click('[data-dfo-view="tiles"]');
+    });
+
+    await test('Insane: larger than Hard; Loops regenerates with loops; Owls off hides the owls', async () => {
+        await page.fill('#dfo-seed', '77');
+        await page.click('[data-dfo-pick="insane"]');
+        await pump();
+        const n = await page.locator('.dfo-grid [data-dfo-cell]').count();
+        assert.ok(n >= 170, `${n} cells`);
+        await shot('forest-insane.png');
+        await page.check('#dfo-loops');
+        await pump();
+        const loops = Number((await page.locator('#dfo-side').innerText()).match(/Loops\s+(\d+)/)?.[1]);
+        assert.ok(loops > 0, `loops ${loops}`);
+        await page.uncheck('#dfo-owls');
+        assert.strictEqual(await page.locator('.dfo-grid .dfo-owl').count(), 0);
+        await page.check('#dfo-owls');
+        await page.uncheck('#dfo-loops');
+        await pump();
     });
 
     await test('Play builds a 4 MB ROM through the injected opener and says so', async () => {

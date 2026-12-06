@@ -36,33 +36,48 @@ test('neighbour stays on the 10-wide grid', () => {
     assert.strictEqual(M.neighbour(14, 'S'), 24);
 });
 
-for (const difficulty of ['easy', 'medium', 'hard']) {
+for (const difficulty of ['easy', 'medium', 'hard', 'insane']) {
     test(`${difficulty}: a generated maze has no problems, reaches every cell and its exit`, () => {
         for (const seed of [1, 2, 3, 99]) {
             const m = M.generate(footprint, difficulty, seed);
             assert.deepStrictEqual(M.problems(m), []);
-            assert.strictEqual(M.distances(m, 1).size, m.cells.size);
+            const entrance = m.exits.find((e: { label: string }) => e.label === 'entrance').cell;
+            assert.strictEqual(M.distances(m, entrance).size, m.cells.size);
+            assert.deepStrictEqual(M.layoutProblems(footprint, m), []);
             const s = M.stats(m);
             assert.ok(s.reachable);
-            assert.ok(s.route[0] >= 4, 'from cell 1 to cell 23 takes at least 4 steps');
+            assert.ok(s.route[0] >= 1);
         }
     });
 }
 
-test('the footprint is random: within the part\'s rows, keeps both exit cells, never on an exit\'s number, sized by difficulty', () => {
-    const shapes = new Set<string>();
+test('the footprint and the exits are random: exits keep label and side, never on an exit\'s number, size grows with difficulty', () => {
+    const shapes = new Set<string>(), exitSpots = new Set<string>();
     for (const seed of [1, 2, 3, 4, 5, 6]) {
         const m = M.generate(footprint, 'medium', seed);
-        const keys = [...m.cells.keys()].sort((a: number, b: number) => a - b);
-        shapes.add(keys.join());
-        assert.ok(m.cells.has(1) && m.cells.has(23));
-        for (const c of keys) assert.ok(c >= 0 && c <= 29 && c !== 24, `cell ${c} outside rows 0-2 or on the exit 24`);
+        shapes.add([...m.cells.keys()].sort((a: number, b: number) => a - b).join());
+        exitSpots.add(m.exits.map((e: { cell: number }) => e.cell).join());
+        assert.deepStrictEqual(m.exits.map((e: { label: string; side: string }) => e.label + e.side), ['entranceN', 'doublesE']);
+        const ent = m.exits[0], dbl = m.exits[1];
+        assert.ok(ent.cell >= 0 && ent.cell <= 9 && ent.to === ent.cell - 10, 'entrance in the first row');
+        assert.ok(dbl.cell % 10 === 8 && !m.cells.has(dbl.to), 'east exit in column 8, column 9 left free');
+        assert.deepStrictEqual(M.layoutProblems(footprint, m), []);
     }
-    assert.ok(shapes.size > 1, 'different seeds give different footprints');
+    assert.ok(shapes.size > 1 && exitSpots.size > 1, 'different seeds give different footprints and exits');
     const size = (d: string) => [1, 2, 3, 4].map((s) => M.generate(footprint, d, s).cells.size).reduce((a, b) => a + b);
-    assert.ok(size('easy') < size('hard'), `easy ${size('easy')} < hard ${size('hard')}`);
+    assert.ok(size('easy') < size('hard') && size('hard') <= size('insane'), `easy ${size('easy')} < hard ${size('hard')} <= insane ${size('insane')}`);
     const same = M.generate(footprint, 'medium', 9, [], { footprint: 'same' });
     assert.deepStrictEqual([...same.cells.keys()].sort(), [...cells].sort());
+    assert.deepStrictEqual(same.exits, exits);
+});
+
+test('layoutProblems: a cell on an exit\'s number, an exit moved off its side', () => {
+    const m = M.generate(footprint, 'medium', 3);
+    const dbl = m.exits[1];
+    const onExit = { cells: new Map([...m.cells, [dbl.to, 1]]), exits: m.exits };
+    assert.ok(M.layoutProblems(footprint, onExit).some((x: string) => x.includes("exit's number")));
+    const turned = { cells: m.cells, exits: [m.exits[0], { ...dbl, side: 'S' }] };
+    assert.ok(M.layoutProblems(footprint, turned).length > 0);
 });
 
 test('the same seed gives the same maze; another seed may not', () => {
@@ -70,14 +85,16 @@ test('the same seed gives the same maze; another seed may not', () => {
     assert.deepStrictEqual([...a.cells], [...b.cells]);
 });
 
-test('hard has no loops; easy usually does', () => {
-    assert.strictEqual(M.stats(M.generate(footprint, 'hard', 7)).loops, 0);
-    const loops = [1, 2, 3, 4, 5].map((s) => M.stats(M.generate(footprint, 'easy', s)).loops);
-    assert.ok(loops.some((n) => n > 0), 'easy adds loops: ' + loops);
+test('loops are off by default (a perfect maze); asked for, every difficulty adds some', () => {
+    for (const d of ['easy', 'medium', 'hard', 'insane']) {
+        assert.strictEqual(M.stats(M.generate(footprint, d, 7)).loops, 0, d);
+        const loops = [1, 2, 3, 4, 5].map((s) => M.stats(M.generate(footprint, d, s, [], { loops: true })).loops);
+        assert.ok(loops.some((n) => n > 0), `${d} with loops: ${loops}`);
+    }
 });
 
 test('problems() finds a side that disagrees with its neighbour and a closed exit', () => {
-    const m = M.generate(footprint, 'medium', 5);
+    const m = M.generate(footprint, 'medium', 5, [], { footprint: 'same' });
     const broken = { cells: new Map(m.cells), exits };
     broken.cells.set(1, 7);   // template 7: open west only, the entrance (north) closes
     const p = M.problems(broken);

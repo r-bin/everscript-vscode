@@ -14,7 +14,7 @@
 import * as vm from '../../script-vm';
 import type { Instruction, Term } from '../../script-vm';
 import { hiromFileOffset as fileOf } from '../../../../platform';
-import { allowedCells, neighbour, problems, templateOf } from './maze';
+import { layoutProblems, neighbour, problems, routes, templateOf } from './maze';
 import type { Exit, Maze, Side } from './maze';
 
 export const FOREST_ROOM = 0x22;
@@ -28,8 +28,17 @@ const INTRO_FIRST_CODE = 0x92e0ca;
 const CODE_AT = 0xbcc000;
 const VANILLA_SIZE = 0x300000, EXPANDED_SIZE = 0x400000;
 
-/** What the exits lead to: the virtual cell (`temp[1]`) each exit sets, as the room-change script tests them. */
-const EXIT_LABELS: Record<number, string> = { [-6]: 'entrance', 119: 'doubles', 169: 'bridge', 146: 'boss' };
+/**
+ * What an exit is called, from the room its branch of the room-change script loads (our names):
+ * 0x21 the entrance, 0x20 Timberdrake's clearing, 0x1F the Doubles clearing — its west side (x < 50)
+ * where part 1 ends, its east side where the bridge leads into part 2.
+ */
+function exitLabel(room: number, x: number): string {
+    if (room === 0x21) return 'entrance';
+    if (room === 0x20) return 'boss';
+    if (room === 0x1f) return x < 50 ? 'doubles' : 'bridge';
+    return `room ${room.toString(16)}`;
+}
 
 /** Byte addresses of one compare `temp[1] == cell` (or `arg[0] == cell`): its constant term. */
 interface CellCompare { cell: number; at: number; subOp: number; size: number; worth: boolean }
@@ -52,9 +61,29 @@ export interface ForestScripts {
     /** Sub 6's roll for the cell's enemies, `arg[0] = random() & 3` (0: none), when found: its expression's address and size. */
     enemyRoll: { at: number; size: number } | null;
     exits: Exit[];
+    /** The exit tests of the room-change script (`arg[0] == n` before a `load_map`): the constant's bytes, by exit. */
+    exitSites: (ConstSite & { label: string })[];
+    /** The enter script's `temp[1] = n` (the cell an arrival starts from): the constant's bytes. */
+    arrivalSites: ConstSite[];
+    /** The owl: sub 6's chain `if cells: teleport_tile(owl, spot)`, else hidden. Null when not found. */
+    owl: Owl | null;
 }
 
-const OP = { END: 0x00, GOTO: 0x04, JUMP_IF_FALSE: 0x09, WRITE_TEMP_WORD: 0x19, WRITE_ARG_WORD: 0x1a, TILE_PAIR: 0x1b, LOAD_MAP: 0x22, CALL: 0x29, CALL_BACK: 0xa6 };
+/** A constant term in a script: its value, address and size (with its sub-op byte). */
+interface ConstSite { value: number; at: number; size: number }
+/** One spot the owl is put at: the whole `teleport_tile` instruction. */
+interface OwlSpot { bytes: number[] }
+interface Owl {
+    /** Where the chain starts (or our redirect), the instruction that hides the owl, and where a match goes on (the enemies). */
+    start: number; hide: number[]; hideAt: number; after: number;
+    spots: OwlSpot[];
+    /** Spot index per cell. */
+    spotOf: Map<number, number>;
+    /** Per canopy choice, the spot vanilla uses with it most (the owl sits in the canopy). */
+    spotOfCanopy: Map<number, number>;
+}
+
+const OP = { END: 0x00, GOTO: 0x04, JUMP_IF_FALSE: 0x09, WRITE_TEMP_WORD: 0x19, WRITE_ARG_WORD: 0x1a, TILE_PAIR: 0x1b, LOAD_MAP: 0x22, CALL: 0x29, TELEPORT_TILE: 0x42, CALL_BACK: 0xa6 };
 const SUB = { RANDOM: 0x2a, AND: 0x24, BYTE: 0x02, WORD: 0x04, TEMP_WORD_SIGNED: 0x0d, LOCAL_WORD_SIGNED: 0x12, EQ: 0x22, OR: 0x27, BIT_OR: 0x25, PUSH: 0x29 };
 
 function constOf(t: Term): number | null {
@@ -213,6 +242,40 @@ export function readForest(rom: Uint8Array): ForestScripts {
         if (e && e.terms.map((t) => t.subOp).join() === [SUB.RANDOM, SUB.PUSH, 0x33, SUB.AND].join()) enemyRoll = { at: e.address, size: e.size };
     }
 
+    // The exit tests and the arrival cells.
+    const exitSites: ForestScripts['exitSites'] = [];
+    for (let p = roomChange; p < chainAt;) {
+        const i = vm.decodeAt(sr, p);
+        const e = i.opcode === OP.JUMP_IF_FALSE ? exprOf(i) : null;
+        const one = e ? cellList(e) : null;
+        if (e && one && one.length === 1) {
+            let q = i.next;
+            for (let k = 0; k < 4; k++) {
+                const a = vm.decodeAt(sr, q);
+                if (a.opcode === OP.LOAD_MAP) {
+                    const f = fileOf(a.address);
+                    const c = termsAt(e)[2];
+                    exitSites.push({ value: one[0], at: c.at, size: 1 + c.term.spec.size, label: exitLabel(rom[f + 3] | (rom[f + 4] << 8), rom[f + 1]) });
+                    break;
+                }
+                q = a.next;
+            }
+        }
+        p = i.next;
+    }
+    const arrivalSites: ConstSite[] = [];
+    for (const i of room.enter === null ? [] : vm.scriptInstructions(sr, room.enter)) {
+        const e = i.opcode === OP.WRITE_TEMP_WORD && i.operands[0].k === 'u16' && i.operands[0].value === 1 ? exprOf(i) : null;
+        const v = e && e.terms.length === 1 ? constOf(e.terms[0]) : null;
+        if (e && v !== null) arrivalSites.push({ value: v, at: e.address, size: e.size });
+    }
+    const labelOf = new Map(exitSites.map((x) => [x.value, x.label]));
+
+    // The owl chain in sub 6.
+    const owl = readOwl(sr, rom, extras, canopyOf);
+    const inOwl = (at: number) => owl !== null && at >= owl.start && at < owl.hideAt;
+    for (let k = found.length - 1; k >= 0; k--) if (inOwl(found[k].at)) found.splice(k, 1);
+
     // Exits: the open sides of the maze that lead off it, named by the cell they set.
     const exits: Exit[] = [];
     for (const [c, t] of cells) for (const d of templateOf(t)?.sides ?? '') {
@@ -220,9 +283,48 @@ export function readForest(rom: Uint8Array): ForestScripts {
         if (n !== null && cells.has(n)) continue;
         // Off the grid's edge too: the cell number is still `temp[1]` +-1 / +-10 (cell 170 west is 169).
         const to = c + ({ N: -10, E: 1, S: 10, W: -1 } as const)[d as Side];
-        exits.push({ cell: c, side: d as Side, to, label: EXIT_LABELS[to] ?? `cell ${to}` });
+        exits.push({ cell: c, side: d as Side, to, label: labelOf.get(to) ?? `cell ${to}` });
     }
-    return { roomChange, chainAt, chainEnd, patched, sub: { camera, objects, extras, landing, canopy: canopySub }, cells, canopy, canopyOf, extras: found, enemyRoll, exits };
+    return { roomChange, chainAt, chainEnd, patched, sub: { camera, objects, extras, landing, canopy: canopySub }, cells, canopy, canopyOf, extras: found, enemyRoll, exits, exitSites, arrivalSites, owl };
+}
+
+/**
+ * Sub 6's owl chain: blocks `if temp[1] in {..}: teleport_tile(owl, (x, y)); goto <enemies>`, the
+ * last one's false branch hiding the owl (`animate(owl, $10, 4)`); or our redirect `call; goto`.
+ */
+function readOwl(sr: vm.ScriptRom, rom: Uint8Array, sub6: number, canopyOf: Map<number, number>): Owl | null {
+    const isTeleport = (i: Instruction) => i.opcode === OP.TELEPORT_TILE;
+    let start = 0;
+    for (const i of vm.scriptInstructions(sr, sub6)) {
+        const e = i.opcode === OP.JUMP_IF_FALSE ? exprOf(i) : null;
+        if ((e && cellList(e) && isTeleport(vm.decodeAt(sr, i.next))) || isRedirect(sr, i.address)) { start = i.address; break; }
+    }
+    if (!start) return null;
+    const redirect = isRedirect(sr, start);
+    const call = vm.decodeAt(sr, start);
+    const list = blocks(sr, redirect ? call.target! : start, isTeleport);
+    if (!list.length) return null;
+    const hideAt = list[list.length - 1].jump.target!;
+    const hideIns = vm.decodeAt(sr, hideAt);
+    const after = redirect ? vm.decodeAt(sr, call.next).target! : vm.decodeAt(sr, list[0].action.next).target!;
+    const spots: OwlSpot[] = [], spotOf = new Map<number, number>();
+    for (const b of list) {
+        const off = fileOf(b.action.address), bytes = [...rom.subarray(off, off + b.action.size)];
+        let k = spots.findIndex((x) => x.bytes.join() === bytes.join());
+        if (k < 0) k = spots.push({ bytes }) - 1;
+        for (const c of b.cells) if (!spotOf.has(c)) spotOf.set(c, k);
+    }
+    const count = new Map<string, number>();
+    for (const [c, k] of spotOf) { const key = `${canopyOf.get(c)}:${k}`; count.set(key, (count.get(key) ?? 0) + 1); }
+    const spotOfCanopy = new Map<number, number>();
+    const best = new Map<number, number>();
+    for (const [key, n] of count) {
+        const [cs, ks] = key.split(':');
+        if (cs === 'undefined') continue;
+        if (n > (best.get(+cs) ?? 0)) { best.set(+cs, n); spotOfCanopy.set(+cs, +ks); }
+    }
+    const hf = fileOf(hideAt);
+    return { start: redirect ? start : start, hide: [...rom.subarray(hf, hf + hideIns.size)], hideAt: redirect ? start + 7 : hideAt, after, spots, spotOf, spotOfCanopy };
 }
 
 /** The vanilla maze of a ROM. */
@@ -260,15 +362,30 @@ function cellsExpr(cells: number[]): number[] {
 const chunks = <T>(a: T[], n = 16): T[][] => a.length ? [a.slice(0, n), ...chunks(a.slice(n), n)] : [];
 
 /** A subroutine: for each group, `if cells: <action>; end`; then `end`. */
-function chainCode(groups: { cells: number[]; action: number[] }[]): number[] {
+function chainCode(groups: { cells: number[]; action: number[] }[], tail: number[] = []): number[] {
     const out: number[] = [];
     for (const g of groups) for (const cells of chunks(g.cells)) {
         const e = cellsExpr(cells);
         const rel = g.action.length + 1;   // past the action and its `end`
         out.push(OP.JUMP_IF_FALSE, ...e, rel & 0xff, (rel >> 8) & 0xff, ...g.action, OP.END);
     }
-    out.push(OP.END);
+    out.push(...tail, OP.END);
     return out;
+}
+
+/** Write `v` into a constant term of `size` bytes, keeping its end bit; throws when it does not fit. */
+function writeConst(rom: Uint8Array, site: ConstSite, v: number): void {
+    const f = fileOf(site.at), last = rom[f] & 0x80;
+    if (site.size === 1) {
+        const b = constBytes(v);
+        if (b.length !== 1) throw new Error(`${v} does not fit a one-byte constant`);
+        rom[f] = b[0] | last;
+    } else if (site.size === 2) {
+        if (v < 0 || v > 0xff) throw new Error(`${v} does not fit a byte constant`);
+        rom[f] = SUB.BYTE | last; rom[f + 1] = v;
+    } else if (site.size === 3) {
+        rom[f] = SUB.WORD | last; rom[f + 1] = v & 0xff; rom[f + 2] = (v >> 8) & 0xff;
+    } else throw new Error(`a ${site.size}-byte constant`);
 }
 
 const u24 = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff];
@@ -279,25 +396,34 @@ export interface PatchReport {
     /** Per-cell extras turned off because their cell changed template. */
     extrasOff: number[]; extrasKept: number[];
     enemies: boolean;
+    /** Cells the owl shows in (the routes, when owls are on). */
+    owls: number[];
+    /** The exits' numbers (`temp[1]` beyond the grid) as written. */
+    exits: { label: string; to: number }[];
     start: { room: number; x: number; y: number };
+}
+
+export interface BuildOptions {
+    /** Picks the canopy of cells that need a new one. */
+    seed?: number;
+    /** Default on; off: sub 6's roll is 0, no cell spawns any. */
+    enemies?: boolean;
+    /** Default on: the owl perches in the canopy of every cell on the routes, as in vanilla; off: no owl. */
+    owls?: boolean;
 }
 
 /**
  * The vanilla ROM extended to 4 MB with `maze` in room 0x22 and the game starting in room 0x21.
  * Throws when the maze is not playable or the result does not read back as `maze`.
  */
-export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: { seed?: number; enemies?: boolean } = {}): { rom: Uint8Array; report: PatchReport } {
+export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: BuildOptions = {}): { rom: Uint8Array; report: PatchReport } {
     const seed = opts.seed ?? 0;
     const src = Uint8Array.from(vanilla);
     if (src.length !== VANILLA_SIZE) throw new Error(`expected the 3 MB vanilla ROM, got ${src.length} bytes`);
     const forest = readForest(src);
     if (forest.patched) throw new Error('this ROM already has a generated forest');
-    // Any footprint within the parts' rows (allowedCells), with vanilla's exits and no wall that disagrees.
-    const allowed = allowedCells({ cells: forest.cells, exits: forest.exits });
-    const outside = [...maze.cells.keys()].filter((c) => !allowed.some((p) => p.cells.has(c)));
-    if (outside.length) throw new Error(`the maze has cells outside the forest's rows or on an exit: ${outside.join(', ')}`);
-    if (maze.exits.map((e) => e.cell + e.side).sort().join() !== forest.exits.map((e) => e.cell + e.side).sort().join()) throw new Error('the maze does not keep the forest\'s exits');
-    const bad = problems(maze);
+    // Any footprint within the parts' rows, the forest's exits (moved along their sides), no wall that disagrees.
+    const bad = [...layoutProblems({ cells: forest.cells, exits: forest.exits }, maze), ...problems(maze)];
     if (bad.length) throw new Error(`the maze is not playable: ${bad.slice(0, 3).join('; ')}`);
     const rom = new Uint8Array(EXPANDED_SIZE);
     rom.set(src, 0);
@@ -310,20 +436,48 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: { s
     // 2. The canopy: a cell keeps its own while its area keeps its width (areas 1-2 wide, 3-5 narrow), else one its kind uses.
     const wide = (t: number | undefined) => (templateOf(t ?? 0)?.area ?? 0) <= 2;
     const pool = (w: boolean) => [...new Set([...forest.canopyOf].filter(([c]) => wide(forest.cells.get(c)) === w).map(([, k]) => k))].sort((a, b) => a - b);
-    const groups = new Map<number, number[]>();
+    const groups = new Map<number, number[]>(), canopyOf = new Map<number, number>();
     for (const [c, t] of maze.cells) {
         const own = forest.canopyOf.get(c);
         const ok = own !== undefined && wide(forest.cells.get(c)) === wide(t);
         const p = pool(wide(t));
         const k = ok ? own! : p[(c * 7 + seed) % p.length];
         groups.set(k, [...(groups.get(k) ?? []), c]);
+        canopyOf.set(c, k);
     }
     const canopyCode = chainCode([...groups].sort((a, b) => a[0] - b[0]).map(([k, cells]) => ({ cells, action: forest.canopy[k].bytes })));
 
+    // 3. The owl: on every route cell (vanilla's hint: its owl sits in the canopy of each cell on the
+    //    way), at the spot vanilla uses with that cell's canopy; hidden everywhere else.
+    const owl = forest.owl;
+    if (!owl) throw new Error('room 0x22: no owl chain in sub 6');
+    //    A cell that keeps its vanilla canopy keeps its vanilla spot.
+    const spotOf = (c: number): number | undefined =>
+        canopyOf.get(c) === forest.canopyOf.get(c) && owl.spotOf.has(c) ? owl.spotOf.get(c) : owl.spotOfCanopy.get(canopyOf.get(c)!);
+    const owlCells = opts.owls === false ? [] : [...new Set(routes(maze).flatMap((r) => r.cells))].filter((c) => spotOf(c) !== undefined);
+    const bySpot = new Map<number, number[]>();
+    for (const c of owlCells) { const k = spotOf(c)!; bySpot.set(k, [...(bySpot.get(k) ?? []), c]); }
+    const owlCode = chainCode([...bySpot].sort((a, b) => a[0] - b[0]).map(([k, cells]) => ({ cells, action: owl.spots[k].bytes })), owl.hide);
+
     const codeFile = fileOf(CODE_AT);
-    const templateAt = CODE_AT, canopyAt = CODE_AT + templateCode.length;
+    const templateAt = CODE_AT, canopyAt = CODE_AT + templateCode.length, owlAt = canopyAt + canopyCode.length;
     rom.set(templateCode, codeFile);
     rom.set(canopyCode, codeFile + templateCode.length);
+    rom.set(owlCode, codeFile + templateCode.length + canopyCode.length);
+    const toOwlNext = vm.pack(owl.after) - (vm.pack(owl.start) + 7);
+    rom.set([OP.CALL, ...u24(vm.pack(owlAt)), OP.GOTO, toOwlNext & 0xff, (toOwlNext >> 8) & 0xff], fileOf(owl.start));
+
+    // 4. The exits: each exit test of the room-change script and each arrival `temp[1] = n` of the
+    //    enter script get the exit's new number (the step in from it lands on the new exit cell).
+    const exitWritten: { label: string; to: number }[] = [];
+    for (const e of forest.exits) {
+        const now = maze.exits.find((x) => x.label === e.label)!;
+        const sites = forest.exitSites.filter((x) => x.label === e.label);
+        if (!sites.length) throw new Error(`room 0x22: no exit test for ${e.label}`);
+        for (const x of sites) writeConst(rom, x, now.to);
+        for (const x of forest.arrivalSites) if (x.value === e.to) writeConst(rom, x, now.to);
+        exitWritten.push({ label: e.label, to: now.to });
+    }
 
     // Redirects: `call new; goto label_19` over the chain's start; `call new; end` over the canopy sub's start.
     const chain = fileOf(forest.chainAt);
@@ -331,7 +485,7 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: { s
     rom.set([OP.CALL, ...u24(vm.pack(templateAt)), OP.GOTO, back & 0xff, (back >> 8) & 0xff], chain);
     rom.set([OP.CALL, ...u24(vm.pack(canopyAt)), OP.END], fileOf(forest.sub.canopy));
 
-    // 3. Extras on changed cells: the compare's constant becomes one no cell has (-1, or 255).
+    // 5. Extras on changed cells: the compare's constant becomes one no cell has (-1, or 255).
     const changed = new Set([...maze.cells].filter(([c, t]) => forest.cells.get(c) !== t).map(([c]) => c));
     const off = new Set<number>(), kept = new Set<number>();
     for (const x of forest.extras) {
@@ -344,7 +498,7 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: { s
         off.add(x.cell);
     }
 
-    // 4. No enemies (a Boy fresh from the intro does not survive the forest's): the roll is 0, every
+    // 6. No enemies (a Boy fresh from the intro does not survive the forest's): the roll is 0, every
     //    term a constant 0 so the expression keeps its length.
     if (opts.enemies === false) {
         if (!forest.enemyRoll) throw new Error('room 0x22: no enemy roll in sub 6');
@@ -352,7 +506,7 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: { s
         for (let k = 0; k < forest.enemyRoll.size; k++) rom[f + k] = 0x30 | (k === forest.enemyRoll.size - 1 ? 0x80 : 0);
     }
 
-    // 5. Start in room 0x21: the intro's first code becomes `load_map(x, y, 0x21); end`.
+    // 7. Start in room 0x21: the intro's first code becomes `load_map(x, y, 0x21); end`.
     rom.set([OP.LOAD_MAP, BEFORE_AT.x, BEFORE_AT.y, BEFORE_ROOM, 0x00, OP.END], fileOf(INTRO_FIRST_CODE));
     fixChecksum(rom);
 
@@ -361,15 +515,19 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: { s
     const same = back2.patched && back2.cells.size === maze.cells.size && [...maze.cells].every(([c, t]) => back2.cells.get(c) === t);
     if (!same) throw new Error('check: the patched ROM does not read back as the maze');
     if ([...maze.cells.keys()].some((c) => !back2.canopyOf.has(c))) throw new Error('check: a cell has no canopy');
+    const exitKey = (x: Exit[]) => x.map((e) => `${e.label}:${e.cell}${e.side}${e.to}`).sort().join();
+    if (exitKey(back2.exits) !== exitKey(maze.exits)) throw new Error(`check: the exits read back as ${exitKey(back2.exits)}`);
+    if ([...(back2.owl?.spotOf.keys() ?? [])].sort().join() !== [...owlCells].sort().join()) throw new Error('check: the owl cells do not read back');
     const intro = vm.decodeAt(new vm.ScriptRom(rom), INTRO_FIRST_CODE);
     if (intro.opcode !== OP.LOAD_MAP) throw new Error('check: the intro does not load room 0x21');
     for (const k of [...kept]) if (off.has(k)) kept.delete(k);
     return {
         rom,
         report: {
-            cells: maze.cells.size, changed: changed.size, codeAt: busOf(codeFile), codeBytes: templateCode.length + canopyCode.length,
+            cells: maze.cells.size, changed: changed.size, codeAt: busOf(codeFile), codeBytes: templateCode.length + canopyCode.length + owlCode.length,
             extrasOff: [...off].sort((a, b) => a - b), extrasKept: [...kept].sort((a, b) => a - b),
             enemies: opts.enemies !== false,
+            owls: [...owlCells].sort((a, b) => a - b), exits: exitWritten,
             start: { room: BEFORE_ROOM, ...BEFORE_AT },
         },
     };
@@ -383,6 +541,9 @@ function fixChecksum(rom: Uint8Array) {
     rom[0xffde] = sum & 0xff; rom[0xffdf] = sum >> 8;
     rom[0xffdc] = ~sum & 0xff; rom[0xffdd] = (~sum >> 8) & 0xff;
 }
+
+/** Cells the owl shows in. */
+export const owlCells = (f: ForestScripts): number[] => [...(f.owl?.spotOf.keys() ?? [])].sort((a, b) => a - b);
 
 /** Cells whose extras (sniff spot, sign, NPC; not the owl) are worth keeping when a maze is generated. */
 export function extraCells(f: ForestScripts): number[] {

@@ -9,15 +9,17 @@ interface Picture { id: number; area: number; sides: string; uri: string; width:
 interface Exit { cell: number; side: string; to: number; label: string }
 interface MazeView {
     label: string; seed: number | null; cells: [number, number][]; exits: Exit[]; ascii: string; routes: number[][]; changed: number[];
+    /** Cells the owl shows in: vanilla's own, or a generated maze's route cells (with Owls on). */
+    owls: number[];
     extrasKept: number[]; extrasLost: number[];
     stats: { cells: number; links: number; loops: number; deadEnds: number; junctions: number; route: number[]; reachable: boolean };
 }
-type Pick = 'vanilla' | 'easy' | 'medium' | 'hard';
+type Pick = 'vanilla' | 'easy' | 'medium' | 'hard' | 'insane';
 
 const esc = (s: unknown): string => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 /** Cell size in the grid (px) and where each part of the forest is drawn, in cells. */
 const CELL = 46;
-/** The second part (cells 150+) is drawn to the right of the first, its bridge row level with the first part's exit row, as in-game maps show it. */
+/** The second part (cells 150+) is drawn to the right of the first, six rows up (vanilla's bridge row level with its Doubles exit row). */
 const place = (cell: number): [number, number] => {
     const r = Math.floor(cell / 10), c = cell % 10;
     return r >= 14 ? [c + 14, r - 6] : [c, r];
@@ -55,6 +57,8 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         const at = (cell: number): [number, number] => { const [x, y] = place(cell); return [(x + pad) * CELL, (y + pad) * CELL]; };
         const out: string[] = [`<svg class="dfo-grid" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">`];
         const kept = new Set(m.extrasKept), changed = new Set(m.changed);
+        const owlsOn = st.pick === 'vanilla' || (document.getElementById('dfo-owls') as HTMLInputElement | null)?.checked !== false;
+        const owls = new Set(owlsOn ? m.owls : []);
         for (const [c, t] of cells) {
             const [x, y] = at(c), p = st.pictures.get(t);
             out.push(`<g class="dfo-cell${changed.has(c) && st.pick !== 'vanilla' ? ' dfo-changed' : ''}" data-dfo-cell="${c}">`);
@@ -67,6 +71,12 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             if (r.length < 2) continue;
             const pts = r.map((c) => at(c).map((v) => v + CELL / 2).join(',')).join(' ');
             out.push(`<polyline class="dfo-route" points="${pts}"/>`);
+        }
+        // The owls in front of the route: the hint the game gives on the way.
+        for (const c of owls) {
+            if (!cells.has(c)) continue;
+            const [x, y] = at(c);
+            out.push(`<text class="dfo-owl" x="${x + 3}" y="${y + 15}"><title>The owl perches in this cell's canopy</title>🦉</text>`);
         }
         for (const e of m.exits) {
             const [x, y] = at(e.cell), cx = x + CELL / 2, cy = y + CELL / 2;
@@ -131,7 +141,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         if (pick === 'vanilla') { st.pick = pick; render(); return; }
         st.pick = pick; st.pending = true; st.mazes[pick] = undefined;
         render();
-        post({ command: 'forestGenerate', difficulty: pick, seed: Number(seedInput().value) || 0 });
+        post({ command: 'forestGenerate', difficulty: pick, seed: Number(seedInput().value) || 0, loops: ($('dfo-loops') as HTMLInputElement).checked });
     }
 
     pane.addEventListener('click', (ev) => {
@@ -149,10 +159,15 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             const m = current();
             if (!m) return;
             st.play = 'Building the ROM…'; render();
-            post({ command: 'forestPlay', cells: m.cells, seed: m.seed ?? 0, enemies: ($('dfo-enemies') as HTMLInputElement).checked, name: 'dark-forest-' + st.pick + (m.seed !== null ? '-' + m.seed : '') });
+            post({ command: 'forestPlay', cells: m.cells, exits: m.exits, seed: m.seed ?? 0, enemies: ($('dfo-enemies') as HTMLInputElement).checked, owls: ($('dfo-owls') as HTMLInputElement).checked, name: 'dark-forest-' + st.pick + (m.seed !== null ? '-' + m.seed : '') });
         }
     });
-    pane.addEventListener('change', (ev) => { if ((ev.target as HTMLElement).id === 'dfo-route') render(); });
+    pane.addEventListener('change', (ev) => {
+        const id = (ev.target as HTMLElement).id;
+        if (id === 'dfo-route' || id === 'dfo-owls') render();
+        // Loops changes what is generated: drop the generated mazes, regenerate the one shown.
+        else if (id === 'dfo-loops') { for (const k of ['easy', 'medium', 'hard', 'insane'] as Pick[]) delete st.mazes[k]; if (st.pick !== 'vanilla') generate(st.pick); }
+    });
     pane.addEventListener('mouseover', (ev) => {
         const g = (ev.target as Element).closest<SVGGElement>('[data-dfo-cell]');
         const c = g ? Number(g.getAttribute('data-dfo-cell')) : -1;
@@ -180,7 +195,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             else {
                 const r = msg.report;
                 st.play = `Playing: ${r.changed} cells changed, ${r.codeBytes} bytes of script at $${r.codeAt.toString(16).toUpperCase()}; ` +
-                    `starts in room 0x21; enemies ${r.enemies ? 'on' : 'off'}; ${r.extrasOff.length} cells' extras off.`;
+                    `starts in room 0x21; enemies ${r.enemies ? 'on' : 'off'}; owl in ${r.owls.length} cells; ${r.extrasOff.length} cells' extras off.`;
             }
             render();
         }

@@ -7,9 +7,10 @@ export function buildDarkForestTabHtml(): string {
         '<span class="scr-title">Dark Forest</span>' +
         '<div class="scr-seg" role="group" title="The maze: the game\'s own, or a generated one">' +
         '<button class="scr-seg-btn scr-on" data-dfo-pick="vanilla">Vanilla</button>' +
-        '<button class="scr-seg-btn" data-dfo-pick="easy" title="Short routes, loops, few dead ends">Easy</button>' +
-        '<button class="scr-seg-btn" data-dfo-pick="medium" title="About as long as the original, a few loops">Medium</button>' +
-        '<button class="scr-seg-btn" data-dfo-pick="hard" title="No loops, the longest routes found">Hard</button>' +
+        '<button class="scr-seg-btn" data-dfo-pick="easy" title="A smaller forest, routes about half as long as the original">Easy</button>' +
+        '<button class="scr-seg-btn" data-dfo-pick="medium" title="About the original\'s size and route length">Medium</button>' +
+        '<button class="scr-seg-btn" data-dfo-pick="hard" title="Larger (the second part most), the longest routes found">Hard</button>' +
+        '<button class="scr-seg-btn" data-dfo-pick="insane" title="As large as the rows allow, the second part doubled, the longest routes found">Insane</button>' +
         '</div>' +
         '<label class="scr-check" title="Same seed, same maze">Seed <input class="scr-search dfo-seed" id="dfo-seed" type="number" min="0" step="1"></label>' +
         '<button class="scr-btn" id="dfo-generate" title="Generate a new maze at this difficulty">Generate</button>' +
@@ -18,6 +19,8 @@ export function buildDarkForestTabHtml(): string {
         '<button class="scr-seg-btn" data-dfo-view="ascii" title="Box-drawing characters">ASCII</button>' +
         '</div>' +
         '<label class="scr-check"><input type="checkbox" id="dfo-route" checked> Route</label>' +
+        '<label class="scr-check" title="Paths that join again (more than one way through). Off: one way between any two cells. Regenerates."><input type="checkbox" id="dfo-loops"> Loops</label>' +
+        '<label class="scr-check" title="The owl perches in the canopy of every cell on the way, as in the original. Off: no owl."><input type="checkbox" id="dfo-owls" checked> Owls</label>' +
         '<span class="scr-tools">' +
         '<label class="scr-check" title="Off: no enemies appear in the forest. A Boy fresh from the intro does not survive them."><input type="checkbox" id="dfo-enemies"> Enemies</label>' +
         '<button class="scr-btn dfo-play" id="dfo-play" title="Patch this maze into an extended ROM and start it in the save-point room before the forest">▶ Play</button>' +

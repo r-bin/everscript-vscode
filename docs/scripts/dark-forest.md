@@ -134,25 +134,42 @@ Oddities, all harmless: cell 45 is in two lists (template 4 wins). The canopy ch
 
 ## 5. A new maze
 
-The **🌲 Forest** tab generates mazes with a new footprint and the same four exits. Every cell
-gets 1 to 3 open sides, so it is always one of the 14 templates.
+The **🌲 Forest** tab generates mazes at four difficulties (Easy, Medium, Hard, Insane) with a
+new footprint and the four exits moved along their sides. Every cell gets 1 to 3 open sides, so
+it is always one of the 14 templates.
 
-- **Footprint.** Per part, the cells may go anywhere in the rows that part spans in vanilla
-  (part 1 rows 0–13, part 2 rows 15–18, all ten columns), except the numbers the exits lead to
-  (`119`, `169`; `-6` and `146` are outside those rows anyway): the room-change script tests
-  `temp[1]` against them before the chain, so a cell there would be an exit. Row 14 stays empty,
-  so `temp[1] < 140` still tells the parts apart. The exit cells (4, 118, 170, 156) are joined by
-  a wandering path, then the part grows at random edges to a size by difficulty: easy 55–75 %,
-  medium 85–100 %, hard 100–115 % of the part's vanilla cells. Nothing else in the game is keyed by
-  cell number except the per-cell extras, which simply never fire for a cell the maze leaves out.
-- Growing-tree carving from each part's entrance, with a cap of 3 open sides (counting the exit).
-  Easy: random growth, 8 loops added, the shortest routes of 40 candidates. Medium: route length
-  closest to vanilla's 45, 3 loops. Hard: depth-first growth, no loops, the longest routes of 60.
-  Each candidate grows its own footprint.
-- Seeded (mulberry32): the same seed and difficulty give the same maze.
+- **Exits.** Each exit keeps its side and moves along it: the entrance anywhere in part 1's first
+  row (columns 1–8), the Doubles exit in column 8 of any of part 1's rows, the bridge in column 0
+  of any of part 2's rows, Timberdrake's in part 2's first row (columns 1–8). Its number (`temp[1]`
+  one step beyond the cell) is never a cell: east exits leave column 9 of their row free (as
+  118 → 119), west exits use the row above's column 9 (as 170 → 169). Columns 0 and 9 are kept off
+  the north exits: −1 is the constant of a switched-off extra.
+- **Footprint.** Per part, the exit cells are joined by a wandering path, then the part grows at
+  random edges to a share of its vanilla cells: Easy 55–75 %, Medium 85–100 % (part 2 90–110 %),
+  Hard 100–115 % (part 2 130–160 %), Insane 115–125 % (part 2 190–230 %), never past 92 % of the
+  room it has. Part 1 stays in rows 0–13. Part 2 starts at row 15 and grows downwards as far as it
+  needs, to row 24 at most: cells stay below 250, because 255 is the other "no cell" constant.
+  Row 14 stays empty, so `temp[1] < 140` still tells the parts apart. Nothing else in the game is
+  keyed by cell number except the per-cell extras, which never fire for a cell the maze leaves out.
+- **Walls.** Growing-tree carving from each part's entrance, with a cap of 3 open sides (counting
+  the exit). Easy: random growth, total route length closest to 22 steps (half of vanilla's 45).
+  Medium: closest to 45. Hard and Insane: depth-first, the longest routes found, part 2's counted
+  double. Each candidate grows its own footprint and exits.
+- **Loops** (off by default): off gives a perfect maze, one way between any two cells. On adds
+  8 / 4 / 3 / 2 joins (Easy … Insane) between cells that have room for another side.
+- Seeded (mulberry32): the same seed, difficulty and Loops setting give the same maze.
 - A candidate scores a little for every sniff spot, sign or NPC cell that is in it with its
   vanilla template.
-- `generate(…, { footprint: 'same' })` keeps vanilla's 140 cells (only the walls change).
+- `generate(…, { footprint: 'same' })` keeps vanilla's 140 cells and exits (only the walls change).
+
+**The owl** is the game's own hint. Room 0x22's enter script spawns it once (`temp[13]`). Sub 6
+then teleports it (`teleport_tile(temp[13], (x, y))`) to one of 11 spots when the cell is in that
+spot's list. Otherwise it hides it (`animate(temp[13], $10, 4)` at `$99:BA57`). In vanilla the
+lists hold exactly the 47 cells of the two routes, and each spot goes with a canopy choice: the
+owl perches in the branches hanging over the screen. With **Owls** on (the default), Play puts it
+on every cell of the new routes. A cell that keeps its vanilla canopy keeps its vanilla spot.
+Otherwise the cell gets the spot vanilla uses most with its canopy (all 12 canopy choices have
+one). Off, it is hidden everywhere.
 
 **Play** builds an extended (4 MB) copy of the user's ROM:
 
@@ -162,19 +179,27 @@ gets 1 to 3 open sides, so it is always one of the 14 templates.
    locals.
 2. A new canopy chain follows it. A cell keeps its own canopy while its area keeps its width,
    otherwise it takes one used by its kind of area. Sub 10's first bytes become `call …; end`.
-3. Sniff spots, signs, NPCs and the owl on cells whose template changed are switched off: the
-   compare's constant becomes −1 or 255, which no cell has. Otherwise the loot for cell 12 could
-   be sniffed out of whatever area cell 12 now shows. Only `temp[1]` compares count: sub 6 also
-   tests `arg[0] == 0` and `arg[0] == 3`, but that is the enemy roll. Until v0.505.0 the reader
-   took them for cells 0 and 3. Once a maze changed cell 0 (only a new footprint has one), the
+3. A new owl chain follows (`if temp[1] in {…}: teleport_tile(…); end`, then the hide and `end`).
+   Sub 6's first owl test (`$99:B84B`) becomes `call …; goto $99:BA5E` (on to the enemies).
+4. The exits: the room-change script's four tests (`arg[0] == -6 / 119 / 169 / 146`, each read
+   with the `load_map` after it, which names the exit: 0x21, 0x1F west, 0x1F east, 0x20) and the
+   enter script's five `temp[1] = …` arrivals (`$99:C2FF`, `$99:C318`, `$99:C333`, `$99:C350`,
+   `$99:C36D`) get the new numbers, in place, at their size. The other rooms still write the old
+   values to `$7E:24F7`. The enter script still compares against those and only starts from the
+   new number, and its step in (`arg[0]`, unchanged) lands on the new exit cell.
+5. Sniff spots, signs and NPCs on cells whose template changed are switched off: the compare's
+   constant becomes −1 or 255, which no cell has. Otherwise the loot for cell 12 could be sniffed
+   out of whatever area cell 12 now shows. Only `temp[1]` compares count: sub 6 also tests
+   `arg[0] == 0` and `arg[0] == 3`, but that is the enemy roll. Until v0.505.0 the reader took
+   them for cells 0 and 3. Once a maze changed cell 0 (only a new footprint has one), the
    "no enemies" test became `arg[0] == -1`, so with enemies off every cell spawned them, and the
    walk test died at a random cell.
-4. Enemies off (the default): sub 6's `random() & 3` becomes `0`, so no cell spawns any. A Boy
+6. Enemies off (the default): sub 6's `random() & 3` becomes `0`, so no cell spawns any. A Boy
    fresh from the intro dies to the forest's drakes in a few cells.
-5. The intro's first script code (`$92:E0CA`) becomes `load_map(14, 33, 0x21); end`: the game
+7. The intro's first script code (`$92:E0CA`) becomes `load_map(14, 33, 0x21); end`: the game
    starts in front of the way into the forest.
 
-The result is read back with the same reader (`readForest`) and must give the same maze.
+The result is read back with the same reader (`readForest`): the same cells, exits and owl cells.
 
 ## Evidence
 
@@ -192,5 +217,16 @@ The result is read back with the same reader (`readForest`) and must give the sa
 - Since v0.505.0 the walk holds the Boy and the Dog invincible, as the emulator menu's cheat
   does (attribute bit `+$10` `$02`, every frame). The walk test therefore builds with enemies on:
   seed 1234, 33 moves matched.
-- Not yet checked in the game: route 2 (it starts behind the Doubles fight), and the sniff loot
+- Exits moved, both routes, Loops off, enemies on with the Boy invincible (v0.507.0): Insane
+  seed 77 (188 cells, 68 + 37 moves), Hard seed 3 (68 + 28), Medium seed 1234 (31 + 12). Every
+  move matched. Leaving through the moved Doubles exit loaded room 0x1F (cells 38, 8, 108), and
+  leaving through the moved Timberdrake exit loaded room 0x20 (cells 155, 154, 156). Route 2 is
+  reached with `walk.mts --part2`: it holds `$7E:24F7` at the bridge's value (`0xA9`) while
+  walking in from room 0x21. It started at the moved bridge cells 170 and 190, and Insane's
+  part 2 runs to row 21.
+- The owl in the game: `walk.mts --shot` saves the screen 90 frames after each arrival. It shows
+  the owl in the canopy in 2 of a Medium maze's first 6 route cells, and in 1 of vanilla's
+  (vanilla's cell 2 and ours use the same canopy and spot). The owl is in the branches somewhere
+  over the area and comes into view as the camera moves, in vanilla too.
+- Not yet checked in the game: route 2 with its real arrival (after the Doubles fight) (it starts behind the Doubles fight), and the sniff loot
   on a kept cell.
