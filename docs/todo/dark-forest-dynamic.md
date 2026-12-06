@@ -15,6 +15,10 @@ design as proposed.
 Insane part 1, `walk.mts --dynamic` with `WALK_DELAY=7 WALK_STAND=20`, cell 86. Suspects: `serve` (side
 passages until full) against a cell the walk's head or a paused `free_dirs` mask still counts as free;
 the final sweep. Reproduce with that walk, read the block when cell 86 is shown, compare the degree rule.
+Broader (2026-12-06, v0.512.0 and v0.512.1 alike): Twisty **Hard**, `WALK_STAND=20`, `WALK_DELAY` 0/3/7/11:
+two of four walks fail in both builds: a step the model calls open is blocked (`no step`), or the finished
+maze's neighbours disagree (`cell 85 E and cell 86 W disagree`). Insane passed all four in v0.512.1. Only
+with an impatient player (room changes that wait: `serve`), so the settling path is the suspect.
 
 Builds on [../scripts/dark-forest.md](../scripts/dark-forest.md)
 (how room 0x22 stores its maze) and the 🌲 Forest tab (`src/games/evermore/dark-forest/`), which today

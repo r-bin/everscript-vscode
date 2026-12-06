@@ -5,7 +5,7 @@
 //   page -> forestInit                                 host -> forestIndex { templates, vanilla, keep, rom } | { error }
 //   page -> forestGenerate { difficulty, seed, loops, mode }           host -> forestMaze { maze } | { error }
 //   page -> forestPlay { cells, exits, seed, enemies, owls, name }     host -> forestPlayed { report } | { error }
-//   page -> forestPlay { mode: 'game' | 'shifting', difficulty, loops, owls, enemies, name }
+//   page -> forestPlay { mode: 'game' | 'shifting', difficulty, loops, owls, enemies, name }  host -> forestPlayed { dynamic, cached } | { error }
 //        the forest the game generates itself: evs/dark-forest.evs + a header for this ROM, compiled
 //        with the Everscript compiler (`compiler()`), then built (model/dynamic-rom.ts)
 //
@@ -22,7 +22,7 @@ import type { ForestScripts } from './model/rom';
 import { templatePictures } from './render';
 import { dynamicConfig, previewMaze } from './model/shifting';
 import { buildDynamicForestRom, dynamicInputs, forestEvsSource } from './model/dynamic-rom';
-import { compileForest, forestEvsBody } from './evs-compile';
+import { compileForestOnce, forestEvsBody } from './evs-compile';
 import type { EvsCompiler } from './evs-compile';
 import type { TemplatePicture } from './render';
 
@@ -99,11 +99,11 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             const difficulty = ((DIFFICULTIES as readonly string[]).includes(String(msg.difficulty)) ? msg.difficulty : 'medium') as Difficulty;
             const cfg = dynamicConfig(difficulty, { loops: msg.loops === true, owls: msg.owls !== false, shifting: msg.mode === 'shifting', twisty: msg.twisty === true });
             const source = forestEvsSource(rom, forestEvsBody(), cfg);
-            compileForest(source, compiler).then(({ ips }) => {
+            compileForestOnce(source, compiler).then(({ ips, cached }) => {
                 const { rom: built, report } = buildDynamicForestRom(rom, ips, cfg, { enemies: msg.enemies !== false });
                 const where = deps.play(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'));
-                reply('forestPlayed', { dynamic: report, staged: where });
-            }).catch((e) => reply('forestPlayed', { error: errorText(e) }));
+                reply('forestPlayed', { dynamic: report, staged: where, cached });
+            }).catch((e) => { if (!/a newer Play replaced/.test(errorText(e))) reply('forestPlayed', { error: errorText(e) }); });
         } else if (msg.command === 'forestPlay') {
             const cells = new Map((msg.cells as [number, number][]) ?? []);
             const exits = Array.isArray(msg.exits) ? (msg.exits as Exit[]) : forest.exits;

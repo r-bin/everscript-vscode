@@ -425,3 +425,6 @@ room 0x21.
   (`WALK_DELAY=7 WALK_STAND=20`) showed cell 86 with four sides (template 0), the block agreeing: some
   path (likely `serve` settling a cell early, or the final sweep) breaks the three-side cap. Recorded in
   [../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md).
+- Compile time (v0.512.1): Twisty 167 s → 16 s (Fast 6 s), the same steps (`serve` flat, `grow` serves
+  through its own `free_dirs`). Every walk of the emulator tier passed; impatient Twisty Hard fails two of
+  four walks in v0.512.0 and v0.512.1 alike (the open item above, now seen on Hard too).

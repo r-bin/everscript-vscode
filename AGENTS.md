@@ -53,7 +53,7 @@ External resources:
    deep links to tabs (`vfs-and-knowledge` skill). Propose creative data combinations in Markdown.
 10. **Respect developer time & test tiers.** Run fast unit tests (`npm test` ~7s) during iterations. Slow tiers
     (`rom`, `dom`, `emulator`, `all`) run on demand. Never replay the same file 100 times. Always use timeouts. Keep the fanless MacBook Air warm,
-    not hot: every long run under `npm run govern --` (holds the die at 70 °C) unless the task says to bypass it, `--jobs 4` at most (`test-discipline` skill §4).
+    not hot: every long run under `npm run govern -- -- <cmd>` (holds the die at 70 °C) unless the task says to bypass it, `--jobs 4` at most (`test-discipline` skill §4).
 11. **Reconstructed C preserves the game, it does not improve it.** The C in `reconstructed-c/` documents
     what the ROM does; never change that documented code to make it faster or nicer. If compiled C is
     > 1.0x the original ROM assembly (tested via `c-asm-parity.test.mts`), provide a compact native variant

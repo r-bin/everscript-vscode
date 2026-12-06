@@ -556,56 +556,87 @@ fun link(n, c, d, i, t1, t2) {
 /// at a safe point of the generator (between steps): side passages into its free neighbours until it is
 /// full or has none. It is in the tree (you walked to it through an opening). fresh: the caller's flag,
 /// cleared (the cell may be the walk's head).
+/// Kept flat on purpose: the compiler generates an if or while nested in another twice per level, and
+/// free_dirs is deep, so the loop stays at the top of serve with one free_dirs in it (v0.512.0 nested it
+/// two levels deeper, twice: Twisty took 167 s to compile). grow serves through its own free_dirs.
 fun serve(x, m, d, n, ok, cnt, t1, t2, fresh) {
+    x = (MAZE.RNG - 0d1);
+    ok = 0d0;
     if(MAZE.RNG != 0d0) {
-        x = (MAZE.RNG - 0d1);
         in_tree(ok, x, t1, t2);
-        if(ok) {
-            free_dirs(m, x, 0d0, d, n, ok, cnt, t1, t2);
-            while(m != 0d0) {
-                pick_dir(d, m, t1);
-                link(n, x, d, ok, t1, t2);
-                free_dirs(m, x, 0d0, d, n, ok, cnt, t1, t2);
-            }
-            MAZE.RNG = 0d0;
-            fresh = 0d0;
+    }
+    m = ok;
+    while(m != 0d0) {
+        free_dirs(m, x, 0d0, d, n, fresh, cnt, t1, t2); // fresh: scratch here (cleared below)
+        if(m != 0d0) {
+            pick_dir(d, m, t1);
+            link(n, x, d, fresh, t1, t2);
         }
+    }
+    if(ok) {
+        MAZE.RNG = 0d0;
+        fresh = 0d0;
     }
 }
 
 /// Grow from cell s (entered going `came`, used up): walk into free neighbours, back up along the
 /// pointers at a dead end, until back at s with nothing free. With a target tgt (255: none), stop when it
 /// joins: ok = 1. A step a frame and a half; ends the thread when the room was left.
+/// It serves a waiting room change itself (serve, through its own free_dirs: arg[0x3e] is the cell looked
+/// at, g = 2 while serving): one side passage an iteration until the cell is full, then the walk goes on.
+/// The same checks, draws and links as serve before the step, without a second copy of free_dirs (grow is
+/// inlined three times; serve inside it made Twisty take minutes to compile).
 fun grow(ok, s, came, tgt, tw, c, d, n, m, cnt, k, g, t1, t2, t3, steps, fresh) {
     c = s;
     ok = 0d0;
     g = 0d1;
     fresh = 0d0;
     while(g) {
-        serve(arg[0x3e], m, d, n, k, cnt, t1, t2, fresh);
-        free_dirs(m, c, fresh, d, n, k, cnt, t1, t2);
-        fresh = 0d0;
-        spend(0d4);
-        if(m != 0d0) {
-            choose_dir(d, m, c, came, tgt, tw, cnt, k, t1, t2, t3);
-            spend(0d4);
-            link(n, c, d, k, t1, t2);
-            c = n;
-            came = d;
-            fresh = 0d1;
-            if(c == tgt) {
-                ok = 0d1;
-                g = 0d0;
+        arg[0x3e] = c;
+        if(MAZE.RNG != 0d0) {
+            arg[0x3e] = (MAZE.RNG - 0d1);
+            in_tree(k, arg[0x3e], t1, t2);
+            if(k) {
+                fresh = 0d0;
+                g = 0d2;
+            } else {
+                arg[0x3e] = c;
             }
-        } else if(c == s) {
-            g = 0d0;
-        } else {
-            get_ptr(d, c, t1);
-            step_of(c, c, d);
-            came = 0d4;
         }
-        steps++;
-        spend(0d2);
+        free_dirs(m, arg[0x3e], fresh, d, n, k, cnt, t1, t2);
+        if(g == 0d2) {
+            // Serving: a side passage into a free neighbour of the waiting cell; none left: it is settled.
+            g = 0d1;
+            if(m != 0d0) {
+                pick_dir(d, m, t1);
+                link(n, arg[0x3e], d, k, t1, t2);
+            } else {
+                MAZE.RNG = 0d0;
+            }
+        } else {
+            fresh = 0d0;
+            spend(0d4);
+            if(m != 0d0) {
+                choose_dir(d, m, c, came, tgt, tw, cnt, k, t1, t2, t3);
+                spend(0d4);
+                link(n, c, d, k, t1, t2);
+                c = n;
+                came = d;
+                fresh = 0d1;
+                if(c == tgt) {
+                    ok = 0d1;
+                    g = 0d0;
+                }
+            } else if(c == s) {
+                g = 0d0;
+            } else {
+                get_ptr(d, c, t1);
+                step_of(c, c, d);
+                came = 0d4;
+            }
+            steps++;
+            spend(0d2);
+        }
     }
 }
 

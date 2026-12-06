@@ -122,7 +122,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             (st.mode !== 'rom' && st.pick !== 'vanilla' ? row('Extras', 'placed as you explore') : '') +
             (st.mode === 'rom' && st.pick !== 'vanilla' ? row('Changed', `${m.changed.length} of ${s.cells} cells`) + row('Extras', `${m.extrasKept.length} kept, ${m.extrasLost.length} off`) : '') +
             '</div>');
-        if (st.play) out.push(`<div class="scr-note">${st.play}</div>`);
+        if (st.play) out.push(`<div class="scr-note" id="dfo-play-note">${st.play}</div>`);
         if (st.mode !== 'rom' && st.pick !== 'vanilla') out.push('<div class="scr-note">One forest the game could make (this seed). Play writes no maze: on every visit the enter script ' +
             'generates one into the temp area (2 bits a cell' + (twisty() ? '; twisty: grown way first, more turns and junctions the harder, in the background, the cells near you first' : '; one fast pass toward a corner') + ') from the frame counter' + (st.mode === 'shifting' ? ', and every room change shifts it, never the cell you walk into' : '') +
             '. Leaving the room clears it. See <code>docs/scripts/dark-forest.md</code> §6.</div>');
@@ -142,10 +142,25 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         pane.querySelectorAll<HTMLElement>('[data-dfo-view]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoView === st.view));
         pane.querySelectorAll<HTMLElement>('[data-dfo-mode]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoMode === st.mode));
         $('dfo-twisty-label').style.display = st.mode === 'rom' ? 'none' : '';
-        ($('dfo-play') as HTMLButtonElement).disabled = !current() || st.pending;
+        ($('dfo-play') as HTMLButtonElement).disabled = !current() || st.pending || building !== null;
     }
 
     const twisty = (): boolean => ($('dfo-twisty') as HTMLInputElement).checked;
+
+    // Compiling takes seconds (Twisty ~15 s): show the time it has run, one build at a time.
+    let building: { since: number; timer: ReturnType<typeof setInterval> } | null = null;
+    const compilingText = (): string => `Compiling the Everscript generator… ${building ? Math.round((Date.now() - building.since) / 1000) : 0} s ` +
+        '(Twisty ~15 s, Fast ~5 s; a setting played before starts at once).';
+    function startBuilding(): void {
+        stopBuilding();
+        building = { since: Date.now(), timer: setInterval(() => {
+            st.play = compilingText();
+            const note = document.getElementById('dfo-play-note');
+            if (note) note.textContent = st.play;
+        }, 1000) };
+        st.play = compilingText();
+    }
+    function stopBuilding(): void { if (building) clearInterval(building.timer); building = null; }
 
     function generate(pick: Pick): void {
         if (pick === 'vanilla') { st.pick = pick; render(); return; }
@@ -179,7 +194,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             if (!m) return;
             const enemies = ($('dfo-enemies') as HTMLInputElement).checked, owls = ($('dfo-owls') as HTMLInputElement).checked;
             if (st.mode !== 'rom') {
-                st.play = 'Compiling the Everscript generator…'; render();
+                startBuilding(); render();
                 post({ command: 'forestPlay', mode: st.mode, difficulty: st.pick, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), enemies, owls, name: `dark-forest-${st.mode}-${st.pick}` });
                 return;
             }
@@ -216,6 +231,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             st.mazes[msg.difficulty as Pick] = msg.maze;
             render();
         } else if (msg.command === 'forestPlayed') {
+            stopBuilding();
             if (msg.error) st.play = `<span class="scr-warn">Play failed: ${esc(msg.error)}</span>`;
             else if (msg.dynamic) {
                 const d = msg.dynamic;
