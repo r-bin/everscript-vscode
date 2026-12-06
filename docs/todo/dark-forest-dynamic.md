@@ -11,6 +11,9 @@ step only. v0.511.0: that growth lagged the game for seconds, so a fast one-pass
 way-first one is the tab's Twisty option; shifting capped at 8 moves a room change. The rest of this file is the
 design as proposed.
 
+**Route shape** (2026-12-06): the ways are mostly an L (Fast) or a diagonal zigzag (Twisty). Proposals
+and measures: [dark-forest-fun-mazes.md](dark-forest-fun-mazes.md).
+
 **Open (v0.512.0):** Twisty with cells settled early can give a cell four sides (no template): seen once,
 Insane part 1, `walk.mts --dynamic` with `WALK_DELAY=7 WALK_STAND=20`, cell 86. Suspects: `serve` (side
 passages until full) against a cell the walk's head or a paused `free_dirs` mask still counts as free;
