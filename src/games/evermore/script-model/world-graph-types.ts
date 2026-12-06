@@ -162,6 +162,8 @@ export interface WorldInvariants {
 
 export interface WorldNode {
     mapId: number;
+    /** Underlying ROM room id when this node is a pseudo-room split from a real room (e.g. Dark Forest parts -> 0x22). */
+    realMapId?: number;
     hex: string;
     name: string;
     shortName: string;

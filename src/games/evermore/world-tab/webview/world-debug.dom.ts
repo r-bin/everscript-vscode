@@ -158,8 +158,8 @@ export function renderDebugOverviewHtml(g: WorldGraph): string {
     const rows = problemEdges.map((e) => {
         const q = debugQualityOf(e);
         const st = DEBUG_STYLE[q];
-        const src = g.rooms[e.sourceMap]?.hex ?? hex2(e.sourceMap);
-        const dst = g.rooms[e.targetMap]?.hex ?? hex2(e.targetMap);
+        const src = (g.rooms[e.sourceMap]?.mapId === e.sourceMap ? g.rooms[e.sourceMap] : g.rooms.find((r) => r.mapId === e.sourceMap))?.hex ?? hex2(e.sourceMap);
+        const dst = (g.rooms[e.targetMap]?.mapId === e.targetMap ? g.rooms[e.targetMap] : g.rooms.find((r) => r.mapId === e.targetMap))?.hex ?? hex2(e.targetMap);
         const why = e.exitBlock?.reason ?? `${e.unknownPreOps.length} unknown`;
         return `<div class="wld-erow wld-dbg-erow wld-dbg-${q}" data-wld-edge="${e.id}">` +
             `<span class="wld-gate wld-dbg-pill wld-dbg-${q}" style="--gcol:${st.color}">${esc(st.short)}</span> ` +

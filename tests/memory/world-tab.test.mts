@@ -250,7 +250,7 @@ async function dom(rom: Buffer | null) {
     await test('renders default bundled Doors view in Graph mode without requesting map renders', async () => {
         await page.click('.tab[data-tab="world"]');
         await pump();
-        const expectedRooms = rom ? 127 : 3;
+        const expectedRooms = rom ? 128 : 3;
         assert.strictEqual(await page.locator('[data-wld-mode="graph"].scr-on').count(), 1);
         assert.strictEqual(renderRequests.length, 0, 'Graph mode should stay default and not render map thumbnails');
         assert.strictEqual(await page.locator('#wld-viewport .wld-node').count(), expectedRooms);
@@ -469,7 +469,7 @@ async function dom(rom: Buffer | null) {
                 await page.click('[data-wld-rando-only]');
 
                 await page.selectOption('#wld-act', 'Gothica');
-                await page.click('#wld-rail [data-wld-room="34"]');
+                await page.click('#wld-rail [data-wld-room="8705"]');
                 await pump();
                 await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-forest-22.png') });
 
@@ -586,6 +586,39 @@ async function dom(rom: Buffer | null) {
         await page.click('[data-wld-debug]');
         assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 0);
     });
+
+    if (rom) {
+        await test('Dark Forest (2 parts) checkbox splits room 0x22 into 2 pseudo rooms with maze maps', async () => {
+            const cb = page.locator('#wld-split-forest');
+            assert.strictEqual(await cb.count(), 1);
+            assert.strictEqual(await cb.isChecked(), true);
+            assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="8705"]').count(), 1, 'Part 1 pseudo room 0x2201 present');
+            assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="8706"]').count(), 1, 'Part 2 pseudo room 0x2202 present');
+            assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="34"]').count(), 0, 'Raw room 0x22 hidden when split');
+
+            await page.selectOption('#wld-act', 'Gothica');
+            await page.click('[data-wld-mode="atlas"]');
+            await pump();
+            await page.click('#wld-rail [data-wld-room="8705"]');
+            await pump();
+            await page.waitForSelector('#wld-viewport [data-wld-img-slot="8705"] image', { timeout: 5000 });
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-dark-forest-part1.png') });
+            await page.click('#wld-rail [data-wld-room="8706"]');
+            await pump();
+            await page.waitForSelector('#wld-viewport [data-wld-img-slot="8706"] image', { timeout: 5000 });
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-dark-forest-part2.png') });
+
+            await cb.uncheck();
+            await pump();
+            assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="34"]').count(), 1, 'Raw room 0x22 restored when unchecked');
+            assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="8705"]').count(), 0);
+
+            await cb.check();
+            await pump();
+            await page.selectOption('#wld-act', '');
+            await page.click('[data-wld-mode="graph"]');
+        });
+    }
 
     await test('no page errors', () => assert.deepStrictEqual(errors, []));
     await browser.close();

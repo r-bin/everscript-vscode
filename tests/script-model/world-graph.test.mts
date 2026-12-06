@@ -255,6 +255,19 @@ if (ROM && existsSync(ROM)) {
         const ePseudo = g.edges.find((e) => e.reason === 'pseudo_transition' || e.reason === 'pseudo_transition_router');
         assert.ok(ePseudo && ePseudo.exitBlock?.quality === 'na', 'pseudo-transitions should be n/a');
     });
+
+    test('splits Dark Forest (0x22) into 2 pseudo rooms with dedicated 1:1 entrances and exits', () => {
+        const forest = model.readDarkForestLayout(rom);
+        assert.ok(forest && forest.cells.size === 140 && forest.exits.length === 4, 'vanilla Dark Forest has 140 cells and 4 exits');
+        const sg = model.splitDarkForestGraph(g, forest);
+        assert.strictEqual(sg.rooms.length, 128);
+        const p1 = sg.rooms.find((r: { mapId: number }) => r.mapId === model.DARK_FOREST_PART1_ID);
+        const p2 = sg.rooms.find((r: { mapId: number }) => r.mapId === model.DARK_FOREST_PART2_ID);
+        assert.ok(p1 && p1.realMapId === 0x22 && p1.outEdgeIds.length === 2 && p1.inEdgeIds.length === 2 && p1.coupledCount === 2);
+        assert.ok(p2 && p2.realMapId === 0x22 && p2.outEdgeIds.length === 2 && p2.inEdgeIds.length === 2 && p2.coupledCount === 2);
+        assert.ok(p1.outEdgeIds.some((id: number) => sg.edges[id].targetMap === 0x21) && p1.outEdgeIds.some((id: number) => sg.edges[id].targetMap === 0x1f));
+        assert.ok(p2.outEdgeIds.some((id: number) => sg.edges[id].targetMap === 0x1f) && p2.outEdgeIds.some((id: number) => sg.edges[id].targetMap === 0x20));
+    });
 } else {
     console.log('\nworld-graph — ROM: no Evermore ROM in library — skipped');
 }

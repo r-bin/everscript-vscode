@@ -24,6 +24,9 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     pane.dataset.wldBound = '1';
 
     const st = {
+        rawGraph: null as WorldGraph | null,
+        splitGraph: null as WorldGraph | null,
+        splitForest: true,
         graph: null as WorldGraph | null,
         layout: null as GraphLayout | null,
         atlasLayout: null as AtlasLayout | null,
@@ -142,7 +145,11 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     function renderFilters(): void {
         if (!st.graph) { elFilters.innerHTML = ''; return; }
-        elFilters.innerHTML = renderFiltersHtml(st.graph, st.enabledKinds, st.bundleEdges, st.showDetails, st.randomisableOnly, st.requirementsMode, st.debugMode);
+        elFilters.innerHTML = renderFiltersHtml(
+            st.graph, st.enabledKinds, st.bundleEdges, st.showDetails,
+            st.randomisableOnly, st.requirementsMode, st.debugMode,
+            st.splitForest, Boolean(st.splitGraph),
+        );
     }
 
     function renderStats(): void {
@@ -198,7 +205,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const cur = st.edgeScripts.get(edgeId);
         if (cur && (cur.loading || cur.script)) return;
         st.edgeScripts.set(edgeId, { loading: true, script: null });
-        post({ command: 'worldEdgeScript', edgeId });
+        post({ command: 'worldEdgeScript', edgeId, splitForest: st.splitForest });
     }
 
     function clearSelection(): void {
@@ -311,7 +318,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             return;
         }
 
-        if (t.closest('[data-wld-export]')) { post({ command: 'worldExport' }); return; }
+        if (t.closest('[data-wld-export]')) { post({ command: 'worldExport', splitForest: st.splitForest }); return; }
 
         const chainEl = t.closest<HTMLElement>('[data-wld-chain]');
         const lay = activeLayout();
@@ -352,6 +359,13 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     });
 
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.hasFocus) clearSelection(); });
+    elFilters.addEventListener('change', (e) => {
+        const cb = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('#wld-split-forest');
+        if (!cb) return;
+        st.splitForest = cb.checked;
+        st.selectedRoom = null; st.selectedEdge = null; st.selectedChain = null; st.selectedBundle = null;
+        applyGraph((st.splitForest && st.splitGraph) ? st.splitGraph : st.rawGraph, st.error);
+    });
     elAct.addEventListener('change', () => {
         st.actFilter = elAct.value;
         renderGraph(); renderInspector();
@@ -360,9 +374,14 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     elSearch.addEventListener('input', () => { st.query = elSearch.value.trim(); renderGraph(); });
 
     window.addEventListener('message', (ev) => {
-        const msg = ev.data as { command?: string; graph?: WorldGraph | null; error?: string; mapId?: number; imageUri?: string | null; edgeId?: number; script?: EdgeExitScript | null };
+        const msg = ev.data as { command?: string; graph?: WorldGraph | null; splitGraph?: WorldGraph | null; error?: string; mapId?: number; imageUri?: string | null; edgeId?: number; script?: EdgeExitScript | null };
         if (!msg) return;
-        if (msg.command === 'worldGraph') { applyGraph(msg.graph ?? null, msg.error ?? ''); return; }
+        if (msg.command === 'worldGraph') {
+            st.rawGraph = msg.graph ?? null;
+            st.splitGraph = msg.splitGraph ?? null;
+            applyGraph((st.splitForest && st.splitGraph) ? st.splitGraph : st.rawGraph, msg.error ?? '');
+            return;
+        }
         if (msg.command === 'worldEdgeScript' && typeof msg.edgeId === 'number') {
             st.edgeScripts.set(msg.edgeId, { loading: false, script: msg.script ?? null, error: msg.error });
             if (st.debugMode && st.selectedEdge === msg.edgeId) renderInspector();

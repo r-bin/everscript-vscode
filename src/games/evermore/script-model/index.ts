@@ -43,6 +43,12 @@ export type { LineCategory, LineUsage } from './line-usage';
 export { segmentMergedScript, segmentInstructions, sectionsAtLine, extractExitLogic } from './blocks';
 export type { SectionKind, ScriptSection, SegmentOptions, ExitLogicExtraction, ExitSectionMeta, ExtractedExitBlock } from './blocks';
 export { buildWorldGraph, normalizeSelectorWrites } from './world-graph';
+export {
+    DARK_FOREST_ROOM, DARK_FOREST_PART1_ID, DARK_FOREST_PART2_ID, DARK_FOREST_CELL_TILES,
+    DARK_FOREST_TEMPLATES, DARK_FOREST_AREAS, DARK_FOREST_OBJECT_STATES,
+    readDarkForestLayout, splitDarkForestGraph,
+} from './world-graph-forest';
+export type { DarkForestExit, DarkForestPartBounds, DarkForestLayout, ForestSide } from './world-graph-forest';
 export { evaluateExitBlockQuality, annotateExitBlockAudits, extractEdgeExitScript } from './exit-block-audit';
 export { classifyConnectionKind, findCutsceneDetourEdgeIds, traceCutsceneChains } from './world-graph-pairing';
 export type {

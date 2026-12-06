@@ -47,6 +47,8 @@ export function renderFiltersHtml(
     randomisableOnly = false,
     requirementsMode = false,
     debugMode = false,
+    splitForest = true,
+    hasSplitForest = false,
 ): string {
     const counts = g.stats.byKind;
     const cats = EDGE_CATEGORIES.map((cat) => {
@@ -65,6 +67,7 @@ export function renderFiltersHtml(
         `<span class="wld-dot"></span>Randomisable <b>${randoCount}</b></button>` +
         requirementsChipHtml(g, requirementsMode) +
         debugChipHtml(g, debugMode) +
+        (hasSplitForest ? `<label class="scr-check" title="Show Dark Forest (0x22) as 2 pseudo rooms (Part 1 & Part 2) with maze maps and dedicated entrances/exits"><input type="checkbox" id="wld-split-forest"${splitForest ? ' checked' : ''}> Dark Forest (2 parts)</label>` : '') +
         `<button class="scr-chip wld-cat${bundleEdges ? ' wld-cat-on' : ''}" data-wld-bundle="1" style="--kcol:#4fc1ff" ` +
         `title="Collapse parallel links between the same two rooms">Bundle parallel</button>` +
         `<button class="scr-chip wld-dtog${showDetails ? ' scr-on' : ''}" data-wld-details="1" aria-expanded="${showDetails}" ` +
@@ -197,7 +200,7 @@ export function renderInspectorHtml(
         ].filter(Boolean).join(' · ') : 'no enter script';
         return `<div class="wld-head-row"><div class="scr-h"><code>${r.hex}</code> ${esc(r.shortName)}</div>${clearBtn}</div>` +
             `<div class="scr-sub">${esc(r.act)} › ${esc(r.area)} · role: <code>${esc(r.role)}</code></div>` +
-            (hasGotoRoom ? `<button class="scr-btn wld-open-maps" data-wld-open-maps="${r.mapId}">Open in Maps</button>` : '') +
+            (hasGotoRoom ? `<button class="scr-btn wld-open-maps" data-wld-open-maps="${r.realMapId ?? r.mapId}">Open in Maps</button>` : '') +
             `<div class="wld-kv" style="margin-top:8px">` +
             `<span>Invariants</span><span>${esc(inv)}</span>` +
             `<span>Selectors</span><span>${r.selectorsRead.length ? r.selectorsRead.map((s) => `<code>${esc(s)}</code>`).join(' ') : '<span class="scr-dim">none</span>'}</span>` +
