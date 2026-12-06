@@ -201,6 +201,9 @@ one). Off, it is hidden everywhere.
 
 The result is read back with the same reader (`readForest`): the same cells, exits and owl cells.
 
+A concept for a maze the game generates itself on entry (no maze in the ROM, optional shifting while
+inside): [../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md).
+
 ## Evidence
 
 - Cell lists, subs, exits: decoded from room 0x22's triggers by `readForest`
