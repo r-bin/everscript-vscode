@@ -16,6 +16,8 @@
 
 import { TEMPLATES, templateOf } from './maze';
 import { STEP, growFast, growTree } from './grow';
+import { MAX_BLOCKS, ROUTES, blockMap, growWander, wanderPlan } from './wander';
+import type { WanderPlan } from './wander';
 import type { Shape } from './grow';
 export type { Shape } from './grow';
 import type { Difficulty, Exit, Maze, Side } from './maze';
@@ -67,6 +69,11 @@ export interface DynamicConfig {
     shape: Shape;
     /** Grow the twisty tree (way first: more turns and junctions, ~2-6 s of lag in the game) instead of the fast one-pass tree. */
     twisty: boolean;
+    /**
+     * Wandering (model/wander.ts): blocks and coarse routes per part, made by the tab; the game grows one
+     * staircase per block along a route it picks. Shifting then stays inside the blocks. null: fast or twisty.
+     */
+    wander: WanderPlan | null;
     /** The generator's VM work between pauses (dynamic-rom.ts VM_BUDGET when left out). Pacing only: the maze is the same. */
     budget?: number;
     /** The same while a room change waits (dynamic-rom.ts VM_HURRY when left out). */
@@ -98,10 +105,15 @@ const SIZES: Record<Difficulty, { p1: [number, number]; p2: [number, number]; sh
 /** At most this many shift moves a room change: each costs the script VM ~1.5 frames of black screen (Hard's 27 took ~40). */
 const SHIFT_MOVES = 8;
 
-export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; owls?: boolean; shifting?: boolean; twisty?: boolean; seed?: number } = {}): DynamicConfig {
+export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; owls?: boolean; shifting?: boolean; twisty?: boolean; wander?: boolean; seed?: number } = {}): DynamicConfig {
     const s = SIZES[difficulty];
     const part = ([w, h]: [number, number]): PartConfig => ({ w, h, loops: opts.loops ? s.loops : 0, shiftMoves: Math.min(SHIFT_MOVES, (w * h) >> 2) });
-    return { parts: [part(s.p1), part(s.p2)], shape: { ...s.shape }, twisty: opts.twisty === true, owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff };
+    const wander = opts.wander === true;
+    return {
+        parts: [part(s.p1), part(s.p2)], shape: { ...s.shape }, twisty: !wander && opts.twisty === true,
+        wander: wander ? wanderPlan([s.p1, s.p2], difficulty) : null,
+        owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff,
+    };
 }
 
 /** Problems with a config the native code would not survive. */
@@ -114,6 +126,12 @@ export function configProblems(c: DynamicConfig): string[] {
         if (p.shiftMoves > 0x7fff) out.push(`part ${k + 1}: too many moves`);
     });
     for (const [k, v] of Object.entries(c.shape)) if (!(v >= 0 && v <= 256)) out.push(`${k}: ${v} (a chance out of 256)`);
+    if (c.wander && c.twisty) out.push('wandering and twisty are two growths: one at a time');
+    c.wander?.forEach((p, k) => {
+        const nb = (p.xs.length - 1) * (p.ys.length - 1);
+        if (!p.routes.length || p.routes.length > ROUTES) out.push(`part ${k + 1}: ${p.routes.length} coarse routes (1-${ROUTES})`);
+        if (nb > MAX_BLOCKS) out.push(`part ${k + 1}: ${nb} blocks (the header packs ${MAX_BLOCKS})`);
+    });
     return out;
 }
 
@@ -173,15 +191,20 @@ export class Forest {
         return this.loops.some((e) => { if (e === NONE) return false; const [c, d] = this.loopAt(e); return (c === a && c + STEP[d] === b) || (c === b && c + STEP[d] === a); });
     }
 
-    /** One Origin Shift move. `frozen`: a local cell whose sides must not change (the one you stand in), or -1. */
-    move(frozen: number): void {
+    /**
+     * One Origin Shift move. `frozen`: a local cell whose sides must not change (the one you stand in), or -1.
+     * `blocks` (Wandering: cell -> block): a move must keep which blocks touch, so it is refused unless the
+     * passage it removes (new origin -> its old target) ends in the old origin's block: then it either stays
+     * inside one block or slides a door along the same border.
+     */
+    move(frozen: number, blocks: Uint8Array | null = null): void {
         const o = this.origin;
         const dirs = [0, 1, 2, 3].filter((d) => this.inGrid(o, d));
         const d = dirs[this.below(dirs.length)];
         const n = o + STEP[d];
         if (n + STEP[this.ptr(n)] === o) { this.setPtr(o, d); this.origin = n; this.count.reversed++; return; }
         const p = n + STEP[this.ptr(n)];
-        if (this.isLoop(o, n) || this.degree(o) >= 3 || (frozen !== FREE && (frozen === o || frozen === n || frozen === p))) { this.count.refused++; return; }
+        if ((blocks && blocks[o] !== blocks[p]) || this.isLoop(o, n) || this.degree(o) >= 3 || (frozen !== FREE && (frozen === o || frozen === n || frozen === p))) { this.count.refused++; return; }
         this.setPtr(o, d); this.origin = n; this.count.rewired++;
     }
 
@@ -210,6 +233,9 @@ export class Forest {
     exitNo(): number { return this.base + this.exit + STEP[this.state === 1 ? 1 : 0]; }
 }
 
+/** The pointer of a cell not grown yet: away from the arrival's exit side (part 1 north / east, part 2 west / north), so it never points at the cell you came into. */
+const outwardOf = (part: 1 | 2, fromExit: boolean): number => (part === 1 ? (fromExit ? 3 : 2) : (fromExit ? 2 : 1));
+
 /**
  * Generate part `part` (1 or 2) from `seed` (non-zero), as the game does: the enter script places the
  * exits, then a thread of its own grows the tree: fast (one pass, `growFast`) or twisty (from the cell
@@ -220,8 +246,14 @@ export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed
     const f = new Forest(), pc = cfg.parts[part - 1];
     f.state = part; f.w = pc.w; f.h = pc.h; f.base = part === 1 ? 0 : 150; f.rng = seed; f.seed = seed;
     // Exits: the Doubles exit and the bridge in the lower half, Timberdrake's exit in the right half.
+    // Wandering: a coarse route first; its last block's corner is the exit, the entrance on its first block.
     const low = f.h >> 1, mid = f.w >> 1;
-    if (part === 1) {
+    const plan = cfg.wander?.[part - 1] ?? null;
+    const route = plan ? plan.routes[f.below(plan.routes.length)] : null;
+    if (route) {
+        f.entry = route.entryLo + f.below(route.entryN) * route.entryStep;
+        f.exit = route.exit;
+    } else if (part === 1) {
         f.entry = 1 + f.below(f.w - 2);
         f.exit = (low + f.below(f.h - low)) * 10 + f.w - 1;
     } else {
@@ -234,7 +266,8 @@ export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed
     }
     f.phase = fromExit ? PHASE.FROM_EXIT : 0;
     const arrival = fromExit ? f.exit : f.entry;
-    if (cfg.twisty) growTree(f, arrival, fromExit ? f.entry : f.exit, cfg.shape);
+    if (plan && route) growWander(f, plan, route, arrival, outwardOf(part, fromExit));
+    else if (cfg.twisty) growTree(f, arrival, fromExit ? f.entry : f.exit, cfg.shape);
     else growFast(f, arrival);
     // Loops: extra passages between cells that both have room for a side.
     for (let added = 0, tries = pc.loops * 8; added < pc.loops && tries > 0; tries--) {
@@ -262,7 +295,10 @@ export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed
 export function lookup(f: Forest, cfg: DynamicConfig, extras: Extra[], cell: number): number {
     const local = cell - f.base;
     if (cfg.shifting && f.phase & PHASE.SEEN) {
-        for (let i = 0; i < cfg.parts[f.state - 1].shiftMoves; i++) f.move(local);
+        // Wandering: start from a random cell (re-rooted there), so the moves stir the whole forest over time, not only round the exit.
+        const blocks = cfg.wander ? blockMap(cfg.wander[f.state - 1]) : null;
+        if (blocks) f.reroot(f.below(f.h) * 10 + f.below(f.w));
+        for (let i = 0; i < cfg.parts[f.state - 1].shiftMoves; i++) f.move(local, blocks);
         f.reroot(f.exit);
     }
     const t = f.template(local);

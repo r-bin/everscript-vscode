@@ -123,6 +123,113 @@ test('shifting: any number of batches keeps the maze playable and never changes 
     }
 });
 
+// ---- Wandering (model/wander.ts): blocks and a coarse route -------------------------------------
+const Wn = require('../../dist/games/evermore/dark-forest/model/wander');
+
+test('wandering: every difficulty, loops or not, both parts, either arrival: playable, exits on their sides, the arrival cell shown first', () => {
+    for (const d of M.DIFFICULTIES) for (const loops of [false, true]) {
+        const cfg = S.dynamicConfig(d, { loops, wander: true, shifting: true });
+        assert.deepStrictEqual(S.configProblems(cfg), []);
+        for (let seed = 1; seed < 80; seed++) for (const part of [1, 2]) for (const fromExit of [false, true]) {
+            const f = S.generate(cfg, extras, part, seed * 97, fromExit);
+            playable(f, cfg.parts[part - 1].loops);
+            assert.strictEqual(f.origin, f.exit);
+            assert.deepStrictEqual([f.route()[0], f.route().at(-1)], [f.entry, f.exit]);
+            if (part === 1) assert.ok(f.entry < 10 && f.entry >= 1 && f.entry <= f.w - 2 && f.exit % 10 === f.w - 1 && Math.floor(f.exit / 10) >= f.h >> 1, `${d} seed ${seed}: ${f.entry} ${f.exit}`);
+            else assert.ok(f.entry % 10 === 0 && f.exit < 10 && f.exit >= f.w >> 1, `${d} seed ${seed}: ${f.entry} ${f.exit}`);
+        }
+    }
+});
+
+test('wandering: the arrival cell has its final sides once its block is grown (PHASE.TREE)', () => {
+    // Grow again, stopping where PHASE.TREE is set: the arrival's sides then equal the finished maze's.
+    for (const d of M.DIFFICULTIES) for (let seed = 1; seed < 40; seed++) for (const part of [1, 2]) for (const fromExit of [false, true]) {
+        const cfg = S.dynamicConfig(d, { wander: true });
+        const done = S.generate(cfg, extras, part, seed * 13, fromExit);
+        const arrival = fromExit ? done.exit : done.entry;
+        // The same draws as generate: the route, the entrance, then the blocks.
+        const plan = cfg.wander[part - 1], f = new S.Forest();
+        f.rng = seed * 13;
+        const route = plan.routes[f.below(plan.routes.length)];
+        f.below(route.entryN);
+        // A forest that stops growing after the arrival's block: every later pointer left outward.
+        Object.assign(f, { state: part, w: done.w, h: done.h, entry: done.entry, exit: done.exit });
+        let stop = false;
+        const setPtr = f.setPtr.bind(f);
+        f.setPtr = (c: number, v: number) => { if (!stop) setPtr(c, v); };
+        Object.defineProperty(f, 'phase', { get: () => 0, set: (v: number) => { if (v & S.PHASE.TREE) stop = true; } });
+        Wn.growWander(f, plan, route, arrival, part === 1 ? (fromExit ? 3 : 2) : (fromExit ? 2 : 1));
+        assert.strictEqual(f.sides(arrival), done.sides(arrival), `${d} seed ${seed} part ${part}: cell ${arrival}`);
+    }
+});
+
+test('wandering shifting: the blocks keep touching as they did, the frozen cell never changes, the maze stays playable', () => {
+    for (const d of ['medium', 'insane']) {
+        const cfg = S.dynamicConfig(d, { wander: true, shifting: true });
+        for (let seed = 1; seed < 12; seed++) for (const part of [1, 2]) {
+            const f = S.generate(cfg, extras, part, seed * 7, false);
+            const blocks = Wn.blockMap(cfg.wander[part - 1]);
+            const touching = () => {
+                const pairs = new Set<string>();
+                for (const c of cells(f)) for (const [dir, step] of [[1, 1], [2, 10]]) {
+                    const n = c + step;
+                    if (blocks[n] !== undefined && blocks[n] !== 0xff && blocks[n] !== blocks[c] && (f.sides(c) & (1 << dir))) pairs.add(`${blocks[c]}-${blocks[n]}`);
+                }
+                return [...pairs].sort().join(' ');
+            };
+            const before = touching();
+            let cell = f.entry, moved = 0;
+            S.lookup(f, cfg, extras, f.base + cell);
+            for (let step = 0; step < 40; step++) {
+                const way = M.path(S.toMaze(f), f.base + cell, f.base + f.exit);
+                const next = (way.length > 1 ? way[1] : f.base + cell) - f.base;
+                const was = f.sides(next), tree = Array.from(f.tree).join();
+                S.lookup(f, cfg, extras, f.base + next);
+                if (Array.from(f.tree).join() !== tree) moved++;
+                assert.strictEqual(f.sides(next), was, `${d} seed ${seed} step ${step}: cell ${next} changed`);
+                assert.strictEqual(touching(), before, `${d} seed ${seed} step ${step}: the blocks touch differently`);
+                playable(f, 0);
+                cell = next;
+            }
+            assert.ok(moved > 10, `${d} seed ${seed} part ${part}: it shifts (${moved} of 40)`);
+        }
+    }
+});
+
+/** The share of cells within one step (8 ways) of the way, and the way's length over the exits' Manhattan distance. */
+function reachStretch(f: Forest): { reach: number; stretch: number } {
+    const way = new Set(f.route());
+    let near = 0;
+    for (const c of cells(f)) {
+        let hit = false;
+        for (const dr of [-1, 0, 1]) for (const dk of [-1, 0, 1]) {
+            const r = Math.floor(c / 10) + dr, k = (c % 10) + dk;
+            if (r >= 0 && k >= 0 && r < f.h && k < f.w && way.has(r * 10 + k)) hit = true;
+        }
+        near += hit ? 1 : 0;
+    }
+    const md = Math.abs(Math.floor(f.entry / 10) - Math.floor(f.exit / 10)) + Math.abs((f.entry % 10) - (f.exit % 10));
+    return { reach: near / (f.w * f.h), stretch: (way.size - 1) / md };
+}
+
+test('wandering: reach and stretch rise with difficulty (part 1); on Hard and Insane it reaches more of the forest than fast or twisty (mean over 200 seeds)', () => {
+    const mean = (o: object, d: string, part: number) => {
+        const cfg = S.dynamicConfig(d, o);
+        let reach = 0, stretch = 0;
+        for (let seed = 1; seed <= 200; seed++) { const m = reachStretch(S.generate(cfg, extras, part, seed * 331)); reach += m.reach / 200; stretch += m.stretch / 200; }
+        return { reach, stretch };
+    };
+    const w = M.DIFFICULTIES.map((d: string) => mean({ wander: true }, d, 1));
+    for (let i = 1; i < w.length; i++) {
+        assert.ok(w[i].reach > w[i - 1].reach && w[i].stretch > w[i - 1].stretch, JSON.stringify(w));
+    }
+    for (const d of ['hard', 'insane']) for (const part of [1, 2]) {
+        const a = mean({ wander: true }, d, part), fast = mean({}, d, part), tw = mean({ twisty: true }, d, part);
+        assert.ok(a.reach > fast.reach + 0.1 && a.reach > tw.reach + 0.05, `${d} part ${part}: reach ${a.reach} vs fast ${fast.reach}, twisty ${tw.reach}`);
+        assert.ok(a.reach >= 0.8, `${d} part ${part}: reach ${a.reach}`);
+    }
+});
+
 test('re-rooting turns pointers round and changes no passage', () => {
     const f = S.generate(S.dynamicConfig('insane'), extras, 2, 7);
     const sides = cells(f).map((c) => f.sides(c));

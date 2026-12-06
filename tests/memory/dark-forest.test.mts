@@ -136,7 +136,13 @@ async function romTests(buf: Buffer) {
         const d = posted.pop() as { mode: string; maze: { cells: unknown[]; label: string; stats: { reachable: boolean } } };
         assert.strictEqual(d.mode, 'game');
         assert.strictEqual(d.maze.cells.length, 7 * 10 + 6 * 4);
-        assert.ok(d.maze.stats.reachable && /made in the game/.test(d.maze.label));
+        assert.ok(d.maze.stats.reachable && /Grown/.test(d.maze.label));
+        // Wandering: the same, grown in blocks along a coarse route.
+        handleForestMessage({ command: 'forestGenerate', difficulty: 'hard', seed: 5, mode: 'wander' }, deps);
+        const w = posted.pop() as { mode: string; maze: { cells: unknown[]; label: string; stats: { reachable: boolean; route: number[] } } };
+        assert.strictEqual(w.mode, 'wander');
+        assert.strictEqual(w.maze.cells.length, 9 * 12 + 8 * 5);
+        assert.ok(w.maze.stats.reachable && /Wandering · Hard/.test(w.maze.label), w.maze.label);
     });
 
     await test('in the game: hook sites found from the room, extras and signs, the header for the Everscript', () => {
@@ -216,11 +222,15 @@ async function dom(buf: Buffer | null) {
         await shot('forest-vanilla.png');
     });
 
-    await test('Hard generates a maze with no loops; ASCII shows box-drawing characters', async () => {
+    await test('Vanilla: no difficulty to pick; Carved Hard makes a maze with no loops; ASCII shows box-drawing characters', async () => {
+        assert.ok(await page.locator('[data-dfo-level="hard"]').isDisabled(), 'Vanilla has no difficulty');
         await page.fill('#dfo-seed', '77');
-        await page.click('[data-dfo-pick="hard"]');
+        await page.click('[data-dfo-algo="carved"]');
         await pump();
-        assert.strictEqual(await page.locator('[data-dfo-pick="hard"].scr-on').count(), 1);
+        await page.click('[data-dfo-level="hard"]');
+        await pump();
+        assert.strictEqual(await page.locator('[data-dfo-level="hard"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('[data-dfo-algo="carved"].scr-on').count(), 1);
         assert.ok((await page.locator('#dfo-side').innerText()).includes('seed 77'));
         // A new footprint each seed: hard grows it to 100-115 % of vanilla's 140 cells.
         const n = await page.locator('.dfo-grid [data-dfo-cell]').count();
@@ -236,7 +246,7 @@ async function dom(buf: Buffer | null) {
 
     await test('Insane: larger than Hard; Loops regenerates with loops; Owls off hides the owls', async () => {
         await page.fill('#dfo-seed', '77');
-        await page.click('[data-dfo-pick="insane"]');
+        await page.click('[data-dfo-level="insane"]');
         await pump();
         const n = await page.locator('.dfo-grid [data-dfo-cell]').count();
         assert.ok(n >= 170, `${n} cells`);
@@ -260,20 +270,21 @@ async function dom(buf: Buffer | null) {
         assert.ok((await page.locator('#dfo-side').innerText()).includes('starts in room 0x21'));
     });
 
-    await test('In the game: a forest the game could make (both parts, 94 cells), Shifting too; Play asks for the compiler', async () => {
+    await test('Grown: a forest the game could make (both parts, 94 cells), Twisty, Drifting; Play asks for the compiler', async () => {
         await page.fill('#dfo-seed', '5');
-        await page.click('[data-dfo-pick="medium"]');
+        await page.click('[data-dfo-level="medium"]');
         await pump();
-        await page.click('[data-dfo-mode="game"]');
+        await page.click('[data-dfo-algo="grown"]');
         await pump();
-        assert.strictEqual(await page.locator('[data-dfo-mode="game"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('[data-dfo-algo="grown"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('[data-dfo-level="medium"].scr-on').count(), 1, 'the difficulty stays');
         assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 7 * 10 + 6 * 4);
         assert.strictEqual(await page.locator('.dfo-exit-label').count(), 4);
         const side = await page.locator('#dfo-side').innerText();
-        assert.ok(side.includes('made in the game') && side.includes('One forest the game could make'), side);
+        assert.ok(side.includes('Grown · Medium') && side.includes('One forest the game could make'), side);
         assert.ok(side.includes('one fast pass'), 'fast by default');
-        await shot('forest-in-game.png');
-        // Twisty: shown only for a forest made in the game; regenerates the twisty kind.
+        await shot('forest-grown.png');
+        // Twisty: a setting of Grown and Drifting only; regenerates the twisty kind.
         assert.ok(await page.locator('#dfo-twisty-label').isVisible());
         await page.click('#dfo-twisty');
         await pump();
@@ -281,19 +292,32 @@ async function dom(buf: Buffer | null) {
         await shot('forest-twisty.png');
         await page.click('#dfo-twisty');
         await pump();
-        await page.click('[data-dfo-mode="shifting"]');
+        await page.click('[data-dfo-algo="drifting"]');
         await pump();
-        assert.ok((await page.locator('#dfo-side').innerText()).includes('shifting'));
+        assert.ok((await page.locator('#dfo-side').innerText()).includes('shifts it, never the cell'));
         await page.click('#dfo-play');
         await pump();
         // The test's host has no compiler: the page says what is missing.
         assert.ok((await page.locator('#dfo-side').innerText()).includes('everscript.repoPath'));
         assert.strictEqual(played.length, 1, 'nothing built');
-        await shot('forest-shifting.png');
-        await page.click('[data-dfo-pick="vanilla"]');
-        assert.strictEqual(await page.locator('[data-dfo-mode="rom"].scr-on').count(), 1, 'Vanilla is a maze in the ROM');
+        await shot('forest-drifting.png');
+    });
+
+    await test('Wandering: blocks and a coarse route, Hard (148 cells); no Twisty; Vanilla again', async () => {
+        await page.click('[data-dfo-algo="wandering"]');
         await pump();
-        assert.ok(!(await page.locator('#dfo-twisty-label').isVisible()), 'no Twisty for a maze in the ROM');
+        assert.ok(!(await page.locator('#dfo-twisty-label').isVisible()), 'no Twisty for Wandering');
+        await page.click('[data-dfo-level="hard"]');
+        await pump();
+        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 9 * 12 + 8 * 5);
+        const side = await page.locator('#dfo-side').innerText();
+        assert.ok(side.includes('Wandering · Hard') && side.includes('inside the blocks'), side);
+        assert.ok(Number(side.match(/Route 1\s+(\d+) steps/)?.[1]) >= 25, side);
+        await shot('forest-wandering.png');
+        await page.click('[data-dfo-algo="vanilla"]');
+        await pump();
+        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 140);
+        assert.ok(!(await page.locator('#dfo-twisty-label').isVisible()), 'no Twisty for Vanilla');
     });
 
     assert.deepStrictEqual(errors, [], 'no page errors');

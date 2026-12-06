@@ -3,7 +3,8 @@
 // Room 0x22 keeps its maze as a 2-bit-per-cell tree in a block of the temp area (enum MAZE). The room's
 // enter script checks the block: empty (every room load clears the temp area) means a new visit, and the
 // part you walk into is grown here: by default in one fast pass toward a corner (FCFG.TWISTY 0), or
-// twisty (1, ~2-6 s of lag): the way from the cell you came into to the far exit first (it turns often,
+// Wandering (FCFG.WANDER 1: blocks of 2-3 cells, a coarse route over them from the header's table, one
+// staircase per block toward its door; model/wander.ts), or twisty (1, ~2-6 s of lag): the way from the cell you came into to the far exit first (it turns often,
 // more so on harder levels), then side passages off the way (junctions), then the rest. The room change then looks every cell up in the
 // block instead of vanilla's cell lists, and optionally shifts the maze first, never touching the cell
 // you walk into. Leaving loads another room, which clears the block: the next visit gets a new forest.
@@ -17,7 +18,8 @@
 // moved to, $FF none; while the tree grows, LOOPS and HOSTS are a bitmap of the cells in it), TREE (35 bytes, 4 cells a
 // byte)), enum FCFG (sizes, the shape chances out of 256, shift moves, seed, vanilla's exit numbers), enum FSITE (the vanilla script addresses hooked below) and the macros template_of,
 // canopy_pick, canopy_apply, owl_spot, owl_apply, extra_unplaced, extra_template, extra_cell and forest_join
-// (data read from the ROM).
+// (data read from the ROM), and Wandering's tables wblock_of, wblock_rect, wroute_ends, wroute_load (stubs
+// without Wandering).
 //
 // Cells are local numbers row * 10 + column; the game's cell (temp[1]) is MAZE.BASE + local, 0 for the
 // first part and 150 for the second, as in vanilla. Directions: 0 north, 1 east, 2 south, 3 west; a
@@ -88,6 +90,46 @@ fun set_ptr(c, d, t, s) {
 /// dst = the side bit of direction d (1 << d).
 fun side_bit(dst, d) {
     dst = ((0d1 << (d + 0d1)) >> 0d1);
+}
+
+/// dst = block b's code (corner | door << 2, 5 bits) out of the route's five words (3 blocks a word).
+/// Constant shifts only (a run-time shift count of 0 gives 0).
+fun wblock_code(dst, b, w0, w1, w2, w3, w4, t) {
+    t = (b / 0d3);
+    dst = w0;
+    if(t == 0d1) {
+        dst = w1;
+    }
+    if(t == 0d2) {
+        dst = w2;
+    }
+    if(t == 0d3) {
+        dst = w3;
+    }
+    if(t == 0d4) {
+        dst = w4;
+    }
+    t = (b - (t * 0d3));
+    if(t == 0d1) {
+        dst = (dst >> 0d5);
+    }
+    if(t == 0d2) {
+        dst = (dst >> 0d10);
+    }
+    dst = (dst & 0d31);
+}
+
+/// k = the corner cell of the block x0..x1, y0..y1 named by code's bits 0 (east) and 1 (south).
+fun wcorner(k, code, x0, y0, x1, y1) {
+    k = x0;
+    if((code & 0d1) != 0d0) {
+        k = x1;
+    }
+    if((code & 0d2) != 0d0) {
+        k = (k + (y1 * 0d10));
+    } else {
+        k = (k + (y0 * 0d10));
+    }
 }
 
 /// ok = the neighbour of c in direction d is on the grid.
@@ -258,7 +300,19 @@ fun do_move(frozen, o, d, n, p, cnt, i, ok, m, t1, t2, t3, dd) {
         set_ptr(o, d, t1, t2);
         MAZE.ORIGIN = n;
     } else {
-        is_loop(ok, o, n, 0d0, i, cnt, t1, t2, t3);
+        ok = 0d0;
+        if(FCFG.WANDER != 0d0) {
+            // Wandering: refused unless the passage it removes (n to p) ends in o's block: the move then
+            // stays in one block or slides a door along the same border, so the blocks touch as before.
+            wblock_of(i, o, t1, t3);
+            wblock_of(cnt, p, t1, t3);
+            if(i != cnt) {
+                ok = 0d1;
+            }
+        }
+        if(ok == 0d0) {
+            is_loop(ok, o, n, 0d0, i, cnt, t1, t2, t3);
+        }
         if(ok == 0d0) {
             sides(m, o, 0d0, i, ok, cnt, t1, t2, t3);
             degree(cnt, m);
@@ -659,7 +713,98 @@ fun forest_generate() {
         arg[0x24] = MAZE.EXIT;
         arg[0x1c] = MAZE.ENTRY;
     }
-    if(FCFG.TWISTY == 0d0) {
+    if(FCFG.WANDER != 0d0) {
+        // Wandering (model/wander.ts growWander): cells not grown yet point away from the arrival's exit side;
+        // each block's corner points through its door (the last block's corner is the origin, on the exit);
+        // then the block you came into (PHASE.TREE), then the others, a block a frame. In a block a cell
+        // points along its corner's row or column straight on, else toward it one of two ways at random.
+        // Locals: 0x00 i, 0x02 c, 0x04 d, 0x06-0x0c x0 y0 x1 y1, 0x0e code, 0x10 0x12 t, 0x14 the corner,
+        // 0x16 its row, 0x18 its column, 0x1a the row-wise direction, 0x1e the column-wise one, 0x20 blocks,
+        // 0x22 your block, 0x26 b, 0x28 y, 0x2c x, 0x30-0x38 the route's words.
+        if(MAZE.STATE == 0d1) {
+            arg[0x2a] = 0d2;
+            if((MAZE.PHASE & 0d4) != 0d0) {
+                arg[0x2a] = 0d3;
+            }
+            arg[0x20] = FCFG.NB1;
+        } else {
+            arg[0x2a] = 0d1;
+            if((MAZE.PHASE & 0d4) != 0d0) {
+                arg[0x2a] = 0d2;
+            }
+            arg[0x20] = FCFG.NB2;
+        }
+        fill_tree(arg[0x2a], arg[0x00], arg[0x10], arg[0x12]);
+        wroute_load(arg[0x30], arg[0x32], arg[0x34], arg[0x36], arg[0x38], MAZE.RNG); // the route forest_enter picked
+        MAZE.RNG = 0d0;
+        arg[0x26] = 0d0;
+        while(arg[0x26] < arg[0x20]) {
+            wblock_code(arg[0x0e], arg[0x26], arg[0x30], arg[0x32], arg[0x34], arg[0x36], arg[0x38], arg[0x10]);
+            wblock_rect(arg[0x06], arg[0x08], arg[0x0a], arg[0x0c], arg[0x26]);
+            wcorner(arg[0x14], arg[0x0e], arg[0x06], arg[0x08], arg[0x0a], arg[0x0c]);
+            arg[0x04] = (arg[0x0e] >> 0d2);
+            if(arg[0x04] == 0d4) {
+                MAZE.ORIGIN = arg[0x14];
+            } else {
+                set_ptr(arg[0x14], arg[0x04], arg[0x10], arg[0x12]);
+            }
+            arg[0x26]++;
+        }
+        wblock_of(arg[0x22], arg[0x24], arg[0x10], arg[0x12]);
+        // i = 0: your block; i > 0: block i - 1 (yours skipped).
+        arg[0x00] = 0d0;
+        while(arg[0x00] <= arg[0x20]) {
+            arg[0x26] = (arg[0x00] - 0d1);
+            if(arg[0x00] == 0d0) {
+                arg[0x26] = arg[0x22];
+            }
+            if((arg[0x00] == 0d0) || (arg[0x26] != arg[0x22])) {
+                wblock_code(arg[0x0e], arg[0x26], arg[0x30], arg[0x32], arg[0x34], arg[0x36], arg[0x38], arg[0x10]);
+                wblock_rect(arg[0x06], arg[0x08], arg[0x0a], arg[0x0c], arg[0x26]);
+                wcorner(arg[0x14], arg[0x0e], arg[0x06], arg[0x08], arg[0x0a], arg[0x0c]);
+                arg[0x16] = (arg[0x14] / 0d10);
+                arg[0x18] = (arg[0x14] - (arg[0x16] * 0d10));
+                arg[0x1a] = 0d3;
+                if((arg[0x0e] & 0d1) != 0d0) {
+                    arg[0x1a] = 0d1;
+                }
+                arg[0x1e] = 0d0;
+                if((arg[0x0e] & 0d2) != 0d0) {
+                    arg[0x1e] = 0d2;
+                }
+                arg[0x28] = arg[0x08];
+                while(arg[0x28] <= arg[0x0c]) {
+                    arg[0x2c] = arg[0x06];
+                    while(arg[0x2c] <= arg[0x0a]) {
+                        arg[0x02] = ((arg[0x28] * 0d10) + arg[0x2c]);
+                        if(arg[0x02] != arg[0x14]) {
+                            arg[0x04] = arg[0x1a];
+                            if(arg[0x28] != arg[0x16]) {
+                                arg[0x04] = arg[0x1e];
+                                if(arg[0x2c] != arg[0x18]) {
+                                    rnd_below(arg[0x10], 0d2);
+                                    if(arg[0x10] != 0d0) {
+                                        arg[0x04] = arg[0x1a];
+                                    }
+                                }
+                            }
+                            set_ptr(arg[0x02], arg[0x04], arg[0x10], arg[0x12]);
+                        }
+                        arg[0x2c]++;
+                    }
+                    arg[0x28]++;
+                }
+            }
+            if(arg[0x00] == 0d0) {
+                MAZE.PHASE = (MAZE.PHASE | 0d1); // PHASE.TREE: the cell you came into can be looked up
+            }
+            arg[0x00]++;
+            yield(); // a block a frame
+            if(MAZE.STATE == 0d0) {
+                return; // the room was left: the block is cleared
+            }
+        }
+    } else if(FCFG.TWISTY == 0d0) {
         // The fast tree (model/grow.ts growFast): one pass, every cell south or toward the corner opposite
         // both exits' sides (part 1: west, the bottom-left corner; part 2: east, the bottom-right). Rows top
         // down, every pointer starting south: the cell you came into can be shown once its row is done.
@@ -1014,8 +1159,21 @@ fun forest_enter() {
             i += 0d2;
         }
 
-        // The exits.
-        if(MAZE.STATE == 0d1) {
+        // The exits. Wandering: a coarse route (passed to the generator in MAZE.RNG); its exit is its last
+        // block's corner, the entrance a cell on its first block's side.
+        if(FCFG.WANDER != 0d0) {
+            if(MAZE.STATE == 0d1) {
+                t2 = FCFG.NR1;
+            } else {
+                t2 = FCFG.NR2;
+            }
+            rnd_below(r, t2);
+            MAZE.RNG = r;
+            wroute_ends(t1, t2, t3, x, r);
+            rnd_below(k, t2);
+            MAZE.ENTRY = (t1 + (k * t3));
+            MAZE.EXIT = x;
+        } else if(MAZE.STATE == 0d1) {
             t2 = (MAZE.W - 0d2);
             rnd_below(t1, t2);
             MAZE.ENTRY = (t1 + 0d1);
@@ -1133,6 +1291,16 @@ fun forest_lookup() {
             arg[0x2a] = FCFG.S1;
         } else {
             arg[0x2a] = FCFG.S2;
+        }
+        if(FCFG.WANDER != 0d0) {
+            // Wandering: the moves start from a random cell (re-rooted there), so over time they stir every
+            // block, not only the exit's.
+            arg[0x12] = MAZE.H;
+            rnd_below(arg[0x02], arg[0x12]);
+            arg[0x12] = MAZE.W;
+            rnd_below(arg[0x00], arg[0x12]);
+            arg[0x08] = ((arg[0x02] * 0d10) + arg[0x00]);
+            reroot(arg[0x08], arg[0x02], arg[0x04], arg[0x1e], arg[0x2e], arg[0x10], arg[0x12]);
         }
         arg[0x30] = 0d0;
         while(arg[0x30] < arg[0x2a]) {

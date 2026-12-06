@@ -21,7 +21,7 @@ Room 0x22's enter script fills it when it is empty, and any room load clears it 
 | 3 | 2 | BASE | 0 or 150: `temp[1]` = BASE + row × 10 + column |
 | 5 | 2 | ORIGIN | the cell every pointer leads to (kept on the exit) |
 | 7, 9 | 2+2 | ENTRY, EXIT | the part's two exit cells |
-| 11, 13 | 2+2 | RNG, SEED | since v0.512.0 the room change's request: cell + 1 it waits for the generator to settle, 0 none (the game's own generator draws, `$80:859B`); the seed varies only the canopy (a random word at entry) |
+| 11, 13 | 2+2 | RNG, SEED | since v0.512.0 the room change's request: cell + 1 it waits for the generator to settle, 0 none (the game's own generator draws, `$80:859B`); Wandering (v0.513.0): the coarse route the enter script picked, until the generator reads it and clears it; the seed varies only the canopy (a random word at entry) |
 | 15 | 2 | EXTRA | the vanilla cell whose sniff spot / vendor / Oglin this cell shows (`-2` none); room 0x22's `temp[1] == cell` tests read this word instead |
 | 17 | 8 | LOOPS | 4 words: `(cell + 1) \| direction << 8`, 0 none |
 | 25 | 17 | HOSTS | the cell each extra moved to, `$FF` none |

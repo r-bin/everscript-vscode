@@ -19,6 +19,7 @@ import { BEFORE_AT, BEFORE_ROOM, EXPANDED_SIZE, FOREST_ROOM, INTRO_FIRST_CODE, O
 import type { ForestScripts } from './rom';
 import { BLOCK, MAX_HOSTS, MAZE_AT, MAZE_TEMP, SIDES_OF, configProblems } from './shifting';
 import type { CanopyTables, DynamicConfig, Extra } from './shifting';
+import type { WanderPart } from './wander';
 
 /** What the generator and the model need from the vanilla forest. */
 export interface DynamicInputs {
@@ -145,6 +146,8 @@ export function forestEvsHeader(rom: Uint8Array, cfg: DynamicConfig): string {
         ['LOOPS', p1.loops + p2.loops], ['OWLS', cfg.owls ? 1 : 0], ['SHIFT', cfg.shifting ? 1 : 0], ['SEED', cfg.seed],
         ['V_ENTRANCE', inp.vexit[0]], ['V_DOUBLES', inp.vexit[1]], ['V_BRIDGE', inp.vexit[2]], ['V_BOSS', inp.vexit[3]],
         ['NEXTRA', inp.extras.length],
+        ['WANDER', cfg.wander ? 1 : 0], ['NR1', cfg.wander?.[0].routes.length ?? 1], ['NR2', cfg.wander?.[1].routes.length ?? 1],
+        ['NB1', cfg.wander ? blockCount(cfg.wander[0]) : 1], ['NB2', cfg.wander ? blockCount(cfg.wander[1]) : 1],
     ];
     const fsite = Object.entries(sites).filter(([k]) => k !== 'join') as [string, number][];
     const wideTemplates = TEMPLATES.filter((t) => t.area <= 2).map((t) => t.id);
@@ -176,7 +179,46 @@ export function forestEvsHeader(rom: Uint8Array, cfg: DynamicConfig): string {
     for (const [name, get] of [['extra_template', (x: Extra) => x.template], ['extra_cell', (x: Extra) => x.cell]] as const) {
         L.push(`fun ${name}(dst, i) {\n${chain('i', inp.extras.map((x, i) => [i, `dst = ${dec(get(x))};`]), 'dst = 0d0;')}}`);
     }
+    L.push(...wanderMacros(cfg.wander));
     return L.join('\n\n') + '\n\n';
+}
+
+const blockCount = (p: WanderPart): number => (p.xs.length - 1) * (p.ys.length - 1);
+
+/**
+ * Wandering's tables as macros (model/wander.ts; stubs without it, so the body compiles alike). Flat
+ * `if`s under the part's: no deep nesting (compile time doubles per level).
+ * - wblock_of(dst, c, r, k): the block of local cell c.
+ * - wblock_rect(x0, y0, x1, y1, b): block b's first and last column and row.
+ * - wroute_ends(lo, n, step, exit, r): route r's entrance cells (lo + k * step, k below n) and exit cell.
+ * - wroute_load(w0..w4, r): route r's block codes, 3 a word (5 bits each: corner | door << 2).
+ */
+function wanderMacros(plan: [WanderPart, WanderPart] | null): string[] {
+    const byPart = (body: (p: WanderPart) => string): string => plan
+        ? plan.map((p, k) => `    if(MAZE.STATE == ${dec(k + 1)}) {\n${body(p)}    }\n`).join('')
+        : '';
+    const flat = (v: string, cases: [number, string][], indent = '        ') => cases.map(([k, b]) => `${indent}if(${v} == ${dec(k)}) { ${b} }\n`).join('');
+    const out: string[] = [];
+    out.push(`fun wblock_of(dst, c, r, k) {\n    r = (c / 0d10);\n    k = (c - (r * 0d10));\n    dst = 0d0;\n${byPart((p) => {
+        const cols = p.xs.length - 1;
+        return p.xs.slice(1, -1).map((x, i) => `        if(k >= ${dec(x)}) { dst = ${dec(i + 1)}; }\n`).join('') +
+            p.ys.slice(1, -1).map((y) => `        if(r >= ${dec(y)}) { dst = (dst + ${dec(cols)}); }\n`).join('');
+    })}}`);
+    out.push(`fun wblock_rect(x0, y0, x1, y1, b) {\n    x0 = 0d0;\n    y0 = 0d0;\n    x1 = 0d0;\n    y1 = 0d0;\n${byPart((p) => {
+        const cols = p.xs.length - 1, rows = p.ys.length - 1;
+        return flat('b', Array.from({ length: cols * rows }, (_, b): [number, string] => {
+            const bx = b % cols, by = Math.floor(b / cols);
+            return [b, `x0 = ${dec(p.xs[bx])}; y0 = ${dec(p.ys[by])}; x1 = ${dec(p.xs[bx + 1] - 1)}; y1 = ${dec(p.ys[by + 1] - 1)};`];
+        }));
+    })}}`);
+    out.push(`fun wroute_ends(lo, n, step, exit, r) {\n    lo = 0d1;\n    n = 0d1;\n    step = 0d1;\n    exit = 0d0;\n${byPart((p) =>
+        flat('r', p.routes.map((x, i): [number, string] => [i, `lo = ${dec(x.entryLo)}; n = ${dec(x.entryN)}; step = ${dec(x.entryStep)}; exit = ${dec(x.exit)};`])))}}`);
+    out.push(`fun wroute_load(w0, w1, w2, w3, w4, r) {\n    w0 = 0d0;\n    w1 = 0d0;\n    w2 = 0d0;\n    w3 = 0d0;\n    w4 = 0d0;\n${byPart((p) =>
+        flat('r', p.routes.map((x, i): [number, string] => {
+            const words = [0, 1, 2, 3, 4].map((k) => [0, 1, 2].reduce((v, j) => v | ((x.code[k * 3 + j] ?? 0) << (5 * j)), 0));
+            return [i, words.map((v, k) => `w${k} = ${dec(v)};`).join(' ')];
+        })))}}`);
+    return out;
 }
 
 /** The whole source the compiler gets: the header for this ROM, then the generator (`body`, evs/dark-forest.evs). */

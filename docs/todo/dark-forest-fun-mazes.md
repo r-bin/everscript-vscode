@@ -1,8 +1,10 @@
 # Dark Forest: mazes that are fun to walk
 
-Status: 💡 proposal (2026-12-06, on v0.512.1). Nothing here is built. The numbers come from the
-reference model (`model/shifting.ts`, `model/grow.ts`) and from a throwaway prototype on top of it,
-**not from the game**: none of it has been compiled to Everscript or timed in the emulator.
+Status: 🟡 partly built. v0.513.0 built §3.1 as the **Wandering** algorithm (model, Everscript, the
+tab's algorithm switch; block-bound shifting of §3.1 too): measured in the model and walked in the game,
+see [../scripts/dark-forest.md §6](../scripts/dark-forest.md#6-the-forest-the-game-generates). The rest
+is still a proposal (2026-12-06, on v0.512.1): those numbers come from the reference model and a
+throwaway prototype, not from the game.
 
 Builds on [../scripts/dark-forest.md §6](../scripts/dark-forest.md#6-the-forest-the-game-generates)
 (how the in-game forest is grown) and [dark-forest-dynamic.md](dark-forest-dynamic.md) (the design).
@@ -237,10 +239,10 @@ dead end is any 1-side template.
 |---|---|---|
 | F1 | 🟡 The measures of §2 in the model (`stats` for both modes) and in the tab's counts | unit test: today's means as in §2 ± noise |
 | F2 | 🟡 §3.5 baked score with reach + away | the tab's preview; baked walk unchanged |
-| F3 | 🟡 §3.1 in the model: coarse-route table written by the tab, Fast fill per block (door at a block corner) | reach ≥ 80 %, stretch ≥ 3 on Hard; 1–3 sides over all seeds; the arrival cell settles first |
-| F4 | 🟡 The same in `dark-forest.evs` | `walk.mts --dynamic`: first cell ≤ ~140 frames, game at full speed; Twisty compile time (AGENTS.md: nesting doubles it) |
+| F3 | ✅ v0.513.0 §3.1 in the model (`model/wander.ts`): Hard part 1 reach 92 %, stretch 3.9 | `dark-forest-shifting.test.mts` (wandering tests) |
+| F4 | ✅ v0.513.0 the same in `dark-forest.evs`: first cell 127-133 frames, game 100 %, compile ~6.5 s | `walk.mts --dynamic`, `dark-forest-walk.test.mts` (hard-wandering, both parts) |
 | F5 | 🟡 §3.2 for Twisty (run length, same-sense, waypoints) | `dark-forest-shifting.test.mts`: run ≥ 2, same-sense ≥ 50 % |
-| F6 | 💡 Block-bound shifting (§3.1), loop rule (§3.4), close exits (§3.3) | walk with shifting on; owner's call on §3.3 |
+| F6 | ✅ block-bound shifting (v0.513.0, Wandering); 💡 loop rule (§3.4), close exits (§3.3), an occasional coarse change (swap two doors) | walk with shifting on; owner's call on §3.3 |
 
 Judge every step by cover / reach / stretch / run, not turns. The existing test "turns and junctions
 rise with difficulty" should then become "reach and stretch rise with difficulty".
