@@ -265,6 +265,15 @@ export function computeWorldFocus(
         hiRooms.add(e.sourceMap);
         hiRooms.add(e.targetMap);
         if (e.pairedEdgeId !== null) hiEdgeIds.add(e.pairedEdgeId);
+        // The other exits of the same trigger, so a branching exit keeps its whole fork.
+        const trig = e.triggerIndices.join(',');
+        for (const eid of roomById(g, e.sourceMap)?.outEdgeIds ?? []) {
+            const o = g.edges[eid];
+            if (!o || o.id === e.id || o.sourceKind !== e.sourceKind || o.scriptEntry !== e.scriptEntry || o.triggerIndices.join(',') !== trig) continue;
+            if (!enabledKinds.has(o.kind) || (randomisableOnly && !isRandomisableDoor(o))) continue;
+            hiEdgeIds.add(o.id);
+            hiRooms.add(o.targetMap);
+        }
     } else {
         const r = roomById(g, sel.room);
         if (r) {

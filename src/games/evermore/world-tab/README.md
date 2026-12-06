@@ -15,5 +15,6 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 | `webview/world-atlas-solver.dom.ts` | Zero-overlap, crossing-minimizing 2D port-aware component placement solver for Map Atlas |
 | `webview/world-canvas-input.dom.ts` | Canvas pan/drag, Mac trackpad pinch-to-zoom, two-finger scroll, hover trace, and resize handling |
 | `webview/world-atlas-render.dom.ts` | Map Atlas SVG renderer and bounded lazy `<image>` mount/unmount queue |
+| `webview/world-atlas-branches.dom.ts` | Map Atlas branching exits: a trigger whose loads reach several places is one trunk, a decision diamond naming what decides (the variable most arms test: `ACT1_RAPTORS_FOUGHT ?`, `CAVE_ENTRANCE_ID ?`; `N ways` when the conditions do not tell the arms apart) and one labelled arm per destination (`yes` / `no`, `= 3`, `else`) |
 | `webview/world-tab.dom.ts` | Pan/zoom SVG canvas, mode toggle, preset & kind filters, cutscene-chain highlighter, room & edge inspector, `Open in Maps` deep link |
 | `webview/world-tab.css` | Shared-token styling for nodes, 12 connection kinds, and inspector panels |

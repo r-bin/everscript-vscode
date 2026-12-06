@@ -4,6 +4,7 @@
 
 import type { ConnectionKind, WorldGraph } from '../../script-model/world-graph-types';
 import { layoutWorldAtlas, visibleAtlasRooms, type AtlasLayout } from './world-atlas-layout.dom';
+import { atlasBranchGroups, branchDecision } from './world-atlas-branches.dom';
 import { createAtlasRenderQueue, renderAtlasViewportSvgHtml, type AtlasSyncStatus } from './world-atlas-render.dom';
 import { bindWorldCanvasInput } from './world-canvas-input.dom';
 import { computeWorldFocus, esc, renderFiltersHtml, renderInspectorHtml, renderRailHtml, renderViewportSvgHtml } from './world-inspector.dom';
@@ -358,4 +359,4 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     if (activeTab === 'world') requestInit();
 }
 
-export { setupWorldTab, layoutWorldAtlas, visibleAtlasRooms };
+export { setupWorldTab, layoutWorldAtlas, visibleAtlasRooms, atlasBranchGroups, branchDecision };

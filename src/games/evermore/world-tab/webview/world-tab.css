@@ -101,3 +101,13 @@
 .wld-gate-pill{pointer-events:none}
 .wld-gate-pill rect{fill:#141418;stroke-width:1.1;opacity:.92}
 .wld-gate-pill text{fill:#e5e7eb;font:600 9.5px var(--scr-mono);text-anchor:middle}
+.wld-edge.wld-branch-trunk{stroke-linecap:round}
+.wld-branch-node,.wld-branch-label{cursor:pointer}
+.wld-branch-node rect{fill:#141418;stroke-width:1.6;opacity:.95}
+.wld-branch-node text{fill:#e5e7eb;font:700 10px var(--scr-mono);text-anchor:middle}
+.wld-branch-node.wld-esel rect{stroke-width:2.6}
+.wld-branch-node .wld-branch-diamond{stroke-width:1.6}
+.wld-branch-label rect{fill:#141418;stroke-width:1;opacity:.9}
+.wld-branch-label text{fill:#e5e7eb;font:600 9px var(--scr-mono);text-anchor:middle}
+.wld-branch-node.wld-dim,.wld-branch-label.wld-dim{opacity:.14}
+#wld-viewport.wld-hovering .wld-branch-node:not(.wld-hlit),#wld-viewport.wld-hovering .wld-branch-label:not(.wld-hlit){opacity:.14}

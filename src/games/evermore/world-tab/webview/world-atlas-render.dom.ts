@@ -10,6 +10,7 @@ import { esc, roomById } from './world-inspector.dom';
 import { KIND_META } from './world-layout.dom';
 import { edgeVisual } from './world-inspector.dom';
 import { edgeGatePillSvg, requirementsTip, triggerGateClass, triggerGateSvg } from './world-conditions.dom';
+import { atlasBranchGroups, branchGroupSvg } from './world-atlas-branches.dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CACHE_MAX = 48;
@@ -151,7 +152,11 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
     }).join('');
 
     const dim = hasFocus ? ' wld-dim' : '';
-    const bgItems = atlasEdgeItems(bgEdges, bundleEdges);
+    const roomHex = (id: number): string => roomById(g, id)?.hex ?? '?';
+    // A trigger reaching several places is one trunk, a junction node naming the choice, and its arms.
+    const bgBranch = atlasBranchGroups(bgEdges);
+    const bgBranchSvg = bgBranch.groups.map((grp) => branchGroupSvg(grp, lay.pos, { vis: edgeVis, roomHex, cls: dim, selectedEdge: null, chainStepMap: null })).join('');
+    const bgItems = atlasEdgeItems(bgBranch.rest, bundleEdges);
     const bgSvg = renderAtlasEdgesWithSlots(bgItems, lay.pos, (item, d) => {
         const e = item.primary;
         const m = edgeVis(e);
@@ -162,7 +167,9 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
         return `<path class="wld-edge wld-atlas-edge${item.bidirectional ? ' wld-bundled' : ''}${dim}" data-wld-edge="${e.id}" data-wld-bundle-ids="${ids}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash}${startArr} marker-end="url(#wld-arr)"><title>${esc(tip)}</title></path>`;
     });
 
-    const hiItems = hiEdges.map((e) => ({ primary: e }));
+    const hiBranch = atlasBranchGroups(hiEdges);
+    const hiBranchSvg = hiBranch.groups.map((grp) => branchGroupSvg(grp, lay.pos, { vis: edgeVis, roomHex, cls: ' wld-lit', selectedEdge, chainStepMap })).join('');
+    const hiItems = hiBranch.rest.map((e) => ({ primary: e }));
     const hiSvg = hiItems.length > 0
         ? renderAtlasEdgesWithSlots(hiItems, lay.pos, (item, d, mx, my) => {
             const e = item.primary;
@@ -181,7 +188,7 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
         })
         : '';
 
-    return `<g class="wld-zones">${zones}</g><g class="wld-nodes">${nodes}</g><g class="wld-edges-bg">${bgSvg}</g><g class="wld-edges-hi">${hiSvg}</g>`;
+    return `<g class="wld-zones">${zones}</g><g class="wld-nodes">${nodes}</g><g class="wld-edges-bg">${bgSvg}${bgBranchSvg}</g><g class="wld-edges-hi">${hiSvg}${hiBranchSvg}</g>`;
 }
 
 export interface AtlasRenderQueue {

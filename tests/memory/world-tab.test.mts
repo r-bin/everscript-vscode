@@ -124,6 +124,29 @@ async function unit() {
         assert.strictEqual(pipe?.character, null);
     });
 
+    await test('branching exits: one trigger, several destinations, the node names what decides', () => {
+        type Decision = { subject: string; labels: string[] };
+        type Groups = { groups: Array<{ subject: string; arms: Array<{ label: string; edges: Array<{ targetMap: number }> }> }>; rest: unknown[] };
+        const ctx: { WorldTab?: { branchDecision: (arms: string[][]) => Decision; atlasBranchGroups: (edges: unknown[]) => Groups } } = {};
+        vm.runInNewContext(readFileSync('dist/webview/world-tab.js', 'utf8'), ctx);
+        const wt = ctx.WorldTab!;
+        const plain = (d: Decision) => ({ subject: d.subject, labels: [...d.labels] });
+        assert.deepStrictEqual(plain(wt.branchDecision([['!ACT1_RAPTORS_FOUGHT'], ['ACT1_RAPTORS_FOUGHT']])), { subject: 'ACT1_RAPTORS_FOUGHT', labels: ['no', 'yes'] });
+        assert.deepStrictEqual(plain(wt.branchDecision([['!(X && Y)'], ['X && Y']])), { subject: 'X && Y', labels: ['no', 'yes'] });
+        assert.deepStrictEqual(plain(wt.branchDecision([['(Byte)CAVE_ENTRANCE_ID == 3'], ['(Byte)CAVE_ENTRANCE_ID == 5']])), { subject: 'CAVE_ENTRANCE_ID', labels: ['= 3', '= 5'] });
+        assert.deepStrictEqual(plain(wt.branchDecision([['A', 'LOAD_EAST_CASTLE'], ['A', '!LOAD_EAST_CASTLE']])), { subject: 'LOAD_EAST_CASTLE', labels: ['yes', 'no'] }, 'conditions every arm holds are not the subject');
+        assert.deepStrictEqual(plain(wt.branchDecision([[], [], []])), { subject: '3 ways', labels: ['', '', ''] });
+        // One edge per trigger stays a plain arrow.
+        assert.strictEqual(wt.atlasBranchGroups(syntheticGraph().edges).groups.length, 0);
+        const romBuf = ROM && existsSync(ROM) ? readFileSync(ROM) : null;
+        if (!romBuf) return;
+        const g: WorldGraph = buildWorldGraph(new ScriptRom(romBuf.length % 0x8000 === 0x200 ? romBuf.subarray(0x200) : romBuf));
+        const out = wt.atlasBranchGroups(g.edges.filter((e) => e.sourceMap === 0x38));
+        const fork = out.groups.find((grp) => grp.subject === 'ACT1_RAPTORS_FOUGHT');
+        assert.ok(fork, '0x38 step-on #0 forks on ACT1_RAPTORS_FOUGHT');
+        assert.deepStrictEqual(JSON.parse(JSON.stringify(fork!.arms.map((a) => [a.label, a.edges[0].targetMap]))), [['no', 0x5C], ['yes', 0x25]]);
+    });
+
     await test('layoutWorldAtlas has zero overlaps and minimal crossings on ROM', () => {
         const ctx: { WorldTab?: { layoutWorldAtlas: (g: WorldGraph) => { pos: Record<number, { x: number; y: number; w: number; h: number; imgY: number; cx: number; cy: number; act: string }> } } } = {};
         vm.runInNewContext(readFileSync('dist/webview/world-tab.js', 'utf8'), ctx);
@@ -385,6 +408,18 @@ async function dom(rom: Buffer | null) {
         const afterPan = parseTx(await page.locator('#wld-viewport').getAttribute('transform'))!;
         assert.strictEqual(afterPan.scale, afterPinch.scale, 'two-finger wheel pan must not change zoom');
         assert.ok(Math.abs((afterPinch.tx - 40) - afterPan.tx) < 0.3 && Math.abs((afterPinch.ty - 30) - afterPan.ty) < 0.3, 'two-finger wheel must pan 2D');
+
+        if (rom) {
+            // 0x38's first step-on forks: one trunk, a node naming the flag, an arm per destination.
+            await page.click('#wld-rail [data-wld-room="56"]');
+            await pump();
+            const fork = await page.evaluate(() => [...document.querySelectorAll('#wld-viewport .wld-edges-hi .wld-branch-node text')].map((t) => t.textContent));
+            assert.ok(fork.some((t) => t?.includes('ACT1_RAPTORS_FOUGHT')), `0x38 should show a branch node on ACT1_RAPTORS_FOUGHT, got ${JSON.stringify(fork)}`);
+            assert.ok(await page.locator('#wld-viewport .wld-edges-hi .wld-branch-arm').count() >= 2);
+            assert.ok(await page.locator('#wld-viewport .wld-edges-hi .wld-branch-trunk').count() >= 1);
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-branch-38.png') });
+            await page.click('#wld-side [data-wld-clear]');
+        }
 
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-prehistoria.png') });

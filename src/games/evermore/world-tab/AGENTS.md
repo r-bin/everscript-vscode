@@ -3,7 +3,7 @@
 Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [README.md](README.md).
 
 ## Owns
-- The radar panel's **World** tab: interactive Evermore room-connection graph, optional **Map Atlas** mode (ROM-header-sized placeholders with lazy on-screen map renders, step-on/B-trigger overlays, entrance pins, Act highlights, and trigger→entrance connections), exit/entrance inspector, cutscene-chain highlighter, door-randomizer shuffle-pool filters, and JSON export (`host.ts`, `map-render.ts`, `render-world-tab.ts`, `webview/`).
+- The radar panel's **World** tab: interactive Evermore room-connection graph, optional **Map Atlas** mode (ROM-header-sized placeholders with lazy on-screen map renders, step-on/B-trigger overlays, entrance pins, Act highlights, trigger→entrance connections, and branching exits drawn as trunk → decision node → arms), exit/entrance inspector, cutscene-chain highlighter, door-randomizer shuffle-pool filters, and JSON export (`host.ts`, `map-render.ts`, `render-world-tab.ts`, `webview/`).
 - Graph extraction and 1:1 door-pair matching belong in `../script-model/world-graph.ts`, never here.
 
 ## Dependencies
