@@ -271,7 +271,16 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(await page.locator('.dfo-exit-label').count(), 4);
         const side = await page.locator('#dfo-side').innerText();
         assert.ok(side.includes('made in the game') && side.includes('One forest the game could make'), side);
+        assert.ok(side.includes('one fast pass'), 'fast by default');
         await shot('forest-in-game.png');
+        // Twisty: shown only for a forest made in the game; regenerates the twisty kind.
+        assert.ok(await page.locator('#dfo-twisty-label').isVisible());
+        await page.click('#dfo-twisty');
+        await pump();
+        assert.ok((await page.locator('#dfo-side').innerText()).includes('twisty'));
+        await shot('forest-twisty.png');
+        await page.click('#dfo-twisty');
+        await pump();
         await page.click('[data-dfo-mode="shifting"]');
         await pump();
         assert.ok((await page.locator('#dfo-side').innerText()).includes('shifting'));
@@ -283,6 +292,8 @@ async function dom(buf: Buffer | null) {
         await shot('forest-shifting.png');
         await page.click('[data-dfo-pick="vanilla"]');
         assert.strictEqual(await page.locator('[data-dfo-mode="rom"].scr-on').count(), 1, 'Vanilla is a maze in the ROM');
+        await pump();
+        assert.ok(!(await page.locator('#dfo-twisty-label').isVisible()), 'no Twisty for a maze in the ROM');
     });
 
     assert.deepStrictEqual(errors, [], 'no page errors');

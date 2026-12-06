@@ -219,7 +219,24 @@ Sides → template is one 16-entry table. Re-rooting at the exit turns the point
 without changing a passage. After it, following the pointers from any cell is the way out, and the owl
 perches on the way from the entrance.
 
-**Growing it, way first** (v0.510.0; `growTree` in `model/grow.ts`). The tree is rooted at the cell
+**Two ways to grow it** (the tab's **Twisty** box; v0.511.0). The owner's rule: performance comes
+before a twistier way, so **Fast** is the default and **Twisty** is opt-in.
+
+**Fast** (`growFast` in `model/grow.ts`): one pass, one random number a cell. Every cell points south
+or toward the corner opposite both exits' sides (part 1, exits north and east: the bottom-left corner,
+south or west; part 2, exits west and north: the bottom-right, south or east), the bottom row and the
+corner's column straight on; the corner is the origin. A cell gets sides only from its north
+neighbour and the one on the side away from the corner, so never a fourth, exits included. The two
+corridors lie along the sides without exits, and the way is a staircase from each exit until they
+meet. Rows go top down with every pointer starting south (none points at a cell above), so the
+arrival cell has its sides once its row is done (PHASE bit 1). Means over 1,000 seeds, part 1 / part 2:
+way 12.4 / 6.8, 20.4 / 10.3, 25.9 / 14.3, 28.4 / 22.3 cells; turns 4.3 / 2.5, 6.4 / 3.1, 8.0 / 4.2,
+8.5 / 6.2; junctions 5.6 / 2.8, 9.7 / 4.6, 12.4 / 6.7, 13.6 / 10.7 (Easy, Medium, Hard, Insane). About the
+old binary tree with moves, without its border L in part 2. A variant that also turned on a roll
+(rows bottom up, looking at the next cell's pointer) gained ~2 turns but made the first cell wait for
+the whole pass (+45 frames of black screen), so it was dropped.
+
+**Twisty, way first** (v0.510.0; `growTree` in `model/grow.ts`). The tree is rooted at the cell
 you came into, which takes one side into the forest only:
 1. **The first step** from that cell. Its sides are now final, so it can be shown (PHASE bit 1).
 2. **The way**: a walk from there that backs up at dead ends (depth first) until the far exit joins.
@@ -274,8 +291,9 @@ variables are its threads' locals (`arg[]`), not temp.
 | `$99:B84B` | sub 6's owl chain | `forest_owl`: the owl on the way out, at the spot that goes with the canopy, else hidden; then `call $99:BA5E` (the enemies) |
 
 **Asynchronous generation** (the owner's tip). The enter script only places the exits (they decide the
-arrival cell) and starts the generator. The generator takes the first step (PHASE bit 1: the first cell
-can be shown), grows the rest, two steps a frame, adds the loops (never on the arrival cell) and
+arrival cell) and starts the generator. The generator gets the arrival cell its sides first (PHASE bit
+1: the first cell can be shown; Fast: its row done, Twisty: the first step), grows the rest (Fast: a row
+a frame, Twisty: two steps a frame), adds the loops (never on the arrival cell) and
 re-roots at the exit. That sets bit 2. The first room change waits for bit 1, every later one for bit 2.
 The generator ends itself when STATE is 0, i.e. when a room load cleared the block. Shifting starts
 with the second room change, because the first one runs while the generator still draws random
@@ -296,13 +314,23 @@ vanilla layout.
 
 **Sizes** (cells): Easy 5 × 6 / 4 × 3; Medium 7 × 10 / 6 × 4; Hard 9 × 12 / 8 × 5; Insane 9 × 14 /
 9 × 10. Loops (4 / 2 / 2 / 1) only with Loops on. Shifting: a quarter of the part's cells in moves per
-room change. The far exits sit apart (the Doubles exit and the bridge in the lower half,
+room change, at most 8. The far exits sit apart (the Doubles exit and the bridge in the lower half,
 Timberdrake's exit in the right half).
 
-**Cost.** The script VM is slow: a growing step costs about a frame and a half. The first cell appears
-~130 frames after the room load (vanilla ~80). The rest grows while you look round, measured from
-then (`walk.mts --dynamic`): Medium 218 frames, Hard 354, Medium part 2 83, Insane part 2 266, Easy
-170. A later room change waits for it. What made it affordable: the bitmap indexed by cell number (no
+**Cost** (`walk.mts --dynamic` prints these; "the game ran" = field ticks `$7E:0B19` per emulated frame).
+The script VM is slow: a Twisty step costs about a frame and a half.
+
+| | first cell after the room load | done after that | room change (cell shown) |
+|---|---|---|---|
+| baked, vanilla maze (`walk.mts`) | 122 frames | — | — |
+| Fast, Medium / Hard / Insane | 127 | 25 / 36 / 36 | Hard 21 frames |
+| Fast, part 2 Medium / Insane | 132 / 138 | 3 / 25 | |
+| Twisty, Hard | 130 | 354, the game at 36 % speed | |
+| Shifting, Hard (8 moves) | 127 | 33 | 36 (27 moves: 61) |
+
+Twisty's 6 s at a third of the speed is the lag the owner reported; a later room change also waits
+(black) for the maze. Shifting is capped at 8 moves a room change (`SHIFT_MOVES`, ~1.5 frames each).
+What made Twisty affordable at all: the bitmap indexed by cell number (no
 division), a cell's sides counted only when it has a free neighbour and was not just joined, and the
 four neighbours checked unrolled (Hard: 624 → 354 frames). Placing the extras when the part was made
 (every candidate cell's sides) took ~400 frames, which is why they are placed on entry. A native
@@ -312,7 +340,7 @@ tree with moves.
 **The VM quirk this hit:** a shift by a count of 0 gives 0 ([vm.md](vm.md)), so the generator shifts by
 `s + 2` and back by 2.
 
-**Building.** The tab writes a header per ROM (enum MAZE from `BLOCK`, enum FCFG: sizes, the shape
+**Building.** The tab writes a header per ROM (enum MAZE from `BLOCK`, enum FCFG: sizes, TWISTY, the shape
 chances (STRAIGHT, TOWARD, BRANCH) and vanilla's exit numbers, enum FSITE: the hook sites, and macros with the canopy and owl instructions read from the
 ROM as `eval` bytes), puts `dark-forest.evs` after it, and runs the Everscript compiler of the
 configured repository (`everscript.repoPath`, else a sibling `everscript` checkout). It then applies the
@@ -358,3 +386,6 @@ room 0x21.
   shifting seed 99, Medium part 2, Hard seed 777 (58 moves) and Insane part 2 with loops seed 4321
   (13 moves: a short seed, 16 cells in the tree, the loop cuts 2) all matched the model byte for byte
   and left through the right exit (rooms 0x1F / 0x20).
+- Fast and the Twisty box (v0.511.0), the same walk: Fast Medium, Easy with loops and shifting, Medium
+  part 2, Hard, Hard shifting, Insane, Insane part 2 with loops, and Twisty Hard all matched byte for
+  byte and left through the right exit. Timings in Cost above.

@@ -83,7 +83,7 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             const title = difficulty[0].toUpperCase() + difficulty.slice(1);
             if (mode !== 'rom') {
                 // One forest the game could make: the model, from this seed (the game seeds from its frame counter).
-                const cfg = dynamicConfig(difficulty, { loops: msg.loops === true, shifting: mode === 'shifting' });
+                const cfg = dynamicConfig(difficulty, { loops: msg.loops === true, shifting: mode === 'shifting', twisty: msg.twisty === true });
                 const { maze, parts } = previewMaze(cfg, dynamicInputs(rom, forest).extras, seed);
                 const owls = parts.flatMap((f) => f.route().map((c) => f.base + c)).sort((a, b) => a - b);
                 reply('forestMaze', { maze: view(maze, forest, `${title} · ${mode === 'shifting' ? 'shifting' : 'made in the game'}`, seed, owls), difficulty, loops: msg.loops === true, mode });
@@ -97,7 +97,7 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             const compiler = deps.compiler();
             if (!compiler) throw new Error('The forest made in the game is Everscript: set everscript.repoPath to the Everscript repository (its compiler builds it).');
             const difficulty = ((DIFFICULTIES as readonly string[]).includes(String(msg.difficulty)) ? msg.difficulty : 'medium') as Difficulty;
-            const cfg = dynamicConfig(difficulty, { loops: msg.loops === true, owls: msg.owls !== false, shifting: msg.mode === 'shifting' });
+            const cfg = dynamicConfig(difficulty, { loops: msg.loops === true, owls: msg.owls !== false, shifting: msg.mode === 'shifting', twisty: msg.twisty === true });
             const source = forestEvsSource(rom, forestEvsBody(), cfg);
             compileForest(source, compiler).then(({ ips }) => {
                 const { rom: built, report } = buildDynamicForestRom(rom, ips, cfg, { enemies: msg.enemies !== false });

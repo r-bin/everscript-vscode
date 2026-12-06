@@ -29,7 +29,7 @@ try {
 
     // The forest the game generates (Everscript; needs the compiler of the sibling everscript checkout).
     // The walk checks the maze block in WRAM against the model at every cell. Medium, then Easy with
-    // loops and shifting, then part 2.
+    // loops and shifting, then part 2 (all fast), then the twisty growth.
     const C = require('../../dist/games/evermore/dark-forest/evs-compile');
     const D = require('../../dist/games/evermore/dark-forest/model/dynamic-rom');
     const S = require('../../dist/games/evermore/dark-forest/model/shifting');
@@ -39,6 +39,7 @@ try {
         ['medium', S.dynamicConfig('medium', { seed: 1234 }), false],
         ['easy-shifting', S.dynamicConfig('easy', { seed: 99, loops: true, shifting: true }), false],
         ['medium-part2', S.dynamicConfig('medium', { seed: 1234 }), true],
+        ['medium-twisty', S.dynamicConfig('medium', { seed: 1234, twisty: true }), false],
     ] as const) {
         console.log(`Dark Forest — made in the game (${name})`);
         const { ips } = await C.compileForest(D.forestEvsSource(bytes, C.forestEvsBody(), cfg), compiler, join(dir, name));

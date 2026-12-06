@@ -25,6 +25,7 @@ export function buildDarkForestTabHtml(): string {
         '</div>' +
         '<label class="scr-check"><input type="checkbox" id="dfo-route" checked> Route</label>' +
         '<label class="scr-check" title="Paths that join again (more than one way through). Off: one way between any two cells. Regenerates."><input type="checkbox" id="dfo-loops"> Loops</label>' +
+        '<label class="scr-check" id="dfo-twisty-label" style="display:none" title="In the game: grow a twisty forest (a long way with many turns and junctions). The game lags for ~2-6 s while it grows (longer on Hard and Insane). Off: one fast pass toward a corner, no lag. Regenerates."><input type="checkbox" id="dfo-twisty"> Twisty</label>' +
         '<label class="scr-check" title="The owl perches in the canopy of every cell on the way, as in the original. Off: no owl."><input type="checkbox" id="dfo-owls" checked> Owls</label>' +
         '<span class="scr-tools">' +
         '<label class="scr-check" title="Off: no enemies appear in the forest. A Boy fresh from the intro does not survive them."><input type="checkbox" id="dfo-enemies"> Enemies</label>' +

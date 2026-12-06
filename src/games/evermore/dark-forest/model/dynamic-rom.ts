@@ -133,7 +133,7 @@ export function forestEvsHeader(rom: Uint8Array, cfg: DynamicConfig): string {
     const fcfg: [string, number][] = [
         ['W1', p1.w], ['H1', p1.h], ['L1', p1.loops], ['S1', p1.shiftMoves],
         ['W2', p2.w], ['H2', p2.h], ['L2', p2.loops], ['S2', p2.shiftMoves],
-        ['STRAIGHT', cfg.shape.straight], ['TOWARD', cfg.shape.toward], ['BRANCH', cfg.shape.branch],
+        ['TWISTY', cfg.twisty ? 1 : 0], ['STRAIGHT', cfg.shape.straight], ['TOWARD', cfg.shape.toward], ['BRANCH', cfg.shape.branch],
         ['LOOPS', p1.loops + p2.loops], ['OWLS', cfg.owls ? 1 : 0], ['SHIFT', cfg.shifting ? 1 : 0], ['SEED', cfg.seed],
         ['V_ENTRANCE', inp.vexit[0]], ['V_DOUBLES', inp.vexit[1]], ['V_BRIDGE', inp.vexit[2]], ['V_BOSS', inp.vexit[3]],
         ['NEXTRA', inp.extras.length],

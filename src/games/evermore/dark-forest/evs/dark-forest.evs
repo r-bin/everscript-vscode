@@ -2,8 +2,9 @@
 //
 // Room 0x22 keeps its maze as a 2-bit-per-cell tree in a block of the temp area (enum MAZE). The room's
 // enter script checks the block: empty (every room load clears the temp area) means a new visit, and the
-// part you walk into is grown here: the way from the cell you came into to the far exit first (it turns
-// often, more so on harder levels), then side passages off the way (junctions), then the rest. The room change then looks every cell up in the
+// part you walk into is grown here: by default in one fast pass toward a corner (FCFG.TWISTY 0), or
+// twisty (1, ~2-6 s of lag): the way from the cell you came into to the far exit first (it turns often,
+// more so on harder levels), then side passages off the way (junctions), then the rest. The room change then looks every cell up in the
 // block instead of vanilla's cell lists, and optionally shifts the maze first, never touching the cell
 // you walk into. Leaving loads another room, which clears the block: the next visit gets a new forest.
 //
@@ -284,6 +285,19 @@ fun add_to_tree(c, i, t) {
     t[0x00] = (t[0x00] | ((0d1 << ((c & 0d7) + 0d1)) >> 0d1));
 }
 
+/// Every pointer v (TREE's last byte alone: PHASE follows it).
+fun fill_tree(v, i, t1, t2) {
+    t2 = (v * 0x5555);
+    i = 0d0;
+    while(i < 0d34) {
+        t1 = (MAZE.TREE + i);
+        t1[0x00] = t2;
+        i += 0d2;
+    }
+    t1 = (MAZE.TREE + 0d34);
+    t1[0x00] = ((t1[0x00] & 0xff00) | (t2 & 0xff));
+}
+
 /// The tree as it starts growing: every pointer v, the bitmap empty.
 fun start_growth(v, i, t1, t2) {
     i = 0d0;
@@ -292,15 +306,7 @@ fun start_growth(v, i, t1, t2) {
         t1[0x00] = 0d0;
         i += 0d2;
     }
-    t2 = (v * 0x5555);
-    i = 0d0;
-    while(i < 0d34) {
-        t1 = (MAZE.TREE + i);
-        t1[0x00] = t2;
-        i += 0d2;
-    }
-    t1 = (MAZE.TREE + 0d34); // the last byte alone: PHASE follows it
-    t1[0x00] = ((t1[0x00] & 0xff00) | (t2 & 0xff));
+    fill_tree(v, i, t1, t2);
 }
 
 /// cnt = the sides cell c has while the tree grows: its pointer (not the root's), the cells in the tree
@@ -513,133 +519,181 @@ fun forest_generate() {
         arg[0x24] = MAZE.EXIT;
         arg[0x1c] = MAZE.ENTRY;
     }
-    // Cells not in the tree point away from the root's exit side (part 1: north entrance, east exit;
-    // part 2: west bridge, north exit).
-    if(MAZE.STATE == 0d1) {
-        arg[0x2a] = 0d2;
-        if((MAZE.PHASE & 0d4) != 0d0) {
-            arg[0x2a] = 0d3;
+    if(FCFG.TWISTY == 0d0) {
+        // The fast tree (model/grow.ts growFast): one pass, every cell south or toward the corner opposite
+        // both exits' sides (part 1: west, the bottom-left corner; part 2: east, the bottom-right). Rows top
+        // down, every pointer starting south: the cell you came into can be shown once its row is done.
+        fill_tree(0d2, arg[0x00], arg[0x10], arg[0x12]);
+        if(MAZE.STATE == 0d1) {
+            arg[0x0a] = 0d3;
+            arg[0x2e] = 0d0;
+        } else {
+            arg[0x0a] = 0d1;
+            arg[0x2e] = (MAZE.W - 0d1);
+        }
+        MAZE.ORIGIN = (((MAZE.H - 0d1) * 0d10) + arg[0x2e]); // the corner
+        arg[0x16] = (arg[0x24] / 0d10); // the row of the cell you came into
+        arg[0x0c] = 0d0;
+        while(arg[0x0c] < MAZE.H) {
+            arg[0x00] = 0d0;
+            arg[0x02] = (arg[0x0c] * 0d10);
+            while(arg[0x00] < MAZE.W) {
+                if(arg[0x02] != MAZE.ORIGIN) {
+                    if(arg[0x0c] == (MAZE.H - 0d1)) {
+                        arg[0x04] = arg[0x0a];
+                    } else if(arg[0x00] == arg[0x2e]) {
+                        arg[0x04] = 0d2;
+                    } else {
+                        rnd_below(arg[0x10], 0d2);
+                        if(arg[0x10] == 0d0) {
+                            arg[0x04] = 0d2;
+                        } else {
+                            arg[0x04] = arg[0x0a];
+                        }
+                    }
+                    set_ptr(arg[0x02], arg[0x04], arg[0x10], arg[0x12]);
+                }
+                arg[0x00]++;
+                arg[0x02]++;
+            }
+            if(arg[0x0c] == arg[0x16]) {
+                MAZE.PHASE = (MAZE.PHASE | 0d1); // PHASE.TREE: the cell you came into can be looked up
+            }
+            arg[0x0c]++;
+            yield(); // a row a frame
+            if(MAZE.STATE == 0d0) {
+                return; // the room was left: the block is cleared
+            }
         }
     } else {
-        arg[0x2a] = 0d1;
-        if((MAZE.PHASE & 0d4) != 0d0) {
+        // Cells not in the tree point away from the root's exit side (part 1: north entrance, east exit;
+        // part 2: west bridge, north exit).
+        if(MAZE.STATE == 0d1) {
             arg[0x2a] = 0d2;
-        }
-    }
-    arg[0x26] = (MAZE.W * MAZE.H);
-    arg[0x38] = 0d0;
-    MAZE.ORIGIN = arg[0x24];
-    MAZE.PHASE = (MAZE.PHASE | 0d16); // PHASE.GROWING: LOOPS and HOSTS are the bitmap
-    start_growth(arg[0x2a], arg[0x00], arg[0x10], arg[0x12]);
-    add_to_tree(arg[0x24], arg[0x00], arg[0x10]);
-    // The first step: the cell you came into gets its one side into the forest and can be shown.
-    free_dirs(arg[0x0e], arg[0x24], 0d0, arg[0x04], arg[0x06], arg[0x0a], arg[0x1a], arg[0x10], arg[0x12]);
-    choose_dir(arg[0x32], arg[0x0e], arg[0x24], 0d4, arg[0x1c], FCFG.TOWARD, arg[0x1a], arg[0x0a], arg[0x10], arg[0x12], arg[0x14]);
-    link(arg[0x3a], arg[0x24], arg[0x32], arg[0x00], arg[0x10], arg[0x12]);
-    MAZE.PHASE = (MAZE.PHASE | 0d1); // PHASE.TREE: the cell you came into can be looked up
-
-    arg[0x2c] = 0d1;
-    while(arg[0x2c]) {
-        // The way to the far exit.
-        arg[0x16] = 0d1;
-        if(arg[0x3a] != arg[0x1c]) {
-            arg[0x18] = arg[0x32];
-            grow(arg[0x16], arg[0x3a], arg[0x18], arg[0x1c], FCFG.TOWARD, arg[0x02], arg[0x04], arg[0x06], arg[0x0e], arg[0x1a], arg[0x0a], arg[0x28], arg[0x10], arg[0x12], arg[0x14], arg[0x38], arg[0x36]);
-        }
-        if(arg[0x16]) {
-            // A side passage off the way's cells, from the far exit back, on a roll below FCFG.BRANCH.
-            arg[0x0c] = arg[0x1c];
-            while(arg[0x0c] != arg[0x24]) {
-                rnd_below(arg[0x10], 0d256);
-                if(arg[0x10] < FCFG.BRANCH) {
-                    free_dirs(arg[0x0e], arg[0x0c], 0d0, arg[0x04], arg[0x06], arg[0x0a], arg[0x1a], arg[0x10], arg[0x12]);
-                    if(arg[0x0e] != 0d0) {
-                        degree(arg[0x1a], arg[0x0e]);
-                        rnd_below(arg[0x0a], arg[0x1a]);
-                        nth_dir(arg[0x04], arg[0x0e], arg[0x0a], arg[0x10], arg[0x12]);
-                        link(arg[0x06], arg[0x0c], arg[0x04], arg[0x00], arg[0x10], arg[0x12]);
-                    }
-                }
-                get_ptr(arg[0x04], arg[0x0c], arg[0x10]);
-                step_of(arg[0x0c], arg[0x0c], arg[0x04]);
-                arg[0x38]++;
-                if((arg[0x38] & 0d1) == 0d0) {
-                    yield();
-                    if(MAZE.STATE == 0d0) {
-                        return;
-                    }
-                }
+            if((MAZE.PHASE & 0d4) != 0d0) {
+                arg[0x2a] = 0d3;
             }
-            // The rest, grown from each cell of the way (its side passages first, then the cell): a cell
-            // still out is next to one of them (a cell the walk backed out of had no free neighbour).
-            arg[0x0c] = arg[0x1c];
-            arg[0x30] = 0d255;
-            while(arg[0x0c] != arg[0x24]) {
-                arg[0x34] = 0d0;
-                while(arg[0x34] < 0d5) {
-                    arg[0x08] = arg[0x0c];
-                    arg[0x2e] = 0d1;
-                    if(arg[0x34] < 0d4) {
-                        in_grid(arg[0x2e], arg[0x0c], arg[0x34], arg[0x10]);
-                        if(arg[0x2e]) {
-                            step_of(arg[0x08], arg[0x0c], arg[0x34]);
-                            arg[0x2e] = 0d0;
-                            if(arg[0x08] != arg[0x30]) {
-                                in_tree(arg[0x16], arg[0x08], arg[0x10], arg[0x12]);
-                                if(arg[0x16]) {
-                                    get_ptr(arg[0x10], arg[0x08], arg[0x12]);
-                                    if(arg[0x10] == (arg[0x34] ^ 0d2)) {
-                                        arg[0x2e] = 0d1; // a side passage of this cell
+        } else {
+            arg[0x2a] = 0d1;
+            if((MAZE.PHASE & 0d4) != 0d0) {
+                arg[0x2a] = 0d2;
+            }
+        }
+        arg[0x26] = (MAZE.W * MAZE.H);
+        arg[0x38] = 0d0;
+        MAZE.ORIGIN = arg[0x24];
+        MAZE.PHASE = (MAZE.PHASE | 0d16); // PHASE.GROWING: LOOPS and HOSTS are the bitmap
+        start_growth(arg[0x2a], arg[0x00], arg[0x10], arg[0x12]);
+        add_to_tree(arg[0x24], arg[0x00], arg[0x10]);
+        // The first step: the cell you came into gets its one side into the forest and can be shown.
+        free_dirs(arg[0x0e], arg[0x24], 0d0, arg[0x04], arg[0x06], arg[0x0a], arg[0x1a], arg[0x10], arg[0x12]);
+        choose_dir(arg[0x32], arg[0x0e], arg[0x24], 0d4, arg[0x1c], FCFG.TOWARD, arg[0x1a], arg[0x0a], arg[0x10], arg[0x12], arg[0x14]);
+        link(arg[0x3a], arg[0x24], arg[0x32], arg[0x00], arg[0x10], arg[0x12]);
+        MAZE.PHASE = (MAZE.PHASE | 0d1); // PHASE.TREE: the cell you came into can be looked up
+
+        arg[0x2c] = 0d1;
+        while(arg[0x2c]) {
+            // The way to the far exit.
+            arg[0x16] = 0d1;
+            if(arg[0x3a] != arg[0x1c]) {
+                arg[0x18] = arg[0x32];
+                grow(arg[0x16], arg[0x3a], arg[0x18], arg[0x1c], FCFG.TOWARD, arg[0x02], arg[0x04], arg[0x06], arg[0x0e], arg[0x1a], arg[0x0a], arg[0x28], arg[0x10], arg[0x12], arg[0x14], arg[0x38], arg[0x36]);
+            }
+            if(arg[0x16]) {
+                // A side passage off the way's cells, from the far exit back, on a roll below FCFG.BRANCH.
+                arg[0x0c] = arg[0x1c];
+                while(arg[0x0c] != arg[0x24]) {
+                    rnd_below(arg[0x10], 0d256);
+                    if(arg[0x10] < FCFG.BRANCH) {
+                        free_dirs(arg[0x0e], arg[0x0c], 0d0, arg[0x04], arg[0x06], arg[0x0a], arg[0x1a], arg[0x10], arg[0x12]);
+                        if(arg[0x0e] != 0d0) {
+                            degree(arg[0x1a], arg[0x0e]);
+                            rnd_below(arg[0x0a], arg[0x1a]);
+                            nth_dir(arg[0x04], arg[0x0e], arg[0x0a], arg[0x10], arg[0x12]);
+                            link(arg[0x06], arg[0x0c], arg[0x04], arg[0x00], arg[0x10], arg[0x12]);
+                        }
+                    }
+                    get_ptr(arg[0x04], arg[0x0c], arg[0x10]);
+                    step_of(arg[0x0c], arg[0x0c], arg[0x04]);
+                    arg[0x38]++;
+                    if((arg[0x38] & 0d1) == 0d0) {
+                        yield();
+                        if(MAZE.STATE == 0d0) {
+                            return;
+                        }
+                    }
+                }
+                // The rest, grown from each cell of the way (its side passages first, then the cell): a cell
+                // still out is next to one of them (a cell the walk backed out of had no free neighbour).
+                arg[0x0c] = arg[0x1c];
+                arg[0x30] = 0d255;
+                while(arg[0x0c] != arg[0x24]) {
+                    arg[0x34] = 0d0;
+                    while(arg[0x34] < 0d5) {
+                        arg[0x08] = arg[0x0c];
+                        arg[0x2e] = 0d1;
+                        if(arg[0x34] < 0d4) {
+                            in_grid(arg[0x2e], arg[0x0c], arg[0x34], arg[0x10]);
+                            if(arg[0x2e]) {
+                                step_of(arg[0x08], arg[0x0c], arg[0x34]);
+                                arg[0x2e] = 0d0;
+                                if(arg[0x08] != arg[0x30]) {
+                                    in_tree(arg[0x16], arg[0x08], arg[0x10], arg[0x12]);
+                                    if(arg[0x16]) {
+                                        get_ptr(arg[0x10], arg[0x08], arg[0x12]);
+                                        if(arg[0x10] == (arg[0x34] ^ 0d2)) {
+                                            arg[0x2e] = 0d1; // a side passage of this cell
+                                        }
                                     }
                                 }
                             }
                         }
+                        if(arg[0x2e]) {
+                            arg[0x18] = 0d4;
+                            grow(arg[0x16], arg[0x08], arg[0x18], 0d255, 0d0, arg[0x02], arg[0x04], arg[0x06], arg[0x0e], arg[0x1a], arg[0x0a], arg[0x28], arg[0x10], arg[0x12], arg[0x14], arg[0x38], arg[0x36]);
+                        }
+                        arg[0x34]++;
                     }
-                    if(arg[0x2e]) {
-                        arg[0x18] = 0d4;
-                        grow(arg[0x16], arg[0x08], arg[0x18], 0d255, 0d0, arg[0x02], arg[0x04], arg[0x06], arg[0x0e], arg[0x1a], arg[0x0a], arg[0x28], arg[0x10], arg[0x12], arg[0x14], arg[0x38], arg[0x36]);
-                    }
-                    arg[0x34]++;
+                    arg[0x30] = arg[0x0c];
+                    get_ptr(arg[0x04], arg[0x0c], arg[0x10]);
+                    step_of(arg[0x0c], arg[0x0c], arg[0x04]);
                 }
-                arg[0x30] = arg[0x0c];
-                get_ptr(arg[0x04], arg[0x0c], arg[0x10]);
-                step_of(arg[0x0c], arg[0x0c], arg[0x04]);
+                // Every cell in the tree?
+                arg[0x1a] = 0d0;
+                arg[0x00] = 0d0;
+                while(arg[0x00] < (MAZE.H * 0d10)) {
+                    in_tree(arg[0x16], arg[0x00], arg[0x12], arg[0x10]);
+                    arg[0x1a] = (arg[0x1a] + arg[0x16]);
+                    arg[0x00]++;
+                }
+                if(arg[0x1a] == arg[0x26]) {
+                    arg[0x2c] = 0d0;
+                }
             }
-            // Every cell in the tree?
-            arg[0x1a] = 0d0;
-            arg[0x00] = 0d0;
-            while(arg[0x00] < (MAZE.H * 0d10)) {
-                in_tree(arg[0x16], arg[0x00], arg[0x12], arg[0x10]);
-                arg[0x1a] = (arg[0x1a] + arg[0x16]);
-                arg[0x00]++;
-            }
-            if(arg[0x1a] == arg[0x26]) {
-                arg[0x2c] = 0d0;
+            if(arg[0x2c]) {
+                // A cell had no neighbour with room left (every one at three sides): start over after the first step.
+                start_growth(arg[0x2a], arg[0x00], arg[0x10], arg[0x12]);
+                add_to_tree(arg[0x24], arg[0x00], arg[0x10]);
+                link(arg[0x3a], arg[0x24], arg[0x32], arg[0x00], arg[0x10], arg[0x12]);
             }
         }
-        if(arg[0x2c]) {
-            // A cell had no neighbour with room left (every one at three sides): start over after the first step.
-            start_growth(arg[0x2a], arg[0x00], arg[0x10], arg[0x12]);
-            add_to_tree(arg[0x24], arg[0x00], arg[0x10]);
-            link(arg[0x3a], arg[0x24], arg[0x32], arg[0x00], arg[0x10], arg[0x12]);
+        // LOOPS back to none, HOSTS to "no extra moved yet" ($FF), its last byte alone (TREE follows it).
+        arg[0x00] = 0d0;
+        while(arg[0x00] < 0d8) {
+            arg[0x10] = (MAZE.LOOPS + arg[0x00]);
+            arg[0x10][0x00] = 0d0;
+            arg[0x00] += 0d2;
         }
+        arg[0x00] = 0d0;
+        while(arg[0x00] < 0d16) {
+            arg[0x10] = (MAZE.HOSTS + arg[0x00]);
+            arg[0x10][0x00] = 0xffff;
+            arg[0x00] += 0d2;
+        }
+        arg[0x10] = (MAZE.HOSTS + 0d16);
+        arg[0x10][0x00] = (arg[0x10][0x00] | 0xff);
+        MAZE.PHASE = (MAZE.PHASE & 0xef); // not GROWING
     }
-    // LOOPS back to none, HOSTS to "no extra moved yet" ($FF), its last byte alone (TREE follows it).
-    arg[0x00] = 0d0;
-    while(arg[0x00] < 0d8) {
-        arg[0x10] = (MAZE.LOOPS + arg[0x00]);
-        arg[0x10][0x00] = 0d0;
-        arg[0x00] += 0d2;
-    }
-    arg[0x00] = 0d0;
-    while(arg[0x00] < 0d16) {
-        arg[0x10] = (MAZE.HOSTS + arg[0x00]);
-        arg[0x10][0x00] = 0xffff;
-        arg[0x00] += 0d2;
-    }
-    arg[0x10] = (MAZE.HOSTS + 0d16);
-    arg[0x10][0x00] = (arg[0x10][0x00] | 0xff);
-    MAZE.PHASE = (MAZE.PHASE & 0xef); // not GROWING
 
     // Loops: extra passages between cells that both have room for a side.
     if(MAZE.STATE == 0d1) {
@@ -773,7 +827,8 @@ fun forest_enter() {
         }
         MAZE.RNG = MAZE.SEED;
 
-        // Clear: no loops, no hosts, every pointer north.
+        // Clear: no loops, no hosts (the word at HOSTS + 16 spills into TREE: the generator fills every
+        // pointer before the first cell is looked up).
         i = 0d0;
         while(i < 0d8) {
             t1 = (MAZE.LOOPS + i);
@@ -784,12 +839,6 @@ fun forest_enter() {
         while(i < 0d18) {
             t1 = (MAZE.HOSTS + i);
             t1[0x00] = 0xffff;
-            i += 0d2;
-        }
-        i = 0d0;
-        while(i < 0d35) {
-            t1 = (MAZE.TREE + i);
-            t1[0x00] = 0d0;
             i += 0d2;
         }
 

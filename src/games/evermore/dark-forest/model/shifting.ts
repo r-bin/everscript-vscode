@@ -14,7 +14,7 @@
 // (`temp[1]`) is `BASE + local`, BASE 0 for the first part and 150 for the second, as in vanilla.
 
 import { TEMPLATES, templateOf } from './maze';
-import { STEP, growTree } from './grow';
+import { STEP, growFast, growTree } from './grow';
 import type { Shape } from './grow';
 export type { Shape } from './grow';
 import type { Difficulty, Exit, Maze, Side } from './maze';
@@ -63,6 +63,8 @@ export interface PartConfig { w: number; h: number; loops: number; shiftMoves: n
 export interface DynamicConfig {
     parts: [PartConfig, PartConfig];
     shape: Shape;
+    /** Grow the twisty tree (way first: more turns and junctions, ~2-6 s of lag in the game) instead of the fast one-pass tree. */
+    twisty: boolean;
     /** The owl perches on every cell of the way from the part's entrance to its exit. */
     owls: boolean;
     /** Shift on every room change (off: the maze stays as it was made until you leave). */
@@ -87,10 +89,13 @@ const SIZES: Record<Difficulty, { p1: [number, number]; p2: [number, number]; sh
     insane: { p1: [9, 14], p2: [9, 10], shape: { straight: 218, toward: 0, branch: 256 }, loops: 1 },
 };
 
-export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; owls?: boolean; shifting?: boolean; seed?: number } = {}): DynamicConfig {
+/** At most this many shift moves a room change: each costs the script VM ~1.5 frames of black screen (Hard's 27 took ~40). */
+const SHIFT_MOVES = 8;
+
+export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; owls?: boolean; shifting?: boolean; twisty?: boolean; seed?: number } = {}): DynamicConfig {
     const s = SIZES[difficulty];
-    const part = ([w, h]: [number, number]): PartConfig => ({ w, h, loops: opts.loops ? s.loops : 0, shiftMoves: (w * h) >> 2 });
-    return { parts: [part(s.p1), part(s.p2)], shape: { ...s.shape }, owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff };
+    const part = ([w, h]: [number, number]): PartConfig => ({ w, h, loops: opts.loops ? s.loops : 0, shiftMoves: Math.min(SHIFT_MOVES, (w * h) >> 2) });
+    return { parts: [part(s.p1), part(s.p2)], shape: { ...s.shape }, twisty: opts.twisty === true, owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff };
 }
 
 /** Problems with a config the native code would not survive. */
@@ -197,9 +202,9 @@ export class Forest {
 
 /**
  * Generate part `part` (1 or 2) from `seed` (non-zero), as the game does: the enter script places the
- * exits, then a thread of its own grows the tree from the cell you came into (`fromExit`: you came in by
- * the exit side; PHASE.TREE once that cell has its sides), adds the loops and re-roots at the exit
- * (PHASE.DONE). Extras are placed by {@link lookup}.
+ * exits, then a thread of its own grows the tree: fast (one pass, `growFast`) or twisty (from the cell
+ * you came into, `growTree`; `fromExit`: you came in by the exit side); PHASE.TREE once that cell has its
+ * sides. Then it adds the loops and re-roots at the exit (PHASE.DONE). Extras are placed by {@link lookup}.
  */
 export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed: number, fromExit = false): Forest {
     const f = new Forest(), pc = cfg.parts[part - 1];
@@ -219,7 +224,8 @@ export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed
     }
     f.phase = fromExit ? PHASE.FROM_EXIT : 0;
     const arrival = fromExit ? f.exit : f.entry;
-    growTree(f, arrival, fromExit ? f.entry : f.exit, cfg.shape);
+    if (cfg.twisty) growTree(f, arrival, fromExit ? f.entry : f.exit, cfg.shape);
+    else growFast(f, arrival);
     // Loops: extra passages between cells that both have room for a side.
     for (let added = 0, tries = pc.loops * 8; added < pc.loops && tries > 0; tries--) {
         const r = f.below(f.h), k = f.below(f.w), d = f.below(2) === 0 ? 1 : 2;

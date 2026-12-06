@@ -118,8 +118,9 @@ function run(M: any): void {
     const routesToWalk = PART2 ? maze.routes.slice(1) : maze.routes;
     const first = routesToWalk[0][0];
     const walk = (pad: number, ok: () => boolean, max: number) => { for (let i = 0; i < max; i++) { if (ok()) return true; frames(1, pad); } return ok(); };
-    check(`enters the forest at cell ${first}`, walk(PAD.S, () => r16(ROOM) === 0x22, 600) && until(() => s16(CELL) === first, 600));
-    check(`cell ${first} is template ${template.get(first)}`, until(() => r16(TEMPLATE) === template.get(first), 300));
+    let shown = 0;
+    check(`enters the forest at cell ${first}`, walk(PAD.S, () => r16(ROOM) === 0x22, 600) && until(() => { shown++; return s16(CELL) === first; }, 600));
+    check(`cell ${first} is template ${template.get(first)} (${shown} frames from the room load)`, until(() => { shown++; return r16(TEMPLATE) === template.get(first); }, 300));
     let moves = 0;
     for (const route of routesToWalk) {
         if (s16(CELL) !== route[0]) { console.log(`  (route from ${route[0]} not walked: the game is at ${s16(CELL)})`); continue; }
@@ -175,12 +176,17 @@ function run(M: any): void {
         // In: walk south until room 0x22 holds a part and the party stands in a real cell.
         let waited = 0;
         check('enters the forest', walkPad(PAD.S, () => r16(ROOM) === 0x22, 600));
+        const tickIn = r16(0x7e0b19);
         const ready = until(() => { waited++; return block()[0] !== 0 && isCell(s16(CELL)) && r16(TEMPLATE) > 0; }, 4000);
+        console.log(`    (the game ran ${Math.round((100 * ((r16(0x7e0b19) - tickIn) & 0xffff)) / Math.max(waited, 1))} % of the ${waited} frames to the first cell)`);
         check(`the enter script generated part ${block()[0]} (${waited} frames from the room load to the first cell)`, ready);
         if (!ready) { process.exit(1); }
+        // The game's own frame counter ($7E:0B19, one per field tick) against emulated frames: below 100 % the game lags.
         let grown = 0;
+        const tick0 = r16(0x7e0b19);
         const done = until(() => { grown++; return (block()[Sh.BLOCK.PHASE] & Sh.PHASE.DONE) !== 0; }, 6000);
-        check(`the maze is done ${grown} frames after the first cell showed`, done);
+        const ticks = (r16(0x7e0b19) - tick0) & 0xffff;
+        check(`the maze is done ${grown} frames after the first cell showed (the game ran ${Math.round((100 * ticks) / Math.max(grown, 1))} % of them)`, done);
         const first = Sh.decodeBlock(block());
         const model = Sh.generate(cfg, extras, first.state, first.seed);
         let cell = s16(CELL);
@@ -194,11 +200,15 @@ function run(M: any): void {
             const t = Sh.lookup(model, cfg, extras, c);
             // The room change may still be shifting (it yields every 8 moves): wait for the model's block.
             const want = Sh.encodeBlock(model);
-            until(() => block().every((x: number, i: number) => x === want[i]) && r16(TEMPLATE) === t, 900);
+            let waitedHere = 0;
+            until(() => { waitedHere++; return block().every((x: number, i: number) => x === want[i]) && r16(TEMPLATE) === t; }, 900);
+            changes.push(waitedHere);
             check(`cell ${c}: template ${r16(TEMPLATE)} (model ${t})`, r16(TEMPLATE) === t);
             return compare(`cell ${c}`) && r16(TEMPLATE) === t;
         };
+        const changes: number[] = [];
         if (!arrive(cell)) { console.log(`${failures} failed`); process.exit(1); }
+        changes.length = 0;
         const out = model.state === 1 ? { label: 'doubles', side: 'E' } : { label: 'boss', side: 'N' };
         let moves = 0;
         for (let guard = 0; guard < 400; guard++) {
@@ -236,6 +246,7 @@ function run(M: any): void {
             if (!arrive(cell)) break;
             if (shotDir && moves <= SHOTS) { frames(90); fs.mkdirSync(shotDir, { recursive: true }); fs.writeFileSync(path.join(shotDir, `dyn-${moves}-cell-${cell}.png`), png(heap().subarray(M._getScreenBuffer()), 512)); }
         }
+        if (changes.length) console.log(`    room changes: the cell's template ${Math.round(changes.reduce((a, b) => a + b, 0) / changes.length)} frames after entering it on average, at most ${Math.max(...changes)}`);
         console.log(failures ? `${failures} failed` : `all ${moves} moves matched (${model.count.rewired} rewires, ${model.count.reversed} reversals, ${model.count.refused} refused)`);
         process.exit(failures ? 1 : 0);
     }

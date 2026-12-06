@@ -144,3 +144,27 @@ export function growTree(f: Forest, a: number, b: number, shape: Shape): void {
     f.phase &= ~GROWING;
 }
 
+
+/**
+ * The fast tree (the default): one pass, a cell a random number. Every cell points one of the two ways
+ * toward the corner opposite both exits' sides (part 1, exits north and east: the bottom-left corner,
+ * south or west; part 2, exits west and north: the bottom-right, south or east), the bottom row and the
+ * corner's column straight on; the corner is the origin. A cell gets sides only from its two far
+ * neighbours (north and the side away from the corner), so never a fourth, exits included. Rows go top
+ * down, every pointer starting south (none points at a cell above), so the cell you came into (`a`) has
+ * its sides once its row is done (PHASE.TREE).
+ */
+export function growFast(f: Growing, a: number): void {
+    const left = f.state === 1, across = left ? 3 : 1, edge = left ? 0 : f.w - 1;
+    const corner = (f.h - 1) * 10 + edge;
+    f.tree.fill(0xaa);
+    f.origin = corner;
+    for (let r = 0; r < f.h; r++) {
+        for (let k = 0; k < f.w; k++) {
+            const c = r * 10 + k;
+            if (c === corner) continue;
+            f.setPtr(c, r === f.h - 1 ? across : k === edge ? 2 : f.below(2) === 0 ? 2 : across);
+        }
+        if (r === Math.floor(a / 10)) f.phase |= TREE;
+    }
+}

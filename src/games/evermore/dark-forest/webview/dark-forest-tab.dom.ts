@@ -124,7 +124,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             '</div>');
         if (st.play) out.push(`<div class="scr-note">${st.play}</div>`);
         if (st.mode !== 'rom' && st.pick !== 'vanilla') out.push('<div class="scr-note">One forest the game could make (this seed). Play writes no maze: on every visit the enter script ' +
-            'generates one into the temp area (a tree grown way first, 2 bits a cell; harder: more turns and junctions) from the frame counter' + (st.mode === 'shifting' ? ', and every room change shifts it, never the cell you walk into' : '') +
+            'generates one into the temp area (2 bits a cell' + (twisty() ? '; twisty: grown way first, more turns and junctions the harder, the game lags while it grows' : '; one fast pass toward a corner') + ') from the frame counter' + (st.mode === 'shifting' ? ', and every room change shifts it, never the cell you walk into' : '') +
             '. Leaving the room clears it. See <code>docs/scripts/dark-forest.md</code> §6.</div>');
         out.push('<div class="scr-side-h dfo-h">Templates</div><div class="dfo-legend">' +
             [...st.pictures.values()].map((p) => `<div class="dfo-tpl" title="Template ${p.id}, area ${p.area}"><img src="${p.uri}"><span>${p.id} · ${esc(p.sides)}</span></div>`).join('') + '</div>');
@@ -141,14 +141,17 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         pane.querySelectorAll<HTMLElement>('[data-dfo-pick]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoPick === st.pick));
         pane.querySelectorAll<HTMLElement>('[data-dfo-view]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoView === st.view));
         pane.querySelectorAll<HTMLElement>('[data-dfo-mode]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoMode === st.mode));
+        $('dfo-twisty-label').style.display = st.mode === 'rom' ? 'none' : '';
         ($('dfo-play') as HTMLButtonElement).disabled = !current() || st.pending;
     }
+
+    const twisty = (): boolean => ($('dfo-twisty') as HTMLInputElement).checked;
 
     function generate(pick: Pick): void {
         if (pick === 'vanilla') { st.pick = pick; render(); return; }
         st.pick = pick; st.pending = true; st.mazes[pick] = undefined;
         render();
-        post({ command: 'forestGenerate', difficulty: pick, seed: Number(seedInput().value) || 0, loops: ($('dfo-loops') as HTMLInputElement).checked, mode: st.mode });
+        post({ command: 'forestGenerate', difficulty: pick, seed: Number(seedInput().value) || 0, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), mode: st.mode });
     }
 
     pane.addEventListener('click', (ev) => {
@@ -177,7 +180,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             const enemies = ($('dfo-enemies') as HTMLInputElement).checked, owls = ($('dfo-owls') as HTMLInputElement).checked;
             if (st.mode !== 'rom') {
                 st.play = 'Compiling the Everscript generator…'; render();
-                post({ command: 'forestPlay', mode: st.mode, difficulty: st.pick, loops: ($('dfo-loops') as HTMLInputElement).checked, enemies, owls, name: `dark-forest-${st.mode}-${st.pick}` });
+                post({ command: 'forestPlay', mode: st.mode, difficulty: st.pick, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), enemies, owls, name: `dark-forest-${st.mode}-${st.pick}` });
                 return;
             }
             st.play = 'Building the ROM…'; render();
@@ -188,7 +191,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         const id = (ev.target as HTMLElement).id;
         if (id === 'dfo-route' || id === 'dfo-owls') render();
         // Loops changes what is generated: drop the generated mazes, regenerate the one shown.
-        else if (id === 'dfo-loops') { for (const k of ['easy', 'medium', 'hard', 'insane'] as Pick[]) delete st.mazes[k]; if (st.pick !== 'vanilla') generate(st.pick); }
+        else if (id === 'dfo-loops' || id === 'dfo-twisty') { for (const k of ['easy', 'medium', 'hard', 'insane'] as Pick[]) delete st.mazes[k]; if (st.pick !== 'vanilla') generate(st.pick); }
     });
     pane.addEventListener('mouseover', (ev) => {
         const g = (ev.target as Element).closest<SVGGElement>('[data-dfo-cell]');

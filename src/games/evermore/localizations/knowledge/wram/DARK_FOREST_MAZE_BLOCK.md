@@ -27,4 +27,4 @@ Room 0x22's enter script fills it when it is empty, and any room load clears it 
 | 25 | 17 | HOSTS | the cell each extra moved to, `$FF` none |
 | 17 | 18 | (bitmap) | only while PHASE has bit 16: bit = cell number, set when the cell is in the growing tree; spans LOOPS and HOSTS bytes 0-9 |
 | 42 | 35 | TREE | 2 bits a cell: the direction it points (0 N, 1 E, 2 S, 3 W) |
-| 77 | 1 | PHASE | 1 the arrival cell has its sides, 2 done, 4 came in by the exit side, 8 first cell looked up, 16 growing (LOOPS/HOSTS are the bitmap) |
+| 77 | 1 | PHASE | 1 the arrival cell has its sides (fast: its row grown; twisty: the first step), 2 done, 4 came in by the exit side, 8 first cell looked up, 16 growing (LOOPS/HOSTS are the bitmap) |

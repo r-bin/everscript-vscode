@@ -7,7 +7,9 @@ not `$28A0`), and a VM quirk (a shift by 0 gives 0) is worked round. What was bu
 [../scripts/dark-forest.md §6](../scripts/dark-forest.md#6-the-forest-the-game-generates). Still open from §10:
 the timer mode of §5, re-entry giving the same forest. v0.510.0 replaced the start (binary tree + K moves) with a
 way-first growth (more turns and junctions with difficulty; dark-forest.md §6); Origin Shift is now the shifting
-step only. The rest of this file is the design as proposed.
+step only. v0.511.0: that growth lagged the game for seconds, so a fast one-pass tree is the default and the
+way-first one is the tab's Twisty option; shifting capped at 8 moves a room change. The rest of this file is the
+design as proposed.
 
 Builds on [../scripts/dark-forest.md](../scripts/dark-forest.md)
 (how room 0x22 stores its maze) and the 🌲 Forest tab (`src/games/evermore/dark-forest/`), which today
