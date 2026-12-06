@@ -13,9 +13,10 @@
 // With exits, the walk leaves through the exit at the end of the first route and checks the room it loads.
 //   node tools/dark-forest/walk.mts <forest.sfc> --dynamic <dynamic.json> [--part2] [--shot <dir>]
 // --dynamic: a ROM whose forest the game generates (model/dynamic-rom.ts). dynamic.json: { cfg, extras }.
-// On every arrival it reads the maze block from WRAM and checks it byte for byte against the model
-// (model/shifting.ts: generated from the block's seed, then one lookup per room change, so shifting is
-// checked too), then walks the way the block gives to the part's exit and out.
+// The game draws from its own generator, so the maze is not the model's: on every arrival the walk checks
+// the template shown against the block in WRAM (a cell is shown once settled or the maze is done), that a
+// cell revisited looks as before (no shifting), the game's speed while standing in a cell, and the room
+// change times; it follows the tree's pointers (the way to the far exit) and leaves through the exit.
 import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -112,7 +113,7 @@ function run(M: any): void {
     const check = (what: string, ok: boolean) => { console.log(`  ${ok ? '✓' : '✗'} ${what}`); if (!ok) failures++; };
 
     check('starts in room 0x21', until(() => r16(ROOM) === 0x21, 2400));
-    frames(120);
+    frames(120 + Number(process.env.WALK_DELAY ?? 0)); // WALK_DELAY: other frames, so the game's generator gives another forest
     if (DYNAMIC) { walkDynamic(); return; }
     // Into the forest: room 0x21's way south, walked.
     const routesToWalk = PART2 ? maze.routes.slice(1) : maze.routes;
@@ -169,97 +170,121 @@ function run(M: any): void {
     function walkDynamic(): void {
         const Sh = require('../../dist/games/evermore/dark-forest/model/shifting');
         const Mz = require('../../dist/games/evermore/dark-forest/model/maze');
-        const { cfg, extras } = DYNAMIC;
+        const { cfg } = DYNAMIC;
         const block = (): number[] => Array.from({ length: Sh.BLOCK.SIZE }, (_, i) => M.readMemory(Sh.MAZE_AT + i));
         const walkPad = (pad: number, ok: () => boolean, max: number) => { for (let i = 0; i < max; i++) { if (ok()) return true; frames(1, pad); } return ok(); };
         const isCell = (c: number) => c >= 0 && c < 250;
+        const tick = () => r16(0x7e0b19);
         // In: walk south until room 0x22 holds a part and the party stands in a real cell.
         let waited = 0;
         check('enters the forest', walkPad(PAD.S, () => r16(ROOM) === 0x22, 600));
-        const tickIn = r16(0x7e0b19);
         const ready = until(() => { waited++; return block()[0] !== 0 && isCell(s16(CELL)) && r16(TEMPLATE) > 0; }, 4000);
-        console.log(`    (the game ran ${Math.round((100 * ((r16(0x7e0b19) - tickIn) & 0xffff)) / Math.max(waited, 1))} % of the ${waited} frames to the first cell)`);
         check(`the enter script generated part ${block()[0]} (${waited} frames from the room load to the first cell)`, ready);
         if (!ready) { process.exit(1); }
-        // The game's own frame counter ($7E:0B19, one per field tick) against emulated frames: below 100 % the game lags.
-        let grown = 0;
-        const tick0 = r16(0x7e0b19);
-        const tickAt: number[] = [];
-        const done = until(() => { grown++; tickAt.push(r16(0x7e0b19)); return (block()[Sh.BLOCK.PHASE] & Sh.PHASE.DONE) !== 0; }, 6000);
-        const ticks = (r16(0x7e0b19) - tick0) & 0xffff;
-        // The slowest second after the first one (the first is the fade-in, when the game does not tick).
-        let worst = 100, worstAt = 0;
-        for (let i = 60; i + 60 <= tickAt.length; i += 30) {
-            const pct = Math.round((100 * ((tickAt[i + 60 - 1] - tickAt[i - 1]) & 0xffff)) / 60);
-            if (pct < worst) { worst = pct; worstAt = i; }
-        }
-        if (process.env.WALK_WINDOWS) console.log(`    per 30 frames: ${Array.from({ length: Math.floor(tickAt.length / 30) }, (_, k) => (tickAt[k * 30 + 29] - (k ? tickAt[k * 30 - 1] : tick0)) & 0xffff).join(' ')}`);
-        check(`the maze is done ${grown} frames after the first cell showed (the game ran ${Math.round((100 * ticks) / Math.max(grown, 1))} % of them, ${worst} % in its slowest second, from frame ${worstAt})`, done);
-        check(`the game kept its speed while the maze grew (slowest second ${worst} %, at least 90 %)`, worst >= 90);
-        const idle0 = r16(0x7e0b19);
-        frames(120);
-        console.log(`    (then standing still: the game ran ${Math.round((100 * ((r16(0x7e0b19) - idle0) & 0xffff)) / 120)} % of 120 frames)`);
-        const first = Sh.decodeBlock(block());
-        const model = Sh.generate(cfg, extras, first.state, first.seed);
+        const phase = () => block()[Sh.BLOCK.PHASE];
+        /** While the twisty tree grows, LOOPS and HOSTS are its bitmap (bit = cell number). */
+        const inTree = (b: number[], c: number) => ((b[Sh.BLOCK.LOOPS + (c >> 3)] >> (c & 7)) & 1) === 1;
+        /** The template the game may show for game cell `cell` now, or -1: the maze is done, or (no loops) the way is grown and the cell settled. */
+        const shownNow = (cell: number): number => {
+            const b = block(), f = Sh.decodeBlock(b), c = cell - f.base;
+            if (f.phase & Sh.PHASE.DONE) return f.template(c);
+            if (cfg.parts[0].loops + cfg.parts[1].loops) return -1;
+            // Settled (the .evs `settled`): growing, not re-rooting, in the tree, and every neighbour in it or the cell full.
+            if (!cfg.twisty || (f.phase & (Sh.PHASE.GROWING | 128)) !== Sh.PHASE.GROWING || !inTree(b, c)) return -1;
+            const STEPS = [-10, 1, 10, -1];
+            if ([0, 1, 2, 3].some((d) => f.inGrid(c, d) && !inTree(b, c + STEPS[d]))) {
+                let n = (c !== f.origin ? 1 : 0) + (c === f.entry ? 1 : 0) + (c === f.exit ? 1 : 0);
+                for (let d = 0; d < 4; d++) { const x = c + STEPS[d]; if (f.inGrid(c, d) && x !== f.origin && inTree(b, x) && f.ptr(x) === (d ^ 2)) n++; }
+                const arrival = f.phase & Sh.PHASE.FROM_EXIT ? f.exit : f.entry;
+                if (n < (c === arrival ? 2 : 3)) return -1;
+            }
+            return f.template(c);
+        };
         let cell = s16(CELL);
-        const compare = (what: string): boolean => {
-            const a = Sh.encodeBlock(model), b = block();
-            const diff = a.findIndex((x: number, i: number) => x !== b[i]);
-            check(`${what}: block = model${diff >= 0 ? ` (byte ${diff}: game ${b[diff]}, model ${a[diff]})` : ''}`, diff < 0);
-            return diff < 0;
-        };
-        const arrive = (c: number): boolean => {
-            const t = Sh.lookup(model, cfg, extras, c);
-            // The room change may still be shifting (it yields every 8 moves): wait for the model's block.
-            const want = Sh.encodeBlock(model);
-            let waitedHere = 0;
-            until(() => { waitedHere++; return block().every((x: number, i: number) => x === want[i]) && r16(TEMPLATE) === t; }, 900);
-            changes.push(waitedHere);
-            check(`cell ${c}: template ${r16(TEMPLATE)} (model ${t})`, r16(TEMPLATE) === t);
-            return compare(`cell ${c}`) && r16(TEMPLATE) === t;
-        };
+        const seen = new Map<number, number>();
         const changes: number[] = [];
-        if (!arrive(cell)) { console.log(`${failures} failed`); process.exit(1); }
-        changes.length = 0;
-        const out = model.state === 1 ? { label: 'doubles', side: 'E' } : { label: 'boss', side: 'N' };
+        const standing: number[] = [];
+        /** The room change into `c`: until the lookup writes temp[5] (poked to $FFFF when the cell changed), then the template against the block. */
+        const arrive = (c: number, first = false): boolean => {
+            let w = 0;
+            until(() => { w++; return r16(TEMPLATE) !== 0xffff; }, 3000);
+            if (!first) changes.push(w);
+            const t = r16(TEMPLATE), want = first ? Sh.decodeBlock(block()).template(c - Sh.decodeBlock(block()).base) : shownNow(c);
+            check(`cell ${c}: template ${t} (the block: ${want}${first ? ', the cell you came into' : ''}; ${w} frames)`, t === want);
+            if (!cfg.shifting && seen.has(c)) check(`cell ${c} looks as before (${seen.get(c)})`, seen.get(c) === t);
+            seen.set(c, t);
+            return t === want;
+        };
+        if (!arrive(cell, true)) { console.log(`${failures} failed`); process.exit(1); }
+        const out = (block()[0]) === 1 ? { label: 'doubles', side: 'E' } : { label: 'boss', side: 'N' };
         let moves = 0;
         for (let guard = 0; guard < 400; guard++) {
+            // Stand in the cell as a player would (and measure the game's speed meanwhile).
+            // WALK_STAND: frames to stand in each cell (default 150; small: an impatient player, the room changes wait).
+            const stand = Number(process.env.WALK_STAND ?? 150);
+            frames(Math.min(60, stand)); // the room change's fade-in (the game does not tick)
+            const t0 = tick();
+            frames(Math.max(0, stand - 60));
+            if (stand > 60) standing.push((100 * ((tick() - t0) & 0xffff)) / (stand - 60));
+            if (process.env.WALK_WINDOWS) console.log(`    standing in ${cell}: ${Math.round(standing[standing.length - 1])} %, phase ${phase()}`);
+            // The way on: the tree's pointers lead to the far exit once the way is grown (or the maze done); the
+            // cell you came into has one side into the forest, so a player can go on at once.
             const f = Sh.decodeBlock(block());
+            const early = cfg.twisty && moves === 0 && (f.phase & (Sh.PHASE.WAY | Sh.PHASE.DONE)) === 0;
+            // (not while the tree is re-rooted: bit 128, pointers half turned)
+            if (!early) until(() => (phase() & (Sh.PHASE.WAY | Sh.PHASE.DONE)) !== 0 && (phase() & 128) === 0, 6000);
+            Object.assign(f, Sh.decodeBlock(block()));
             const exitCell = f.base + f.exit;
-            const tpl = f.template(cell - f.base);
+            const tpl = r16(TEMPLATE); // the template the game shows
             if (cell === exitCell) {
+                // The finished maze, before leaving: playable, and every cell shown looks as it does now (no shifting).
+                until(() => (phase() & Sh.PHASE.DONE) !== 0, 6000);
+                const done = Sh.decodeBlock(block()), dm = Sh.toMaze(done);
+                check(`the finished maze is playable (${JSON.stringify(Mz.problems(dm))})`, Mz.problems(dm).length === 0 && Mz.stats(dm).reachable);
+                if (!cfg.shifting) {
+                    const changed = [...seen].filter(([c, t]) => done.template(c - done.base) !== t);
+                    check(`every cell shown looks as in the finished maze${changed.length ? ` (not ${changed.map(([c]) => c).join(' ')})` : ''}`, changed.length === 0);
+                }
                 let left = false;
                 for (const rect of DOORS[AREA[tpl]][out.side] ?? []) for (const shift of [0, -2, 2]) {
                     if (left) break;
-                    frames(150);
                     const [x, y] = before(rect, out.side, shift);
                     w16(BOY + 0x1a, x); w16(BOY + 0x1c, y);
                     if (walkPad(PAD[out.side], () => r16(ROOM) === EXIT_ROOM[out.label], 600)) left = true;
+                    else frames(150);
                 }
                 check(`out of cell ${cell} (${out.side}) to the ${out.label} room 0x${EXIT_ROOM[out.label].toString(16)}: room 0x${r16(ROOM).toString(16)}`, left);
                 break;
             }
-            const way = Mz.path(Sh.toMaze(f), cell, exitCell);
-            if (way.length < 2) { check(`a way from ${cell} to the exit ${exitCell}`, false); break; }
-            const to = way[1], side = sideOf(cell, to);
+            const inner = f.sides(cell - f.base) & ~(cell - f.base === f.entry ? f.entrySide() : 0) & ~(cell - f.base === f.exit ? f.exitSide() : 0);
+            const to = early ? cell + [-10, 1, 10, -1][[1, 2, 4, 8].indexOf(inner)] : f.base + (cell - f.base) + [-10, 1, 10, -1][f.ptr(cell - f.base)];
+            const side = sideOf(cell, to);
             let arrived = false;
             for (const rect of DOORS[AREA[tpl]][side] ?? []) for (const shift of [0, -2, 2, -3, 3]) {
                 if (arrived) break;
-                frames(150);
                 const [x, y] = before(rect, side, shift);
                 w16(BOY + 0x1a, x); w16(BOY + 0x1c, y);
                 if (walkPad(PAD[side], () => s16(CELL) !== cell, 240)) arrived = true;
+                else frames(60);
             }
             moves++;
             if (!arrived) { check(`${cell} -> ${to} (${side}): no step`, false); console.log(`    Boy at (${r16(BOY + 0x1a)}, ${r16(BOY + 0x1c)}), HP ${r16(BOY + 0x2a)}`); break; }
+            w16(TEMPLATE, 0xffff); // the lookup overwrites it: when it does, the room change has decided
             const now = s16(CELL);
             if (now !== to) check(`${cell} -> ${to} (${side}): reached ${now}`, false);
             cell = now;
             if (!arrive(cell)) break;
+            if (moves === 1) console.log(`    the first room change: ${changes[0]} frames${early ? ' (left the first cell before the way was grown)' : ''}`);
             if (shotDir && moves <= SHOTS) { frames(90); fs.mkdirSync(shotDir, { recursive: true }); fs.writeFileSync(path.join(shotDir, `dyn-${moves}-cell-${cell}.png`), png(heap().subarray(M._getScreenBuffer()), 512)); }
         }
-        if (changes.length) console.log(`    room changes: the cell's template ${Math.round(changes.reduce((a, b) => a + b, 0) / changes.length)} frames after entering it on average, at most ${Math.max(...changes)}`);
-        console.log(failures ? `${failures} failed` : `all ${moves} moves matched (${model.count.rewired} rewires, ${model.count.reversed} reversals, ${model.count.refused} refused)`);
+        const avg = (a: number[]) => Math.round(a.reduce((x, y) => x + y, 0) / Math.max(a.length, 1));
+        if (changes.length) console.log(`    room changes: ${avg(changes)} frames on average, at most ${Math.max(...changes)}`);
+        if (standing.length) {
+            const worst = Math.round(Math.min(...standing.slice(1)));
+            check(`the game kept its speed while you stood in a cell (slowest ${worst} %, at least 90 %; first cell ${Math.round(standing[0])} %, the fade-in)`, standing.length < 2 || worst >= 90);
+        }
+        console.log(`    cells: ${[...seen.keys()].join(' ')}; twisty ${cfg.twisty ? 'on' : 'off'}`);
+        console.log(failures ? `${failures} failed` : `all ${moves} moves checked`);
         process.exit(failures ? 1 : 0);
     }
 }

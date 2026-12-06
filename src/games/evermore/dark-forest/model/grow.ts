@@ -1,12 +1,14 @@
-// Ownership: growing the tree of the forest the game generates (docs/scripts/dark-forest.md §6), way first:
-// the walk from the cell you came into to the far exit, side passages off it, then the rest. Part of the
-// reference model (shifting.ts calls `growTree`); evs/dark-forest.evs takes the same steps with the same
-// random numbers. Pure. Depends on nothing of shifting.ts: the forest arrives as the `Growing` view.
+// Ownership: growing the tree of the forest the game generates (docs/scripts/dark-forest.md §6): fast (one
+// pass toward a corner) or twisty (way first: the walk from the cell you came into to the far exit, then the
+// rest grown from the way, your end first). Part of the reference model (shifting.ts calls these);
+// evs/dark-forest.evs takes the same steps, with the game's random numbers (the model draws its own: a
+// preview is one forest the game could make). Pure. Depends on nothing of shifting.ts: the forest arrives
+// as the `Growing` view.
 
 /** Cell steps by direction (0 north, 1 east, 2 south, 3 west): cells are `row * 10 + column`. */
 export const STEP: readonly number[] = [-10, 1, 10, -1];
 /** The PHASE bits growing sets (the same values as shifting.ts PHASE). */
-const TREE = 1, GROWING = 16;
+const TREE = 1, GROWING = 16, WAY = 32;
 
 /**
  * How the maze is grown, each a chance out of 256 drawn as `below(256) < chance`: `straight` leaves the
@@ -24,27 +26,31 @@ export interface Growing {
     ptr(c: number): number;
     setPtr(c: number, d: number): void;
     inGrid(c: number, d: number): boolean;
+    reroot(c: number): void;
 }
 type Forest = Growing;
 
-// ---- growing the tree (the Everscript generator takes these steps with the same random numbers) ----
-// While the tree grows (PHASE.GROWING), the game keeps a bitmap of the cells already in it in the LOOPS
-// and HOSTS bytes (bit = cell number, 18 bytes from LOOPS), and sets them back (no loops, $FF) when it is
+// ---- the twisty tree ------------------------------------------------------------------------------
+// While it grows (PHASE.GROWING) the game keeps a bitmap of the cells already in the tree in the LOOPS and
+// HOSTS bytes (bit = cell number, 18 bytes from LOOPS) and sets them back (no loops, $FF) when it is
 // grown; the model keeps the bitmap apart. Cells not yet in the tree hold a pointer that never points at
-// the cell you came into (see `growTree`), so the room change can show that cell while the rest grows.
+// the cell you came into, so the room change can show that cell at once. A room change shows any other
+// cell once it is settled: in the tree with every neighbour in it (its sides cannot change any more; a
+// cell only gains a side when a cell not yet in the tree joins it). PHASE.WAY: the way is grown and the
+// tree rooted at the far exit (the owl's way is known).
 
 const NO_DIR = 4;
-const bitCount = (m: number) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
-/** The `k`-th (from 0) direction set in mask `m`. */
-function nthDir(m: number, k: number): number {
-    for (let d = 0; d < 4; d++) if (m & (1 << d)) { if (k === 0) return d; k--; }
-    return 0;
+/** A random direction set in mask `m` (non-empty): a random start, then round to the next one set (the game's way: cheap). */
+function pickDir(f: Forest, m: number): number {
+    let d = f.below(4);
+    while (!(m & (1 << d))) d = (d + 1) & 3;
+    return d;
 }
-/** The growing tree's cells (the game's bitmap), by forest. */
-const grown = new WeakMap<Forest, Uint8Array>();
-function inTree(f: Forest, c: number): boolean { return grown.get(f)![c] === 1; }
-function addToTree(f: Forest, c: number): void { grown.get(f)![c] = 1; }
-/** Sides `c` has while the tree grows: its pointer (not the root's), the cells in the tree that point at it, its exit. */
+/** The growing tree's cells (the game's bitmap) and the cell you came into, by forest. */
+const grown = new WeakMap<Forest, { cells: Uint8Array; arrival: number }>();
+function inTree(f: Forest, c: number): boolean { return grown.get(f)!.cells[c] === 1; }
+function addToTree(f: Forest, c: number): void { grown.get(f)!.cells[c] = 1; }
+/** Sides `c` has while the tree grows: its pointer (not the origin's), the cells in the tree that point at it, its exit. */
 function growDegree(f: Forest, c: number): number {
     let n = (c !== f.origin ? 1 : 0) + (c === f.entry ? 1 : 0) + (c === f.exit ? 1 : 0);
     for (let d = 0; d < 4; d++) {
@@ -54,11 +60,11 @@ function growDegree(f: Forest, c: number): number {
     }
     return n;
 }
-/** Directions from `c` to cells not in the tree, while `c` has room for a side (the root, the cell you came into, only for its first). */
-function freeDirs(f: Forest, c: number): number {
-    if (growDegree(f, c) >= (c === f.origin ? 2 : 3)) return 0;
+/** Directions from `c` to cells not in the tree, while `c` has room for a side (the cell you came into: one only). */
+function freeDirs(f: Forest, c: number, fresh = false): number {
     let m = 0;
     for (let d = 0; d < 4; d++) if (f.inGrid(c, d) && !inTree(f, c + STEP[d])) m |= 1 << d;
+    if (m && !fresh && growDegree(f, c) >= (c === grown.get(f)!.arrival ? 2 : 3)) return 0;
     return m;
 }
 /** Directions from `c` that bring it nearer cell `t`. */
@@ -69,12 +75,12 @@ function towardDirs(c: number, t: number): number {
 /**
  * One direction out of `m` from cell `c`, which was entered going `came`: going straight on is left out
  * on a roll below `shape.straight` (when there is another choice); with a `target`, the directions
- * nearer it are kept on a roll below `toward` (when there is another choice and one is nearer).
+ * nearer it are kept on a roll below `shape.toward` (when there is another choice and one is nearer).
  */
-function chooseDir(f: Forest, m: number, c: number, came: number, target: number, toward: number, shape: Shape): number {
-    if (came !== NO_DIR && (m & (1 << came)) && bitCount(m) > 1 && f.below(256) < shape.straight) m &= ~(1 << came);
-    if (target >= 0 && bitCount(m) > 1 && f.below(256) < toward) { const t = m & towardDirs(c, target); if (t) m = t; }
-    return nthDir(m, f.below(bitCount(m)));
+function chooseDir(f: Forest, m: number, c: number, came: number, target: number, shape: Shape): number {
+    if (came !== NO_DIR && (m & (1 << came)) && (m & (m - 1)) && f.below(256) < shape.straight) m &= ~(1 << came);
+    if (target >= 0 && (m & (m - 1)) && f.below(256) < shape.toward) { const t = m & towardDirs(c, target); if (t) m = t; }
+    return pickDir(f, m);
 }
 /** Join the neighbour of `c` in direction `d` to the tree (it points back at `c`); returns it. */
 function link(f: Forest, c: number, d: number): number {
@@ -87,63 +93,77 @@ function link(f: Forest, c: number, d: number): number {
  * end, until back at `s` with nothing free. With a `target`, stop when it joins (true).
  */
 function grow(f: Forest, s: number, came: number, target: number, shape: Shape): boolean {
-    let c = s;
+    let c = s, fresh = false;
     for (;;) {
-        const m = freeDirs(f, c);
+        const m = freeDirs(f, c, fresh);
+        fresh = false;
         if (m) {
-            const d = chooseDir(f, m, c, came, target, shape.toward, shape);
-            c = link(f, c, d); came = d;
+            const d = chooseDir(f, m, c, came, target, shape);
+            c = link(f, c, d); came = d; fresh = true;
             if (c === target) return true;
         } else if (c === s) return false;
         else { c += STEP[f.ptr(c)]; came = NO_DIR; }
     }
 }
 /**
- * The tree, rooted at the cell you came into (`a`, the origin meanwhile), which takes one side only: its
- * first step is taken before anything else (PHASE.TREE: that cell can be shown now). Then the way from
- * there to the far exit `b`; a side passage off each of its cells on a roll below `shape.branch` (from
- * `b` back); then the rest grown from each cell of the way, its side passages first (every cell left out
- * is next to one of them: a cell the walk backed out of had no free neighbour). A cell can end up with
- * no free neighbour of room (every one at three sides): then the growth starts over after the first step.
+ * The twisty tree, from the cell you came into (`a`, the origin meanwhile), which takes one side only:
+ * 1. its first step (PHASE.TREE: that cell can be shown);
+ * 2. the way: a walk that backs up at dead ends until the far exit `b` joins;
+ * 3. re-root at `b` (PHASE.WAY): the pointers now lead from `a` along the way to `b`;
+ * 4. along the way from `a`'s end: a side passage off each cell on a roll below `shape.branch`;
+ * 5. along the way from `a`'s end again: the rest grown from each cell's side passages and the cell (a
+ *    cell the walk backed out of had no free neighbour, so every cell still out is next to one of them).
+ *    Your end settles first.
+ * The game may also settle a cell early when a room change waits for it (the .evs `serve`).
+ * A cell can end up with every neighbour at three sides: then the growth starts over after step 1 (never
+ * on Hard or Insane over all seeds; rare on the smallest parts).
  */
 export function growTree(f: Forest, a: number, b: number, shape: Shape): void {
     const total = f.w * f.h;
     // Not yet in the tree: a pointer away from `a`'s exit side, so no such cell points at `a`.
     const outward = (a === f.entry ? (f.state === 1 ? 0 : 3) : (f.state === 1 ? 1 : 0)) ^ 2;
-    const start = () => { f.tree.fill(outward * 0x55); grown.set(f, new Uint8Array(140)); addToTree(f, a); };
+    const start = () => { f.tree.fill(outward * 0x55); grown.set(f, { cells: new Uint8Array(140), arrival: a }); addToTree(f, a); f.origin = a; };
     f.phase |= GROWING;
     start();
-    f.origin = a;
-    const d0 = chooseDir(f, freeDirs(f, a), a, NO_DIR, b, shape.toward, shape);
+    const d0 = chooseDir(f, freeDirs(f, a), a, NO_DIR, b, shape);
     const first = link(f, a, d0);
     f.phase |= TREE;
     for (;;) {
-        let ok = first === b || grow(f, first, d0, b, shape);
+        // (In the game a cell settled early, below, can take `b` as a side passage: then the way is the tree's.)
+        let ok = first === b || grow(f, first, d0, b, shape) || inTree(f, b);
         if (ok) {
-            for (let r = b; r !== a; r += STEP[f.ptr(r)]) {
-                if (f.below(256) < shape.branch) { const m = freeDirs(f, r); if (m) link(f, r, nthDir(m, f.below(bitCount(m)))); }
+            f.reroot(b);
+            f.phase |= WAY;
+            for (let r = first; ; r += STEP[f.ptr(r)]) {
+                if (f.below(256) < shape.branch) { const m = freeDirs(f, r); if (m) link(f, r, pickDir(f, m)); }
+                if (r === b) break;
             }
-            for (let r = b, prev = -1; r !== a; prev = r, r += STEP[f.ptr(r)]) {
+            for (let r = first, prev = a; ; prev = r, r += STEP[f.ptr(r)]) {
                 for (let d = 0; d < 4; d++) {
                     if (!f.inGrid(r, d)) continue;
                     const x = r + STEP[d];
                     if (x !== prev && inTree(f, x) && f.ptr(x) === (d ^ 2)) grow(f, x, NO_DIR, -1, shape);
                 }
                 grow(f, r, NO_DIR, -1, shape);
+                if (r === b) break;
             }
+            // In the game a room change may settle a cell early (side passages into all its free neighbours,
+            // `serve` in the .evs): those can lie off the way, so a sweep grows from any cell with a free
+            // neighbour (in the model, which has no room changes, it finds none).
+            for (let c = 0; c < f.h * 10; c++) if (c % 10 < f.w && inTree(f, c)) grow(f, c, NO_DIR, -1, shape);
             let n = 0;
             for (let c = 0; c < f.h * 10; c++) n += inTree(f, c) ? 1 : 0;
             ok = n === total;
         }
         if (ok) break;
         f.count.retries++;
+        f.phase &= ~WAY;
         start();
         link(f, a, d0);
     }
     grown.delete(f);
     f.phase &= ~GROWING;
 }
-
 
 /**
  * The fast tree (the default): one pass, a cell a random number. Every cell points one of the two ways

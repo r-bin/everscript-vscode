@@ -25,7 +25,7 @@ export function buildDarkForestTabHtml(): string {
         '</div>' +
         '<label class="scr-check"><input type="checkbox" id="dfo-route" checked> Route</label>' +
         '<label class="scr-check" title="Paths that join again (more than one way through). Off: one way between any two cells. Regenerates."><input type="checkbox" id="dfo-loops"> Loops</label>' +
-        '<label class="scr-check" id="dfo-twisty-label" style="display:none" title="In the game: grow a twisty forest (a long way with many turns and junctions). It grows in the background for ~5 s (Medium) to ~19 s (Hard, Insane) after the first cell shows; walking on before that waits on a black screen. Off: one fast pass toward a corner, done in under a second. Regenerates."><input type="checkbox" id="dfo-twisty"> Twisty</label>' +
+        '<label class="scr-check" id="dfo-twisty-label" style="display:none" title="In the game: grow a twisty forest (a long way with many turns and junctions). It grows in the background, the cells near you first; a room change into a cell not grown yet settles it on the spot (a short black screen at most, mostly none). Off: one fast pass toward a corner. Regenerates."><input type="checkbox" id="dfo-twisty"> Twisty</label>' +
         '<label class="scr-check" title="The owl perches in the canopy of every cell on the way, as in the original. Off: no owl."><input type="checkbox" id="dfo-owls" checked> Owls</label>' +
         '<span class="scr-tools">' +
         '<label class="scr-check" title="Off: no enemies appear in the forest. A Boy fresh from the intro does not survive them."><input type="checkbox" id="dfo-enemies"> Enemies</label>' +

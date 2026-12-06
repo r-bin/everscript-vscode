@@ -6,7 +6,7 @@ emulator. How the game stores the maze: [docs/scripts/dark-forest.md](../../../.
 
 | Part | What |
 |---|---|
-| Bar | Vanilla / Easy / Medium / Hard / Insane, Maze (In the ROM: baked; In the game: made on every visit; Shifting: made, and shifting as you walk), the seed, Generate, Tiles / ASCII, Route, Loops (off: a perfect maze), Twisty (in the game only: a long twisty way, grown in the background for up to ~19 s; off: one fast pass), Owls (on: the owl on every route cell, as in vanilla), Enemies, ▶ Play |
+| Bar | Vanilla / Easy / Medium / Hard / Insane, Maze (In the ROM: baked; In the game: made on every visit; Shifting: made, and shifting as you walk), the seed, Generate, Tiles / ASCII, Route, Loops (off: a perfect maze), Twisty (in the game only: a long twisty way, grown in the background, the cells near you first; off: one fast pass), Owls (on: the owl on every route cell, as in vanilla), Enemies, ▶ Play |
 | Middle | The maze: each cell drawn as its template (room 0x22's area with its objects set), part 2 to the right of part 1 with its bridge row level with part 1's exit row, the shortest routes, exits named, a green dot on cells that keep a sniff spot / sign / NPC, an owl on the cells the owl shows in. Hover: cell, template, open sides. ASCII: the same maze in box-drawing characters |
 | Right | Counts (routes vs vanilla, loops, dead ends, changed cells, extras kept), the 14 templates, how the game stores it |
 

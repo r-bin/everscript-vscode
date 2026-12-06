@@ -1,6 +1,6 @@
 // Unit checks for the forest the game generates (src/games/evermore/dark-forest/model/shifting.ts):
 // the Origin Shift model the Everscript generator is compared against. No ROM. The game side is
-// tests/memory/dark-forest-walk.test.mts (the block in WRAM against this model, byte for byte).
+// tests/memory/dark-forest-walk.test.mts (the block in WRAM checked for consistency: the game draws from its own generator).
 // Run: node tests/memory/dark-forest-shifting.test.mts
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
@@ -164,7 +164,7 @@ test('the block: 78 bytes from $7E:2843, below Everscript\'s CUSTOM_MEMORY ($289
     assert.deepStrictEqual(S.encodeBlock(S.decodeBlock(b)), b);
 });
 
-test('xorshift16: the generator\'s random numbers (never 0 from a non-zero seed)', () => {
+test('xorshift16: the model\'s random numbers (never 0 from a non-zero seed)', () => {
     let x = 1;
     for (let i = 0; i < 70000; i++) { x = S.next(x); assert.ok(x > 0 && x <= 0xffff); }
 });

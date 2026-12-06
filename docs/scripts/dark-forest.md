@@ -242,13 +242,29 @@ you came into, which takes one side into the forest only:
 2. **The way**: a walk from there that backs up at dead ends (depth first) until the far exit joins.
    At each step, going straight on is left out on a roll below *straight* (more turns), and the
    directions nearer the far exit are kept on a roll below *toward* (a shorter, more direct way).
-3. **Side passages**: walking the way back from the far exit, each cell gets one on a roll below
-   *branch*: a junction where you must choose.
-4. **The rest** is grown depth first from each cell of the way, its side passages first. A cell the
-   walk backed out of had no free neighbour, so every cell still out is next to the way or a side
-   passage. If one ends up with every neighbour at three sides, the growth starts over after step 1.
-   Over all 65,535 seeds, every difficulty, both parts and both arrivals, that happened at most 3
-   times in a row (Easy part 2, 4 × 3), never on Hard or Insane part 2 from the entrance.
+3. **Re-root at the far exit** (v0.512.0; PHASE bit 32 WAY): the pointers now lead from your cell
+   along the way, so the next steps go from your end, and the owl's way is known.
+4. **Side passages**: walking the way from your end, each cell gets one on a roll below *branch*: a
+   junction where you must choose.
+5. **The rest** is grown depth first from each cell of the way, your end first, its side passages
+   first. A cell the walk backed out of had no free neighbour, so every cell still out is next to the
+   way or a side passage. A last sweep grows from any cell with a free neighbour (cells settled early,
+   below, can leave some). If a cell ends up with every neighbour at three sides, the growth starts
+   over after step 1. Over all 65,535 seeds, every difficulty, both parts and both arrivals, that
+   happened at most twice in a row (Easy part 2, 4 × 3: 0.3-0.5 % of seeds), 0-2 seeds on the others.
+
+**Shown as soon as settled** (v0.512.0). A cell's sides are final once no cell can join it any more:
+it is in the tree and every neighbour is too, or it is full (three sides; the cell you came into: two).
+A room change shows such a cell at once instead of waiting for the whole maze. If its cell is not
+settled yet, it asks the generator (the block's RNG word = cell + 1; the game draws from its own
+generator, so the word is free) and sets PHASE bit 64 HURRY. At its next safe point (between two
+steps) the generator `serve`s it: side passages into its free neighbours until it is full or has none.
+While the tree is re-rooted (bit 128 ROOTING) no cell is shown (pointers half turned). Before the way is
+grown the owl shows only at the two ends. With Loops on, room changes wait for the finished maze (the
+loops come last). Since v0.512.0 the game draws every choice from its own generator (`$80:859B`
+through the VM's `randrange`: one operand, against four statements for the script's xorshift); the
+model keeps xorshift16 for previews, so a game's forest is one the model could make, and the walk
+checks consistency instead of bytes.
 
 The chances (out of 256) by difficulty: Easy straight 128, toward 128, branch 128; Medium 166, 77, 192;
 Hard 192, 38, 256; Insane 218, 0, 256. Means over 1,000 seeds × both arrivals (the model), part 1 /
@@ -293,8 +309,9 @@ variables are its threads' locals (`arg[]`), not temp.
 **Asynchronous generation** (the owner's tip). The enter script only places the exits (they decide the
 arrival cell) and starts the generator. The generator gets the arrival cell its sides first (PHASE bit
 1: the first cell can be shown; Fast: its row done, Twisty: the first step), grows the rest (Fast: a row
-a frame, Twisty: two steps a frame), adds the loops (never on the arrival cell) and
-re-roots at the exit. That sets bit 2. The first room change waits for bit 1, every later one for bit 2.
+a frame, Twisty: paced, see Cost), adds the loops (never on the arrival cell) and re-roots at the exit.
+That sets bit 2. The first room change waits for bit 1, every later one for bit 2 or (Twisty) for its
+cell to settle.
 The generator ends itself when STATE is 0, i.e. when a room load cleared the block. Shifting starts
 with the second room change, because the first one runs while the generator still draws random
 numbers.
@@ -400,3 +417,11 @@ room 0x21.
 - Pacing (v0.511.1), the same walk: Fast Medium, Easy loops + shifting, Medium part 2, Hard, Hard
   shifting, Insane, Insane part 2 with loops; Twisty Hard, Insane, Medium part 2 with loops: all matched
   byte for byte; the game at 95-100 % in every second after the fade.
+- Settled cells shown early, the game's RNG (v0.512.0), `walk.mts --dynamic` (now a consistency check;
+  `WALK_DELAY` gives another forest, `WALK_STAND` frames per cell): Fast Medium, Hard, Easy loops +
+  shifting, Twisty Medium part 2 with loops passed. Twisty Hard and Insane with an impatient player
+  (20 frames a cell) over 4-6 forests each: the first room change 26-35 frames (was up to 196), every
+  room change at most 35 frames, the game at full speed. **Open:** one Insane Twisty forest
+  (`WALK_DELAY=7 WALK_STAND=20`) showed cell 86 with four sides (template 0), the block agreeing: some
+  path (likely `serve` settling a cell early, or the final sweep) breaks the three-side cap. Recorded in
+  [../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md).

@@ -11,6 +11,11 @@ step only. v0.511.0: that growth lagged the game for seconds, so a fast one-pass
 way-first one is the tab's Twisty option; shifting capped at 8 moves a room change. The rest of this file is the
 design as proposed.
 
+**Open (v0.512.0):** Twisty with cells settled early can give a cell four sides (no template): seen once,
+Insane part 1, `walk.mts --dynamic` with `WALK_DELAY=7 WALK_STAND=20`, cell 86. Suspects: `serve` (side
+passages until full) against a cell the walk's head or a paused `free_dirs` mask still counts as free;
+the final sweep. Reproduce with that walk, read the block when cell 86 is shown, compare the degree rule.
+
 Builds on [../scripts/dark-forest.md](../scripts/dark-forest.md)
 (how room 0x22 stores its maze) and the 🌲 Forest tab (`src/games/evermore/dark-forest/`), which today
 bakes one maze into the ROM. Here the ROM holds **no maze**: the game generates one when you walk in,

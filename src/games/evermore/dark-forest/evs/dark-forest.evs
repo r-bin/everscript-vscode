@@ -11,7 +11,7 @@
 // The steps and their random numbers are dark-forest/model/shifting.ts's; tests compare the block the
 // game holds with that model. This file is completed by a header the Forest tab writes per ROM
 // (dark-forest/model/dynamic-rom.ts): enum MAZE (the block, from shifting.ts BLOCK: STATE 0 empty / 1 /
-// 2 the part ready, W, H, BASE, ORIGIN (every pointer leads there; kept on the exit), ENTRY, EXIT, RNG,
+// 2 the part ready, W, H, BASE, ORIGIN (every pointer leads there; kept on the exit), ENTRY, EXIT, RNG (unused),
 // SEED, EXTRA (the vanilla cell whose sniff spot / vendor / Oglin this cell shows, or -2), and the
 // addresses LOOPS (4 words: (cell + 1) | direction << 8, 0 none), HOSTS (17 bytes: the cell each extra
 // moved to, $FF none; while the tree grows, LOOPS and HOSTS are a bitmap of the cells in it), TREE (35 bytes, 4 cells a
@@ -28,12 +28,10 @@
 
 // ---- helpers (inline: each names the locals it may use) -------------------------------------
 
-/// dst = a random number below n: xorshift16 (7, 9, 8), then the high byte * n / 256.
+/// dst = a random number below n (n >= 1): the game's own generator ($80:859B through the VM's
+/// "random below" operator, one operand: far cheaper than a generator of our own in script).
 fun rnd_below(dst, n) {
-    MAZE.RNG = (MAZE.RNG ^ (MAZE.RNG << 0d7));
-    MAZE.RNG = (MAZE.RNG ^ (MAZE.RNG >> 0d9));
-    MAZE.RNG = (MAZE.RNG ^ (MAZE.RNG << 0d8));
-    dst = (((MAZE.RNG >> 0d8) * n) >> 0d8);
+    dst = randrange(n);
 }
 
 /// Give the frame back to the game (a script thread runs until it yields: the VM is slow, so the twisty
@@ -48,11 +46,14 @@ fun pause() {
 
 /// Count n units of VM work (~ a neighbour checked) in arg[0x3c]; at FCFG.BUDGET (a frame's worth, tuned
 /// with walk.mts --dynamic: the game at speed, the maze done soon), pause. Generator thread only.
+/// While a room change waits for the generator (PHASE.HURRY, the screen black) it pauses 8 times as rarely.
 fun spend(n) {
     arg[0x3c] = (arg[0x3c] + n);
     if(arg[0x3c] >= FCFG.BUDGET) {
-        arg[0x3c] = 0d0;
-        pause();
+        if(((MAZE.PHASE & 0d64) == 0d0) || (arg[0x3c] >= FCFG.HURRY)) {
+            arg[0x3c] = 0d0;
+            pause();
+        }
     }
 }
 
@@ -115,6 +116,17 @@ fun points_at(ok, x, c, t1, t2) {
     }
 }
 
+/// ok = cell c is in the growing tree.
+fun in_tree(ok, c, i, t) {
+    t = (MAZE.LOOPS + (c >> 0d3));
+    ok = (((t[0x00] << 0d1) >> ((c & 0d7) + 0d1)) & 0d1);
+}
+
+fun add_to_tree(c, i, t) {
+    t = (MAZE.LOOPS + (c >> 0d3));
+    t[0x00] = (t[0x00] | ((0d1 << ((c & 0d7) + 0d1)) >> 0d1));
+}
+
 /// m = the open sides of cell c: its pointer, neighbours pointing at it, its loops, its exit. paced: called
 /// by the generator's thread, which pauses on the way (spend); 0 elsewhere.
 fun sides(m, c, paced, d, ok, n, t1, t2, t3) {
@@ -129,6 +141,9 @@ fun sides(m, c, paced, d, ok, n, t1, t2, t3) {
         if(ok) {
             step_of(n, c, d);
             points_at(ok, n, c, t1, t2);
+            if(ok && ((MAZE.PHASE & 0d16) != 0d0)) {
+                in_tree(ok, n, t1, t2); // growing: a cell not yet in the tree points nowhere
+            }
             if(ok) {
                 side_bit(t3, d);
                 m = (m | t3);
@@ -294,12 +309,18 @@ fun reroot_paced(x, c, d, b, d2, t1, t2) {
     }
 }
 
-/// ok = cell x is on the way from the entrance to the origin (the exit). The two ends always are (the
-/// cell you came into is shown while the tree still grows, its pointers not yet leading to the exit).
+/// ok = cell x is on the way between the entrance and the exit, walked from the end that is not the
+/// origin. The two ends always are; before the way is grown (PHASE.WAY), nothing else is known.
 fun on_route(ok, x, c, d, g, t1) {
     ok = 0d0;
-    c = MAZE.ENTRY;
+    c = MAZE.ENTRY; // from the end that is not the origin (while the twisty tree grows: the far exit)
+    if(c == MAZE.ORIGIN) {
+        c = MAZE.EXIT;
+    }
     g = 0d0;
+    if((MAZE.PHASE & 0d34) == 0d0) {
+        g = 0d140; // the way is not grown yet: only its ends are known
+    }
     if((x == MAZE.ENTRY) || (x == MAZE.EXIT)) {
         ok = 0d1;
         g = 0d140;
@@ -323,17 +344,6 @@ fun on_route(ok, x, c, d, g, t1) {
 // HOSTS bytes are a bitmap of the cells in the tree (bit = cell number: 140 bits, 18 bytes from LOOPS), and
 // a cell not yet in it points away from the root's exit side, so it never seems to point at the root (the
 // room change shows that cell meanwhile; `sides` reads no loops while GROWING).
-
-/// ok = cell c is in the growing tree.
-fun in_tree(ok, c, i, t) {
-    t = (MAZE.LOOPS + (c >> 0d3));
-    ok = (((t[0x00] << 0d1) >> ((c & 0d7) + 0d1)) & 0d1);
-}
-
-fun add_to_tree(c, i, t) {
-    t = (MAZE.LOOPS + (c >> 0d3));
-    t[0x00] = (t[0x00] | ((0d1 << ((c & 0d7) + 0d1)) >> 0d1));
-}
 
 /// Every pointer v (TREE's last byte alone: PHASE follows it).
 fun fill_tree(v, i, t1, t2) {
@@ -361,7 +371,7 @@ fun start_growth(v, i, t1, t2) {
 
 /// cnt = the sides cell c has while the tree grows: its pointer (not the root's), the cells in the tree
 /// pointing at it, its exit.
-fun grow_degree(cnt, c, d, n, ok, t1, t2) {
+fun grow_degree(cnt, c, paced, d, n, ok, t1, t2) {
     cnt = 0d0;
     if(c != MAZE.ORIGIN) {
         cnt = 0d1;
@@ -387,12 +397,15 @@ fun grow_degree(cnt, c, d, n, ok, t1, t2) {
                 }
             }
         }
-        spend(0d3); // a neighbour
+        if(paced) {
+            spend(0d3); // a neighbour
+        }
         d++;
     }
 }
 
-/// m = the directions from c to cells not in the tree, while c has room for a side (the root: one).
+/// m = the directions from c to cells not in the tree, while c has room for a side (the cell you came
+/// into, arg[0x24] of the generator: one).
 /// Its sides are counted only when there is a free neighbour and c was not just joined (fresh: its
 /// pointer and maybe its exit, room left).
 fun free_dirs(m, c, fresh, d, n, ok, cnt, t1, t2) {
@@ -429,9 +442,9 @@ fun free_dirs(m, c, fresh, d, n, ok, cnt, t1, t2) {
     }
     if((m != 0d0) && (fresh == 0d0)) {
         spend(0d4);
-        grow_degree(cnt, c, d, n, ok, t1, t2);
+        grow_degree(cnt, c, 0d1, d, n, ok, t1, t2);
         t1 = 0d3;
-        if(c == MAZE.ORIGIN) {
+        if(c == arg[0x24]) { // the cell you came into: one side into the forest only
             t1 = 0d2;
         }
         if(cnt >= t1) {
@@ -440,19 +453,47 @@ fun free_dirs(m, c, fresh, d, n, ok, cnt, t1, t2) {
     }
 }
 
-/// d = the k-th (from 0) direction in mask m (k is used up).
-fun nth_dir(d, m, k, j, t) {
-    d = 0d0;
-    j = 0d0;
-    while(j < 0d4) {
-        side_bit(t, j);
-        if((m & t) != 0d0) {
-            if(k == 0d0) {
-                d = j;
+/// ok = cell c is settled while the twisty tree grows: in it, and no cell can join it any more (every
+/// neighbour in the tree, or c full: three sides, the cell you came into two). Its sides are final. Only
+/// while PHASE.GROWING (the bitmap) and not ROOTING (pointers half turned). For the room change's thread.
+fun settled(ok, c, d, n, k, a, t1, t2) {
+    in_tree(ok, c, t1, t2);
+    if(ok) {
+        a = 0d1;
+        d = 0d0;
+        while(d < 0d4) {
+            in_grid(k, c, d, t1);
+            if(k) {
+                step_of(n, c, d);
+                in_tree(k, n, t1, t2);
+                if(k == 0d0) {
+                    a = 0d0;
+                }
             }
-            k--;
+            d++;
         }
-        j++;
+        if(a == 0d0) {
+            grow_degree(k, c, 0d0, d, n, a, t1, t2);
+            n = MAZE.ENTRY; // the cell you came into
+            if((MAZE.PHASE & 0d4) != 0d0) {
+                n = MAZE.EXIT;
+            }
+            a = 0d3;
+            if(c == n) {
+                a = 0d2;
+            }
+            ok = (k >= a);
+        }
+    }
+}
+
+/// d = a random direction set in mask m (non-empty): a random start, then round to the next one set.
+fun pick_dir(d, m, t) {
+    d = randrange(0d4);
+    side_bit(t, d);
+    while((m & t) == 0d0) {
+        d = ((d + 0d1) & 0d3);
+        side_bit(t, d);
     }
 }
 
@@ -483,20 +524,15 @@ fun toward_dirs(dst, c, t, rc, rt) {
 fun choose_dir(d, m, c, came, tgt, tw, cnt, k, t1, t2, t3) {
     if(came != 0d4) {
         side_bit(t1, came);
-        degree(cnt, m);
-        if(((m & t1) != 0d0) && (cnt > 0d1)) {
-            rnd_below(t2, 0d256);
-            if(t2 < FCFG.STRAIGHT) {
+        if(((m & t1) != 0d0) && ((m & (m - 0d1)) != 0d0)) {
+            if(randrange(0d256) < FCFG.STRAIGHT) {
                 m = (m & ~t1);
             }
         }
     }
-    spend(0d2);
     if(tgt != 0d255) {
-        degree(cnt, m);
-        if(cnt > 0d1) {
-            rnd_below(t2, 0d256);
-            if(t2 < tw) {
+        if((m & (m - 0d1)) != 0d0) {
+            if(randrange(0d256) < tw) {
                 toward_dirs(t1, c, tgt, t2, t3);
                 if((m & t1) != 0d0) {
                     m = (m & t1);
@@ -505,9 +541,7 @@ fun choose_dir(d, m, c, came, tgt, tw, cnt, k, t1, t2, t3) {
         }
     }
     spend(0d2);
-    degree(cnt, m);
-    rnd_below(k, cnt);
-    nth_dir(d, m, k, t1, t2);
+    pick_dir(d, m, t1);
 }
 
 /// n = the neighbour of c in direction d, joined to the tree (it points back at c).
@@ -516,6 +550,27 @@ fun link(n, c, d, i, t1, t2) {
     i = (d ^ 0d2);
     set_ptr(n, i, t1, t2);
     add_to_tree(n, i, t1);
+}
+
+/// A room change waits for cell MAZE.RNG - 1 (the word is free: the game's generator draws): settle it now,
+/// at a safe point of the generator (between steps): side passages into its free neighbours until it is
+/// full or has none. It is in the tree (you walked to it through an opening). fresh: the caller's flag,
+/// cleared (the cell may be the walk's head).
+fun serve(x, m, d, n, ok, cnt, t1, t2, fresh) {
+    if(MAZE.RNG != 0d0) {
+        x = (MAZE.RNG - 0d1);
+        in_tree(ok, x, t1, t2);
+        if(ok) {
+            free_dirs(m, x, 0d0, d, n, ok, cnt, t1, t2);
+            while(m != 0d0) {
+                pick_dir(d, m, t1);
+                link(n, x, d, ok, t1, t2);
+                free_dirs(m, x, 0d0, d, n, ok, cnt, t1, t2);
+            }
+            MAZE.RNG = 0d0;
+            fresh = 0d0;
+        }
+    }
 }
 
 /// Grow from cell s (entered going `came`, used up): walk into free neighbours, back up along the
@@ -527,6 +582,7 @@ fun grow(ok, s, came, tgt, tw, c, d, n, m, cnt, k, g, t1, t2, t3, steps, fresh) 
     g = 0d1;
     fresh = 0d0;
     while(g) {
+        serve(arg[0x3e], m, d, n, k, cnt, t1, t2, fresh);
         free_dirs(m, c, fresh, d, n, k, cnt, t1, t2);
         fresh = 0d0;
         spend(0d4);
@@ -651,35 +707,47 @@ fun forest_generate() {
             if(arg[0x3a] != arg[0x1c]) {
                 arg[0x18] = arg[0x32];
                 grow(arg[0x16], arg[0x3a], arg[0x18], arg[0x1c], FCFG.TOWARD, arg[0x02], arg[0x04], arg[0x06], arg[0x0e], arg[0x1a], arg[0x0a], arg[0x28], arg[0x10], arg[0x12], arg[0x14], arg[0x38], arg[0x36]);
+                if(arg[0x16] == 0d0) {
+                    in_tree(arg[0x16], arg[0x1c], arg[0x10], arg[0x12]); // joined by a settled cell's side passage
+                }
             }
             if(arg[0x16]) {
-                // A side passage off the way's cells, from the far exit back, on a roll below FCFG.BRANCH.
-                arg[0x0c] = arg[0x1c];
-                while(arg[0x0c] != arg[0x24]) {
-                    rnd_below(arg[0x10], 0d256);
-                    if(arg[0x10] < FCFG.BRANCH) {
+                // Re-root at the far exit (PHASE.WAY): the pointers lead from the cell you came into along
+                // the way, and the owl's way is known.
+                MAZE.PHASE = (MAZE.PHASE | 0d128); // ROOTING: no cell is shown while pointers are half turned
+                reroot_paced(arg[0x1c], arg[0x02], arg[0x04], arg[0x1e], arg[0x2e], arg[0x10], arg[0x12]);
+                MAZE.PHASE = ((MAZE.PHASE & 0x7f) | 0d32);
+                // A side passage off the way's cells, from your end, on a roll below FCFG.BRANCH.
+                arg[0x0c] = arg[0x3a];
+                arg[0x34] = 0d1;
+                while(arg[0x34]) {
+                    serve(arg[0x3e], arg[0x0e], arg[0x04], arg[0x06], arg[0x0a], arg[0x1a], arg[0x10], arg[0x12], arg[0x36]);
+                    if(randrange(0d256) < FCFG.BRANCH) {
                         free_dirs(arg[0x0e], arg[0x0c], 0d0, arg[0x04], arg[0x06], arg[0x0a], arg[0x1a], arg[0x10], arg[0x12]);
                         spend(0d4);
                         if(arg[0x0e] != 0d0) {
-                            degree(arg[0x1a], arg[0x0e]);
-                            rnd_below(arg[0x0a], arg[0x1a]);
-                            nth_dir(arg[0x04], arg[0x0e], arg[0x0a], arg[0x10], arg[0x12]);
-                            spend(0d3);
+                            pick_dir(arg[0x04], arg[0x0e], arg[0x10]);
                             link(arg[0x06], arg[0x0c], arg[0x04], arg[0x00], arg[0x10], arg[0x12]);
                         }
                     }
-                    get_ptr(arg[0x04], arg[0x0c], arg[0x10]);
-                    step_of(arg[0x0c], arg[0x0c], arg[0x04]);
-                    arg[0x38]++;
+                    if(arg[0x0c] == arg[0x1c]) {
+                        arg[0x34] = 0d0;
+                    } else {
+                        get_ptr(arg[0x04], arg[0x0c], arg[0x10]);
+                        step_of(arg[0x0c], arg[0x0c], arg[0x04]);
+                    }
                     spend(0d4);
                 }
-                // The rest, grown from each cell of the way (its side passages first, then the cell): a cell
-                // still out is next to one of them (a cell the walk backed out of had no free neighbour).
-                arg[0x0c] = arg[0x1c];
-                arg[0x30] = 0d255;
-                while(arg[0x0c] != arg[0x24]) {
+                // The rest, grown from each cell of the way, from your end (its side passages first, then the
+                // cell): a cell still out is next to one of them (a cell the walk backed out of had no free
+                // neighbour). The cells near you settle first: a room change shows a settled cell at once.
+                arg[0x0c] = arg[0x3a];
+                arg[0x30] = arg[0x24];
+                arg[0x20] = 0d1;
+                while(arg[0x20]) {
                     arg[0x34] = 0d0;
                     while(arg[0x34] < 0d5) {
+                        serve(arg[0x3e], arg[0x0e], arg[0x04], arg[0x06], arg[0x0a], arg[0x1a], arg[0x10], arg[0x12], arg[0x36]);
                         arg[0x08] = arg[0x0c];
                         arg[0x2e] = 0d1;
                         if(arg[0x34] < 0d4) {
@@ -705,9 +773,25 @@ fun forest_generate() {
                         arg[0x34]++;
                         spend(0d3);
                     }
-                    arg[0x30] = arg[0x0c];
-                    get_ptr(arg[0x04], arg[0x0c], arg[0x10]);
-                    step_of(arg[0x0c], arg[0x0c], arg[0x04]);
+                    if(arg[0x0c] == arg[0x1c]) {
+                        arg[0x20] = 0d0;
+                    } else {
+                        arg[0x30] = arg[0x0c];
+                        get_ptr(arg[0x04], arg[0x0c], arg[0x10]);
+                        step_of(arg[0x0c], arg[0x0c], arg[0x04]);
+                    }
+                    spend(0d1);
+                }
+                // Cells that settled early gave side passages away from the way: grow from any cell with a free
+                // neighbour (none without such requests).
+                arg[0x08] = 0d0;
+                while(arg[0x08] < (MAZE.H * 0d10)) {
+                    in_tree(arg[0x16], arg[0x08], arg[0x10], arg[0x12]);
+                    if(arg[0x16]) {
+                        arg[0x18] = 0d4;
+                        grow(arg[0x16], arg[0x08], arg[0x18], 0d255, 0d0, arg[0x02], arg[0x04], arg[0x06], arg[0x0e], arg[0x1a], arg[0x0a], arg[0x28], arg[0x10], arg[0x12], arg[0x14], arg[0x38], arg[0x36]);
+                    }
+                    arg[0x08]++;
                     spend(0d1);
                 }
                 // Every cell in the tree?
@@ -725,6 +809,8 @@ fun forest_generate() {
             }
             if(arg[0x2c]) {
                 // A cell had no neighbour with room left (every one at three sides): start over after the first step.
+                MAZE.ORIGIN = arg[0x24];
+                MAZE.PHASE = (MAZE.PHASE & 0xdf); // not WAY
                 start_growth(arg[0x2a], arg[0x00], arg[0x10], arg[0x12]);
                 add_to_tree(arg[0x24], arg[0x00], arg[0x10]);
                 link(arg[0x3a], arg[0x24], arg[0x32], arg[0x00], arg[0x10], arg[0x12]);
@@ -875,14 +961,12 @@ fun forest_enter() {
             MAZE.H = FCFG.H2;
             MAZE.BASE = 0d150;
         }
+        // The seed only varies the canopy (cell * 7 + seed); every choice draws from the game's own generator.
         MAZE.SEED = FCFG.SEED;
         if(MAZE.SEED == 0d0) {
-            MAZE.SEED = time[0x00];
+            MAZE.SEED = randrange(0xffff);
         }
-        if(MAZE.SEED == 0d0) {
-            MAZE.SEED = 0d1;
-        }
-        MAZE.RNG = MAZE.SEED;
+        MAZE.RNG = 0d0; // unused: the game's generator draws
 
         // Clear: no loops, no hosts (the word at HOSTS + 16 spills into TREE: the generator fills every
         // pointer before the first cell is looked up).
@@ -991,12 +1075,29 @@ fun forest_lookup() {
     if((MAZE.PHASE & 0d4) != 0d0) {
         arg[0x24] = MAZE.EXIT;
     }
+    // Any other cell: once the maze is done, or (twisty, no loops) once it is settled: no cell can join it
+    // any more, so its sides cannot change. Not yet: ask the generator to settle it (MAZE.RNG = cell + 1)
+    // and set PHASE.HURRY (it pauses rarely meanwhile: the screen is black).
     if(arg[0x1c] != arg[0x24]) {
-        while(((MAZE.PHASE & 0d2) == 0d0) && (MAZE.STATE != 0d0)) {
-            yield();
+        arg[0x2c] = 0d0;
+        while((arg[0x2c] == 0d0) && (MAZE.STATE != 0d0)) {
+            if((MAZE.PHASE & 0d2) != 0d0) {
+                arg[0x2c] = 0d1;
+            } else if((FCFG.TWISTY != 0d0) && (FCFG.LOOPS == 0d0) && ((MAZE.PHASE & 0d144) == 0d16)) {
+                settled(arg[0x2c], arg[0x1c], arg[0x04], arg[0x06], arg[0x16], arg[0x0a], arg[0x10], arg[0x12]);
+                if(arg[0x2c] == 0d0) {
+                    MAZE.RNG = (arg[0x1c] + 0d1); // ask the generator to settle it
+                }
+            }
+            if(arg[0x2c] == 0d0) {
+                MAZE.PHASE = (MAZE.PHASE | 0d64);
+                yield();
+            }
         }
+        MAZE.RNG = 0d0;
+        MAZE.PHASE = (MAZE.PHASE & 0xbf);
     }
-    if(FCFG.SHIFT && ((MAZE.PHASE & 0d8) != 0d0)) { // not in the first room change: the generator may still run
+    if(FCFG.SHIFT && ((MAZE.PHASE & 0d10) == 0d10)) { // done, and not the first room change
         if(MAZE.STATE == 0d1) {
             arg[0x2a] = FCFG.S1;
         } else {

@@ -1,8 +1,9 @@
 // Ownership: the Dark Forest the game generates itself (docs/scripts/dark-forest.md §6): an Origin Shift
 // maze, two bits per cell in the temp block, made by room 0x22's enter script when the block is empty
 // and optionally shifted while you walk. This is the reference model: the Everscript generator
-// (evs/dark-forest.evs) does exactly these steps with the same random numbers, and tests compare the
-// block the game holds with this model's. Pure.
+// (evs/dark-forest.evs) takes these steps, drawing from the game's own generator (so its forest is one
+// this model could make, not the same one; the model draws xorshift16 for previews and tests). The
+// in-game walk checks the block for consistency instead (tools/dark-forest/walk.mts --dynamic). Pure.
 //
 // A maze is a tree: every cell points at one neighbour, all pointers lead to one cell, the origin.
 // Two cells are joined when one points at the other. The tree is grown way first: a walk from the cell
@@ -37,12 +38,13 @@ export const BLOCK = {
     LOOPS: 17, HOSTS: 25, TREE: 42, PHASE: 77, SIZE: 78,
 } as const;
 /**
- * PHASE bits: the cell you came into has its sides (it can be looked up), the maze is done (any cell can),
- * you came in by the exit side, the first cell was looked up (shifting starts with the next room change:
- * the first one runs while the generator still draws random numbers), the tree is growing (LOOPS and
- * HOSTS are its bitmap meanwhile).
+ * PHASE bits: the cell you came into has its sides (it can be looked up), the maze is done, you came in by
+ * the exit side, the first cell was looked up, the tree is growing (LOOPS and HOSTS are its bitmap
+ * meanwhile), the twisty way is grown and the tree rooted at the far exit (settled cells can be looked up
+ * before DONE), and a room change waits for the generator (it stops pausing for the game meanwhile: the
+ * screen is black anyway).
  */
-export const PHASE = { TREE: 1, DONE: 2, FROM_EXIT: 4, SEEN: 8, GROWING: 16 } as const;
+export const PHASE = { TREE: 1, DONE: 2, FROM_EXIT: 4, SEEN: 8, GROWING: 16, WAY: 32, HURRY: 64 } as const;
 /**
  * Where the block starts in the temp area. Room 0x22's own scripts use temp bytes 0-14 (the flag byte 0,
  * the words at 1, 3, 5, 7, 9, 11 and 13; census in docs/scripts/dark-forest.md §6). Everscript's
@@ -67,6 +69,8 @@ export interface DynamicConfig {
     twisty: boolean;
     /** The generator's VM work between pauses (dynamic-rom.ts VM_BUDGET when left out). Pacing only: the maze is the same. */
     budget?: number;
+    /** The same while a room change waits (dynamic-rom.ts VM_HURRY when left out). */
+    hurry?: number;
     /** The owl perches on every cell of the way from the part's entrance to its exit. */
     owls: boolean;
     /** Shift on every room change (off: the maze stays as it was made until you leave). */
@@ -113,7 +117,7 @@ export function configProblems(c: DynamicConfig): string[] {
     return out;
 }
 
-/** xorshift16 (7, 9, 8); `below(n)` = the high byte times n, over 256 (n <= 255). */
+/** The model's own random numbers (previews, tests): xorshift16 (7, 9, 8); `below(n)` = the high byte times n, over 256 (n <= 255). The game draws from its generator instead. */
 export function next(x: number): number {
     x ^= (x << 7) & 0xffff; x ^= x >> 9; x ^= (x << 8) & 0xffff;
     return x & 0xffff;
@@ -140,6 +144,10 @@ export class Forest {
         const col = c % 10;
         return d === 0 ? c >= 10 : d === 1 ? col < this.w - 1 : d === 2 ? c + 10 < this.limit : col > 0;
     }
+    /** A block read while the tree grows (PHASE.GROWING): its bitmap of the cells in the tree (LOOPS and HOSTS bytes), else null. */
+    growing: Uint8Array | null = null;
+    /** Cell `x` is in the tree: always, but while a block read mid-growth says otherwise (a cell not in it points nowhere). */
+    grown(x: number): boolean { return !this.growing || ((this.growing[x >> 3] >> (x & 7)) & 1) === 1; }
     /** `x` points at `c` (the origin points nowhere). */
     pointsAt(x: number, c: number): boolean { return x !== this.origin && x + STEP[this.ptr(x)] === c; }
     entrySide(): number { return this.state === 1 ? 1 : 8; }
@@ -148,8 +156,8 @@ export class Forest {
     /** Open sides of local cell `c` (N 1, E 2, S 4, W 8): its pointer, neighbours pointing at it, loops, exits. */
     sides(c: number): number {
         let s = c !== this.origin ? 1 << this.ptr(c) : 0;
-        for (let d = 0; d < 4; d++) if (this.inGrid(c, d) && this.pointsAt(c + STEP[d], c)) s |= 1 << d;
-        for (const e of this.loops) {
+        for (let d = 0; d < 4; d++) if (this.inGrid(c, d) && this.pointsAt(c + STEP[d], c) && this.grown(c + STEP[d])) s |= 1 << d;
+        for (const e of (this.phase & PHASE.GROWING ? [] : this.loops)) {
             if (e === NONE) continue;
             const [a, d] = this.loopAt(e);
             if (a === c) s |= 1 << d;
@@ -330,5 +338,6 @@ export function decodeBlock(b: ArrayLike<number>): Forest {
     f.hosts = Array.from({ length: MAX_HOSTS }, (_, i) => b[BLOCK.HOSTS + i]);
     f.tree = Uint8Array.from({ length: 35 }, (_, i) => b[BLOCK.TREE + i]);
     f.phase = b[BLOCK.PHASE];
+    if (f.phase & PHASE.GROWING) f.growing = Uint8Array.from({ length: 18 }, (_, i) => b[BLOCK.LOOPS + i]);
     return f;
 }
