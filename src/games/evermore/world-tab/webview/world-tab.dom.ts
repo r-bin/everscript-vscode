@@ -2,7 +2,8 @@
 // Bundled by tools/bundle-pages.mts as dist/webview/world-tab.js (global WorldTab).
 // Strictly follows webview-dom-safety: dataset bind guard, target walk-up, [hidden] CSS, no alerts.
 
-import type { ConnectionKind, WorldGraph } from '../../script-model/world-graph-types';
+import type { ConnectionKind, EdgeExitScript, WorldGraph } from '../../script-model/world-graph-types';
+import type { EdgeScriptState } from './world-debug.dom';
 import { layoutWorldAtlas, visibleAtlasRooms, type AtlasLayout } from './world-atlas-layout.dom';
 import { atlasBranchGroups, branchDecision } from './world-atlas-branches.dom';
 import { createAtlasRenderQueue, renderAtlasViewportSvgHtml, type AtlasSyncStatus } from './world-atlas-render.dom';
@@ -34,8 +35,10 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         bundleEdges: true,
         randomisableOnly: false,
         requirementsMode: false,
+        debugMode: false,
         showDetails: false,
         chainsCollapsed: false,
+        edgeScripts: new Map<number, EdgeScriptState>(),
         actFilter: '',
         query: '',
         selectedRoom: null as number | null,
@@ -71,7 +74,9 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     });
 
     function updateHud(status?: AtlasSyncStatus): void {
-        const audit = st.requirementsMode
+        const audit = st.debugMode
+            ? 'Exit Debug · Green=Easily identified · Yellow=Needs review · Red=Way too much script / missed · '
+            : st.requirementsMode
             ? 'Requirements · Orange 🐕=Dog only · Blue 👦=Boy only · Purple 🔒=condition · Teal ⇢=sets next room · '
             : st.randomisableOnly
             ? 'Randomisable audit · Green=1:1 Optimal · Amber=1:1 Review · Cyan dashed=One-way/Unpaired · '
@@ -137,7 +142,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     function renderFilters(): void {
         if (!st.graph) { elFilters.innerHTML = ''; return; }
-        elFilters.innerHTML = renderFiltersHtml(st.graph, st.enabledKinds, st.bundleEdges, st.showDetails, st.randomisableOnly, st.requirementsMode);
+        elFilters.innerHTML = renderFiltersHtml(st.graph, st.enabledKinds, st.bundleEdges, st.showDetails, st.randomisableOnly, st.requirementsMode, st.debugMode);
     }
 
     function renderStats(): void {
@@ -166,6 +171,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             actFilter: st.actFilter, selectedRoom: st.selectedRoom, selectedEdge: st.selectedEdge, chainStepMap,
             randomisableOnly: st.randomisableOnly,
             requirementsMode: st.requirementsMode,
+            debugMode: st.debugMode,
         };
         elViewport.innerHTML = st.viewMode === 'atlas' && st.atlasLayout
             ? renderAtlasViewportSvgHtml({ ...params, layout: st.atlasLayout })
@@ -182,7 +188,17 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             st.graph,
             { room: st.selectedRoom, edge: st.selectedEdge, chain: st.selectedChain, bundleIds: st.selectedBundle },
             Boolean(gotoRoom),
+            st.debugMode,
+            st.selectedEdge !== null ? st.edgeScripts.get(st.selectedEdge) : undefined,
         );
+    }
+
+    function requestEdgeScript(edgeId: number | null): void {
+        if (!st.debugMode || edgeId === null || !st.graph?.edges[edgeId]) return;
+        const cur = st.edgeScripts.get(edgeId);
+        if (cur && (cur.loading || cur.script)) return;
+        st.edgeScripts.set(edgeId, { loading: true, script: null });
+        post({ command: 'worldEdgeScript', edgeId });
     }
 
     function clearSelection(): void {
@@ -199,6 +215,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         st.error = error;
         st.layout = graph ? layoutWorldGraph(graph) : null;
         st.atlasLayout = null;
+        st.edgeScripts.clear();
         atlasQueue.reset();
         refreshAll();
         if (activeLayout()) fitGraph();
@@ -266,7 +283,13 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         }
 
         if (t.closest('[data-wld-rando-only]')) { st.randomisableOnly = !st.randomisableOnly; syncPresetButtons(); refreshAll(); return; }
-        if (t.closest('[data-wld-req]')) { st.requirementsMode = !st.requirementsMode; refreshAll(); return; }
+        if (t.closest('[data-wld-req]')) { st.requirementsMode = !st.requirementsMode; if (st.requirementsMode) st.debugMode = false; refreshAll(); return; }
+        if (t.closest('[data-wld-debug]')) {
+            st.debugMode = !st.debugMode;
+            if (st.debugMode) { st.requirementsMode = false; requestEdgeScript(st.selectedEdge); }
+            refreshAll();
+            return;
+        }
         if (t.closest('[data-wld-bundle]')) { st.bundleEdges = !st.bundleEdges; refreshAll(); return; }
         if (t.closest('[data-wld-details]')) { st.showDetails = !st.showDetails; renderFilters(); return; }
         if (t.closest('[data-wld-toggle-chains]')) { st.chainsCollapsed = !st.chainsCollapsed; renderGraph(); return; }
@@ -311,6 +334,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             const rawIds = edgeEl.dataset.wldBundleIds;
             st.selectedBundle = rawIds ? rawIds.split(',').map(Number) : null;
             st.selectedRoom = null; st.selectedChain = null;
+            requestEdgeScript(st.selectedEdge);
             renderGraph(); renderInspector();
             return;
         }
@@ -336,9 +360,14 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     elSearch.addEventListener('input', () => { st.query = elSearch.value.trim(); renderGraph(); });
 
     window.addEventListener('message', (ev) => {
-        const msg = ev.data as { command?: string; graph?: WorldGraph | null; error?: string; mapId?: number; imageUri?: string | null };
+        const msg = ev.data as { command?: string; graph?: WorldGraph | null; error?: string; mapId?: number; imageUri?: string | null; edgeId?: number; script?: EdgeExitScript | null };
         if (!msg) return;
         if (msg.command === 'worldGraph') { applyGraph(msg.graph ?? null, msg.error ?? ''); return; }
+        if (msg.command === 'worldEdgeScript' && typeof msg.edgeId === 'number') {
+            st.edgeScripts.set(msg.edgeId, { loading: false, script: msg.script ?? null, error: msg.error });
+            if (st.debugMode && st.selectedEdge === msg.edgeId) renderInspector();
+            return;
+        }
         if (msg.command === 'worldMapRender' && typeof msg.mapId === 'number') {
             const status = atlasQueue.onMapRendered(msg.mapId, msg.imageUri ?? null, elViewport, st.atlasLayout, currentViewBox(), st.actFilter, st.viewMode === 'atlas');
             if (st.viewMode === 'atlas') updateHud(status);

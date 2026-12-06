@@ -72,16 +72,17 @@ async function unit() {
         assert.ok(!html.includes('__WORLD_JS__'));
     });
 
-    await test('handlesWorldMessage claims worldInit, worldExport, and worldRenderMap', () => {
+    await test('handlesWorldMessage claims worldInit, worldExport, worldRenderMap, and worldEdgeScript', () => {
         assert.ok(handlesWorldMessage('worldInit'));
         assert.ok(handlesWorldMessage('worldExport'));
         assert.ok(handlesWorldMessage('worldRenderMap'));
+        assert.ok(handlesWorldMessage('worldEdgeScript'));
         assert.ok(!handlesWorldMessage('routesInit'));
         assert.ok(!handlesWorldMessage('constructor'));
     });
 
-    await test('host handles missing ROM and invalid mapId gracefully', () => {
-        const posted: Array<{ command: string; rom?: boolean; imageUri?: string | null; error?: string }> = [];
+    await test('host handles missing ROM and invalid mapId/edgeId gracefully', () => {
+        const posted: Array<{ command: string; rom?: boolean; imageUri?: string | null; script?: unknown; error?: string }> = [];
         handleWorldMessage({ command: 'worldInit' }, deps(null, posted));
         assert.strictEqual(posted[0].command, 'worldGraph');
         assert.strictEqual(posted[0].rom, false);
@@ -91,6 +92,12 @@ async function unit() {
         handleWorldMessage({ command: 'worldRenderMap', mapId: -1 }, deps(null, posted));
         assert.strictEqual(posted[2].command, 'worldMapRender');
         assert.ok(posted[2].error);
+        handleWorldMessage({ command: 'worldEdgeScript', edgeId: 0 }, deps(null, posted));
+        assert.strictEqual(posted[3].command, 'worldEdgeScript');
+        assert.strictEqual(posted[3].script, null);
+        handleWorldMessage({ command: 'worldEdgeScript', edgeId: -1 }, deps(null, posted));
+        assert.strictEqual(posted[4].command, 'worldEdgeScript');
+        assert.ok(posted[4].error);
     });
 
     await test('layoutWorldAtlas sizes maps from header dimensions without overlap and culls off-screen maps', () => {
@@ -210,14 +217,29 @@ async function dom(rom: Buffer | null) {
     const out: object[] = [];
     const pump = async () => {
         for (let round = 0; round < 20; round++) {
-            const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string; mapId?: number }> }).__posted.splice(0));
+            const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string; mapId?: number; edgeId?: number }> }).__posted.splice(0));
             if (asked.length === 0) break;
             for (const m of asked) {
                 if (handlesWorldMessage(m.command)) {
                     if (m.command === 'worldRenderMap' && typeof m.mapId === 'number') renderRequests.push(m.mapId);
                     if (rom) handleWorldMessage(m, deps(rom, out));
                     else if (m.command === 'worldRenderMap') out.push({ command: 'worldMapRender', mapId: m.mapId, imageUri: TINY_PNG });
-                    else out.push({ command: 'worldGraph', graph: syntheticGraph(), rom: true });
+                    else if (m.command === 'worldEdgeScript') {
+                        const syn = syntheticGraph().edges[m.edgeId ?? 0];
+                        out.push({
+                            command: 'worldEdgeScript', edgeId: m.edgeId,
+                            script: syn ? {
+                                edgeId: syn.id, scriptEntry: syn.scriptEntry, changeMapAt: syn.changeMapAt,
+                                audit: { quality: syn.splitClean ? 'good' : 'review', reason: syn.splitClean ? 'Clean minimal exit block' : '1 unclassified pre-op', hasBlock: true, blockIns: 3, destPrepIns: 2, departureIns: 1, excludedIns: 0, unknownPreOpCount: syn.unknownPreOps.length, scriptTotalIns: 3 },
+                                exitScript: (syn.destinationPrep ?? []).map((t, i) => ({ line: i, addr: syn.changeMapAt, indent: 0, text: `${t};`, role: 'prep' })),
+                                blockLines: [
+                                    { line: 0, addr: syn.scriptEntry, indent: 0, text: 'call_id(PREPARE_ROOM_CHANGE);', role: 'anim' },
+                                    { line: 1, addr: syn.changeMapAt, indent: 0, text: 'load_map(STRONGHEART_INSIDE, 18, 35);', role: 'prep' },
+                                ],
+                                contextLines: [],
+                            } : null,
+                        });
+                    } else out.push({ command: 'worldGraph', graph: syntheticGraph(), rom: true });
                 }
             }
             for (const m of out.splice(0)) await page.evaluate((x) => window.postMessage(x, '*'), m);
@@ -510,6 +532,60 @@ async function dom(rom: Buffer | null) {
             await page.click('[data-wld-mode="graph"]');
         });
     }
+
+    await test('Exit Debug mode colors edges by block quality and inspects next-room-prep exit scripts', async () => {
+        if (await page.locator('#wld-side [data-wld-clear]').count()) await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-preset="doors"]');
+        await page.click('[data-wld-debug]');
+        assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 1);
+        const hud = await page.textContent('#wld-hud');
+        assert.ok(hud && hud.includes('Exit Debug'), 'HUD must display Exit Debug legend');
+        const overviewText = await page.locator('#wld-side').innerText();
+        assert.ok(overviewText.includes('EXIT DEBUG OVERVIEW'), 'overview must show Exit Debug summary');
+        if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-debug-overview.png') });
+
+        // Click a connection (0x33 -> 0x34 in ROM, or edge #0 in synthetic graph) and inspect extracted exit script.
+        if (rom) {
+            await page.click('#wld-rail [data-wld-room="51"]');
+            await page.locator('#wld-side .wld-erow', { hasText: '0x34' }).first().click();
+        } else {
+            await page.locator('#wld-viewport .wld-edge').first().click({ force: true });
+        }
+        await pump();
+        const goodSide = await page.locator('#wld-side').innerText();
+        assert.ok(goodSide.includes('IDENTIFIED EXIT SCRIPT'), 'inspector must show Identified Exit Script');
+        assert.ok(goodSide.includes('DETECTED EXIT_ROOM BLOCK'), 'inspector must show Detected exit_room Block');
+        assert.ok(goodSide.includes('load_map(') || goodSide.includes('LOAD_MAP('), 'identified exit script must show load_map');
+        assert.ok(await page.locator('#wld-side .wld-dbg-banner.wld-dbg-good').count() === 1, 'clean door must show green banner');
+        if (rom) {
+            const prepCode = await page.locator('#wld-side .wld-dbg-code').first().innerText();
+            assert.ok(prepCode.includes('IN_ANIMATION') && !prepCode.includes('fade_out'), 'prep script includes IN_ANIMATION and omits fade_out');
+        }
+        if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-debug-edge-good.png') });
+
+        if (rom) {
+            // Inspect a Red oversized block (Windwalker 0x04 -> 0x36) via overview/rail.
+            await page.click('#wld-side [data-wld-clear]');
+            await page.click('#wld-rail [data-wld-room="4"]');
+            await page.locator('#wld-side .wld-erow', { hasText: '0x36' }).first().click();
+            await pump();
+            assert.strictEqual(await page.locator('#wld-side .wld-dbg-banner.wld-dbg-poor').count(), 1, 'Windwalker exit must show red banner');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-debug-edge-poor.png') });
+
+            // Check Map Atlas in Exit Debug mode.
+            await page.selectOption('#wld-act', 'Prehistoria');
+            await page.click('[data-wld-mode="atlas"]');
+            await pump();
+            assert.ok(await page.locator('#wld-viewport .wld-trig-dbg-good, #wld-viewport .wld-trig-dbg-review, #wld-viewport .wld-trig-dbg-poor').count() >= 1, 'Atlas triggers must carry debug quality outlines');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-debug-atlas.png') });
+            await page.selectOption('#wld-act', '');
+            await page.click('[data-wld-mode="graph"]');
+        }
+
+        await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-debug]');
+        assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 0);
+    });
 
     await test('no page errors', () => assert.deepStrictEqual(errors, []));
     await browser.close();

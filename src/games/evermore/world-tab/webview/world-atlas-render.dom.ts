@@ -10,6 +10,7 @@ import { esc, roomById } from './world-inspector.dom';
 import { KIND_META } from './world-layout.dom';
 import { edgeVisual } from './world-inspector.dom';
 import { edgeGatePillSvg, requirementsTip, triggerGateClass, triggerGateSvg } from './world-conditions.dom';
+import { debugTip, debugWorstEdge, triggerDebugClass } from './world-debug.dom';
 import { atlasBranchGroups, branchGroupSvg } from './world-atlas-branches.dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -31,6 +32,7 @@ export interface AtlasRenderParams {
     chainStepMap: ReadonlyMap<number, number> | null;
     randomisableOnly?: boolean;
     requirementsMode?: boolean;
+    debugMode?: boolean;
 }
 
 export interface AtlasViewBox {
@@ -75,8 +77,8 @@ function renderAtlasEdgesWithSlots<T extends { primary: Pick<WorldEdge, 'sourceM
 
 /** Render Act-highlighted zones, ROM-header-sized map placeholders, triggers, entrances, and edges. */
 export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
-    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap, randomisableOnly, requirementsMode } = p;
-    const edgeVis = (e: WorldEdge) => edgeVisual(e, randomisableOnly, requirementsMode);
+    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap, randomisableOnly, requirementsMode, debugMode } = p;
+    const edgeVis = (e: WorldEdge) => edgeVisual(e, randomisableOnly, requirementsMode, debugMode);
     const zones = lay.zones
         .filter((z) => !actFilter || z.act === actFilter)
         .map((z) => {
@@ -118,9 +120,9 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
         }
         const trigs = [...trigSeen.values()].map(({ e, all }) => {
             const tr = triggerRectInAtlas(box, e.rectSvg!);
-            const tcls = (e.sourceKind === 'step-on' ? 'wld-trig wld-trig-step' : 'wld-trig wld-trig-b') + triggerGateClass(all);
+            const tcls = (e.sourceKind === 'step-on' ? 'wld-trig wld-trig-step' : 'wld-trig wld-trig-b') + (debugMode ? triggerDebugClass(all) : triggerGateClass(all));
             const dst = roomById(g, e.targetMap);
-            const tip = `${e.sourceKind} → ${dst?.hex ?? '?'} ${dst?.shortName ?? ''} (${KIND_META[e.kind].label}${all.length > 1 ? ` · ${all.length} targets` : ''})${requirementsTip(e)}`;
+            const tip = `${e.sourceKind} → ${dst?.hex ?? '?'} ${dst?.shortName ?? ''} (${KIND_META[e.kind].label}${all.length > 1 ? ` · ${all.length} targets` : ''})${debugMode ? debugTip(e) : requirementsTip(e)}`;
             const tx = tr.x - box.x, ty = tr.y - box.y;
             return `<rect class="${tcls}" data-wld-edge="${e.id}" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${tr.w.toFixed(1)}" height="${tr.h.toFixed(1)}"><title>${esc(tip)}</title></rect>` +
                 triggerGateSvg(all, tx, ty);
@@ -158,12 +160,12 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
     const bgBranchSvg = bgBranch.groups.map((grp) => branchGroupSvg(grp, lay.pos, { vis: edgeVis, roomHex, cls: dim, selectedEdge: null, chainStepMap: null })).join('');
     const bgItems = atlasEdgeItems(bgBranch.rest, bundleEdges);
     const bgSvg = renderAtlasEdgesWithSlots(bgItems, lay.pos, (item, d) => {
-        const e = item.primary;
+        const e = debugMode ? debugWorstEdge(g, item.edgeIds, item.primary) : item.primary;
         const m = edgeVis(e);
         const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
         const startArr = item.bidirectional ? ' marker-start="url(#wld-arr)"' : '';
         const ids = item.edgeIds.join(',');
-        const tip = `${roomById(g, e.sourceMap)?.hex} ${item.bidirectional ? '↔' : '→'} ${roomById(g, e.targetMap)?.hex} (${m.label})${requirementsTip(e)}`;
+        const tip = `${roomById(g, e.sourceMap)?.hex} ${item.bidirectional ? '↔' : '→'} ${roomById(g, e.targetMap)?.hex} (${m.label})${debugMode ? debugTip(e) : requirementsTip(e)}`;
         return `<path class="wld-edge wld-atlas-edge${item.bidirectional ? ' wld-bundled' : ''}${dim}" data-wld-edge="${e.id}" data-wld-bundle-ids="${ids}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash}${startArr} marker-end="url(#wld-arr)"><title>${esc(tip)}</title></path>`;
     });
 
@@ -176,7 +178,7 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
             const m = edgeVis(e);
             const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
             const sel = selectedEdge === e.id ? ' wld-esel' : '';
-            let h = `<path class="wld-edge wld-atlas-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})${esc(requirementsTip(e))}</title></path>`;
+            let h = `<path class="wld-edge wld-atlas-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})${esc(debugMode ? debugTip(e) : requirementsTip(e))}</title></path>`;
             const step = chainStepMap?.get(e.id);
             if (step !== undefined) {
                 h += `<g class="wld-step-badge" data-wld-edge="${e.id}" transform="translate(${mx},${my})"><circle r="8" fill="${m.color}"/><text y="3.5">${step}</text></g>`;

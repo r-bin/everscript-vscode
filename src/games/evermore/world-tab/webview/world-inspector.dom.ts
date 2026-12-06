@@ -5,6 +5,10 @@ import type { ConnectionKind, CutsceneChain, WorldAct, WorldEdge, WorldGraph, Wo
 import { EDGE_CATEGORIES, KIND_META, bundleVisibleEdges, edgePathInfo, isRandomisableDoor, randoAuditStyle, type GraphLayout } from './world-layout.dom';
 import { edgeExtractionHtml, overviewDiagnosticsHtml, roomMatchingSummaryHtml } from './world-inspector-format.dom';
 import { edgeGatePillSvg, edgeRequirementsHtml, gateBadgesHtml, requirementCounts, requirementsStyle, requirementsTip } from './world-conditions.dom';
+import {
+    debugBadgeHtml, debugChipHtml, debugStyle, debugTip, debugWorstEdge,
+    renderDebugOverviewHtml, renderEdgeDebugPanelHtml, type EdgeScriptState,
+} from './world-debug.dom';
 
 const KIND_ORDER = Object.keys(KIND_META) as ConnectionKind[];
 const ACT_LIST: readonly WorldAct[] = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'];
@@ -18,7 +22,7 @@ export const roomById = (g: WorldGraph, id: number | null | undefined): WorldNod
     return direct && direct.mapId === id ? direct : g.rooms.find((r) => r.mapId === id);
 };
 
-function edgeRowHtml(g: WorldGraph, e: WorldEdge, isOut: boolean): string {
+function edgeRowHtml(g: WorldGraph, e: WorldEdge, isOut: boolean, debugMode = false): string {
     const peer = roomById(g, isOut ? e.targetMap : e.sourceMap);
     const m = KIND_META[e.kind];
     const trig = e.sourceKind === 'attach_script' ? `attach(${e.hookMask ? '0x' + e.hookMask.toString(16) : ''})`
@@ -28,7 +32,7 @@ function edgeRowHtml(g: WorldGraph, e: WorldEdge, isOut: boolean): string {
     return `<div class="wld-erow" data-wld-edge="${e.id}">` +
         `<span class="wld-kbadge" style="--kcol:${m.color}">${esc(m.label)}</span> ` +
         `<span class="wld-link" data-wld-room="${peer?.mapId ?? 0}"><code>${peer?.hex ?? '?'}</code> ${esc(peer?.shortName ?? '?')}</span>` +
-        gateBadgesHtml(e) +
+        gateBadgesHtml(e) + (debugMode ? debugBadgeHtml(e) : '') +
         `<div class="wld-emeta">${esc(trig)} → (${e.tileX},${e.tileY}) · dir=${e.enterDirection ?? '-'} · ` +
         `${e.bidirectional ? `<span class="wld-ok"><b>Matched 1:1</b> (${e.pairMethod})</span>` : `Unmatched (${e.shufflePool})`} · ` +
         `prep=${prepCount}op · ` +
@@ -42,6 +46,7 @@ export function renderFiltersHtml(
     showDetails: boolean,
     randomisableOnly = false,
     requirementsMode = false,
+    debugMode = false,
 ): string {
     const counts = g.stats.byKind;
     const cats = EDGE_CATEGORIES.map((cat) => {
@@ -59,6 +64,7 @@ export function renderFiltersHtml(
         `title="Show only doors classified as randomisable with audit colors (Green=1:1 Optimal, Amber=1:1 Review, Cyan dashed=One-way)">` +
         `<span class="wld-dot"></span>Randomisable <b>${randoCount}</b></button>` +
         requirementsChipHtml(g, requirementsMode) +
+        debugChipHtml(g, debugMode) +
         `<button class="scr-chip wld-cat${bundleEdges ? ' wld-cat-on' : ''}" data-wld-bundle="1" style="--kcol:#4fc1ff" ` +
         `title="Collapse parallel links between the same two rooms">Bundle parallel</button>` +
         `<button class="scr-chip wld-dtog${showDetails ? ' scr-on' : ''}" data-wld-details="1" aria-expanded="${showDetails}" ` +
@@ -125,6 +131,8 @@ export function renderInspectorHtml(
     g: WorldGraph,
     sel: { room: number | null; edge: number | null; chain: number | null; bundleIds?: readonly number[] | null },
     hasGotoRoom: boolean,
+    debugMode = false,
+    edgeScript?: EdgeScriptState,
 ): string {
     const clearBtn = `<button class="scr-btn wld-clear" data-wld-clear="1" title="Clear focus (Esc)">Clear Focus</button>`;
     if (sel.chain !== null && g.cutsceneChains[sel.chain]) {
@@ -151,7 +159,7 @@ export function renderInspectorHtml(
             ? `<div class="wld-sec-h">Links between these rooms (${siblings.length})</div>` +
               siblings.map((id) => {
                   const se = g.edges[id];
-                  return edgeRowHtml(g, se, se.sourceMap === e.sourceMap);
+                  return edgeRowHtml(g, se, se.sourceMap === e.sourceMap, debugMode);
               }).join('')
             : '';
         return `<div class="wld-head-row"><div class="scr-h">Edge #${e.id}: ${src?.hex} → ${dst?.hex}</div>${clearBtn}</div>` +
@@ -166,6 +174,7 @@ export function renderInspectorHtml(
             `<span>Guards</span><span>${e.guards.length ? e.guards.map((x) => `<code>${esc(x)}</code>`).join('<br>') : '<span class="scr-dim">none</span>'}</span>` +
             `<span>Split</span><span>${e.splitClean ? '<span class="wld-ok">clean</span>' : `<span class="wld-bad">${esc(e.unknownPreOps.join('; '))}</span>`}</span>` +
             `</div>` +
+            (debugMode ? renderEdgeDebugPanelHtml(e, edgeScript) : '') +
             edgeRequirementsHtml(e) +
             edgeExtractionHtml(e) +
             (e.pairedEdgeId !== null ? `<button class="scr-btn wld-jump" data-wld-edge="${e.pairedEdgeId}">Inspect Reverse Edge #${e.pairedEdgeId}</button>` : '') +
@@ -175,8 +184,8 @@ export function renderInspectorHtml(
     const selRoomObj = roomById(g, sel.room);
     if (selRoomObj) {
         const r = selRoomObj;
-        const outs = r.outEdgeIds.map((id) => edgeRowHtml(g, g.edges[id], true)).join('');
-        const ins = r.inEdgeIds.map((id) => edgeRowHtml(g, g.edges[id], false)).join('');
+        const outs = r.outEdgeIds.map((id) => edgeRowHtml(g, g.edges[id], true, debugMode)).join('');
+        const ins = r.inEdgeIds.map((id) => edgeRowHtml(g, g.edges[id], false, debugMode)).join('');
         const inv = r.invariants ? [
             r.checksInAnimation ? 'IN_ANIM' : 'no-IN_ANIM',
             r.checksChangeMusic ? 'CHG_MUS' : 'no-CHG_MUS',
@@ -201,6 +210,7 @@ export function renderInspectorHtml(
     const s = g.stats;
     return `<div class="scr-h">Evermore World Topology</div>` +
         `<div class="scr-sub">Click any room box, edge arrow, or cutscene chain to inspect transitions.</div>` +
+        (debugMode ? renderDebugOverviewHtml(g) : '') +
         overviewDiagnosticsHtml(g) +
         `<div class="wld-sec-h">Shuffle Pools (${s.totalEdges} edges)</div>` +
         `<div class="wld-kv">` +
@@ -306,11 +316,12 @@ export interface ViewportRenderParams {
     chainStepMap: ReadonlyMap<number, number> | null;
     randomisableOnly?: boolean;
     requirementsMode?: boolean;
+    debugMode?: boolean;
 }
 
-/** Edge colour: Requirements mode, else the randomizer audit, else the connection kind. */
-export function edgeVisual(e: WorldEdge, randomisableOnly?: boolean, requirementsMode?: boolean): { color: string; label: string; dash?: string } {
-    return requirementsMode ? requirementsStyle(e) : randomisableOnly ? randoAuditStyle(e) : KIND_META[e.kind];
+/** Edge colour: Debug mode, else Requirements mode, else the randomizer audit, else the connection kind. */
+export function edgeVisual(e: WorldEdge, randomisableOnly?: boolean, requirementsMode?: boolean, debugMode?: boolean): { color: string; label: string; dash?: string } {
+    return debugMode ? debugStyle(e) : requirementsMode ? requirementsStyle(e) : randomisableOnly ? randoAuditStyle(e) : KIND_META[e.kind];
 }
 
 function requirementsChipHtml(g: WorldGraph, on: boolean): string {
@@ -322,8 +333,8 @@ function requirementsChipHtml(g: WorldGraph, on: boolean): string {
 
 /** Render layered Act zones, background edges, room cards, and foreground focused edges. */
 export function renderViewportSvgHtml(p: ViewportRenderParams): string {
-    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap, randomisableOnly, requirementsMode } = p;
-    const edgeVis = (e: WorldEdge) => edgeVisual(e, randomisableOnly, requirementsMode);
+    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap, randomisableOnly, requirementsMode, debugMode } = p;
+    const edgeVis = (e: WorldEdge) => edgeVisual(e, randomisableOnly, requirementsMode, debugMode);
     const zones = lay.zones
         .filter((z) => !actFilter || z.act === actFilter)
         .map((z) => `<g class="wld-zone"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8"/><text x="${z.x + 12}" y="${z.y + 24}">${esc(z.act)}</text></g>`)
@@ -332,23 +343,24 @@ export function renderViewportSvgHtml(p: ViewportRenderParams): string {
     const dim = hasFocus ? ' wld-dim' : '';
     const bgSvg = bundleEdges
         ? renderEdgesWithSlots(bundleVisibleEdges(bgEdges), lay, (b, d, mx, my) => {
-            const m = edgeVis(b.primary);
+            const rep = debugMode ? debugWorstEdge(g, b.edgeIds, b.primary) : b.primary;
+            const m = edgeVis(rep);
             const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
             const startArr = b.bidirectional ? ' marker-start="url(#wld-arr)"' : '';
             const ids = b.edgeIds.join(',');
-            const tip = `${roomById(g, b.sourceMap)?.hex} ${b.bidirectional ? '↔' : '→'} ${roomById(g, b.targetMap)?.hex} (${m.label}${b.count > 1 ? ` ×${b.count}` : ''})`;
-            let h = `<path class="wld-edge wld-bundled${dim}" data-wld-edge="${b.primary.id}" data-wld-bundle-ids="${ids}" data-src="${b.sourceMap}" data-dst="${b.targetMap}" d="${d}" stroke="${m.color}"${dash}${startArr} marker-end="url(#wld-arr)"><title>${esc(tip)}</title></path>`;
+            const tip = `${roomById(g, b.sourceMap)?.hex} ${b.bidirectional ? '↔' : '→'} ${roomById(g, b.targetMap)?.hex} (${m.label}${b.count > 1 ? ` ×${b.count}` : ''})${debugMode ? debugTip(rep) : ''}`;
+            let h = `<path class="wld-edge wld-bundled${dim}" data-wld-edge="${rep.id}" data-wld-bundle-ids="${ids}" data-src="${b.sourceMap}" data-dst="${b.targetMap}" d="${d}" stroke="${m.color}"${dash}${startArr} marker-end="url(#wld-arr)"><title>${esc(tip)}</title></path>`;
             if (b.count > 1) {
                 const lbl = `×${b.count}`;
                 const bw = lbl.length * 6.5 + 8;
-                h += `<g class="wld-ebadge${dim}" data-wld-edge="${b.primary.id}" data-wld-bundle-ids="${ids}" data-src="${b.sourceMap}" data-dst="${b.targetMap}" transform="translate(${mx},${my})"><rect x="${(-bw / 2).toFixed(1)}" y="-8" width="${bw.toFixed(1)}" height="16" rx="8" stroke="${m.color}"/><text y="3.5">${lbl}</text></g>`;
+                h += `<g class="wld-ebadge${dim}" data-wld-edge="${rep.id}" data-wld-bundle-ids="${ids}" data-src="${b.sourceMap}" data-dst="${b.targetMap}" transform="translate(${mx},${my})"><rect x="${(-bw / 2).toFixed(1)}" y="-8" width="${bw.toFixed(1)}" height="16" rx="8" stroke="${m.color}"/><text y="3.5">${lbl}</text></g>`;
             }
             return h;
         })
         : renderEdgesWithSlots(bgEdges, lay, (e, d) => {
             const m = edgeVis(e);
             const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
-            return `<path class="wld-edge${dim}" data-wld-edge="${e.id}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})${esc(requirementsTip(e))}</title></path>`;
+            return `<path class="wld-edge${dim}" data-wld-edge="${e.id}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})${esc(debugMode ? debugTip(e) : requirementsTip(e))}</title></path>`;
         });
 
     const nodes = g.rooms.map((r) => {
@@ -366,7 +378,7 @@ export function renderViewportSvgHtml(p: ViewportRenderParams): string {
             const m = edgeVis(e);
             const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
             const sel = selectedEdge === e.id ? ' wld-esel' : '';
-            let h = `<path class="wld-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})${esc(requirementsTip(e))}</title></path>`;
+            let h = `<path class="wld-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})${esc(debugMode ? debugTip(e) : requirementsTip(e))}</title></path>`;
             const step = chainStepMap?.get(e.id);
             if (step !== undefined) {
                 h += `<g class="wld-step-badge" data-wld-edge="${e.id}" transform="translate(${mx},${my})"><circle r="8" fill="${m.color}"/><text y="3.5">${step}</text></g>`;

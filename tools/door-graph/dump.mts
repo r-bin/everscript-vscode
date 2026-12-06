@@ -115,7 +115,7 @@ function buildStandaloneHtml(g: WorldGraph): string {
         `</head><body class="hrest">${htmlPane}<script>` +
         `window.__WORLD_GRAPH__=${graphJson};` +
         `${bundle}\n` +
-        `WorldTab.setupWorldTab(function(m){if(m&&m.command==='worldExport'){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(window.__WORLD_GRAPH__,null,2)],{type:'application/json'}));a.download='evermore-door-graph.json';a.click();}else if(m&&m.command==='worldRenderMap'){window.postMessage({command:'worldMapRender',mapId:m.mapId,imageUri:null,error:'Standalone HTML (no ROM host)'},'*');}},'world',null);` +
+        `WorldTab.setupWorldTab(function(m){if(m&&m.command==='worldExport'){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(window.__WORLD_GRAPH__,null,2)],{type:'application/json'}));a.download='evermore-door-graph.json';a.click();}else if(m&&m.command==='worldRenderMap'){window.postMessage({command:'worldMapRender',mapId:m.mapId,imageUri:null,error:'Standalone HTML (no ROM host)'},'*');}else if(m&&m.command==='worldEdgeScript'){window.postMessage({command:'worldEdgeScript',edgeId:m.edgeId,script:null,error:'Standalone HTML (no ROM host)'},'*');}},'world',null);` +
         `</script></body></html>`;
 }
 

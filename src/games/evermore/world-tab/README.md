@@ -5,12 +5,13 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 | File | What |
 |---|---|
 | `render-world-tab.ts` | Pure `.wld-pane` HTML scaffold (toolbar with Graph / Map Atlas toggle, connection-kind filter strip, 3-column rail / SVG viewport / inspector) |
-| `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`) with ROM-keyed `WorldGraph` and map render cache |
+| `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`, `worldEdgeScript`) with ROM-keyed `WorldGraph`, map render cache, and per-edge exit-script extraction cache |
 | `map-render.ts` | On-demand room composite renderer (`renderWorldMapThumbnail`, box downscaling for large maps) |
 | `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets (`Doors` includes `cutscene_door` & `one_way_drop`), audit coloring, and curved SVG edge paths |
-| `webview/world-inspector.dom.ts` | Rail filters (`Randomisable` toggle + categories) and right-hand Inspector for rooms, edges, bundles, and multi-room cutscene chains |
+| `webview/world-inspector.dom.ts` | Rail filters (`Randomisable`, `Requirements`, `Exit Debug` + categories) and right-hand Inspector for rooms, edges, bundles, and multi-room cutscene chains |
 | `webview/world-inspector-format.dom.ts` | Door Randomizer phase split (`Relocate w/ Dest` vs `Stays w/ Source`), 1:1 matching summary, and overview diagnostics |
 | `webview/world-conditions.dom.ts` | Requirements display: Dog-only / Boy-only / condition / room-selector badges, the **Requirements** colouring chip, Map Atlas trigger markers, selector pills, the inspector's Requirements section |
+| `webview/world-debug.dom.ts` | Exit Debug mode: Green/Yellow/Red exit-block quality coloring, overview problem list, and swappable next-room-prep script inspector (excluding exit animation) |
 | `webview/world-atlas-layout.dom.ts` | Optional Map Atlas layout sized by ROM header dimensions, trigger/entrance anchors, and viewport culling |
 | `webview/world-atlas-solver.dom.ts` | Zero-overlap, crossing-minimizing 2D port-aware component placement solver for Map Atlas |
 | `webview/world-canvas-input.dom.ts` | Canvas pan/drag, Mac trackpad pinch-to-zoom, two-finger scroll, hover trace, and resize handling |

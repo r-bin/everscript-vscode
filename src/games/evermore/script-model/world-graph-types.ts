@@ -32,6 +32,42 @@ export type ShufflePool =
 
 export type EdgeSourceKind = 'enter' | 'step-on' | 'b-trigger' | 'attach_script';
 
+export type ExitBlockQuality = 'good' | 'review' | 'poor' | 'na';
+
+export interface ExitBlockAudit {
+    quality: ExitBlockQuality;
+    reason: string;
+    hasBlock: boolean;
+    blockIns: number;
+    destPrepIns: number;
+    departureIns: number;
+    excludedIns: number;
+    unknownPreOpCount: number;
+    scriptTotalIns: number;
+}
+
+export type ExitScriptLineRole = 'prep' | 'anim' | 'excluded' | 'unknown' | 'context';
+
+export interface ExitScriptLine {
+    line: number;
+    addr: number;
+    indent: number;
+    text: string;
+    role: ExitScriptLineRole;
+    note?: string;
+}
+
+export interface EdgeExitScript {
+    edgeId: number;
+    scriptEntry: number;
+    changeMapAt: number;
+    audit: ExitBlockAudit;
+    exitScript: ExitScriptLine[];
+    blockLines: ExitScriptLine[];
+    contextLines: ExitScriptLine[];
+    contextTruncated?: boolean;
+}
+
 export interface SvgRect {
     x1: number;
     y1: number;
@@ -75,6 +111,8 @@ export interface WorldEdge {
     roomSelectors?: string[][];
     /** False when no analysed path reaches the load (conditions unknown). */
     conditionsKnown?: boolean;
+    /** Exit-block detection quality audit for World tab Debug Mode. */
+    exitBlock?: ExitBlockAudit;
 }
 
 export interface EdgeConditionText {

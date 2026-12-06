@@ -5,7 +5,8 @@
 import { Fact, Operand, ScriptRom, facts, roomCount, roomScripts, walk } from '../script-vm';
 import { classifyRomScript, type ScriptReason, type ScriptTriggerMeta } from './classify';
 import { mapName } from './names';
-import { paths } from './paths';
+import { paths, type Step } from './paths';
+import { annotateExitBlockAudits } from './exit-block-audit';
 import {
     auditEnterScript, decomposeExitPaths, groupWideDoorways, inspectTransitionGlobals,
     type DecomposedExit, type EnterInvariantAudit, type SelectorWrite, type TransitionGlobalInfo,
@@ -131,9 +132,13 @@ function collectAttachExits(
 }
 
 /** Character requirement, preconditions and room selectors of every edge (`edge-conditions.ts`). */
-function annotateConditions(rom: ScriptRom, edges: WorldEdge[], rooms: ReadonlyMap<number, ReturnType<typeof roomScripts>>): void {
+function annotateConditions(
+    rom: ScriptRom,
+    edges: WorldEdge[],
+    rooms: ReadonlyMap<number, ReturnType<typeof roomScripts>>,
+    pathsOf: (entry: number) => Step[][],
+): void {
     const names = displayNames(hiromFileOffset);
-    const pathsOf = pathCache(rom);
     const reads = new Map<number, Set<string>>();
     const readsOf = (mapId: number): Set<string> => {
         let r = reads.get(mapId);
@@ -291,7 +296,9 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
         extraRouterLandings.push(...pseudo.extraLandings);
     }
 
-    annotateConditions(rom, edges, roomScriptsCache);
+    const pathsOf = pathCache(rom);
+    annotateConditions(rom, edges, roomScriptsCache, pathsOf);
+    annotateExitBlockAudits(rom, edges, globals, pathsOf);
     const doorPairs = pairDoorEdges(edges, roomRects);
     const cutsceneDetours = findCutsceneDetourEdgeIds(edges);
     const roomPairSet = new Set(edges.filter((e) => e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger').map((e) => `${e.sourceMap}->${e.targetMap}`));

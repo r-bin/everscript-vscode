@@ -43,9 +43,11 @@ export type { LineCategory, LineUsage } from './line-usage';
 export { segmentMergedScript, segmentInstructions, sectionsAtLine, extractExitLogic } from './blocks';
 export type { SectionKind, ScriptSection, SegmentOptions, ExitLogicExtraction, ExitSectionMeta, ExtractedExitBlock } from './blocks';
 export { buildWorldGraph, normalizeSelectorWrites } from './world-graph';
+export { evaluateExitBlockQuality, annotateExitBlockAudits, extractEdgeExitScript } from './exit-block-audit';
 export { classifyConnectionKind, findCutsceneDetourEdgeIds, traceCutsceneChains } from './world-graph-pairing';
 export type {
     WorldAct, RoomRole, ConnectionKind, ShufflePool, EdgeSourceKind, SvgRect,
+    ExitBlockQuality, ExitBlockAudit, ExitScriptLineRole, ExitScriptLine, EdgeExitScript,
     WorldEdge, WorldEntrance, WorldDoorPair, CutsceneChain, WorldNode, WorldGraphStats, WorldGraph, EdgeConditionText,
 } from './world-graph-types';
 export { edgeConditions, arrivalReads, pathCache } from './edge-conditions';

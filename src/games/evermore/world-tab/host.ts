@@ -2,8 +2,10 @@
 // Pure of VS Code: ROM loading and JSON save dialog are injected by radar-open.ts.
 
 import { ScriptRom } from '../script-vm';
-import { buildWorldGraph } from '../script-model';
-import type { WorldGraph } from '../script-model';
+import {
+    buildWorldGraph, extractEdgeExitScript, inspectTransitionGlobals,
+    type EdgeExitScript, type TransitionGlobalInfo, type WorldGraph,
+} from '../script-model';
 import { renderWorldMapThumbnail, type RenderedWorldMap } from './map-render';
 
 type RawRom = Buffer | Uint8Array;
@@ -15,15 +17,17 @@ export interface WorldHostDeps {
     saveJson(content: string, defaultName: string): Promise<boolean> | boolean;
 }
 
-const COMMANDS = new Set(['worldInit', 'worldExport', 'worldRenderMap']);
+const COMMANDS = new Set(['worldInit', 'worldExport', 'worldRenderMap', 'worldEdgeScript']);
 export const handlesWorldMessage = (command: unknown): boolean => COMMANDS.has(String(command));
 
 let _cache: {
     raw: RawRom | null;
     rom: Rom | null;
     graph: WorldGraph | null;
+    globals: Map<number, TransitionGlobalInfo> | null;
     renders: Map<number, RenderedWorldMap>;
-} = { raw: null, rom: null, graph: null, renders: new Map() };
+    edgeScripts: Map<number, EdgeExitScript>;
+} = { raw: null, rom: null, graph: null, globals: null, renders: new Map(), edgeScripts: new Map() };
 
 function stripSmcHeader(buf: RawRom | null): Rom | null {
     if (!buf) return null;
@@ -33,12 +37,12 @@ function stripSmcHeader(buf: RawRom | null): Rom | null {
 function ensureCache(deps: WorldHostDeps): { rom: Rom; graph: WorldGraph | null } | null {
     const raw = deps.loadRom();
     if (!raw) {
-        _cache = { raw: null, rom: null, graph: null, renders: new Map() };
+        _cache = { raw: null, rom: null, graph: null, globals: null, renders: new Map(), edgeScripts: new Map() };
         return null;
     }
     if (_cache.raw !== raw) {
         const rom = stripSmcHeader(raw)!;
-        _cache = { raw, rom, graph: null, renders: new Map() };
+        _cache = { raw, rom, graph: null, globals: null, renders: new Map(), edgeScripts: new Map() };
     }
     return { rom: _cache.rom!, graph: _cache.graph };
 }
@@ -52,7 +56,7 @@ function graphFor(deps: WorldHostDeps): WorldGraph | null {
     return graph;
 }
 
-export function handleWorldMessage(msg: { command: string; mapId?: unknown }, deps: WorldHostDeps): void {
+export function handleWorldMessage(msg: { command: string; mapId?: unknown; edgeId?: unknown }, deps: WorldHostDeps): void {
     if (msg.command === 'worldInit') {
         try {
             const graph = graphFor(deps);
@@ -83,6 +87,35 @@ export function handleWorldMessage(msg: { command: string; mapId?: unknown }, de
             _cache.renders.set(mapId, rendered);
         }
         deps.post({ command: 'worldMapRender', ...rendered });
+        return;
+    }
+    if (msg.command === 'worldEdgeScript') {
+        const edgeId = Number(msg.edgeId);
+        if (!Number.isInteger(edgeId) || edgeId < 0) {
+            deps.post({ command: 'worldEdgeScript', edgeId: msg.edgeId, script: null, error: 'Invalid edgeId.' });
+            return;
+        }
+        try {
+            const graph = graphFor(deps);
+            if (!graph || !_cache.rom) {
+                deps.post({ command: 'worldEdgeScript', edgeId, script: null, error: 'No Evermore ROM loaded.' });
+                return;
+            }
+            const edge = graph.edges[edgeId];
+            if (!edge) {
+                deps.post({ command: 'worldEdgeScript', edgeId, script: null, error: `Unknown edge #${edgeId}.` });
+                return;
+            }
+            let script = _cache.edgeScripts.get(edgeId);
+            if (!script) {
+                if (!_cache.globals) _cache.globals = inspectTransitionGlobals(new ScriptRom(_cache.rom));
+                script = extractEdgeExitScript(_cache.rom, edge, _cache.globals);
+                _cache.edgeScripts.set(edgeId, script);
+            }
+            deps.post({ command: 'worldEdgeScript', edgeId, script });
+        } catch (err) {
+            deps.post({ command: 'worldEdgeScript', edgeId, script: null, error: String(err instanceof Error ? err.message : err) });
+        }
         return;
     }
     if (msg.command === 'worldExport') {

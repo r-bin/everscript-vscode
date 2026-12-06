@@ -91,6 +91,63 @@ test('findCutsceneDetourEdgeIds and traceCutsceneChains enforce selector-guard h
     assert.strictEqual(chains[0].handoffs?.length, 3);
 });
 
+test('evaluateExitBlockQuality scores good, review, poor (missing/oversized/unknown), and na', () => {
+    const line = (summary: string, addressSnes = 0x940000) => ({
+        addressSnes, opcode: 0x22, opcodeHex: '0x22', size: 1, bytesHex: '22', summary,
+        terminal: false, untraced: false, unsupported: false, depth: 0, indent: 0, flat: 0, in: -1, thread: -1,
+    });
+    const mkMs = (n: number) => ({
+        entry: 0x940000, lines: Array.from({ length: n }, (_, i) => line(`op_${i}`, 0x940000 + i)),
+        blocks: [], slices: [], entities: {},
+    });
+    const mkSec = (lines: number[], destPrepLines: number[], departureLines: number[], excludedLines: number[]) => ({
+        id: 0, depth: 0, kind: 'exit_room' as const, title: 'Exit room', summary: '',
+        startLine: 0, endLine: Math.max(0, lines.length - 1), lines, ownLines: lines,
+        startAddr: 0x940000, endAddr: 0x940005, addrs: [0x940000], ownAddrs: [0x940000],
+        instructionCount: lines.length, ownInstructionCount: lines.length,
+        exit: {
+            targetMap: 0x34, targetName: 'dest', tileX: 1, tileY: 2, enterDirection: 1, selectorWrites: [],
+            splitClean: excludedLines.length === 0, unknownPreOps: [], unknownAddrs: [],
+            logic: {
+                exitLines: [...departureLines, ...destPrepLines], exitAddrs: [],
+                departureLines, departureAddrs: [], destinationPrepLines: destPrepLines, destinationPrepAddrs: [],
+                excludedLines, excludedAddrs: [], excludedKinds: [], nestedSectionIds: [],
+            },
+        },
+    });
+
+    const good = model.evaluateExitBlockQuality(
+        { reason: 'exit_door', unknownPreOps: [], destinationPrep: ['load_map(0x34, 1, 2)'] },
+        mkSec([0, 1, 2], [2], [0, 1], []), mkMs(3), 3,
+    );
+    assert.strictEqual(good.quality, 'good');
+
+    const review = model.evaluateExitBlockQuality(
+        { reason: 'exit_door', unknownPreOps: ['$22ec:1 = 1'], destinationPrep: ['load_map(0x59, 1, 2)'] },
+        mkSec([0, 1], [1], [0], []), mkMs(2), 2,
+    );
+    assert.strictEqual(review.quality, 'review');
+
+    const poorMissing = model.evaluateExitBlockQuality(
+        { reason: 'exit_door', unknownPreOps: [], destinationPrep: ['load_map(0x34, 1, 2)'] },
+        undefined, mkMs(5), 5,
+    );
+    assert.strictEqual(poorMissing.quality, 'poor');
+    assert.strictEqual(poorMissing.hasBlock, false);
+
+    const poorHuge = model.evaluateExitBlockQuality(
+        { reason: 'exit_conditional', unknownPreOps: [], destinationPrep: ['load_map(0x36, 1, 2)'] },
+        mkSec([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [10], [0], [1, 2, 3, 4, 5]), mkMs(12), 12,
+    );
+    assert.strictEqual(poorHuge.quality, 'poor');
+
+    const na = model.evaluateExitBlockQuality(
+        { reason: 'pseudo_transition', unknownPreOps: [], destinationPrep: ['pseudo_warp(1, 2)'] },
+        undefined, mkMs(0), 0,
+    );
+    assert.strictEqual(na.quality, 'na');
+});
+
 if (ROM && existsSync(ROM)) {
     console.log('\nworld-graph — ROM');
     const rom = new vm.ScriptRom(new Uint8Array(readFileSync(ROM)));
@@ -172,6 +229,31 @@ if (ROM && existsSync(ROM)) {
         assert.ok(pit13.length >= 5, `Pit 13 (step#1) should fan out to pits 6..11, got ${pit13.length}`);
         assert.ok(pit13.some((e) => e.tileX === 43 && e.tileY === 96) && pit13.some((e) => e.tileX === 25 && e.tileY === 84));
         assert.ok(pit13[0].destinationPrep?.some((s) => s.startsWith('sandpit(')), 'sandpit destinationPrep note expected');
+    });
+
+    test('populates exitBlock audit and extracts swappable next-room-prep exit scripts without exit animations', () => {
+        const rawBytes = readFileSync(ROM);
+        const romBytes = rawBytes.length % 0x8000 === 0x200 ? rawBytes.subarray(0x200) : rawBytes;
+        assert.ok(g.edges.every((e) => e.exitBlock !== undefined), 'every edge must carry an exitBlock audit');
+
+        const e33 = g.edges.find((e) => e.sourceMap === 0x33 && e.targetMap === 0x34);
+        assert.ok(e33 && e33.exitBlock?.quality === 'good', `0x33->0x34 should be good, got ${e33?.exitBlock?.quality}`);
+        const ex33 = model.extractEdgeExitScript(romBytes, e33);
+        const texts33 = ex33.exitScript.map((l: { text: string }) => l.text).join('\n');
+        assert.ok(texts33.includes('load_map('), 'exitScript must include load_map');
+        assert.ok(texts33.includes('IN_ANIMATION') && texts33.includes('TRANSITION_ENTER_DIRECTION'), 'exitScript must unfold next-room writes from transition globals');
+        assert.ok(!/fade_out|walk_by_direct|sleep\(/.test(texts33), 'exitScript must exclude exit animations');
+
+        const e35 = g.edges.find((e) => e.sourceMap === 0x35 && e.targetMap === 0x59);
+        assert.ok(e35 && e35.exitBlock?.quality === 'review', `0x35->0x59 should be review, got ${e35?.exitBlock?.quality}`);
+
+        const eWw = g.edges.find((e) => e.sourceMap === 0x04 && e.targetMap === 0x36 && e.kind === 'windwalker_flight');
+        assert.ok(eWw && eWw.exitBlock?.quality === 'poor' && eWw.exitBlock.excludedIns >= 4, 'Windwalker 0x04->0x36 should be poor (oversized block)');
+        const exWw = model.extractEdgeExitScript(romBytes, eWw);
+        assert.strictEqual(exWw.exitScript.filter((l: { text: string }) => l.text.includes('load_map(')).length, 1, 'Windwalker exitScript isolates the selected edge load_map');
+
+        const ePseudo = g.edges.find((e) => e.reason === 'pseudo_transition' || e.reason === 'pseudo_transition_router');
+        assert.ok(ePseudo && ePseudo.exitBlock?.quality === 'na', 'pseudo-transitions should be n/a');
     });
 } else {
     console.log('\nworld-graph — ROM: no Evermore ROM in library — skipped');
