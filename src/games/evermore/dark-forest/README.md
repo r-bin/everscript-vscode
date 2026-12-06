@@ -6,7 +6,7 @@ emulator. How the game stores the maze: [docs/scripts/dark-forest.md](../../../.
 
 | Part | What |
 |---|---|
-| Bar | An algorithm (Vanilla; Carved: searched here, baked into the ROM; Grown: made by the game on every visit; Drifting: grown, shifting as you walk; Wandering: blocks and a coarse route, grown, shifting inside the blocks), a difficulty (Easy / Medium / Hard / Insane; none for Vanilla), settings (Twisty for Grown and Drifting: a long twisty way grown in the background, off: one fast pass; Loops, off: a perfect maze; Owls, on: the owl on every route cell, as in vanilla; Enemies), the seed, Generate, Tiles / ASCII, Route, ▶ Play |
+| Bar | An algorithm, named as in the maze literature (Vanilla; Growing Tree (ROM): searched here, baked into the ROM; made by the game on every visit: Binary Tree, one fast pass; Growing Tree, the way first, twisty; Wandering, our own: blocks and a coarse route, each block a random tree), a difficulty (Easy / Medium / Hard / Insane; none for Vanilla), settings (Origin Shift for the three the game runs: the forest shifts as you walk, inside the blocks for Wandering; Loops, off: a perfect maze; Owls, on: the owl on every route cell, as in vanilla; Enemies), the seed, Generate, Tiles / ASCII, Route, ▶ Play |
 | Middle | The maze: each cell drawn as its template (room 0x22's area with its objects set), part 2 to the right of part 1 with its bridge row level with part 1's exit row, the shortest routes, exits named, a green dot on cells that keep a sniff spot / sign / NPC, an owl on the cells the owl shows in. Hover: cell, template, open sides. ASCII: the same maze in box-drawing characters |
 | Right | Counts (routes vs vanilla, loops, dead ends, changed cells, extras kept), the 14 templates, how the game stores it |
 
@@ -15,7 +15,7 @@ Files:
 - `model/rom.ts` — `readForest` (the maze and the script sites, found from the room's triggers) and `buildForestRom` (the Play ROM, read back before it is returned). Pure.
 - `model/shifting.ts` — the forest the game generates: the reference model (block layout, way-first growth, Origin Shift shifting, lookup, preview). Pure.
 - `model/grow.ts` — growing that tree: fast (one pass toward a corner, the default) or twisty (way first: the way, side passages, the rest; the shape chances by difficulty). Pure.
-- `model/wander.ts` — Wandering: the blocks and coarse-route table the tab writes into the header (`wanderPart`), and the per-block staircases the game grows (`growWander`). Pure.
+- `model/wander.ts` — Wandering: the blocks and coarse-route table the tab writes into the header (`wanderPart`), and the per-block random trees the game grows (`growWander`, `growBlock`; the staircase as fallback) (`growWander`). Pure.
 - `model/dynamic-rom.ts` — its hook sites, the per-ROM Everscript header, the Play ROM from the compiler's IPS. Pure.
 - `evs/dark-forest.evs` — the generator in Everscript (room 0x22's enter script, steps, room change, canopy, owl). `evs-compile.ts` compiles it with the everscript repository's compiler.
 - `model/forest.asm` — a native 65816 variant, not built (kept for later; still the old binary tree with moves).

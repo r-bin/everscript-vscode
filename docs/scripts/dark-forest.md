@@ -205,9 +205,12 @@ A maze the game generates itself on every visit (no maze in the ROM, optional sh
 
 ## 6. The forest the game generates
 
-The tab's bar is an **algorithm**, a **difficulty** and **settings** (v0.513.0). Vanilla is the ROM's
-maze; **Carved** is §5's (searched in the tab, baked into the ROM). With **Grown**, **Drifting** (Grown
-plus shifting) or **Wandering** (below), Play writes no maze. Room 0x22's enter
+The tab's bar is an **algorithm**, a **difficulty** and **settings** (v0.513.0; names v0.514.0). The
+algorithms carry the names they have in the maze literature: Vanilla is the ROM's maze; **Growing Tree
+(ROM)** is §5's (searched in the tab, baked into the ROM). With **Binary Tree** (Fast below), **Growing
+Tree** (Twisty below) or **Wandering** (our own, below), Play writes no maze. **Origin Shift** (CaptainLuma,
+2023; *Shifting* below) is a setting of those three, not an algorithm: off, the forest stays as it was
+made until you leave (until v0.514.0 Drifting was Fast plus shifting, and Wandering always shifted). Room 0x22's enter
 script generates one on every visit, in **Everscript**
 (`src/games/evermore/dark-forest/evs/dark-forest.evs`), into a block of the temp area. The room
 change looks every cell up in that block. Leaving loads another room, and the room load clears the
@@ -221,9 +224,9 @@ Sides → template is one 16-entry table. Re-rooting at the exit turns the point
 without changing a passage. After it, following the pointers from any cell is the way out, and the owl
 perches on the way from the entrance.
 
-**Three ways to grow it**: Fast and Twisty (the **Twisty** box of Grown and Drifting; v0.511.0), and
-Wandering (its own algorithm, v0.513.0, after this list). The owner's rule: performance comes
-before a twistier way, so **Fast** is the default and **Twisty** is opt-in.
+**Three ways to grow it**: Fast (the **Binary Tree** algorithm) and Twisty (the **Growing Tree**
+algorithm; v0.511.0; `cfg.twisty`), and Wandering (v0.513.0, after this list). The owner's rule:
+performance comes before a twistier way, so Fast is the cheap one and Twisty costs seconds.
 
 **Fast** (`growFast` in `model/grow.ts`): one pass, one random number a cell. Every cell points south
 or toward the corner opposite both exits' sides (part 1, exits north and east: the bottom-left corner,
@@ -297,18 +300,30 @@ Fast and Twisty give a way that is an L or a diagonal. Wandering decides the big
    hangs on a neighbour by one door: a dead-end region. Up to 16 routes a part go into the header
    (`wroute_load`: 5 bits a block, corner | door; `wroute_ends`: the entrance cells and the exit, the last
    block's corner). The game picks one by a random number: no search at run time, no temp bytes.
-3. **The game grows it.** Each block is a staircase toward its corner (as Fast toward the part's corner):
-   a cell on K's row or column points along it, any other one of K's two directions at random. K points
-   through its door into the next block (the last block's K is the origin, on the exit). The corners are
-   set first, then your block (PHASE bit 1), then the rest, a block a frame.
+3. **The game grows it.** K points through its door into the next block (the last block's K is the
+   origin, on the exit). The corners are set first, then your block (PHASE bit 1), then the rest, paced
+   (`spend`). Each block is a **random tree rooted at K** (`growBlock`, v0.514.0): hunt and kill. A walk
+   from K steps into a random neighbour not in the tree yet and points it back, until it has none, or
+   sooner on a roll below `WBRANCH` (Easy 32, Medium 64, Hard 96, Insane 112 of 256: more junctions the
+   harder). Then it hunts: random cells of the block until one not in the tree has a neighbour in it with
+   room; that one joins there and the walk goes on from it. At most 64 hunts a block, then the staircase
+   below (2 of 20,100 blocks in the model).
+   Until v0.514.0 every block was that staircase: a cell on K's row or column points along it, any
+   other one of K's two directions at random. The owner found it boring: each block's row and column
+   lined up with the next block's into long straight corridors, and the cells left over became rows of
+   identical one-cell dead ends.
 
-Why no cell gets a fourth side: a cell takes sides only from its neighbours on the far side of K's two
-directions, so pointer + 2. A cell on the block's two sides away from K has one of those outside the
-block (pointer + 1): there, and only there, a door, the entrance or a hanging block's door may land, one
-each. K has no pointer in the block and two in, plus its door out or the exit. `routeOf` refuses a route
-that breaks this; the unit test checks every cell over all levels, both parts and arrivals.
+Why no cell gets a fourth side. The tree counts: the cells that take a side from outside the block
+(`outsideSides`: the entrance, and a neighbour's door when it leads into the block; a door goes from a
+block's corner across the side it lies on, so it lands at an end of the shared border and only the 4
+neighbours can have one) keep 2 sides inside it, any other 3; K has no pointer in the block, its 2
+neighbours both may join it, plus its door out or the exit. The staircase needs no count: a cell takes
+sides only from its neighbours on the far side of K's two directions, so pointer + 2, and a cell on the
+block's two sides away from K has one of those outside the block (pointer + 1): there, and only there, a
+door, the entrance or a hanging block's door may land, one each. `routeOf` still places every door that
+way, so either growth fits; the unit test checks every cell over all levels, both parts and arrivals.
 
-**Shifting inside the blocks.** A move is refused unless the passage it removes (new origin to its old
+**Shifting inside the blocks** (with Origin Shift on). A move is refused unless the passage it removes (new origin to its old
 target) ends in the old origin's block. The move then stays in one block or slides a door along the same
 border, so the blocks touch as before (each block stays connected inside: the count of passages between
 blocks is the same, so the count of pieces inside them is too), and the coarse route keeps its shape while
@@ -318,18 +333,20 @@ after them), so over time every block shifts, not only the exit's.
 Measured (the model, means over 400 seeds, part 1; reach: cells within one step, 8 ways, of the way;
 stretch: way length over the exits' distance; run: mean straight stretch on the way):
 
-| | way | reach | stretch | run | was (Fast / Twisty): reach, stretch, run |
-|---|---|---|---|---|---|
-| Easy | 10.5 | 72 % | 1.72 | 2.2 | 83 % / 71 %, 1.98 / 1.67, 2.3 / 1.3 |
-| Medium | 29.5 | 87 % | 2.57 | 2.2 | 64 % / 61 %, 2.05 / 2.27, 2.9 / 1.2 |
-| Hard | 50.4 | 92 % | 3.91 | 2.0 | 55 % / 61 %, 2.15 / 3.01, 3.1 / 1.1 |
-| Insane | 65.0 | 95 % | 4.30 | 1.9 | 51 % / 70 %, 2.09 / 3.85, 3.3 / 1.1 |
+| | way | reach | stretch | run | junctions on the way | staircase blocks (v0.513.0): way, reach, stretch, run | was (Fast / Twisty): reach, stretch, run |
+|---|---|---|---|---|---|---|---|
+| Easy | 13.9 | 79 % | 2.34 | 1.8 | 3.9 | 10.5, 72 %, 1.72, 2.2 | 83 % / 71 %, 1.98 / 1.67, 2.3 / 1.3 |
+| Medium | 37.3 | 89 % | 3.19 | 1.7 | 10.2 | 29.5, 87 %, 2.57, 2.2 | 64 % / 61 %, 2.05 / 2.27, 2.9 / 1.2 |
+| Hard | 61.3 | 95 % | 4.73 | 1.8 | 17.4 | 50.4, 92 %, 3.91, 2.0 | 55 % / 61 %, 2.15 / 3.01, 3.1 / 1.1 |
+| Insane | 76.0 | 98 % | 5.09 | 1.7 | 22.6 | 65.0, 95 %, 4.30, 1.9 | 51 % / 70 %, 2.09 / 3.85, 3.3 / 1.1 |
 
-Part 2: Hard 18.7 cells, reach 87 %, stretch 2.2; Insane 47.9, 96 %, 3.5. Easy is small (2 × 2 blocks,
-part 2 2 × 1): little room for a coarse route. In the game (`walk.mts --dynamic`, shifting on): first cell
-127-133 frames after the room load (Fast 127), the game at 100 % throughout, room changes 31-45 frames on
-average (8 moves plus two re-roots); Easy with loops, Hard and Insane, both parts, walked to their exits.
-The Everscript compiles in ~6.5 s.
+Part 2: Hard 22.9 cells, reach 92 %, stretch 2.7; Insane 55.6, 98 %, 4.0. Medium part 1's dead ends: 12
+of which 6 one cell long (staircase: 21, 12). Easy is small (2 × 2 blocks, part 2 2 × 1): little room for
+a coarse route. Bigger forests would not fix the staircase's look (the width is capped at 9 columns and
+part 1 already has 12 blocks on Medium); the block's inside did. In the game (`walk.mts --dynamic`,
+v0.514.0): Hard with Origin Shift and Insane without, both parts, walked to their exits; first cell
+146-155 frames after the room load (staircases: 127-133), the game at 100 % while you stand in a cell,
+room changes 27 frames (no shifting) and 38-44 (shifting) on average. The Everscript compiles in ~6.7 s.
 
 **Shifting** is Origin Shift: a move points the origin at a random neighbour, which becomes the new
 origin. The result is again a tree, so the exit stays reachable after any number of moves. A move is
@@ -476,3 +493,6 @@ room 0x21.
 - Compile time (v0.512.1): Twisty 167 s → 16 s (Fast 6 s), the same steps (`serve` flat, `grow` serves
   through its own `free_dirs`). Every walk of the emulator tier passed; impatient Twisty Hard fails two of
   four walks in v0.512.0 and v0.512.1 alike (the open item above, now seen on Hard too).
+- Wandering's block trees (v0.514.0), `walk.mts --dynamic`: Hard with Origin Shift seed 1234 (63 moves,
+  out to room 0x1F; part 2 19 moves, out to 0x20) and Insane without seed 777 (81 moves, out to 0x1F;
+  part 2 53 moves, out to 0x20): every cell's template matched the block in WRAM, no cell with four sides.

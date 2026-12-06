@@ -4,7 +4,7 @@
 // enter script checks the block: empty (every room load clears the temp area) means a new visit, and the
 // part you walk into is grown here: by default in one fast pass toward a corner (FCFG.TWISTY 0), or
 // Wandering (FCFG.WANDER 1: blocks of 2-3 cells, a coarse route over them from the header's table, one
-// staircase per block toward its door; model/wander.ts), or twisty (1, ~2-6 s of lag): the way from the cell you came into to the far exit first (it turns often,
+// random tree per block rooted at its door; model/wander.ts), or twisty (1, ~2-6 s of lag): the way from the cell you came into to the far exit first (it turns often,
 // more so on harder levels), then side passages off the way (junctions), then the rest. The room change then looks every cell up in the
 // block instead of vanilla's cell lists, and optionally shifts the maze first, never touching the cell
 // you walk into. Leaving loads another room, which clears the block: the next visit gets a new forest.
@@ -129,6 +129,108 @@ fun wcorner(k, code, x0, y0, x1, y1) {
         k = (k + (y1 * 0d10));
     } else {
         k = (k + (y0 * 0d10));
+    }
+}
+
+/// dst = cell c's bit in its Wandering block (x0, y0 its top-left cell): row-major, 3 a row (model/wander.ts growBlock).
+fun wbit(dst, c, x0, y0, t) {
+    t = (c / 0d10);
+    dst = (((t - y0) * 0d3) + ((c - (t * 0d10)) - x0));
+    dst = ((0d1 << (dst + 0d1)) >> 0d1);
+}
+
+/// ok = the neighbour of c in direction d lies in the block x0..x1, y0..y1 (c in it).
+fun win(ok, c, d, x0, y0, x1, y1, t) {
+    t = (c / 0d10);
+    if(d == 0d0) {
+        ok = (t > y0);
+    } else if(d == 0d2) {
+        ok = (t < y1);
+    } else {
+        t = (c - (t * 0d10));
+        if(d == 0d1) {
+            ok = (t < x1);
+        } else {
+            ok = (t > x0);
+        }
+    }
+}
+
+/// dst = the bits (wbit) of block b's cells that take a side from outside it (model/wander.ts outsideSides):
+/// the entrance, and a neighbour's door cell when the neighbour's door leads into b. A door goes from a
+/// block's corner across the side it lies on, so it lands at an end of the shared border: the neighbour's
+/// rect is not needed. nbx: blocks a row. The route's words are the generator's arg[0x30]-arg[0x38].
+fun wblock_outside(dst, b, nbx, x0, y0, x1, y1, c, t1, t2) {
+    dst = 0d0;
+    c = MAZE.ENTRY;
+    t1 = (c / 0d10);
+    t2 = (c - (t1 * 0d10));
+    if((((t1 >= y0) && (t1 <= y1)) && (t2 >= x0)) && (t2 <= x1)) {
+        wbit(dst, c, x0, y0, t1);
+    }
+    if(y0 > 0d0) {
+        c = (b - nbx); // north: its door south
+        wblock_code(t1, c, arg[0x30], arg[0x32], arg[0x34], arg[0x36], arg[0x38], t2);
+        if((t1 >> 0d2) == 0d2) {
+            c = ((y0 * 0d10) + x0);
+            if((t1 & 0d1) != 0d0) {
+                c = ((y0 * 0d10) + x1);
+            }
+            wbit(t2, c, x0, y0, t1);
+            dst = (dst | t2);
+        }
+    }
+    if((y1 + 0d1) < MAZE.H) {
+        c = (b + nbx); // south: its door north
+        wblock_code(t1, c, arg[0x30], arg[0x32], arg[0x34], arg[0x36], arg[0x38], t2);
+        if((t1 >> 0d2) == 0d0) {
+            c = ((y1 * 0d10) + x0);
+            if((t1 & 0d1) != 0d0) {
+                c = ((y1 * 0d10) + x1);
+            }
+            wbit(t2, c, x0, y0, t1);
+            dst = (dst | t2);
+        }
+    }
+    if(x0 > 0d0) {
+        c = (b - 0d1); // west: its door east
+        wblock_code(t1, c, arg[0x30], arg[0x32], arg[0x34], arg[0x36], arg[0x38], t2);
+        if((t1 >> 0d2) == 0d1) {
+            c = ((y0 * 0d10) + x0);
+            if((t1 & 0d2) != 0d0) {
+                c = ((y1 * 0d10) + x0);
+            }
+            wbit(t2, c, x0, y0, t1);
+            dst = (dst | t2);
+        }
+    }
+    if((x1 + 0d1) < MAZE.W) {
+        c = (b + 0d1); // east: its door west
+        wblock_code(t1, c, arg[0x30], arg[0x32], arg[0x34], arg[0x36], arg[0x38], t2);
+        if((t1 >> 0d2) == 0d3) {
+            c = ((y0 * 0d10) + x1);
+            if((t1 & 0d2) != 0d0) {
+                c = ((y1 * 0d10) + x1);
+            }
+            wbit(t2, c, x0, y0, t1);
+            dst = (dst | t2);
+        }
+    }
+}
+
+/// Cell u joins the block's tree, pointing d at v (model/wander.ts growBlock): u's bit into the tree's
+/// (arg[0x18]); v is full (arg[0x1a]) once 2 cells point at it, 1 when it takes a side from outside
+/// (arg[0x28]); arg[0x1e]: the cells one points at. k, the block's corner, is never full.
+fun wjoin(u, d, v, k, x0, y0, t1, t2) {
+    set_ptr(u, d, t1, t2);
+    wbit(t1, u, x0, y0, t2);
+    arg[0x18] = (arg[0x18] | t1);
+    if(v != k) {
+        wbit(t1, v, x0, y0, t2);
+        if(((arg[0x28] | arg[0x1e]) & t1) != 0d0) {
+            arg[0x1a] = (arg[0x1a] | t1);
+        }
+        arg[0x1e] = (arg[0x1e] | t1);
     }
 }
 
@@ -716,8 +818,8 @@ fun forest_generate() {
     if(FCFG.WANDER != 0d0) {
         // Wandering (model/wander.ts growWander): cells not grown yet point away from the arrival's exit side;
         // each block's corner points through its door (the last block's corner is the origin, on the exit);
-        // then the block you came into (PHASE.TREE), then the others, a block a frame. In a block a cell
-        // points along its corner's row or column straight on, else toward it one of two ways at random.
+        // then the block you came into (PHASE.TREE), then the others, paced. A block is a random tree rooted
+        // at its corner (hunt and kill, below), the staircase when that gets stuck.
         // Locals: 0x00 i, 0x02 c, 0x04 d, 0x06-0x0c x0 y0 x1 y1, 0x0e code, 0x10 0x12 t, 0x14 the corner,
         // 0x16 its row, 0x18 its column, 0x1a the row-wise direction, 0x1e the column-wise one, 0x20 blocks,
         // 0x22 your block, 0x26 b, 0x28 y, 0x2c x, 0x30-0x38 the route's words.
@@ -762,37 +864,122 @@ fun forest_generate() {
                 wblock_code(arg[0x0e], arg[0x26], arg[0x30], arg[0x32], arg[0x34], arg[0x36], arg[0x38], arg[0x10]);
                 wblock_rect(arg[0x06], arg[0x08], arg[0x0a], arg[0x0c], arg[0x26]);
                 wcorner(arg[0x14], arg[0x0e], arg[0x06], arg[0x08], arg[0x0a], arg[0x0c]);
-                arg[0x16] = (arg[0x14] / 0d10);
-                arg[0x18] = (arg[0x14] - (arg[0x16] * 0d10));
-                arg[0x1a] = 0d3;
-                if((arg[0x0e] & 0d1) != 0d0) {
-                    arg[0x1a] = 0d1;
+                // The block's tree (model/wander.ts growBlock): hunt and kill from its corner. Locals: 0x16 the
+                // walk's cell, 0x18 the cells in the tree, 0x1a full, 0x1e pointed at once, 0x28 taking a
+                // side from outside, 0x2c cells left, 0x2e hunts left, 0x3a the walk's choices / the first
+                // direction, 0x3e j, 0x02 the cell joining, 0x04 its direction, 0x1c the cell it joins.
+                arg[0x2c] = FCFG.NBX1;
+                if(MAZE.STATE != 0d1) {
+                    arg[0x2c] = FCFG.NBX2;
                 }
+                wblock_outside(arg[0x28], arg[0x26], arg[0x2c], arg[0x06], arg[0x08], arg[0x0a], arg[0x0c], arg[0x02], arg[0x10], arg[0x12]);
+                wbit(arg[0x18], arg[0x14], arg[0x06], arg[0x08], arg[0x12]);
+                arg[0x1a] = 0d0;
                 arg[0x1e] = 0d0;
-                if((arg[0x0e] & 0d2) != 0d0) {
-                    arg[0x1e] = 0d2;
-                }
-                arg[0x28] = arg[0x08];
-                while(arg[0x28] <= arg[0x0c]) {
-                    arg[0x2c] = arg[0x06];
-                    while(arg[0x2c] <= arg[0x0a]) {
-                        arg[0x02] = ((arg[0x28] * 0d10) + arg[0x2c]);
-                        if(arg[0x02] != arg[0x14]) {
-                            arg[0x04] = arg[0x1a];
-                            if(arg[0x28] != arg[0x16]) {
-                                arg[0x04] = arg[0x1e];
-                                if(arg[0x2c] != arg[0x18]) {
-                                    rnd_below(arg[0x10], 0d2);
-                                    if(arg[0x10] != 0d0) {
-                                        arg[0x04] = arg[0x1a];
+                arg[0x2c] = ((((arg[0x0a] - arg[0x06]) + 0d1) * ((arg[0x0c] - arg[0x08]) + 0d1)) - 0d1);
+                arg[0x2e] = 0d64;
+                arg[0x16] = arg[0x14];
+                while((arg[0x2c] != 0d0) && (arg[0x2e] != 0d0)) {
+                    spend(0d2);
+                    // Walk: a random neighbour of the walk's cell not in the tree yet (it has room; a roll
+                    // below WBRANCH hunts instead).
+                    arg[0x3a] = 0d0;
+                    wbit(arg[0x10], arg[0x16], arg[0x06], arg[0x08], arg[0x12]);
+                    if((arg[0x1a] & arg[0x10]) == 0d0) {
+                        rnd_below(arg[0x10], 0d256);
+                        if(arg[0x10] >= FCFG.WBRANCH) {
+                            arg[0x04] = 0d0;
+                            while(arg[0x04] < 0d4) {
+                                win(arg[0x10], arg[0x16], arg[0x04], arg[0x06], arg[0x08], arg[0x0a], arg[0x0c], arg[0x12]);
+                                if(arg[0x10]) {
+                                    step_of(arg[0x02], arg[0x16], arg[0x04]);
+                                    wbit(arg[0x10], arg[0x02], arg[0x06], arg[0x08], arg[0x12]);
+                                    if((arg[0x18] & arg[0x10]) == 0d0) {
+                                        side_bit(arg[0x10], arg[0x04]);
+                                        arg[0x3a] = (arg[0x3a] | arg[0x10]);
                                     }
                                 }
+                                arg[0x04]++;
                             }
-                            set_ptr(arg[0x02], arg[0x04], arg[0x10], arg[0x12]);
                         }
-                        arg[0x2c]++;
                     }
-                    arg[0x28]++;
+                    if(arg[0x3a] != 0d0) {
+                        rnd_below(arg[0x04], 0d4);
+                        side_bit(arg[0x10], arg[0x04]);
+                        while((arg[0x3a] & arg[0x10]) == 0d0) {
+                            arg[0x04] = ((arg[0x04] + 0d1) & 0d3);
+                            side_bit(arg[0x10], arg[0x04]);
+                        }
+                        step_of(arg[0x02], arg[0x16], arg[0x04]);
+                        arg[0x04] = (arg[0x04] ^ 0d2);
+                        wjoin(arg[0x02], arg[0x04], arg[0x16], arg[0x14], arg[0x06], arg[0x08], arg[0x10], arg[0x12]);
+                        arg[0x16] = arg[0x02];
+                        arg[0x2c]--;
+                    } else {
+                        // Hunt: a random cell not in the tree, joined to a neighbour in it with room.
+                        arg[0x2e]--;
+                        arg[0x12] = ((arg[0x0c] - arg[0x08]) + 0d1);
+                        rnd_below(arg[0x02], arg[0x12]);
+                        arg[0x12] = ((arg[0x0a] - arg[0x06]) + 0d1);
+                        rnd_below(arg[0x10], arg[0x12]);
+                        arg[0x02] = (((arg[0x02] + arg[0x08]) * 0d10) + (arg[0x10] + arg[0x06]));
+                        wbit(arg[0x10], arg[0x02], arg[0x06], arg[0x08], arg[0x12]);
+                        if((arg[0x18] & arg[0x10]) == 0d0) {
+                            rnd_below(arg[0x3a], 0d4);
+                            arg[0x3e] = 0d0;
+                            while(arg[0x3e] < 0d4) {
+                                arg[0x04] = ((arg[0x3a] + arg[0x3e]) & 0d3);
+                                win(arg[0x10], arg[0x02], arg[0x04], arg[0x06], arg[0x08], arg[0x0a], arg[0x0c], arg[0x12]);
+                                if(arg[0x10]) {
+                                    step_of(arg[0x1c], arg[0x02], arg[0x04]);
+                                    wbit(arg[0x10], arg[0x1c], arg[0x06], arg[0x08], arg[0x12]);
+                                    if(((arg[0x18] & arg[0x10]) != 0d0) && ((arg[0x1a] & arg[0x10]) == 0d0)) {
+                                        wjoin(arg[0x02], arg[0x04], arg[0x1c], arg[0x14], arg[0x06], arg[0x08], arg[0x10], arg[0x12]);
+                                        arg[0x16] = arg[0x02];
+                                        arg[0x2c]--;
+                                        arg[0x3e] = 0d4; // joined
+                                    }
+                                }
+                                arg[0x3e]++;
+                            }
+                        }
+                    }
+                }
+                if(arg[0x2c] != 0d0) {
+                    // Stuck (rare): the staircase toward the corner, along its row or column straight on,
+                    // else one of its two directions at random.
+                    arg[0x16] = (arg[0x14] / 0d10);
+                    arg[0x18] = (arg[0x14] - (arg[0x16] * 0d10));
+                    arg[0x1a] = 0d3;
+                    if((arg[0x0e] & 0d1) != 0d0) {
+                        arg[0x1a] = 0d1;
+                    }
+                    arg[0x1e] = 0d0;
+                    if((arg[0x0e] & 0d2) != 0d0) {
+                        arg[0x1e] = 0d2;
+                    }
+                    arg[0x28] = arg[0x08];
+                    while(arg[0x28] <= arg[0x0c]) {
+                        arg[0x2c] = arg[0x06];
+                        while(arg[0x2c] <= arg[0x0a]) {
+                            arg[0x02] = ((arg[0x28] * 0d10) + arg[0x2c]);
+                            if(arg[0x02] != arg[0x14]) {
+                                arg[0x04] = arg[0x1a];
+                                if(arg[0x28] != arg[0x16]) {
+                                    arg[0x04] = arg[0x1e];
+                                    if(arg[0x2c] != arg[0x18]) {
+                                        rnd_below(arg[0x10], 0d2);
+                                        if(arg[0x10] != 0d0) {
+                                            arg[0x04] = arg[0x1a];
+                                        }
+                                    }
+                                }
+                                set_ptr(arg[0x02], arg[0x04], arg[0x10], arg[0x12]);
+                            }
+                            arg[0x2c]++;
+                        }
+                        arg[0x28]++;
+                    }
                 }
             }
             if(arg[0x00] == 0d0) {

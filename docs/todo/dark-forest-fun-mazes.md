@@ -1,7 +1,9 @@
 # Dark Forest: mazes that are fun to walk
 
 Status: 🟡 partly built. v0.513.0 built §3.1 as the **Wandering** algorithm (model, Everscript, the
-tab's algorithm switch; block-bound shifting of §3.1 too): measured in the model and walked in the game,
+tab's algorithm switch; block-bound shifting of §3.1 too). v0.514.0 replaced its staircase blocks
+(owner: straight corridors, rows of identical dead ends) with a random tree per block (hunt and kill),
+and renamed Fast / Twisty / shifting to the tab's Binary Tree / Growing Tree / Origin Shift: measured in the model and walked in the game,
 see [../scripts/dark-forest.md §6](../scripts/dark-forest.md#6-the-forest-the-game-generates). The rest
 is still a proposal (2026-12-06, on v0.512.1): those numbers come from the reference model and a
 throwaway prototype, not from the game.
@@ -162,7 +164,8 @@ Why it fits the game:
   small table of coarse routes for the part's block grid into the per-ROM header (it already writes
   `FCFG` there). The game picks one by a random number, mirrored where the exits allow. That means no
   search at run time and no new temp bytes.
-- **Fast stays Fast** (🟡 to prototype): fill each block with the existing one-pass staircase,
+- **Fast stays Fast** (✅ v0.513.0, replaced in v0.514.0 by a random tree per block: the staircases
+  lined up into straight corridors and rows of one-cell dead ends): fill each block with the existing one-pass staircase,
   pointed at the block's door instead of the part's corner. To keep the 3-side cap that door must
   be a corner of its block, as the corner is in `growFast` today. The L then exists only inside a
   3 × 4 block, which the player does not notice, while the coarse route gives the big shape. Cost
@@ -242,6 +245,7 @@ dead end is any 1-side template.
 | F3 | ✅ v0.513.0 §3.1 in the model (`model/wander.ts`): Hard part 1 reach 92 %, stretch 3.9 | `dark-forest-shifting.test.mts` (wandering tests) |
 | F4 | ✅ v0.513.0 the same in `dark-forest.evs`: first cell 127-133 frames, game 100 %, compile ~6.5 s | `walk.mts --dynamic`, `dark-forest-walk.test.mts` (hard-wandering, both parts) |
 | F5 | 🟡 §3.2 for Twisty (run length, same-sense, waypoints) | `dark-forest-shifting.test.mts`: run ≥ 2, same-sense ≥ 50 % |
+| F4b | ✅ v0.514.0 a random tree per block (hunt and kill, `WBRANCH` 32-112 by level; staircase as fallback): Hard part 1 reach 95 %, stretch 4.7, 17 junctions on the way; walked Hard + Insane, both parts | `dark-forest-shifting.test.mts` (wandering blocks), `walk.mts --dynamic` |
 | F6 | ✅ block-bound shifting (v0.513.0, Wandering); 💡 loop rule (§3.4), close exits (§3.3), an occasional coarse change (swap two doors) | walk with shifting on; owner's call on §3.3 |
 
 Judge every step by cover / reach / stretch / run, not turns. The existing test "turns and junctions

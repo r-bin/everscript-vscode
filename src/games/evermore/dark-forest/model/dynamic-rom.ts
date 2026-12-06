@@ -148,6 +148,8 @@ export function forestEvsHeader(rom: Uint8Array, cfg: DynamicConfig): string {
         ['NEXTRA', inp.extras.length],
         ['WANDER', cfg.wander ? 1 : 0], ['NR1', cfg.wander?.[0].routes.length ?? 1], ['NR2', cfg.wander?.[1].routes.length ?? 1],
         ['NB1', cfg.wander ? blockCount(cfg.wander[0]) : 1], ['NB2', cfg.wander ? blockCount(cfg.wander[1]) : 1],
+        ['NBX1', cfg.wander ? cfg.wander[0].xs.length - 1 : 1], ['NBX2', cfg.wander ? cfg.wander[1].xs.length - 1 : 1],
+        ['WBRANCH', cfg.blockBranch],
     ];
     const fsite = Object.entries(sites).filter(([k]) => k !== 'join') as [string, number][];
     const wideTemplates = TEMPLATES.filter((t) => t.area <= 2).map((t) => t.id);

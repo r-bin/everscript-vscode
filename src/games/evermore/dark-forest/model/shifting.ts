@@ -16,7 +16,7 @@
 
 import { TEMPLATES, templateOf } from './maze';
 import { STEP, growFast, growTree } from './grow';
-import { MAX_BLOCKS, ROUTES, blockMap, growWander, wanderPlan } from './wander';
+import { BLOCK_BRANCH, MAX_BLOCKS, ROUTES, blockMap, growWander, wanderPlan } from './wander';
 import type { WanderPlan } from './wander';
 import type { Shape } from './grow';
 export type { Shape } from './grow';
@@ -71,9 +71,11 @@ export interface DynamicConfig {
     twisty: boolean;
     /**
      * Wandering (model/wander.ts): blocks and coarse routes per part, made by the tab; the game grows one
-     * staircase per block along a route it picks. Shifting then stays inside the blocks. null: fast or twisty.
+     * random tree per block along a route it picks. Shifting then stays inside the blocks. null: fast or twisty.
      */
     wander: WanderPlan | null;
+    /** Wandering: the chance out of 256 that a block's tree branches instead of walking on (wander.ts BLOCK_BRANCH). */
+    blockBranch: number;
     /** The generator's VM work between pauses (dynamic-rom.ts VM_BUDGET when left out). Pacing only: the maze is the same. */
     budget?: number;
     /** The same while a room change waits (dynamic-rom.ts VM_HURRY when left out). */
@@ -111,7 +113,7 @@ export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; o
     const wander = opts.wander === true;
     return {
         parts: [part(s.p1), part(s.p2)], shape: { ...s.shape }, twisty: !wander && opts.twisty === true,
-        wander: wander ? wanderPlan([s.p1, s.p2], difficulty) : null,
+        wander: wander ? wanderPlan([s.p1, s.p2], difficulty) : null, blockBranch: BLOCK_BRANCH[difficulty],
         owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff,
     };
 }
@@ -126,6 +128,7 @@ export function configProblems(c: DynamicConfig): string[] {
         if (p.shiftMoves > 0x7fff) out.push(`part ${k + 1}: too many moves`);
     });
     for (const [k, v] of Object.entries(c.shape)) if (!(v >= 0 && v <= 256)) out.push(`${k}: ${v} (a chance out of 256)`);
+    if (!(c.blockBranch >= 0 && c.blockBranch <= 256)) out.push(`blockBranch: ${c.blockBranch} (a chance out of 256)`);
     if (c.wander && c.twisty) out.push('wandering and twisty are two growths: one at a time');
     c.wander?.forEach((p, k) => {
         const nb = (p.xs.length - 1) * (p.ys.length - 1);
@@ -266,7 +269,7 @@ export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed
     }
     f.phase = fromExit ? PHASE.FROM_EXIT : 0;
     const arrival = fromExit ? f.exit : f.entry;
-    if (plan && route) growWander(f, plan, route, arrival, outwardOf(part, fromExit));
+    if (plan && route) growWander(f, plan, route, arrival, outwardOf(part, fromExit), cfg.blockBranch);
     else if (cfg.twisty) growTree(f, arrival, fromExit ? f.entry : f.exit, cfg.shape);
     else growFast(f, arrival);
     // Loops: extra passages between cells that both have room for a side.

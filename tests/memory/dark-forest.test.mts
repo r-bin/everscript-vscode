@@ -136,7 +136,10 @@ async function romTests(buf: Buffer) {
         const d = posted.pop() as { mode: string; maze: { cells: unknown[]; label: string; stats: { reachable: boolean } } };
         assert.strictEqual(d.mode, 'game');
         assert.strictEqual(d.maze.cells.length, 7 * 10 + 6 * 4);
-        assert.ok(d.maze.stats.reachable && /Grown/.test(d.maze.label));
+        assert.ok(d.maze.stats.reachable && /^Binary Tree · Medium/.test(d.maze.label), d.maze.label);
+        handleForestMessage({ command: 'forestGenerate', difficulty: 'medium', seed: 5, mode: 'game', twisty: true, shifting: true, algo: 'growing' }, deps);
+        const g2 = posted.pop() as { algo: string; maze: { label: string } };
+        assert.ok(g2.algo === 'growing' && /^Growing Tree \+ Origin Shift · Medium/.test(g2.maze.label), g2.maze.label);
         // Wandering: the same, grown in blocks along a coarse route.
         handleForestMessage({ command: 'forestGenerate', difficulty: 'hard', seed: 5, mode: 'wander' }, deps);
         const w = posted.pop() as { mode: string; maze: { cells: unknown[]; label: string; stats: { reachable: boolean; route: number[] } } };
@@ -222,15 +225,15 @@ async function dom(buf: Buffer | null) {
         await shot('forest-vanilla.png');
     });
 
-    await test('Vanilla: no difficulty to pick; Carved Hard makes a maze with no loops; ASCII shows box-drawing characters', async () => {
+    await test('Vanilla: no difficulty to pick; Growing Tree (ROM) Hard makes a maze with no loops; ASCII shows box-drawing characters', async () => {
         assert.ok(await page.locator('[data-dfo-level="hard"]').isDisabled(), 'Vanilla has no difficulty');
         await page.fill('#dfo-seed', '77');
-        await page.click('[data-dfo-algo="carved"]');
+        await page.click('[data-dfo-algo="baked"]');
         await pump();
         await page.click('[data-dfo-level="hard"]');
         await pump();
         assert.strictEqual(await page.locator('[data-dfo-level="hard"].scr-on').count(), 1);
-        assert.strictEqual(await page.locator('[data-dfo-algo="carved"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('[data-dfo-algo="baked"].scr-on').count(), 1);
         assert.ok((await page.locator('#dfo-side').innerText()).includes('seed 77'));
         // A new footprint each seed: hard grows it to 100-115 % of vanilla's 140 cells.
         const n = await page.locator('.dfo-grid [data-dfo-cell]').count();
@@ -270,54 +273,63 @@ async function dom(buf: Buffer | null) {
         assert.ok((await page.locator('#dfo-side').innerText()).includes('starts in room 0x21'));
     });
 
-    await test('Grown: a forest the game could make (both parts, 94 cells), Twisty, Drifting; Play asks for the compiler', async () => {
+    await test('Binary Tree: a forest the game could make (both parts, 94 cells); Growing Tree; Origin Shift; Play asks for the compiler', async () => {
         await page.fill('#dfo-seed', '5');
         await page.click('[data-dfo-level="medium"]');
         await pump();
-        await page.click('[data-dfo-algo="grown"]');
+        await page.click('[data-dfo-algo="binary"]');
         await pump();
-        assert.strictEqual(await page.locator('[data-dfo-algo="grown"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('[data-dfo-algo="binary"].scr-on').count(), 1);
         assert.strictEqual(await page.locator('[data-dfo-level="medium"].scr-on').count(), 1, 'the difficulty stays');
         assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 7 * 10 + 6 * 4);
         assert.strictEqual(await page.locator('.dfo-exit-label').count(), 4);
         const side = await page.locator('#dfo-side').innerText();
-        assert.ok(side.includes('Grown · Medium') && side.includes('One forest the game could make'), side);
-        assert.ok(side.includes('one fast pass'), 'fast by default');
-        await shot('forest-grown.png');
-        // Twisty: a setting of Grown and Drifting only; regenerates the twisty kind.
-        assert.ok(await page.locator('#dfo-twisty-label').isVisible());
-        await page.click('#dfo-twisty');
+        assert.ok(side.includes('Binary Tree · Medium') && side.includes('One forest the game could make'), side);
+        assert.ok(side.includes('one fast pass'), side);
+        await shot('forest-binary.png');
+        // Growing Tree: the twisty growth, an algorithm of its own.
+        await page.click('[data-dfo-algo="growing"]');
         await pump();
-        assert.ok((await page.locator('#dfo-side').innerText()).includes('twisty'));
-        await shot('forest-twisty.png');
-        await page.click('#dfo-twisty');
+        assert.ok((await page.locator('#dfo-side').innerText()).includes('Growing Tree · Medium'));
+        assert.ok((await page.locator('#dfo-side').innerText()).includes('the way first'));
+        await shot('forest-growing.png');
+        // Origin Shift: a setting of the algorithms the game runs.
+        assert.ok(await page.locator('#dfo-shift-label').isVisible());
+        await page.click('#dfo-shift');
         await pump();
-        await page.click('[data-dfo-algo="drifting"]');
-        await pump();
-        assert.ok((await page.locator('#dfo-side').innerText()).includes('shifts it, never the cell'));
+        const shifted = await page.locator('#dfo-side').innerText();
+        assert.ok(shifted.includes('Growing Tree + Origin Shift · Medium') && shifted.includes('shifts it, never the cell'), shifted);
         await page.click('#dfo-play');
         await pump();
         // The test's host has no compiler: the page says what is missing.
         assert.ok((await page.locator('#dfo-side').innerText()).includes('everscript.repoPath'));
         assert.strictEqual(played.length, 1, 'nothing built');
-        await shot('forest-drifting.png');
+        await shot('forest-origin-shift.png');
+        await page.click('#dfo-shift');
+        await pump();
     });
 
-    await test('Wandering: blocks and a coarse route, Hard (148 cells); no Twisty; Vanilla again', async () => {
+    await test('Wandering: blocks and a coarse route, Hard (148 cells); Origin Shift inside the blocks; Vanilla again', async () => {
         await page.click('[data-dfo-algo="wandering"]');
         await pump();
-        assert.ok(!(await page.locator('#dfo-twisty-label').isVisible()), 'no Twisty for Wandering');
+        assert.ok(await page.locator('#dfo-shift-label').isVisible(), 'Origin Shift for Wandering');
         await page.click('[data-dfo-level="hard"]');
         await pump();
         assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 9 * 12 + 8 * 5);
-        const side = await page.locator('#dfo-side').innerText();
-        assert.ok(side.includes('Wandering · Hard') && side.includes('inside the blocks'), side);
+        let side = await page.locator('#dfo-side').innerText();
+        assert.ok(side.includes('Wandering · Hard') && side.includes('random tree') && !side.includes('inside the blocks'), side);
         assert.ok(Number(side.match(/Route 1\s+(\d+) steps/)?.[1]) >= 25, side);
         await shot('forest-wandering.png');
+        await page.click('#dfo-shift');
+        await pump();
+        side = await page.locator('#dfo-side').innerText();
+        assert.ok(side.includes('Wandering + Origin Shift · Hard') && side.includes('inside the blocks'), side);
+        await page.click('#dfo-shift');
+        await pump();
         await page.click('[data-dfo-algo="vanilla"]');
         await pump();
         assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 140);
-        assert.ok(!(await page.locator('#dfo-twisty-label').isVisible()), 'no Twisty for Vanilla');
+        assert.ok(!(await page.locator('#dfo-shift-label').isVisible()), 'no Origin Shift for Vanilla');
     });
 
     assert.deepStrictEqual(errors, [], 'no page errors');

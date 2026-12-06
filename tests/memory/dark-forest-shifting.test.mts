@@ -158,7 +158,7 @@ test('wandering: the arrival cell has its final sides once its block is grown (P
         const setPtr = f.setPtr.bind(f);
         f.setPtr = (c: number, v: number) => { if (!stop) setPtr(c, v); };
         Object.defineProperty(f, 'phase', { get: () => 0, set: (v: number) => { if (v & S.PHASE.TREE) stop = true; } });
-        Wn.growWander(f, plan, route, arrival, part === 1 ? (fromExit ? 3 : 2) : (fromExit ? 2 : 1));
+        Wn.growWander(f, plan, route, arrival, part === 1 ? (fromExit ? 3 : 2) : (fromExit ? 2 : 1), cfg.blockBranch);
         assert.strictEqual(f.sides(arrival), done.sides(arrival), `${d} seed ${seed} part ${part}: cell ${arrival}`);
     }
 });
@@ -228,6 +228,26 @@ test('wandering: reach and stretch rise with difficulty (part 1); on Hard and In
         assert.ok(a.reach > fast.reach + 0.1 && a.reach > tw.reach + 0.05, `${d} part ${part}: reach ${a.reach} vs fast ${fast.reach}, twisty ${tw.reach}`);
         assert.ok(a.reach >= 0.8, `${d} part ${part}: reach ${a.reach}`);
     }
+});
+
+test('wandering blocks: random trees (the staircase under 1 % of blocks); junctions on the way rise with difficulty; the way runs straight 6 cells at most on average', () => {
+    Wn.stats.blocks = 0; Wn.stats.stuck = 0;
+    const onWay: number[] = [];
+    for (const d of M.DIFFICULTIES) {
+        const cfg = S.dynamicConfig(d, { wander: true });
+        let junctions = 0, straight = 0;
+        for (let seed = 1; seed <= 200; seed++) {
+            const f = S.generate(cfg, extras, 1, seed * 331), way = f.route();
+            junctions += way.filter((c: number) => f.degree(c) === 3).length / 200;
+            let run = 1, best = 1;
+            for (let i = 2; i < way.length; i++) { run = way[i] - way[i - 1] === way[i - 1] - way[i - 2] ? run + 1 : 1; best = Math.max(best, run); }
+            straight += best / 200;
+        }
+        onWay.push(junctions);
+        assert.ok(straight <= 6, `${d}: longest straight run ${straight}`);
+    }
+    for (let i = 1; i < onWay.length; i++) assert.ok(onWay[i] > onWay[i - 1], JSON.stringify(onWay));
+    assert.ok(Wn.stats.stuck * 100 < Wn.stats.blocks, `${Wn.stats.stuck} of ${Wn.stats.blocks} blocks stuck`);
 });
 
 test('re-rooting turns pointers round and changes no passage', () => {

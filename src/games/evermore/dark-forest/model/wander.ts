@@ -1,15 +1,19 @@
 // Ownership: the Wandering forest (docs/todo/dark-forest-fun-mazes.md §3.1): the part is cut into blocks
 // of about 3 × 3 cells, a coarse route over the blocks decides the way's big shape, and each block is a
-// one-pass staircase toward one of its corners (the block's door out). Part of the reference model
+// random tree rooted at one of its corners (the block's door out): hunt and kill with some branching
+// (`growBlock`; until v0.514.0 a one-pass staircase, which lined up into long straight corridors and rows
+// of one-cell dead ends; the staircase is the fallback now). Part of the reference model
 // (shifting.ts calls these); evs/dark-forest.evs takes the same steps. Pure.
 //
 // Two halves:
 // - `wanderPlan` (the tab, when it writes the per-ROM header): the blocks and up to ROUTES coarse routes
 //   per part, each a corner and a door direction per block. The search runs here, in TypeScript; the game
 //   only picks a route by a random number. No search at run time, no temp bytes.
-// - `growWander` (the game, on every visit): the staircases, one block at a time, yours first.
+// - `growWander` (the game, on every visit): the block trees, one block at a time, yours first.
 //
-// Why every cell keeps 1-3 sides. A block's staircase toward corner K points each cell one of K's two
+// Why every cell keeps 1-3 sides. The tree (`growBlock`) counts them: a cell that takes a side from outside
+// the block (`outsideSides`: a neighbour's door, the entrance) keeps 2 inside it, any other cell 3.
+// The staircase (the fallback) needs no count: a block's staircase toward corner K points each cell one of K's two
 // directions (the row and the column of K straight on), so a cell gets sides from at most its two
 // neighbours on the far sides of those directions: pointer + 2. On the block's other two sides (its
 // "open sides", away from K) one of those neighbours is outside the block: pointer + 1, room for one
@@ -21,6 +25,8 @@ import { STEP } from './grow';
 import type { Growing } from './grow';
 import type { Difficulty } from './maze';
 
+/** growBlock's branch chance out of 256 per difficulty: more junctions the harder (measured: dark-forest.md §6). */
+export const BLOCK_BRANCH: Record<Difficulty, number> = { easy: 32, medium: 64, hard: 96, insane: 112 };
 /** At most this many coarse routes per part (the game picks one by a random number). */
 export const ROUTES = 16;
 /** At most this many blocks per part (the header packs a route into 5 words of 3 blocks). */
@@ -267,10 +273,10 @@ export function wanderPlan(sizes: [[number, number], [number, number]], difficul
  * Grow the Wandering tree of route `route` (the exits are placed): every pointer `outward` (away from the
  * arrival's exit side, so no cell seems to point at the cell you came into), each block's corner pointed
  * through its door (the last block's is the origin, on the exit), then the block you came into (PHASE.TREE:
- * that cell has its sides), then the other blocks in order. A cell points along its corner's row or column
- * straight on, else one of the corner's two directions at random.
+ * that cell has its sides), then the other blocks in order, each a {@link growBlock} tree (the staircase
+ * when that gets stuck). `branch`: {@link growBlock}'s.
  */
-export function growWander(f: Growing, p: WanderPart, route: WanderRoute, arrival: number, outward: number): void {
+export function growWander(f: Growing, p: WanderPart, route: WanderRoute, arrival: number, outward: number, branch: number): void {
     const nb = (p.xs.length - 1) * (p.ys.length - 1);
     f.tree.fill(outward * 0x55);
     for (let b = 0; b < nb; b++) {
@@ -281,13 +287,109 @@ export function growWander(f: Growing, p: WanderPart, route: WanderRoute, arriva
     for (let i = -1; i < nb; i++) {
         const b = i < 0 ? first : i;
         if (i === first) continue;
-        const r = blockRect(p, b), { k, h, v } = cornerOf(r, route.code[b] & 3);
-        const kr = Math.floor(k / 10), kc = k % 10;
-        for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
-            const c = y * 10 + x;
-            if (c === k) continue;
-            f.setPtr(c, y === kr ? h : x === kc ? v : f.below(2) === 0 ? v : h);
-        }
+        const r = blockRect(p, b), corner = route.code[b] & 3;
+        if (!growBlock(f, r, cornerOf(r, corner).k, outsideSides(p, route, b, f.entry), branch)) { stats.stuck++; staircase(f, r, corner); }
+        stats.blocks++;
         if (i < 0) f.phase |= 1; // PHASE.TREE
     }
+}
+
+/**
+ * The cells of block `b` that take a side from outside it, as `growBlock`'s bits: the door cells of its
+ * neighbours whose door leads into it (a door goes from a block's corner across the side it lies on, so
+ * only the 4 neighbours can have one) and the entrance.
+ */
+function outsideSides(p: WanderPart, route: WanderRoute, b: number, entry: number): number {
+    const cols = p.xs.length - 1, nb = cols * (p.ys.length - 1), r = blockRect(p, b);
+    const at = (c: number) => 1 << ((Math.floor(c / 10) - r.y0) * 3 + (c % 10) - r.x0);
+    const inBlock = (c: number) => { const row = Math.floor(c / 10), col = c % 10; return row >= r.y0 && row <= r.y1 && col >= r.x0 && col <= r.x1; };
+    let m = inBlock(entry) ? at(entry) : 0;
+    // Neighbour n lies in direction d of b; its door leads into b when it points back (d ^ 2).
+    const near: [number, number][] = [[b - cols, N], [b + 1, E], [b + cols, S], [b - 1, W]];
+    for (const [n, d] of near) {
+        if (n < 0 || n >= nb || ((d === E || d === W) && Math.floor(n / cols) !== Math.floor(b / cols))) continue;
+        const code = route.code[n];
+        if (code >> 2 !== (d ^ 2)) continue;
+        const t = cornerOf(blockRect(p, n), code & 3).k + STEP[d ^ 2];
+        if (inBlock(t)) m |= at(t);
+    }
+    return m;
+}
+
+/** A block's hunts (random picks, hits and misses) before its tree gives up for the staircase. */
+const HUNTS = 64;
+
+/** Blocks grown and blocks whose tree got stuck (the staircase instead), for the tests. */
+export const stats = { blocks: 0, stuck: 0 };
+
+/**
+ * The staircase toward corner `corner` (the fallback): a cell points along the corner's row or column
+ * straight on, else one of the corner's two directions at random. Every door cell keeps room for its
+ * side from outside: the doors land on the block's open sides (see the file's head).
+ */
+function staircase(f: Growing, r: Rect, corner: number): void {
+    const { k, h, v } = cornerOf(r, corner), kr = Math.floor(k / 10), kc = k % 10;
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
+        const c = y * 10 + x;
+        if (c === k) continue;
+        f.setPtr(c, y === kr ? h : x === kc ? v : f.below(2) === 0 ? v : h);
+    }
+}
+
+/**
+ * A random tree over block `r`, rooted at its corner `k` (hunt and kill): walk from `k` into a random
+ * neighbour not in the tree yet, pointing it back, until the walk has none (or, on a roll below `branch`,
+ * sooner); then hunt: pick random cells of the block until one not in the tree has a neighbour in it with
+ * room, join it there and walk on from it. The way through a
+ * block winds instead of running along its edges, and its dead ends differ.
+ *
+ * Room: a cell has at most 3 sides. `outside` (bits as below, {@link outsideSides}) marks the cells that
+ * take one from outside the block (a door into it, the entrance): they keep at most 2 inside it, their
+ * pointer and one cell pointing at them. Any other cell may take 2 (3 inside). `k` has no pointer inside
+ * the block (it points through its door, or it is the origin on the exit): its 2 neighbours may both join it.
+ * `branch`: the chance out of 256 that a step hunts instead of walking on (a junction instead of a longer
+ * corridor; {@link BLOCK_BRANCH}). Returns false when a cell is left with no neighbour that has room (the caller grows the staircase).
+ * Cells are numbered in the block `(row - y0) * 3 + column - x0`, a bit each in `inTree` and `full`.
+ */
+function growBlock(f: Growing, r: Rect, k: number, outside: number, branch: number): boolean {
+    const at = (c: number) => 1 << ((Math.floor(c / 10) - r.y0) * 3 + (c % 10) - r.x0);
+    const inside = (c: number, d: number): boolean => {
+        const row = Math.floor(c / 10), col = c % 10;
+        return d === N ? row > r.y0 : d === S ? row < r.y1 : d === W ? col > r.x0 : col < r.x1;
+    };
+    // A cell is full once 2 cells point at it (1 when it takes a side from outside); k never is.
+    let inTree = at(k), full = 0, once = 0;
+    /** `u` joins the tree by pointing `d` at `v`. */
+    const join = (u: number, d: number, v: number): void => {
+        f.setPtr(u, d);
+        inTree |= at(u);
+        if (v === k) return;
+        if ((outside | once) & at(v)) full |= at(v);
+        once |= at(v);
+    };
+    let left = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) - 1, cur = k, hunts = HUNTS;
+    while (left > 0) {
+        // Walk: a random neighbour of cur not in the tree yet (cur has room).
+        let m = 0;
+        if (!(full & at(cur)) && f.below(256) >= branch) for (let d = 0; d < 4; d++) if (inside(cur, d) && !(inTree & at(cur + STEP[d]))) m |= 1 << d;
+        if (m) {
+            let d = f.below(4);
+            while (!(m & (1 << d))) d = (d + 1) & 3;
+            const n = cur + STEP[d];
+            join(n, d ^ 2, cur);
+            cur = n; left--;
+            continue;
+        }
+        // Hunt: a random cell of the block not in the tree, joined to a neighbour in it with room (a random
+        // first direction). At most HUNTS tries a block, hits and misses alike.
+        if (--hunts < 0) return false;
+        const u = (r.y0 + f.below(r.y1 - r.y0 + 1)) * 10 + r.x0 + f.below(r.x1 - r.x0 + 1);
+        if (inTree & at(u)) continue;
+        const s = f.below(4);
+        for (let j = 0; j < 4; j++) {
+            const d = (s + j) & 3, v = u + STEP[d];
+            if (inside(u, d) && (inTree & at(v)) && !(full & at(v))) { join(u, d, v); cur = u; left--; break; }
+        }
+    }
+    return true;
 }

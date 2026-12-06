@@ -17,14 +17,15 @@ interface MazeView {
 type Level = 'easy' | 'medium' | 'hard' | 'insane';
 const LEVELS: readonly Level[] = ['easy', 'medium', 'hard', 'insane'];
 /**
- * The algorithm: vanilla's maze, or one made by Carved (searched here, baked into the ROM), Grown (by the
- * game on every visit), Drifting (grown, shifting as you walk) or Wandering (blocks and a coarse route,
- * grown in the game, shifting inside the blocks).
+ * The algorithm: vanilla's maze, or one made by Growing Tree (ROM) (searched here, baked into the ROM), or
+ * by the game on every visit: Binary Tree (one fast pass), Growing Tree (the way first, twisty) or
+ * Wandering (blocks and a coarse route, each block a random tree). Origin Shift, a setting of the last
+ * three, shifts the forest as you walk.
  */
-type Algo = 'vanilla' | 'carved' | 'grown' | 'drifting' | 'wandering';
-/** The host's name for each algorithm's source (host.ts `mode`). */
-const MODE: Record<Exclude<Algo, 'vanilla'>, 'rom' | 'game' | 'shifting' | 'wander'> = { carved: 'rom', grown: 'game', drifting: 'shifting', wandering: 'wander' };
-const ALGO_NAMES: Record<Algo, string> = { vanilla: 'Vanilla', carved: 'Carved', grown: 'Grown', drifting: 'Drifting', wandering: 'Wandering' };
+type Algo = 'vanilla' | 'baked' | 'binary' | 'growing' | 'wandering';
+/** The host's name for each algorithm's source (host.ts `mode`; Growing Tree is mode 'game' with twisty). */
+const MODE: Record<Exclude<Algo, 'vanilla'>, 'rom' | 'game' | 'wander'> = { baked: 'rom', binary: 'game', growing: 'game', wandering: 'wander' };
+const ALGO_NAMES: Record<Algo, string> = { vanilla: 'Vanilla', baked: 'Growing Tree (ROM)', binary: 'Binary Tree', growing: 'Growing Tree', wandering: 'Wandering' };
 
 const esc = (s: unknown): string => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 /** Cell size in the grid (px) and where each part of the forest is drawn, in cells. */
@@ -52,8 +53,8 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
     const $ = (id: string) => document.getElementById(id)!;
     const seedInput = () => $('dfo-seed') as HTMLInputElement;
     const current = (): MazeView | undefined => (st.algo === 'vanilla' ? st.vanilla : st.mazes[st.level]);
-    /** Made by the game on every visit (Grown, Drifting, Wandering), not written into the ROM. */
-    const inGame = (): boolean => st.algo === 'grown' || st.algo === 'drifting' || st.algo === 'wandering';
+    /** Made by the game on every visit (Binary Tree, Growing Tree, Wandering), not written into the ROM. */
+    const inGame = (): boolean => st.algo === 'binary' || st.algo === 'growing' || st.algo === 'wandering';
 
     function request(): void {
         if (st.requested) return;
@@ -131,15 +132,16 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             row('Cells', String(s.cells)) + row('Route 1', routes[0] ?? '–') + row('Route 2', routes[1] ?? '–') +
             row('Loops', String(s.loops)) + row('Dead ends', String(s.deadEnds)) + row('Junctions', String(s.junctions)) +
             (inGame() ? row('Extras', 'placed as you explore') : '') +
-            (st.algo === 'carved' ? row('Changed', `${m.changed.length} of ${s.cells} cells`) + row('Extras', `${m.extrasKept.length} kept, ${m.extrasLost.length} off`) : '') +
+            (st.algo === 'baked' ? row('Changed', `${m.changed.length} of ${s.cells} cells`) + row('Extras', `${m.extrasKept.length} kept, ${m.extrasLost.length} off`) : '') +
             '</div>');
         if (st.play) out.push(`<div class="scr-note" id="dfo-play-note">${st.play}</div>`);
         if (inGame()) out.push('<div class="scr-note">One forest the game could make (this seed). Play writes no maze: on every visit the enter script ' +
             'generates one into the temp area (2 bits a cell' + (st.algo === 'wandering'
-                ? '; wandering: the part cut into blocks of 2-3 cells, a coarse route over them picked from a table the tab writes, the blocks off it dead ends, one staircase per block toward its door'
-                : twisty() ? '; twisty: grown way first, more turns and junctions the harder, in the background, the cells near you first' : '; one fast pass toward a corner') +
-            ') from the frame counter' + (st.algo === 'drifting' ? ', and every room change shifts it, never the cell you walk into'
-                : st.algo === 'wandering' ? ', and every room change shifts it inside the blocks (the way keeps its shape), never the cell you walk into' : '') +
+                ? '; the part cut into blocks of 2-3 cells, a coarse route over them picked from a table the tab writes, the blocks off it dead ends, each block a random tree (hunt and kill) rooted at its door'
+                : st.algo === 'growing' ? '; the way first, more turns and junctions the harder, in the background, the cells near you first' : '; one fast pass toward a corner') +
+            ') from the frame counter' + (!shifting() ? ''
+                : st.algo === 'wandering' ? ', and with Origin Shift every room change shifts it inside the blocks (the way keeps its shape), never the cell you walk into'
+                : ', and with Origin Shift every room change shifts it, never the cell you walk into') +
             '. Leaving the room clears it. See <code>docs/scripts/dark-forest.md</code> §6.</div>');
         out.push('<div class="scr-side-h dfo-h">Templates</div><div class="dfo-legend">' +
             [...st.pictures.values()].map((p) => `<div class="dfo-tpl" title="Template ${p.id}, area ${p.area}"><img src="${p.uri}"><span>${p.id} · ${esc(p.sides)}</span></div>`).join('') + '</div>');
@@ -156,16 +158,18 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         pane.querySelectorAll<HTMLElement>('[data-dfo-algo]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoAlgo === st.algo));
         pane.querySelectorAll<HTMLButtonElement>('[data-dfo-level]').forEach((b) => { b.classList.toggle('scr-on', st.algo !== 'vanilla' && b.dataset.dfoLevel === st.level); b.disabled = st.algo === 'vanilla'; });
         pane.querySelectorAll<HTMLElement>('[data-dfo-view]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoView === st.view));
-        $('dfo-twisty-label').style.display = st.algo === 'grown' || st.algo === 'drifting' ? '' : 'none';
+        $('dfo-shift-label').style.display = inGame() ? '' : 'none';
         ($('dfo-play') as HTMLButtonElement).disabled = !current() || st.pending || building !== null;
     }
 
-    const twisty = (): boolean => ($('dfo-twisty') as HTMLInputElement).checked;
+    /** Growing Tree is the host's twisty growth; Origin Shift a setting of the algorithms the game runs. */
+    const twisty = (): boolean => st.algo === 'growing';
+    const shifting = (): boolean => inGame() && ($('dfo-shift') as HTMLInputElement).checked;
 
-    // Compiling takes seconds (Twisty ~15 s): show the time it has run, one build at a time.
+    // Compiling takes seconds (Growing Tree ~15 s): show the time it has run, one build at a time.
     let building: { since: number; timer: ReturnType<typeof setInterval> } | null = null;
     const compilingText = (): string => `Compiling the Everscript generator… ${building ? Math.round((Date.now() - building.since) / 1000) : 0} s ` +
-        '(Twisty ~15 s, Fast ~5 s; a setting played before starts at once).';
+        '(Growing Tree ~15 s, the others ~5-7 s; a setting played before starts at once).';
     function startBuilding(): void {
         stopBuilding();
         building = { since: Date.now(), timer: setInterval(() => {
@@ -182,7 +186,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         if (st.algo === 'vanilla') { render(); return; }
         st.pending = true; st.mazes[st.level] = undefined;
         render();
-        post({ command: 'forestGenerate', difficulty: st.level, seed: Number(seedInput().value) || 0, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), mode: MODE[st.algo] });
+        post({ command: 'forestGenerate', difficulty: st.level, seed: Number(seedInput().value) || 0, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), shifting: shifting(), mode: MODE[st.algo], algo: st.algo });
     }
     /** Another algorithm or setting: the mazes shown so far are another kind. */
     const forget = (): void => { for (const k of LEVELS) delete st.mazes[k]; };
@@ -201,7 +205,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             if (st.mazes[st.level]) render(); else generate();
         } else if (el.dataset.dfoView) { st.view = el.dataset.dfoView as 'tiles' | 'ascii'; render(); }
         else if (el.id === 'dfo-generate') {
-            if (st.algo === 'vanilla') st.algo = 'carved';
+            if (st.algo === 'vanilla') st.algo = 'baked';
             seedInput().value = String(Math.floor(Math.random() * 100000));
             forget();
             generate();
@@ -211,19 +215,19 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             const enemies = ($('dfo-enemies') as HTMLInputElement).checked, owls = ($('dfo-owls') as HTMLInputElement).checked;
             if (inGame()) {
                 startBuilding(); render();
-                post({ command: 'forestPlay', mode: MODE[st.algo as Exclude<Algo, 'vanilla'>], difficulty: st.level, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), enemies, owls, name: `dark-forest-${st.algo}-${st.level}` });
+                post({ command: 'forestPlay', mode: MODE[st.algo as Exclude<Algo, 'vanilla'>], difficulty: st.level, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), shifting: shifting(), enemies, owls, name: `dark-forest-${st.algo}${shifting() ? '-shift' : ''}-${st.level}` });
                 return;
             }
             st.play = 'Building the ROM…'; render();
-            const name = st.algo === 'vanilla' ? 'dark-forest-vanilla' : `dark-forest-carved-${st.level}` + (m.seed !== null ? '-' + m.seed : '');
+            const name = st.algo === 'vanilla' ? 'dark-forest-vanilla' : `dark-forest-baked-${st.level}` + (m.seed !== null ? '-' + m.seed : '');
             post({ command: 'forestPlay', cells: m.cells, exits: m.exits, seed: m.seed ?? 0, enemies, owls, name });
         }
     });
     pane.addEventListener('change', (ev) => {
         const id = (ev.target as HTMLElement).id;
         if (id === 'dfo-route' || id === 'dfo-owls') render();
-        // Loops and Twisty change what is made: drop the mazes made so far, make the shown one again.
-        else if (id === 'dfo-loops' || id === 'dfo-twisty') { forget(); if (st.algo !== 'vanilla') generate(); }
+        // Loops and Origin Shift change what is made: drop the mazes made so far, make the shown one again.
+        else if (id === 'dfo-loops' || id === 'dfo-shift') { forget(); if (st.algo !== 'vanilla') generate(); }
     });
     pane.addEventListener('mouseover', (ev) => {
         const g = (ev.target as Element).closest<SVGGElement>('[data-dfo-cell]');
@@ -243,7 +247,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             st.vanilla = msg.vanilla;
             render();
         } else if (msg.command === 'forestMaze') {
-            if (!msg.error && (st.algo === 'vanilla' || msg.mode !== MODE[st.algo])) return; // an answer for an algorithm left meanwhile
+            if (!msg.error && (st.algo === 'vanilla' || msg.algo !== st.algo)) return; // an answer for an algorithm left meanwhile
             st.pending = false;
             if (msg.error) { st.play = `<span class="scr-warn">${esc(msg.error)}</span>`; render(); return; }
             st.mazes[msg.difficulty as Level] = msg.maze;
@@ -253,7 +257,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             if (msg.error) st.play = `<span class="scr-warn">Play failed: ${esc(msg.error)}</span>`;
             else if (msg.dynamic) {
                 const d = msg.dynamic;
-                st.play = `Playing ${esc(ALGO_NAMES[st.algo])}: the game makes a new forest on every visit${d.config.shifting ? ', shifting on every step' : ''}; ` +
+                st.play = `Playing ${esc(ALGO_NAMES[st.algo])}: the game makes a new forest on every visit${d.config.shifting ? ', shifting on every step (Origin Shift)' : ''}; ` +
                     `${d.ips.bytes} bytes of Everscript; maze block at $${d.block.at.toString(16).toUpperCase()} (${d.block.bytes} bytes); ` +
                     `${d.hosted.length} sniff spots / NPCs placed as you explore, ${d.signsOff.length} signs off; starts in room 0x21; enemies ${d.enemies ? 'on' : 'off'}.`;
             } else {
