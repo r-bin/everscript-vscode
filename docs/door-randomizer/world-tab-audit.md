@@ -309,6 +309,37 @@ ROM: for every selector cell *X*, the only rooms that read *X* before writing it
 
 ---
 
+## 4b. Built in v0.502.0: requirements and room selectors in the World tab
+
+`script-model/edge-conditions.ts` reads every path to an edge's load, with constant propagation, so
+a gate that returns through a cell prunes the impossible paths. Per edge:
+
+- **`character`**: `dog` / `boy` when every path names who is active, or when, with the party
+  together and the room as on arrival, only one character reaches the load. Ivor holes → Dog,
+  Metroplex duct exits → Boy, Pyramid edges split by `camera_on_dog()`.
+- **`preconditions`** (true on every path) and **`alternativeConditions`**: flags, values, room
+  state (temp area), money. Examples: Thraxx's chamber exits need `THRAXX_DEAD`; `0x2C`→`0x29` needs
+  `RUINS_SE_SWITCH_ACTIVATED`; shared interiors show which door you came in by
+  (`HUT_HOUSE_TO_ENTER == 1`).
+- **`roomSelectors`**: writes on the path that the destination's enter script reads before writing.
+  This is the 1:N case: `PIPE_DESTINATION_ID = n`, `CAVE_ENTRANCE_ID`, `OMNITOPIA_DUCT_EXIT_ARRIVAL`,
+  `TARGET_X = 1..3` into `0x5D`, `$7E:24B3` into `0x71`.
+
+The tab shows them as a **Requirements** chip (edge colours), trigger markers in Map Atlas
+(🐕 / 👦 / 🔒), selector pills under the trigger of lit edges, badges on exit rows, and an inspector
+section.
+
+New facts:
+- Volcano pipes `0x3D` #30–#32 write **no** `PIPE_DESTINATION_ID`. They land by coordinates only and
+  leave the previous value in place.
+- `$7E:24B3` is shared scratch with four meanings
+  (`localizations/knowledge/wram/SCRIPT_SCRATCH_24B3.md`).
+
+Limits:
+- The order of the enter script's reads is approximated by address order.
+- 179 edges, mostly same-room transitions found by walking, have no path to analyse
+  (`conditionsKnown: false`).
+
 ## 5. Work list
 
 | # | Change | Where | Clears |
@@ -316,7 +347,7 @@ ROM: for every selector cell *X*, the only rooms that read *X* before writing it
 | W1 | Split door-global calls into `depart(dx, dy)` and `arrive(dir)`; accept `0x2F`/`0x30` | `transition-audit.ts`, `world-tab/webview/world-inspector-format.dom.ts` | §1 |
 | W2 | Liveness classification of pre-`load_map` writes and `tilePair`s (execution order via `paths()`) | `transition-audit.ts` | most of the 193 "review" |
 | W3 | Tag the presentation opcodes; `call_async` of animation-only scripts → departure | `classify.ts` | 64 "review" |
-| W4 | `characterGate` on edges, following calls; Dog-hole and Pyramid pools out of the door pool | `world-graph.ts`, `world-graph-pairing.ts` | §2.4 |
+| W4 | ✅ v0.502.0 `character` on edges, following calls. Still to do: Dog-hole and Pyramid pools out of the door pool | `world-graph.ts`, `world-graph-pairing.ts` | §2.4 |
 | W5 | Collapse branch duplicates; N:1 doorway assignment; (map, selector) nodes; duct pairing by sector | `world-graph-pairing.ts` | ~100 "unmatched" |
 | W6 | Header counts doors only (no self-loops, no Windwalker; one-way on its own line) | `world-inspector-format.dom.ts` | misleading totals |
 | W7 | Guard-consistent chain tracing (`IN_ANIMATION`, `DEBUG`, showcase, outro) | `world-graph-pairing.ts` | §3 noise |

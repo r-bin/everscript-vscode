@@ -14,6 +14,9 @@ import {
     classifyConnectionKind, findCutsceneDetourEdgeIds, pairDoorEdges, shufflePoolOf, traceCutsceneChains,
 } from './world-graph-pairing';
 import { collectPseudoTransitions } from './world-graph-pseudo';
+import { arrivalReads, edgeConditions, pathCache } from './edge-conditions';
+import { displayNames } from './names';
+import { hiromFileOffset } from '../../../platform/snes/hirom';
 import {
     WORLD_ACTS, type ConnectionKind, type EdgeSourceKind, type RoomRole, type ShufflePool,
     type SvgRect, type WorldAct, type WorldEdge, type WorldEntrance, type WorldGraph, type WorldNode,
@@ -125,6 +128,27 @@ function collectAttachExits(
         }
     }
     return out;
+}
+
+/** Character requirement, preconditions and room selectors of every edge (`edge-conditions.ts`). */
+function annotateConditions(rom: ScriptRom, edges: WorldEdge[], rooms: ReadonlyMap<number, ReturnType<typeof roomScripts>>): void {
+    const names = displayNames(hiromFileOffset);
+    const pathsOf = pathCache(rom);
+    const reads = new Map<number, Set<string>>();
+    const readsOf = (mapId: number): Set<string> => {
+        let r = reads.get(mapId);
+        if (!r) { r = arrivalReads(rom, rooms.get(mapId)?.enter ?? null); reads.set(mapId, r); }
+        return r;
+    };
+    for (const e of edges) {
+        if (!e.changeMapAt || !rom.contains(e.scriptEntry)) { e.conditionsKnown = false; continue; }
+        const c = edgeConditions(pathsOf(e.scriptEntry), e.changeMapAt, readsOf(e.targetMap), names);
+        e.conditionsKnown = c.known;
+        e.character = c.character;
+        e.preconditions = c.preconditions;
+        e.alternativeConditions = c.alternatives;
+        e.roomSelectors = c.roomSelectors.map((set) => set.map((w) => w.text));
+    }
 }
 
 /** Build the complete Evermore World Map & Door Connection Graph from a ROM. */
@@ -267,6 +291,7 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
         extraRouterLandings.push(...pseudo.extraLandings);
     }
 
+    annotateConditions(rom, edges, roomScriptsCache);
     const doorPairs = pairDoorEdges(edges, roomRects);
     const cutsceneDetours = findCutsceneDetourEdgeIds(edges);
     const roomPairSet = new Set(edges.filter((e) => e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger').map((e) => `${e.sourceMap}->${e.targetMap}`));

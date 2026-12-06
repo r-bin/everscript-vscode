@@ -93,3 +93,11 @@
 .wld-ent-pin.wld-ent-multi{fill:#34d399;stroke:#fbbf24;stroke-width:1.6}
 .wld-atlas-edge{opacity:.8;stroke-width:2}
 .wld-pane [hidden]{display:none !important}
+.wld-gate{display:inline-block;font:10.5px var(--scr-mono);padding:0 5px;border-radius:8px;border:1px solid var(--gcol);color:var(--gcol);background:rgba(128,128,128,.08);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.wld-trig.wld-trig-gate-dog{stroke:#f0883e;stroke-width:2.2}
+.wld-trig.wld-trig-gate-boy{stroke:#58a6ff;stroke-width:2.2}
+.wld-trig.wld-trig-gate-cond{stroke:#bc8cff;stroke-width:2;stroke-dasharray:3 2}
+.wld-trig-gate{font:11px var(--vscode-font-family,-apple-system,sans-serif);pointer-events:none;paint-order:stroke;stroke:#141418;stroke-width:2.5px}
+.wld-gate-pill{pointer-events:none}
+.wld-gate-pill rect{fill:#141418;stroke-width:1.1;opacity:.92}
+.wld-gate-pill text{fill:#e5e7eb;font:600 9.5px var(--scr-mono);text-anchor:middle}

@@ -109,6 +109,21 @@ async function unit() {
         assert.ok(!vis.includes(0x33) && !vis.includes(0x34), 'off-screen rooms must be culled');
     });
 
+    await test('edge requirements on ROM: Dog-only Ivor holes, Boy-led ducts, boss lock, pipe room selectors', () => {
+        const romBuf = ROM && existsSync(ROM) ? readFileSync(ROM) : null;
+        if (!romBuf) { console.log('    (skipped: no ROM)'); return; }
+        const g: WorldGraph = buildWorldGraph(new ScriptRom(romBuf.length % 0x8000 === 0x200 ? romBuf.subarray(0x200) : romBuf));
+        const holes = g.edges.filter((e) => e.sourceMap === 0x71 && e.targetMap === 0x73 && e.sourceKind === 'step-on' && e.triggerIndices.includes(3));
+        assert.ok(holes.length && holes.every((e) => e.character === 'dog'), 'Ivor hole 0x71 #3 refuses the Boy ($98:819B): Dog only');
+        const ducts = g.edges.filter((e) => e.sourceMap === 0x48 && e.sourceKind === 'b-trigger' && e.targetMap !== 0x48);
+        assert.ok(ducts.length >= 5 && ducts.every((e) => e.character === 'boy'), 'Metroplex duct exits ignore the Dog: Boy active');
+        const thraxx = g.edges.find((e) => e.sourceMap === 0x18 && e.targetMap === 0x67);
+        assert.ok(thraxx?.preconditions?.some((p) => p.text === 'THRAXX_DEAD'), 'Thraxx chamber exit needs THRAXX_DEAD');
+        const pipe = g.edges.find((e) => e.sourceMap === 0x3D && e.targetMap === 0x3E && e.triggerIndices.includes(0));
+        assert.deepStrictEqual(pipe?.roomSelectors, [['PIPE_DESTINATION_ID = 1']], 'volcano pipe #0 selects pipe room 1');
+        assert.strictEqual(pipe?.character, null);
+    });
+
     await test('layoutWorldAtlas has zero overlaps and minimal crossings on ROM', () => {
         const ctx: { WorldTab?: { layoutWorldAtlas: (g: WorldGraph) => { pos: Record<number, { x: number; y: number; w: number; h: number; imgY: number; cx: number; cy: number; act: string }> } } } = {};
         vm.runInNewContext(readFileSync('dist/webview/world-tab.js', 'utf8'), ctx);
@@ -425,6 +440,41 @@ async function dom(rom: Buffer | null) {
         assert.strictEqual(await page.locator('[data-wld-mode="graph"].scr-on').count(), 1);
         assert.strictEqual(await page.locator('#wld-viewport .wld-atlas-node').count(), 0);
     });
+
+    if (rom) {
+        await test('Requirements mode marks Dog-only holes, Boy-led ducts and the room selector a pipe writes', async () => {
+            await page.click('[data-wld-preset="doors"]');
+            await page.click('[data-wld-mode="atlas"]');
+            await page.click('[data-wld-req]');
+            assert.strictEqual(await page.locator('[data-wld-req].wld-cat-on').count(), 1);
+            await page.selectOption('#wld-act', 'Gothica');
+            await page.click('#wld-rail [data-wld-room="113"]');
+            await pump();
+            assert.ok(await page.locator('#wld-viewport [data-wld-node="113"] .wld-trig-gate-dog').count() >= 1, 'Ivor holes carry the Dog marker');
+            assert.ok((await page.locator('#wld-side').innerText()).includes('Dog only'), 'exit rows name Dog only');
+            await page.locator('#wld-side .wld-erow', { hasText: 'Dog only' }).first().click();
+            assert.ok((await page.locator('#wld-side').innerText()).includes('REQUIREMENTS'), 'edge inspector has a Requirements section');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-req-ivor-71.png') });
+
+            await page.selectOption('#wld-act', 'Prehistoria');
+            await page.click('#wld-rail [data-wld-room="61"]');
+            await pump();
+            const pills = await page.locator('#wld-viewport .wld-gate-pill text').allTextContents();
+            assert.ok(pills.some((t) => t.includes('PIPE_DESTINATION_ID = 1')), 'lit pipe edges name the pipe room they select');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-req-pipes-3d.png') });
+
+            await page.selectOption('#wld-act', 'Omnitopia');
+            await page.click('#wld-rail [data-wld-room="72"]');
+            await pump();
+            assert.ok(await page.locator('#wld-viewport [data-wld-node="72"] .wld-trig-gate-boy').count() >= 1, 'duct exits carry the Boy marker');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-req-ducts-48.png') });
+
+            await page.click('#wld-side [data-wld-clear]');
+            await page.click('[data-wld-req]');
+            await page.selectOption('#wld-act', '');
+            await page.click('[data-wld-mode="graph"]');
+        });
+    }
 
     await test('no page errors', () => assert.deepStrictEqual(errors, []));
     await browser.close();

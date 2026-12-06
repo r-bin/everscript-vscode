@@ -14,7 +14,7 @@ export { facts, SAVE_AREA, TEMP_AREA } from './facts';
 export { parameters, isEntity, baseType, ownEnum } from './parameters';
 export type { Parameter, ParameterType, BaseType } from './parameters';
 export type { Fact, Area } from './facts';
-export { text, printed, expressionText, everscript, constText } from './print';
+export { text, printed, expressionText, nodeExpressionText, everscript, constText } from './print';
 export { highlightScript } from './highlight';
 export type { Names, Mark } from './print';
 export type { RoomScripts, Trigger, TriggerTable } from './rooms';

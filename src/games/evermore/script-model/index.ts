@@ -46,5 +46,7 @@ export { buildWorldGraph, normalizeSelectorWrites } from './world-graph';
 export { classifyConnectionKind, findCutsceneDetourEdgeIds, traceCutsceneChains } from './world-graph-pairing';
 export type {
     WorldAct, RoomRole, ConnectionKind, ShufflePool, EdgeSourceKind, SvgRect,
-    WorldEdge, WorldEntrance, WorldDoorPair, CutsceneChain, WorldNode, WorldGraphStats, WorldGraph,
+    WorldEdge, WorldEntrance, WorldDoorPair, CutsceneChain, WorldNode, WorldGraphStats, WorldGraph, EdgeConditionText,
 } from './world-graph-types';
+export { edgeConditions, arrivalReads, pathCache } from './edge-conditions';
+export type { EdgeConditions, EdgePrecondition, RoomSelectorWrite, CharacterRequirement, PreconditionKind } from './edge-conditions';

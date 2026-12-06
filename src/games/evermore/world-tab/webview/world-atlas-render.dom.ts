@@ -7,7 +7,9 @@ import {
     triggerRectInAtlas, visibleAtlasRooms, type AtlasLayout, type AtlasNodeBox,
 } from './world-atlas-layout.dom';
 import { esc, roomById } from './world-inspector.dom';
-import { KIND_META, randoAuditStyle } from './world-layout.dom';
+import { KIND_META } from './world-layout.dom';
+import { edgeVisual } from './world-inspector.dom';
+import { edgeGatePillSvg, requirementsTip, triggerGateClass, triggerGateSvg } from './world-conditions.dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CACHE_MAX = 48;
@@ -27,6 +29,7 @@ export interface AtlasRenderParams {
     selectedEdge: number | null;
     chainStepMap: ReadonlyMap<number, number> | null;
     randomisableOnly?: boolean;
+    requirementsMode?: boolean;
 }
 
 export interface AtlasViewBox {
@@ -71,8 +74,8 @@ function renderAtlasEdgesWithSlots<T extends { primary: Pick<WorldEdge, 'sourceM
 
 /** Render Act-highlighted zones, ROM-header-sized map placeholders, triggers, entrances, and edges. */
 export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
-    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap, randomisableOnly } = p;
-    const edgeVis = (e: WorldEdge) => (randomisableOnly ? randoAuditStyle(e) : KIND_META[e.kind]);
+    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap, randomisableOnly, requirementsMode } = p;
+    const edgeVis = (e: WorldEdge) => edgeVisual(e, randomisableOnly, requirementsMode);
     const zones = lay.zones
         .filter((z) => !actFilter || z.act === actFilter)
         .map((z) => {
@@ -105,19 +108,21 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
         const maxChars = Math.max(6, Math.floor((box.w - 58) / 6.2));
         const label = r.shortName.length > maxChars ? r.shortName.slice(0, maxChars - 1) + '…' : r.shortName;
 
-        const trigSeen = new Map<string, { e: WorldEdge; count: number }>();
+        const trigSeen = new Map<string, { e: WorldEdge; all: WorldEdge[] }>();
         for (const e of trigByRoom.get(r.mapId) ?? []) {
             const k = `${e.sourceKind}:${e.triggerIndices.join(',')}`;
             const cur = trigSeen.get(k);
-            if (cur) cur.count++;
-            else trigSeen.set(k, { e, count: 1 });
+            if (cur) cur.all.push(e);
+            else trigSeen.set(k, { e, all: [e] });
         }
-        const trigs = [...trigSeen.values()].map(({ e, count }) => {
+        const trigs = [...trigSeen.values()].map(({ e, all }) => {
             const tr = triggerRectInAtlas(box, e.rectSvg!);
-            const tcls = e.sourceKind === 'step-on' ? 'wld-trig wld-trig-step' : 'wld-trig wld-trig-b';
+            const tcls = (e.sourceKind === 'step-on' ? 'wld-trig wld-trig-step' : 'wld-trig wld-trig-b') + triggerGateClass(all);
             const dst = roomById(g, e.targetMap);
-            const tip = `${e.sourceKind} → ${dst?.hex ?? '?'} ${dst?.shortName ?? ''} (${KIND_META[e.kind].label}${count > 1 ? ` · ${count} targets` : ''})`;
-            return `<rect class="${tcls}" data-wld-edge="${e.id}" x="${(tr.x - box.x).toFixed(1)}" y="${(tr.y - box.y).toFixed(1)}" width="${tr.w.toFixed(1)}" height="${tr.h.toFixed(1)}"><title>${esc(tip)}</title></rect>`;
+            const tip = `${e.sourceKind} → ${dst?.hex ?? '?'} ${dst?.shortName ?? ''} (${KIND_META[e.kind].label}${all.length > 1 ? ` · ${all.length} targets` : ''})${requirementsTip(e)}`;
+            const tx = tr.x - box.x, ty = tr.y - box.y;
+            return `<rect class="${tcls}" data-wld-edge="${e.id}" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${tr.w.toFixed(1)}" height="${tr.h.toFixed(1)}"><title>${esc(tip)}</title></rect>` +
+                triggerGateSvg(all, tx, ty);
         }).join('');
 
         const ents = r.entranceIds.map((eid) => {
@@ -153,7 +158,7 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
         const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
         const startArr = item.bidirectional ? ' marker-start="url(#wld-arr)"' : '';
         const ids = item.edgeIds.join(',');
-        const tip = `${roomById(g, e.sourceMap)?.hex} ${item.bidirectional ? '↔' : '→'} ${roomById(g, e.targetMap)?.hex} (${m.label})`;
+        const tip = `${roomById(g, e.sourceMap)?.hex} ${item.bidirectional ? '↔' : '→'} ${roomById(g, e.targetMap)?.hex} (${m.label})${requirementsTip(e)}`;
         return `<path class="wld-edge wld-atlas-edge${item.bidirectional ? ' wld-bundled' : ''}${dim}" data-wld-edge="${e.id}" data-wld-bundle-ids="${ids}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash}${startArr} marker-end="url(#wld-arr)"><title>${esc(tip)}</title></path>`;
     });
 
@@ -164,12 +169,15 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
             const m = edgeVis(e);
             const dash = m.dash ? ` stroke-dasharray="${m.dash}"` : '';
             const sel = selectedEdge === e.id ? ' wld-esel' : '';
-            let h = `<path class="wld-edge wld-atlas-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})</title></path>`;
+            let h = `<path class="wld-edge wld-atlas-edge wld-lit${sel}" data-wld-edge="${e.id}" d="${d}" stroke="${m.color}"${dash} marker-end="url(#wld-arr)"><title>${esc(roomById(g, e.sourceMap)?.hex)} → ${esc(roomById(g, e.targetMap)?.hex)} (${esc(m.label)})${esc(requirementsTip(e))}</title></path>`;
             const step = chainStepMap?.get(e.id);
             if (step !== undefined) {
                 h += `<g class="wld-step-badge" data-wld-edge="${e.id}" transform="translate(${mx},${my})"><circle r="8" fill="${m.color}"/><text y="3.5">${step}</text></g>`;
             }
-            return h;
+            // At the trigger (where the exits fan out) rather than the midpoint, where 1:N exits converge.
+            const box = lay.pos[e.sourceMap];
+            const tr = box && e.rectSvg && e.sourceKind !== 'enter' ? triggerRectInAtlas(box, e.rectSvg) : null;
+            return h + (tr ? edgeGatePillSvg(e, tr.x + tr.w / 2, tr.y + tr.h) : edgeGatePillSvg(e, mx, my));
         })
         : '';
 

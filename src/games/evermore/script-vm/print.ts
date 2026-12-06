@@ -187,7 +187,12 @@ function compared(read: Node, value: number, names: Names): string {
 const MARKERS = new RegExp(`[${USELESS}${POINTER}]`, 'g');
 
 export function expressionText(e: Expression, names: Names = {}, truth = false): string {
-    return nodeText(tree(e), names, 0, truth ? 'zero' : '').replace(MARKERS, '');
+    return nodeExpressionText(tree(e), names, truth);
+}
+
+/** `expressionText` for one node of a value tree (a sub-condition of a branch). */
+export function nodeExpressionText(n: Node, names: Names = {}, truth = false): string {
+    return nodeText(n, names, 0, truth ? 'zero' : '').replace(MARKERS, '');
 }
 
 /** `expressionText`, with the markers `printed()` turns into warnings. */

@@ -32,6 +32,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         enabledKinds: new Set<ConnectionKind>(PRESET_KINDS.doors),
         bundleEdges: true,
         randomisableOnly: false,
+        requirementsMode: false,
         showDetails: false,
         chainsCollapsed: false,
         actFilter: '',
@@ -69,7 +70,9 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     });
 
     function updateHud(status?: AtlasSyncStatus): void {
-        const audit = st.randomisableOnly
+        const audit = st.requirementsMode
+            ? 'Requirements · Orange 🐕=Dog only · Blue 👦=Boy only · Purple 🔒=condition · Teal ⇢=sets next room · '
+            : st.randomisableOnly
             ? 'Randomisable audit · Green=1:1 Optimal · Amber=1:1 Review · Cyan dashed=One-way/Unpaired · '
             : '';
         if (st.viewMode !== 'atlas') { elHud.textContent = audit + GRAPH_HUD; return; }
@@ -133,7 +136,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     function renderFilters(): void {
         if (!st.graph) { elFilters.innerHTML = ''; return; }
-        elFilters.innerHTML = renderFiltersHtml(st.graph, st.enabledKinds, st.bundleEdges, st.showDetails, st.randomisableOnly);
+        elFilters.innerHTML = renderFiltersHtml(st.graph, st.enabledKinds, st.bundleEdges, st.showDetails, st.randomisableOnly, st.requirementsMode);
     }
 
     function renderStats(): void {
@@ -161,6 +164,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             graph: g, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges: st.bundleEdges,
             actFilter: st.actFilter, selectedRoom: st.selectedRoom, selectedEdge: st.selectedEdge, chainStepMap,
             randomisableOnly: st.randomisableOnly,
+            requirementsMode: st.requirementsMode,
         };
         elViewport.innerHTML = st.viewMode === 'atlas' && st.atlasLayout
             ? renderAtlasViewportSvgHtml({ ...params, layout: st.atlasLayout })
@@ -261,6 +265,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         }
 
         if (t.closest('[data-wld-rando-only]')) { st.randomisableOnly = !st.randomisableOnly; syncPresetButtons(); refreshAll(); return; }
+        if (t.closest('[data-wld-req]')) { st.requirementsMode = !st.requirementsMode; refreshAll(); return; }
         if (t.closest('[data-wld-bundle]')) { st.bundleEdges = !st.bundleEdges; refreshAll(); return; }
         if (t.closest('[data-wld-details]')) { st.showDetails = !st.showDetails; renderFilters(); return; }
         if (t.closest('[data-wld-toggle-chains]')) { st.chainsCollapsed = !st.chainsCollapsed; renderGraph(); return; }

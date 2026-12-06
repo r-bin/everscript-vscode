@@ -9,7 +9,7 @@ title: Ivor Tower Dog hole — may the active character go in?
 confidence: confirmed
 tags: ["script","vm","door","dog"]
 evidence: ["read: listing of $98:819B..$98:8214 (v0.500.0); called first by the hole helper $98:86FD from every Ivor hole step-on trigger in rooms 0x71/0x72 (e.g. step-on #3 $98:87B6)"]
-see: [docs/door-randomizer/world-tab-audit.md, src/games/evermore/localizations/knowledge/routines/ivor_dog_hole_drop.md]
+see: [docs/door-randomizer/world-tab-audit.md, src/games/evermore/localizations/knowledge/wram/SCRIPT_SCRATCH_24B3.md, src/games/evermore/localizations/knowledge/routines/ivor_dog_hole_drop.md]
 ---
 Decides whether the active character may drop into an Ivor Tower hole, and returns the verdict
 in `$7E:24B3` (named `TRAJECTORY_INITIAL_VY`, here reused as scratch): 1 = refused, 0 = may go.

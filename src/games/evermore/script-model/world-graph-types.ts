@@ -65,6 +65,21 @@ export interface WorldEdge {
     shufflePool: ShufflePool;
     reason: string;
     hookMask?: number;
+    /** Every way to the load needs this character active ('boy' / 'dog'); null when either can take it. */
+    character?: 'boy' | 'dog' | null;
+    /** Conditions true on every way to the load (flags, values, room state, money), in listing notation. */
+    preconditions?: EdgeConditionText[];
+    /** Conditions true on some ways only (alternatives). */
+    alternativeConditions?: EdgeConditionText[];
+    /** Writes the destination's enter script reads before writing: which logical room / arrival (one list per variant). */
+    roomSelectors?: string[][];
+    /** False when no analysed path reaches the load (conditions unknown). */
+    conditionsKnown?: boolean;
+}
+
+export interface EdgeConditionText {
+    kind: 'flag' | 'value' | 'room' | 'currency';
+    text: string;
 }
 
 export interface WorldEntrance {
