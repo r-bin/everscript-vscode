@@ -8,6 +8,7 @@ Status: **Phase 0 audit built (`🟨`); Phases 1–4 not started (`🟥`).** See
 |---|---|
 | [world-tab-audit.md](world-tab-audit.md) | World tab audit (2026-12-06): door globals fuse departure + arrival, why 193 doors read "review" and 330 triggers "unmatched", Dog-only holes vs Boy-led ducts, intro safety, in-place 5-byte portal opcode |
 | [progress.md](progress.md) | Where we are, what else we need (`D1`–`D7` + Phases 1–4), 127-room block-detection quality & 1:1 pairing evaluation |
+| [entrance-audit.md](entrance-audit.md) | Empirical `snes9x2005-wasm` + static audit of all 395 extracted entrances/exits (stuck landings, missing `prepBytes`, music bugs) |
 | [../plans/door-randomizer.md](../plans/door-randomizer.md) | Architectural design: `PREPARE_ROOM_CHANGE_*` / `FADE_IN` decoupling, custom opcode `enter_portal`, `ENTRANCE_TABLE`, `PORTAL_SHUFFLE_TABLE`, `$8C:CE99` enter hook, and softlock hazards |
 | [../scripts/block-detection.md](../scripts/block-detection.md) | How `script-model` classifies scripts and segments `room_init`, `enter`, `exit_room`, `cutscene`, etc. |
 | [../../tools/script-classify/README.md](../../tools/script-classify/README.md) | CLI audit tool (`npm run script:classify`) |
