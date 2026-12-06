@@ -1,0 +1,336 @@
+// Ownership: the Dark Forest the game generates itself (docs/scripts/dark-forest.md §6): an Origin Shift
+// maze, two bits per cell in the temp block, made by room 0x22's enter script when the block is empty
+// and optionally shifted while you walk. This is the reference model: the Everscript generator
+// (evs/dark-forest.evs) does exactly these steps with the same random numbers, and tests compare the
+// block the game holds with this model's. Pure.
+//
+// A maze is a tree: every cell points at one neighbour, all pointers lead to one cell, the origin.
+// Two cells are joined when one points at the other. A move points the origin at a random neighbour,
+// which becomes the new origin: the maze stays a tree (one way between any two cells), so the exit
+// stays reachable however often it moves. Cells are local numbers `row * 10 + column`; the game's cell
+// (`temp[1]`) is `BASE + local`, BASE 0 for the first part and 150 for the second, as in vanilla.
+
+import { TEMPLATES, templateOf } from './maze';
+import type { Difficulty, Exit, Maze, Side } from './maze';
+
+/** Directions as the matrix stores them (two bits): 0 north, 1 east, 2 south, 3 west. Side bits: 1 << direction. */
+const DIRS: readonly Side[] = ['N', 'E', 'S', 'W'];
+const STEP = [-10, 1, 10, -1];
+/** Side mask (N 1, E 2, S 4, W 8) -> template, 0 for none (no sides, or the cross). */
+export const SIDES_OF: readonly number[] = Array.from({ length: 16 }, (_, mask) => {
+    const key = DIRS.filter((_, d) => mask & (1 << d)).join('');
+    return TEMPLATES.find((t) => t.sides === key)?.id ?? 0;
+});
+
+/**
+ * The maze block in the temp area (`$7E:2834` + {@link MAZE_TEMP}): byte offsets in it. STATE, W and H
+ * are bytes, the rest words; LOOPS 4 words, HOSTS 17 bytes, TREE 35 bytes (140 cells, 2 bits each).
+ * evs/dark-forest.evs names the same addresses (enum MAZE); the ROM test checks they agree.
+ */
+export const BLOCK = {
+    STATE: 0, W: 1, H: 2, BASE: 3, ORIGIN: 5, ENTRY: 7, EXIT: 9, RNG: 11, SEED: 13, EXTRA: 15,
+    LOOPS: 17, HOSTS: 25, TREE: 42, PHASE: 77, SIZE: 78,
+} as const;
+/**
+ * PHASE bits: the tree is there (the first cell can be looked up), the moves are done (any cell can), you
+ * came in by the exit side, the first cell was looked up (shifting starts with the next room change: the
+ * first one runs while the generator still draws random numbers).
+ */
+export const PHASE = { TREE: 1, DONE: 2, FROM_EXIT: 4, SEEN: 8 } as const;
+/**
+ * Where the block starts in the temp area. Room 0x22's own scripts use temp bytes 0-14 (the flag byte 0,
+ * the words at 1, 3, 5, 7, 9, 11 and 13; census in docs/scripts/dark-forest.md §6). Everscript's
+ * `CUSTOM_MEMORY` starts at `$7E:2891` (temp byte 93). The block is bytes 15-92 (`$7E:2843`-`$2890`);
+ * the generator's own variables are its script's locals (`arg[]`), not temp.
+ */
+export const MAZE_TEMP = 15;
+const TEMP_AREA = 0x7e2834;
+export const MAZE_AT = TEMP_AREA + MAZE_TEMP;
+/** Up to this many per-cell extras (sniff spots, the vendor, the Oglin) are moved to new cells. */
+export const MAX_HOSTS = 17;
+/** A loop entry is `(cell + 1) | direction << 8`, 0 for none. Direction 1 east or 2 south. */
+const MAX_LOOPS = 4, NONE = 0, NO_HOST = 0xff, NO_EXTRA = 0xfffe;
+/** No frozen cell. */
+const FREE = -1;
+
+export interface PartConfig { w: number; h: number; moves: number; loops: number; shiftMoves: number }
+export interface DynamicConfig {
+    parts: [PartConfig, PartConfig];
+    /** The owl perches on every cell of the way from the part's entrance to its exit. */
+    owls: boolean;
+    /** Shift on every room change (off: the maze stays as it was made until you leave). */
+    shifting: boolean;
+    /** A fixed seed (tests); 0: the frame counter when you walk in. */
+    seed: number;
+}
+/** A per-cell extra moved to a cell with its template: its vanilla cell number, template and part. */
+export interface Extra { cell: number; template: number; part: 1 | 2 }
+/** The canopy choices (chain index) by area kind, and the owl's spot per canopy choice (0: none, else spot + 1). */
+export interface CanopyTables { wide: number[]; narrow: number[]; owlSpot: number[] }
+
+/**
+ * Sizes, initial moves (k per cell) and loops per difficulty (docs/scripts/dark-forest.md §6). Loops only
+ * when asked. The script VM interprets every move (about 1.4 frames each); they run while you stand in
+ * the first cell, and the next room change waits for them, so k stays at 1-2: the binary tree is already
+ * a maze, the moves loosen its long north and west corridors.
+ */
+const SIZES: Record<Difficulty, { p1: [number, number]; p2: [number, number]; k: number; loops: number }> = {
+    easy: { p1: [5, 6], p2: [4, 3], k: 1, loops: 4 },
+    medium: { p1: [7, 10], p2: [6, 4], k: 2, loops: 2 },
+    hard: { p1: [9, 12], p2: [8, 5], k: 2, loops: 2 },
+    insane: { p1: [9, 14], p2: [9, 10], k: 2, loops: 1 },
+};
+
+export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; owls?: boolean; shifting?: boolean; seed?: number } = {}): DynamicConfig {
+    const s = SIZES[difficulty];
+    const part = ([w, h]: [number, number]): PartConfig => ({ w, h, moves: s.k * w * h, loops: opts.loops ? s.loops : 0, shiftMoves: (w * h) >> 2 });
+    return { parts: [part(s.p1), part(s.p2)], owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff };
+}
+
+/** Problems with a config the native code would not survive. */
+export function configProblems(c: DynamicConfig): string[] {
+    const out: string[] = [];
+    c.parts.forEach((p, k) => {
+        if (p.w < 4 || p.w > 9) out.push(`part ${k + 1}: width ${p.w} (4-9: column 9 holds the east exits' numbers)`);
+        if (p.h < 2 || p.h > (k === 0 ? 14 : 10)) out.push(`part ${k + 1}: height ${p.h} (part 1 rows 0-13, part 2 rows 15-24)`);
+        if (p.loops > MAX_LOOPS) out.push(`part ${k + 1}: at most ${MAX_LOOPS} loops`);
+        if (p.moves > 0x7fff || p.shiftMoves > 0x7fff) out.push(`part ${k + 1}: too many moves`);
+    });
+    return out;
+}
+
+/** xorshift16 (7, 9, 8); `below(n)` = the high byte times n, over 256 (n <= 255). */
+export function next(x: number): number {
+    x ^= (x << 7) & 0xffff; x ^= x >> 9; x ^= (x << 8) & 0xffff;
+    return x & 0xffff;
+}
+
+/** The maze as the block holds it. */
+export class Forest {
+    state = 0; w = 0; h = 0; base = 0; origin = 0; entry = 0; exit = 0; rng = 1; seed = 1; phase = 0;
+    extra = NO_EXTRA;
+    tree = new Uint8Array(35);
+    loops: number[] = [NONE, NONE, NONE, NONE];
+    hosts: number[] = new Array(MAX_HOSTS).fill(NO_HOST);
+    /** Rewires, reversals and refusals (counted by the model only). */
+    count = { rewired: 0, reversed: 0, refused: 0 };
+
+    get limit(): number { return this.h * 10; }
+    /** A loop entry's cell and direction. */
+    private loopAt(e: number): [number, number] { return [(e & 0xff) - 1, e >> 8]; }
+    below(n: number): number { this.rng = next(this.rng); return ((this.rng >> 8) * n) >> 8; }
+
+    ptr(c: number): number { return (this.tree[c >> 2] >> ((c & 3) * 2)) & 3; }
+    setPtr(c: number, d: number): void { const s = (c & 3) * 2; this.tree[c >> 2] = (this.tree[c >> 2] & ~(3 << s)) | (d << s); }
+    inGrid(c: number, d: number): boolean {
+        const col = c % 10;
+        return d === 0 ? c >= 10 : d === 1 ? col < this.w - 1 : d === 2 ? c + 10 < this.limit : col > 0;
+    }
+    /** `x` points at `c` (the origin points nowhere). */
+    pointsAt(x: number, c: number): boolean { return x !== this.origin && x + STEP[this.ptr(x)] === c; }
+    entrySide(): number { return this.state === 1 ? 1 : 8; }
+    exitSide(): number { return this.state === 1 ? 2 : 1; }
+
+    /** Open sides of local cell `c` (N 1, E 2, S 4, W 8): its pointer, neighbours pointing at it, loops, exits. */
+    sides(c: number): number {
+        let s = c !== this.origin ? 1 << this.ptr(c) : 0;
+        for (let d = 0; d < 4; d++) if (this.inGrid(c, d) && this.pointsAt(c + STEP[d], c)) s |= 1 << d;
+        for (const e of this.loops) {
+            if (e === NONE) continue;
+            const [a, d] = this.loopAt(e);
+            if (a === c) s |= 1 << d;
+            if (a + STEP[d] === c) s |= 1 << (d ^ 2);
+        }
+        if (c === this.entry) s |= this.entrySide();
+        if (c === this.exit) s |= this.exitSide();
+        return s;
+    }
+    degree(c: number): number { let s = this.sides(c), n = 0; while (s) { n += s & 1; s >>= 1; } return n; }
+    template(c: number): number { return SIDES_OF[this.sides(c)]; }
+    isLoop(a: number, b: number): boolean {
+        return this.loops.some((e) => { if (e === NONE) return false; const [c, d] = this.loopAt(e); return (c === a && c + STEP[d] === b) || (c === b && c + STEP[d] === a); });
+    }
+
+    /** One Origin Shift move. `frozen`: a local cell whose sides must not change (the one you stand in), or -1. */
+    move(frozen: number): void {
+        const o = this.origin;
+        const dirs = [0, 1, 2, 3].filter((d) => this.inGrid(o, d));
+        const d = dirs[this.below(dirs.length)];
+        const n = o + STEP[d];
+        if (n + STEP[this.ptr(n)] === o) { this.setPtr(o, d); this.origin = n; this.count.reversed++; return; }
+        const p = n + STEP[this.ptr(n)];
+        if (this.isLoop(o, n) || this.degree(o) >= 3 || (frozen !== FREE && (frozen === o || frozen === n || frozen === p))) { this.count.refused++; return; }
+        this.setPtr(o, d); this.origin = n; this.count.rewired++;
+    }
+
+    /** Make `x` the origin by turning the pointers on its way to the origin round (no passage changes). */
+    reroot(x: number): void {
+        if (x === this.origin) return;
+        let d = this.ptr(x), cur = x + STEP[d], back = d ^ 2;
+        for (;;) {
+            if (cur === this.origin) { this.setPtr(cur, back); break; }
+            const d2 = this.ptr(cur);
+            this.setPtr(cur, back);
+            back = d2 ^ 2; cur += STEP[d2];
+        }
+        this.origin = x;
+    }
+
+    /** The cells from the entrance to the origin (the exit after {@link reroot}). */
+    route(): number[] {
+        const out: number[] = [];
+        for (let c = this.entry, guard = 0; guard < 140; guard++) { out.push(c); if (c === this.origin) break; c += STEP[this.ptr(c)]; }
+        return out;
+    }
+
+    /** The game's numbers of the part's two exits (`temp[1]` one step outside). */
+    entryNo(): number { return this.base + this.entry + STEP[this.state === 1 ? 0 : 3]; }
+    exitNo(): number { return this.base + this.exit + STEP[this.state === 1 ? 1 : 0]; }
+}
+
+/**
+ * Generate part `part` (1 or 2) from `seed` (non-zero), as the game does: the enter script places the
+ * exits, then a thread of its own builds the tree, re-roots it at the exit (PHASE.TREE: the first cell can
+ * be shown), makes the moves with the cell you came into frozen (you stand in it meanwhile; `fromExit`:
+ * you came in by the exit side), adds the loops and re-roots again (PHASE.DONE). Extras are placed by
+ * {@link lookup}.
+ */
+export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed: number, fromExit = false): Forest {
+    const f = new Forest(), pc = cfg.parts[part - 1];
+    f.state = part; f.w = pc.w; f.h = pc.h; f.base = part === 1 ? 0 : 150; f.rng = seed; f.seed = seed;
+    // Exits.
+    // The tree leans to the top-left corner (the origin it starts from), so the far exits go away from
+    // it: the Doubles exit and the bridge in the lower half, Timberdrake's exit in the right half.
+    const low = f.h >> 1, mid = f.w >> 1;
+    if (part === 1) {
+        f.entry = 1 + f.below(f.w - 2);
+        f.exit = (low + f.below(f.h - low)) * 10 + f.w - 1;
+    } else {
+        const row = low + f.below(f.h - low);
+        f.entry = row * 10;
+        let col = mid + f.below(f.w - 1 - mid);
+        // Bridge in row 1 and the boss exit in column 1 would give one of them a fourth side.
+        if (row === 1 && col === 1) col = f.w - 2;
+        f.exit = col;
+    }
+    // A binary tree: every cell points north or west; row 0 west, column 0 north; the origin top left.
+    const north = part === 1 ? f.entry : f.exit;
+    for (let r = 0; r < f.h; r++) for (let k = 0; k < f.w; k++) {
+        const c = r * 10 + k;
+        if (c === 0) continue;
+        let d: number;
+        if (r === 0) d = 3;
+        else if (k === 0) d = 0;
+        else if (c - 10 === north) d = 3;                    // the north exit keeps a side for its exit
+        else if (part === 2 && c - 1 === f.entry) d = 0;     // so does the bridge, in column 0
+        else d = f.below(2) === 0 ? 0 : 3;
+        f.setPtr(c, d);
+    }
+    f.origin = 0;
+    f.reroot(f.exit);
+    f.phase = PHASE.TREE | (fromExit ? PHASE.FROM_EXIT : 0);
+    const arrival = fromExit ? f.exit : f.entry;
+    for (let i = 0; i < pc.moves; i++) f.move(arrival);
+    // Loops: extra passages between cells that both have room for a side.
+    for (let added = 0, tries = pc.loops * 8; added < pc.loops && tries > 0; tries--) {
+        const r = f.below(f.h), k = f.below(f.w), d = f.below(2) === 0 ? 1 : 2;
+        const c = r * 10 + k;
+        if (d === 1 ? k === f.w - 1 : r === f.h - 1) continue;
+        const n = c + STEP[d];
+        if (c === arrival || n === arrival || f.pointsAt(c, n) || f.pointsAt(n, c) || f.isLoop(c, n) || f.degree(c) >= 3 || f.degree(n) >= 3) continue;
+        f.loops[added++] = (c + 1) | (d << 8);
+    }
+    f.reroot(f.exit);
+    f.phase |= PHASE.DONE;
+    return f;
+}
+
+/**
+ * The room change into game cell `cell`: shift (when on, from the second room change of a visit, the
+ * cell frozen), then the template (`temp[5]`)
+ * and the extra the cell shows (EXTRA: the vanilla cell whose sniff spot, vendor or Oglin it hosts).
+ * Extras are placed here, not when the part is made (evaluating every cell's sides is what the script VM
+ * is slow at): a cell that hosts nothing yet, entered with the template of an extra of this part that has
+ * no cell yet, takes the first such extra on a roll of 1 in 2. A host shows its extra while its template
+ * is the extra's (with shifting it can change). Returns the template.
+ */
+export function lookup(f: Forest, cfg: DynamicConfig, extras: Extra[], cell: number): number {
+    const local = cell - f.base;
+    if (cfg.shifting && f.phase & PHASE.SEEN) {
+        for (let i = 0; i < cfg.parts[f.state - 1].shiftMoves; i++) f.move(local);
+        f.reroot(f.exit);
+    }
+    const t = f.template(local);
+    f.extra = NO_EXTRA;
+    const n = Math.min(extras.length, MAX_HOSTS);
+    const here = f.hosts.slice(0, n).indexOf(local);
+    if (here >= 0) {
+        if (extras[here].template === t) f.extra = extras[here].cell;
+    } else if (local !== f.entry && local !== f.exit) {
+        const i = extras.slice(0, n).findIndex((x, k) => x.part === f.state && x.template === t && f.hosts[k] === NO_HOST);
+        if (i >= 0 && f.below(2) === 0) { f.hosts[i] = local; f.extra = extras[i].cell; }
+    }
+    f.phase |= PHASE.SEEN;
+    return t;
+}
+
+/** The canopy choice (index into the vanilla chain) for game cell `cell` showing template `t`: by area width, `cell * 7 + seed` round its pool. */
+export function canopyOf(f: Forest, tables: CanopyTables, t: number, cell: number): number {
+    const pool = (templateOf(t)?.area ?? 0) <= 2 ? tables.wide : tables.narrow;
+    const v = cell * 7 + (f.seed & 0xff);
+    return pool[v - Math.floor(v / pool.length) * pool.length];
+}
+
+/** The owl's spot in game cell `cell` (0: hidden, else spot + 1): on the way from the entrance to the exit, at the spot that goes with the canopy. */
+export function owlOf(f: Forest, cfg: DynamicConfig, tables: CanopyTables, t: number, cell: number): number {
+    return cfg.owls && f.route().includes(cell - f.base) ? tables.owlSpot[canopyOf(f, tables, t, cell)] : 0;
+}
+
+/** The part's maze as the tab draws it: game cell -> template, its two exits named as vanilla's. */
+export function toMaze(f: Forest): Maze {
+    const cells = new Map<number, number>();
+    for (let r = 0; r < f.h; r++) for (let k = 0; k < f.w; k++) cells.set(f.base + r * 10 + k, f.template(r * 10 + k));
+    const [inLabel, outLabel] = f.state === 1 ? ['entrance', 'doubles'] : ['bridge', 'boss'];
+    const [inSide, outSide]: Side[] = f.state === 1 ? ['N', 'E'] : ['W', 'N'];
+    const exits: Exit[] = [
+        { cell: f.base + f.entry, side: inSide, to: f.entryNo(), label: inLabel },
+        { cell: f.base + f.exit, side: outSide, to: f.exitNo(), label: outLabel },
+    ];
+    return { cells, exits };
+}
+
+/** Both parts in one maze (the preview), each generated from its own seed. */
+export function previewMaze(cfg: DynamicConfig, extras: Extra[], seed: number): { maze: Maze; parts: Forest[] } {
+    const s = (seed & 0xffff) || 1;
+    const parts = [generate(cfg, extras, 1, s), generate(cfg, extras, 2, next(s) || 1)];
+    const ms = parts.map(toMaze);
+    return { maze: { cells: new Map([...ms[0].cells, ...ms[1].cells]), exits: [...ms[0].exits, ...ms[1].exits] }, parts };
+}
+
+// ---- The block in WRAM ------------------------------------------------------------------------
+
+/** The block's bytes (what the game's generator leaves in WRAM). */
+export function encodeBlock(f: Forest): Uint8Array {
+    const b = new Uint8Array(BLOCK.SIZE);
+    const w16 = (at: number, v: number) => { b[at] = v & 0xff; b[at + 1] = (v >> 8) & 0xff; };
+    b[BLOCK.STATE] = f.state; b[BLOCK.W] = f.w; b[BLOCK.H] = f.h; w16(BLOCK.BASE, f.base); w16(BLOCK.ORIGIN, f.origin);
+    w16(BLOCK.ENTRY, f.entry); w16(BLOCK.EXIT, f.exit); w16(BLOCK.RNG, f.rng); w16(BLOCK.SEED, f.seed); w16(BLOCK.EXTRA, f.extra);
+    f.loops.forEach((e, i) => w16(BLOCK.LOOPS + 2 * i, e));
+    f.hosts.forEach((h, i) => { b[BLOCK.HOSTS + i] = h; });
+    b.set(f.tree, BLOCK.TREE);
+    b[BLOCK.PHASE] = f.phase;
+    return b;
+}
+
+/** A block read from WRAM as a model (to draw it, or to walk the maze the game holds). */
+export function decodeBlock(b: ArrayLike<number>): Forest {
+    const r16 = (at: number) => b[at] | (b[at + 1] << 8);
+    const f = new Forest();
+    f.state = b[BLOCK.STATE]; f.w = b[BLOCK.W]; f.h = b[BLOCK.H]; f.base = r16(BLOCK.BASE); f.origin = r16(BLOCK.ORIGIN);
+    f.entry = r16(BLOCK.ENTRY); f.exit = r16(BLOCK.EXIT); f.rng = r16(BLOCK.RNG); f.seed = r16(BLOCK.SEED); f.extra = r16(BLOCK.EXTRA);
+    f.loops = [0, 1, 2, 3].map((i) => r16(BLOCK.LOOPS + 2 * i));
+    f.hosts = Array.from({ length: MAX_HOSTS }, (_, i) => b[BLOCK.HOSTS + i]);
+    f.tree = Uint8Array.from({ length: 35 }, (_, i) => b[BLOCK.TREE + i]);
+    f.phase = b[BLOCK.PHASE];
+    return f;
+}

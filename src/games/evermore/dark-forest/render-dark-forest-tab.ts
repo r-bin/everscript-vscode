@@ -12,6 +12,11 @@ export function buildDarkForestTabHtml(): string {
         '<button class="scr-seg-btn" data-dfo-pick="hard" title="Larger (the second part most), the longest routes found">Hard</button>' +
         '<button class="scr-seg-btn" data-dfo-pick="insane" title="As large as the rows allow, the second part doubled, the longest routes found">Insane</button>' +
         '</div>' +
+        '<div class="scr-seg" role="group" title="Where the maze comes from">' +
+        '<button class="scr-seg-btn scr-on" data-dfo-mode="rom" title="Play writes this maze into the ROM: the same forest on every visit">In the ROM</button>' +
+        '<button class="scr-seg-btn" data-dfo-mode="game" title="The game makes a new forest on every visit (Everscript in the enter script); shown: one it could make">In the game</button>' +
+        '<button class="scr-seg-btn" data-dfo-mode="shifting" title="Made in the game, and it shifts on every step you take; the cell you stand in stays as it is">Shifting</button>' +
+        '</div>' +
         '<label class="scr-check" title="Same seed, same maze">Seed <input class="scr-search dfo-seed" id="dfo-seed" type="number" min="0" step="1"></label>' +
         '<button class="scr-btn" id="dfo-generate" title="Generate a new maze at this difficulty">Generate</button>' +
         '<div class="scr-seg" role="group">' +

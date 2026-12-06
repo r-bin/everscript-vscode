@@ -4,6 +4,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 
 ## Owns
 - The radar panel's **Forest** tab: reading room 0x22's maze, the generator, the Play ROM, the pane and `webview/`.
+- The forest the game generates (Maze: In the game / Shifting): `evs/dark-forest.evs` (the generator, Everscript), `model/shifting.ts` (its reference model), `model/dynamic-rom.ts` (hook sites, the per-ROM header, the ROM from the compiler's IPS), `evs-compile.ts` (runs the sibling everscript compiler). `model/forest.asm` is a native variant, kept, not built.
 
 ## Dependencies
 - Libraries only: `../script-vm`, `../maps`, `platform/`. `.depcruise.js` rule `dark-forest-no-features`.
@@ -20,7 +21,12 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - Per-cell extras are `temp[1]` compares only; `arg[0]` in sub 6 is the enemy roll.
 - `buildForestRom` never touches the user's buffer and reads its result back as the maze before returning it.
 - A per-cell extra (sniff, sign, NPC, owl) stays only on a cell whose template did not change.
+- In-game forest: the maze block is `$7E:2843`-`$2890` (temp bytes 15-92): room 0x22 uses temp bytes 0-14, Everscript's CUSTOM_MEMORY starts at `$2891`; never widen it past either. `shifting.ts` `BLOCK` is the one layout (the header's enum MAZE is generated from it).
+- `dark-forest.evs` and `shifting.ts` take the same steps with the same random numbers (xorshift16); change both together and rerun the --dynamic walks. Every expression parenthesized; no run-time shift count can be 0 (the VM gives 0, docs/scripts/vm.md); a `var` name resolves only in the function that declares it (later functions use `arg[]` slots); call an `@async` function only after its definition (a forward call loses `@async`).
+- The generator draws random numbers only in its own thread until PHASE.DONE; the room change draws none before (no extras on the arrival cell, no shift in the first room change).
 
 ## Tests
 - `tests/memory/dark-forest.test.mts` — unit (generator, ASCII, problems), ROM (vanilla maze, inference, round trip, pictures), DOM (Playwright; skips without it). `DARK_FOREST_SHOT=<dir>` saves screenshots.
 - In the game, on demand: `node tools/dark-forest/walk.mts <rom> <maze.json> [--part2] [--shot <dir>]`: the Boy held invincible, route 1 or 2 and out through its exit (emulator tier: `tests/memory/dark-forest-walk.test.mts`, both routes).
+- `tests/memory/dark-forest-shifting.test.mts` — unit: the in-game model (playable, frozen cells, re-root, extras, block layout).
+- In-game forest in the game: `walk.mts <rom> --dynamic <{cfg, extras}.json> [--part2]` compares the WRAM block with the model at every cell; the emulator test compiles three builds when the everscript compiler is next to this repository.

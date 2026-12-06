@@ -6,13 +6,17 @@ emulator. How the game stores the maze: [docs/scripts/dark-forest.md](../../../.
 
 | Part | What |
 |---|---|
-| Bar | Vanilla / Easy / Medium / Hard / Insane, the seed, Generate, Tiles / ASCII, Route, Loops (off: a perfect maze), Owls (on: the owl on every route cell, as in vanilla), Enemies, ▶ Play |
+| Bar | Vanilla / Easy / Medium / Hard / Insane, Maze (In the ROM: baked; In the game: made on every visit; Shifting: made, and shifting as you walk), the seed, Generate, Tiles / ASCII, Route, Loops (off: a perfect maze), Owls (on: the owl on every route cell, as in vanilla), Enemies, ▶ Play |
 | Middle | The maze: each cell drawn as its template (room 0x22's area with its objects set), part 2 to the right of part 1 with its bridge row level with part 1's exit row, the shortest routes, exits named, a green dot on cells that keep a sniff spot / sign / NPC, an owl on the cells the owl shows in. Hover: cell, template, open sides. ASCII: the same maze in box-drawing characters |
 | Right | Counts (routes vs vanilla, loops, dead ends, changed cells, extras kept), the 14 templates, how the game stores it |
 
 Files:
 - `model/maze.ts` — templates, a maze (cell → template), paths, stats, the ASCII picture, the generator. Pure.
 - `model/rom.ts` — `readForest` (the maze and the script sites, found from the room's triggers) and `buildForestRom` (the Play ROM, read back before it is returned). Pure.
+- `model/shifting.ts` — the forest the game generates: the Origin Shift model (block layout, generate, lookup, preview). Pure.
+- `model/dynamic-rom.ts` — its hook sites, the per-ROM Everscript header, the Play ROM from the compiler's IPS. Pure.
+- `evs/dark-forest.evs` — the generator in Everscript (room 0x22's enter script, steps, room change, canopy, owl). `evs-compile.ts` compiles it with the everscript repository's compiler.
+- `model/forest.asm` — a native 65816 variant, not built (kept for later).
 - `render.ts` — the template pictures (`../maps`: object states, composite, cut to the area).
 - `host.ts` — `forestInit` / `forestGenerate` / `forestPlay`; the emulator opener is injected by `radar-open.ts`.
 - `render-dark-forest-tab.ts`, `webview/` — the pane and the page.

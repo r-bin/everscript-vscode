@@ -11,6 +11,11 @@
 // Doubles fight.
 // maze.json: { cells: [[cell, template]...], routes: [[cell...]...], exits?: [{ cell, side, label }...] }.
 // With exits, the walk leaves through the exit at the end of the first route and checks the room it loads.
+//   node tools/dark-forest/walk.mts <forest.sfc> --dynamic <dynamic.json> [--part2] [--shot <dir>]
+// --dynamic: a ROM whose forest the game generates (model/dynamic-rom.ts). dynamic.json: { cfg, extras }.
+// On every arrival it reads the maze block from WRAM and checks it byte for byte against the model
+// (model/shifting.ts: generated from the block's seed, then one lookup per room change, so shifting is
+// checked too), then walks the way the block gives to the part's exit and out.
 import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -20,15 +25,19 @@ import * as zlib from 'node:zlib';
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CORE = path.join(ROOT, 'src/core/emulator/core/snes9x2005-wasm/snes9x_2005.js');
-const [romFile, mazeFile] = process.argv.slice(2);
+const [romFile, mazeArg] = process.argv.slice(2);
+const dynAt = process.argv.indexOf('--dynamic');
+/** --dynamic: the forest is generated in the game; the maze comes from WRAM. */
+const DYNAMIC = dynAt > 0 ? JSON.parse(fs.readFileSync(process.argv[dynAt + 1], 'utf8')) : null;
+const mazeFile = DYNAMIC ? '' : mazeArg;
 const shotAt = process.argv.indexOf('--shot');
 /** --part2: walk the second route instead: arrive as from the Doubles clearing's east side (the bridge). */
 const PART2 = process.argv.includes('--part2');
 const shotDir = shotAt > 0 ? process.argv[shotAt + 1] : '';
 /** Screenshots of the first cells walked into (--shot), to see the owl in the canopy. */
 const SHOTS = Number(process.env.SHOTS || 6);
-if (!romFile || !mazeFile) { console.error('usage: walk.mts <forest.sfc> <maze.json>'); process.exit(2); }
-const maze = JSON.parse(fs.readFileSync(mazeFile, 'utf8')) as { cells: [number, number][]; routes: number[][]; exits?: { cell: number; side: string; label: string }[] };
+if (!romFile || (!mazeFile && !DYNAMIC)) { console.error('usage: walk.mts <forest.sfc> <maze.json> | --dynamic <dynamic.json>'); process.exit(2); }
+const maze = (DYNAMIC ? { cells: [], routes: [] } : JSON.parse(fs.readFileSync(mazeFile, 'utf8'))) as { cells: [number, number][]; routes: number[][]; exits?: { cell: number; side: string; label: string }[] };
 /** The room each exit loads (docs/scripts/dark-forest.md §2). */
 const EXIT_ROOM: Record<string, number> = { entrance: 0x21, doubles: 0x1f, bridge: 0x1f, boss: 0x20 };
 const template = new Map(maze.cells);
@@ -104,6 +113,7 @@ function run(M: any): void {
 
     check('starts in room 0x21', until(() => r16(ROOM) === 0x21, 2400));
     frames(120);
+    if (DYNAMIC) { walkDynamic(); return; }
     // Into the forest: room 0x21's way south, walked.
     const routesToWalk = PART2 ? maze.routes.slice(1) : maze.routes;
     const first = routesToWalk[0][0];
@@ -153,4 +163,77 @@ function run(M: any): void {
     }
     console.log(failures ? `${failures} failed` : `all ${moves} moves matched`);
     process.exit(failures ? 1 : 0);
+
+    /** --dynamic: generate-on-entry forest. The block in WRAM against the model, then the way out it gives. */
+    function walkDynamic(): void {
+        const Sh = require('../../dist/games/evermore/dark-forest/model/shifting');
+        const Mz = require('../../dist/games/evermore/dark-forest/model/maze');
+        const { cfg, extras } = DYNAMIC;
+        const block = (): number[] => Array.from({ length: Sh.BLOCK.SIZE }, (_, i) => M.readMemory(Sh.MAZE_AT + i));
+        const walkPad = (pad: number, ok: () => boolean, max: number) => { for (let i = 0; i < max; i++) { if (ok()) return true; frames(1, pad); } return ok(); };
+        const isCell = (c: number) => c >= 0 && c < 250;
+        // In: walk south until room 0x22 holds a part and the party stands in a real cell.
+        let waited = 0;
+        check('enters the forest', walkPad(PAD.S, () => r16(ROOM) === 0x22, 600));
+        const ready = until(() => { waited++; return block()[0] !== 0 && isCell(s16(CELL)) && r16(TEMPLATE) > 0; }, 4000);
+        check(`the enter script generated part ${block()[0]} (${waited} frames from the room load to the first cell)`, ready);
+        if (!ready) { process.exit(1); }
+        const first = Sh.decodeBlock(block());
+        const model = Sh.generate(cfg, extras, first.state, first.seed);
+        let cell = s16(CELL);
+        const compare = (what: string): boolean => {
+            const a = Sh.encodeBlock(model), b = block();
+            const diff = a.findIndex((x: number, i: number) => x !== b[i]);
+            check(`${what}: block = model${diff >= 0 ? ` (byte ${diff}: game ${b[diff]}, model ${a[diff]})` : ''}`, diff < 0);
+            return diff < 0;
+        };
+        const arrive = (c: number): boolean => {
+            const t = Sh.lookup(model, cfg, extras, c);
+            // The room change may still be shifting (it yields every 8 moves): wait for the model's block.
+            const want = Sh.encodeBlock(model);
+            until(() => block().every((x: number, i: number) => x === want[i]) && r16(TEMPLATE) === t, 900);
+            check(`cell ${c}: template ${r16(TEMPLATE)} (model ${t})`, r16(TEMPLATE) === t);
+            return compare(`cell ${c}`) && r16(TEMPLATE) === t;
+        };
+        if (!arrive(cell)) { console.log(`${failures} failed`); process.exit(1); }
+        const out = model.state === 1 ? { label: 'doubles', side: 'E' } : { label: 'boss', side: 'N' };
+        let moves = 0;
+        for (let guard = 0; guard < 400; guard++) {
+            const f = Sh.decodeBlock(block());
+            const exitCell = f.base + f.exit;
+            const tpl = f.template(cell - f.base);
+            if (cell === exitCell) {
+                let left = false;
+                for (const rect of DOORS[AREA[tpl]][out.side] ?? []) for (const shift of [0, -2, 2]) {
+                    if (left) break;
+                    frames(150);
+                    const [x, y] = before(rect, out.side, shift);
+                    w16(BOY + 0x1a, x); w16(BOY + 0x1c, y);
+                    if (walkPad(PAD[out.side], () => r16(ROOM) === EXIT_ROOM[out.label], 600)) left = true;
+                }
+                check(`out of cell ${cell} (${out.side}) to the ${out.label} room 0x${EXIT_ROOM[out.label].toString(16)}: room 0x${r16(ROOM).toString(16)}`, left);
+                break;
+            }
+            const way = Mz.path(Sh.toMaze(f), cell, exitCell);
+            if (way.length < 2) { check(`a way from ${cell} to the exit ${exitCell}`, false); break; }
+            const to = way[1], side = sideOf(cell, to);
+            let arrived = false;
+            for (const rect of DOORS[AREA[tpl]][side] ?? []) for (const shift of [0, -2, 2, -3, 3]) {
+                if (arrived) break;
+                frames(150);
+                const [x, y] = before(rect, side, shift);
+                w16(BOY + 0x1a, x); w16(BOY + 0x1c, y);
+                if (walkPad(PAD[side], () => s16(CELL) !== cell, 240)) arrived = true;
+            }
+            moves++;
+            if (!arrived) { check(`${cell} -> ${to} (${side}): no step`, false); console.log(`    Boy at (${r16(BOY + 0x1a)}, ${r16(BOY + 0x1c)}), HP ${r16(BOY + 0x2a)}`); break; }
+            const now = s16(CELL);
+            if (now !== to) check(`${cell} -> ${to} (${side}): reached ${now}`, false);
+            cell = now;
+            if (!arrive(cell)) break;
+            if (shotDir && moves <= SHOTS) { frames(90); fs.mkdirSync(shotDir, { recursive: true }); fs.writeFileSync(path.join(shotDir, `dyn-${moves}-cell-${cell}.png`), png(heap().subarray(M._getScreenBuffer()), 512)); }
+        }
+        console.log(failures ? `${failures} failed` : `all ${moves} moves matched (${model.count.rewired} rewires, ${model.count.reversed} reversals, ${model.count.refused} refused)`);
+        process.exit(failures ? 1 : 0);
+    }
 }

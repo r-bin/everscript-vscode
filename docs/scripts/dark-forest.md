@@ -6,7 +6,7 @@ Everything here was read from the room's scripts and checked in the running game
 [Evidence](#evidence)).
 
 Code: `src/games/evermore/dark-forest/` (the **🌲 Forest** tab: the maze drawn from the ROM, the
-generator, Play). Rooms around it: 0x21 (the entrance with the save point), 0x1F (the Doubles
+generator, Play, and the forest the game generates itself, §6). Rooms around it: 0x21 (the entrance with the save point), 0x1F (the Doubles
 clearing), 0x20 (Timberdrake's clearing).
 
 ## 1. The idea
@@ -201,8 +201,83 @@ one). Off, it is hidden everywhere.
 
 The result is read back with the same reader (`readForest`): the same cells, exits and owl cells.
 
-A concept for a maze the game generates itself on entry (no maze in the ROM, optional shifting while
-inside): [../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md).
+A maze the game generates itself on every visit (no maze in the ROM, optional shifting): §6.
+
+## 6. The forest the game generates
+
+With **In the game** or **Shifting** (the tab's Maze switch), Play writes no maze. Room 0x22's enter
+script generates one on every visit, in **Everscript**
+(`src/games/evermore/dark-forest/evs/dark-forest.evs`), into a block of the temp area. The room
+change looks every cell up in that block. Leaving loads another room, and the room load clears the
+temp area, so the next visit gets a new forest. The design and the reasons behind it:
+[../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md).
+
+**The maze** is an Origin Shift tree: every cell points at one neighbour (2 bits), and all pointers lead
+to one cell, the origin. Two cells are joined when one points at the other, so there is one way between
+any two cells. A move points the origin at a random neighbour, which becomes the new origin. The
+result is again a tree, so the exit stays reachable after any number of moves. A move is refused
+when it would give a cell a fourth side (room 0x22 has no cross template), double a loop, or change a
+frozen cell. The start is a binary tree (every cell north or west). The cells below the north exit and
+east of the bridge keep a side free for their exit. Sides → template is one 16-entry table.
+Re-rooting at the exit turns the pointers on the way round without changing a passage. After it,
+following the pointers from any cell is the way out, and the owl perches on the way from the
+entrance.
+
+**The block** (`$7E:2843`-`$2890`, temp bytes 15-92; layout in
+`localizations/knowledge/wram/DARK_FOREST_MAZE_BLOCK.md`, source of truth `model/shifting.ts` `BLOCK`).
+Room 0x22's own scripts use temp bytes 0-14. A census of every script reachable from the room's enter
+script and triggers (calls followed) found the flag byte 0 and the words at 1, 3, 5, 7, 9, 11 and 13,
+and no indirect writes. Everscript's `CUSTOM_MEMORY` starts at `$7E:2891`. The generator's own
+variables are its threads' locals (`arg[]`), not temp.
+
+**Hooks** (each an `@inject`: a 4-byte `call` over vanilla code; sites found from the room's scripts by
+`model/dynamic-rom.ts` `forestSites`):
+
+| Site (US) | Replaced | Now |
+|---|---|---|
+| `$99:C37C` | `temp[13] = last_entity()`, where the arrivals join | `forest_enter`: that instruction again; if STATE is 0, place the exits and start `forest_generate` as its own thread (`@async`); turn the arrival (−6, 119, 169, 146) into the part's own exit number |
+| `$99:AA6B` `$99:AA84` `$99:AA9D` `$99:AAB6` | each step script's `call $99:BC6D` | `forest_step`: an exit number back to vanilla's, then the room change |
+| `$99:BCD3` | the template chain | `forest_lookup` (+ `end`): wait for the maze, shift (when on), `temp[5]` and EXTRA, then `call $99:C193` (the subs) |
+| `$99:AABB` | sub 10, the canopy chain | `forest_canopy`: a canopy by area width, `cell × 7 + seed` round vanilla's choices |
+| `$99:B84B` | sub 6's owl chain | `forest_owl`: the owl on the way out, at the spot that goes with the canopy, else hidden; then `call $99:BA5E` (the enemies) |
+
+**Asynchronous generation** (the owner's tip). The enter script only places the exits (they decide the
+arrival cell) and starts the generator. The generator builds the tree, one row a frame, and re-roots it
+at the exit. That sets PHASE bit 1, and the first cell can be shown. Then it makes the moves, two a
+frame, with the arrival cell frozen (you stand in it meanwhile), adds the loops (never on that cell) and
+re-roots. That sets bit 2. The first room change waits for bit 1, every later one for bit 2. The
+generator ends itself when STATE is 0, i.e. when a room load cleared the block. Shifting starts with
+the second room change, because the first one runs while the generator still draws random numbers.
+
+**Per-cell extras.** Sniff spots, the vendor and the Oglin are tests `temp[1] == cell` in sub 5, sub 6 and
+the B triggers. Their `temp[1]` read now reads EXTRA (a byte patch, the same size). An extra lands
+when you first enter a cell of its template that hosts nothing (never the two exit cells), on a roll of
+1 in 2. It shows there while the cell has that template. Sub 5 places these objects per template, so a
+same-template cell puts them in the right spot. The signs stay off: their texts were written for the
+vanilla layout.
+
+**Sizes** (cells, initial moves): Easy 5 × 6 / 4 × 3, 1 move a cell; Medium 7 × 10 / 6 × 4, Hard 9 × 12 /
+8 × 5, Insane 9 × 14 / 9 × 10, 2 moves a cell. Loops (4 / 2 / 2 / 1) only with Loops on. Shifting: a
+quarter of the part's cells in moves per room change. Few moves keep some of the binary tree's lean
+to the top-left corner, so the far exits sit away from it (the Doubles exit and the bridge in the lower
+half, Timberdrake's exit in the right half). Mean routes over 199 seeds (the model): Easy 10, Medium 18,
+Hard 23, Insane 27 steps for part 1. Baked mazes of the same difficulty are longer.
+
+**Cost.** The script VM is slow: one evaluation of a cell's sides takes about a frame. With the tree
+alone in the way, the first cell appears ~135-150 frames after the room load (vanilla ~80). The moves
+of Medium (140) then run for ~3 s while you look round. Placing the extras when the part was made
+(every candidate cell's sides) took ~400 frames, which is why they are placed on entry. A native
+variant (`model/forest.asm`, custom opcode way A) is kept but not built.
+
+**The VM quirk this hit:** a shift by a count of 0 gives 0 ([vm.md](vm.md)), so the generator shifts by
+`s + 2` and back by 2.
+
+**Building.** The tab writes a header per ROM (enum MAZE from `BLOCK`, enum FCFG: sizes and vanilla's
+exit numbers, enum FSITE: the hook sites, and macros with the canopy and owl instructions read from the
+ROM as `eval` bytes), puts `dark-forest.evs` after it, and runs the Everscript compiler of the
+configured repository (`everscript.repoPath`, else a sibling `everscript` checkout). It then applies the
+IPS to a 4 MB copy that already has the EXTRA reads, enemies off (if asked) and the intro going to
+room 0x21.
 
 ## Evidence
 
@@ -233,3 +308,9 @@ inside): [../todo/dark-forest-dynamic.md](../todo/dark-forest-dynamic.md).
   over the area and comes into view as the camera moves, in vanilla too.
 - Not yet checked in the game: route 2 with its real arrival (after the Doubles fight) (it starts behind the Doubles fight), and the sniff loot
   on a kept cell.
+- The forest the game generates (v0.509.0), `walk.mts --dynamic`: at every cell the walk reads the
+  block from WRAM and compares it with `model/shifting.ts` (generated from the block's seed, one lookup
+  per room change), byte for byte, then follows the way out the block gives. It passed for Medium seed
+  1234 (21 moves, out to room 0x1F), Easy with loops and shifting seed 99 (out to 0x1F), and Medium
+  part 2 from the bridge (out to room 0x20). Clearing the temp area while the generator ran ended
+  its thread.

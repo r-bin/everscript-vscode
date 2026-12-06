@@ -1,6 +1,13 @@
 # Concept: a Dark Forest generated in the game
 
-Status: 💡 concept, nothing built. Builds on [../scripts/dark-forest.md](../scripts/dark-forest.md)
+Status: ✅ built in v0.509.0 as Everscript (owner's choice), with these changes: the generator runs as its own
+thread (the first cell waits only for the tree; the owner's tip), extras are placed as you explore (placing them
+up front cost ~400 frames), the block is 78 bytes at `$7E:2843` (Everscript's CUSTOM_MEMORY starts at `$2891`,
+not `$28A0`), and a VM quirk (a shift by 0 gives 0) is worked round. What was built and checked:
+[../scripts/dark-forest.md §6](../scripts/dark-forest.md#6-the-forest-the-game-generates). Still open from §10:
+the timer mode of §5, re-entry giving the same forest. The rest of this file is the design as proposed.
+
+Builds on [../scripts/dark-forest.md](../scripts/dark-forest.md)
 (how room 0x22 stores its maze) and the 🌲 Forest tab (`src/games/evermore/dark-forest/`), which today
 bakes one maze into the ROM. Here the ROM holds **no maze**: the game generates one when you walk in,
 keeps it while you are inside, and forgets it when you leave.

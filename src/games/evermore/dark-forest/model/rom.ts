@@ -19,14 +19,14 @@ import type { Exit, Maze, Side } from './maze';
 
 export const FOREST_ROOM = 0x22;
 /** Gothica — the Dark Forest's entrance with the save point, where Play starts. */
-const BEFORE_ROOM = 0x21;
+export const BEFORE_ROOM = 0x21;
 /** Where Play puts the Boy in room 0x21 (8px units): in front of the way into the forest. */
-const BEFORE_AT = { x: 14, y: 33 };
+export const BEFORE_AT = { x: 14, y: 33 };
 /** The intro's first script code (`ADDRESS.INTRO_FIRST_CODE_EXECUTED`, as the map editor's export uses it). */
-const INTRO_FIRST_CODE = 0x92e0ca;
+export const INTRO_FIRST_CODE = 0x92e0ca;
 /** The extension (4th MB): new script code here; the map editor's export uses $BC:8000 and $BD:8000. */
-const CODE_AT = 0xbcc000;
-const VANILLA_SIZE = 0x300000, EXPANDED_SIZE = 0x400000;
+export const CODE_AT = 0xbcc000;
+export const VANILLA_SIZE = 0x300000, EXPANDED_SIZE = 0x400000;
 
 /**
  * What an exit is called, from the room its branch of the room-change script loads (our names):
@@ -83,8 +83,8 @@ interface Owl {
     spotOfCanopy: Map<number, number>;
 }
 
-const OP = { END: 0x00, GOTO: 0x04, JUMP_IF_FALSE: 0x09, WRITE_TEMP_WORD: 0x19, WRITE_ARG_WORD: 0x1a, TILE_PAIR: 0x1b, LOAD_MAP: 0x22, CALL: 0x29, TELEPORT_TILE: 0x42, CALL_BACK: 0xa6 };
-const SUB = { RANDOM: 0x2a, AND: 0x24, BYTE: 0x02, WORD: 0x04, TEMP_WORD_SIGNED: 0x0d, LOCAL_WORD_SIGNED: 0x12, EQ: 0x22, OR: 0x27, BIT_OR: 0x25, PUSH: 0x29 };
+export const OP = { END: 0x00, GOTO: 0x04, JUMP_IF_FALSE: 0x09, WRITE_TEMP_WORD: 0x19, WRITE_ARG_WORD: 0x1a, TILE_PAIR: 0x1b, LOAD_MAP: 0x22, CALL: 0x29, TELEPORT_TILE: 0x42, NOP: 0x4d, TEXT: 0x51, CALL_BACK: 0xa6 };
+export const SUB = { RANDOM: 0x2a, AND: 0x24, BYTE: 0x02, WORD: 0x04, TEMP_WORD_SIGNED: 0x0d, LOCAL_WORD_SIGNED: 0x12, EQ: 0x22, OR: 0x27, BIT_OR: 0x25, PUSH: 0x29 };
 
 function constOf(t: Term): number | null {
     const small = vm.smallConstant(t.subOp);
@@ -143,7 +143,7 @@ function compares(e: vm.Expression, trigger: boolean): CellCompare[] {
     return out;
 }
 
-const exprOf = (ins: Instruction) => { const o = ins.operands.find((x) => x.k === 'E'); return o && o.k === 'E' ? o.expr : null; };
+export const exprOf = (ins: Instruction) => { const o = ins.operands.find((x) => x.k === 'E'); return o && o.k === 'E' ? o.expr : null; };
 
 /** Blocks `if cells: <action>` chained by their false branches, from `at`; stops at the first instruction that is not one. */
 function blocks(sr: vm.ScriptRom, at: number, action: (ins: Instruction) => boolean): { cells: number[]; action: Instruction; jump: Instruction }[] {
@@ -336,7 +336,7 @@ export function readMaze(rom: Uint8Array): Maze {
 // ---- Writing ---------------------------------------------------------------------------------
 
 /** A constant term (`last`: the expression's final byte, bit 7 set). */
-function constBytes(v: number, last = false): number[] {
+export function constBytes(v: number, last = false): number[] {
     const end = last ? 0x80 : 0;
     if (v >= 0 && v <= 15) return [(0x30 + v) | end];
     if (v >= -16 && v <= -1) return [(0x40 + v + 16) | end];
@@ -345,9 +345,9 @@ function constBytes(v: number, last = false): number[] {
     return [SUB.WORD | end, v & 0xff, (v >> 8) & 0xff];
 }
 
-/** `temp[1] == a || temp[1] == b ...`, postfix. */
-function cellsExpr(cells: number[]): number[] {
-    const read = [SUB.TEMP_WORD_SIGNED, 0x01, 0x00];
+/** `temp[v] == a || temp[v] == b ...`, postfix (`v`: the temp byte offset, 1 = the cell). */
+function cellsExpr(cells: number[], variable = 1): number[] {
+    const read = [SUB.TEMP_WORD_SIGNED, variable & 0xff, variable >> 8];
     const out: number[] = [];
     cells.forEach((c, i) => {
         if (i > 0) out.push(SUB.PUSH);
@@ -361,11 +361,11 @@ function cellsExpr(cells: number[]): number[] {
 /** Up to 16 cells per test, so no expression comes near the 256-byte limit. */
 const chunks = <T>(a: T[], n = 16): T[][] => a.length ? [a.slice(0, n), ...chunks(a.slice(n), n)] : [];
 
-/** A subroutine: for each group, `if cells: <action>; end`; then `end`. */
-function chainCode(groups: { cells: number[]; action: number[] }[], tail: number[] = []): number[] {
+/** A subroutine: for each group, `if temp[variable] in cells: <action>; end`; then `tail`, `end`. */
+export function chainCode(groups: { cells: number[]; action: number[] }[], tail: number[] = [], variable = 1): number[] {
     const out: number[] = [];
     for (const g of groups) for (const cells of chunks(g.cells)) {
-        const e = cellsExpr(cells);
+        const e = cellsExpr(cells, variable);
         const rel = g.action.length + 1;   // past the action and its `end`
         out.push(OP.JUMP_IF_FALSE, ...e, rel & 0xff, (rel >> 8) & 0xff, ...g.action, OP.END);
     }
@@ -388,8 +388,8 @@ function writeConst(rom: Uint8Array, site: ConstSite, v: number): void {
     } else throw new Error(`a ${site.size}-byte constant`);
 }
 
-const u24 = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff];
-const busOf = (file: number) => 0x800000 | (((file >> 16) & 0x3f) << 16) | (file & 0xffff);
+export const u24 = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff];
+export const busOf = (file: number) => 0x800000 | (((file >> 16) & 0x3f) << 16) | (file & 0xffff);
 
 export interface PatchReport {
     cells: number; changed: number; codeAt: number; codeBytes: number;
@@ -534,7 +534,7 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: Bui
 }
 
 /** Recompute the HiROM header checksum over the whole image. */
-function fixChecksum(rom: Uint8Array) {
+export function fixChecksum(rom: Uint8Array) {
     rom[0xffdc] = 0xff; rom[0xffdd] = 0xff; rom[0xffde] = 0; rom[0xffdf] = 0;
     let sum = 0;
     for (let i = 0; i < rom.length; i++) sum = (sum + rom[i]) & 0xffff;

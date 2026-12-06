@@ -12,6 +12,8 @@ const { renderRadarHtml } = require('../../dist/games/evermore/memory/render-rad
 const { handlesForestMessage, handleForestMessage } = require('../../dist/games/evermore/dark-forest');
 const M = require('../../dist/games/evermore/dark-forest/model/maze');
 const R = require('../../dist/games/evermore/dark-forest/model/rom');
+const D = require('../../dist/games/evermore/dark-forest/model/dynamic-rom');
+const S = require('../../dist/games/evermore/dark-forest/model/shifting');
 const ROM = require('../../dist/games').romPath('evermore');
 
 let passed = 0, failed = 0;
@@ -119,7 +121,7 @@ async function romTests(buf: Buffer) {
 
     await test('host: forestInit answers the templates and the vanilla maze; forestGenerate a maze', () => {
         const posted: Array<Record<string, unknown>> = [];
-        const deps = { post: (m: Record<string, unknown>) => posted.push(m), loadRom: () => buf, play: () => '' };
+        const deps = { post: (m: Record<string, unknown>) => posted.push(m), loadRom: () => buf, play: () => '', compiler: () => null };
         assert.ok(handlesForestMessage('forestInit') && !handlesForestMessage('worldInit'));
         handleForestMessage({ command: 'forestInit' }, deps);
         const index = posted.pop() as { templates: { uri: string; width: number }[]; vanilla: { cells: unknown[]; ascii: string } };
@@ -129,6 +131,46 @@ async function romTests(buf: Buffer) {
         handleForestMessage({ command: 'forestGenerate', difficulty: 'hard', seed: 5 }, deps);
         const g = posted.pop() as { maze: { stats: { loops: number } } };
         assert.strictEqual(g.maze.stats.loops, 0);
+        // Made in the game: the page shows one forest the game could make (both parts, the model's).
+        handleForestMessage({ command: 'forestGenerate', difficulty: 'medium', seed: 5, mode: 'game' }, deps);
+        const d = posted.pop() as { mode: string; maze: { cells: unknown[]; label: string; stats: { reachable: boolean } } };
+        assert.strictEqual(d.mode, 'game');
+        assert.strictEqual(d.maze.cells.length, 7 * 10 + 6 * 4);
+        assert.ok(d.maze.stats.reachable && /made in the game/.test(d.maze.label));
+    });
+
+    await test('in the game: hook sites found from the room, extras and signs, the header for the Everscript', () => {
+        const sites = D.forestSites(bytes);
+        assert.deepStrictEqual([sites.ENTER, sites.ROOM_CHANGE, sites.CHAIN, sites.SUBS, sites.CANOPY, sites.OWL, sites.ENEMIES],
+            [0x99c37c, 0x99bc6d, 0x99bcd3, 0x99c193, 0x99aabb, 0x99b84b, 0x99ba5e]);
+        assert.deepStrictEqual([sites.STEP_1, sites.STEP_2, sites.STEP_3, sites.STEP_4], [0x99aa6b, 0x99aa84, 0x99aa9d, 0x99aab6]);
+        assert.deepStrictEqual(sites.join, [0x19, 0x0d, 0x00, 0xad], 'temp[13] = last_entity(), replayed by the hook');
+        const inp = D.dynamicInputs(bytes);
+        assert.deepStrictEqual(inp.vexit, [-6, 119, 169, 146]);
+        assert.strictEqual(inp.extras.length, S.MAX_HOSTS, 'sniff spots, the vendor and the Oglin');
+        assert.deepStrictEqual(inp.signs, [15, 20, 42, 46, 64, 66, 106, 124, 153, 176]);
+        const head = D.forestEvsHeader(bytes, S.dynamicConfig('medium'));
+        assert.match(head, /STATE = \(Byte\) <0x2843>/);
+        assert.match(head, /PHASE = \(Byte\) <0x2890>/);
+        assert.match(head, /TREE = 0x286d/);
+        assert.match(head, /ENTER = 0x99c37c/);
+        assert.match(head, /fun canopy_apply\(k\)/);
+        assert.ok(!/undefined|NaN/.test(head));
+    });
+
+    await test('in the game: an IPS on top of the data patches; the hooks are checked', () => {
+        // A stand-in for the compiler's IPS: a `call` into the 4th MB at every hook.
+        const sites = D.forestSites(bytes);
+        const rec = (at: number, b: number[]) => [(at >> 16) & 0xff, (at >> 8) & 0xff, at & 0xff, 0, b.length, ...b];
+        const fileOf = (bus: number) => ((bus >> 16) & 0x3f) << 16 | (bus & 0xffff);
+        const call = [0x29, 0x00, 0x00, 0x15];
+        const recs = ['ENTER', 'STEP_1', 'STEP_2', 'STEP_3', 'STEP_4', 'CHAIN', 'CANOPY', 'OWL'].flatMap((k) => rec(fileOf(sites[k]), call));
+        const ips = new Uint8Array([...Buffer.from('PATCH'), ...recs, ...Buffer.from('EOF')]);
+        assert.strictEqual(D.parseIps(ips).length, 8);
+        const { rom: out, report } = D.buildDynamicForestRom(bytes, ips, S.dynamicConfig('easy'), { enemies: false });
+        assert.strictEqual(out.length, 0x400000);
+        assert.strictEqual(report.hosted.length, 17);
+        assert.throws(() => D.buildDynamicForestRom(bytes, new Uint8Array([...Buffer.from('PATCH'), ...Buffer.from('EOF')]), S.dynamicConfig('easy')), /is not hooked/);
     });
 }
 
@@ -147,7 +189,7 @@ async function dom(buf: Buffer | null) {
     await page.setContent(html.replace('<head>', '<head>' + stub));
     const played: Uint8Array[] = [];
     const out: object[] = [];
-    const deps = { post: (m: object) => out.push(m), loadRom: () => buf, play: (r: Uint8Array) => { played.push(r); return '/tmp/x.sfc'; } };
+    const deps = { post: (m: object) => out.push(m), loadRom: () => buf, play: (r: Uint8Array) => { played.push(r); return '/tmp/x.sfc'; }, compiler: () => null };
     const pump = async () => {
         for (let round = 0; round < 20; round++) {
             const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string }> }).__posted.splice(0));
@@ -216,6 +258,31 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(played.length, 1);
         assert.strictEqual(played[0].length, 0x400000);
         assert.ok((await page.locator('#dfo-side').innerText()).includes('starts in room 0x21'));
+    });
+
+    await test('In the game: a forest the game could make (both parts, 94 cells), Shifting too; Play asks for the compiler', async () => {
+        await page.fill('#dfo-seed', '5');
+        await page.click('[data-dfo-pick="medium"]');
+        await pump();
+        await page.click('[data-dfo-mode="game"]');
+        await pump();
+        assert.strictEqual(await page.locator('[data-dfo-mode="game"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 7 * 10 + 6 * 4);
+        assert.strictEqual(await page.locator('.dfo-exit-label').count(), 4);
+        const side = await page.locator('#dfo-side').innerText();
+        assert.ok(side.includes('made in the game') && side.includes('One forest the game could make'), side);
+        await shot('forest-in-game.png');
+        await page.click('[data-dfo-mode="shifting"]');
+        await pump();
+        assert.ok((await page.locator('#dfo-side').innerText()).includes('shifting'));
+        await page.click('#dfo-play');
+        await pump();
+        // The test's host has no compiler: the page says what is missing.
+        assert.ok((await page.locator('#dfo-side').innerText()).includes('everscript.repoPath'));
+        assert.strictEqual(played.length, 1, 'nothing built');
+        await shot('forest-shifting.png');
+        await page.click('[data-dfo-pick="vanilla"]');
+        assert.strictEqual(await page.locator('[data-dfo-mode="rom"].scr-on').count(), 1, 'Vanilla is a maze in the ROM');
     });
 
     assert.deepStrictEqual(errors, [], 'no page errors');

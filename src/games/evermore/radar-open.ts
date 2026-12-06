@@ -12,7 +12,7 @@ import { handlesScriptsMessage, handleScriptsMessage } from './scripts-tab';
 import { handlesDataMessage, handleDataMessage } from './data-tab';
 import { handlesRoutesMessage, handleRoutesMessage } from './routes';
 import { handlesWorldMessage, handleWorldMessage } from './world-tab';
-import { handlesForestMessage, handleForestMessage } from './dark-forest';
+import { handlesForestMessage, handleForestMessage, findCompiler } from './dark-forest';
 import { handlesCodeMessage, handleCodeMessage } from './code-tab';
 import { handlesEditorMessage, handleEditorMessage } from './rooms/editor-host';
 import { handlesSpritesMessage, handleSpritesMessage } from './sprites/radar-host';
@@ -254,6 +254,8 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                     require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
                     return filePath;
                 },
+                // The forest made in the game is Everscript: the configured repository's compiler, else a sibling checkout.
+                compiler: () => findCompiler(getExtConfig().repoPath, getExtConfig().pythonPath, _ws ?? undefined),
             });
         } else if (handlesCodeMessage(msg.command)) {
             // The Code tab (src/games/evermore/code-tab/README.md): every known routine, read from

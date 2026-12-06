@@ -15,6 +15,8 @@ interface MazeView {
     stats: { cells: number; links: number; loops: number; deadEnds: number; junctions: number; route: number[]; reachable: boolean };
 }
 type Pick = 'vanilla' | 'easy' | 'medium' | 'hard' | 'insane';
+/** Where the maze comes from: baked into the ROM, made by the game on every visit, or made and shifting. */
+type Mode = 'rom' | 'game' | 'shifting';
 
 const esc = (s: unknown): string => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 /** Cell size in the grid (px) and where each part of the forest is drawn, in cells. */
@@ -35,7 +37,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
     pane.dataset.dfoBound = '1';
     const st = {
         requested: false, error: '', pictures: new Map<number, Picture>(), keep: [] as number[],
-        mazes: {} as Partial<Record<Pick, MazeView>>, pick: 'vanilla' as Pick, view: 'tiles' as 'tiles' | 'ascii',
+        mazes: {} as Partial<Record<Pick, MazeView>>, pick: 'vanilla' as Pick, view: 'tiles' as 'tiles' | 'ascii', mode: 'rom' as Mode,
         hover: -1, pending: false, play: '' as string,
     };
     const $ = (id: string) => document.getElementById(id)!;
@@ -117,9 +119,13 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         out.push('<div class="dfo-stats">' +
             row('Cells', String(s.cells)) + row('Route 1', routes[0] ?? '–') + row('Route 2', routes[1] ?? '–') +
             row('Loops', String(s.loops)) + row('Dead ends', String(s.deadEnds)) + row('Junctions', String(s.junctions)) +
-            (st.pick !== 'vanilla' ? row('Changed', `${m.changed.length} of ${s.cells} cells`) + row('Extras', `${m.extrasKept.length} kept, ${m.extrasLost.length} off`) : '') +
+            (st.mode !== 'rom' && st.pick !== 'vanilla' ? row('Extras', 'placed as you explore') : '') +
+            (st.mode === 'rom' && st.pick !== 'vanilla' ? row('Changed', `${m.changed.length} of ${s.cells} cells`) + row('Extras', `${m.extrasKept.length} kept, ${m.extrasLost.length} off`) : '') +
             '</div>');
         if (st.play) out.push(`<div class="scr-note">${st.play}</div>`);
+        if (st.mode !== 'rom' && st.pick !== 'vanilla') out.push('<div class="scr-note">One forest the game could make (this seed). Play writes no maze: on every visit the enter script ' +
+            'generates one into the temp area (an Origin Shift tree, 2 bits a cell) from the frame counter' + (st.mode === 'shifting' ? ', and every room change shifts it, never the cell you walk into' : '') +
+            '. Leaving the room clears it. See <code>docs/scripts/dark-forest.md</code> §6.</div>');
         out.push('<div class="scr-side-h dfo-h">Templates</div><div class="dfo-legend">' +
             [...st.pictures.values()].map((p) => `<div class="dfo-tpl" title="Template ${p.id}, area ${p.area}"><img src="${p.uri}"><span>${p.id} · ${esc(p.sides)}</span></div>`).join('') + '</div>');
         out.push('<div class="scr-side-h dfo-h">How the game stores it</div><div class="scr-note">' +
@@ -134,6 +140,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         $('dfo-side').innerHTML = sideHtml();
         pane.querySelectorAll<HTMLElement>('[data-dfo-pick]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoPick === st.pick));
         pane.querySelectorAll<HTMLElement>('[data-dfo-view]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoView === st.view));
+        pane.querySelectorAll<HTMLElement>('[data-dfo-mode]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoMode === st.mode));
         ($('dfo-play') as HTMLButtonElement).disabled = !current() || st.pending;
     }
 
@@ -141,14 +148,23 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         if (pick === 'vanilla') { st.pick = pick; render(); return; }
         st.pick = pick; st.pending = true; st.mazes[pick] = undefined;
         render();
-        post({ command: 'forestGenerate', difficulty: pick, seed: Number(seedInput().value) || 0, loops: ($('dfo-loops') as HTMLInputElement).checked });
+        post({ command: 'forestGenerate', difficulty: pick, seed: Number(seedInput().value) || 0, loops: ($('dfo-loops') as HTMLInputElement).checked, mode: st.mode });
     }
 
     pane.addEventListener('click', (ev) => {
-        const el = (ev.target as Element).closest<HTMLElement>('[data-dfo-pick],[data-dfo-view],#dfo-generate,#dfo-play');
+        const el = (ev.target as Element).closest<HTMLElement>('[data-dfo-pick],[data-dfo-view],[data-dfo-mode],#dfo-generate,#dfo-play');
         if (!el) return;
+        if (el.dataset.dfoMode) {
+            // Another source: the shown mazes are another kind; the game's own forest has no "vanilla".
+            st.mode = el.dataset.dfoMode as Mode;
+            st.play = '';
+            for (const k of ['easy', 'medium', 'hard', 'insane'] as Pick[]) delete st.mazes[k];
+            generate(st.mode !== 'rom' && st.pick === 'vanilla' ? 'medium' : st.pick);
+            return;
+        }
         if (el.dataset.dfoPick) {
             const pick = el.dataset.dfoPick as Pick;
+            if (pick === 'vanilla' && st.mode !== 'rom') { st.mode = 'rom'; for (const k of ['easy', 'medium', 'hard', 'insane'] as Pick[]) delete st.mazes[k]; }
             if (pick === 'vanilla' || st.mazes[pick]) { st.pick = pick; render(); } else generate(pick);
         } else if (el.dataset.dfoView) { st.view = el.dataset.dfoView as 'tiles' | 'ascii'; render(); }
         else if (el.id === 'dfo-generate') {
@@ -158,8 +174,14 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         } else if (el.id === 'dfo-play') {
             const m = current();
             if (!m) return;
+            const enemies = ($('dfo-enemies') as HTMLInputElement).checked, owls = ($('dfo-owls') as HTMLInputElement).checked;
+            if (st.mode !== 'rom') {
+                st.play = 'Compiling the Everscript generator…'; render();
+                post({ command: 'forestPlay', mode: st.mode, difficulty: st.pick, loops: ($('dfo-loops') as HTMLInputElement).checked, enemies, owls, name: `dark-forest-${st.mode}-${st.pick}` });
+                return;
+            }
             st.play = 'Building the ROM…'; render();
-            post({ command: 'forestPlay', cells: m.cells, exits: m.exits, seed: m.seed ?? 0, enemies: ($('dfo-enemies') as HTMLInputElement).checked, owls: ($('dfo-owls') as HTMLInputElement).checked, name: 'dark-forest-' + st.pick + (m.seed !== null ? '-' + m.seed : '') });
+            post({ command: 'forestPlay', cells: m.cells, exits: m.exits, seed: m.seed ?? 0, enemies, owls, name: 'dark-forest-' + st.pick + (m.seed !== null ? '-' + m.seed : '') });
         }
     });
     pane.addEventListener('change', (ev) => {
@@ -192,7 +214,12 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             render();
         } else if (msg.command === 'forestPlayed') {
             if (msg.error) st.play = `<span class="scr-warn">Play failed: ${esc(msg.error)}</span>`;
-            else {
+            else if (msg.dynamic) {
+                const d = msg.dynamic;
+                st.play = `Playing: the game makes a new forest on every visit${d.config.shifting ? ', shifting on every step' : ''}; ` +
+                    `${d.ips.bytes} bytes of Everscript; maze block at $${d.block.at.toString(16).toUpperCase()} (${d.block.bytes} bytes); ` +
+                    `${d.hosted.length} sniff spots / NPCs placed as you explore, ${d.signsOff.length} signs off; starts in room 0x21; enemies ${d.enemies ? 'on' : 'off'}.`;
+            } else {
                 const r = msg.report;
                 st.play = `Playing: ${r.changed} cells changed, ${r.codeBytes} bytes of script at $${r.codeAt.toString(16).toUpperCase()}; ` +
                     `starts in room 0x21; enemies ${r.enemies ? 'on' : 'off'}; owl in ${r.owls.length} cells; ${r.extrasOff.length} cells' extras off.`;

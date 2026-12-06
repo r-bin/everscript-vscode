@@ -93,6 +93,13 @@ binary operator pops the saved value and combines it with the current one. So `a
 `$19`, `$2F` and `$5D`-`$5F` branch to themselves and hang the game. `$70`-`$7F` index past
 the table.
 
+**A shift by 0 gives 0.** `<<` (`$1C`, handler `$8C:EB05`) and `>>` (`$1D`, `$8C:EB16`) load the
+count into X and `beq` past the shift loop when it is 0, but that branch also skips the `sta $02` that
+stores the result, so the result is the count: 0. `x << 0` and `x >> 0` are 0, not x. Found in the game
+(v0.509.0): `3 << (5 & 0)` evaluated to 0 while the compiler's folded `3 << 0` was 3. A script that
+shifts by a count computed at run time keeps the count above 0, e.g. `(x << (s + 2)) >> 2`
+([dark-forest.md §6](dark-forest.md#6-the-forest-the-game-generates)).
+
 A signed read differs from the unsigned one only in the high word, and only when its top bit is
 set. So the sign cannot change a value that is only tested for zero (a branch, `!`, `&&`, `||`)
 or compared with `==` / `!=` to a constant in 0..`$7F` (a byte) or 0..`$7FFF` (a word): the low

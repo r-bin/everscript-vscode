@@ -2,3 +2,4 @@
 export { buildDarkForestTabHtml } from './render-dark-forest-tab';
 export { handlesForestMessage, handleForestMessage } from './host';
 export type { ForestDeps } from './host';
+export { findCompiler } from './evs-compile';

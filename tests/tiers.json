@@ -5,6 +5,7 @@
   "tests/script-model/world-graph.test.mts",
   "tests/door-randomizer/door-randomizer.test.mts",
   "tests/memory/dark-forest-maze.test.mts",
+  "tests/memory/dark-forest-shifting.test.mts",
   "tests/tools/heat-govern.test.mts",
   "tests/tools/c-to-rom-manifest.test.mts",
   "tests/memory/activation.test.js",
