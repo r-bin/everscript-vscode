@@ -50,6 +50,30 @@ function dbIo(l: Line): boolean {
     const a = dbFixed(l);
     return a !== null && isIo(a);
 }
+/** The DB a routine sets for itself before anything can read it, or null: at its entry a straight-line PHB; PEA $hhll;
+ * PLB; PLB (DB $hh) or PHB; PHK; PLB (its own bank), after nothing but pushes and REP/SEP, and every other PLB right
+ * before its RTL/RTS (the caller's DB back). Its DB-relative operands and callees then never see the entry DB, so the
+ * row needs no DB gate (combat_hitbox_tables_and_collision_init, vram_tile_lru_queues_reset: entered with DB $80; G1
+ * runs each C from real entries with their own DB). */
+export function ownDb(lines: Line[], entry: number): number | null {
+    const at = new Map(lines.map(l => [l.pc, l]));
+    const next = (l: Line) => at.get((l.pc & 0xFF0000) | ((l.pc + l.bytes.length) & 0xFFFF));
+    let l = at.get(entry);
+    while (l && [0x08, 0x48, 0xDA, 0x5A, 0xC2, 0xE2].includes(l.bytes[0])) l = next(l);
+    if (!l || l.bytes[0] !== 0x8B) return null;                                      // PHB
+    const prologue = new Set<number>();
+    let db: number;
+    const a = next(l), b = a && next(a), c = b && next(b);
+    if (a?.bytes[0] === 0xF4 && b?.bytes[0] === 0xAB && c?.bytes[0] === 0xAB) { db = a.bytes[2]; prologue.add(b.pc).add(c.pc); }
+    else if (a?.bytes[0] === 0x4B && b?.bytes[0] === 0xAB) { db = (entry >> 16) & 0xFF; prologue.add(b.pc); }
+    else return null;
+    for (const x of lines) {
+        if (x.bytes[0] !== 0xAB || prologue.has(x.pc)) continue;
+        const r = next(x);
+        if (!r || (r.bytes[0] !== 0x6B && r.bytes[0] !== 0x60)) return null;           // PLB not right before RTL/RTS
+    }
+    return db;
+}
 const LONG = (op: number) => (op & 0x03) === 0x03 && ((op & 0x1F) === 0x0F || (op & 0x1F) === 0x1F);
 const isIo = (a: number) => (a >= 0x2100 && a < 0x2200) || (a >= 0x4200 && a < 0x4400);
 
@@ -250,6 +274,13 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
     };
     // a C that still reaches those registers through ABS8/ABS16 is right only where they are WRAM: the old DB gate
     if (row.sdb && !row.c_soe_io) { row.sdb = false; row.wdb = true; }
+    // a routine that sets its own DB first needs no gate (ownDb), unless that DB is a system bank and the routine names
+    // an address that is open bus there (then the sdb blocker below must see it)
+    // and the C must switch r->db as the asm does, or touch nothing DB follows (a ROM callee gets r->db; ABS* reads it):
+    // script_spawn_room_enter_script called script_allocate_slot with the entry DB
+    const own = ownDb(lines, b.addr);
+    const cFollowsDb = /\br->db\s*=[^=]/.test(code) || !/\bsoe_call_(rtl|rts|rom)\(|\bABSI?(8|16)\(/.test(code);
+    if (own !== null && cFollowsDb && (own === 0x7E || own === 0x7F || !unmapped.size)) { row.wdb = false; row.sdb = false; }
     const bl = row.blockers;
     if (m8 === null) bl.push('entry never recorded in the CDL (widths unknown)');
     if (branches && marks.size === 0) bl.push(`${branches} branches and no SOE_AT marks`);

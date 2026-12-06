@@ -344,6 +344,10 @@ per state (random A X Y, N V Z C, direct page) reach paths the reference never t
 is skipped when the ROM does not return, uses the stack below S, or reads banks `$F8–$FB` (both
 differ between the images by construction). A routine passes when every state matches and a
 mutation of its first operands is caught (on fuzzed states if the real ones never take it).
+Gap: a routine that calls ROM code (JSL/JSR) always pushes below S, so G1 fuzzes none of its states
+(`0/0`), and fuzzing never changes record fields (an entity's state word). Such paths are proven only
+by the recomp's replays: `ai_wander_step`'s "other state" path left the wrong carry for the RNG's ROL
+and passed G1 (v0.502.1).
 
 **Traps found by G1.** Calypsi 5.18 `-O2` drops the reload after testing a byte's sign through
 `lda 0,s` (the build uses `-O1`). A comma expression in an `else if` condition took the wrong

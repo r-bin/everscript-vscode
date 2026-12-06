@@ -80,7 +80,8 @@ The recomp runs this C on the host and charges it by walking the ROM's bytes bet
 this is a no-op, so a mistake here shows only as a replay desync:
 - **Marks.** `SOE_AT` at the entry, at every branch target the C takes (a loop head on every pass), and on the
   fall-through of a branch when a later branch has the same target. An unmarked taken branch is walked as
-  not taken. The last mark stays wanted: after a loop whose back branch targets it, mark the exit block before
+  not taken; a mark the not-taken path also reaches (by falling in) makes the walk take the branch: put it on
+  the taken path only. No mark after a path's RTL/RTS: the walk takes the code past it as the code it returns to. The last mark stays wanted: after a loop whose back branch targets it, mark the exit block before
   the next `soe_io_*` or `soe_call_*`, or the walk takes the loop again. A mark lives in one file only (the
   callee's, a shared helper's or a header's; the tools follow `_bind(`, helper calls and local headers); a second
   copy aborts the walk. A mark inside an expression keeps the ROM build identical: `c ? (SOE_AT(0x943A), v) : d`.
@@ -94,7 +95,7 @@ this is a no-op, so a mistake here shows only as a replay desync:
   using them for a DB-relative register (`STA $2116`) runs only with DB in a system bank (manifest `sdb`).
 - **Host-safe memory.** No raw `SOE_FAR` pointers. `ROM8/16` only for ROM: `$8E:000F,x` with X a WRAM
   record is WRAM through a mirror, so `LONG16`.
-- **Calls.** `soe_call_rtl/rts` with `r` as the asm's registers at the JSL/JSR, and the C must have done
-  exactly what the asm did before it: the ROM code may finish the routine from behind the call. A tail (JMP,
+- **Calls.** `soe_call_rtl/rts` with `r` as the asm's registers at the JSL/JSR (A, N Z C, DB too: the RNG rolls C
+  in; a routine that sets DB with PLB sets `r->db`), and the C must have done exactly what the asm did before it: the ROM code may finish the routine from behind the call. A tail (JMP,
   BRA, JML or falling into the target) works too: the ROM code then finishes the routine, so nothing may follow
   the call in the C. When the target has bound C, calling its `<name>_bind(r)` is the alternative.

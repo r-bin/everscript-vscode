@@ -31,7 +31,7 @@ target has a mark somewhere.
 - **`spc700_ipl_stream_uploader` was rewritten from the asm** (the old C sent the wrong counter and port widths). G1
   cannot run it: it waits on the SPC700, which the G1 harness does not emulate (even the vanilla routine never
   returns there). Marked `G1-UNTESTABLE` in the file; rate-files then claims no parity. Prove it in a replay (it runs
-  at boot).
+  at boot): admitted in the recomp (2026-12-06) it parts replay 01 at key 360, so it is parked again.
 
 ## What changed in the tools (everscript)
 
@@ -55,34 +55,47 @@ target has a mark somewhere.
   the old path.
 - Built; **no replay run**. The 117 rows bound today keep their behaviour until the next import.
 
-## State in the recomp (2026-12-06, v0.501.1): all bound, replay 01 not in sync yet
+## State in the recomp (2026-12-06, v0.502.1): all bound, 248 run as C, replays in sync
 
-Recomp branch `c-binding` (commit 2c5c708, WIP, not on its `develop`): `recomp/bindings.txt` names **302 generic rows**
-(all 321 minus the 19 a hand-written helper already binds; its `tools/bindings.mts` now refuses those). 70 new loops
-are parked at `bound=999999`. Regen and build pass; **replay 01 differs at key 1500** (last good 1440). The bisect was
-stopped before it named a culprit. Progress and the open steps: recomp `docs/progress-internal.md`, "All 321 manifest
-rows"; bugs: its `docs/bugs-and-todos.md` §2 (2026-12-06).
+All 321 rows are bound in the recomp (19 hand-written helpers, 302 generic rows). With all of them on: ctest 9/9
+(replays 01 and 02, plain and widescreen), replay 01 in sync with MesenCE itself, no row past its bound. Not run:
+`bindings-proof.mts mutate` for the new rows. Per row (`run-stats.mts --stats` on 01 and 02):
 
-Fixed here on the way (v0.501.1):
-- `recomp-seeds.ts`: no `func <x>_body` seed where a func is seeded already (`anim_vm_tick`'s body is the entry of
-  `entity_anim_frame_advance_step`; the duplicate stopped the regen).
-- `wram_game_state_dma_zero_fill`: its `STZ $2F28` runs under DB `$80` (unmapped, so `$7E:2F28` is never cleared:
-  knowledge entry); the C writes it through `soe_io_write16`, G1 passes. The manifest now blocks any `sdb` row with a
-  fixed DB-relative operand in `$2000-$7FFF` that the C does not reach through `soe_io_*`.
-- `soe.h`: `soe_block_move` tells the recomp's cost walk A/X/Y (`soe_cost_move`, SOE_COST only; the ROM build is
-  unchanged).
+| | Rows |
+|---|---|
+| C ran on 01 or 02 | 248 |
+| parked again (`bound=999999`): breaks 01 or 02 when admitted, to diagnose (the key is in `recomp/bindings.txt`) | 12 |
+| parked: a loop 01 and 02 never run to the end in C (no measured bound) | 26 |
+| declined on every entry by the DB gate (`wdb`, entered with DB `$80`) | 12 |
+| never entered on 01 or 02 | 4 |
 
-To continue: in the recomp's `c-binding/` worktree, import from this checkout, `tools/regen.sh`, build, then
-`bindings-proof.mts bisect <rom> --jobs 4` (the main worktree is back on `develop`, but its `build/` and `src/gen`
-are still the WIP build: regen there before ctest on `develop`).
+The 12 to diagnose: `companion_dog_sniff_and_forage_timer_tick`, `spc700_ipl_stream_uploader`, `apu_wait_ready_timeout`,
+`memory_block_copy_indirect_words`, `load_up_to_7_tile_families_from_map_palette`, `entity_collision_check`,
+`entity_linked_list_validate_entity`, `sub_8FAB0B`, `calc_visible_tilemap_bounds_from_scroll`,
+`room_tilemap_camera_scroll_seam_update`, `dialogue_window_arrow_cursor_draw`, `companion_waypoint_raycast_probe`.
 
-## Next: bind and prove in the recomp
+Fixed here (v0.502.1; bugs: recomp `docs/bugs-and-todos.md` §2, 2026-12-06), all G1-passing:
+- marks: `projectile_entity_slot_allocate_and_init` (`$DC45` only on the taken BCC; `$06` read again after each call as
+  the asm does), `enemy_attack_reach_test` (`$DA0C`: two BCS share `$DA48`), `companion_waypoint_raycast_probe` (no mark
+  after the `$9EC0` RTL), `entity_linked_list_validate_entity` (marks in loop order, the trap is BRK).
+- registers at a call: `ai_wander_step` (the carry of `CMP #5` / `CMP $0B19` reaches the RNG's ROL; A and N Z of
+  `LDA #4/#5`; `ABS16` for DB-relative operands), `script_spawn_room_enter_script` (DB `$7E` and A at the JSL, as the
+  asm's own `PLB` sets them).
+- `manifest.mts`: `ownDb`: a routine that sets DB itself at the entry (`PHB; PEA; PLB; PLB` or `PHB; PHK; PLB`) and gives
+  it back only right before its return needs no DB gate, when its C switches `r->db` too (or reads nothing through DB).
+  7 rows lost the gate. Unit test: `tests/tools/c-to-rom-manifest.test.mts`.
+- G1 gap (docs/reverse-engineering/c-to-rom.md, G1): it fuzzes no routine that calls ROM code.
 
-1. `npm run recomp` (writes the manifest), recomp `tools/import.mts`. **The import changes some of the 117 bound
-   rows**: bounds shrink where tail code is now the ROM's, BRK ends a path, and DMA-style rows move from `wdb` to
-   `sdb`. Replay 01 again before adding anything.
-2. Add names to `recomp/bindings.txt` in small groups, regen, build, replay 01, `tools/compare/bindings-proof.mts
-   bisect|mutate`. Loops need `bound=` from `SOE_HLE_MEASURE=1`.
-3. Prove first what is new in the glue: `entity_linked_list_validate_entity`, `companion_breadcrumb_fifo_delete_node`
-   (STP), `sub_90D6FB` (8-bit X), a tail such as `sub_8FAEEA`, an `sdb` row such as
-   `calc_visible_tilemap_bounds_from_scroll`, and `spc700_ipl_stream_uploader`.
+Fixed in the recomp glue (`soe_cost.c`): loads from memory leave a guess for indexed operands whose base is a system
+bank's low half; `[dp],y` adds Y; `JSR (abs,x)` as a call site; BRK and COP hand over like STP.
+
+## Next
+
+1. Diagnose the 12 parked rows: `SOE_HLE_ONLY=<row>` on the replay that breaks, compare against MesenCE for the bytes,
+   `SOE_HLE_LOG=1`, then the asm's paths against the C's marks and registers at each call.
+2. The 12 DB-declined rows: their C must follow `r->db` through every DB-relative operand (`ABS*`, a callee's DB) before
+   a gate for DB `$80` can admit them.
+3. A replay that reaches the 26 unmeasured loops and the 4 never-entered rows (shops, menus, saves, Mode 7).
+4. `bindings-proof.mts mutate` on 01 and 02 for every row that runs.
+5. Measure mode (`SOE_HLE_MEASURE=1`, all rows) runs replay 01 into data at `$90:BB80` after key ~7600, from rows of
+   both halves of the parked set together; exact runs never do.
