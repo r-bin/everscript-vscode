@@ -26,6 +26,7 @@ pickups. Written from the game's own interpreter and checked against the running
 | [block-detection.md](block-detection.md) | Script classification and high-level semantic block detection (`room_init`, `enter`, `exit_room`, `cutscene`, …) |
 | [../plans/door-randomizer.md](../plans/door-randomizer.md) | Door randomizer architecture: separating exits from entrances, portal table, enter-script hooks |
 | [../door-randomizer/progress.md](../door-randomizer/progress.md) | Door randomizer & block-detection progress: 127-room evaluation, 1:1 door pairing, fix queue |
+| [dark-forest.md](dark-forest.md) | The Dark Forest maze (room 0x22): one room, 14 templates, the cell lists that are the maze, generating and playing a new one |
 | [enemy_spawns.md](enemy_spawns.md) | Which NPCs a script places, and where |
 | [trigger-modernization.md](trigger-modernization.md) | Trigger exit detection, companion/enemy triggers (a design spec) |
 | [room-simulation.md](room-simulation.md) | Deciding which branch an enter script takes (not built) |

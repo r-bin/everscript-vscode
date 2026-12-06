@@ -1,0 +1,26 @@
+// The Dark Forest in the game (emulator tier): a medium maze (seed 1234) built by the Play path,
+// booted in the debugger core and walked cell by cell by tools/dark-forest/walk.mts.
+// Skips without a ROM. ~1-2 minutes. Run: node tests/memory/dark-forest-walk.test.mts
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const M = require('../../dist/games/evermore/dark-forest/model/maze');
+const R = require('../../dist/games/evermore/dark-forest/model/rom');
+const ROM = require('../../dist/games').romPath('evermore');
+if (!ROM || !existsSync(ROM)) { console.log('Dark Forest walk: skipped (no ROM)'); process.exit(0); }
+const bytes = new Uint8Array(readFileSync(ROM));
+const forest = R.readForest(bytes);
+const maze = M.generate({ cells: forest.cells, exits: forest.exits }, 'medium', 1234, R.extraCells(forest));
+const dir = mkdtempSync(join(tmpdir(), 'dark-forest-'));
+try {
+    writeFileSync(join(dir, 'forest.sfc'), R.buildForestRom(bytes, maze, { seed: 1234, enemies: false }).rom);
+    writeFileSync(join(dir, 'maze.json'), JSON.stringify({ cells: [...maze.cells], routes: M.routes(maze).map((r: { cells: number[] }) => r.cells) }));
+    console.log('Dark Forest — walked in the game');
+    execFileSync(process.execPath, [join(import.meta.dirname, '../../tools/dark-forest/walk.mts'), join(dir, 'forest.sfc'), join(dir, 'maze.json')], { stdio: 'inherit', timeout: 600_000 });
+} finally {
+    rmSync(dir, { recursive: true, force: true });
+}

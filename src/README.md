@@ -25,6 +25,7 @@ All production code lives here. Each subdirectory is an ownership domain.
 | `games/evermore/docs-tab/` | The radar's Docs and RNG tabs (alchemy reference, RNG) |
 | `games/evermore/code-tab/` | Code tab: every known routine, searchable; its asm with comments, callers and calls as links, its C and other-source C, all read from `soe://rom/code/` |
 | `games/evermore/routes/` | Routes tab: route files (`*.route.json`) as runs of steps per room, checked against the room scripts |
+| `games/evermore/dark-forest/` | Forest tab: the Dark Forest maze read from room 0x22's scripts, drawn as its templates, generated (easy / medium / hard) and played from an extended ROM |
 | `games/evermore/world-tab/` | World tab: interactive graph of all 127 rooms, exits, entrances, 1:1 door pairs, cutscene chains, and door-randomizer pools |
 | `games/evermore/scaling/` | Scaling/Alchemy tab: damage math, charts, state, webview assets |
 | `games/evermore/debugger/` | VS Code debugger for .evs scripts in the emulator: DAP session, compiler source map, step logic |
@@ -51,6 +52,7 @@ Below, `language/`, `maps/`, … without a prefix are under `games/evermore/`.
 - `data-tab/` → libraries only (`maps/`, `localizations/`, the language data file); the character list is injected by `games/evermore/radar-open.js`
 - `routes/` → libraries only (`script-model/`, `localizations/`)
 - `world-tab/` → libraries only (`script-model/`, `script-vm/`)
+- `dark-forest/` → libraries only (`script-vm/`, `maps/`); the emulator opener is injected by `radar-open.ts`
 - `code-tab/` → nothing in `src/`: it reads `soe://rom/code/` through the `read` `radar-open.ts` injects
 - `music/` → may use `localizations/`; never `emulator/` (the sound-chip stream is injected by `games/evermore/extension.js`)
 - `recorder/` → only `core/emulator/`; nothing imports it

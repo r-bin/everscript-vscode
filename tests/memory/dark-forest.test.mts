@@ -1,0 +1,181 @@
+// ROM and DOM checks for the Dark Forest tab (src/games/evermore/dark-forest): the vanilla maze
+// read from room 0x22, the template sides re-derived from it, the Play ROM read back, the host
+// messages, and the tab in headless Chromium. Skips without a ROM / Playwright.
+// Run: node tests/memory/dark-forest.test.mts      DARK_FOREST_SHOT=<dir> saves screenshots.
+import assert from 'node:assert';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { renderRadarHtml } = require('../../dist/games/evermore/memory/render-radar');
+const { handlesForestMessage, handleForestMessage } = require('../../dist/games/evermore/dark-forest');
+const M = require('../../dist/games/evermore/dark-forest/model/maze');
+const R = require('../../dist/games/evermore/dark-forest/model/rom');
+const ROM = require('../../dist/games').romPath('evermore');
+
+let passed = 0, failed = 0;
+async function test(name: string, fn: () => void | Promise<void>): Promise<void> {
+    try { await fn(); console.log(`  ✓ ${name}`); passed++; } catch (e) { console.error(`  ✗ ${name}\n    ${e instanceof Error ? e.stack : e}`); failed++; }
+}
+const rom: Buffer | null = ROM && existsSync(ROM) ? readFileSync(ROM) : null;
+
+async function romTests(buf: Buffer) {
+    const bytes = new Uint8Array(buf);
+    console.log('Dark Forest — ROM');
+    const forest = R.readForest(bytes);
+    const vanilla = { cells: forest.cells, exits: forest.exits };
+
+    await test('room 0x22: 140 cells in two parts, four exits, every list found', () => {
+        assert.strictEqual(forest.cells.size, 140);
+        assert.strictEqual(forest.roomChange, 0x99bc6d);
+        assert.deepStrictEqual(forest.exits.map((e: { label: string }) => e.label).sort(), ['boss', 'bridge', 'doubles', 'entrance']);
+        assert.strictEqual(forest.canopy.length, 12);
+        assert.strictEqual(forest.canopyOf.size, 140);
+        assert.ok(forest.enemyRoll, 'sub 6 rolls the enemies');
+        assert.strictEqual(forest.cells.get(45), 4, 'cell 45 is listed for templates 4 and 5: the first wins');
+    });
+
+    await test('the vanilla maze has no problems; routes 29 and 16 steps; 4 loops', () => {
+        assert.deepStrictEqual(M.problems(vanilla), []);
+        const s = M.stats(vanilla);
+        assert.deepStrictEqual(s.route, [29, 16]);
+        assert.strictEqual(s.loops, 4);
+    });
+
+    await test('the template sides follow from the maze alone (every neighbour pair agrees, no conflict)', () => {
+        // Union the (template, side) pairs that must be equal; every class may hold only one forced value.
+        const parent = new Map<string, string>();
+        const find = (k: string): string => { const p = parent.get(k) ?? k; if (p === k) return k; const r = find(p); parent.set(k, r); return r; };
+        const forced = new Map<string, Set<boolean>>();
+        const force = (k: string, v: boolean) => { forced.set(k, (forced.get(k) ?? new Set()).add(v)); };
+        const opp: Record<string, string> = { N: 'S', S: 'N', E: 'W', W: 'E' };
+        const exitAt = new Set(forest.exits.map((e: { cell: number; side: string }) => e.cell + e.side));
+        for (const [c, t] of forest.cells as Map<number, number>) for (const d of M.SIDES) {
+            const n = M.neighbour(c, d);
+            if (exitAt.has(c + d)) force(t + d, true);
+            else if (n === null || !forest.cells.has(n)) force(t + d, false);
+            else parent.set(find(t + d), find(forest.cells.get(n) + opp[d]));
+        }
+        const byClass = new Map<string, Set<boolean>>();
+        for (const [k, vs] of forced) for (const v of vs) byClass.set(find(k), (byClass.get(find(k)) ?? new Set()).add(v));
+        for (const [k, vs] of byClass) assert.strictEqual(vs.size, 1, `class ${k} is forced both open and closed`);
+        for (const t of M.TEMPLATES) for (const d of M.SIDES) {
+            const v = byClass.get(find(t.id + d));
+            if (v) assert.strictEqual([...v][0], t.sides.includes(d), `template ${t.id} side ${d}`);
+        }
+    });
+
+    for (const difficulty of ['easy', 'medium', 'hard']) {
+        await test(`${difficulty}: the Play ROM reads back as the maze, starts in room 0x21, keeps vanilla's bytes outside its patches`, () => {
+            const maze = M.generate(vanilla, difficulty, 1234, R.extraCells(forest));
+            assert.deepStrictEqual(M.problems(maze), []);
+            const { rom: out, report } = R.buildForestRom(bytes, maze, { seed: 1234, enemies: false });
+            assert.strictEqual(out.length, 0x400000);
+            const back = R.readForest(out);
+            assert.ok(back.patched);
+            assert.deepStrictEqual([...back.cells].sort((a, b) => a[0] - b[0]), [...maze.cells].sort((a, b) => a[0] - b[0]));
+            assert.strictEqual(report.start.room, 0x21);
+            assert.strictEqual(report.enemies, false);
+            // Outside the extension, only the redirects, the extras' constants, the enemy roll, the intro and the header differ.
+            let differ = 0;
+            for (let i = 0; i < 0x300000; i++) if (out[i] !== bytes[i]) differ++;
+            assert.ok(differ < 120, `${differ} vanilla bytes changed`);
+            assert.ok(report.extrasKept.length + report.extrasOff.length > 0);
+        });
+    }
+
+    await test('the vanilla maze builds too (nothing changed, every extra kept)', () => {
+        const { report } = R.buildForestRom(bytes, vanilla, {});
+        assert.strictEqual(report.changed, 0);
+        assert.strictEqual(report.extrasOff.length, 0);
+    });
+
+    await test('host: forestInit answers the templates and the vanilla maze; forestGenerate a maze', () => {
+        const posted: Array<Record<string, unknown>> = [];
+        const deps = { post: (m: Record<string, unknown>) => posted.push(m), loadRom: () => buf, play: () => '' };
+        assert.ok(handlesForestMessage('forestInit') && !handlesForestMessage('worldInit'));
+        handleForestMessage({ command: 'forestInit' }, deps);
+        const index = posted.pop() as { templates: { uri: string; width: number }[]; vanilla: { cells: unknown[]; ascii: string } };
+        assert.strictEqual(index.templates.length, 14);
+        assert.ok(index.templates.every((t) => t.uri.startsWith('data:image/png') && t.width > 50));
+        assert.strictEqual(index.vanilla.cells.length, 140);
+        handleForestMessage({ command: 'forestGenerate', difficulty: 'hard', seed: 5 }, deps);
+        const g = posted.pop() as { maze: { stats: { loops: number } } };
+        assert.strictEqual(g.maze.stats.loops, 0);
+    });
+}
+
+async function dom(buf: Buffer | null) {
+    let chromium: typeof import('playwright').chromium;
+    try { ({ chromium } = require('playwright')); } catch { console.log('\nDark Forest DOM: playwright not installed — skipped'); return; }
+    if (!buf) { console.log('\nDark Forest DOM: no ROM — skipped'); return; }
+    let browser: import('playwright').Browser;
+    try { browser = await chromium.launch(); } catch { console.log('\nDark Forest DOM: no browser — skipped'); return; }
+    console.log('\nDark Forest — DOM');
+    const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    const stub = '<script>window.__posted=[];window.acquireVsCodeApi=function(){return{postMessage:function(m){window.__posted.push(m)},getState:function(){return null},setState:function(){}}};<\/script>';
+    const html = renderRadarHtml({ kind: 'function', name: 'f', startLine: 0, endLine: 1 }, new Map(), [], new Map(), new Map(), [], 'radar', null);
+    await page.setContent(html.replace('<head>', '<head>' + stub));
+    const played: Uint8Array[] = [];
+    const out: object[] = [];
+    const deps = { post: (m: object) => out.push(m), loadRom: () => buf, play: (r: Uint8Array) => { played.push(r); return '/tmp/x.sfc'; } };
+    const pump = async () => {
+        for (let round = 0; round < 20; round++) {
+            const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string }> }).__posted.splice(0));
+            if (!asked.length && !out.length) break;
+            for (const m of asked) if (handlesForestMessage(m.command)) handleForestMessage(m, deps);
+            for (const m of out.splice(0)) await page.evaluate((x) => window.postMessage(x, '*'), m);
+            await page.waitForTimeout(60);
+        }
+    };
+    const shot = async (name: string) => { if (process.env.DARK_FOREST_SHOT) await page.screenshot({ path: join(process.env.DARK_FOREST_SHOT, name) }); };
+
+    await test('the tab draws the vanilla maze: 140 cell pictures, two routes, four exits', async () => {
+        await page.click('.tab[data-tab="forest"]');
+        await pump();
+        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 140);
+        assert.strictEqual(await page.locator('.dfo-grid image').count(), 140);
+        assert.strictEqual(await page.locator('.dfo-route').count(), 2);
+        assert.strictEqual(await page.locator('.dfo-exit-label').count(), 4);
+        assert.strictEqual(await page.locator('.dfo-tpl').count(), 14);
+        const box = await page.locator('.dfo-grid').boundingBox();
+        assert.ok(box && box.width > 400 && box.height > 300, 'the grid has a size');
+        await page.hover('[data-dfo-cell="4"]');
+        assert.ok((await page.locator('#dfo-hover').innerText()).includes('Cell 4'));
+        await shot('forest-vanilla.png');
+    });
+
+    await test('Hard generates a maze with no loops; ASCII shows box-drawing characters', async () => {
+        await page.fill('#dfo-seed', '77');
+        await page.click('[data-dfo-pick="hard"]');
+        await pump();
+        assert.strictEqual(await page.locator('[data-dfo-pick="hard"].scr-on').count(), 1);
+        assert.ok((await page.locator('#dfo-side').innerText()).includes('seed 77'));
+        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 140);
+        await shot('forest-hard.png');
+        await page.click('[data-dfo-view="ascii"]');
+        const text = await page.locator('.dfo-ascii').innerText();
+        assert.ok(/[╔╗╚╝═║]/.test(text) && text.includes('entrance'), text);
+        await shot('forest-hard-ascii.png');
+        await page.click('[data-dfo-view="tiles"]');
+    });
+
+    await test('Play builds a 4 MB ROM through the injected opener and says so', async () => {
+        await page.click('#dfo-play');
+        await pump();
+        assert.strictEqual(played.length, 1);
+        assert.strictEqual(played[0].length, 0x400000);
+        assert.ok((await page.locator('#dfo-side').innerText()).includes('starts in room 0x21'));
+    });
+
+    assert.deepStrictEqual(errors, [], 'no page errors');
+    await browser.close();
+}
+
+if (rom) await romTests(rom); else console.log('Dark Forest — ROM: skipped (no ROM)');
+await dom(rom);
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

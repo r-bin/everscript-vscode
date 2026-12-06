@@ -117,6 +117,14 @@ module.exports = {
     },
 
     {
+      name: 'dark-forest-no-features',
+      comment: 'The Dark Forest tab reads room 0x22 through script-vm and draws it through maps; it imports libraries only.',
+      severity: 'error',
+      from: { path: '^src/games/evermore/dark-forest/' },
+      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|scripts-tab|data-tab|routes|world-tab|code-tab)/' },
+    },
+
+    {
       name: 'code-tab-no-imports',
       comment: 'The Code tab reads soe://rom/code/ only, through the read and open extension.js injects; it imports nothing in src/.',
       severity: 'error',

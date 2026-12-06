@@ -3,7 +3,9 @@
  "unit": [
   "tests/script-model/classify.test.mts",
   "tests/script-model/world-graph.test.mts",
+  "tests/memory/dark-forest-maze.test.mts",
   "tests/tools/heat-govern.test.mts",
+  "tests/tools/c-to-rom-manifest.test.mts",
   "tests/memory/activation.test.js",
   "tests/memory/bundle.test.js",
   "tests/memory/package-files.test.js",
@@ -101,6 +103,7 @@
   "tests/memory/data-tab.test.js",
   "tests/memory/routes-tab.test.js",
   "tests/memory/world-tab.test.mts",
+  "tests/memory/dark-forest.test.mts",
   "tests/memory/code-tab.test.mts",
   "tests/mana/mana-panel-dom.test.js",
   "tests/mana/mana-map-editor-dom.test.js",
@@ -117,6 +120,7 @@
  ],
  "emulator": [
   "tests/memory/music-tab.test.js",
+  "tests/memory/dark-forest-walk.test.mts",
   "tests/debugger/script-debug-hook.test.js",
   "tests/debugger/emulator-health.test.js",
   "tests/debugger/cdl-bus.test.js",

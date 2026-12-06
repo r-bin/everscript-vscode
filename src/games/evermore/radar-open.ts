@@ -12,6 +12,7 @@ import { handlesScriptsMessage, handleScriptsMessage } from './scripts-tab';
 import { handlesDataMessage, handleDataMessage } from './data-tab';
 import { handlesRoutesMessage, handleRoutesMessage } from './routes';
 import { handlesWorldMessage, handleWorldMessage } from './world-tab';
+import { handlesForestMessage, handleForestMessage } from './dark-forest';
 import { handlesCodeMessage, handleCodeMessage } from './code-tab';
 import { handlesEditorMessage, handleEditorMessage } from './rooms/editor-host';
 import { handlesSpritesMessage, handleSpritesMessage } from './sprites/radar-host';
@@ -235,6 +236,23 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                     fs.writeFileSync(uri.fsPath, content, 'utf8');
                     vscode.window.showInformationMessage(`Saved ${path.basename(uri.fsPath)}`);
                     return true;
+                },
+            });
+        } else if (handlesForestMessage(msg.command)) {
+            // The Dark Forest tab (src/games/evermore/dark-forest/README.md): Play stages the built ROM
+            // next to the extension's storage and opens it in the emulator panel.
+            const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+            handleForestMessage(msg, {
+                post: (m) => radar.panel?.webview.postMessage(m),
+                loadRom: () => romReaders.loadRomBuffer(_ws, ''),
+                play: (rom, name) => {
+                    let dir = context.globalStorageUri ? context.globalStorageUri.fsPath : require('os').tmpdir();
+                    try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = require('os').tmpdir(); }
+                    const filePath = path.join(dir, name + '.sfc');
+                    fs.writeFileSync(filePath, rom);
+                    const dataUrl = 'data:application/octet-stream;base64,' + Buffer.from(rom).toString('base64');
+                    require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
+                    return filePath;
                 },
             });
         } else if (handlesCodeMessage(msg.command)) {

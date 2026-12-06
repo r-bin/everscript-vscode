@@ -14,6 +14,7 @@ import { buildScriptsTabHtml } from '../scripts-tab';
 import { buildDataTabHtml } from '../data-tab';
 import { buildRoutesTabHtml } from '../routes';
 import { buildWorldTabHtml } from '../world-tab';
+import { buildDarkForestTabHtml } from '../dark-forest';
 import { buildCodeTabHtml } from '../code-tab';
 import * as radarWebview from './webview';
 import { shellFrameHtml } from '../../../core/map-editor/shell/frame';
@@ -116,7 +117,7 @@ function renderRadarHtml(
         '\nvar SPRITES_ANIMATIONS=' + JSON.stringify(spritesBundle?.animations || []).replace(/<\/script>/gi, '<\\/script>') + ';' +
         '\nvar SPRITES_STAT_NAMES=' + JSON.stringify(spritesBundle?.statNames || {}).replace(/<\/script>/gi, '<\\/script>') + ';';
 
-    const js = radarWebview.buildMainJs({ jsData, roomsData, scalingData, spritesData, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs: radarWebview.romJs, musicJs: radarWebview.musicJs, scriptsJs: radarWebview.scriptsJs, dataJs: radarWebview.dataJs, routesJs: radarWebview.routesJs, worldJs: radarWebview.worldJs, codeJs: radarWebview.codeJs, wramJs: radarWebview.wramJs });
+    const js = radarWebview.buildMainJs({ jsData, roomsData, scalingData, spritesData, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs: radarWebview.romJs, musicJs: radarWebview.musicJs, scriptsJs: radarWebview.scriptsJs, dataJs: radarWebview.dataJs, routesJs: radarWebview.routesJs, worldJs: radarWebview.worldJs, forestJs: radarWebview.forestJs, codeJs: radarWebview.codeJs, wramJs: radarWebview.wramJs });
 
     // ── Rooms tab HTML ──────────────────────────────────────────────────────
     const roomsTabHtml =
@@ -163,6 +164,7 @@ function renderRadarHtml(
         '<button class="tab" data-tab="data">\ud83d\uddc3 Data</button>' +
         '<button class="tab" data-tab="routes">\ud83e\udded Routes</button>' +
         '<button class="tab" data-tab="world" title="World room connections, exits, entrances, cutscene chains, and door-randomizer graph">\ud83c\udf10 World</button>' +
+        '<button class="tab" data-tab="forest" title="The Dark Forest maze: its cells drawn as their templates, generated mazes, Play">\ud83c\udf32 Forest</button>' +
         '<button class="tab" data-tab="code" title="Every known routine: asm with comments, callers and calls, its C">\ud83e\udde9 Code</button>' +
         '</div>' +
         // Memory: one tab, six address spaces under its own bar (memory/webview/wram-view.dom.ts).
@@ -194,6 +196,7 @@ function renderRadarHtml(
         buildDataTabHtml() +
         buildRoutesTabHtml() +
         buildWorldTabHtml() +
+        buildDarkForestTabHtml() +
         buildCodeTabHtml() +
         '<script>' + js + '<\/script></body></html>';
 }

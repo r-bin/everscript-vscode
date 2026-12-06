@@ -1,0 +1,94 @@
+// Plays a generated Dark Forest in the game, headless: boots a ROM the Dark Forest tab built
+// (it starts in room 0x21), steps into the forest, then follows the maze's routes cell by cell
+// by putting the Boy on the step trigger of each move, and checks after each move that the
+// game's cell (`temp[1]`) and template (`temp[5]`) are the maze's. Each move puts the Boy two
+// tiles before the opening and walks through it with the joypad (a trigger fires on a step, not
+// on a teleport). Exit 0 = every move matched.
+//   node tools/dark-forest/walk.mts <forest.sfc> <maze.json> [--shot <dir>]
+// maze.json: { cells: [[cell, template]...], routes: [[cell...]...] } (the tab's "Export" / tests).
+import { createRequire } from 'node:module';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as vm from 'node:vm';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.join(import.meta.dirname, '..', '..');
+const CORE = path.join(ROOT, 'src/core/emulator/core/snes9x2005-wasm/snes9x_2005.js');
+const [romFile, mazeFile] = process.argv.slice(2);
+if (!romFile || !mazeFile) { console.error('usage: walk.mts <forest.sfc> <maze.json>'); process.exit(2); }
+const maze = JSON.parse(fs.readFileSync(mazeFile, 'utf8')) as { cells: [number, number][]; routes: number[][] };
+const template = new Map(maze.cells);
+
+/** WRAM: room id; temp[1] (cell), temp[5] (template) at TEMP_AREA $2834 + n; the Boy's entity, position at +$1A/+$1C (px). */
+const ROOM = 0x7e0adb, CELL = 0x7e2835, TEMPLATE = 0x7e2839, BOY = 0x7e4e89;
+/** Room 0x22's step triggers by area and side (16px tiles, inclusive, before the room's trigger origin of 2 tiles), from its trigger table (docs/scripts/dark-forest.md). */
+const AREA: Record<number, number> = { 1: 1, 6: 1, 7: 1, 2: 2, 8: 2, 9: 2, 3: 3, 10: 3, 11: 3, 4: 4, 12: 4, 5: 5, 13: 5, 14: 5 };
+const DOORS: Record<number, Record<string, [number, number, number, number][]>> = {
+    1: { W: [[2, 8, 4, 17]], E: [[27, 9, 29, 17]], S: [[11, 16, 17, 18]] },
+    2: { W: [[30, 10, 32, 17]], E: [[56, 9, 58, 18]], S: [[33, 16, 43, 18], [50, 16, 56, 18]] },
+    3: { N: [[6, 20, 15, 22]], S: [[5, 43, 17, 45]], W: [[2, 27, 4, 33]], E: [[18, 27, 20, 33]] },
+    4: { W: [[21, 38, 23, 44]], N: [[27, 20, 34, 22]], E: [[37, 34, 39, 44]] },
+    5: { W: [[40, 34, 42, 44]], N: [[45, 20, 55, 22]], S: [[44, 43, 50, 45]] },
+};
+const sideOf = (from: number, to: number) => ({ [-10]: 'N', 10: 'S', 1: 'E', [-1]: 'W' } as Record<number, string>)[to - from];
+const ORIGIN = 2;
+/** SNES joypad bits as the core takes them. */
+const PAD: Record<string, number> = { N: 0x0800, S: 0x0400, W: 0x0200, E: 0x0100 };
+/** Where to stand (px) two tiles before a trigger rectangle, walking towards `side`; `shift` tiles along it from its middle. */
+function before([x1, y1, x2, y2]: [number, number, number, number], side: string, shift: number): [number, number] {
+    const along = side === 'N' || side === 'S';
+    const cx = Math.floor((x1 + x2 + 1) / 2) - ORIGIN + (along ? shift : 0), cy = Math.floor((y1 + y2 + 1) / 2) - ORIGIN + (along ? 0 : shift);
+    const at = { N: [cx, y2 - ORIGIN + 2], S: [cx, y1 - ORIGIN - 2], E: [x1 - ORIGIN - 2, cy], W: [x2 - ORIGIN + 2, cy] }[side]!;
+    return [at[0] * 16 + 8, at[1] * 16 + 8];
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const g = globalThis as any;
+g.Module = { locateFile: (f: string) => path.join(path.dirname(CORE), f), onRuntimeInitialized: () => run(g.Module) };
+g.require = require; g.__dirname = path.dirname(CORE); g.__filename = CORE;
+vm.runInThisContext(fs.readFileSync(CORE, 'utf8'), { filename: CORE });
+
+function run(M: any): void {
+    const rom = new Uint8Array(fs.readFileSync(romFile));
+    const heap = () => g.HEAPU8 as Uint8Array;
+    const p = M._my_malloc(rom.length); heap().set(rom, p); M._startWithRom(p, rom.length, 44100); M._my_free(p);
+    const r16 = (a: number) => M.readMemory(a) | (M.readMemory(a + 1) << 8);
+    const s16 = (a: number) => (r16(a) << 16) >> 16;
+    const w16 = (a: number, v: number) => { M.writeMemory(a, v & 0xff); M.writeMemory(a + 1, (v >> 8) & 0xff); };
+    const frames = (n: number, pad = 0) => { for (let i = 0; i < n; i++) { M._setJoypadInput(pad); M._mainLoop(); } };
+    const until = (ok: () => boolean, max: number) => { for (let i = 0; i < max; i++) { if (ok()) return true; frames(1); } return ok(); };
+    let failures = 0;
+    const check = (what: string, ok: boolean) => { console.log(`  ${ok ? '✓' : '✗'} ${what}`); if (!ok) failures++; };
+
+    check('starts in room 0x21', until(() => r16(ROOM) === 0x21, 2400));
+    frames(120);
+    // Into the forest: room 0x21's way south, walked.
+    const first = maze.routes[0][0];
+    const walk = (pad: number, ok: () => boolean, max: number) => { for (let i = 0; i < max; i++) { if (ok()) return true; frames(1, pad); } return ok(); };
+    check(`enters the forest at cell ${first}`, walk(PAD.S, () => r16(ROOM) === 0x22, 600) && until(() => s16(CELL) === first, 600));
+    check(`cell ${first} is template ${template.get(first)}`, until(() => r16(TEMPLATE) === template.get(first), 300));
+    let moves = 0;
+    for (const route of maze.routes) {
+        if (s16(CELL) !== route[0]) { console.log(`  (route from ${route[0]} not walked: the game is at ${s16(CELL)})`); continue; }
+        for (let k = 1; k < route.length; k++) {
+            const from = route[k - 1], to = route[k];
+            const doors = DOORS[AREA[template.get(from)!]][sideOf(from, to)] ?? [];
+            let arrived = false;
+            const side = sideOf(from, to);
+            // A spot can be a wall or an enemy's: the middle of each opening, then 2 tiles to either side.
+            for (const rect of doors) for (const shift of [0, -2, 2, -3, 3]) {
+                if (arrived) break;
+                frames(150);
+                const [x, y] = before(rect, side, shift);
+                w16(BOY + 0x1a, x); w16(BOY + 0x1c, y);
+                if (walk(PAD[side], () => s16(CELL) === to, 240) && until(() => r16(TEMPLATE) === template.get(to), 300)) arrived = true;
+            }
+            moves++;
+            if (!arrived) console.log(`    Boy at (${r16(BOY + 0x1a)}, ${r16(BOY + 0x1c)}), HP ${r16(BOY + 0x2a)}, room ${r16(ROOM).toString(16)}`);
+            check(`${from} -> ${to} (${sideOf(from, to)}): cell ${s16(CELL)}, template ${r16(TEMPLATE)} (expected ${template.get(to)})`, arrived);
+            if (!arrived) break;
+        }
+    }
+    console.log(failures ? `${failures} failed` : `all ${moves} moves matched`);
+    process.exit(failures ? 1 : 0);
+}

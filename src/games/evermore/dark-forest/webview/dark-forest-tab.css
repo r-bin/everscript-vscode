@@ -1,0 +1,24 @@
+/* Dark Forest tab (src/games/evermore/dark-forest). The pane is also .scr-pane, so it shares the
+   Scripts tab's tool bar and columns; only what this tab adds is here (dfo- prefix). */
+.dfo-pane .scr-body.dfo-body{grid-template-columns:minmax(420px,1.6fr) minmax(280px,1fr)}
+.dfo-seed{width:90px;padding:2px 6px}
+.dfo-play{font-weight:600}
+.dfo-grid-wrap{overflow:auto;max-width:100%}
+.dfo-grid{display:block;max-width:100%;height:auto;background:#000;border-radius:4px}
+.dfo-grid image{image-rendering:pixelated}
+.dfo-frame{fill:none;stroke:rgba(255,255,255,.12);stroke-width:1}
+.dfo-cell{cursor:default}
+.dfo-cell:hover .dfo-frame{stroke:var(--vscode-focusBorder,#007acc);stroke-width:2}
+.dfo-changed .dfo-frame{stroke:rgba(255,205,60,.28)}
+.dfo-extra{fill:rgb(80,200,120);stroke:#000;stroke-width:1}
+.dfo-route{fill:none;stroke:rgba(255,110,80,.85);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.dfo-exit{stroke:rgba(255,110,80,.85);stroke-width:4;stroke-linecap:round}
+.dfo-exit-label{fill:#eee;font:11px var(--vscode-font-family,sans-serif);paint-order:stroke;stroke:#000;stroke-width:3px}
+.dfo-hover{margin-top:8px;font-size:12.5px;min-height:1.4em}
+.dfo-ascii{font:15px/1.15 var(--scr-mono,monospace);margin:0;padding:10px 12px;background:rgba(128,128,128,.08);border:1px solid var(--scr-line);border-radius:4px;user-select:text;white-space:pre;overflow:auto}
+.dfo-stats{display:grid;grid-template-columns:90px 1fr;gap:3px 10px;font-size:12.5px;margin:4px 0 10px}
+.dfo-stats>span:nth-child(odd){color:var(--scr-dim)}
+.dfo-h{margin-top:12px}
+.dfo-legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin:6px 0}
+.dfo-tpl{display:flex;flex-direction:column;align-items:center;gap:2px;font:11px var(--scr-mono,monospace);color:var(--scr-dim)}
+.dfo-tpl img{width:56px;height:56px;object-fit:fill;image-rendering:pixelated;border:1px solid var(--scr-line);border-radius:2px}

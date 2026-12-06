@@ -927,7 +927,7 @@
 | `$7E:24F1` | [`TOWER_LIFT_WAYPOINT_Y_0`](knowledge/wram/TOWER_LIFT_WAYPOINT_Y_0.md) | `u16` | map, script | Script Subsystem: Gomi's tower lift primary vertical destination coordinate word ($99:9C7D). |
 | `$7E:24F3` | [`TOWER_LIFT_WAYPOINT_X_1`](knowledge/wram/TOWER_LIFT_WAYPOINT_X_1.md) | `u16` | map, script | Script Subsystem: Gomi's tower lift secondary horizontal destination coordinate word ($99:9C84). |
 | `$7E:24F5` | [`TOWER_LIFT_WAYPOINT_Y_1`](knowledge/wram/TOWER_LIFT_WAYPOINT_Y_1.md) | `u16` | map, script | Script Subsystem: Gomi's tower lift secondary vertical destination coordinate word ($99:9C84). |
-| `$7E:24F7` | [`CUTSCENE_TRIGGER_INDEX_F7`](knowledge/wram/CUTSCENE_TRIGGER_INDEX_F7.md) | `u16` | script, system | Script Subsystem: Cutscene trigger condition / step index word ($99:A7E6). |
+| `$7E:24F7` | [`CUTSCENE_TRIGGER_INDEX_F7`](knowledge/wram/CUTSCENE_TRIGGER_INDEX_F7.md) | `u16` | script, system | Dark Forest arrival cell: the room left writes the forest cell (`-6`, `119`, `169`, `146`) room 0x22's enter script starts at. |
 | `$7E:24F9` | [`ROOM_OBJECT_INDEX_A`](knowledge/wram/ROOM_OBJECT_INDEX_A.md) | `u16` | map, scratch_candidate | Transient room-local object index; candidate for 2834++ scratch |
 | `$7E:24FB` | [`ROOM_OBJECT_INDEX_B`](knowledge/wram/ROOM_OBJECT_INDEX_B.md) | `u16` | map, scratch_candidate | Transient room-local object index; candidate for 2834++ scratch |
 | `$7E:24FD` | [`INTER_ROOM_HANDSHAKE`](knowledge/wram/INTER_ROOM_HANDSHAKE.md) | `u16` | map, scratch_candidate | Transient room transition handshake flag; candidate for 2834++ scratch |

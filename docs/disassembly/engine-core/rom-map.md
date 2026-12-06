@@ -3,7 +3,7 @@
 ```json
 {
   "summary": {
-    "total_entries": 7176,
+    "total_entries": 7183,
     "total_documented_bytes": 3237090,
     "banks_covered": 97,
     "architecture": "3 MB (24 Mbit) HiROM ($00 vectors/header mirror, $80..$AF FastROM, $C0..$EF Data)"
@@ -205,7 +205,7 @@
         "0x99FFFF"
       ],
       "name": "Script VM Bytecode Stream Bank $99",
-      "routines": 55,
+      "routines": 62,
       "bytes": 32768,
       "slack_bytes": 0
     },
@@ -7693,7 +7693,7 @@ Secret of Evermore is mapped as a **3 MB (24 Mbit) HiROM** cartridge across fast
 
 ## Bank $99 — Script VM Bytecode Stream Bank $99
 
-**Coverage:** 55 entries | **Documented bytes:** 32,768 B (32.0 KB)
+**Coverage:** 62 entries | **Documented bytes:** 32,768 B (32.0 KB)
 
 | Address | Identifier | Type | Size | Tag | Summary |
 |---|---|---|---|---|---|
@@ -7726,18 +7726,25 @@ Secret of Evermore is mapped as a **3 MB (24 Mbit) HiROM** cartridge across fast
 | `$99:A9C9` | [`script_abs_99a9c9_dark_forest_sniff_9`](knowledge/routines/script_abs_99a9c9_dark_forest_sniff_9.md) | `script` | 30 B | script, vm, event | ABS script: Dark forest sniff #9: Action/Event bytecode script: Dark forest sniff #9. Executed by the script virtual machine. |
 | `$99:A9E7` | [`script_abs_99a9e7_dark_forest_sniff_2`](knowledge/routines/script_abs_99a9e7_dark_forest_sniff_2.md) | `script` | 30 B | script, vm, event | ABS script: Dark forest sniff #2: Action/Event bytecode script: Dark forest sniff #2. Executed by the script virtual machine. |
 | `$99:AA05` | [`script_abs_99aa05_dark_forest_sniff_6`](knowledge/routines/script_abs_99aa05_dark_forest_sniff_6.md) | `script` | 30 B | script, vm, event | ABS script: Dark forest sniff #6: Action/Event bytecode script: Dark forest sniff #6. Executed by the script virtual machine. |
-| `$99:AA23` | [`script_abs_99aa23_dark_forest_room_change_pt9_bg`](knowledge/routines/script_abs_99aa23_dark_forest_room_change_pt9_bg.md) | `script` | 26 B | script, vm, event | ABS script: Dark forest room change Pt9 (BG): Action/Event bytecode script: Dark forest room change Pt9 (BG). Executed by the script virtual machine. |
-| `$99:AA3D` | [`script_abs_99aa3d_dark_forest_room_change_pt2`](knowledge/routines/script_abs_99aa3d_dark_forest_room_change_pt2.md) | `script` | 51 B | script, vm, event | ABS script: Dark forest room change Pt2: Action/Event bytecode script: Dark forest room change Pt2. Executed by the script virtual machine. |
-| `$99:AA70` | [`dark_forest_step_west`](knowledge/routines/dark_forest_step_west.md) | `script` | 25 B | script, room | Dark Forest — step one cell west: As `rom/99aaa2`, a cell west. |
-| `$99:AA89` | [`dark_forest_step_south`](knowledge/routines/dark_forest_step_south.md) | `script` | 25 B | script, room | Dark Forest — step one cell south: As `rom/99aaa2`, a row down (10 cells). |
-| `$99:AAA2` | [`dark_forest_step_east`](knowledge/routines/dark_forest_step_east.md) | `script` | 1,269 B | script, room | Dark Forest — step one cell east: The forest is a grid of cells 10 wide: `temp[1]` is the cell, `temp[3]` the one before. This one moves a cell east. |
-| `$99:AF97` | [`script_abs_99af97_dark_forest_room_change_pt4`](knowledge/routines/script_abs_99af97_dark_forest_room_change_pt4.md) | `script` | 292 B | script, vm, event | ABS script: Dark forest room change Pt4: Action/Event bytecode script: Dark forest room change Pt4. Executed by the script virtual machine. |
-| `$99:B0BB` | [`script_abs_99b0bb_dark_forest_room_change_pt7`](knowledge/routines/script_abs_99b0bb_dark_forest_room_change_pt7.md) | `script` | 691 B | script, vm, event | ABS script: Dark forest room change Pt7: Action/Event bytecode script: Dark forest room change Pt7. Executed by the script virtual machine. |
-| `$99:B36E` | [`script_abs_99b36e_dark_forest_room_change_pt8`](knowledge/routines/script_abs_99b36e_dark_forest_room_change_pt8.md) | `script` | 81 B | script, vm, event | ABS script: Dark forest room change Pt8: Action/Event bytecode script: Dark forest room change Pt8. Executed by the script virtual machine. |
-| `$99:B3BF` | [`script_abs_99b3bf_dark_forest_room_change_pt5`](knowledge/routines/script_abs_99b3bf_dark_forest_room_change_pt5.md) | `script` | 732 B | script, vm, event | ABS script: Dark forest room change Pt5: Action/Event bytecode script: Dark forest room change Pt5. Executed by the script virtual machine. |
-| `$99:B69B` | [`script_abs_99b69b_dark_forest_room_change_pt3`](knowledge/routines/script_abs_99b69b_dark_forest_room_change_pt3.md) | `script` | 324 B | script, vm, event | ABS script: Dark forest room change Pt3: Action/Event bytecode script: Dark forest room change Pt3. Executed by the script virtual machine. |
-| `$99:B7DF` | [`script_abs_99b7df_dark_forest_room_change_pt6`](knowledge/routines/script_abs_99b7df_dark_forest_room_change_pt6.md) | `script` | 1,166 B | script, vm, event | ABS script: Dark forest room change Pt6: Action/Event bytecode script: Dark forest room change Pt6. Executed by the script virtual machine. |
-| `$99:BC6D` | [`script_abs_99bc6d_dark_forest_room_change`](knowledge/routines/script_abs_99bc6d_dark_forest_room_change.md) | `script` | 1,938 B | script, vm, event | ABS script: Dark forest room change: Action/Event bytecode script: Dark forest room change. Executed by the script virtual machine. |
+| `$99:AA23` | [`script_abs_99aa23_dark_forest_room_change_pt9_bg`](knowledge/routines/script_abs_99aa23_dark_forest_room_change_pt9_bg.md) | `script` | 26 B | script, vm, event, dark-forest | Dark Forest — fade in (room change, sub 8): The fade-in after a cell is drawn, run alongside the walk-in `rom/99b36e`. |
+| `$99:AA3D` | [`script_abs_99aa3d_dark_forest_room_change_pt2`](knowledge/routines/script_abs_99aa3d_dark_forest_room_change_pt2.md) | `script` | 26 B | script, vm, event, dark-forest | Dark Forest — fade out (room change, sub 2): Called first by `rom/99bc6d` when the party has been in the forest before (`temp_flag[0] & 1`): brightness 8 down to 0.  Previously believed... |
+| `$99:AA57` | [`dark_forest_step_north`](knowledge/routines/dark_forest_step_north.md) | `script` | 25 B | script, dark-forest | Dark Forest — step one cell north: As `rom/99aaa2`, a row up (`temp[1] - 10`). Only areas 3-5 have a north opening. |
+| `$99:AA70` | [`dark_forest_step_west`](knowledge/routines/dark_forest_step_west.md) | `script` | 25 B | script, room, dark-forest | Dark Forest — step one cell west: As `rom/99aaa2`, a cell west (`temp[1] - 1`). |
+| `$99:AA89` | [`dark_forest_step_south`](knowledge/routines/dark_forest_step_south.md) | `script` | 25 B | script, room, dark-forest | Dark Forest — step one cell south: As `rom/99aaa2`, a row down (`temp[1] + 10`). The enter script `rom/99c2ca` also calls it for the first step in from room 0x21 and from Timb... |
+| `$99:AAA2` | [`dark_forest_step_east`](knowledge/routines/dark_forest_step_east.md) | `script` | 25 B | script, room, dark-forest | Dark Forest — step one cell east: The forest is a grid of cells 10 wide: `temp[1]` is the cell (`row * 10 + column`), `temp[3]` the one before. This one moves a cell east; th... |
+| `$99:AABB` | [`dark_forest_canopy`](knowledge/routines/dark_forest_canopy.md) | `script` | 1,244 B | script, dark-forest | Dark Forest — canopy per cell (room change, sub 10): Picks which piece of the canopy layer (BG1) hangs over the screen for each cell: 12 choices, (0,88) (44,88) (24,88) (0,124) (50,124) (6,124)... |
+| `$99:AF97` | [`script_abs_99af97_dark_forest_room_change_pt4`](knowledge/routines/script_abs_99af97_dark_forest_room_change_pt4.md) | `script` | 292 B | script, vm, event, dark-forest | Dark Forest — camera bounds per template (room change, sub 4): The five areas of room 0x22 (16px tiles): templates 1/6/7 x 0-26 y 0-15; 2/8/9 x 28-55 y 0-15; 3/10/11 x 0-17 y 18-42; 4/12 x 19-36 y 18-42;... |
+| `$99:B0BB` | [`script_abs_99b0bb_dark_forest_room_change_pt7`](knowledge/routines/script_abs_99b0bb_dark_forest_room_change_pt7.md) | `script` | 691 B | script, vm, event, dark-forest | Dark Forest — where the party lands (room change, sub 7): Puts the Boy and the Dog at the opening the party came through, and pans the camera from there. An arrival from a side the area has no openi... |
+| `$99:B36E` | [`script_abs_99b36e_dark_forest_room_change_pt8`](knowledge/routines/script_abs_99b36e_dark_forest_room_change_pt8.md) | `script` | 81 B | script, vm, event, dark-forest | Dark Forest — walk in (room change, sub 9): The last step of a room change: both walk in from the opening. |
+| `$99:B3BF` | [`script_abs_99b3bf_dark_forest_room_change_pt5`](knowledge/routines/script_abs_99b3bf_dark_forest_room_change_pt5.md) | `script` | 732 B | script, vm, event, dark-forest | Dark Forest — object states per template (room change, sub 5): Each template is an area plus these object states (table in docs/scripts/dark-forest.md §3). A sniff spot or sign object is shown in its cel... |
+| `$99:B69B` | [`script_abs_99b69b_dark_forest_room_change_pt3`](knowledge/routines/script_abs_99b69b_dark_forest_room_change_pt3.md) | `script` | 36 B | script, vm, event, dark-forest | Dark Forest — clean up the last cell (room change, sub 3): Runs before a new cell is drawn.  Previously believed: it ran to $99:B7DE; $99:B6BF is the enemy spawner `rom/99b6bf`. |
+| `$99:B6BF` | [`dark_forest_enemy_spawn`](knowledge/routines/dark_forest_enemy_spawn.md) | `script` | 288 B | script, dark-forest | Dark Forest — spawn one enemy at TARGET_X/Y (room change, sub 11): Called by `rom/99b7df` once or twice per cell. |
+| `$99:B7DF` | [`script_abs_99b7df_dark_forest_room_change_pt6`](knowledge/routines/script_abs_99b7df_dark_forest_room_change_pt6.md) | `script` | 958 B | script, vm, event, dark-forest | Dark Forest — NPCs, the owl and the enemies per cell (room change, sub 6): Everything here is keyed by cell number (`temp[1]`), not by place.  Previously believed: it ran to $99:BC6C; $99:BB9D is the sniff B trigger... |
+| `$99:BB9D` | [`dark_forest_sniff`](knowledge/routines/dark_forest_sniff.md) | `script` | 208 B | script, dark-forest | Dark Forest — sniff B trigger: The Dog's sniff spots, one per cell; each loot sub checks and sets its own flag. |
+| `$99:BC6D` | [`script_abs_99bc6d_dark_forest_room_change`](knowledge/routines/script_abs_99bc6d_dark_forest_room_change.md) | `script` | 1,340 B | script, vm, event, dark-forest | Dark Forest — room change: the maze: **The maze lives here.** Called by the four step scripts after they changed `temp[1]`. The template chain maps each cell to one of 14 templa... |
+| `$99:C1A9` | [`dark_forest_owl_turns`](knowledge/routines/dark_forest_owl_turns.md) | `script` | 59 B | script, dark-forest | Dark Forest — the owl looks around: Cosmetic. |
+| `$99:C1E4` | [`dark_forest_signs`](knowledge/routines/dark_forest_signs.md) | `script` | 230 B | script, dark-forest | Dark Forest — sign B trigger: A sign reads by cell number; its post is an object sub 5 shows in that cell. |
+| `$99:C2CA` | [`dark_forest_enter`](knowledge/routines/dark_forest_enter.md) | `script` | 309 B | script, dark-forest | Room 0x22 (Dark Forest) — enter script: Where the forest starts: the previous room wrote the arrival cell into `CUTSCENE_TRIGGER_INDEX_F7` (`$7E:24F7`). |
 | `$99:C3FF` | [`script_abs_99c3ff_doubles_room_enter_part_1`](knowledge/routines/script_abs_99c3ff_doubles_room_enter_part_1.md) | `script` | 319 B | script, vm, event | ABS script: Doubles room enter part [1]: Action/Event bytecode script: Doubles room enter part [1]. Executed by the script virtual machine. |
 | `$99:C53E` | [`script_abs_99c53e_doubles_room_enter_part_2`](knowledge/routines/script_abs_99c53e_doubles_room_enter_part_2.md) | `script` | 2,435 B | script, vm, event | ABS script: Doubles room enter part [2]: Action/Event bytecode script: Doubles room enter part [2]. Executed by the script virtual machine. |
 | `$99:CEC1` | [`script_abs_99cec1_timberdrake_ai`](knowledge/routines/script_abs_99cec1_timberdrake_ai.md) | `script` | 212 B | script, vm, event | ABS script: Timberdrake AI?: Action/Event bytecode script: Timberdrake AI?. Executed by the script virtual machine. |
