@@ -184,9 +184,21 @@ function run(M: any): void {
         // The game's own frame counter ($7E:0B19, one per field tick) against emulated frames: below 100 % the game lags.
         let grown = 0;
         const tick0 = r16(0x7e0b19);
-        const done = until(() => { grown++; return (block()[Sh.BLOCK.PHASE] & Sh.PHASE.DONE) !== 0; }, 6000);
+        const tickAt: number[] = [];
+        const done = until(() => { grown++; tickAt.push(r16(0x7e0b19)); return (block()[Sh.BLOCK.PHASE] & Sh.PHASE.DONE) !== 0; }, 6000);
         const ticks = (r16(0x7e0b19) - tick0) & 0xffff;
-        check(`the maze is done ${grown} frames after the first cell showed (the game ran ${Math.round((100 * ticks) / Math.max(grown, 1))} % of them)`, done);
+        // The slowest second after the first one (the first is the fade-in, when the game does not tick).
+        let worst = 100, worstAt = 0;
+        for (let i = 60; i + 60 <= tickAt.length; i += 30) {
+            const pct = Math.round((100 * ((tickAt[i + 60 - 1] - tickAt[i - 1]) & 0xffff)) / 60);
+            if (pct < worst) { worst = pct; worstAt = i; }
+        }
+        if (process.env.WALK_WINDOWS) console.log(`    per 30 frames: ${Array.from({ length: Math.floor(tickAt.length / 30) }, (_, k) => (tickAt[k * 30 + 29] - (k ? tickAt[k * 30 - 1] : tick0)) & 0xffff).join(' ')}`);
+        check(`the maze is done ${grown} frames after the first cell showed (the game ran ${Math.round((100 * ticks) / Math.max(grown, 1))} % of them, ${worst} % in its slowest second, from frame ${worstAt})`, done);
+        check(`the game kept its speed while the maze grew (slowest second ${worst} %, at least 90 %)`, worst >= 90);
+        const idle0 = r16(0x7e0b19);
+        frames(120);
+        console.log(`    (then standing still: the game ran ${Math.round((100 * ((r16(0x7e0b19) - idle0) & 0xffff)) / 120)} % of 120 frames)`);
         const first = Sh.decodeBlock(block());
         const model = Sh.generate(cfg, extras, first.state, first.seed);
         let cell = s16(CELL);

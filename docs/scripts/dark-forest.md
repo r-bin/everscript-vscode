@@ -317,19 +317,27 @@ vanilla layout.
 room change, at most 8. The far exits sit apart (the Doubles exit and the bridge in the lower half,
 Timberdrake's exit in the right half).
 
-**Cost** (`walk.mts --dynamic` prints these; "the game ran" = field ticks `$7E:0B19` per emulated frame).
-The script VM is slow: a Twisty step costs about a frame and a half.
+**Cost** (`walk.mts --dynamic` prints these; "the game ran" = field ticks `$7E:0B19` per emulated frame;
+`WALK_WINDOWS=1` prints the ticks per 30 frames). The script VM is slow, and a script thread runs until it
+yields, so the generator **paces itself** (v0.511.1): its work goes through `spend(n)` (units of about one
+neighbour checked), which pauses a frame at FCFG.BUDGET (`VM_BUDGET` = 3 in `dynamic-rom.ts`). Shared
+helpers (`sides`, `is_loop`) spend only when called with `paced` (the generator). Budget measured on Twisty
+Hard: 1 → done in 1556 frames, game 100 %; 3 → 1134, slowest second 95 %; 4 → 999, 95 %; 5 and more → the
+slowest second fell to 50 % (slices add up past a frame). Before pacing: 354 frames at 36 %.
 
-| | first cell after the room load | done after that | room change (cell shown) |
-|---|---|---|---|
-| baked, vanilla maze (`walk.mts`) | 122 frames | — | — |
-| Fast, Medium / Hard / Insane | 127 | 25 / 36 / 36 | Hard 21 frames |
-| Fast, part 2 Medium / Insane | 132 / 138 | 3 / 25 | |
-| Twisty, Hard | 130 | 354, the game at 36 % speed | |
-| Shifting, Hard (8 moves) | 127 | 33 | 36 (27 moves: 61) |
+| | first cell after the room load | done after that | slowest second after the fade | room change (cell shown) |
+|---|---|---|---|---|
+| baked, vanilla maze (`walk.mts`) | 122 frames | — | — | — |
+| Fast, Medium / Hard / Insane | 127 | 27 / 40 / 46 | 100 % | 18-24 frames |
+| Fast, part 2 Medium / Insane | 133 / 140 | 5 / 73 | 100 % | 19-20 |
+| Fast, Easy, Loops + Shifting | 126 | 260 (the loops) | 98 % | 37 |
+| Shifting, Hard (8 moves) | 127 | 40 | 100 % | 36 (27 moves: 61) |
+| Twisty, Hard / Insane | 133 | 1134 / 1141 (~19 s) | 95 % / 98 % | 26-27 |
+| Twisty, Medium part 2, Loops | 133 | 304 | 98 % | 21 |
 
-Twisty's 6 s at a third of the speed is the lag the owner reported; a later room change also waits
-(black) for the maze. Shifting is capped at 8 moves a room change (`SHIFT_MOVES`, ~1.5 frames each).
+The first second after the first cell is the fade-in (the game does not tick then). A room change
+before the maze is done waits, on a black screen, for the rest: with Twisty that can be ~19 s.
+Shifting is capped at 8 moves a room change (`SHIFT_MOVES`, ~1.5 frames each).
 What made Twisty affordable at all: the bitmap indexed by cell number (no
 division), a cell's sides counted only when it has a free neighbour and was not just joined, and the
 four neighbours checked unrolled (Hard: 624 → 354 frames). Placing the extras when the part was made
@@ -389,3 +397,6 @@ room 0x21.
 - Fast and the Twisty box (v0.511.0), the same walk: Fast Medium, Easy with loops and shifting, Medium
   part 2, Hard, Hard shifting, Insane, Insane part 2 with loops, and Twisty Hard all matched byte for
   byte and left through the right exit. Timings in Cost above.
+- Pacing (v0.511.1), the same walk: Fast Medium, Easy loops + shifting, Medium part 2, Hard, Hard
+  shifting, Insane, Insane part 2 with loops; Twisty Hard, Insane, Medium part 2 with loops: all matched
+  byte for byte; the game at 95-100 % in every second after the fade.

@@ -65,6 +65,8 @@ export interface DynamicConfig {
     shape: Shape;
     /** Grow the twisty tree (way first: more turns and junctions, ~2-6 s of lag in the game) instead of the fast one-pass tree. */
     twisty: boolean;
+    /** The generator's VM work between pauses (dynamic-rom.ts VM_BUDGET when left out). Pacing only: the maze is the same. */
+    budget?: number;
     /** The owl perches on every cell of the way from the part's entrance to its exit. */
     owls: boolean;
     /** Shift on every room change (off: the maze stays as it was made until you leave). */
