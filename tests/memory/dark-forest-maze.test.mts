@@ -41,13 +41,29 @@ for (const difficulty of ['easy', 'medium', 'hard']) {
         for (const seed of [1, 2, 3, 99]) {
             const m = M.generate(footprint, difficulty, seed);
             assert.deepStrictEqual(M.problems(m), []);
-            assert.strictEqual(M.distances(m, 1).size, cells.length);
+            assert.strictEqual(M.distances(m, 1).size, m.cells.size);
             const s = M.stats(m);
             assert.ok(s.reachable);
             assert.ok(s.route[0] >= 4, 'from cell 1 to cell 23 takes at least 4 steps');
         }
     });
 }
+
+test('the footprint is random: within the part\'s rows, keeps both exit cells, never on an exit\'s number, sized by difficulty', () => {
+    const shapes = new Set<string>();
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+        const m = M.generate(footprint, 'medium', seed);
+        const keys = [...m.cells.keys()].sort((a: number, b: number) => a - b);
+        shapes.add(keys.join());
+        assert.ok(m.cells.has(1) && m.cells.has(23));
+        for (const c of keys) assert.ok(c >= 0 && c <= 29 && c !== 24, `cell ${c} outside rows 0-2 or on the exit 24`);
+    }
+    assert.ok(shapes.size > 1, 'different seeds give different footprints');
+    const size = (d: string) => [1, 2, 3, 4].map((s) => M.generate(footprint, d, s).cells.size).reduce((a, b) => a + b);
+    assert.ok(size('easy') < size('hard'), `easy ${size('easy')} < hard ${size('hard')}`);
+    const same = M.generate(footprint, 'medium', 9, [], { footprint: 'same' });
+    assert.deepStrictEqual([...same.cells.keys()].sort(), [...cells].sort());
+});
 
 test('the same seed gives the same maze; another seed may not', () => {
     const a = M.generate(footprint, 'medium', 42), b = M.generate(footprint, 'medium', 42);

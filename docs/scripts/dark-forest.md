@@ -134,15 +134,25 @@ Oddities, all harmless: cell 45 is in two lists (template 4 wins). The canopy ch
 
 ## 5. A new maze
 
-The **🌲 Forest** tab generates mazes on the same footprint (the same 140 cells, the same four
-exits). Every cell gets 1 to 3 open sides, so it is always one of the 14 templates.
+The **🌲 Forest** tab generates mazes with a new footprint and the same four exits. Every cell
+gets 1 to 3 open sides, so it is always one of the 14 templates.
 
+- **Footprint.** Per part, the cells may go anywhere in the rows that part spans in vanilla
+  (part 1 rows 0–13, part 2 rows 15–18, all ten columns), except the numbers the exits lead to
+  (`119`, `169`; `-6` and `146` are outside those rows anyway): the room-change script tests
+  `temp[1]` against them before the chain, so a cell there would be an exit. Row 14 stays empty,
+  so `temp[1] < 140` still tells the parts apart. The exit cells (4, 118, 170, 156) are joined by
+  a wandering path, then the part grows at random edges to a size by difficulty: easy 55–75 %,
+  medium 85–100 %, hard 100–115 % of the part's vanilla cells. Nothing else in the game is keyed by
+  cell number except the per-cell extras, which simply never fire for a cell the maze leaves out.
 - Growing-tree carving from each part's entrance, with a cap of 3 open sides (counting the exit).
   Easy: random growth, 8 loops added, the shortest routes of 40 candidates. Medium: route length
   closest to vanilla's 45, 3 loops. Hard: depth-first growth, no loops, the longest routes of 60.
+  Each candidate grows its own footprint.
 - Seeded (mulberry32): the same seed and difficulty give the same maze.
-- A candidate scores a little for every sniff spot, sign or NPC cell that keeps its vanilla
-  template.
+- A candidate scores a little for every sniff spot, sign or NPC cell that is in it with its
+  vanilla template.
+- `generate(…, { footprint: 'same' })` keeps vanilla's 140 cells (only the walls change).
 
 **Play** builds an extended (4 MB) copy of the user's ROM:
 
@@ -154,7 +164,11 @@ exits). Every cell gets 1 to 3 open sides, so it is always one of the 14 templat
    otherwise it takes one used by its kind of area. Sub 10's first bytes become `call …; end`.
 3. Sniff spots, signs, NPCs and the owl on cells whose template changed are switched off: the
    compare's constant becomes −1 or 255, which no cell has. Otherwise the loot for cell 12 could
-   be sniffed out of whatever area cell 12 now shows.
+   be sniffed out of whatever area cell 12 now shows. Only `temp[1]` compares count: sub 6 also
+   tests `arg[0] == 0` and `arg[0] == 3`, but that is the enemy roll. Until v0.505.0 the reader
+   took them for cells 0 and 3. Once a maze changed cell 0 (only a new footprint has one), the
+   "no enemies" test became `arg[0] == -1`, so with enemies off every cell spawned them, and the
+   walk test died at a random cell.
 4. Enemies off (the default): sub 6's `random() & 3` becomes `0`, so no cell spawns any. A Boy
    fresh from the intro dies to the forest's drakes in a few cells.
 5. The intro's first script code (`$92:E0CA`) becomes `load_map(14, 33, 0x21); end`: the game
@@ -172,5 +186,11 @@ The result is read back with the same reader (`readForest`) and must give the sa
   the joypad. After every move it checks `temp[1]` and `temp[5]`. A medium maze (seed 1234):
   all 39 moves of route 1 matched; leaving north returns to room 0x21. With enemies on, the
   Boy died at the 13th cell (HP 0), which is why Play turns them off by default.
+- Random footprint (v0.505.0): medium seeds 7, 42, 99 and 1234, all of route 1 matched. Seed
+  1234's route goes through six cells vanilla does not have (10, 11, 58, 89, 99, 109). It was walked
+  with 0, 1, 17 and 33 extra frames before the forest, and every run matched (33 moves).
+- Since v0.505.0 the walk holds the Boy and the Dog invincible, as the emulator menu's cheat
+  does (attribute bit `+$10` `$02`, every frame). The walk test therefore builds with enemies on:
+  seed 1234, 33 moves matched.
 - Not yet checked in the game: route 2 (it starts behind the Doubles fight), and the sniff loot
   on a kept cell.

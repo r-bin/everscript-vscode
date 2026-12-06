@@ -3,7 +3,8 @@
 // by putting the Boy on the step trigger of each move, and checks after each move that the
 // game's cell (`temp[1]`) and template (`temp[5]`) are the maze's. Each move puts the Boy two
 // tiles before the opening and walks through it with the joypad (a trigger fires on a step, not
-// on a teleport). Exit 0 = every move matched.
+// on a teleport). The Boy and Dog are held invincible (the emulator's cheat), so a ROM with enemies
+// on can be walked. Exit 0 = every move matched.
 //   node tools/dark-forest/walk.mts <forest.sfc> <maze.json> [--shot <dir>]
 // maze.json: { cells: [[cell, template]...], routes: [[cell...]...] } (the tab's "Export" / tests).
 import { createRequire } from 'node:module';
@@ -20,7 +21,9 @@ const maze = JSON.parse(fs.readFileSync(mazeFile, 'utf8')) as { cells: [number, 
 const template = new Map(maze.cells);
 
 /** WRAM: room id; temp[1] (cell), temp[5] (template) at TEMP_AREA $2834 + n; the Boy's entity, position at +$1A/+$1C (px). */
-const ROOM = 0x7e0adb, CELL = 0x7e2835, TEMPLATE = 0x7e2839, BOY = 0x7e4e89;
+const ROOM = 0x7e0adb, CELL = 0x7e2835, TEMPLATE = 0x7e2839, BOY = 0x7e4e89, DOG = 0x7e4f37;
+/** The emulator menu's invincibility cheat: attribute bit FLAGS_1 (+$10) $02 on the Boy and the Dog, held every frame, so enemies can stay on. */
+const INVINCIBLE = { offset: 0x10, bit: 0x02 };
 /** Room 0x22's step triggers by area and side (16px tiles, inclusive, before the room's trigger origin of 2 tiles), from its trigger table (docs/scripts/dark-forest.md). */
 const AREA: Record<number, number> = { 1: 1, 6: 1, 7: 1, 2: 2, 8: 2, 9: 2, 3: 3, 10: 3, 11: 3, 4: 4, 12: 4, 5: 5, 13: 5, 14: 5 };
 const DOORS: Record<number, Record<string, [number, number, number, number][]>> = {
@@ -55,7 +58,8 @@ function run(M: any): void {
     const r16 = (a: number) => M.readMemory(a) | (M.readMemory(a + 1) << 8);
     const s16 = (a: number) => (r16(a) << 16) >> 16;
     const w16 = (a: number, v: number) => { M.writeMemory(a, v & 0xff); M.writeMemory(a + 1, (v >> 8) & 0xff); };
-    const frames = (n: number, pad = 0) => { for (let i = 0; i < n; i++) { M._setJoypadInput(pad); M._mainLoop(); } };
+    const hold = () => { for (const e of [BOY, DOG]) M.writeMemory(e + INVINCIBLE.offset, M.readMemory(e + INVINCIBLE.offset) | INVINCIBLE.bit); };
+    const frames = (n: number, pad = 0) => { for (let i = 0; i < n; i++) { hold(); M._setJoypadInput(pad); M._mainLoop(); } };
     const until = (ok: () => boolean, max: number) => { for (let i = 0; i < max; i++) { if (ok()) return true; frames(1); } return ok(); };
     let failures = 0;
     const check = (what: string, ok: boolean) => { console.log(`  ${ok ? '✓' : '✗'} ${what}`); if (!ok) failures++; };

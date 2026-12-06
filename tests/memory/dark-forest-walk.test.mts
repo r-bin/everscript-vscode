@@ -1,5 +1,6 @@
 // The Dark Forest in the game (emulator tier): a medium maze (seed 1234) built by the Play path,
-// booted in the debugger core and walked cell by cell by tools/dark-forest/walk.mts.
+// booted in the debugger core and walked cell by cell by tools/dark-forest/walk.mts, enemies on
+// (the walk holds the Boy and Dog invincible, as the emulator's cheat does).
 // Skips without a ROM. ~1-2 minutes. Run: node tests/memory/dark-forest-walk.test.mts
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ const forest = R.readForest(bytes);
 const maze = M.generate({ cells: forest.cells, exits: forest.exits }, 'medium', 1234, R.extraCells(forest));
 const dir = mkdtempSync(join(tmpdir(), 'dark-forest-'));
 try {
-    writeFileSync(join(dir, 'forest.sfc'), R.buildForestRom(bytes, maze, { seed: 1234, enemies: false }).rom);
+    writeFileSync(join(dir, 'forest.sfc'), R.buildForestRom(bytes, maze, { seed: 1234, enemies: true }).rom);
     writeFileSync(join(dir, 'maze.json'), JSON.stringify({ cells: [...maze.cells], routes: M.routes(maze).map((r: { cells: number[] }) => r.cells) }));
     console.log('Dark Forest — walked in the game');
     execFileSync(process.execPath, [join(import.meta.dirname, '../../tools/dark-forest/walk.mts'), join(dir, 'forest.sfc'), join(dir, 'maze.json')], { stdio: 'inherit', timeout: 600_000 });

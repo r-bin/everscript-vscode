@@ -34,6 +34,9 @@ async function romTests(buf: Buffer) {
         assert.strictEqual(forest.canopyOf.size, 140);
         assert.ok(forest.enemyRoll, 'sub 6 rolls the enemies');
         assert.strictEqual(forest.cells.get(45), 4, 'cell 45 is listed for templates 4 and 5: the first wins');
+        // Sub 6's `arg[0] == 0` / `== 3` test the enemy roll, not cells 0 and 3: turning them off spawned enemies everywhere.
+        assert.ok(forest.extras.every((x: { cell: number }) => forest.cells.has(x.cell)), 'every extra names a vanilla cell');
+        assert.strictEqual(forest.extras.length, 74);
     });
 
     await test('the vanilla maze has no problems; routes 29 and 16 steps; 4 loops', () => {
@@ -154,7 +157,9 @@ async function dom(buf: Buffer | null) {
         await pump();
         assert.strictEqual(await page.locator('[data-dfo-pick="hard"].scr-on').count(), 1);
         assert.ok((await page.locator('#dfo-side').innerText()).includes('seed 77'));
-        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 140);
+        // A new footprint each seed: hard grows it to 100-115 % of vanilla's 140 cells.
+        const n = await page.locator('.dfo-grid [data-dfo-cell]').count();
+        assert.ok(n >= 130 && n <= 165, `${n} cells`);
         await shot('forest-hard.png');
         await page.click('[data-dfo-view="ascii"]');
         const text = await page.locator('.dfo-ascii').innerText();

@@ -15,7 +15,8 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 
 ## Invariants
 - The maze, the script sites and the canopy choices are read from the ROM (`readForest`), found through the room's step triggers; never addresses typed here. What is typed (template sides, areas, object states) is our own description with its evidence in docs/scripts/dark-forest.md.
-- A generated maze keeps vanilla's footprint and exits, and every cell 1–3 open sides (no template is a cross).
+- A generated maze keeps vanilla's exits and every cell 1–3 open sides (no template is a cross). Its footprint is new (`allowedCells`: each part's vanilla rows, never an exit's number) unless asked for `'same'`.
+- Per-cell extras are `temp[1]` compares only; `arg[0]` in sub 6 is the enemy roll.
 - `buildForestRom` never touches the user's buffer and reads its result back as the maze before returning it.
 - A per-cell extra (sniff, sign, NPC, owl) stays only on a cell whose template did not change.
 

@@ -14,7 +14,7 @@
 import * as vm from '../../script-vm';
 import type { Instruction, Term } from '../../script-vm';
 import { hiromFileOffset as fileOf } from '../../../../platform';
-import { neighbour, templateOf } from './maze';
+import { allowedCells, neighbour, problems, templateOf } from './maze';
 import type { Exit, Maze, Side } from './maze';
 
 export const FOREST_ROOM = 0x22;
@@ -95,13 +95,17 @@ function cellList(e: vm.Expression): number[] | null {
     return out.length ? out : null;
 }
 
-/** Every `cell == c` compare in an expression, with the constant's address. */
+/**
+ * Every `temp[1] == c` compare in an expression, with the constant's address. Only `temp[1]`: in
+ * sub 6, `arg[0]` is the enemy roll (`arg[0] == 0`: none, `== 3`: two), not a cell, and switching
+ * those off spawned enemies in every cell.
+ */
 function compares(e: vm.Expression, trigger: boolean): CellCompare[] {
     const at = termsAt(e), out: CellCompare[] = [];
     for (let i = 0; i + 3 < at.length; i++) {
         const [r, p, c, q] = at.slice(i, i + 4).map((x) => x.term);
         const v = constOf(c);
-        if (isCellRead(r) && p.subOp === SUB.PUSH && q.subOp === SUB.EQ && v !== null && v >= 0) {
+        if (r.subOp === SUB.TEMP_WORD_SIGNED && r.value === 1 && p.subOp === SUB.PUSH && q.subOp === SUB.EQ && v !== null && v >= 0) {
             out.push({ cell: v, at: at[i + 2].at, subOp: c.subOp, size: 1 + c.spec.size, worth: trigger });
         }
     }
@@ -288,7 +292,13 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: { s
     if (src.length !== VANILLA_SIZE) throw new Error(`expected the 3 MB vanilla ROM, got ${src.length} bytes`);
     const forest = readForest(src);
     if (forest.patched) throw new Error('this ROM already has a generated forest');
-    if ([...maze.cells.keys()].sort().join() !== [...forest.cells.keys()].sort().join()) throw new Error('the maze does not use the forest\'s cells');
+    // Any footprint within the parts' rows (allowedCells), with vanilla's exits and no wall that disagrees.
+    const allowed = allowedCells({ cells: forest.cells, exits: forest.exits });
+    const outside = [...maze.cells.keys()].filter((c) => !allowed.some((p) => p.cells.has(c)));
+    if (outside.length) throw new Error(`the maze has cells outside the forest's rows or on an exit: ${outside.join(', ')}`);
+    if (maze.exits.map((e) => e.cell + e.side).sort().join() !== forest.exits.map((e) => e.cell + e.side).sort().join()) throw new Error('the maze does not keep the forest\'s exits');
+    const bad = problems(maze);
+    if (bad.length) throw new Error(`the maze is not playable: ${bad.slice(0, 3).join('; ')}`);
     const rom = new Uint8Array(EXPANDED_SIZE);
     rom.set(src, 0);
 

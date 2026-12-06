@@ -209,27 +209,29 @@ export function rng(seed: number): () => number {
 }
 
 /** What each difficulty asks for: how winding (0 random .. 1 depth-first), loops added, candidates and what wins. */
-const TUNING: Record<Difficulty, { winding: number; loops: number; tries: number; score: (s: MazeStats) => number }> = {
-    // Short routes, a few loops, few dead ends.
-    easy: { winding: 0.2, loops: 8, tries: 40, score: (s) => -sum(s.route) * 3 - s.deadEnds },
-    // Like the original: one route about as long as vanilla's (29 + 16 steps), a couple of loops.
-    medium: { winding: 0.6, loops: 3, tries: 40, score: (s) => -Math.abs(sum(s.route) - 45) * 2 },
-    // A perfect maze (no loops) with the longest routes found.
-    hard: { winding: 0.9, loops: 0, tries: 60, score: (s) => sum(s.route) * 3 + s.deadEnds },
+const TUNING: Record<Difficulty, { winding: number; loops: number; tries: number; size: [number, number]; score: (s: MazeStats) => number }> = {
+    // A smaller forest, short routes, a few loops, few dead ends.
+    easy: { winding: 0.2, loops: 8, tries: 40, size: [0.55, 0.75], score: (s) => -sum(s.route) * 3 - s.deadEnds },
+    // Like the original: about its size, one route about as long as vanilla's (29 + 16 steps), a couple of loops.
+    medium: { winding: 0.6, loops: 3, tries: 40, size: [0.85, 1.0], score: (s) => -Math.abs(sum(s.route) - 45) * 2 },
+    // A larger perfect maze (no loops) with the longest routes found.
+    hard: { winding: 0.9, loops: 0, tries: 60, size: [1.0, 1.15], score: (s) => sum(s.route) * 3 + s.deadEnds },
 };
 const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
 
 /**
- * A new maze on `base`'s footprint: the same cells and exits, new walls. Every cell keeps 1 to 3
- * open sides (no template is a cross). `keep`: cells whose vanilla template a candidate gains a
- * point for keeping (what is drawn and found there stays: sniff spots, signs, the vendor).
+ * A new maze from `base`: by default on a new footprint too (`footprint: 'random'`, see
+ * {@link randomFootprint}), or on `base`'s own cells (`'same'`). The exits stay. Every cell keeps
+ * 1 to 3 open sides (no template is a cross). `keep`: cells whose vanilla template a candidate
+ * gains a point for keeping (what is drawn and found there stays: sniff spots, signs, the vendor).
  */
-export function generate(base: Maze, difficulty: Difficulty, seed: number, keep: number[] = []): Maze {
+export function generate(base: Maze, difficulty: Difficulty, seed: number, keep: number[] = [], opts: { footprint?: 'random' | 'same' } = {}): Maze {
     const tune = TUNING[difficulty];
     const random = rng(seed);
+    const same = opts.footprint === 'same';
     let best: Maze | null = null, bestScore = -Infinity;
     for (let i = 0; i < tune.tries * 4 && (best === null || i < tune.tries); i++) {
-        const m = carve(base, tune.winding, tune.loops, random);
+        const m = carve(same ? base : randomFootprint(base, tune.size, random), tune.winding, tune.loops, random);
         if (!m) continue;
         const s = stats(m);
         if (!s.reachable) continue;
@@ -240,6 +242,78 @@ export function generate(base: Maze, difficulty: Difficulty, seed: number, keep:
     if (!best) throw new Error('no maze found on this footprint (every try left a cell unreached)');
     return best;
 }
+
+/**
+ * Where a maze on `base` may put cells: per part of `base` (cells joined on the grid), the rows that
+ * part spans, all ten columns, except the numbers an exit leads to (a cell there would be an exit:
+ * the room-change script tests `temp[1]` against them first). The parts' rows keep them apart, so
+ * `temp[1] < 140` still tells the first part from the second.
+ */
+export function allowedCells(base: Maze): { cells: Set<number>; exits: Set<number> }[] {
+    const exitTo = new Set(base.exits.map((e) => e.to));
+    return parts(base).map((part) => {
+        const rows = [...part].map((c) => Math.floor(c / 10));
+        const cells = new Set<number>();
+        for (let r = Math.min(...rows); r <= Math.max(...rows); r++) for (let c = 0; c < 10; c++) if (!exitTo.has(r * 10 + c)) cells.add(r * 10 + c);
+        return { cells, exits: new Set(base.exits.filter((e) => part.has(e.cell)).map((e) => e.cell)) };
+    });
+}
+
+/** `base`'s cells in groups that touch on the grid (walls ignored). */
+function parts(base: Maze): Set<number>[] {
+    const seen = new Set<number>(), out: Set<number>[] = [];
+    for (const start of base.cells.keys()) {
+        if (seen.has(start)) continue;
+        const part = new Set([start]), queue = [start];
+        seen.add(start);
+        while (queue.length) {
+            const c = queue.shift()!;
+            for (const d of SIDES) {
+                const n = neighbour(c, d);
+                if (n !== null && base.cells.has(n) && !seen.has(n)) { seen.add(n); part.add(n); queue.push(n); }
+            }
+        }
+        out.push(part);
+    }
+    return out;
+}
+
+/**
+ * A new footprint: per part, its exit cells joined by a wandering path, then grown at random edges
+ * to `size` (a range, as a share of the part's vanilla cells) within {@link allowedCells}. The
+ * exits stay; the templates are placeholders until {@link carve} sets the walls.
+ */
+export function randomFootprint(base: Maze, size: [number, number], random: () => number): Maze {
+    const cells = new Map<number, number>();
+    const vanilla = parts(base);
+    allowedCells(base).forEach(({ cells: allowed, exits }, k) => {
+        const want = Math.min(allowed.size, Math.round(vanilla[k].size * (size[0] + random() * (size[1] - size[0]))));
+        const [first, ...rest] = [...exits];
+        const got = new Set<number>(first === undefined ? [] : [first]);
+        // Join the exits: walk from the last cell joined, towards the next exit more often than not.
+        for (const goal of rest) {
+            let c = [...got][Math.floor(random() * got.size)];
+            for (let guard = 0; c !== goal && guard < 2000; guard++) {
+                const moves = SIDES.map((d) => neighbour(c, d)).filter((n): n is number => n !== null && allowed.has(n));
+                const closer = moves.filter((n) => gridDistance(n, goal) < gridDistance(c, goal));
+                const pick = random() < 0.65 && closer.length ? closer : moves;
+                c = pick[Math.floor(random() * pick.length)];
+                got.add(c);
+            }
+            got.add(goal);
+        }
+        // Grow at random edges.
+        while (got.size < want) {
+            const edge = [...got].flatMap((c) => SIDES.map((d) => neighbour(c, d))).filter((n): n is number => n !== null && allowed.has(n) && !got.has(n));
+            if (!edge.length) break;
+            got.add(edge[Math.floor(random() * edge.length)]);
+        }
+        for (const c of got) cells.set(c, base.cells.get(c) ?? 0);
+    });
+    return { cells, exits: base.exits };
+}
+
+const gridDistance = (a: number, b: number): number => Math.abs((a % 10) - (b % 10)) + Math.abs(Math.floor(a / 10) - Math.floor(b / 10));
 
 /** One candidate: a spanning tree grown from each part's entrance (degree <= 3 with exits), then loops. */
 function carve(base: Maze, winding: number, loops: number, random: () => number): Maze | null {

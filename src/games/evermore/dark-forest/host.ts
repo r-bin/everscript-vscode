@@ -44,7 +44,8 @@ function view(maze: Maze, base: ForestScripts, label: string, seed: number | nul
     return {
         label, seed, cells: [...maze.cells], exits: maze.exits, stats: s, ascii: ascii(maze),
         routes: routes(maze).map((r) => r.cells), changed,
-        extrasKept: keep.filter((c) => !changed.includes(c)), extrasLost: keep.filter((c) => changed.includes(c)),
+        // A cell left out of a new footprint loses its extra like a changed one.
+        extrasKept: keep.filter((c) => maze.cells.get(c) === base.cells.get(c)), extrasLost: keep.filter((c) => maze.cells.get(c) !== base.cells.get(c)),
     };
 }
 
