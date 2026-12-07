@@ -1,4 +1,4 @@
-# Pseudo rooms in the World tab
+# Pseudo rooms in the World tab and the randomizer
 
 Some maps stand for more than one place ([../scripts/reused-maps.md](../scripts/reused-maps.md): what
 picks the place, the palette sets, the evidence). The World tab shows each place as its own node, a
@@ -28,6 +28,24 @@ the real maps.
   contracts read them unchanged; the Map Atlas subtracts `view` to place a window's markers.
 - Thumbnails draw the real map in the part's palette set, cut to its window (`world-tab/map-render.ts`).
 
+## In the door randomizer (v0.524.0)
+
+Pseudo rooms are rooms of their own when shuffling (`runDoorRandomizer`, option `pseudoRooms`, default on; the
+CLI and the World tab's seeds use it; the walk harness does not):
+
+- The randomizer runs on `splitPseudoRooms(buildWorldGraph(rom))`. Edges carry pseudo ids; whatever reads the
+  ROM uses `realMapOf` (load_map sites, verification), whatever names a room uses `worldRoom`.
+- **One trigger, several places.** A castle trigger that exists on both sides is one exit per side, sharing the
+  load_map site (`siteGroup`). The site calls a **dispatcher** in the 4th MB: `if! (LOAD_EAST_CASTLE == side) goto
+  next; call arrival; end`, the default side (part 1) last. Each side's exit is paired and shuffled on its own,
+  so the Ebon Keep side of a door can lead elsewhere than its Ivor Tower side. 28 dispatchers on the US ROM.
+- **Arrivals write their place.** A chaos arrival into a selector place writes its selector after the moved prep
+  (`pseudoRoomPlaceOps`: `LOAD_EAST_CASTLE`, `$237D`), so a shuffled door lands on the side or pit it names
+  whatever the last room left. Window places (the waterfall halves) need no write: the landing tile picks them.
+- A site left from window places that share it, or from places whose selector the dispatcher cannot test, is
+  skipped (`shared_load_map_subroutine`).
+- US ROM, seed 7: 465 exits (437 on the real maps), 112 two-way pairs, 65 one-way.
+
 ## Not done
 
 - **Object states.** The castle sides differ in object states too; thumbnails switch the palette set only.
@@ -36,4 +54,5 @@ the real maps.
   node each. They split the same way with a selector spec.
 - **Windwalker landings** in the act 1 pit go to the jungle pit; which pit they show is not checked.
 - **Chessboard `0x19`** also reads `LOAD_EAST_CASTLE` and is not split.
-- **Randomizer.** It still shuffles the real maps ([open-problems.md](open-problems.md) P2, P3).
+- **Dark Forest.** The randomizer leaves `0x22` one room ([open-problems.md](open-problems.md) P3): its parts are a temp cell, not a door's selector.
+- **The walk** proves the castle and pit arrivals on the real maps only: the place write and the dispatchers were checked statically (ROM test), not walked.

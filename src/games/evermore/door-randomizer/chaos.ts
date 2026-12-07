@@ -2,7 +2,7 @@
 // arrival ops the door contract decides (hygiene, chaos fixes). Pure.
 
 import {
-    arrivalHygieneOps, connectionMusic, type ArrivalOp, type ArrivalWrites, type MusicPlan, type WorldEdge, type WorldGraph, type WorldNode,
+    arrivalHygieneOps, connectionMusic, realMapOf, type ArrivalOp, type ArrivalWrites, type MusicPlan, type WorldEdge, type WorldGraph, type WorldNode,
 } from '../script-model';
 import type { ScriptRom } from '../script-vm';
 import {
@@ -217,13 +217,12 @@ export function detourFollowers(graph: WorldGraph, extractedIds: readonly number
  */
 export function planArrivalMusic(rom: ScriptRom, graph: WorldGraph, extracted: readonly ExtractedExit[], exitToArrival: ReadonlyMap<number, number>): Map<number, MusicPlan> {
     const byId = new Map(extracted.map((e) => [e.edgeId, e]));
-    const realMap = (m: number): number => graph.rooms[m]?.realMapId ?? m;
     const plans = new Map<number, MusicPlan>();
     for (const ex of extracted) {
         const arrId = exitToArrival.get(ex.edgeId) ?? ex.edgeId;
         const arr = byId.get(arrId);
         if (!arr || plans.get(arrId) === 'restart') continue;
-        const keeps = !arr.prepFadesMusic && [ex.edgeId, ...ex.followers].every((id) => connectionMusic(rom, graph.edges[id], arr.targetMap, realMap) === 'continue');
+        const keeps = !arr.prepFadesMusic && [ex.edgeId, ...ex.followers].every((id) => connectionMusic(rom, graph.edges[id], arr.targetMap, realMapOf) === 'continue');
         plans.set(arrId, keeps ? 'continue' : 'restart');
     }
     return plans;

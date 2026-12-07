@@ -44,7 +44,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     /** The vanilla graph shown (Dark Forest split or not); a seed's graph replaces it while shown. */
     const vanillaGraph = () => ((st.splitForest && st.splitGraph) ? st.splitGraph : st.rawGraph);
-    /** A seed's graph is the raw one: host requests name the graph their edge ids belong to. */
+    /** Host requests name the graph their edge ids belong to: a seed's (pseudo rooms split), else split or raw. */
     const splitShown = () => !seedActive() && st.splitForest && Boolean(st.splitGraph);
     const activeLayout = () => (st.viewMode === 'atlas' ? st.atlasLayout : st.layout);
     const minZoom = () => (st.viewMode === 'atlas' ? 0.02 : 0.15);
@@ -160,14 +160,14 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const cur = st.edgeScripts.get(edgeId);
         if (cur && (cur.loading || cur.script)) return;
         st.edgeScripts.set(edgeId, { loading: true, script: null });
-        post({ command: 'worldEdgeScript', edgeId, splitForest: splitShown() });
+        post({ command: 'worldEdgeScript', edgeId, splitForest: splitShown(), seed: seedActive() });
     }
 
     /** Every edge's door verdict, once per graph, when the door lens is shown. */
     function requestDoors(): void {
         if (!st.debugMode || debugLens() !== 'doors' || st.doorsRequested || !st.graph) return;
         st.doorsRequested = true;
-        post({ command: 'worldDoors', splitForest: splitShown() });
+        post({ command: 'worldDoors', splitForest: splitShown(), seed: seedActive() });
     }
 
     function clearSelection(): void {
@@ -360,7 +360,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             return;
         }
         if (msg.command === 'worldDoors') {
-            if (onDoorsMessage(msg, splitShown()) && st.debugMode) { renderFilters(); renderGraph(); renderInspector(); }
+            if (onDoorsMessage(msg, splitShown(), seedActive()) && st.debugMode) { renderFilters(); renderGraph(); renderInspector(); }
             return;
         }
         if (msg.command === 'worldMapRender' && typeof msg.mapId === 'number') {

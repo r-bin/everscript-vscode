@@ -86,6 +86,34 @@ export function encodeCallAndEnd(targetBus: number): number[] {
     return [OPCODE_CALL, packed & 0xFF, (packed >> 8) & 0xFF, (packed >> 16) & 0xFF, OPCODE_END];
 }
 
+/**
+ * A pseudo room dispatcher: one load_map site left from several places of a reused map (the castle's two
+ * sides) runs the arrival of the place the selector holds. Per case `if! (cell == value) goto next;
+ * call arrival; end`, then the default's `call; end` (a value no case names lands there too).
+ * A flag tests the bit (`0x85` flag read), a word compares (`0x09` read, push, constant, `==`).
+ */
+export function encodeDispatcher(cases: ReadonlyArray<{ addr: number; bit?: number; value: number; targetBus: number }>, defaultBus: number): number[] {
+    const bytes: number[] = [];
+    const call = encodeCallAndEnd;
+    for (const c of cases) {
+        const off = c.addr - SAVE_AREA;
+        if (off < 0 || off > 0xFFFF) throw new Error(`dispatch cell out of range: 0x${c.addr.toString(16)}`);
+        const skip = call(c.targetBus).length;
+        if (c.bit !== undefined) {
+            const idx = (off << 3) | (c.bit & 7);
+            // jump_if_false (0x09) when the case wants the bit set, jump_if_true (0x08) when it wants it clear.
+            bytes.push(c.value ? 0x09 : 0x08, 0x85, idx & 0xFF, (idx >> 8) & 0xFF, skip & 0xFF, skip >> 8);
+        } else {
+            const v = c.value & 0xFFFF;
+            const k = v <= 15 ? [0x30 + v] : v <= 0xFF ? [0x02, v] : [0x04, v & 0xFF, v >> 8];
+            bytes.push(0x09, 0x09, off & 0xFF, (off >> 8) & 0xFF, 0x29, ...k, 0x80 | 0x22, skip & 0xFF, skip >> 8);
+        }
+        bytes.push(...call(c.targetBus));
+    }
+    bytes.push(...call(defaultBus));
+    return bytes;
+}
+
 /** Encode `len` 1-byte 0x4D nop instructions. */
 export function encodeNops(len: number): number[] {
     return new Array<number>(len).fill(OPCODE_NOP);

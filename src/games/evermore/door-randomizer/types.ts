@@ -54,6 +54,11 @@ export interface DoorRandoOptions {
     rooms?: number[] | null;
     /** Chaos mode: doors kept vanilla by choice (door-exclusions.ts); both on by default. */
     exclude?: Partial<DoorExclusionOptions>;
+    /**
+     * Shuffle pseudo rooms as rooms of their own (default true): the castle sides, the fire pits and the
+     * waterfall halves (script-model/pseudo-rooms.ts). False shuffles the real maps, as before v0.524.0.
+     */
+    pseudoRooms?: boolean;
 }
 
 export interface CallSite {
@@ -85,7 +90,17 @@ export interface ExtractedExit {
     followers: number[];
     /** The moved prep runs `music_fade_out` itself: the arrival cannot keep the song playing. */
     prepFadesMusic: boolean;
+    /**
+     * Exits that share these load_map sites (one trigger of a reused map, one exit per pseudo room) carry the
+     * same `siteGroup` (the first one's edge id); the sites then call a dispatcher that runs each place's arrival.
+     */
+    siteGroup: number;
+    /** In a dispatched group: the selector value that picks this exit (pseudo-rooms.ts); null for the default. */
+    dispatchOn: DispatchCase | null;
 }
+
+/** One case of a pseudo room dispatcher: the cell (a flag bit, or a word) and the value of this exit's place. */
+export interface DispatchCase { addr: number; bit?: number; value: number }
 
 export interface SkippedExit {
     edgeId: number;
@@ -143,4 +158,6 @@ export interface DoorRandoResult {
     detours: Map<number, number>;
     /** Chaos mode with hygiene: each arrival's music plan (script-model/door-music.ts); absent means restart. */
     music: Map<number, MusicPlan>;
+    /** Dispatchers written for load_map sites shared by several pseudo rooms: site group → bus address. */
+    dispatchers: Map<number, number>;
 }

@@ -95,7 +95,7 @@ function probeBytes(arrivals: readonly HarnessArrival[]): number[] {
 /** `music`: edges that also get a chaos arrival keeping the song (the music test, walk-doors.mts --own music). */
 export function buildHarness(rawRom: Uint8Array, opts: { music?: Iterable<number> } = {}): Harness {
     const musicEdges = new Set(opts.music ?? []);
-    const rando = runDoorRandomizer(rawRom, { chaos: false, crossActFix: false });
+    const rando = runDoorRandomizer(rawRom, { chaos: false, crossActFix: false, pseudoRooms: false });
     const image = Uint8Array.from(rando.image);
     if (rando.extensionEndOffset > 0x328000) throw new Error('extractor output reaches the probe bank $B2');
     const graph = rando.graph;

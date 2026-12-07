@@ -7,10 +7,10 @@ walk, audit) through thin wrappers. Design: [docs/door-randomizer/](../../../../
 
 | File | What |
 |---|---|
-| `bytecode.ts` | Encoders for the commands it writes, relocatability checks, safe NOPs, the 4th-MB allocator, 3→4 MB extension and checksum (312 lines: one cohesive encoder set) |
+| `bytecode.ts` | Encoders for the commands it writes, relocatability checks, safe NOPs, the pseudo-room dispatcher, the 4th-MB allocator, 3→4 MB extension and checksum (one cohesive encoder set) |
 | `chaos.ts` | Chaos wiring (2-way involution, one-way derangement), the arrival ops' encoding (hygiene, fixes) |
 | `extract.ts` | Which triggers are doors, their `load_map` sites, the moved prep, the chaos fix per arrival, one arrival's script |
-| `randomize.ts` | `runDoorRandomizer`: one run, start to verified image and spoiler (317 lines: one pipeline, split from extract.ts) |
+| `randomize.ts` | `runDoorRandomizer`: one run on the pseudo-room graph, start to verified image and spoiler (one pipeline, split from extract.ts) |
 | `report.ts` | Markdown report and spoiler log |
 | `seed.ts` | `seedView`: the rewired graph + one connection per exit with its workarounds and proof ([world-tab-seeds.md](../../../../docs/door-randomizer/world-tab-seeds.md)) |
 | `types.ts`, `seed-types.ts` | Result and seed shapes (`seed-types.ts` is safe for the webview) |

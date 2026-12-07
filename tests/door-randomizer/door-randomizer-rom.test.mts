@@ -62,7 +62,7 @@ console.log(
     const vents = chaosRes.extracted.filter((x) => (x.sourceMap === 0x73) !== (x.targetMap === 0x73) && [0x71, 0x72].includes(x.sourceMap === 0x73 ? x.targetMap : x.sourceMap));
     assert.ok(vents.length >= 10 && vents.every((x) => dog.includes(x.edgeId)), 'every vent door kept vanilla');
     // No shuffled door leads into a boss room.
-    const bossRooms = new Set(boss.map((id) => g.edges[id].targetMap).filter((m) => g.rooms[m]?.role === 'boss_arena' || [0x3F, 0x58, 0x4A].includes(m)));
+    const bossRooms = new Set(boss.map((id) => g.edges[id].targetMap).filter((m) => g.rooms.find((r) => r.mapId === m)?.role === 'boss_arena' || [0x3F, 0x58, 0x4A].includes(m)));
     for (const [exit, arr] of chaosRes.wiring!.exitToArrivalEdge) {
         if (exit !== arr) assert.ok(!bossRooms.has(g.edges[arr].targetMap), `shuffled exit #${exit} leads into boss room 0x${g.edges[arr].targetMap.toString(16)}`);
     }
@@ -84,9 +84,40 @@ console.log(
         const patched = new vm.ScriptRom(chaosRes.image);
         const found = [...vm.walk(patched, [a.busAddr], false).instructions.values()]
             .some((ins: unknown) => { const f = vm.facts(ins); return f.k === 'write' && f.addr === 0x23B9 && f.value === want; });
-        assert.ok(found, `arrival #${a.arrivalEdgeId} (${g.rooms[0x5D]?.shortName}) must write $23b9 = ${want}`);
+        assert.ok(found, `arrival #${a.arrivalEdgeId} (${g.rooms.find((r) => r.mapId === 0x5D)?.shortName}) must write $23b9 = ${want}`);
     }
     console.log('  ✓ 0x5D side gates: chaos arrivals carry the gate number ($23b9)');
+}
+
+// 5b. Pseudo rooms are rooms of their own (script-model/pseudo-rooms.ts): the castle's two sides, the fire pits.
+//     One castle trigger is one exit per side; its load_map calls a dispatcher on LOAD_EAST_CASTLE, and an
+//     arrival into a side writes the flag, so a shuffled door lands on the side it names.
+{
+    const vm = require('../../dist/games/evermore/script-vm');
+    const patched = new vm.ScriptRom(chaosRes.image);
+    const castle = chaosRes.extracted.filter((x) => (x.sourceMap >> 8) === 0x7B || (x.sourceMap >> 8) === 0x7C);
+    assert.ok(castle.some((x) => (x.sourceMap & 0xff) === 1) && castle.some((x) => (x.sourceMap & 0xff) === 2), 'castle exits leave from both sides');
+    assert.ok(chaosRes.dispatchers.size >= 20, `expected castle dispatchers, got ${chaosRes.dispatchers.size}`);
+    for (const [group, bus] of chaosRes.dispatchers) {
+        const exits = chaosRes.extracted.filter((x) => x.siteGroup === group);
+        const calls = [...vm.walk(patched, [bus], false).instructions.values()].filter((i: { opcode: number }) => i.opcode === 0x29).map((i: { target: number }) => i.target);
+        const alloc = new Map(chaosRes.allocations.map((a) => [a.arrivalEdgeId, a.busAddr]));
+        for (const x of exits) assert.ok(calls.includes(alloc.get(chaosRes.wiring!.exitToArrivalEdge.get(x.edgeId)!)), `dispatcher of #${x.edgeId} calls its arrival`);
+        assert.ok(exits.length >= 2 && exits.some((x) => x.dispatchOn), 'a dispatcher serves several places');
+    }
+    const writes = (bus: number, addr: number) => [...vm.walk(patched, [bus], false).instructions.values()]
+        .map((i: unknown) => vm.facts(i)).filter((f: { k: string; addr?: number }) => (f.k === 'flag' || f.k === 'write') && f.addr === addr);
+    for (const a of chaosRes.allocations.filter((a) => (a.targetMap >> 8) === 0x7C)) {
+        const w = writes(a.busAddr, 0x22DD).at(-1) as { value: number } | undefined;
+        assert.ok(w && w.value === ((a.targetMap & 0xff) === 1 ? 1 : 0), `arrival #${a.arrivalEdgeId} into 0x${a.targetMap.toString(16)} writes its side`);
+    }
+    for (const a of chaosRes.allocations.filter((a) => (a.targetMap >> 8) === 0x36)) {
+        const w = writes(a.busAddr, 0x237D).at(-1) as { value: number } | undefined;
+        assert.ok(w && w.value === (a.targetMap & 0xff) - 1, `arrival into the fire pit 0x${a.targetMap.toString(16)} writes its pit`);
+    }
+    const real = runDoorRandomizer(bytes, { chaos: true, seed: 7, pseudoRooms: false });
+    assert.strictEqual(real.dispatchers.size, 0);
+    console.log(`  ✓ pseudo rooms: ${castle.length} castle exits by side, ${chaosRes.dispatchers.size} dispatchers, arrivals write their place (real maps: ${real.extracted.length} exits)`);
 }
 
 // 6. Music (script-model/door-music.ts, open-problems P4): the village rooms share one song and their doors

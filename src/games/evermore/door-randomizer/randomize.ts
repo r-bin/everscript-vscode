@@ -4,12 +4,13 @@
 
 import { ScriptRom, decodeAt, facts, walk, type RoomScripts } from '../script-vm';
 import {
-    DEFAULT_DOOR_EXCLUSIONS, buildWorldGraph, doorExclusion, doorVerdicts, inspectTransitionGlobals,
+    DEFAULT_DOOR_EXCLUSIONS, buildWorldGraph, doorExclusion, doorVerdicts, inspectTransitionGlobals, pseudoRoomPart,
+    realMapOf, splitPseudoRooms, worldRoom,
     type DoorExclusion, type DoorExclusionOptions, type DoorFix, type DoorVerdict, type TransitionGlobalInfo, type WorldEdge, type WorldGraph,
 } from '../script-model';
 import { hiromFileOffset } from '../../../platform/snes/hirom';
 import {
-    ExtensionAllocator, OPCODE_END, encodeCallAndEnd, encodeNops, extendRomTo4Mb, finalizeHiRom, findSafeNopPreps,
+    ExtensionAllocator, OPCODE_END, encodeCallAndEnd, encodeDispatcher, encodeNops, extendRomTo4Mb, finalizeHiRom, findSafeNopPreps,
     parseExtensionOffset, readHiRomChecksum,
 } from './bytecode';
 import { buildChaosWiring, detourFollowers, hashSeed, planArrivalMusic } from './chaos';
@@ -28,6 +29,7 @@ function verifyPatchedRom(
     arrivalMap: ReadonlyMap<number, { ex: ExtractedExit; busAddr: number; tileX: number; tileY: number }>,
     chaos: boolean,
     wiring: ChaosWiring | null,
+    dispatchers: ReadonlyMap<number, number>,
 ): { verifiedSites: number; verifiedExtScripts: number } {
     const patchedRom = new ScriptRom(image);
     let verifiedSites = 0;
@@ -36,12 +38,19 @@ function verifyPatchedRom(
         const arrId = exitToArrival.get(ex.edgeId) ?? ex.edgeId;
         const arrInfo = arrivalMap.get(arrId);
         if (!arrInfo) throw new Error(`Missing relocated arrival script for edge #${arrId}`);
+        // A shared site calls its dispatcher, which must call this exit's arrival.
+        const dispatcher = dispatchers.get(ex.siteGroup) ?? null;
+        if (dispatcher !== null) {
+            const calls = [...walk(patchedRom, [dispatcher], false).instructions.values()].filter((i) => i.opcode === 0x29).map((i) => i.target);
+            if (!calls.includes(arrInfo.busAddr)) throw new Error(`Dispatcher $${dispatcher.toString(16)} does not call #${ex.edgeId}'s arrival $${arrInfo.busAddr.toString(16)}`);
+        }
+        const expect = dispatcher ?? arrInfo.busAddr;
 
         for (const site of ex.callSites) {
             const callIns = decodeAt(patchedRom, site.changeMapAt);
-            if (callIns.opcode !== 0x29 || callIns.target !== arrInfo.busAddr) {
+            if (callIns.opcode !== 0x29 || callIns.target !== expect) {
                 throw new Error(
-                    `Verification failed at $${site.changeMapAt.toString(16)}: expected call $${arrInfo.busAddr.toString(16)}, got op=0x${callIns.opcode.toString(16)} target=${callIns.target}`,
+                    `Verification failed at $${site.changeMapAt.toString(16)}: expected call $${expect.toString(16)}, got op=0x${callIns.opcode.toString(16)} target=${callIns.target}`,
                 );
             }
             const endIns = decodeAt(patchedRom, callIns.next);
@@ -61,7 +70,7 @@ function verifyPatchedRom(
         let foundLoad = false;
         for (const ins of wExt.instructions.values()) {
             const f = facts(ins);
-            if (f.k === 'changeMap' && f.map === arrInfo.ex.targetMap && f.x === arrInfo.tileX && f.y === arrInfo.tileY) {
+            if (f.k === 'changeMap' && f.map === realMapOf(arrInfo.ex.targetMap) && f.x === arrInfo.tileX && f.y === arrInfo.tileY) {
                 foundLoad = true;
             }
         }
@@ -98,7 +107,9 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
 
     const { base, image } = extendRomTo4Mb(romBytes);
     const rom = new ScriptRom(base);
-    const graph: WorldGraph = buildWorldGraph(rom);
+    // Pseudo rooms (the castle sides, the fire pits, the waterfall halves) are rooms of their own.
+    const rawGraph = buildWorldGraph(rom);
+    const graph: WorldGraph = options.pseudoRooms === false ? rawGraph : splitPseudoRooms(rawGraph);
     const globals: Map<number, TransitionGlobalInfo> = inspectTransitionGlobals(rom);
     const excluded = collectExcludedLoadMapAddrs(rom, graph);
     const rsCache = new Map<number, RoomScripts>();
@@ -109,7 +120,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
 
     for (const edge of graph.edges) {
         if (!matchesPool(edge, pool)) continue;
-        if (roomFilter && !roomFilter.has(edge.sourceMap)) continue;
+        if (roomFilter && !roomFilter.has(edge.sourceMap) && !roomFilter.has(realMapOf(edge.sourceMap))) continue;
         if (edge.sourceKind !== 'step-on' && edge.sourceKind !== 'b-trigger') {
             skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'non_trigger_edge', detail: edge.sourceKind });
             continue;
@@ -148,25 +159,48 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
     const extracted: ExtractedExit[] = [];
     for (const members of groups.values()) {
         const first = members[0].edge;
-        const oneLanding = members.every(({ edge: o }) => o.sourceMap === first.sourceMap && o.targetMap === first.targetMap && o.tileX === first.tileX && o.tileY === first.tileY);
-        if (!oneLanding) {
-            for (const { edge } of members) skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'shared_load_map_subroutine', detail: '0x22 shared by different landings' });
+        // One door: every member lands on the same real map and tile. Members leaving from different places of
+        // a selector split (the castle sides) are one exit per place; the site dispatches on the selector.
+        const sameDoor = members.every(({ edge: o }) => realMapOf(o.sourceMap) === realMapOf(first.sourceMap)
+            && realMapOf(o.targetMap) === realMapOf(first.targetMap) && o.tileX === first.tileX && o.tileY === first.tileY);
+        const places = new Map<number, typeof members>();
+        for (const m of members) {
+            const list = places.get(m.edge.sourceMap);
+            if (list) list.push(m); else places.set(m.edge.sourceMap, [m]);
+        }
+        const selector = (m: number) => pseudoRoomPart(m)?.spec.cell ?? null;
+        const dispatchable = places.size === 1 || [...places.keys()].every((m) => selector(m) !== null && pseudoRoomPart(m)?.part.value !== undefined);
+        const onePlaceOneLanding = [...places.values()].every((ms) => ms.every(({ edge: o }) => o.targetMap === ms[0].edge.targetMap));
+        if (!sameDoor || !dispatchable || !onePlaceOneLanding) {
+            const detail = !sameDoor ? '0x22 shared by different landings' : '0x22 shared by pseudo rooms the selector cannot tell apart';
+            for (const { edge } of members) skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'shared_load_map_subroutine', detail });
             continue;
         }
-        const primary = [...members].sort((x, y) => Number(mutual(y.edge)) - Number(mutual(x.edge)) || x.edge.id - y.edge.id)[0];
         const sites = new Map<number, CallSite>();
-        for (const m of [primary, ...members]) for (const cs of m.callSites) if (!sites.has(cs.changeMapAt)) sites.set(cs.changeMapAt, cs);
-        const built = buildExtractedEdge(base, rom, primary.edge, [...sites.values()], globals);
-        if (built.ok === false) {
-            for (const { edge } of members) skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: built.reason, detail: built.detail });
+        for (const m of members) for (const cs of m.callSites) if (!sites.has(cs.changeMapAt)) sites.set(cs.changeMapAt, cs);
+        const built: ExtractedExit[] = [];
+        let failed: { reason: string; detail: string } | null = null;
+        for (const [place, ms] of [...places].sort((a, b) => a[0] - b[0])) {
+            const primary = [...ms].sort((x, y) => Number(mutual(y.edge)) - Number(mutual(x.edge)) || x.edge.id - y.edge.id)[0];
+            const b = buildExtractedEdge(base, rom, primary.edge, [...sites.values()], globals);
+            if (b.ok === false) { failed = { reason: b.reason, detail: b.detail }; break; }
+            for (const { edge } of ms) {
+                if (edge.id === primary.edge.id) continue;
+                b.value.followers.push(edge.id);
+                skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'duplicate_branch_load_map', detail: `coalesced into edge #${primary.edge.id}` });
+            }
+            if (places.size > 1) {
+                const p = pseudoRoomPart(place)!;
+                b.value.dispatchOn = { addr: p.spec.cell!.addr, ...(p.spec.cell!.bit !== undefined ? { bit: p.spec.cell!.bit } : {}), value: p.part.value! };
+            }
+            built.push(b.value);
+        }
+        if (failed) {
+            for (const { edge } of members) skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: failed.reason, detail: failed.detail });
             continue;
         }
-        for (const { edge } of members) {
-            if (edge.id === primary.edge.id) continue;
-            built.value.followers.push(edge.id);
-            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'duplicate_branch_load_map', detail: `coalesced into edge #${primary.edge.id}` });
-        }
-        extracted.push(built.value);
+        const group = Math.min(...built.map((b) => b.edgeId));
+        for (const b of built) { b.siteGroup = group; extracted.push(b); }
     }
     extracted.sort((x, y) => x.edgeId - y.edgeId);
     const threadShared = extracted.filter((ex) => ex.callSites.some((cs) => excluded.thread.has(cs.changeMapAt))).length;
@@ -216,7 +250,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         const arrEx = extractedById.get(arrId);
         if (!arrEx) continue;
         const fix = fixes.get(arrId) ?? null;
-        const a = arrivalScript(arrEx, graph.rooms[arrEx.targetMap], { hygiene: chaos && crossActFix, fix, music: music.get(arrId) });
+        const a = arrivalScript(arrEx, worldRoom(graph, arrEx.targetMap), { hygiene: chaos && crossActFix, fix, music: music.get(arrId), place: chaos });
         const { fileOffset, busAddr } = allocator.allocate(a.bytes);
         image.set(a.bytes, fileOffset);
         arrivalMap.set(arrId, { ex: arrEx, busAddr, tileX: a.tileX, tileY: a.tileY });
@@ -233,10 +267,17 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         });
     }
 
-    // Determine shared prep addresses across ALL extracted edges so we never NOP shared code.
-    const prepUseCount = new Map<number, number>();
+    // Exits that share load_map sites (one per pseudo room of a reused map) are patched once, as a group.
+    const siteGroups = new Map<number, ExtractedExit[]>();
     for (const ex of extracted) {
-        for (const addr of ex.directPrepAddrs) {
+        const list = siteGroups.get(ex.siteGroup);
+        if (list) list.push(ex); else siteGroups.set(ex.siteGroup, [ex]);
+    }
+
+    // Determine shared prep addresses across ALL site groups so we never NOP shared code.
+    const prepUseCount = new Map<number, number>();
+    for (const group of siteGroups.values()) {
+        for (const addr of new Set(group.flatMap((ex) => [...ex.directPrepAddrs]))) {
             prepUseCount.set(addr, (prepUseCount.get(addr) ?? 0) + 1);
         }
     }
@@ -245,16 +286,31 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         if (count > 1) sharedPrepAddrs.add(addr);
     }
 
+    // A group of several places gets a dispatcher: the site calls it, it runs the arrival of the place the
+    // selector holds (pseudo-rooms.ts). The default place (its first part) goes last, so a stray value lands there.
+    const dispatchers = new Map<number, number>();
+    const arrivalBus = (ex: ExtractedExit) => arrivalMap.get(exitToArrival.get(ex.edgeId)!)!.busAddr;
+    for (const [id, group] of siteGroups) {
+        if (group.length < 2) continue;
+        const ordered = [...group].sort((a, b) => (pseudoRoomPart(b.sourceMap)?.spec.parts.findIndex((p) => p.part === (b.sourceMap & 0xff)) ?? 0)
+            - (pseudoRoomPart(a.sourceMap)?.spec.parts.findIndex((p) => p.part === (a.sourceMap & 0xff)) ?? 0));
+        const fallback = ordered[ordered.length - 1];
+        const bytes = encodeDispatcher(ordered.slice(0, -1).map((ex) => ({ ...ex.dispatchOn!, targetBus: arrivalBus(ex) })), arrivalBus(fallback));
+        const { fileOffset, busAddr } = allocator.allocate(bytes);
+        image.set(bytes, fileOffset);
+        dispatchers.set(id, busAddr);
+    }
+
     // Patch original scripts: NOP safe linear prep instructions and overwrite 0x22 -> 0x29 u24 0x00.
-    for (const ex of extracted) {
-        const arrId = exitToArrival.get(ex.edgeId)!;
-        const targetBus = arrivalMap.get(arrId)!.busAddr;
-        const callBytes = encodeCallAndEnd(targetBus);
-        for (const site of ex.callSites) {
-            const safeNops = findSafeNopPreps(rom, site.scriptEntry, site.changeMapAt, ex.directPrepAddrs, sharedPrepAddrs);
+    for (const [id, group] of siteGroups) {
+        const lead = group[0];
+        const callBytes = encodeCallAndEnd(dispatchers.get(id) ?? arrivalBus(lead));
+        const preps = new Set(group.flatMap((ex) => [...ex.directPrepAddrs]));
+        for (const site of lead.callSites) {
+            const safeNops = findSafeNopPreps(rom, site.scriptEntry, site.changeMapAt, preps, sharedPrepAddrs);
             for (const np of safeNops) {
                 image.set(encodeNops(np.size), hiromFileOffset(np.addr));
-                ex.noppedPreps.push(np);
+                for (const ex of group) ex.noppedPreps.push(np);
             }
             image.set(callBytes, hiromFileOffset(site.changeMapAt));
         }
@@ -262,7 +318,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
 
     finalizeHiRom(image, base);
     const checksum = readHiRomChecksum(image);
-    const { verifiedSites, verifiedExtScripts } = verifyPatchedRom(image, extracted, exitToArrival, arrivalMap, chaos, wiring);
+    const { verifiedSites, verifiedExtScripts } = verifyPatchedRom(image, extracted, exitToArrival, arrivalMap, chaos, wiring, dispatchers);
 
     const spoiler: SpoilerEntry[] = [];
     if (chaos && wiring) {
@@ -274,9 +330,9 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         for (const ex of extracted) {
             const edge = graph.edges[ex.edgeId];
             const arrEx = extractedById.get(exitToArrival.get(ex.edgeId)!)!;
-            const srcRoom = graph.rooms[edge.sourceMap];
-            const vanDst = graph.rooms[edge.targetMap];
-            const newDst = graph.rooms[arrEx.targetMap];
+            const srcRoom = worldRoom(graph, edge.sourceMap);
+            const vanDst = worldRoom(graph, edge.targetMap);
+            const newDst = worldRoom(graph, arrEx.targetMap);
             const retId = pairLookup.get(ex.edgeId) ?? null;
             spoiler.push({
                 exitEdgeId: ex.edgeId,
@@ -324,5 +380,6 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         threadShared,
         detours,
         music,
+        dispatchers,
     };
 }

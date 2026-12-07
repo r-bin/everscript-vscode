@@ -13,7 +13,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - Door verdicts come from `script-model` (`doorVerdicts`, US ROM only); never key them by edge id:
   the pseudo-room graph (Dark Forest parts + `script-model/pseudo-rooms.ts`, the **Pseudo rooms** checkbox, on by default) renumbers and copies edges.
 - No VS Code API in `host.ts` (ROM loader, save dialog and the emulator opener `play` are injected by `radar-open.ts`).
-- A seed's graph is the raw graph rewired (edge ids = raw ids): while one is shown, page requests pass `splitForest: false` (`splitShown()`).
+- A seed's graph is the randomizer's (pseudo rooms split, no Dark Forest parts), rewired: while one is shown, page requests pass `seed: true` and the host answers from `_seedRun.res.graph` (`requestGraph`).
 
 ## State owned
 - `host.ts`: `_seedRun` (the last randomizer run, one ~4 MB image, reused by Play); `_cache` (cached `WorldGraph`, transition globals, per-room `RenderedWorldMap` thumbnails, per-edge `EdgeExitScript` extractions and `DoorContract`s for one ROM buffer); `_verdicts` (door-walk verdicts per graph).

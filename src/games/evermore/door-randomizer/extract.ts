@@ -4,6 +4,7 @@
 import { ScriptRom, facts, roomCount, roomScripts, walk, type Instruction, type RoomScripts } from '../script-vm';
 import {
     doorVerdicts, extractEdgeExitScript, flagName, hasFix, memoryName, musicContinueOps, noArrivalWrites, noteArrivalWrite, planDoorFix,
+    pseudoRoomPlaceOps, realMapOf, worldRoom,
     type DoorFix, type MusicPlan, type DoorVerdict, type EdgeExitScript, type TransitionGlobalInfo, type WorldEdge, type WorldGraph, type WorldNode,
 } from '../script-model';
 import { identifyEvermoreVariant } from '../variant-resolver';
@@ -100,10 +101,11 @@ export function resolveCallSites(rom: ScriptRom, edge: WorldEdge, rsCache: Map<n
     }
 
     if (edge.triggerIndices.length > 0 && (edge.sourceKind === 'step-on' || edge.sourceKind === 'b-trigger')) {
-        let rs = rsCache.get(edge.sourceMap);
+        const real = realMapOf(edge.sourceMap);
+        let rs = rsCache.get(real);
         if (!rs) {
-            rs = roomScripts(rom, edge.sourceMap);
-            rsCache.set(edge.sourceMap, rs);
+            rs = roomScripts(rom, real);
+            rsCache.set(real, rs);
         }
         const wantKind = edge.sourceKind === 'step-on' ? 'step' : 'b';
         const filtered = rs.triggers.filter((t) => t.kind === wantKind);
@@ -115,7 +117,7 @@ export function resolveCallSites(rom: ScriptRom, edge: WorldEdge, rsCache: Map<n
             for (const [addr, ins] of walkLocalInstructions(rom, trig.script)) {
                 const f = facts(ins);
                 if (f.k === 'changeMap' && ins.opcode === OPCODE_LOAD_MAP
-                    && f.map === edge.targetMap && f.x === edge.tileX && f.y === edge.tileY) {
+                    && f.map === realMapOf(edge.targetMap) && f.x === edge.tileX && f.y === edge.tileY) {
                     addSite(trig.script, addr);
                 }
             }
@@ -203,6 +205,8 @@ export function buildExtractedEdge(
             prepTexts,
             followers: [],
             prepFadesMusic,
+            siteGroup: edge.id,
+            dispatchOn: null,
         },
     };
 }
@@ -230,7 +234,7 @@ export function planArrivalFixes(base: Uint8Array, graph: WorldGraph, extracted:
     const locked: number[] = [];
     const lockedWhy = new Map<number, string>();
     for (const ex of extracted) {
-        const fix: DoorFix = planDoorFix(graph.edges[ex.edgeId], graph.rooms[ex.targetMap], ex.prepState, verdicts.get(ex.edgeId) ?? null, ctx);
+        const fix: DoorFix = planDoorFix(graph.edges[ex.edgeId], worldRoom(graph, ex.targetMap), ex.prepState, verdicts.get(ex.edgeId) ?? null, ctx);
         if (fix.vanilla) { locked.push(ex.edgeId); lockedWhy.set(ex.edgeId, fix.vanilla); }
         else if (hasFix(fix)) fixes.set(ex.edgeId, fix);
     }
@@ -238,17 +242,19 @@ export function planArrivalFixes(base: Uint8Array, graph: WorldGraph, extracted:
 }
 
 /**
- * One arrival script: hygiene (chaos), the moved prep, the chaos fix's commands (after the prep, so a
- * door global's walk-in direction cannot undo them), the music hold when the song continues (after the
+ * One arrival script: hygiene (chaos), the moved prep, the place of a pseudo room (chaos: the selector
+ * that makes the map that place, pseudo-rooms.ts), the chaos fix's commands (after the prep, so a door
+ * global's walk-in direction cannot undo them), the music hold when the song continues (after the
  * prep, whose CHANGE_MUSIC = True came from the vanilla exit), load_map (at the fixed landing), end.
  */
-export function arrivalScript(ex: ExtractedExit, target: WorldNode | undefined, opts: { hygiene: boolean; fix: DoorFix | null; music?: MusicPlan }):
+export function arrivalScript(ex: ExtractedExit, target: WorldNode | undefined, opts: { hygiene: boolean; fix: DoorFix | null; music?: MusicPlan; place?: boolean }):
     { bytes: number[]; tileX: number; tileY: number; hygieneLength: number; fixLength: number } {
     const landing = opts.fix?.landing ?? null;
     const music: MusicPlan = opts.music ?? 'restart';
     const hygiene = opts.hygiene ? buildCrossActHygiene(target, ex.existingWrites, landing?.enterDirection ?? ex.enterDirection, music) : [];
     const hold = opts.hygiene && music === 'continue' ? encodeArrivalOps(musicContinueOps(target)) : [];
-    const fixBytes = [...(opts.fix ? encodeArrivalOps(opts.fix.ops) : []), ...hold];
+    const place = opts.place ? encodeArrivalOps(pseudoRoomPlaceOps(ex.targetMap)) : [];
+    const fixBytes = [...place, ...(opts.fix ? encodeArrivalOps(opts.fix.ops) : []), ...hold];
     const load = [...ex.loadMapBytes];
     if (landing) { load[1] = landing.tileX; load[2] = landing.tileY; }
     return {

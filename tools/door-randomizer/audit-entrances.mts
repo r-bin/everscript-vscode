@@ -122,7 +122,7 @@ function main(): void {
     let rawRom = new Uint8Array(fs.readFileSync(ROM_PATH));
     if (rawRom.length % 0x8000 === 0x200) rawRom = rawRom.subarray(0x200);
 
-    const rando = runDoorRandomizer(rawRom, { chaos: false, crossActFix: true });
+    const rando = runDoorRandomizer(rawRom, { chaos: false, crossActFix: true, pseudoRooms: false });
     const image = Uint8Array.from(rando.image);
 
     const allocMap = new Map<number, number>();

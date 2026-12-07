@@ -12,7 +12,7 @@ import { seedActive, seedHud } from './world-seed.dom';
 export interface WorldMessage {
     command?: string; graph?: WorldGraph | null; splitGraph?: WorldGraph | null; error?: string; mapId?: number; imageUri?: string | null;
     edgeId?: number; script?: EdgeExitScript | null; contract?: DoorContract | null;
-    doors?: DoorCompatSummary[] | null; measured?: boolean; splitForest?: boolean;
+    doors?: DoorCompatSummary[] | null; measured?: boolean; splitForest?: boolean; seedGraph?: boolean;
     /** worldSeed / worldSeedPlayed (world-seed.dom.ts). */
     view?: SeedView | null; staged?: string; seed?: number;
 }
@@ -48,9 +48,10 @@ export function doorLensClick(t: Element, openScript: OpenScript | null, onLens:
     return false;
 }
 
-/** The host's `worldDoors` answer; false when it belongs to the other forest graph. */
-export function onDoorsMessage(msg: { doors?: DoorCompatSummary[] | null; measured?: boolean; splitForest?: boolean; error?: string }, splitShown: boolean): boolean {
+/** The host's `worldDoors` answer; false when it belongs to another graph (split or raw, a seed's or vanilla). */
+export function onDoorsMessage(msg: { doors?: DoorCompatSummary[] | null; measured?: boolean; splitForest?: boolean; seedGraph?: boolean; error?: string }, splitShown: boolean, seedShown = false): boolean {
     if (msg.splitForest !== undefined && msg.splitForest !== splitShown) return false;
+    if (msg.seedGraph !== undefined && msg.seedGraph !== seedShown) return false;
     setDoorSummaries(msg.doors ?? null, Boolean(msg.measured), msg.doors ? '' : (msg.error ?? 'No door contracts.'));
     return true;
 }

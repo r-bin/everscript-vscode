@@ -11,6 +11,7 @@ import { mergedRoomScript, mergedScript, type MergedLine, type MergedScript } fr
 import { printNames } from './names';
 import { paths, type Step } from './paths';
 import { decomposeExitPaths, inspectTransitionGlobals, type TransitionGlobalInfo } from './transition-audit';
+import { realMapOf } from './pseudo-rooms';
 import type {
     EdgeExitScript, ExitBlockAudit, ExitScriptLine, ExitScriptLineRole, WorldEdge,
 } from './world-graph-types';
@@ -185,7 +186,7 @@ export function extractEdgeExitScript(
     const audit = evaluateExitBlockQuality(edge, exSec, ms, totalIns);
 
     const matchedExit = exitPaths.find((p) =>
-        p.changeMapAt === edge.changeMapAt && p.targetMap === edge.targetMap && p.tileX === edge.tileX && p.tileY === edge.tileY,
+        p.changeMapAt === edge.changeMapAt && p.targetMap === realMapOf(edge.targetMap) && p.tileX === edge.tileX && p.tileY === edge.tileY,
     ) ?? exitPaths.find((p) => p.changeMapAt === edge.changeMapAt);
 
     const matchedPrepAddrs = new Set(

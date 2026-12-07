@@ -60,6 +60,12 @@ export function finishSplitGraph(rooms: WorldNode[], edges: WorldEdge[], doorPai
     };
 }
 
+/** The node of `mapId`: rooms sit at their index in a raw graph, anywhere in a split one. */
+export function worldRoom(g: WorldGraph, mapId: number): WorldNode | undefined {
+    const r = g.rooms[mapId];
+    return r?.mapId === mapId ? r : g.rooms.find((x) => x.mapId === mapId);
+}
+
 const sameCell = (spec: PseudoRoomSpec, w: { addr: number; bit?: number }): boolean =>
     Boolean(spec.cell) && w.addr === spec.cell!.addr && (w.bit ?? -1) === (spec.cell!.bit ?? -1);
 

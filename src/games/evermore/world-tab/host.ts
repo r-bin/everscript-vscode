@@ -38,7 +38,7 @@ let _cache: {
     globals: Map<number, TransitionGlobalInfo> | null;
     renders: Map<number, RenderedWorldMap>;
     edgeScripts: Map<string, EdgeExitScript>;
-    /** Door contracts per graph variant ('r' raw, 's' split) and edge id. */
+    /** Door contracts per graph variant ('r' raw, 's' split, 'seed:<key>' a seed's) and edge id. */
     contracts: Map<string, DoorContract>;
 } = { raw: null, rom: null, graph: null, splitGraph: null, globals: null, renders: new Map(), edgeScripts: new Map(), contracts: new Map() };
 
@@ -87,6 +87,16 @@ function graphFor(deps: WorldHostDeps): WorldGraph | null {
     _cache.splitGraph = splitPseudoRooms(forest ? splitDarkForestGraph(graph, forest) : graph);
     for (const g of [graph, _cache.splitGraph]) if (g) markExclusions(g, entry.rom);
     return graph;
+}
+
+/**
+ * The graph a page request names and its cache key: a shown seed's graph (the randomizer's, pseudo rooms
+ * split: its edge ids), else the split or the raw vanilla graph.
+ */
+function requestGraph(msg: { [k: string]: unknown }, graph: WorldGraph): { graph: WorldGraph; variant: string; split: boolean } {
+    if (msg.seed === true && _seedRun && _seedRun.rom === _cache.rom) return { graph: _seedRun.res.graph, variant: `seed:${_seedRun.key}`, split: false };
+    const split = msg.splitForest !== false && Boolean(_cache.splitGraph);
+    return { graph: split ? _cache.splitGraph! : graph, variant: split ? 's' : 'r', split };
 }
 
 const _verdicts = new WeakMap<WorldGraph, Map<number, DoorVerdict>>();
@@ -207,14 +217,12 @@ export function handleWorldMessage(msg: { command: string; [k: string]: unknown 
                 deps.post({ command: 'worldEdgeScript', edgeId, script: null, error: 'No Evermore ROM loaded.' });
                 return;
             }
-            const useSplit = msg.splitForest !== false && Boolean(_cache.splitGraph);
-            const activeGraph = useSplit ? _cache.splitGraph! : graph;
+            const { graph: activeGraph, variant } = requestGraph(msg, graph);
             const edge = activeGraph.edges[edgeId];
             if (!edge) {
                 deps.post({ command: 'worldEdgeScript', edgeId, script: null, error: `Unknown edge #${edgeId}.` });
                 return;
             }
-            const variant = useSplit ? 's' : 'r';
             const script = edgeScriptFor(variant, edge, _cache.rom);
             const contract = contractFor(variant, activeGraph, edge, _cache.rom);
             deps.post({ command: 'worldEdgeScript', edgeId, script, contract });
@@ -230,15 +238,13 @@ export function handleWorldMessage(msg: { command: string; [k: string]: unknown 
                 deps.post({ command: 'worldDoors', doors: null, error: 'No Evermore ROM loaded.' });
                 return;
             }
-            const useSplit = msg.splitForest !== false && Boolean(_cache.splitGraph);
-            const activeGraph = useSplit ? _cache.splitGraph! : graph;
-            const variant = useSplit ? 's' : 'r';
+            const { graph: activeGraph, variant, split: useSplit } = requestGraph(msg, graph);
             const rom = _cache.rom;
             const doors: DoorCompatSummary[] = activeGraph.edges.map((e) => {
                 const c = contractFor(variant, activeGraph, e, rom);
                 return { edgeId: c.edgeId, compat: c.compat, reasons: c.reasons, missing: c.missing };
             });
-            deps.post({ command: 'worldDoors', splitForest: useSplit, measured: verdictsFor(activeGraph, rom).size > 0, doors });
+            deps.post({ command: 'worldDoors', splitForest: useSplit, seedGraph: msg.seed === true, measured: verdictsFor(activeGraph, rom).size > 0, doors });
         } catch (err) {
             deps.post({ command: 'worldDoors', doors: null, error: String(err instanceof Error ? err.message : err) });
         }

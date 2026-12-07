@@ -32,14 +32,18 @@ export function doorKey(g: WorldGraph, e: WorldEdge): string {
     return `${hx(realRoom(g, e.sourceMap))}:${e.sourceKind}:${e.triggerIndices.join(',')}>${hx(realRoom(g, e.targetMap))}@${e.changeMapAt.toString(16)}:${e.tileX},${e.tileY}`;
 }
 
-/** Key → edges in id order, so edges that share a key keep their ordinal. */
+/**
+ * Key → edges in id order, so edges that share a key keep their ordinal. The ordinal counts per node pair:
+ * a pseudo room's copies of one edge (the castle's two sides) share the key and the raw edge's ordinal.
+ */
 export function doorKeys(g: WorldGraph): Map<number, { key: string; ordinal: number }> {
     const seen = new Map<string, number>();
     const out = new Map<number, { key: string; ordinal: number }>();
     for (const e of g.edges) {
         const key = doorKey(g, e);
-        const ordinal = seen.get(key) ?? 0;
-        seen.set(key, ordinal + 1);
+        const slot = `${key}|${e.sourceMap}>${e.targetMap}`;
+        const ordinal = seen.get(slot) ?? 0;
+        seen.set(slot, ordinal + 1);
         out.set(e.id, { key, ordinal });
     }
     return out;
