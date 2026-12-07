@@ -388,6 +388,21 @@ async function dom(rom) {
         await page.click('.scr-map rect[data-scr-script="step:0"]');
         assert.ok((await page.textContent('#scr-mid')).includes('$94BEEA'));
     });
+    await test('a door\'s trigger script: the exit part and the entrance part marked', async () => {
+        // 0x0E dining room → 0x0D stair hall: step-on #0, load_map at $98:E894 (World tab edge #71;
+        // the World tab's "Open in Scripts" calls scrOpenDoor inside the page, the same view).
+        await page.click('[data-scr-pick="room:14"]');
+        await pump();
+        await page.click('.scr-map rect[data-scr-script="step:0"]', { force: true });
+        await pump();
+        assert.ok(await page.locator('#scr-mid tr.scr-door-exit').count() >= 1, 'the walk-out stays with the exit');
+        assert.ok(await page.locator('#scr-mid tr.scr-door-entry').count() >= 1, 'the next-room prep and load_map are the entrance part');
+        const parts = await page.$$eval('#scr-mid tr.scr-door-entry, #scr-mid tr.scr-door-exit', (t) => t.map((x) => (x.classList.contains('scr-door-entry') ? 'entry ' : 'exit ') + ((x.querySelector('.scr-s') || {}).textContent || '')));
+        assert.ok(parts.some((p) => p.startsWith('entry load_map(')), 'load_map belongs to the entrance part');
+        assert.ok(parts.some((p) => p.startsWith('exit') && p.includes('PREPARE_ROOM_CHANGE')), 'the door global call stays with the exit');
+        assert.ok((await page.textContent('#scr-mid')).includes('entrance '), 'the block header counts both parts');
+        await shot('door-parts');
+    });
     await test('Thraxx\'s chamber: its three variants, the merged enter script greyed per variant, the variant\'s characters on the map', async () => {
         await page.click('[data-scr-pick="room:24"]');
         // The variants come from the worker (seconds for this room): wait for that answer.

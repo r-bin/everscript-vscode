@@ -255,8 +255,10 @@ export const dataJs = pageBundle('data-tab') + '\nDataTab.setupDataTab(function 
 export const routesJs = pageBundle('routes-tab') + '\nRoutesTab.setupRoutesTab(function (m) { if (vs) vs.postMessage(m); }, typeof ACTIVE_TAB !== \'undefined\' ? ACTIVE_TAB : \'\',' +
   ' typeof gotoVanillaRoom === \'function\' ? gotoVanillaRoom : null);';
 // The World tab is TypeScript (world-tab.dom.ts): its bundle declares `WorldTab`; the page hands it `vs` and the Maps tab's room opener.
+// The Scripts tab's door opener (`scrOpenDoor`, scripts-init.js) is looked up when clicked, whatever the script order.
 export const worldJs = pageBundle('world-tab') + '\nWorldTab.setupWorldTab(function (m) { if (vs) vs.postMessage(m); }, typeof ACTIVE_TAB !== \'undefined\' ? ACTIVE_TAB : \'\',' +
-  ' typeof gotoVanillaRoom === \'function\' ? gotoVanillaRoom : null);';
+  ' typeof gotoVanillaRoom === \'function\' ? gotoVanillaRoom : null,' +
+  ' function (m, k, a) { if (typeof scrOpenDoor === \'function\') scrOpenDoor(m, k, a); });';
 // The Dark Forest tab is TypeScript (dark-forest-tab.dom.ts): its bundle declares `DarkForestTab`; the page hands it `vs`.
 export const forestJs = pageBundle('dark-forest-tab') + '\nDarkForestTab.setupDarkForestTab(function (m) { if (vs) vs.postMessage(m); }, typeof ACTIVE_TAB !== \'undefined\' ? ACTIVE_TAB : \'\');';
 // The Code tab is TypeScript (code-tab.dom.ts): its bundle declares `CodeTab`; the page hands it `vs`.

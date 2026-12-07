@@ -1,11 +1,13 @@
 // Ownership: World tab host message handler (worldInit, worldExport).
 // Pure of VS Code: ROM loading and JSON save dialog are injected by radar-open.ts.
 
-import { ScriptRom } from '../script-vm';
+import { ScriptRom, decodeAt, facts } from '../script-vm';
 import {
-    buildWorldGraph, extractEdgeExitScript, inspectTransitionGlobals, readDarkForestLayout, splitDarkForestGraph,
-    type EdgeExitScript, type TransitionGlobalInfo, type WorldGraph,
+    buildDoorContract, buildWorldGraph, doorVerdicts, extractEdgeExitScript, flagName, inspectTransitionGlobals, memoryName,
+    readDarkForestLayout, splitDarkForestGraph,
+    type DoorCompatSummary, type DoorContract, type DoorVerdict, type EdgeExitScript, type TransitionGlobalInfo, type WorldEdge, type WorldGraph,
 } from '../script-model';
+import { identifyEvermoreVariant } from '../variant-resolver';
 import { renderWorldMapThumbnail, type RenderedWorldMap } from './map-render';
 
 type RawRom = Buffer | Uint8Array;
@@ -17,7 +19,7 @@ export interface WorldHostDeps {
     saveJson(content: string, defaultName: string): Promise<boolean> | boolean;
 }
 
-const COMMANDS = new Set(['worldInit', 'worldExport', 'worldRenderMap', 'worldEdgeScript']);
+const COMMANDS = new Set(['worldInit', 'worldExport', 'worldRenderMap', 'worldEdgeScript', 'worldDoors']);
 export const handlesWorldMessage = (command: unknown): boolean => COMMANDS.has(String(command));
 
 let _cache: {
@@ -28,7 +30,12 @@ let _cache: {
     globals: Map<number, TransitionGlobalInfo> | null;
     renders: Map<number, RenderedWorldMap>;
     edgeScripts: Map<string, EdgeExitScript>;
-} = { raw: null, rom: null, graph: null, splitGraph: null, globals: null, renders: new Map(), edgeScripts: new Map() };
+    /** Door contracts per graph variant ('r' raw, 's' split) and edge id. */
+    contracts: Map<string, DoorContract>;
+} = { raw: null, rom: null, graph: null, splitGraph: null, globals: null, renders: new Map(), edgeScripts: new Map(), contracts: new Map() };
+
+const emptyCache = (raw: RawRom | null, rom: Rom | null): typeof _cache =>
+    ({ raw, rom, graph: null, splitGraph: null, globals: null, renders: new Map(), edgeScripts: new Map(), contracts: new Map() });
 
 function stripSmcHeader(buf: RawRom | null): Rom | null {
     if (!buf) return null;
@@ -38,13 +45,10 @@ function stripSmcHeader(buf: RawRom | null): Rom | null {
 function ensureCache(deps: WorldHostDeps): { rom: Rom; graph: WorldGraph | null } | null {
     const raw = deps.loadRom();
     if (!raw) {
-        _cache = { raw: null, rom: null, graph: null, splitGraph: null, globals: null, renders: new Map(), edgeScripts: new Map() };
+        _cache = emptyCache(null, null);
         return null;
     }
-    if (_cache.raw !== raw) {
-        const rom = stripSmcHeader(raw)!;
-        _cache = { raw, rom, graph: null, splitGraph: null, globals: null, renders: new Map(), edgeScripts: new Map() };
-    }
+    if (_cache.raw !== raw) _cache = emptyCache(raw, stripSmcHeader(raw)!);
     return { rom: _cache.rom!, graph: _cache.graph };
 }
 
@@ -58,6 +62,48 @@ function graphFor(deps: WorldHostDeps): WorldGraph | null {
     const forest = readDarkForestLayout(sr);
     _cache.splitGraph = forest ? splitDarkForestGraph(graph, forest) : null;
     return graph;
+}
+
+const _verdicts = new WeakMap<WorldGraph, Map<number, DoorVerdict>>();
+
+/** What the door walk measured, for the US ROM only (the walk ran on it). */
+function verdictsFor(graph: WorldGraph, rom: Rom): Map<number, DoorVerdict> {
+    let v = _verdicts.get(graph);
+    if (!v) { v = identifyEvermoreVariant(rom) === 'us' ? doorVerdicts(graph) : new Map(); _verdicts.set(graph, v); }
+    return v;
+}
+
+function edgeScriptFor(variant: string, edge: WorldEdge, rom: Rom): EdgeExitScript {
+    const key = `${variant}:${edge.id}`;
+    let script = _cache.edgeScripts.get(key);
+    if (!script) {
+        if (!_cache.globals) _cache.globals = inspectTransitionGlobals(new ScriptRom(rom));
+        script = extractEdgeExitScript(rom, edge, _cache.globals);
+        _cache.edgeScripts.set(key, script);
+    }
+    return script;
+}
+
+const cellName = (cell: string): string => {
+    const [a, b] = cell.split(':').map(Number);
+    const name = b === undefined ? memoryName(a) : flagName(a, b);
+    return name || `$${a.toString(16)}${b === undefined ? '' : ':' + b}`;
+};
+
+function contractFor(variant: string, graph: WorldGraph, edge: WorldEdge, rom: Rom): DoorContract {
+    const key = `${variant}:${edge.id}`;
+    let c = _cache.contracts.get(key);
+    if (!c) {
+        const sr = new ScriptRom(rom);
+        const factsAt = (addr: number) => {
+            if (!sr.contains(addr)) return null;
+            try { const ins = decodeAt(sr, addr); return { opcode: ins.opcode, fact: facts(ins) }; } catch { return null; }
+        };
+        const target = graph.rooms[edge.targetMap]?.mapId === edge.targetMap ? graph.rooms[edge.targetMap] : graph.rooms.find((r) => r.mapId === edge.targetMap);
+        c = buildDoorContract(edge, edgeScriptFor(variant, edge, rom), target, verdictsFor(graph, rom).get(edge.id) ?? null, factsAt, cellName);
+        _cache.contracts.set(key, c);
+    }
+    return c;
 }
 
 export function handleWorldMessage(msg: { command: string; mapId?: unknown; edgeId?: unknown; splitForest?: unknown }, deps: WorldHostDeps): void {
@@ -112,16 +158,33 @@ export function handleWorldMessage(msg: { command: string; mapId?: unknown; edge
                 deps.post({ command: 'worldEdgeScript', edgeId, script: null, error: `Unknown edge #${edgeId}.` });
                 return;
             }
-            const cacheKey = `${useSplit ? 's' : 'r'}:${edgeId}`;
-            let script = _cache.edgeScripts.get(cacheKey);
-            if (!script) {
-                if (!_cache.globals) _cache.globals = inspectTransitionGlobals(new ScriptRom(_cache.rom));
-                script = extractEdgeExitScript(_cache.rom, edge, _cache.globals);
-                _cache.edgeScripts.set(cacheKey, script);
-            }
-            deps.post({ command: 'worldEdgeScript', edgeId, script });
+            const variant = useSplit ? 's' : 'r';
+            const script = edgeScriptFor(variant, edge, _cache.rom);
+            const contract = contractFor(variant, activeGraph, edge, _cache.rom);
+            deps.post({ command: 'worldEdgeScript', edgeId, script, contract });
         } catch (err) {
             deps.post({ command: 'worldEdgeScript', edgeId, script: null, error: String(err instanceof Error ? err.message : err) });
+        }
+        return;
+    }
+    if (msg.command === 'worldDoors') {
+        try {
+            const graph = graphFor(deps);
+            if (!graph || !_cache.rom) {
+                deps.post({ command: 'worldDoors', doors: null, error: 'No Evermore ROM loaded.' });
+                return;
+            }
+            const useSplit = msg.splitForest !== false && Boolean(_cache.splitGraph);
+            const activeGraph = useSplit ? _cache.splitGraph! : graph;
+            const variant = useSplit ? 's' : 'r';
+            const rom = _cache.rom;
+            const doors: DoorCompatSummary[] = activeGraph.edges.map((e) => {
+                const c = contractFor(variant, activeGraph, e, rom);
+                return { edgeId: c.edgeId, compat: c.compat, reasons: c.reasons, missing: c.missing };
+            });
+            deps.post({ command: 'worldDoors', splitForest: useSplit, measured: verdictsFor(activeGraph, rom).size > 0, doors });
+        } catch (err) {
+            deps.post({ command: 'worldDoors', doors: null, error: String(err instanceof Error ? err.message : err) });
         }
         return;
     }

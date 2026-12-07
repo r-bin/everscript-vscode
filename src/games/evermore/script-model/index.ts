@@ -56,5 +56,15 @@ export type {
     ExitBlockQuality, ExitBlockAudit, ExitScriptLineRole, ExitScriptLine, EdgeExitScript,
     WorldEdge, WorldEntrance, WorldDoorPair, CutsceneChain, WorldNode, WorldGraphStats, WorldGraph, EdgeConditionText,
 } from './world-graph-types';
+export {
+    ARRIVAL_CELL, ACT_DOG_FORM, ACT_CURRENCY, noArrivalWrites, noteArrivalWrite, arrivalHygieneOps, buildDoorContract, doorCompat,
+} from './door-contract';
+export type { ArrivalWrites, ArrivalOp } from './door-contract';
+export type {
+    ContractKey, ContractStatus, ContractItem, ContractLine, DoorCompat, DoorCompatSummary, DoorContract,
+    DoorVerdict, WalkDecision, WalkGroup,
+} from './door-contract-types';
+export { doorKey, doorKeys, doorVerdicts, packDoorWalk } from './door-walk';
+export type { DoorWalkFile } from './door-walk';
 export { edgeConditions, arrivalReads, pathCache } from './edge-conditions';
 export type { EdgeConditions, EdgePrecondition, RoomSelectorWrite, CharacterRequirement, PreconditionKind } from './edge-conditions';

@@ -418,5 +418,46 @@ test('cross-act hygiene writes the arrival\'s own walk-in direction, not 0', () 
     assert.deepStrictEqual(buildCrossActHygiene(room, { ...none, hasEnterDir: true }, 3), []);
 });
 
+test('door contract: exit part, entrance part, missing and stale commands, measured verdicts win', () => {
+    // docs/door-randomizer/door-contract.md. Facts are stubbed per address; no ROM.
+    const model = require('../../dist/games/evermore/script-model');
+    const room = {
+        mapId: 0x41, act: 'Prehistoria', checksInAnimation: true, checksChangeMusic: true, startsMusic: false,
+        selectorCellsRead: ['9035'], invariants: { setsDogBreed: true, setsCurrency: false, setsPacified: true, setsMusicVolume: false },
+    };
+    const edge = { id: 7, sourceMap: 0x25, targetMap: 0x41, shufflePool: 'coupled_door', enterDirection: 4 };
+    const ees = {
+        exitScript: [
+            { line: 0, addr: 0x100, indent: 0, text: 'TRANSITION_ENTER_DIRECTION = 4;', role: 'prep', note: 'from PREPARE' },
+            { line: 1, addr: 0x200, indent: 0, text: 'load_map(X, 1, 2);', role: 'prep' },
+        ],
+        blockLines: [{ line: 0, addr: 0x300, indent: 0, text: 'call_id(PREPARE);', role: 'anim' }],
+    };
+    const facts: Record<number, unknown> = {
+        0x100: { opcode: 0x17, fact: { k: 'write', area: 'save', addr: 0x238F, width: 2, value: 4, expr: null } },
+        0x200: { opcode: 0x22, fact: { k: 'changeMap', map: 0x41, word: null, x: 1, y: 2 } },
+        0x300: { opcode: 0xA3, fact: { k: 'call', target: null, global: 0x1B, trigger: null, args: 0, back: false } },
+    };
+    const c = model.buildDoorContract(edge, ees, room, null, (a: number) => facts[a] ?? null, (cell: string) => `cell ${cell}`);
+    const st = (k: string) => c.items.find((i: { key: string }) => i.key === k)?.status;
+    assert.strictEqual(st('in_animation'), 'missing', 'the room checks IN_ANIMATION, nothing sets it');
+    assert.strictEqual(st('direction'), 'set');
+    assert.strictEqual(st('music'), 'added', 'hygiene restarts the music');
+    assert.strictEqual(st('dog_form'), 'na', 'the room sets its own dog');
+    assert.strictEqual(st('currency'), 'added');
+    assert.strictEqual(c.items.find((i: { key: string }) => i.key === 'selector').status, 'stale');
+    assert.deepStrictEqual(c.entrancePart.map((l: { origin: string }) => l.origin).slice(-3), ['missing', 'prep', 'load']);
+    assert.strictEqual(c.exitPart.length, 1);
+    assert.ok(c.exitPart[0].note?.includes('copied into the entrance'));
+    assert.strictEqual(c.compat, 'fixable');
+    // The walk proved the entrance after every departure: stale reads no longer count, the missing command still does.
+    const keep = { exit: { group: 'keep', reason: 'door', detail: '' }, walk: 'OK', entrance: { group: 'keep', reason: 'entrance', detail: '', ok: 9, runs: 9, musicWrong: 0 } };
+    const proven = model.buildDoorContract(edge, ees, { ...room, checksInAnimation: false }, keep, (a: number) => facts[a] ?? null, String);
+    assert.strictEqual(proven.compat, 'ok');
+    const trapped = { ...keep, entrance: { ...keep.entrance, group: 'fix', reason: 'trapped landing: move it or walk in further', ok: 0 } };
+    assert.strictEqual(model.buildDoorContract(edge, ees, room, trapped, (a: number) => facts[a] ?? null, String).compat, 'broken');
+    assert.strictEqual(model.doorCompat({ ...edge, shufflePool: 'self_loop' }, [], null).compat, 'not_door');
+});
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 if (failed > 0) process.exit(1);

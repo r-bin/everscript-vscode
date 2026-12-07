@@ -176,6 +176,10 @@ export interface WorldNode {
     widthTiles?: number;
     heightTiles?: number;
     selectorsRead: string[];
+    /** The handshake cells the enter script reads: `"addr"` or `"addr:bit"` (door-contract.ts matches writes to them). */
+    selectorCellsRead?: string[];
+    /** The enter script starts a song itself. */
+    startsMusic?: boolean;
     invariants: WorldInvariants | null;
     checksInAnimation: boolean;
     checksChangeMusic: boolean;

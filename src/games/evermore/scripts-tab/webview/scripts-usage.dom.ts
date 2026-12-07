@@ -8,7 +8,11 @@ export interface ScriptSectionView {
     exit?: {
         targetMap: number; targetName: string; tileX: number; tileY: number; enterDirection: number | null;
         selectorWrites: string[]; splitClean: boolean; unknownPreOps: string[]; unknownAddrs: number[];
-        logic?: { exitLines: number[]; excludedLines: number[]; excludedKinds?: string[]; nestedSectionIds: number[] };
+        logic?: {
+            exitLines: number[]; excludedLines: number[]; excludedKinds?: string[]; nestedSectionIds: number[];
+            /** The door contract's halves: what stays at the trigger, what runs for the entrance (incl. load_map). */
+            departureLines?: number[]; destinationPrepLines?: number[];
+        };
     };
     init?: { checksInAnimation: boolean; checksChangeMusic: boolean; selectorsRead: string[]; missingInvariants: string[]; contains?: string[] };
 }
@@ -26,6 +30,8 @@ export interface SectionRowMap {
     parentKinds: Record<number, string>;
     inKinds: Record<number, string[]>;
     exitExcluded: Record<number, true>;
+    /** Door contract half per line: 'exit' stays at the trigger, 'entry' moves to the entrance. */
+    doorPart: Record<number, 'exit' | 'entry'>;
     warn: Record<number, true>;
 }
 
@@ -122,6 +128,11 @@ export function sectionHeaderHtml(sec: ScriptSectionView, colSpan: number, paren
     if (sec.condition && sec.condition !== 'else') {
         parts.push('<code class="scr-sec-cond" title="' + esc(sec.condition) + '">' + esc(trunc(sec.condition, 34)) + '</code>');
     }
+    if (sec.exit?.logic?.departureLines || sec.exit?.logic?.destinationPrepLines) {
+        const nx = sec.exit.logic.departureLines?.length ?? 0, nn = sec.exit.logic.destinationPrepLines?.length ?? 0;
+        parts.push('<span class="scr-door-leg scr-door-leg-exit" title="Exit part: stays at the trigger (walk-out, fade, door objects, sounds)">exit ' + nx + '</span>' +
+            '<span class="scr-door-leg scr-door-leg-entry" title="Entrance part: runs for any exit that leads to this landing (next-room prep and load_map); the World tab\'s door lens shows the full contract">entrance ' + nn + '</span>');
+    }
     if (sec.exit) {
         parts.push(sec.exit.splitClean
             ? '<span class="scr-sec-ok">✓</span>'
@@ -150,8 +161,9 @@ export function sectionMap<T>(
     const parentKinds: Record<number, string> = {};
     const inKinds: Record<number, string[]> = {};
     const exitExcluded: Record<number, true> = {};
+    const doorPart: Record<number, 'exit' | 'entry'> = {};
     const warn: Record<number, true> = {};
-    if (!sections || !sections.length) return { headers, parentKinds, inKinds, exitExcluded, warn };
+    if (!sections || !sections.length) return { headers, parentKinds, inKinds, exitExcluded, doorPart, warn };
     const byId = new Map<number, ScriptSectionView>();
     for (const s of sections) byId.set(s.id, s);
     for (const s of sections) {
@@ -169,9 +181,11 @@ export function sectionMap<T>(
         }
         if (first >= 0) (headers[first] ??= []).push(s);
         for (const idx of s.exit?.logic?.excludedLines ?? []) exitExcluded[idx] = true;
+        for (const idx of s.exit?.logic?.departureLines ?? []) doorPart[idx] = 'exit';
+        for (const idx of s.exit?.logic?.destinationPrepLines ?? []) doorPart[idx] = 'entry';
         for (const a of s.exit?.unknownAddrs ?? []) warn[a] = true;
     }
-    return { headers, parentKinds, inKinds, exitExcluded, warn };
+    return { headers, parentKinds, inKinds, exitExcluded, doorPart, warn };
 }
 
 export function sectionRowClass(sec: SectionRowMap | null | undefined, lineIdx: number, addr: number, bare: boolean): string {
@@ -180,8 +194,9 @@ export function sectionRowClass(sec: SectionRowMap | null | undefined, lineIdx: 
     const inner = kinds[kinds.length - 1];
     const outer = kinds.length > 1 ? ' scr-in-outer-' + kinds[0] : '';
     const excl = sec!.exitExcluded[lineIdx] ? ' scr-exit-excl' : '';
+    const door = sec!.doorPart[lineIdx] ? ' scr-door-' + sec!.doorPart[lineIdx] : '';
     const warn = !bare && sec!.warn[addr] ? ' scr-u-warn' : '';
-    return ' scr-in-' + inner + outer + excl + warn;
+    return ' scr-in-' + inner + outer + excl + door + warn;
 }
 
 export function sectionRowAttr(sec: SectionRowMap | null | undefined, lineIdx: number): string {

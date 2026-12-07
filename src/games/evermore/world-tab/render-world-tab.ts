@@ -14,8 +14,8 @@ function buildWorldTabHtml(): string {
         '<button class="scr-seg-btn" data-wld-preset="all">All</button>' +
         '</div>' +
         '<div class="scr-seg wld-modes" role="group" title="World view mode">' +
-        '<button class="scr-seg-btn scr-on" data-wld-mode="graph" title="Compact room-card graph">Graph</button>' +
-        '<button class="scr-seg-btn" data-wld-mode="atlas" title="Actual map renders sized by ROM header, connected via triggers and entrances">Map Atlas</button>' +
+        '<button class="scr-seg-btn" data-wld-mode="graph" title="Compact room-card graph">Graph</button>' +
+        '<button class="scr-seg-btn scr-on" data-wld-mode="atlas" title="Actual map renders sized by ROM header, connected via triggers and entrances (default)">Map Atlas</button>' +
         '</div>' +
         '<select class="wld-sel" id="wld-act" title="Filter by Act">' +
         '<option value="">All Acts</option>' +

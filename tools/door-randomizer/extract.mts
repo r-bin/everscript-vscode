@@ -11,7 +11,6 @@ import {
     ExtensionAllocator,
     OPCODE_END,
     OPCODE_LOAD_MAP,
-    SAVE_WRAM,
     copyInstructionBytes,
     encodeCallAndEnd,
     encodeNops,
@@ -218,19 +217,9 @@ function resolveCallSites(rom: ScriptRom, edge: WorldEdge, rsCache: Map<number, 
     return sites;
 }
 
-function scanExistingWrites(rom: ScriptRom, ins: Instruction, state: ExistingPrepWrites): void {
-    if (ins.opcode === 0x59) state.hasChangeMusic = true;
-    if (ins.opcode === 0x86) state.hasMusicVolume = true;
-    const f = vm.facts(ins);
-    if (f.k === 'write' && f.area === 'save') {
-        if (f.addr === SAVE_WRAM.ENTER_DIR_ADDR) state.hasEnterDir = true;
-        if (f.addr === SAVE_WRAM.CHANGE_MUSIC_ADDR) state.hasChangeMusic = true;
-        if (f.addr === SAVE_WRAM.MAP_PALETTE_ADDR) state.hasMapPalette = true;
-        if (f.addr === SAVE_WRAM.DOG_FORM_ADDR) state.hasDogForm = true;
-        if (f.addr === SAVE_WRAM.CURRENCY_ADDR) state.hasCurrency = true;
-        if (f.addr === SAVE_WRAM.PACIFIED_ADDR) state.hasPacified = true;
-    }
-    void rom;
+/** What the prep already writes: the door contract's rule (script-model/door-contract.ts). */
+function scanExistingWrites(ins: Instruction, state: ExistingPrepWrites): void {
+    model.noteArrivalWrite(state, ins.opcode, vm.facts(ins));
 }
 
 function buildExtractedEdge(
@@ -245,15 +234,7 @@ function buildExtractedEdge(
     const prepTexts: string[] = [];
     const directPrepAddrs = new Set<number>();
     const seenAddrs = new Set<number>();
-    const existingWrites: ExistingPrepWrites = {
-        hasEnterDir: false,
-        hasChangeMusic: false,
-        hasMusicVolume: false,
-        hasMapPalette: false,
-        hasDogForm: false,
-        hasCurrency: false,
-        hasPacified: false,
-    };
+    const existingWrites: ExistingPrepWrites = model.noArrivalWrites();
 
     for (const line of ees.exitScript) {
         if (line.addr <= 0 || !rom.contains(line.addr) || seenAddrs.has(line.addr)) continue;
@@ -266,7 +247,7 @@ function buildExtractedEdge(
         }
         prepBytes.push(...bytes);
         prepTexts.push(line.text);
-        scanExistingWrites(rom, ins, existingWrites);
+        scanExistingWrites(ins, existingWrites);
         if (!line.note?.startsWith('from ')) {
             directPrepAddrs.add(line.addr);
         }

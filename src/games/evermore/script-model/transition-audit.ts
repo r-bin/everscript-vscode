@@ -47,6 +47,10 @@ export interface EntranceCandidate {
 export interface EnterInvariantAudit {
     mapId: number; mapName: string; entry: number;
     checksInAnimation: boolean; checksChangeMusic: boolean; hasOwnLoadMap: boolean; selectorsRead: string[];
+    /** The same reads as cells: `"addr"` (a save-area byte or word) or `"addr:bit"` (a flag). */
+    selectorCells: string[];
+    /** The enter script starts a song itself (`0x33 music`), so the arrival need not. */
+    startsMusic: boolean;
     invariants: { setsDogBreed: boolean; setsCurrency: boolean; setsPacified: boolean; setsMapPalette: boolean; setsMusicVolume: boolean; touchesPartySplit: boolean };
 }
 
@@ -351,15 +355,18 @@ export function auditEnterScript(profile: ScriptProfile): EnterInvariantAudit {
     const checksInAnimation = readMap.get(0x22EB)?.bits.includes(5) ?? false;
     const checksChangeMusic = readMap.has(0x238D);
     const selectorsRead: string[] = [];
+    const selectorCells: string[] = [];
 
     for (const r of profile.memory.saveReads) {
         if (HANDSHAKE_CELLS.has(r.addr) && r.addr !== 0x238D && r.addr !== 0x238F) {
             selectorsRead.push(r.name);
+            selectorCells.push(String(r.addr));
         }
         for (const bit of r.bits) {
             if (HANDSHAKE_FLAGS.has(`${r.addr}:${bit}`) && !(r.addr === 0x22EB && bit === 5)) {
                 const name = flagName(r.addr, bit) || `$${r.addr.toString(16)}:${bit}`;
                 selectorsRead.push(name);
+                selectorCells.push(`${r.addr}:${bit}`);
             }
         }
     }
@@ -372,6 +379,8 @@ export function auditEnterScript(profile: ScriptProfile): EnterInvariantAudit {
         checksChangeMusic,
         hasOwnLoadMap: profile.reason === 'enter_redirect',
         selectorsRead: [...new Set(selectorsRead)],
+        selectorCells: [...new Set(selectorCells)],
+        startsMusic: opSet.has(0x33),
         invariants: {
             setsDogBreed: writeMap.has(0x2443),
             setsCurrency: writeMap.has(0x2348),

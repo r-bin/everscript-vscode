@@ -2,13 +2,19 @@
 // filter chip, overview problem list, and swappable next-room-prep script inspector. Pure HTML.
 
 import { highlightScript } from '../../script-vm/highlight';
+import type { DoorContract } from '../../script-model/door-contract-types';
 import type {
     EdgeExitScript, ExitBlockAudit, ExitBlockQuality, ExitScriptLine, ExitScriptLineRole, WorldEdge, WorldGraph,
 } from '../../script-model/world-graph-types';
+import {
+    debugLens, doorBadgeHtml, doorLensActive, doorRank, doorStyle, doorTip, doorTriggerClass, renderDoorOverviewHtml,
+} from './world-doors.dom';
 
 export interface EdgeScriptState {
     loading: boolean;
     script: EdgeExitScript | null;
+    /** The edge's door contract (exit part, entrance part, missing commands). */
+    contract?: DoorContract | null;
     error?: string;
 }
 
@@ -36,18 +42,19 @@ export function debugQualityOf(e: Pick<WorldEdge, 'exitBlock' | 'reason' | 'spli
 }
 
 /** Edge stroke color and dash in Debug Mode. */
-export function debugStyle(e: Pick<WorldEdge, 'exitBlock' | 'reason' | 'splitClean' | 'unknownPreOps'>): { color: string; label: string; dash?: string } {
-    return DEBUG_STYLE[debugQualityOf(e)];
+export function debugStyle(e: WorldEdge): { color: string; label: string; dash?: string } {
+    return doorLensActive() ? doorStyle(e) : DEBUG_STYLE[debugQualityOf(e)];
 }
 
-/** Pick the worst-quality edge inside a parallel bundle so Red/Yellow issues stay visible. */
+/** Pick the worst edge inside a parallel bundle (by the active lens) so Red/Yellow issues stay visible. */
 export function debugWorstEdge(graph: WorldGraph, edgeIds: readonly number[], fallback: WorldEdge): WorldEdge {
+    const rank = (x: WorldEdge) => (doorLensActive() ? doorRank(x) : RANK[debugQualityOf(x)]);
     let worst = fallback;
-    let bestRank = RANK[debugQualityOf(fallback)];
+    let bestRank = rank(fallback);
     for (const id of edgeIds) {
         const cand = graph.edges[id];
         if (!cand) continue;
-        const r = RANK[debugQualityOf(cand)];
+        const r = rank(cand);
         if (r > bestRank) { bestRank = r; worst = cand; }
     }
     return worst;
@@ -72,6 +79,7 @@ export function debugChipHtml(g: WorldGraph, on: boolean): string {
 
 /** Tooltip suffix in Debug Mode. */
 export function debugTip(e: WorldEdge): string {
+    if (doorLensActive()) return doorTip(e);
     const q = debugQualityOf(e);
     const st = DEBUG_STYLE[q];
     const a = e.exitBlock;
@@ -82,6 +90,7 @@ export function debugTip(e: WorldEdge): string {
 
 /** Compact quality pill for room exit rows in Debug Mode. */
 export function debugBadgeHtml(e: WorldEdge): string {
+    if (doorLensActive()) return doorBadgeHtml(e);
     const q = debugQualityOf(e);
     const st = DEBUG_STYLE[q];
     const tip = e.exitBlock ? `${st.label}: ${e.exitBlock.reason}` : st.label;
@@ -90,6 +99,7 @@ export function debugBadgeHtml(e: WorldEdge): string {
 
 /** CSS class for a Map Atlas trigger rectangle in Debug Mode (worst quality among its exits). */
 export function triggerDebugClass(edges: readonly WorldEdge[]): string {
+    if (doorLensActive()) return doorTriggerClass(edges);
     let worst: ExitBlockQuality = 'na';
     for (const e of edges) {
         const q = debugQualityOf(e);
@@ -149,6 +159,7 @@ function fallbackExitLines(e: WorldEdge): ExitScriptLine[] {
 
 /** Overview panel when Debug Mode is active and no edge/room is selected. */
 export function renderDebugOverviewHtml(g: WorldGraph): string {
+    if (debugLens() === 'doors') return renderDoorOverviewHtml(g);
     const c = debugCounts(g.edges);
     const problemEdges = g.edges
         .filter((e) => { const q = debugQualityOf(e); return q === 'poor' || q === 'review'; })

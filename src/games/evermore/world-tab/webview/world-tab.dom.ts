@@ -2,8 +2,12 @@
 // Bundled by tools/bundle-pages.mts as dist/webview/world-tab.js (global WorldTab).
 // Strictly follows webview-dom-safety: dataset bind guard, target walk-up, [hidden] CSS, no alerts.
 
-import type { ConnectionKind, EdgeExitScript, WorldGraph } from '../../script-model/world-graph-types';
+import type { ConnectionKind, WorldGraph } from '../../script-model/world-graph-types';
+import { statsHtml } from './world-inspector-format.dom';
 import type { EdgeScriptState } from './world-debug.dom';
+import { debugLens, setDoorSummaries } from './world-doors.dom';
+import { doorLensClick, hudLegend, onDoorsMessage, type OpenScript, type WorldMessage } from './world-doors-bind.dom';
+import { boxAround, fitTransform, layoutFitBox, type Box } from './world-fit.dom';
 import { layoutWorldAtlas, visibleAtlasRooms, type AtlasLayout } from './world-atlas-layout.dom';
 import { atlasBranchGroups, branchDecision } from './world-atlas-branches.dom';
 import { createAtlasRenderQueue, renderAtlasViewportSvgHtml, type AtlasSyncStatus } from './world-atlas-render.dom';
@@ -17,7 +21,7 @@ import {
 type ViewMode = 'graph' | 'atlas';
 const GRAPH_HUD = 'Hover room to trace · Pinch / ⌘+Scroll to zoom · Two-finger / Drag to pan · Esc clears focus';
 
-function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom: ((id: number) => void) | null): void {
+function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom: ((id: number) => void) | null, openScript: OpenScript | null = null): void {
     if (typeof window === 'undefined' || !window.addEventListener) return;
     const pane = document.querySelector<HTMLElement>('.wld-pane');
     if (!pane || !pane.dataset || pane.dataset.wldBound) return;
@@ -30,7 +34,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         graph: null as WorldGraph | null,
         layout: null as GraphLayout | null,
         atlasLayout: null as AtlasLayout | null,
-        viewMode: 'graph' as ViewMode,
+        viewMode: 'atlas' as ViewMode, // the Map Atlas is the default view (owner, 2026-12-07)
         requested: false,
         error: '',
         preset: 'doors' as WorldPreset,
@@ -41,7 +45,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         debugMode: false,
         showDetails: false,
         chainsCollapsed: false,
-        edgeScripts: new Map<number, EdgeScriptState>(),
+        edgeScripts: new Map<number, EdgeScriptState>(), doorsRequested: false,
         actFilter: '',
         query: '',
         selectedRoom: null as number | null,
@@ -77,13 +81,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     });
 
     function updateHud(status?: AtlasSyncStatus): void {
-        const audit = st.debugMode
-            ? 'Exit Debug · Green=Easily identified · Yellow=Needs review · Red=Way too much script / missed · '
-            : st.requirementsMode
-            ? 'Requirements · Orange 🐕=Dog only · Blue 👦=Boy only · Purple 🔒=condition · Teal ⇢=sets next room · '
-            : st.randomisableOnly
-            ? 'Randomisable audit · Green=1:1 Optimal · Amber=1:1 Review · Cyan dashed=One-way/Unpaired · '
-            : '';
+        const audit = hudLegend(st);
         if (st.viewMode !== 'atlas') { elHud.textContent = audit + GRAPH_HUD; return; }
         const progress = status ? ` · ${status.loaded}/${status.onScreen} maps rendered` : '';
         elHud.textContent = `${audit}Map Atlas · Pink=Step-on · Yellow=B-trig · Green=Entrance${progress} · Pinch/⌘+Scroll zoom · Two-finger/Drag pan`;
@@ -104,28 +102,15 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         elViewport.setAttribute('transform', `translate(${st.tx.toFixed(1)},${st.ty.toFixed(1)}) scale(${st.scale.toFixed(3)})`);
     }
 
-    function fitToBox(box: { x: number; y: number; w: number; h: number }): void {
-        const rect = elWrap.getBoundingClientRect();
-        const vw = Math.max(300, rect.width || 900);
-        const vh = Math.max(240, rect.height || 580);
-        const minFit = st.viewMode === 'atlas' ? 0.02 : 0.18;
-        const maxFit = st.viewMode === 'atlas' ? 2.5 : 1.8;
-        const s = Math.max(minFit, Math.min(maxFit, Math.min(vw / Math.max(1, box.w), vh / Math.max(1, box.h)) * 0.92));
-        st.scale = s;
-        st.tx = (vw - box.w * s) / 2 - box.x * s;
-        st.ty = (vh - box.h * s) / 2 - box.y * s;
+    function fitToBox(box: Box): void {
+        Object.assign(st, fitTransform(box, elWrap.getBoundingClientRect(), st.viewMode === 'atlas'));
         applyTransform();
         syncAtlasNow();
     }
 
     function fitGraph(): void {
         const lay = activeLayout();
-        if (!lay) return;
-        if (st.actFilter) {
-            const z = lay.zones.find((zone) => zone.act === st.actFilter);
-            if (z) { fitToBox({ x: z.x - 16, y: z.y - 16, w: z.w + 32, h: z.h + 32 }); return; }
-        }
-        fitToBox({ x: 0, y: 0, w: lay.width, h: lay.height });
+        if (lay) fitToBox(layoutFitBox(lay, st.actFilter));
     }
 
     function fitRoomFocus(mapId: number): void {
@@ -154,10 +139,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     function renderStats(): void {
         if (!st.graph) { elStats.textContent = st.error || 'Loading…'; return; }
-        const s = st.graph.stats;
-        elStats.innerHTML = `<b>${s.totalRooms}</b> rooms · <b>${s.totalEdges}</b> exits · <b>${s.totalEntrances}</b> entrances · ` +
-            `<b>${s.coupledPairs}</b> 1:1 pairs · <b>${s.cutsceneChains}</b> cutscene chains · ` +
-            `<span class="wld-clean-stat">${s.cleanEdges} clean</span> / <span class="wld-dirty-stat">${s.dirtyEdges} dirty</span>`;
+        elStats.innerHTML = statsHtml(st.graph.stats);
     }
 
     function renderGraph(): void {
@@ -191,13 +173,9 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     function renderInspector(): void {
         if (!st.graph) { elSide.innerHTML = `<div class="scr-empty">${esc(st.error || 'No graph loaded.')}</div>`; return; }
-        elSide.innerHTML = renderInspectorHtml(
-            st.graph,
-            { room: st.selectedRoom, edge: st.selectedEdge, chain: st.selectedChain, bundleIds: st.selectedBundle },
-            Boolean(gotoRoom),
-            st.debugMode,
-            st.selectedEdge !== null ? st.edgeScripts.get(st.selectedEdge) : undefined,
-        );
+        const sel = { room: st.selectedRoom, edge: st.selectedEdge, chain: st.selectedChain, bundleIds: st.selectedBundle };
+        const script = st.selectedEdge !== null ? st.edgeScripts.get(st.selectedEdge) : undefined;
+        elSide.innerHTML = renderInspectorHtml(st.graph, sel, Boolean(gotoRoom), st.debugMode, script, Boolean(openScript));
     }
 
     function requestEdgeScript(edgeId: number | null): void {
@@ -206,6 +184,13 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         if (cur && (cur.loading || cur.script)) return;
         st.edgeScripts.set(edgeId, { loading: true, script: null });
         post({ command: 'worldEdgeScript', edgeId, splitForest: st.splitForest });
+    }
+
+    /** Every edge's door verdict, once per graph, when the door lens is shown. */
+    function requestDoors(): void {
+        if (!st.debugMode || debugLens() !== 'doors' || st.doorsRequested || !st.graph) return;
+        st.doorsRequested = true;
+        post({ command: 'worldDoors', splitForest: st.splitForest });
     }
 
     function clearSelection(): void {
@@ -223,6 +208,9 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         st.layout = graph ? layoutWorldGraph(graph) : null;
         st.atlasLayout = null;
         st.edgeScripts.clear();
+        st.doorsRequested = false;
+        setDoorSummaries(null);
+        requestDoors();
         atlasQueue.reset();
         refreshAll();
         if (activeLayout()) fitGraph();
@@ -293,10 +281,11 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         if (t.closest('[data-wld-req]')) { st.requirementsMode = !st.requirementsMode; if (st.requirementsMode) st.debugMode = false; refreshAll(); return; }
         if (t.closest('[data-wld-debug]')) {
             st.debugMode = !st.debugMode;
-            if (st.debugMode) { st.requirementsMode = false; requestEdgeScript(st.selectedEdge); }
+            if (st.debugMode) { st.requirementsMode = false; requestEdgeScript(st.selectedEdge); requestDoors(); }
             refreshAll();
             return;
         }
+        if (doorLensClick(t, openScript, () => { requestDoors(); refreshAll(); })) return;
         if (t.closest('[data-wld-bundle]')) { st.bundleEdges = !st.bundleEdges; refreshAll(); return; }
         if (t.closest('[data-wld-details]')) { st.showDetails = !st.showDetails; renderFilters(); return; }
         if (t.closest('[data-wld-toggle-chains]')) { st.chainsCollapsed = !st.chainsCollapsed; renderGraph(); return; }
@@ -326,11 +315,8 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             const cid = Number(chainEl.dataset.wldChain);
             st.selectedChain = cid; st.selectedRoom = null; st.selectedEdge = null; st.selectedBundle = null;
             const boxes = st.graph.cutsceneChains[cid]?.rooms.map((id) => lay.pos[id]).filter(Boolean) ?? [];
-            if (boxes.length) {
-                const minX = Math.min(...boxes.map((b) => b.x)) - 40, minY = Math.min(...boxes.map((b) => b.y)) - 40;
-                const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + 40, maxY = Math.max(...boxes.map((b) => b.y + b.h)) + 40;
-                fitToBox({ x: minX, y: minY, w: maxX - minX, h: maxY - minY });
-            }
+            const around = boxAround(boxes);
+            if (around) fitToBox(around);
             renderGraph(); renderInspector();
             return;
         }
@@ -374,7 +360,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     elSearch.addEventListener('input', () => { st.query = elSearch.value.trim(); renderGraph(); });
 
     window.addEventListener('message', (ev) => {
-        const msg = ev.data as { command?: string; graph?: WorldGraph | null; splitGraph?: WorldGraph | null; error?: string; mapId?: number; imageUri?: string | null; edgeId?: number; script?: EdgeExitScript | null };
+        const msg = ev.data as WorldMessage;
         if (!msg) return;
         if (msg.command === 'worldGraph') {
             st.rawGraph = msg.graph ?? null;
@@ -383,8 +369,12 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             return;
         }
         if (msg.command === 'worldEdgeScript' && typeof msg.edgeId === 'number') {
-            st.edgeScripts.set(msg.edgeId, { loading: false, script: msg.script ?? null, error: msg.error });
+            st.edgeScripts.set(msg.edgeId, { loading: false, script: msg.script ?? null, contract: msg.contract ?? null, error: msg.error });
             if (st.debugMode && st.selectedEdge === msg.edgeId) renderInspector();
+            return;
+        }
+        if (msg.command === 'worldDoors') {
+            if (onDoorsMessage(msg, st.splitForest && Boolean(st.splitGraph)) && st.debugMode) { renderFilters(); renderGraph(); renderInspector(); }
             return;
         }
         if (msg.command === 'worldMapRender' && typeof msg.mapId === 'number') {

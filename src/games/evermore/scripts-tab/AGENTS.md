@@ -41,6 +41,10 @@ Not to be confused with `src/games/evermore/script-vm/` (the bytecode decoder), 
 - Music bytes remain visible raw; verified commands and the narrowly traced `$9C`/`$D3` driver-state values and `$0A`/`$1E` track timer values may be annotated. Other stream bytes remain unclassified.
 - The simulation is work in progress: its failures come back as `error` and the tab keeps
   showing the decoded bytes. Never hide the bytes behind it.
+- An `exit_room` block marks its door-contract halves (`sectionMap` → `doorPart`): `scr-door-exit` rows
+  stay at the trigger, `scr-door-entry` rows (next-room prep + `load_map`) move to the entrance
+  (`docs/door-randomizer/door-contract.md`). `scrOpenDoor(room, key, atHex)` is the page-scope opener
+  the World tab calls; `atHex` is upper-case like `tr[data-addr]`.
 - Page files stay ≤ 250 lines each; commands start with `scripts` (music owns `music*`).
 
 ## Tests

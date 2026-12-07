@@ -9,6 +9,7 @@ import {
     debugBadgeHtml, debugChipHtml, debugStyle, debugTip, debugWorstEdge,
     renderDebugOverviewHtml, renderEdgeDebugPanelHtml, type EdgeScriptState,
 } from './world-debug.dom';
+import { debugLens, debugLensBarHtml, renderDoorContractHtml } from './world-doors.dom';
 
 const KIND_ORDER = Object.keys(KIND_META) as ConnectionKind[];
 const ACT_LIST: readonly WorldAct[] = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'];
@@ -67,6 +68,7 @@ export function renderFiltersHtml(
         `<span class="wld-dot"></span>Randomisable <b>${randoCount}</b></button>` +
         requirementsChipHtml(g, requirementsMode) +
         debugChipHtml(g, debugMode) +
+        (debugMode ? debugLensBarHtml(g) : '') +
         (hasSplitForest ? `<label class="scr-check" title="Show Dark Forest (0x22) as 2 pseudo rooms (Part 1 & Part 2) with maze maps and dedicated entrances/exits"><input type="checkbox" id="wld-split-forest"${splitForest ? ' checked' : ''}> Dark Forest (2 parts)</label>` : '') +
         `<button class="scr-chip wld-cat${bundleEdges ? ' wld-cat-on' : ''}" data-wld-bundle="1" style="--kcol:#4fc1ff" ` +
         `title="Collapse parallel links between the same two rooms">Bundle parallel</button>` +
@@ -136,6 +138,7 @@ export function renderInspectorHtml(
     hasGotoRoom: boolean,
     debugMode = false,
     edgeScript?: EdgeScriptState,
+    canOpenScripts = false,
 ): string {
     const clearBtn = `<button class="scr-btn wld-clear" data-wld-clear="1" title="Clear focus (Esc)">Clear Focus</button>`;
     if (sel.chain !== null && g.cutsceneChains[sel.chain]) {
@@ -177,7 +180,9 @@ export function renderInspectorHtml(
             `<span>Guards</span><span>${e.guards.length ? e.guards.map((x) => `<code>${esc(x)}</code>`).join('<br>') : '<span class="scr-dim">none</span>'}</span>` +
             `<span>Split</span><span>${e.splitClean ? '<span class="wld-ok">clean</span>' : `<span class="wld-bad">${esc(e.unknownPreOps.join('; '))}</span>`}</span>` +
             `</div>` +
-            (debugMode ? renderEdgeDebugPanelHtml(e, edgeScript) : '') +
+            (!debugMode ? '' : debugLens() === 'doors'
+                ? renderDoorContractHtml(g, e, edgeScript?.contract, Boolean(edgeScript?.loading), canOpenScripts)
+                : renderEdgeDebugPanelHtml(e, edgeScript)) +
             edgeRequirementsHtml(e) +
             edgeExtractionHtml(e) +
             (e.pairedEdgeId !== null ? `<button class="scr-btn wld-jump" data-wld-edge="${e.pairedEdgeId}">Inspect Reverse Edge #${e.pairedEdgeId}</button>` : '') +

@@ -154,3 +154,35 @@
 .wld-trig.wld-trig-dbg-good{stroke:#3fb950;stroke-width:2.2}
 .wld-trig.wld-trig-dbg-review{stroke:#eab308;stroke-width:2.2}
 .wld-trig.wld-trig-dbg-poor{stroke:#f85149;stroke-width:2.5}
+/* Debug Mode, door lens (world-doors.dom.ts): green ok, yellow fixable, red broken, blue unmeasured, grey not a door. */
+.wld-lensbar{display:inline-flex;gap:2px;padding:1px;border:1px solid var(--scr-line);border-radius:5px}
+.wld-lens{font-size:11px}
+.wld-door-c-ok{color:#3fb950}.wld-door-c-fixable{color:#eab308}.wld-door-c-broken{color:#f85149}
+.wld-door-summary{grid-template-columns:repeat(5,1fr)}
+.wld-dbg-sum.wld-door-ok,.wld-dbg-banner.wld-door-ok{border-color:rgba(63,185,80,.55);color:#3fb950}
+.wld-dbg-sum.wld-door-fixable,.wld-dbg-banner.wld-door-fixable{border-color:rgba(234,179,8,.55);color:#eab308}
+.wld-dbg-sum.wld-door-broken,.wld-dbg-banner.wld-door-broken{border-color:rgba(248,81,73,.55);color:#f85149}
+.wld-dbg-sum.wld-door-unmeasured,.wld-dbg-banner.wld-door-unmeasured{border-color:rgba(79,193,255,.5);color:#4fc1ff}
+.wld-dbg-sum.wld-door-not_door,.wld-dbg-banner.wld-door-not_door{border-color:rgba(110,118,129,.45);color:var(--scr-dim)}
+.wld-dbg-banner[class*="wld-door-"] .wld-dbg-breason{color:var(--vscode-foreground,#ccc)}
+.wld-door-erow{border-left:3px solid transparent;padding-left:5px}
+.wld-door-erow.wld-door-broken{border-left-color:#f85149}.wld-door-erow.wld-door-fixable{border-left-color:#eab308}
+.wld-trig.wld-trig-door-ok{stroke:#3fb950;stroke-width:2.2}
+.wld-trig.wld-trig-door-fixable{stroke:#eab308;stroke-width:2.2}
+.wld-trig.wld-trig-door-broken{stroke:#f85149;stroke-width:2.5}
+.wld-trig.wld-trig-door-unmeasured{stroke:#4fc1ff;stroke-width:1.8;stroke-dasharray:2 3}
+.wld-dbg-line.wld-door-l-exit{background:rgba(100,116,139,.08)}
+.wld-dbg-line.wld-door-l-hygiene{background:rgba(79,193,255,.07)}
+.wld-dbg-line.wld-door-l-missing{background:rgba(248,81,73,.12)}
+.wld-dbg-line.wld-door-l-prep,.wld-dbg-line.wld-door-l-load{background:rgba(63,185,80,.07)}
+.wld-door-t-exit{background:rgba(148,163,184,.2);color:#94a3b8}
+.wld-door-t-hygiene{background:rgba(79,193,255,.18);color:#4fc1ff}
+.wld-door-t-missing{background:rgba(248,81,73,.25);color:#f85149}
+.wld-door-t-prep,.wld-door-t-load{background:rgba(63,185,80,.2);color:#3fb950}
+.wld-door-items{grid-template-columns:auto 1fr;align-items:start}
+.wld-door-st{font:700 9.5px var(--scr-mono);padding:1px 4px;border-radius:3px;text-align:center;align-self:start}
+.wld-door-st-set{background:rgba(63,185,80,.2);color:#3fb950}
+.wld-door-st-added{background:rgba(79,193,255,.18);color:#4fc1ff}
+.wld-door-st-missing{background:rgba(248,81,73,.25);color:#f85149}
+.wld-door-st-stale{background:rgba(234,179,8,.22);color:#eab308}
+.wld-door-st-na{background:rgba(128,128,128,.14);color:var(--scr-dim)}

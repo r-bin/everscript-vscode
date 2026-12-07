@@ -57,7 +57,14 @@ npm run govern -- -- node tools/door-randomizer/walk-doors.mts --cross both     
 node tools/door-randomizer/walk-doors.mts --rooms 25,33 --cross none --json out/door-randomizer/walk-test.json
 node tools/door-randomizer/walk-report.mts out/door-randomizer/walk-doors.json         # Markdown tables
 node tools/door-randomizer/walk-classify.mts                                           # pool decisions → out/door-randomizer/pool.json
+node tools/door-randomizer/walk-classify.mts --verdicts src/games/evermore/script-model/door-walk.json  # the World tab's Doors lens
 ```
+
+`--verdicts` writes the decisions, the walk's own outcome and the matrix counts per transition (no ROM
+bytes) into the checked-in `door-walk.json`. Regenerate it after a new walk; the World tab reads it for
+the US ROM ([door-contract.md](../../docs/door-randomizer/door-contract.md)). The cross-act hygiene in
+`chaos.mts` encodes the door contract's `arrivalHygieneOps` (`script-model/door-contract.ts`): change the
+rules there, not here.
 
 - `walk-harness.mts` builds the harness ROM. Each extracted call site calls a stub (`SITE = edge id`),
   then the probe at `$B2:8000`. The probe writes `MARK = $A5A5` and waits while `ARRIVAL == $FFFF`.

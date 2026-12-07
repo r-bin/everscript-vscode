@@ -4,6 +4,7 @@
 //   node tools/door-randomizer/walk-classify.mts [--walk out/door-randomizer/walk-doors.json]
 //        [--fix out/door-randomizer/walk-fix.json] [--graph out/door-graph.json]
 //        [--spoiler out/door-randomizer/baseline-spoiler.json] [--json out/door-randomizer/pool.json]
+//        [--verdicts src/games/evermore/script-model/door-walk.json]   (needs npm run build:ts)
 //
 // Inputs come from `npm run door:graph -- --json`, `npm run door:rando -- --spoiler ...` and walk-doors.mts.
 
@@ -117,6 +118,38 @@ for (const c of hygiene) (byArrival.get(c.arrivalEdge) ?? byArrival.set(c.arriva
 for (const [edgeId, runs] of byArrival) decisions.push(entranceDecision(edgeId, runs));
 
 fs.writeFileSync(opt('json', 'out/door-randomizer/pool.json'), JSON.stringify(decisions, null, 1));
+
+// --verdicts <file>: the same decisions plus the walk's own outcome and the matrix counts, keyed per
+// transition, for the World tab's door lens (src/games/evermore/script-model/door-walk.json).
+if (argv.includes('--verdicts')) {
+    const { createRequire } = await import('node:module');
+    const model = createRequire(import.meta.url)('../../dist/games/evermore/script-model');
+    const strip = (x: Decision) => ({ group: x.group, reason: x.reason, detail: x.detail });
+    const verdicts = new Map<number, any>();
+    for (const e of graph.edges) {
+        const w = exitOf.get(e.id);
+        const walkText = !w ? '' : w.departure.fired === 'probe'
+            ? (w.arrivalEdgeFired !== e.id ? `took #${w.arrivalEdgeFired}` : (w.arrival?.status ?? 'fired'))
+            : `not fired (${w.departure.fired}${w.departure.how ? ': ' + w.departure.how : ''})`;
+        verdicts.set(e.id, { exit: null, walk: walkText, entrance: null });
+    }
+    for (const x of decisions) {
+        const v = verdicts.get(x.edgeId);
+        if (!v) continue;
+        if (x.role === 'exit') { v.exit = strip(x); continue; }
+        const runs = byArrival.get(x.edgeId) ?? [];
+        const own = exitOf.get(x.edgeId)?.arrival;
+        const song = own?.status === 'OK' ? own.song : null;
+        const musicWrong = song === null ? 0 : runs.filter((r) => r.outcome.status === 'OK' && r.outcome.song !== song).length;
+        v.entrance = { ...strip(x), ok: runs.filter((r) => r.outcome.status === 'OK').length, runs: runs.length, musicWrong };
+    }
+    const file = model.packDoorWalk(graph, {
+        about: 'Observed outcomes of the door walk (tools/door-randomizer/walk-doors.mts) classified by walk-classify.mts; no ROM bytes. docs/door-randomizer/door-contract.md',
+        measured: walk.measured ?? '2026-12-07',
+        rom: 'Secret of Evermore (US)',
+    }, verdicts);
+    fs.writeFileSync(opt('verdicts', 'src/games/evermore/script-model/door-walk.json'), JSON.stringify(file) + '\n');
+}
 const short = (id: number) => { const e = graph.edges[id]; return `#${id} ${hx(e.sourceMap)}→${hx(e.targetMap)}`; };
 const out: string[] = [];
 for (const role of ['exit', 'entrance'] as const) {

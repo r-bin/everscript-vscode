@@ -85,6 +85,10 @@
 .scr-pane .scr-rows tr.scr-in-outer-room_init td.scr-a{border-left:2px solid rgba(79,140,255,.6);box-shadow:inset 2px 0 0 0 transparent,inset 4px 0 0 0 rgba(var(--sec,140,140,140),.8)}
 .scr-pane .scr-rows tr.scr-in-outer-exit_room td.scr-a{border-left:2px solid rgba(255,110,80,.65);box-shadow:inset 2px 0 0 0 transparent,inset 4px 0 0 0 rgba(var(--sec,140,140,140),.8)}
 .scr-pane .scr-rows tr.scr-exit-excl td.scr-s{opacity:.78}
+.scr-pane .scr-rows tr.scr-door-exit td.scr-s{box-shadow:inset 3px 0 0 0 rgba(148,163,184,.85)}
+.scr-pane .scr-rows tr.scr-door-entry td.scr-s{box-shadow:inset 3px 0 0 0 rgba(63,185,80,.9);background-color:rgba(63,185,80,.06)}
+.scr-door-leg{font-size:10px;padding:0 5px;border-radius:3px;margin-left:4px;line-height:1.5}
+.scr-door-leg-exit{background:rgba(148,163,184,.2);color:#94a3b8}.scr-door-leg-entry{background:rgba(63,185,80,.18);color:#3fb950}
 .scr-rows tr.scr-u-warn td.scr-s{background-color:rgba(204,167,0,.09)}
 .scr-rows tr[class*="scr-role-"]:not(.scr-role-init) td.scr-s{background-color:rgba(var(--role),.10)}
 .scr-pane .scr-rows.scr-has-blocks tr[class*="scr-role-"]:not(.scr-u-warn) td.scr-s{background-color:transparent}

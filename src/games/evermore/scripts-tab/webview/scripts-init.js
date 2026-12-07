@@ -73,6 +73,17 @@ function scrJumpExit(value) {
   scrRunPendingJump();
 }
 
+/** The World tab's "Open in Scripts" (a page global): that room's trigger script, flashed at the door's load_map. */
+function scrOpenDoor(mapId, scriptKey, atHex) {
+  _scr.view = 'room';
+  if (_scr.room !== mapId) scrSelectRoom(mapId);
+  _scr.script = scriptKey;
+  _scr.pendingJump = { scriptKey: scriptKey, atHex: atHex };
+  scrAskSim();
+  scrRender();
+  scrRunPendingJump();
+}
+
 /** A door picked on the map or in the list: open the room it is in at that script. */
 function scrArrive(value) {
   var i = value.indexOf('|');

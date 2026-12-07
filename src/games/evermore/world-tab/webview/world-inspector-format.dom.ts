@@ -7,7 +7,14 @@ import { isRandomisableDoor, randoAuditStyle } from './world-layout.dom';
 const esc = (s: unknown): string => String(s == null ? '' : s)
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 
-const codeListHtml = (items: readonly string[], empty = 'none'): string =>
+/** The header's one-line graph statistics. */
+export function statsHtml(s: WorldGraph['stats']): string {
+    return `<b>${s.totalRooms}</b> rooms · <b>${s.totalEdges}</b> exits · <b>${s.totalEntrances}</b> entrances · ` +
+        `<b>${s.coupledPairs}</b> 1:1 pairs · <b>${s.cutsceneChains}</b> cutscene chains · ` +
+        `<span class="wld-clean-stat">${s.cleanEdges} clean</span> / <span class="wld-dirty-stat">${s.dirtyEdges} dirty</span>`;
+}
+
+const codeListHtml =(items: readonly string[], empty = 'none'): string =>
     items.length ? items.map((s) => `<code>${esc(s)}</code>`).join(' ') : `<span class="scr-dim">${esc(empty)}</span>`;
 
 /** Format the Door Randomizer phase split for an edge: what relocates vs stays with the source room. */

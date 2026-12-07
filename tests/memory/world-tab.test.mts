@@ -239,6 +239,8 @@ async function dom(rom: Buffer | null) {
                                 contextLines: [],
                             } : null,
                         });
+                    } else if (m.command === 'worldDoors') {
+                        out.push({ command: 'worldDoors', measured: false, doors: syntheticGraph().edges.map((e) => ({ edgeId: e.id, compat: e.splitClean ? 'ok' : 'fixable', reasons: [e.splitClean ? 'synthetic' : 'missing: IN_ANIMATION'], missing: e.splitClean ? 0 : 1 })) });
                     } else out.push({ command: 'worldGraph', graph: syntheticGraph(), rom: true });
                 }
             }
@@ -247,12 +249,19 @@ async function dom(rom: Buffer | null) {
         }
     };
 
-    await test('renders default bundled Doors view in Graph mode without requesting map renders', async () => {
+    await test('opens in the Map Atlas (the default); Graph mode shows the bundled Doors view without map renders', async () => {
         await page.click('.tab[data-tab="world"]');
         await pump();
         const expectedRooms = rom ? 128 : 3;
+        assert.strictEqual(await page.locator('[data-wld-mode="atlas"].scr-on').count(), 1, 'Map Atlas is the default view');
+        assert.ok(await page.locator('#wld-viewport .wld-atlas-node').count() > 0, 'the atlas draws its rooms');
+        assert.ok(renderRequests.length > 0, 'the atlas asks for the on-screen maps');
+        if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-default-atlas.png') });
+        await page.click('[data-wld-mode="graph"]');
+        renderRequests.length = 0;
+        await pump();
         assert.strictEqual(await page.locator('[data-wld-mode="graph"].scr-on').count(), 1);
-        assert.strictEqual(renderRequests.length, 0, 'Graph mode should stay default and not render map thumbnails');
+        assert.strictEqual(renderRequests.length, 0, 'Graph mode does not render map thumbnails');
         assert.strictEqual(await page.locator('#wld-viewport .wld-node').count(), expectedRooms);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat]').count(), 4);
         assert.strictEqual(await page.locator('#wld-filters .wld-kchip').count(), 12);
@@ -538,6 +547,7 @@ async function dom(rom: Buffer | null) {
         await page.click('[data-wld-preset="doors"]');
         await page.click('[data-wld-debug]');
         assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 1);
+        await page.click('[data-wld-lens="quality"]');
         const hud = await page.textContent('#wld-hud');
         assert.ok(hud && hud.includes('Exit Debug'), 'HUD must display Exit Debug legend');
         const overviewText = await page.locator('#wld-side').innerText();
@@ -583,8 +593,53 @@ async function dom(rom: Buffer | null) {
         }
 
         await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-lens="doors"]');
         await page.click('[data-wld-debug]');
         assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 0);
+    });
+
+    await test('Debug door lens: every connection coloured by its door contract; exit part, entrance part, missing commands', async () => {
+        if (await page.locator('#wld-side [data-wld-clear]').count()) await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-preset="doors"]');
+        await page.click('[data-wld-debug]');
+        await pump();
+        assert.strictEqual(await page.locator('[data-wld-lens="doors"].scr-on').count(), 1, 'the door lens is the default');
+        assert.ok((await page.textContent('#wld-hud'))?.includes('Door lens'), 'HUD names the door lens');
+        const overview = await page.locator('#wld-side').innerText();
+        assert.ok(overview.includes('DOOR CONTRACTS') && overview.includes('WHY CONNECTIONS FAIL'), 'overview lists why connections fail');
+        if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-overview.png') });
+        if (rom) {
+            assert.ok(await page.locator('.wld-door-erow.wld-door-broken').count() >= 5, 'measured failures are listed');
+            // A landing the walk found trapped (0x25 → 0x41 and others; ids differ in the split-forest graph).
+            await page.locator('#wld-side .wld-door-erow', { hasText: 'trapped landing' }).locator('.wld-link').first().click();
+            await pump();
+            const side = await page.locator('#wld-side').innerText();
+            assert.ok(side.includes('EXIT PART') && side.includes('ENTRANCE PART') && side.includes('WHAT THE ROOM NEEDS'), 'contract sections');
+            assert.ok(side.includes('trapped landing'), 'the measured reason is shown');
+            assert.strictEqual(await page.locator('#wld-side .wld-dbg-banner.wld-door-broken').count(), 1);
+            const entrance = await page.locator('#wld-side .wld-dbg-code').nth(1).innerText();
+            assert.ok(entrance.includes('IN_ANIMATION') && entrance.includes('load_map('), 'the entrance part holds the moved prep and load_map');
+            assert.ok(await page.locator('#wld-side [data-wld-open-script]').count() === 1, 'Open in Scripts button');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-edge-155.png') });
+            await page.click('#wld-side [data-wld-open-script]');
+            await page.waitForTimeout(100);
+            assert.strictEqual(await page.locator('.tab[data-tab="scripts"].tab-active').count(), 1, 'the Scripts tab opens');
+            await page.click('.tab[data-tab="world"]');
+            await page.click('#wld-side [data-wld-clear]');
+            await page.selectOption('#wld-act', 'Gothica');
+            await page.click('[data-wld-mode="atlas"]');
+            await pump();
+            assert.ok(await page.locator('#wld-viewport .wld-trig-door-broken').count() >= 1, 'Atlas triggers carry the door verdict');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-atlas.png') });
+            await page.selectOption('#wld-act', '');
+            await page.click('[data-wld-mode="graph"]');
+        } else {
+            await page.locator('#wld-viewport .wld-edge').first().click({ force: true });
+            await pump();
+            assert.ok((await page.locator('#wld-side').innerText()).includes('EXIT PART'), 'contract panel renders');
+        }
+        if (await page.locator('#wld-side [data-wld-clear]').count()) await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-debug]');
     });
 
     if (rom) {

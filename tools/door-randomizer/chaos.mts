@@ -1,41 +1,24 @@
 // Chaos Mode shuffling (2-way bidirectional involution + one-way derangement),
 // cross-act invariant hygiene, and spoiler formatting for the Evermore Door Randomizer.
 
-import type { WorldEdge, WorldGraph, WorldNode } from '../../src/games/evermore/script-model';
+import { createRequire } from 'node:module';
+import type { ArrivalOp, ArrivalWrites, WorldEdge, WorldGraph, WorldNode } from '../../src/games/evermore/script-model';
 import {
-    SAVE_WRAM,
     encodeMusicFadeOut,
     encodeMusicVolume,
     encodeSaveByte,
     encodeSaveWord,
 } from './bytecode.mts';
 
-/** Dog form values written to DOG_FORM_REQUEST ($2443) per act. */
-export const ACT_DOG_FORM: Readonly<Record<string, number>> = {
-    Prehistoria: 2,  // Wolf
-    Antiqua: 6,      // Greyhound
-    Gothica: 8,      // Poodle
-    Podunk: 10,      // Podunk Dog
-    Omnitopia: 12,   // Toaster Dog
-};
+const require = createRequire(import.meta.url);
+const model = require('../../dist/games/evermore/script-model');
 
-/** Currency index values written to CURRENCY_CURRENT ($2348, u8) per act. */
-export const ACT_CURRENCY: Readonly<Record<string, number>> = {
-    Prehistoria: 0,  // Talons
-    Antiqua: 3,      // Jewels
-    Gothica: 6,      // Gold Coins
-    Omnitopia: 9,    // Credits
-};
+/** Dog form and currency per act: the door contract owns them (src/games/evermore/script-model/door-contract.ts). */
+export const ACT_DOG_FORM: Readonly<Record<string, number>> = model.ACT_DOG_FORM;
+export const ACT_CURRENCY: Readonly<Record<string, number>> = model.ACT_CURRENCY;
 
-export interface ExistingPrepWrites {
-    hasEnterDir: boolean;
-    hasChangeMusic: boolean;
-    hasMusicVolume: boolean;
-    hasMapPalette: boolean;
-    hasDogForm: boolean;
-    hasCurrency: boolean;
-    hasPacified: boolean;
-}
+/** What an arrival's own prep already writes (the door contract's `ArrivalWrites`). */
+export type ExistingPrepWrites = ArrivalWrites;
 
 export interface CoupledPairWiring {
     /** Doorway A (edge id): exiting A enters B from outside; leaving B returns to A. */
@@ -113,39 +96,18 @@ function shuffleInPlace<T>(arr: T[], rng: () => number): T[] {
 }
 
 /**
- * Emit cross-act invariant hygiene bytecode prepended to a relocated arrival script in Chaos Mode.
- * Ensures act dog breed, currency, music fade/reload, volume, palette, pacified state, and
- * enter direction do not leak across acts when arbitrary doors are connected.
+ * Emit cross-act invariant hygiene bytecode prepended to a relocated arrival script in Chaos Mode:
+ * the door contract's `arrivalHygieneOps` (walk-in direction, volume, palette, music restart, dog
+ * form, currency, pacified), encoded in its order. The World tab shows the same ops as text.
  */
 export function buildCrossActHygiene(targetRoom: WorldNode | undefined, existing: ExistingPrepWrites, enterDirection: number | null = null): number[] {
-    if (!targetRoom) return [];
+    const ops: ArrivalOp[] = model.arrivalHygieneOps(targetRoom, existing, enterDirection);
     const bytes: number[] = [];
-
-    // The walk-in direction belongs to the arrival. Vanilla door globals write it during the
-    // departure, so an arrival without its own write inherits whatever the departure left; 0 (no
-    // walk-in) strands the player on the return trigger. Write the edge's own direction.
-    if (!existing.hasEnterDir) {
-        bytes.push(...encodeSaveWord(SAVE_WRAM.ENTER_DIR_ADDR, enterDirection ?? 0));
-    }
-    if (!existing.hasMusicVolume) {
-        bytes.push(...encodeMusicVolume(0xFF));
-    }
-    if (!existing.hasMapPalette) {
-        bytes.push(...encodeSaveWord(SAVE_WRAM.MAP_PALETTE_ADDR, 0));
-    }
-    if (targetRoom.checksChangeMusic && !existing.hasChangeMusic) {
-        bytes.push(...encodeMusicFadeOut(), ...encodeSaveWord(SAVE_WRAM.CHANGE_MUSIC_ADDR, 1));
-    }
-    const dogForm = ACT_DOG_FORM[targetRoom.act];
-    if (dogForm !== undefined && !targetRoom.invariants?.setsDogBreed && !existing.hasDogForm) {
-        bytes.push(...encodeSaveWord(SAVE_WRAM.DOG_FORM_ADDR, dogForm));
-    }
-    const currency = ACT_CURRENCY[targetRoom.act];
-    if (currency !== undefined && !targetRoom.invariants?.setsCurrency && !existing.hasCurrency) {
-        bytes.push(...encodeSaveByte(SAVE_WRAM.CURRENCY_ADDR, currency));
-    }
-    if (!targetRoom.invariants?.setsPacified && !existing.hasPacified) {
-        bytes.push(...encodeSaveWord(SAVE_WRAM.PACIFIED_ADDR, 0));
+    for (const op of ops) {
+        if (op.kind === 'word') bytes.push(...encodeSaveWord(op.addr, op.value));
+        else if (op.kind === 'byte') bytes.push(...encodeSaveByte(op.addr, op.value));
+        else if (op.kind === 'musicFade') bytes.push(...encodeMusicFadeOut());
+        else bytes.push(...encodeMusicVolume(op.value));
     }
     return bytes;
 }
