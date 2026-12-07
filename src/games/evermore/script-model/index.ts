@@ -49,6 +49,9 @@ export {
     readDarkForestLayout, splitDarkForestGraph,
 } from './world-graph-forest';
 export type { DarkForestExit, DarkForestPartBounds, DarkForestLayout, ForestSide } from './world-graph-forest';
+export { PSEUDO_ROOMS, pseudoRoomId, pseudoRoomPart } from './pseudo-rooms';
+export type { PseudoRoomPart, PseudoRoomSpec } from './pseudo-rooms';
+export { splitPseudoRooms } from './world-graph-split';
 export { evaluateExitBlockQuality, annotateExitBlockAudits, extractEdgeExitScript } from './exit-block-audit';
 export { classifyConnectionKind, findCutsceneDetourEdgeIds, traceCutsceneChains } from './world-graph-pairing';
 export type {

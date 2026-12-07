@@ -9,7 +9,7 @@
 import { ScriptRom, decodeAt, facts } from '../script-vm';
 import {
     buildDoorContract, buildWorldGraph, doorExclusions, doorVerdicts, extractEdgeExitScript, flagName, inspectTransitionGlobals, memoryName,
-    readDarkForestLayout, splitDarkForestGraph,
+    readDarkForestLayout, splitDarkForestGraph, splitPseudoRooms,
     type DoorCompatSummary, type DoorContract, type DoorVerdict, type EdgeExitScript, type TransitionGlobalInfo, type WorldEdge, type WorldGraph,
 } from '../script-model';
 import { identifyEvermoreVariant } from '../variant-resolver';
@@ -83,7 +83,8 @@ function graphFor(deps: WorldHostDeps): WorldGraph | null {
     const graph = buildWorldGraph(sr);
     _cache.graph = graph;
     const forest = readDarkForestLayout(sr);
-    _cache.splitGraph = forest ? splitDarkForestGraph(graph, forest) : null;
+    // Pseudo rooms (opt out in the page): the Dark Forest's two parts, then the reused maps (pseudo-rooms.ts).
+    _cache.splitGraph = splitPseudoRooms(forest ? splitDarkForestGraph(graph, forest) : graph);
     for (const g of [graph, _cache.splitGraph]) if (g) markExclusions(g, entry.rom);
     return graph;
 }

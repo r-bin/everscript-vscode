@@ -109,6 +109,8 @@ export interface WorldEdge {
     alternativeConditions?: EdgeConditionText[];
     /** Writes the destination's enter script reads before writing: which logical room / arrival (one list per variant). */
     roomSelectors?: string[][];
+    /** The same writes as cells (`bit` is a bit index), so a pseudo-room split can read the value (world-graph-split.ts). */
+    roomSelectorWrites?: { addr: number; bit?: number; value: number | null }[][];
     /** False when no analysed path reaches the load (conditions unknown). */
     conditionsKnown?: boolean;
     /** Exit-block detection quality audit for World tab Debug Mode. */
@@ -168,6 +170,10 @@ export interface WorldNode {
     mapId: number;
     /** Underlying ROM room id when this node is a pseudo-room split from a real room (e.g. Dark Forest parts -> 0x22). */
     realMapId?: number;
+    /** A pseudo room's palette set (MAP_PALETTE, `$7E2437`) when it differs from what the room loads with. */
+    palette?: number;
+    /** A pseudo room that is a window of its real room: the window in 8px units (x2/y2 exclusive); edges keep real-room coordinates. */
+    view?: SvgRect;
     hex: string;
     name: string;
     shortName: string;

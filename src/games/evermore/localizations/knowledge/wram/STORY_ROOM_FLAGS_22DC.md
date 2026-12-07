@@ -14,3 +14,12 @@ Save RAM Subsystem: Persistent room selector, dungeon puzzle, and scene progress
 `$98:EFDF`; clear, it freezes the party, sets the bit and runs the scene `$98:EBE0`. Measured
 2026-12-07: with it set the room gives control on arrival, and its exits #78 and #79 fire (door walk,
 `docs/door-randomizer/door-walk.md` §1.1).
+
+`$22DD` bit 6 (the script name `LOAD_EAST_CASTLE`): which town the castle maps `0x74`, `0x7B`, `0x7C` and
+`0x7D` stand for. Set → the Ebon Keep side (the courtyard `0x5D` writes 1 on its door to `0x7C`), clear → the
+Ivor Tower side. The enter scripts branch on it for music, people, object states and the palette set, and the exits test it
+to pick a town's door (`0x7C` north door: `0x5D` or `0x6E`; `0x74` stair: `0x0D` or `0x75`). It keeps its value
+from map to map, so every link inside the castle exists once per side. Each map shows one side in the colours
+it loads with and the other with `MAP_PALETTE_INDEX = 7`: `0x7B` the Ivor Tower side (`$98:C587`), `0x74` /
+`0x7C` / `0x7D` the Ebon Keep side (`$98:B0B2`, `$98:CA73`, `$98:E03D`). Read from the scripts (2026-12-07); the
+World tab shows each side as a pseudo room (`docs/door-randomizer/pseudo-rooms.md`).

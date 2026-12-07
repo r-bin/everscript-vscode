@@ -268,6 +268,48 @@ if (ROM && existsSync(ROM)) {
         assert.ok(p1.outEdgeIds.some((id: number) => sg.edges[id].targetMap === 0x21) && p1.outEdgeIds.some((id: number) => sg.edges[id].targetMap === 0x1f));
         assert.ok(p2.outEdgeIds.some((id: number) => sg.edges[id].targetMap === 0x1f) && p2.outEdgeIds.some((id: number) => sg.edges[id].targetMap === 0x20));
     });
+
+    test('splits the reused maps into pseudo rooms: castle sides, fire pits, waterfall halves', () => {
+        const sg: WorldGraph = model.splitPseudoRooms(g);
+        const node = (real: number, part: number) => sg.rooms.find((r) => r.mapId === model.pseudoRoomId(real, part))!;
+        const outTo = (n: { outEdgeIds: number[] }, m: number) => n.outEdgeIds.some((id) => sg.edges[id].targetMap === m);
+        const inFrom = (n: { inEdgeIds: number[] }, m: number) => n.inEdgeIds.some((id) => sg.edges[id].sourceMap === m);
+        assert.strictEqual(sg.rooms.length, g.rooms.length + 6);
+        // Castle: the flag picks the side; each side keeps its own town's doors.
+        const ebon = node(0x7c, 1), ivor = node(0x7c, 2);
+        assert.ok(inFrom(ebon, 0x5d) && outTo(ebon, 0x5d) && !outTo(ebon, 0x6e), '0x7C Ebon Keep side ↔ courtyard 0x5D');
+        assert.ok(inFrom(ivor, 0x6e) && outTo(ivor, 0x6e) && !outTo(ivor, 0x5d), '0x7C Ivor Tower side ↔ hall 0x6E');
+        assert.ok(outTo(node(0x74, 1), 0x12) && !outTo(node(0x74, 1), 0x79) && outTo(node(0x74, 2), 0x79), '0x74 sewers by side');
+        assert.ok(outTo(node(0x7b, 1), model.pseudoRoomId(0x7c, 1)) && !outTo(node(0x7b, 1), model.pseudoRoomId(0x7c, 2)), 'castle links stay on their side');
+        assert.ok(node(0x7b, 2).palette === 7 && node(0x7b, 1).palette === undefined && node(0x7c, 1).palette === 7);
+        // Fire pit: $237D picks the pit.
+        assert.ok(inFrom(node(0x36, 1), 0x5b) && outTo(node(0x36, 1), 0x5b) && !inFrom(node(0x36, 1), 0x66));
+        assert.ok(inFrom(node(0x36, 2), 0x66) && outTo(node(0x36, 2), 0x66) && !outTo(node(0x36, 2), 0x5b));
+        // Waterfall: the camp door is on the left half; the drop behind the falls lands on the right half, which leads on to the cave.
+        const right = node(0x6b, 1), left = node(0x6b, 2);
+        assert.ok(inFrom(left, 0x2f) && outTo(left, model.pseudoRoomId(0x6b, 1)) && outTo(right, 0x4b) && !outTo(left, 0x4b));
+        assert.ok(left.palette === 7 && right.palette === undefined && right.view?.x1 === 64);
+        for (const p of sg.doorPairs) {
+            const a = sg.edges[p.edgeA], b = sg.edges[p.edgeB];
+            assert.ok(a.sourceMap === b.targetMap && a.targetMap === b.sourceMap && a.pairedEdgeId === b.id && b.pairedEdgeId === a.id, `pair ${p.id}`);
+        }
+    });
+
+    test('pseudo-room palettes match the enter scripts: palette 7 behind the castle flag the table says', () => {
+        // The write runs when the flag holds if it sits inside `if! (flag) goto X` (before X), when it is clear if it is X.
+        for (const [mapId, side] of [[0x74, 1], [0x7b, 0], [0x7c, 1], [0x7d, 1]] as const) {
+            const list = [...vm.walk(rom, [vm.roomScripts(rom, mapId).enter], true).instructions.entries()].sort((a, b) => a[0] - b[0]);
+            const at = list.find(([, ins]) => { const f = vm.facts(ins); return f.k === 'write' && f.addr === 0x2437 && f.value === 7; })![0];
+            const guard = list.filter(([a, ins]) => ins.opcode === 0x09 && /^if! \(<0x22dd, 0x40>\)/.test(vm.printed(ins).text)
+                && a < at && ins.target !== null && ins.target >= at).pop();
+            assert.ok(guard, `room 0x${mapId.toString(16)}: a LOAD_EAST_CASTLE test guards the palette write`);
+            const runsWhenSet = guard[1].target > at;
+            const spec = model.PSEUDO_ROOMS.find((s: { rooms: number[] }) => s.rooms.includes(mapId));
+            const part = spec.parts.find((p: { value: number }) => p.value === (runsWhenSet ? 1 : 0));
+            assert.strictEqual(runsWhenSet ? 1 : 0, side, `room 0x${mapId.toString(16)}`);
+            assert.strictEqual(part.palettes?.[mapId], 7, `room 0x${mapId.toString(16)}: palette 7 on the ${part.label} side`);
+        }
+    });
 } else {
     console.log('\nworld-graph — ROM: no Evermore ROM in library — skipped');
 }

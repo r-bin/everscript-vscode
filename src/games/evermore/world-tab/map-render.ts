@@ -1,12 +1,12 @@
 // Ownership: on-demand composite thumbnail renderer for World tab Map Atlas mode.
 // Pure helper consuming ../maps only; downscales large maps to keep webview memory bounded.
 
-import { applyObjectStates, decodeRoom, encodePngDataUri, renderRoomComposite, type PixelBuffer } from '../maps';
+import { applyObjectStates, decodeRoom, encodePngDataUri, familiesAt, renderRoomComposite, type PixelBuffer } from '../maps';
 import { ScriptRom } from '../script-vm';
 import {
     DARK_FOREST_AREAS, DARK_FOREST_CELL_TILES, DARK_FOREST_OBJECT_STATES,
     DARK_FOREST_PART1_ID, DARK_FOREST_PART2_ID, DARK_FOREST_ROOM, DARK_FOREST_TEMPLATES,
-    readDarkForestLayout,
+    pseudoRoomPart, readDarkForestLayout,
 } from '../script-model';
 
 export interface RenderedWorldMap {
@@ -153,14 +153,28 @@ export function renderWorldMapThumbnail(rom: Uint8Array, mapId: number, maxDim =
         }
     }
     try {
-        const room = decodeRoom(rom, mapId);
-        const pb = renderRoomComposite(rom, room);
+        // A pseudo room (pseudo-rooms.ts): its real room in its palette set, cut to its window.
+        const pseudo = pseudoRoomPart(mapId);
+        let room = decodeRoom(rom, pseudo ? pseudo.realMapId : mapId);
+        const palette = pseudo?.part.palettes?.[pseudo.realMapId];
+        if (palette && palette < room.tileFamilies.length) room = { ...room, tileFamilies: familiesAt(room.tileFamilies, palette) };
+        let pb = renderRoomComposite(rom, room);
+        let widthTiles = room.header.widthTiles;
+        let heightTiles = room.header.heightTiles;
+        const w = pseudo?.part.window;
+        if (w) {
+            const x = w.x1 * 8, y = w.y1 * 8;
+            const cw = Math.min(pb.width, w.x2 * 8) - x, ch = Math.min(pb.height, w.y2 * 8) - y;
+            pb = cropAndScale(pb, x, y, cw, ch, cw, ch);
+            widthTiles = cw / 16;
+            heightTiles = ch / 16;
+        }
         const scaled = downscalePixelBuffer(pb, maxDim);
         return {
             mapId,
             imageUri: encodePngDataUri(scaled),
-            widthTiles: room.header.widthTiles,
-            heightTiles: room.header.heightTiles,
+            widthTiles,
+            heightTiles,
             width: scaled.width,
             height: scaled.height,
         };

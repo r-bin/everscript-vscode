@@ -71,7 +71,7 @@ export function renderFiltersHtml(
         requirementsChipHtml(g, requirementsMode) +
         debugChipHtml(g, debugMode) +
         (debugMode ? debugLensBarHtml(g) : '') +
-        (hasSplitForest ? `<label class="scr-check" title="Show Dark Forest (0x22) as 2 pseudo rooms (Part 1 & Part 2) with maze maps and dedicated entrances/exits"><input type="checkbox" id="wld-split-forest"${splitForest ? ' checked' : ''}> Dark Forest (2 parts)</label>` : '') +
+        (hasSplitForest ? `<label class="scr-check" title="Show reused maps as one pseudo room per place: Dark Forest (0x22, 2 maze parts), the castle town (0x74, 0x7B-0x7D: Ebon Keep / Ivor Tower by LOAD_EAST_CASTLE), the act 1 fire pit (0x36: jungle / swamp pit) and the waterfall (0x6B: right / left half, each with its palette). Untick to see the real maps."><input type="checkbox" id="wld-split-forest"${splitForest ? ' checked' : ''}> Pseudo rooms</label>` : '') +
         `<button class="scr-chip wld-cat${bundleEdges ? ' wld-cat-on' : ''}" data-wld-bundle="1" style="--kcol:#4fc1ff" ` +
         `title="Collapse parallel links between the same two rooms">Bundle parallel</button>` +
         `<button class="scr-chip wld-dtog${showDetails ? ' scr-on' : ''}" data-wld-details="1" aria-expanded="${showDetails}" ` +

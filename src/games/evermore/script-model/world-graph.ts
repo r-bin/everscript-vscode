@@ -153,6 +153,7 @@ function annotateConditions(
         e.preconditions = c.preconditions;
         e.alternativeConditions = c.alternatives;
         e.roomSelectors = c.roomSelectors.map((set) => set.map((w) => w.text));
+        if (c.roomSelectors.length) e.roomSelectorWrites = c.roomSelectors.map((set) => set.map((w) => ({ addr: w.addr, ...(w.bit !== undefined ? { bit: w.bit } : {}), value: w.value })));
     }
 }
 

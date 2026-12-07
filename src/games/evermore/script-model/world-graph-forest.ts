@@ -6,9 +6,8 @@
 import {
     Expression, Instruction, ScriptRom, Term, advance, decodeAt, facts, roomScripts, scriptInstructions, smallConstant,
 } from '../script-vm';
-import type {
-    ConnectionKind, ShufflePool, SvgRect, WorldAct, WorldDoorPair, WorldEdge, WorldEntrance, WorldGraph, WorldNode,
-} from './world-graph-types';
+import { finishSplitGraph } from './world-graph-split';
+import type { SvgRect, WorldDoorPair, WorldEdge, WorldGraph, WorldNode } from './world-graph-types';
 
 export const DARK_FOREST_ROOM = 0x22;
 export const DARK_FOREST_PART1_ID = 0x2201;
@@ -401,25 +400,6 @@ export function splitDarkForestGraph(graph: WorldGraph, forest: DarkForestLayout
         }
     }
 
-    // 3. Rebuild entrances.
-    const entByKey = new Map<string, WorldEntrance>();
-    for (const e of edges) {
-        const key = `${e.targetMap}:${e.tileX}:${e.tileY}:${e.enterDirection ?? ''}:${e.selectors.slice().sort().join(',')}`;
-        let ent = entByKey.get(key);
-        if (!ent) {
-            ent = {
-                id: entByKey.size, mapId: e.targetMap, tileX: e.tileX, tileY: e.tileY,
-                enterDirection: e.enterDirection, selectors: e.selectors, coordCollision: false, incomingEdgeIds: [],
-            };
-            entByKey.set(key, ent);
-        }
-        ent.incomingEdgeIds.push(e.id);
-    }
-    const entrances = [...entByKey.values()];
-    const coordFreq = new Map<string, number>();
-    for (const ent of entrances) coordFreq.set(`${ent.mapId}:${ent.tileX}:${ent.tileY}`, (coordFreq.get(`${ent.mapId}:${ent.tileX}:${ent.tileY}`) ?? 0) + 1);
-    for (const ent of entrances) if ((coordFreq.get(`${ent.mapId}:${ent.tileX}:${ent.tileY}`) ?? 0) > 1) ent.coordCollision = true;
-
     // 4. Replace room 0x22 with the 2 pseudo rooms and refresh edge/entrance IDs on all rooms.
     const makePseudoNode = (part: 1 | 2): WorldNode => {
         const id = pseudoIdOf(part);
@@ -460,54 +440,11 @@ export function splitDarkForestGraph(graph: WorldGraph, forest: DarkForestLayout
             rooms.push({ ...r, outEdgeIds: [], inEdgeIds: [], entranceIds: [], coupledCount: 0 });
         }
     }
-    const roomMap = new Map(rooms.map((r) => [r.mapId, r]));
-    for (const e of edges) {
-        roomMap.get(e.sourceMap)?.outEdgeIds.push(e.id);
-        roomMap.get(e.targetMap)?.inEdgeIds.push(e.id);
-    }
-    for (const ent of entrances) {
-        roomMap.get(ent.mapId)?.entranceIds.push(ent.id);
-    }
-    for (const r of rooms) {
-        r.coupledCount = r.outEdgeIds.filter((id) => edges[id].bidirectional).length;
-    }
-
     // 5. Remap cutscene chains.
     const cutsceneChains = graph.cutsceneChains.map((c) => ({
         ...c,
         edgeIds: c.edgeIds.map((eid) => oldToNewId.get(eid)).filter((x): x is number => x !== undefined),
     }));
 
-    // 6. Recompute stats.
-    const byKind = {} as Record<ConnectionKind, number>;
-    const byAct = {} as Record<WorldAct, number>;
-    const byShufflePool = {} as Record<ShufflePool, number>;
-    for (const r of rooms) byAct[r.act] = (byAct[r.act] ?? 0) + 1;
-    let cleanEdges = 0;
-    let dirtyEdges = 0;
-    for (const e of edges) {
-        byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
-        byShufflePool[e.shufflePool] = (byShufflePool[e.shufflePool] ?? 0) + 1;
-        if (e.splitClean) cleanEdges++; else dirtyEdges++;
-    }
-
-    return {
-        rooms,
-        edges,
-        entrances,
-        doorPairs: newPairs,
-        cutsceneChains,
-        stats: {
-            totalRooms: rooms.length,
-            totalEdges: edges.length,
-            totalEntrances: entrances.length,
-            coupledPairs: newPairs.length,
-            cutsceneChains: cutsceneChains.length,
-            cleanEdges,
-            dirtyEdges,
-            byKind,
-            byAct,
-            byShufflePool,
-        },
-    };
+    return finishSplitGraph(rooms, edges, newPairs, cutsceneChains);
 }

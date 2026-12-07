@@ -30,6 +30,9 @@ export interface AtlasNodeBox extends NodeBox {
     widthTiles: number;
     heightTiles: number;
     act: WorldAct;
+    /** A window pseudo room's offset into its real room (8px units): edges keep real-room coordinates. */
+    offX8?: number;
+    offY8?: number;
 }
 
 export interface AtlasZone extends ActZone {
@@ -51,7 +54,10 @@ function makeBox(r: WorldNode, x: number, y: number): AtlasNodeBox {
     const imgW = wt * ATLAS_TILE_UNITS;
     const imgH = ht * ATLAS_TILE_UNITS;
     const h = ATLAS_HEADER_H + imgH;
-    return { x, y, w: imgW, h, cx: x + imgW / 2, cy: y + h / 2, imgY: y + ATLAS_HEADER_H, imgW, imgH, widthTiles: wt, heightTiles: ht, act: r.act };
+    return {
+        x, y, w: imgW, h, cx: x + imgW / 2, cy: y + h / 2, imgY: y + ATLAS_HEADER_H, imgW, imgH, widthTiles: wt, heightTiles: ht, act: r.act,
+        ...(r.view ? { offX8: r.view.x1, offY8: r.view.y1 } : {}),
+    };
 }
 
 function portOn(box: AtlasNodeBox, e: WorldEdge, isSource: boolean): { x: number; y: number } {
@@ -114,10 +120,11 @@ export function layoutWorldAtlas(graph: WorldGraph): AtlasLayout {
 export function triggerRectInAtlas(box: AtlasNodeBox, rect: SvgRect): { x: number; y: number; w: number; h: number; cx: number; cy: number } {
     const max8X = box.widthTiles * 2;
     const max8Y = box.heightTiles * 2;
-    const ax1 = clamp(Math.min(rect.x1, rect.x2), 0, max8X) * ATLAS_UNIT_8PX;
-    const ay1 = clamp(Math.min(rect.y1, rect.y2), 0, max8Y) * ATLAS_UNIT_8PX;
-    const ax2 = clamp(Math.max(rect.x1, rect.x2), 0, max8X) * ATLAS_UNIT_8PX;
-    const ay2 = clamp(Math.max(rect.y1, rect.y2), 0, max8Y) * ATLAS_UNIT_8PX;
+    const ox = box.offX8 ?? 0, oy = box.offY8 ?? 0;
+    const ax1 = clamp(Math.min(rect.x1, rect.x2) - ox, 0, max8X) * ATLAS_UNIT_8PX;
+    const ay1 = clamp(Math.min(rect.y1, rect.y2) - oy, 0, max8Y) * ATLAS_UNIT_8PX;
+    const ax2 = clamp(Math.max(rect.x1, rect.x2) - ox, 0, max8X) * ATLAS_UNIT_8PX;
+    const ay2 = clamp(Math.max(rect.y1, rect.y2) - oy, 0, max8Y) * ATLAS_UNIT_8PX;
     const w = Math.max(4, ax2 - ax1);
     const h = Math.max(4, ay2 - ay1);
     const x = box.x + ax1;
@@ -127,8 +134,8 @@ export function triggerRectInAtlas(box: AtlasNodeBox, rect: SvgRect): { x: numbe
 
 export function entrancePointInAtlas(box: AtlasNodeBox, tileX: number, tileY: number): { x: number; y: number } {
     return {
-        x: box.x + clamp(tileX, 0, box.widthTiles * 2) * ATLAS_UNIT_8PX,
-        y: box.imgY + clamp(tileY, 0, box.heightTiles * 2) * ATLAS_UNIT_8PX,
+        x: box.x + clamp(tileX - (box.offX8 ?? 0), 0, box.widthTiles * 2) * ATLAS_UNIT_8PX,
+        y: box.imgY + clamp(tileY - (box.offY8 ?? 0), 0, box.heightTiles * 2) * ATLAS_UNIT_8PX,
     };
 }
 

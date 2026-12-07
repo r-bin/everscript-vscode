@@ -255,7 +255,7 @@ async function dom(rom: Buffer | null) {
     await test('opens in the Map Atlas (the default); Graph mode shows the bundled Doors view without map renders', async () => {
         await page.click('.tab[data-tab="world"]');
         await pump();
-        const expectedRooms = rom ? 128 : 3;
+        const expectedRooms = rom ? 134 : 3; // 127 maps, the Dark Forest as 2 and 6 more pseudo rooms (castle, fire pit, waterfall)
         assert.strictEqual(await page.locator('[data-wld-mode="atlas"].scr-on').count(), 1, 'Map Atlas is the default view');
         assert.ok(await page.locator('#wld-viewport .wld-atlas-node').count() > 0, 'the atlas draws its rooms');
         assert.ok(renderRequests.length > 0, 'the atlas asks for the on-screen maps');
@@ -662,7 +662,7 @@ async function dom(rom: Buffer | null) {
     });
 
     if (rom) {
-        await test('Dark Forest (2 parts) checkbox splits room 0x22 into 2 pseudo rooms with maze maps', async () => {
+        await test('Pseudo rooms checkbox splits the Dark Forest (maze maps), the castle sides and the waterfall halves', async () => {
             const cb = page.locator('#wld-split-forest');
             assert.strictEqual(await cb.count(), 1);
             assert.strictEqual(await cb.isChecked(), true);
@@ -682,10 +682,30 @@ async function dom(rom: Buffer | null) {
             await page.waitForSelector('#wld-viewport [data-wld-img-slot="8706"] image', { timeout: 5000 });
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-dark-forest-part2.png') });
 
+            // Castle 0x7C: Ebon Keep side 0x7C01, Ivor Tower side 0x7C02 (palette set 7 vs the map's own colours).
+            for (const id of [0x7c01, 0x7c02]) {
+                await page.click(`#wld-rail [data-wld-room="${id}"]`);
+                await pump();
+                await page.waitForSelector(`#wld-viewport [data-wld-img-slot="${id}"] image`, { timeout: 5000 });
+            }
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-castle-sides.png') });
+            await page.selectOption('#wld-act', 'Antiqua');
+            await pump();
+            for (const id of [0x6b02, 0x6b01]) {
+                await page.click(`#wld-rail [data-wld-room="${id}"]`);
+                await pump();
+                await page.waitForSelector(`#wld-viewport [data-wld-img-slot="${id}"] image`, { timeout: 5000 });
+            }
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-waterfall-halves.png') });
+            await page.selectOption('#wld-act', 'Gothica');
+            await pump();
+
             await cb.uncheck();
             await pump();
             assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="34"]').count(), 1, 'Raw room 0x22 restored when unchecked');
             assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="8705"]').count(), 0);
+            assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="124"]').count(), 1, 'Raw castle map 0x7C restored when unchecked');
+            assert.strictEqual(await page.locator(`#wld-viewport [data-wld-node="${0x7c01}"]`).count(), 0);
 
             await cb.check();
             await pump();

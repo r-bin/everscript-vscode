@@ -11,7 +11,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - The Maps tab's room opener arrives through the page (`gotoVanillaRoom`); the Scripts tab's door
   opener too (`scrOpenDoor`, looked up at click time).
 - Door verdicts come from `script-model` (`doorVerdicts`, US ROM only); never key them by edge id:
-  the split-forest graph renumbers edges.
+  the pseudo-room graph (Dark Forest parts + `script-model/pseudo-rooms.ts`, the **Pseudo rooms** checkbox, on by default) renumbers and copies edges.
 - No VS Code API in `host.ts` (ROM loader, save dialog and the emulator opener `play` are injected by `radar-open.ts`).
 - A seed's graph is the raw graph rewired (edge ids = raw ids): while one is shown, page requests pass `splitForest: false` (`splitShown()`).
 
