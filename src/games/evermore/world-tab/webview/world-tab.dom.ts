@@ -4,21 +4,21 @@
 
 import type { ConnectionKind, WorldGraph } from '../../script-model/world-graph-types';
 import { statsHtml } from './world-inspector-format.dom';
-import type { EdgeScriptState } from './world-debug.dom';
 import { debugLens, setDoorSummaries } from './world-doors.dom';
+import { newWorldState } from './world-state.dom';
+import { bindSeedBar, seedActive, seedEdgeHtml, seedGraph, seedOverviewHtml } from './world-seed.dom';
 import { doorLensClick, hudLegend, onDoorsMessage, type OpenScript, type WorldMessage } from './world-doors-bind.dom';
 import { boxAround, fitTransform, layoutFitBox, type Box } from './world-fit.dom';
-import { layoutWorldAtlas, visibleAtlasRooms, type AtlasLayout } from './world-atlas-layout.dom';
+import { layoutWorldAtlas, visibleAtlasRooms } from './world-atlas-layout.dom';
 import { atlasBranchGroups, branchDecision } from './world-atlas-branches.dom';
 import { createAtlasRenderQueue, renderAtlasViewportSvgHtml, type AtlasSyncStatus } from './world-atlas-render.dom';
 import { bindWorldCanvasInput } from './world-canvas-input.dom';
 import { computeWorldFocus, esc, renderFiltersHtml, renderInspectorHtml, renderRailHtml, renderViewportSvgHtml } from './world-inspector.dom';
 import {
     ALL_KINDS, EDGE_CATEGORIES, PRESET_KINDS, layoutWorldGraph, matchWorldPreset, randoExclusions, roomFocusBox,
-    worldEdgeVisible, worldRoomMatches, type GraphLayout, type WorldPreset,
+    worldEdgeVisible, worldRoomMatches, type WorldPreset,
 } from './world-layout.dom';
 
-type ViewMode = 'graph' | 'atlas';
 const GRAPH_HUD = 'Hover room to trace · Pinch / ⌘+Scroll to zoom · Two-finger / Drag to pan · Esc clears focus';
 
 function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom: ((id: number) => void) | null, openScript: OpenScript | null = null): void {
@@ -27,36 +27,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     if (!pane || !pane.dataset || pane.dataset.wldBound) return;
     pane.dataset.wldBound = '1';
 
-    const st = {
-        rawGraph: null as WorldGraph | null,
-        splitGraph: null as WorldGraph | null,
-        splitForest: true,
-        graph: null as WorldGraph | null,
-        layout: null as GraphLayout | null,
-        atlasLayout: null as AtlasLayout | null,
-        viewMode: 'atlas' as ViewMode, // the Map Atlas is the default view (owner, 2026-12-07)
-        requested: false,
-        error: '',
-        preset: 'doors' as WorldPreset,
-        enabledKinds: new Set<ConnectionKind>(PRESET_KINDS.doors),
-        bundleEdges: true,
-        randomisableOnly: false,
-        requirementsMode: false,
-        debugMode: false,
-        showDetails: false,
-        chainsCollapsed: false,
-        edgeScripts: new Map<number, EdgeScriptState>(), doorsRequested: false,
-        actFilter: '',
-        query: '',
-        selectedRoom: null as number | null,
-        selectedEdge: null as number | null,
-        selectedChain: null as number | null,
-        selectedBundle: null as number[] | null,
-        hasFocus: false,
-        tx: 0,
-        ty: 0,
-        scale: 1,
-    };
+    const st = newWorldState();
 
     const elStats = document.getElementById('wld-stats')!;
     const elFilters = document.getElementById('wld-filters')!;
@@ -71,6 +42,10 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     const atlasQueue = createAtlasRenderQueue(post);
     let atlasTimer: ReturnType<typeof setTimeout> | null = null;
 
+    /** The vanilla graph shown (Dark Forest split or not); a seed's graph replaces it while shown. */
+    const vanillaGraph = () => ((st.splitForest && st.splitGraph) ? st.splitGraph : st.rawGraph);
+    /** A seed's graph is the raw one: host requests name the graph their edge ids belong to. */
+    const splitShown = () => !seedActive() && st.splitForest && Boolean(st.splitGraph);
     const activeLayout = () => (st.viewMode === 'atlas' ? st.atlasLayout : st.layout);
     const minZoom = () => (st.viewMode === 'atlas' ? 0.02 : 0.15);
     const maxZoom = () => (st.viewMode === 'atlas' ? 6.0 : 3.5);
@@ -175,7 +150,9 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         if (!st.graph) { elSide.innerHTML = `<div class="scr-empty">${esc(st.error || 'No graph loaded.')}</div>`; return; }
         const sel = { room: st.selectedRoom, edge: st.selectedEdge, chain: st.selectedChain, bundleIds: st.selectedBundle };
         const script = st.selectedEdge !== null ? st.edgeScripts.get(st.selectedEdge) : undefined;
-        elSide.innerHTML = renderInspectorHtml(st.graph, sel, Boolean(gotoRoom), st.debugMode, script, Boolean(openScript));
+        const none = st.selectedRoom === null && st.selectedEdge === null && st.selectedChain === null;
+        elSide.innerHTML = seedActive() && none ? seedOverviewHtml(st.graph)
+            : (st.selectedEdge !== null ? seedEdgeHtml(st.graph, st.selectedEdge) : '') + renderInspectorHtml(st.graph, sel, Boolean(gotoRoom), st.debugMode, script, Boolean(openScript));
     }
 
     function requestEdgeScript(edgeId: number | null): void {
@@ -183,14 +160,14 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const cur = st.edgeScripts.get(edgeId);
         if (cur && (cur.loading || cur.script)) return;
         st.edgeScripts.set(edgeId, { loading: true, script: null });
-        post({ command: 'worldEdgeScript', edgeId, splitForest: st.splitForest });
+        post({ command: 'worldEdgeScript', edgeId, splitForest: splitShown() });
     }
 
     /** Every edge's door verdict, once per graph, when the door lens is shown. */
     function requestDoors(): void {
         if (!st.debugMode || debugLens() !== 'doors' || st.doorsRequested || !st.graph) return;
         st.doorsRequested = true;
-        post({ command: 'worldDoors', splitForest: st.splitForest });
+        post({ command: 'worldDoors', splitForest: splitShown() });
     }
 
     function clearSelection(): void {
@@ -346,13 +323,20 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         if (t === elSvg || t === elWrap) clearSelection();
     });
 
+    const onSeed = bindSeedBar(pane, {
+        post,
+        show: (g) => {
+            st.selectedRoom = null; st.selectedEdge = null; st.selectedChain = null; st.selectedBundle = null;
+            applyGraph(g ?? vanillaGraph(), st.error);
+        },
+    });
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.hasFocus) clearSelection(); });
     elFilters.addEventListener('change', (e) => {
         const cb = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('#wld-split-forest');
         if (!cb) return;
         st.splitForest = cb.checked;
         st.selectedRoom = null; st.selectedEdge = null; st.selectedChain = null; st.selectedBundle = null;
-        applyGraph((st.splitForest && st.splitGraph) ? st.splitGraph : st.rawGraph, st.error);
+        applyGraph(seedGraph() ?? vanillaGraph(), st.error);
     });
     elAct.addEventListener('change', () => {
         st.actFilter = elAct.value;
@@ -363,11 +347,11 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     window.addEventListener('message', (ev) => {
         const msg = ev.data as WorldMessage;
-        if (!msg) return;
+        if (!msg || onSeed(msg)) return;
         if (msg.command === 'worldGraph') {
             st.rawGraph = msg.graph ?? null;
             st.splitGraph = msg.splitGraph ?? null;
-            applyGraph((st.splitForest && st.splitGraph) ? st.splitGraph : st.rawGraph, msg.error ?? '');
+            applyGraph(seedGraph() ?? vanillaGraph(), msg.error ?? '');
             return;
         }
         if (msg.command === 'worldEdgeScript' && typeof msg.edgeId === 'number') {
@@ -376,7 +360,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             return;
         }
         if (msg.command === 'worldDoors') {
-            if (onDoorsMessage(msg, st.splitForest && Boolean(st.splitGraph)) && st.debugMode) { renderFilters(); renderGraph(); renderInspector(); }
+            if (onDoorsMessage(msg, splitShown()) && st.debugMode) { renderFilters(); renderGraph(); renderInspector(); }
             return;
         }
         if (msg.command === 'worldMapRender' && typeof msg.mapId === 'number') {

@@ -2,7 +2,8 @@
 // Pure HTML formatting module imported by world-tab.dom.ts.
 
 import type { ConnectionKind, CutsceneChain, WorldAct, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
-import { EDGE_CATEGORIES, KIND_META, bundleVisibleEdges, edgePathInfo, isRandomisableDoor, RANDOMISABLE_POOLS, randoAuditStyle, randoExclusions, type GraphLayout } from './world-layout.dom';
+import { EDGE_CATEGORIES, KIND_META, bundleVisibleEdges, edgePathInfo, isRandomisableDoor, randoAuditStyle, type GraphLayout } from './world-layout.dom';
+import { exclusionChipsHtml, seedActive, seedEdgeStyle } from './world-seed.dom';
 import { edgeExtractionHtml, overviewDiagnosticsHtml, roomMatchingSummaryHtml } from './world-inspector-format.dom';
 import { edgeGatePillSvg, edgeRequirementsHtml, gateBadgesHtml, requirementCounts, requirementsStyle, requirementsTip } from './world-conditions.dom';
 import {
@@ -40,16 +41,6 @@ function edgeRowHtml(g: WorldGraph, e: WorldEdge, isOut: boolean, debugMode = fa
         `${e.splitClean ? '<span class="wld-ok">optimal</span>' : `<span class="wld-bad">${e.unknownPreOps.length} review</span>`}</div></div>`;
 }
 
-/** Door Rando toggles: doors kept vanilla by choice (door-exclusions.ts), on by default like the randomizer. */
-function exclusionChipsHtml(g: WorldGraph): string {
-    const count = (kind: string) => g.edges.filter((e) => RANDOMISABLE_POOLS.has(e.shufflePool) && e.randoExclusions?.some((x) => x.kind === kind)).length;
-    const chip = (key: 'dogOnly' | 'bossRooms', kind: string, label: string, title: string) =>
-        `<button class="scr-chip wld-cat${randoExclusions[key] ? ' wld-cat-on' : ''}" data-wld-exclude="${key}" style="--kcol:#94a3b8" title="${esc(title)}">` +
-        `<span class="wld-dot"></span>${esc(label)} <b>${count(kind)}</b></button>`;
-    return chip('dogOnly', 'dog_only', 'Exclude Dog-only doors', 'Keep doors only the Dog can take (vents, Dog mazes) and their way back vanilla. Randomizer: --shuffle-dog-doors turns this off') +
-        chip('bossRooms', 'boss_room', 'Exclude boss rooms', 'Keep the doors into and out of boss rooms vanilla. Randomizer: --shuffle-boss-rooms turns this off');
-}
-
 export function renderFiltersHtml(
     g: WorldGraph,
     enabledKinds: ReadonlySet<ConnectionKind>,
@@ -76,7 +67,7 @@ export function renderFiltersHtml(
         `<button class="scr-chip wld-cat${randomisableOnly ? ' wld-cat-on' : ''}" data-wld-rando-only="1" style="--kcol:#3fb950" ` +
         `title="Show only doors classified as randomisable with audit colors (Green=1:1 Optimal, Amber=1:1 Review, Cyan dashed=One-way)">` +
         `<span class="wld-dot"></span>Randomisable <b>${randoCount}</b></button>` +
-        (randomisableOnly ? exclusionChipsHtml(g) : '') +
+        (randomisableOnly || seedActive() ? exclusionChipsHtml(g) : '') +
         requirementsChipHtml(g, requirementsMode) +
         debugChipHtml(g, debugMode) +
         (debugMode ? debugLensBarHtml(g) : '') +
@@ -338,9 +329,9 @@ export interface ViewportRenderParams {
     debugMode?: boolean;
 }
 
-/** Edge colour: Debug mode, else Requirements mode, else the randomizer audit, else the connection kind. */
+/** Edge colour: a shown seed (proof), else Debug mode, else Requirements mode, else the randomizer audit, else the connection kind. */
 export function edgeVisual(e: WorldEdge, randomisableOnly?: boolean, requirementsMode?: boolean, debugMode?: boolean): { color: string; label: string; dash?: string } {
-    return debugMode ? debugStyle(e) : requirementsMode ? requirementsStyle(e) : randomisableOnly ? randoAuditStyle(e) : KIND_META[e.kind];
+    return seedActive() ? seedEdgeStyle(e) : debugMode ? debugStyle(e) : requirementsMode ? requirementsStyle(e) : randomisableOnly ? randoAuditStyle(e) : KIND_META[e.kind];
 }
 
 function requirementsChipHtml(g: WorldGraph, on: boolean): string {

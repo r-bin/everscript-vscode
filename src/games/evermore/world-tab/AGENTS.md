@@ -3,21 +3,23 @@
 Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [README.md](README.md).
 
 ## Owns
-- The radar panel's **World** tab: interactive Evermore room-connection graph, optional **Map Atlas** mode (ROM-header-sized placeholders with lazy on-screen map renders, step-on/B-trigger overlays, entrance pins, Act highlights, trigger→entrance connections, and branching exits drawn as trunk → decision node → arms), exit/entrance inspector, cutscene-chain highlighter, door-randomizer shuffle-pool filters, **Exit Debug** mode with two lenses — **Doors** (default: each connection's door contract and chaos fix, static + measured + fix test, `world-doors*.dom.ts`) and **Block quality** (Green/Yellow/Red + next-room-prep viewer), and JSON export. **Map Atlas is the default view** (owner, 2026-12-07) (`host.ts`, `map-render.ts`, `render-world-tab.ts`, `webview/`).
+- The radar panel's **World** tab: interactive Evermore room-connection graph, optional **Map Atlas** mode (ROM-header-sized placeholders with lazy on-screen map renders, step-on/B-trigger overlays, entrance pins, Act highlights, trigger→entrance connections, and branching exits drawn as trunk → decision node → arms), exit/entrance inspector, cutscene-chain highlighter, door-randomizer shuffle-pool filters, **Exit Debug** mode with two lenses — **Doors** (default: each connection's door contract and chaos fix, static + measured + fix test, `world-doors*.dom.ts`) and **Block quality** (Green/Yellow/Red + next-room-prep viewer), JSON export, and the **Door Randomizer bar** (Generate a chaos seed, draw it with each connection's workarounds and proof, ▶ Play it; `world-seed.dom.ts`). **Map Atlas is the default view** (owner, 2026-12-07) (`host.ts`, `map-render.ts`, `render-world-tab.ts`, `webview/`).
 - Graph extraction and 1:1 door-pair matching belong in `../script-model/world-graph.ts`, never here.
 
 ## Dependencies
-- Libraries only: `../script-model`, `../script-vm`, `../maps`. `.depcruise.js` rule `world-tab-no-features`.
+- Libraries only: `../script-model`, `../script-vm`, `../maps`, `../door-randomizer`. `.depcruise.js` rule `world-tab-no-features`.
 - The Maps tab's room opener arrives through the page (`gotoVanillaRoom`); the Scripts tab's door
   opener too (`scrOpenDoor`, looked up at click time).
 - Door verdicts come from `script-model` (`doorVerdicts`, US ROM only); never key them by edge id:
   the split-forest graph renumbers edges.
-- No VS Code API in `host.ts` (ROM loader and save dialog are injected by `radar-open.ts`).
+- No VS Code API in `host.ts` (ROM loader, save dialog and the emulator opener `play` are injected by `radar-open.ts`).
+- A seed's graph is the raw graph rewired (edge ids = raw ids): while one is shown, page requests pass `splitForest: false` (`splitShown()`).
 
 ## State owned
-- `host.ts`: `_cache` (cached `WorldGraph`, transition globals, per-room `RenderedWorldMap` thumbnails, per-edge `EdgeExitScript` extractions and `DoorContract`s for one ROM buffer); `_verdicts` (door-walk verdicts per graph).
+- `host.ts`: `_seedRun` (the last randomizer run, one ~4 MB image, reused by Play); `_cache` (cached `WorldGraph`, transition globals, per-room `RenderedWorldMap` thumbnails, per-edge `EdgeExitScript` extractions and `DoorContract`s for one ROM buffer); `_verdicts` (door-walk verdicts per graph).
 - `webview/world-doors.dom.ts`: the Debug lens and the `worldDoors` summaries (set by world-tab.dom.ts before each render).
-- `webview/world-tab.dom.ts`: `st` (active graph, layout, optional `viewMode` / `atlasLayout`, selection, enabled connection kinds, preset, `debugMode`, `edgeScripts`, act filter, search query, pan/zoom transform) and `atlasQueue` (viewport-culled LRU `<image>` mount cache in `world-atlas-render.dom.ts`).
+- `webview/world-seed.dom.ts`: `sd` (Vanilla / Chaos, the host's SeedView, generate / play status).
+- `webview/world-tab.dom.ts`: `st` (made by `world-state.dom.ts`) (active graph, layout, optional `viewMode` / `atlasLayout`, selection, enabled connection kinds, preset, `debugMode`, `edgeScripts`, act filter, search query, pan/zoom transform) and `atlasQueue` (viewport-culled LRU `<image>` mount cache in `world-atlas-render.dom.ts`).
 
 ## Tests
 - `tests/memory/world-tab.test.mts` — unit, host (no-ROM & ROM), and Playwright DOM checks for both Graph and Map Atlas modes (skips without Playwright). `WORLD_TAB_SHOT=<dir>` saves screenshots.

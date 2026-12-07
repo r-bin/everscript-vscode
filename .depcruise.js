@@ -263,6 +263,14 @@ module.exports = {
     },
 
     {
+      name: 'door-randomizer-is-a-library',
+      comment: 'src/games/evermore/door-randomizer is pure: it builds on script-vm, script-model, the variant tables, the derived-ROM marker and the SNES helpers; the World tab and tools/door-randomizer use it.',
+      severity: 'error',
+      from: { path: '^src/games/evermore/door-randomizer/' },
+      to: { path: '^src/(?!games/evermore/(door-randomizer/|script-vm/|script-model/|variant-resolver|derived)|platform/snes/)' },
+    },
+
+    {
       name: 'script-vm-from-the-game',
       comment: 'src/games/evermore/script-vm is written from the game: it uses SNES helpers, the hex formatter and the variant tables, never the legacy decoder (docs/cleanup.md D3).',
       severity: 'error',

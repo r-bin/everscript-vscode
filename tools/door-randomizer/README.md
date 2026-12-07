@@ -2,6 +2,8 @@
 
 Scans all 127 rooms of Secret of Evermore (US HiROM), extracts the swappable transition logic for every exit classified as a randomisable door (`coupled_door`, `shared_interior`, `selector_hub`, `one_way`), relocates each extracted exit script into the 4th MB ROM extension at a configurable offset, and replaces each in-place `0x22 load_map` with a 5-byte `0x29 call <u24> + 0x00 end` pointing to the extension.
 
+The randomizer's code is the library [src/games/evermore/door-randomizer/](../../src/games/evermore/door-randomizer/README.md) (the World tab generates and plays seeds with it: [world-tab-seeds.md](../../docs/door-randomizer/world-tab-seeds.md)); `bytecode.mts`, `chaos.mts` and `extract.mts` here only re-export the build (`npm run build:ts` first).
+
 ## Usage
 
 ```sh
@@ -75,7 +77,7 @@ each arrival ran; `walk-classify.mts` folds them into `door-walk.json`. A failed
 `--verdicts` writes the decisions, the walk's own outcome and the matrix counts per transition (no ROM
 bytes) into the checked-in `door-walk.json`. Regenerate it after a new walk; the World tab reads it for
 the US ROM ([door-contract.md](../../docs/door-randomizer/door-contract.md)). The cross-act hygiene in
-`chaos.mts` encodes the door contract's `arrivalHygieneOps` (`script-model/door-contract.ts`): change the
+`src/games/evermore/door-randomizer/chaos.ts` encodes the door contract's `arrivalHygieneOps` (`script-model/door-contract.ts`): change the
 rules there, not here.
 
 - `walk-harness.mts` builds the harness ROM. Each extracted call site calls a stub (`SITE = edge id`),

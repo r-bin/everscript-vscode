@@ -522,5 +522,20 @@ test('arrival ops encode: IN_ANIMATION flag, player_control, word', () => {
     ] as never), [...encodeSaveFlag(0x22EB, 5, 1), 0x98, 0xD1]);
 });
 
+test('seed view: a connection is proven only by its exit walk and its arrival walked with exactly its workarounds', () => {
+    const { proveConnection } = require('../../dist/games/evermore/door-randomizer');
+    const exitOk = { exit: { group: 'keep', reason: 'door', detail: '' }, walk: 'OK', entrance: null };
+    const arrival = (fixed: object | null, group = 'fix', reason = 'trapped landing') =>
+        ({ exit: null, walk: 'OK', entrance: { group, reason, detail: '', ok: 9, runs: 9, musicWrong: 0, fixed } });
+    const fix = { ops: [{ kind: 'flag', addr: 0x22EB, bit: 5, value: 1, text: 'IN_ANIMATION = True;', item: 'in_animation' }], landing: null, vanilla: null, notes: ['IN_ANIMATION = 1'] };
+    assert.strictEqual(proveConnection(exitOk, arrival({ ok: 9, runs: 9, musicWrong: 0, fails: '', plan: 'IN_ANIMATION = 1' }), fix).proof, 'proven');
+    assert.strictEqual(proveConnection(exitOk, arrival({ ok: 9, runs: 9, musicWrong: 0, fails: '', plan: 'another plan' }), fix).proof, 'untested', 'a test of another plan does not count');
+    assert.strictEqual(proveConnection(exitOk, arrival({ ok: 7, runs: 9, musicWrong: 0, fails: 'dog', plan: 'IN_ANIMATION = 1' }), fix).proof, 'failed');
+    assert.strictEqual(proveConnection(exitOk, arrival(null, 'keep', 'OK'), null).proof, 'proven', 'no workaround needed and walked');
+    assert.strictEqual(proveConnection(exitOk, arrival(null), null).proof, 'failed', 'the walk saw the bare arrival fail');
+    assert.strictEqual(proveConnection(null, arrival(null, 'keep', 'OK'), null).proof, 'unmeasured', 'an exit nobody walked proves nothing');
+    assert.strictEqual(proveConnection(exitOk, null, null).proof, 'unmeasured');
+});
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 if (failed > 0) process.exit(1);

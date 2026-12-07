@@ -193,3 +193,13 @@
 .wld-door-st-missing{background:rgba(248,81,73,.25);color:#f85149}
 .wld-door-st-stale{background:rgba(234,179,8,.22);color:#eab308}
 .wld-door-st-na{background:rgba(128,128,128,.14);color:var(--scr-dim)}
+/* Door randomizer bar and seed panels (world-seed.dom.ts) */
+.wld-seedbar{gap:10px;padding:4px 8px}
+.wld-seed-title{font-size:12px}
+.wld-seed{width:90px}
+.wld-seed-note{font-size:11.5px;color:var(--scr-dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wld-play{font-weight:600}
+.wld-seed-code{font-family:var(--vscode-editor-font-family,monospace);font-size:11px;color:var(--scr-dim)}
+.wld-seed-link{cursor:pointer;text-decoration:underline}
+.wld-seed-group{margin:4px 0}
+.wld-seed-group summary{cursor:pointer;font-weight:600;font-size:12px;padding:2px 0}

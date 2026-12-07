@@ -30,6 +30,16 @@ type RoomNode = NonNullable<typeof radar.roomTree>[number];
 /** The Memory Radar for the scope at the cursor (or doc/startLine from a CodeLens): builds or reuses the panel and answers its messages. */
 async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): Promise<void> {
     const context = radar.context!;
+    /** Play for the Forest and World tabs: stage `rom` in the extension's storage and open it in the emulator panel. */
+    const playRom = (rom: Uint8Array, name: string): string => {
+        let dir = context.globalStorageUri ? context.globalStorageUri.fsPath : require('os').tmpdir();
+        try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = require('os').tmpdir(); }
+        const filePath = path.join(dir, name + '.sfc');
+        fs.writeFileSync(filePath, rom);
+        const dataUrl = 'data:application/octet-stream;base64,' + Buffer.from(rom).toString('base64');
+        require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
+        return filePath;
+    };
     // Another game's ROM opens that game's view (multi-game.md §6: one command, any game).
     if (gameViews.openSelectedGameView(undefined, 'evermore')) return;
     const editor   = vscode.window.activeTextEditor;
@@ -226,6 +236,7 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                     : vscode.window.showWarningMessage('Not in this install: ' + path.basename(file) + ' (the notes ship with the repository only).'),
             });
         } else if (handlesWorldMessage(msg.command)) {
+            // The World tab (src/games/evermore/world-tab/README.md): Play stages the door randomizer's ROM like the Forest tab.
             const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
             handleWorldMessage(msg, {
                 post: (m) => radar.panel?.webview.postMessage(m),
@@ -237,6 +248,7 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                     vscode.window.showInformationMessage(`Saved ${path.basename(uri.fsPath)}`);
                     return true;
                 },
+                play: playRom,
             });
         } else if (handlesForestMessage(msg.command)) {
             // The Dark Forest tab (src/games/evermore/dark-forest/README.md): Play stages the built ROM
@@ -245,15 +257,7 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
             handleForestMessage(msg, {
                 post: (m) => radar.panel?.webview.postMessage(m),
                 loadRom: () => romReaders.loadRomBuffer(_ws, ''),
-                play: (rom, name) => {
-                    let dir = context.globalStorageUri ? context.globalStorageUri.fsPath : require('os').tmpdir();
-                    try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = require('os').tmpdir(); }
-                    const filePath = path.join(dir, name + '.sfc');
-                    fs.writeFileSync(filePath, rom);
-                    const dataUrl = 'data:application/octet-stream;base64,' + Buffer.from(rom).toString('base64');
-                    require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
-                    return filePath;
-                },
+                play: playRom,
                 // The forest made in the game is Everscript: the configured repository's compiler, else a sibling checkout.
                 compiler: () => findCompiler(getExtConfig().repoPath, getExtConfig().pythonPath, _ws ?? undefined),
             });

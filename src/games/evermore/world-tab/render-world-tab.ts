@@ -1,6 +1,21 @@
 // Ownership: pure HTML scaffold for the World tab (src/games/evermore/world-tab).
 // Shares .scr-pane / .scr-top / .scr-body / .scr-rail / .scr-mid / .scr-side from scripts-tab.css;
-// populated and driven by webview/world-tab.dom.ts.
+// populated and driven by webview/world-tab.dom.ts; the door randomizer bar by webview/world-seed.dom.ts.
+
+/** The door randomizer bar (webview/world-seed.dom.ts): Vanilla / Chaos, seed, Generate, Play. */
+function seedBarHtml(): string {
+    return '<div class="scr-top wld-seedbar">' +
+        '<span class="scr-title wld-seed-title">Door Randomizer</span>' +
+        '<div class="scr-seg" role="group" title="How the doors are wired">' +
+        '<button class="scr-seg-btn scr-on" data-wld-rando="vanilla" title="Every door leads where it did">Vanilla</button>' +
+        '<button class="scr-seg-btn" data-wld-rando="chaos" title="Chaos: every extracted door shuffled by the pre-defined rules (paired doors 2-way, drops among drops; scenes, fights, Dog-only doors and boss rooms kept vanilla). No logic yet: a seed may need an item it cannot give first">Chaos</button>' +
+        '</div>' +
+        '<label class="scr-check" title="Same seed, same wiring">Seed <input class="scr-search wld-seed" id="wld-seed" type="number" min="0" step="1"></label>' +
+        '<button class="scr-btn" id="wld-generate" title="A new seed: another chaos wiring, drawn on the map">Generate</button>' +
+        '<span class="wld-seed-note" id="wld-seed-note"></span>' +
+        '<span class="scr-tools"><button class="scr-btn wld-play" id="wld-play" title="Build the 4 MB ROM with this wiring (Vanilla: every door through the 4th MB, as in vanilla) and start it in the emulator">▶ Play</button></span>' +
+        '</div>';
+}
 
 function buildWorldTabHtml(): string {
     return '<div class="tab-pane scr-pane wld-pane" data-tab="world" style="display:none">' +
@@ -33,6 +48,7 @@ function buildWorldTabHtml(): string {
         '<button class="scr-btn" id="wld-export" data-wld-export="1" title="Export door-graph.json">Export JSON</button>' +
         '</div>' +
         '</div>' +
+        seedBarHtml() +
         '<div class="wld-filters" id="wld-filters"></div>' +
         '<div class="scr-body wld-body">' +
         '<div class="scr-rail wld-rail" id="wld-rail"><div class="scr-empty">Open World tab to load ROM graph…</div></div>' +

@@ -29,10 +29,13 @@ async function test(name: string, fn: () => void | Promise<void>): Promise<void>
     }
 }
 
+/** ROMs the World tab's Play handed to the emulator (name, size). */
+const played: Array<{ name: string; size: number }> = [];
 const deps = (rom: Buffer | null, posted: object[]) => ({
     post: (m: object) => posted.push(m),
     loadRom: () => rom,
     saveJson: () => true,
+    play: (image: Uint8Array, name: string) => { played.push({ name, size: image.length }); return `/staged/${name}.sfc`; },
 });
 
 function syntheticGraph(): WorldGraph {
@@ -687,6 +690,42 @@ async function dom(rom: Buffer | null) {
             await cb.check();
             await pump();
             await page.selectOption('#wld-act', '');
+            await page.click('[data-wld-mode="graph"]');
+        });
+    }
+
+    if (rom) {
+        await test('Door Randomizer bar: Generate draws a chaos seed with proof colours and workarounds; Play builds it; Vanilla restores', async () => {
+            await page.click('[data-wld-mode="atlas"]');
+            await page.click('[data-wld-preset="doors"]');
+            await page.fill('#wld-seed', '42');
+            await page.click('[data-wld-rando="chaos"]');
+            await pump();
+            assert.strictEqual(await page.locator('[data-wld-rando="chaos"].scr-on').count(), 1);
+            const note = await page.textContent('#wld-seed-note');
+            assert.ok(note && /Seed 42: \d+ proven/.test(note), `the bar names the seed and its proof (${note})`);
+            assert.ok((await page.textContent('#wld-hud'))?.includes('Seed 42'), 'HUD legend is the seed\'s');
+            const side = (await page.locator('#wld-side').textContent()) ?? '';
+            assert.ok(side.includes('Seed 42') && side.includes('2-way pairs'), 'the overview summarizes the seed');
+            assert.ok(await page.locator('#wld-viewport [stroke="#3fb950"]').count() > 0, 'proven connections are drawn green');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-seed-42.png') });
+
+            // A connection with workarounds: its panel says where it leads now and what was added.
+            await page.locator('#wld-side details[open] .wld-erow').first().click();
+            await pump();
+            const panel = (await page.locator('#wld-side').textContent()) ?? '';
+            assert.ok(/connection #\d+/.test(panel) && panel.includes('Workarounds') && panel.includes('Now'), 'connection panel shows the seed wiring');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-seed-connection.png') });
+
+            await page.click('#wld-play');
+            await pump();
+            assert.deepStrictEqual(played.at(-1), { name: 'evermore-doors-chaos-42', size: 0x400000 }, 'Play stages the 4 MB seed ROM');
+            assert.ok((await page.textContent('#wld-seed-note'))?.includes('Playing seed 42'));
+
+            await page.click('[data-wld-rando="vanilla"]');
+            await pump();
+            assert.ok(!(await page.textContent('#wld-hud'))?.includes('Seed 42'), 'Vanilla restores the vanilla colouring');
+            await page.click('#wld-side [data-wld-clear]').catch(() => undefined);
             await page.click('[data-wld-mode="graph"]');
         });
     }

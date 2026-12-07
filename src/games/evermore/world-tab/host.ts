@@ -1,5 +1,10 @@
-// Ownership: World tab host message handler (worldInit, worldExport).
-// Pure of VS Code: ROM loading and JSON save dialog are injected by radar-open.ts.
+// Ownership: World tab host message handler (worldInit, worldExport, worldRenderMap, worldEdgeScript,
+// worldDoors, worldSeedGenerate, worldSeedPlay). Pure of VS Code: ROM loading, the JSON save dialog and
+// the emulator opener are injected by radar-open.ts.
+//
+//   page -> worldSeedGenerate { seed, dogOnly, bossRooms }        host -> worldSeed { view } | { error }
+//   page -> worldSeedPlay { chaos, seed, dogOnly, bossRooms, name } host -> worldSeedPlayed { staged, seed? } | { error }
+//        the door randomizer (../door-randomizer) on the user's ROM; the last run is kept for Play
 
 import { ScriptRom, decodeAt, facts } from '../script-vm';
 import {
@@ -8,6 +13,7 @@ import {
     type DoorCompatSummary, type DoorContract, type DoorVerdict, type EdgeExitScript, type TransitionGlobalInfo, type WorldEdge, type WorldGraph,
 } from '../script-model';
 import { identifyEvermoreVariant } from '../variant-resolver';
+import { runDoorRandomizer, seedView, type DoorRandoResult } from '../door-randomizer';
 import { renderWorldMapThumbnail, type RenderedWorldMap } from './map-render';
 
 type RawRom = Buffer | Uint8Array;
@@ -17,9 +23,11 @@ export interface WorldHostDeps {
     post(message: object): void;
     loadRom(): Buffer | Uint8Array | null;
     saveJson(content: string, defaultName: string): Promise<boolean> | boolean;
+    /** Stage `rom` and open it in the emulator panel; returns where it was staged. */
+    play?(rom: Uint8Array, name: string): string;
 }
 
-const COMMANDS = new Set(['worldInit', 'worldExport', 'worldRenderMap', 'worldEdgeScript', 'worldDoors']);
+const COMMANDS = new Set(['worldInit', 'worldExport', 'worldRenderMap', 'worldEdgeScript', 'worldDoors', 'worldSeedGenerate', 'worldSeedPlay']);
 export const handlesWorldMessage = (command: unknown): boolean => COMMANDS.has(String(command));
 
 let _cache: {
@@ -33,6 +41,21 @@ let _cache: {
     /** Door contracts per graph variant ('r' raw, 's' split) and edge id. */
     contracts: Map<string, DoorContract>;
 } = { raw: null, rom: null, graph: null, splitGraph: null, globals: null, renders: new Map(), edgeScripts: new Map(), contracts: new Map() };
+
+/** The last randomizer run (one ROM image ~4 MB): Play after Generate reuses it. */
+let _seedRun: { rom: Rom; key: string; res: DoorRandoResult } | null = null;
+
+/** One door randomizer run on the user's ROM; chaos with the seed and exclusion options of `msg`, else vanilla extraction. */
+function randomize(rom: Rom, msg: { [k: string]: unknown }): DoorRandoResult {
+    const chaos = msg.chaos !== false;
+    const seed = Number(msg.seed) >>> 0;
+    const exclude = { dogOnly: msg.dogOnly !== false, bossRooms: msg.bossRooms !== false };
+    const key = chaos ? `chaos:${seed}:${exclude.dogOnly}:${exclude.bossRooms}` : 'vanilla';
+    if (_seedRun?.rom === rom && _seedRun.key === key) return _seedRun.res;
+    const res = runDoorRandomizer(rom, { chaos, seed, exclude });
+    _seedRun = { rom, key, res };
+    return res;
+}
 
 const emptyCache = (raw: RawRom | null, rom: Rom | null): typeof _cache =>
     ({ raw, rom, graph: null, splitGraph: null, globals: null, renders: new Map(), edgeScripts: new Map(), contracts: new Map() });
@@ -118,7 +141,27 @@ function contractFor(variant: string, graph: WorldGraph, edge: WorldEdge, rom: R
     return c;
 }
 
-export function handleWorldMessage(msg: { command: string; mapId?: unknown; edgeId?: unknown; splitForest?: unknown }, deps: WorldHostDeps): void {
+export function handleWorldMessage(msg: { command: string; [k: string]: unknown }, deps: WorldHostDeps): void {
+    if (msg.command === 'worldSeedGenerate' || msg.command === 'worldSeedPlay') {
+        const answer = msg.command === 'worldSeedGenerate' ? 'worldSeed' : 'worldSeedPlayed';
+        const entry = ensureCache(deps);
+        if (!entry) { deps.post({ command: answer, error: 'No Secret of Evermore ROM is set up (Switch ROM).' }); return; }
+        try {
+            if (msg.command === 'worldSeedGenerate') {
+                const view = seedView(randomize(entry.rom, { ...msg, chaos: true }));
+                markExclusions(view.graph, entry.rom);
+                deps.post({ command: answer, view });
+            } else {
+                if (!deps.play) throw new Error('No emulator to play in.');
+                const res = randomize(entry.rom, msg);
+                const staged = deps.play(res.image, String(msg.name || 'evermore-doors').replace(/[^\w.-]+/g, '_'));
+                deps.post({ command: answer, staged, seed: res.chaos ? res.seed : undefined });
+            }
+        } catch (err) {
+            deps.post({ command: answer, error: String(err instanceof Error ? err.message : err) });
+        }
+        return;
+    }
     if (msg.command === 'worldInit') {
         try {
             const graph = graphFor(deps);

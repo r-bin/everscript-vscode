@@ -5,11 +5,11 @@ description: Use when working on Secret of Evermore door randomization: world gr
 
 # Door Randomizer Architecture
 
-How Secret of Evermore door randomization works across `src/games/evermore/script-model/`, `src/games/evermore/world-tab/`, and `tools/door-randomizer/`. Design docs: `docs/door-randomizer/README.md`, `docs/plans/door-randomizer.md`, `docs/door-randomizer/world-tab-audit.md`.
+How Secret of Evermore door randomization works across `src/games/evermore/script-model/` (the rules), `src/games/evermore/door-randomizer/` (the randomizer, a library), `src/games/evermore/world-tab/` and `tools/door-randomizer/` (CLI and walk; its `bytecode/chaos/extract.mts` only re-export the build). Design docs: `docs/door-randomizer/README.md`, `docs/plans/door-randomizer.md`, `docs/door-randomizer/world-tab-audit.md`.
 
 ## 1. What Counts as a Randomisable Door
 
-`buildWorldGraph` (`src/games/evermore/script-model/world-graph.ts`) classifies every transition into a `shufflePool` (`world-graph-pairing.ts`). Only four pools are eligible for door randomization (`RANDOMISABLE_POOLS` in `src/games/evermore/world-tab/webview/world-layout.dom.ts` and `tools/door-randomizer/extract.mts`):
+`buildWorldGraph` (`src/games/evermore/script-model/world-graph.ts`) classifies every transition into a `shufflePool` (`world-graph-pairing.ts`). Only four pools are eligible for door randomization (`RANDOMISABLE_POOLS` in `src/games/evermore/world-tab/webview/world-layout.dom.ts` and `door-randomizer/extract.ts`):
 
 | Pool | Meaning |
 |---|---|
@@ -33,7 +33,7 @@ Evermore door globals (`0x19`–`0x2E`, `0x31` at `$92:9EC0`–`$92:A03B`) mix t
 - `0x22 load_map(u8 x, u8 y, u16 map)` is **5 bytes**.
 - Replacing it in place with `0x29 <packed u24> 0x00` (`call` + `end`, also **5 bytes**) preserves all script addresses, trigger pointer tables, and relative jumps (`r16`, `rb`, `cb`, `c16`) without moving vanilla scripts.
 - **Always end with `0x00` (`end`), never `0x4D` (`nop`):** `0x22` has `flow: 'end'`; putting `0x00` at byte +4 stops both the VM and static `walk()`/`paths()` at the call site.
-- Relocated arrival scripts live in the 4th MB upper halves (`$B0..$BF:8000..FFFF`, default file `0x318000` / `$B1:8000`), never crossing a 64 KB bank boundary (`ExtensionAllocator` in `tools/door-randomizer/bytecode.mts`).
+- Relocated arrival scripts live in the 4th MB upper halves (`$B0..$BF:8000..FFFF`, default file `0x318000` / `$B1:8000`), never crossing a 64 KB bank boundary (`ExtensionAllocator` in `door-randomizer/bytecode.ts`).
 - **Bank `$B0` OOB hazard (`$80:D113`):** Mode 2 sky projection reads `$B0:E293..$B0:E6D1` (file `0x30E293..0x30E6D1`). `extendRomTo4Mb` mirrors those bytes from the 3 MB ROM and `ExtensionAllocator` always skips `[0x30E293, 0x30E6D2)`.
 
 ## 4. Symmetric 2-Way Chaos Pairing
@@ -45,14 +45,15 @@ For every extracted bidirectional pair `(a, b)` where `pairedEdgeId` matches mut
 
 ## 5. Cross-Act Invariants & Hard Traps
 
-When crossing acts in Chaos Mode (`buildCrossActHygiene` in `tools/door-randomizer/chaos.mts`):
+When crossing acts in Chaos Mode (`buildCrossActHygiene` in `door-randomizer/chaos.ts`):
 - **`$7E:2348` (`CURRENCY_CURRENT` / `AMMO_RESERVED_2348`) is `u8` (1 byte)!** Adjacent `$7E:2349` is `AMMO_SELECTED_TYPE`. Always emit `0x10` (`write_byte`), never `0x17` (`write_word_const`). Values: `0` Talons, `3` Jewels, `6` Gold, `9` Credits.
 - **`u16` state:** `$7E:2443` `DOG_FORM_REQUEST` (`2` Wolf, `6` Greyhound, `8` Poodle, `10` Podunk, `12` Toaster), `$7E:238D` `CHANGE_MUSIC` (`1` + `0x59 music_fade_out`), `$7E:238F` `TRANSITION_ENTER_DIRECTION` (`0` when none), `$7E:2437` `MAP_PALETTE_INDEX` (`0`), `$7E:23BF` `PACIFIED` (`0`), plus `0x86 music_volume(0xFF)`.
 - **Shared `0x22` safety:** Never relocate a `0x22` reachable from an enter/excluded script or shared by conflicting destinations (`shared_with_excluded`, `shared_load_map_subroutine`). Never NOP a prep line used by multiple branches or after a branch merge.
 - **Wide doorways:** One `WorldEdge` can represent multiple adjacent trigger rects in `triggerIndices`; patch every rect's `0x22` site atomically.
 - **Walk-in direction is the arrival's:** door globals write `$238F` during the departure, so hygiene writes the edge's own `enterDirection` (0 strands the player on the return trigger; `docs/door-randomizer/door-walk.md` §4.1).
 - **Pool decisions come from the walk, not a room list:** `tools/door-randomizer/walk-classify.mts` → `out/door-randomizer/pool.json`; rules and lists in `docs/door-randomizer/pool-decisions.md`.
-- **The door contract owns the arrival's rules** (`script-model/door-contract.ts`, `docs/door-randomizer/door-contract.md`): `arrivalHygieneOps` is the hygiene list `chaos.mts` only encodes; `buildDoorContract` splits exit part / entrance part and lists missing (`IN_ANIMATION`, character) and stale (hub selectors) reads. The World tab's Debug **Doors** lens reads the walk from `script-model/door-walk.json` (US only; regenerate with `walk-classify.mts --verdicts`). Edge ids differ between the raw and the split-forest graph: key by `doorKey`, never by id.
-- **Chaos fixes live in `script-model/door-fixes.ts`** (`docs/door-randomizer/door-fixes.md`): one plan per arrival (IN_ANIMATION, carried and reset cells, `player_control`, landing cascade, or kept vanilla), encoded after the prep by `arrivalScript` (`extract.mts`) for both the randomizer and the walk harness. Vanilla extraction adds none. A fix counts only once `npm run door:test-fixes` ran its exact plan; a failed plan moves to the next strategy, then to vanilla.
+- **The door contract owns the arrival's rules** (`script-model/door-contract.ts`, `docs/door-randomizer/door-contract.md`): `arrivalHygieneOps` is the hygiene list `chaos.ts` only encodes; `buildDoorContract` splits exit part / entrance part and lists missing (`IN_ANIMATION`, character) and stale (hub selectors) reads. The World tab's Debug **Doors** lens reads the walk from `script-model/door-walk.json` (US only; regenerate with `walk-classify.mts --verdicts`). Edge ids differ between the raw and the split-forest graph: key by `doorKey`, never by id.
+- **Chaos fixes live in `script-model/door-fixes.ts`** (`docs/door-randomizer/door-fixes.md`): one plan per arrival (IN_ANIMATION, carried and reset cells, `player_control`, landing cascade, or kept vanilla), encoded after the prep by `arrivalScript` (`door-randomizer/extract.ts`) for both the randomizer and the walk harness. Vanilla extraction adds none. A fix counts only once `npm run door:test-fixes` ran its exact plan; a failed plan moves to the next strategy, then to vanilla.
 - **Dog-only doors and boss rooms stay vanilla by default** (`script-model/door-exclusions.ts`, door-fixes.md §4.6): both directions of a Dog-only door (the Boy can leave a vent he cannot enter). The host sets `edge.randoExclusions`; the World tab's Door Rando toggles and the CLI (`--shuffle-dog-doors`, `--shuffle-boss-rooms`) read the same rule. Known problems and fixes: `docs/door-randomizer/open-problems.md`.
 - **Prove connections with the door walk** (`tools/door-randomizer/walk-doors.mts`, README "Door walk"): Dog-only / Boy-only entrances, camera trips (`0x43` machines) and multi-target triggers are not plain doors.
+- **Seeds in the World tab** (`docs/door-randomizer/world-tab-seeds.md`): the bar's Generate / ▶ Play run `runDoorRandomizer` + `seedView` on the host; a connection is *proven* only by the walk (exit walked, arrival walked after every departure class with exactly its workarounds). The seed graph is the raw one: requests from the page pass `splitForest: false` while a seed is shown. Never import an `.mts` with no main guard to smoke-test it (`audit-entrances`, `walk-doors` start their runs).

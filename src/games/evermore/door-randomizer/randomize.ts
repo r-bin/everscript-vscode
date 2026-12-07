@@ -1,0 +1,320 @@
+// Ownership: one door randomizer run — extract every door, wire it (identity or chaos), write the
+// arrivals into the 4th MB, patch every load_map site, verify the image, and list the spoiler. Pure:
+// takes the user's ROM bytes, returns a new image.
+
+import { ScriptRom, decodeAt, facts, walk, type RoomScripts } from '../script-vm';
+import {
+    DEFAULT_DOOR_EXCLUSIONS, buildWorldGraph, doorExclusion, doorVerdicts, inspectTransitionGlobals,
+    type DoorExclusion, type DoorExclusionOptions, type DoorFix, type DoorVerdict, type TransitionGlobalInfo, type WorldEdge, type WorldGraph,
+} from '../script-model';
+import { hiromFileOffset } from '../../../platform/snes/hirom';
+import {
+    ExtensionAllocator, OPCODE_END, encodeCallAndEnd, encodeNops, extendRomTo4Mb, finalizeHiRom, findSafeNopPreps,
+    parseExtensionOffset, readHiRomChecksum,
+} from './bytecode';
+import { buildChaosWiring, hashSeed } from './chaos';
+import {
+    arrivalScript, buildExtractedEdge, collectExcludedLoadMapAddrs, formatTriggerLabel, isUsRom, matchesPool, planArrivalFixes,
+    resolveCallSites, walkLocalInstructions,
+} from './extract';
+import type {
+    CallSite, ChaosWiring, DoorRandoOptions, DoorRandoResult, ExtractedExit, PoolFilter, RelocatedAllocation, SkippedExit, SpoilerEntry,
+} from './types';
+
+function verifyPatchedRom(
+    image: Uint8Array,
+    extracted: readonly ExtractedExit[],
+    exitToArrival: ReadonlyMap<number, number>,
+    arrivalMap: ReadonlyMap<number, { ex: ExtractedExit; busAddr: number; tileX: number; tileY: number }>,
+    chaos: boolean,
+    wiring: ChaosWiring | null,
+): { verifiedSites: number; verifiedExtScripts: number } {
+    const patchedRom = new ScriptRom(image);
+    let verifiedSites = 0;
+
+    for (const ex of extracted) {
+        const arrId = exitToArrival.get(ex.edgeId) ?? ex.edgeId;
+        const arrInfo = arrivalMap.get(arrId);
+        if (!arrInfo) throw new Error(`Missing relocated arrival script for edge #${arrId}`);
+
+        for (const site of ex.callSites) {
+            const callIns = decodeAt(patchedRom, site.changeMapAt);
+            if (callIns.opcode !== 0x29 || callIns.target !== arrInfo.busAddr) {
+                throw new Error(
+                    `Verification failed at $${site.changeMapAt.toString(16)}: expected call $${arrInfo.busAddr.toString(16)}, got op=0x${callIns.opcode.toString(16)} target=${callIns.target}`,
+                );
+            }
+            const endIns = decodeAt(patchedRom, callIns.next);
+            if (endIns.opcode !== OPCODE_END) {
+                throw new Error(`Verification failed after call at $${site.changeMapAt.toString(16)}: expected 0x00 end`);
+            }
+            const localIns = walkLocalInstructions(patchedRom, site.scriptEntry);
+            if (!localIns.has(site.changeMapAt)) {
+                throw new Error(`Trigger entry $${site.scriptEntry.toString(16)} no longer reaches patched site $${site.changeMapAt.toString(16)}`);
+            }
+            verifiedSites++;
+        }
+    }
+
+    for (const [, arrInfo] of arrivalMap) {
+        const wExt = walk(patchedRom, [arrInfo.busAddr], false);
+        let foundLoad = false;
+        for (const ins of wExt.instructions.values()) {
+            const f = facts(ins);
+            if (f.k === 'changeMap' && f.map === arrInfo.ex.targetMap && f.x === arrInfo.tileX && f.y === arrInfo.tileY) {
+                foundLoad = true;
+            }
+        }
+        if (!foundLoad) {
+            throw new Error(`Extension script $${arrInfo.busAddr.toString(16)} did not reach load_map(0x${arrInfo.ex.targetMap.toString(16)}, ${arrInfo.tileX}, ${arrInfo.tileY})`);
+        }
+    }
+
+    if (chaos && wiring) {
+        const byId = new Map(extracted.map((e) => [e.edgeId, e]));
+        for (const pair of wiring.coupledPairs) {
+            const a = byId.get(pair.doorA);
+            const b = byId.get(pair.doorB);
+            const arrA = arrivalMap.get(wiring.exitToArrivalEdge.get(pair.doorA)!)?.ex;
+            const arrB = arrivalMap.get(wiring.exitToArrivalEdge.get(pair.doorB)!)?.ex;
+            if (!a || !b || !arrA || !arrB) throw new Error('Chaos verification missing paired edge');
+            if (arrA.targetMap !== b.sourceMap || arrB.targetMap !== a.sourceMap) {
+                throw new Error(`Chaos symmetry broken for pair (#${pair.doorA}, #${pair.doorB})`);
+            }
+        }
+    }
+
+    return { verifiedSites, verifiedExtScripts: arrivalMap.size };
+}
+
+/** Extract randomisable door exit code to the 4th MB extension and optionally shuffle in Chaos Mode. */
+export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOptions = {}): DoorRandoResult {
+    const extStart = parseExtensionOffset(options.offset);
+    const chaos = Boolean(options.chaos);
+    const pool: PoolFilter = options.pool ?? 'all';
+    const crossActFix = options.crossActFix ?? true;
+    const numericSeed = hashSeed(options.seed ?? (chaos ? 1 : 0));
+    const roomFilter = options.rooms && options.rooms.length ? new Set(options.rooms) : null;
+
+    const { base, image } = extendRomTo4Mb(romBytes);
+    const rom = new ScriptRom(base);
+    const graph: WorldGraph = buildWorldGraph(rom);
+    const globals: Map<number, TransitionGlobalInfo> = inspectTransitionGlobals(rom);
+    const excluded = collectExcludedLoadMapAddrs(rom, graph);
+    const rsCache = new Map<number, RoomScripts>();
+
+    const candidates: Array<{ edge: WorldEdge; callSites: CallSite[] }> = [];
+    const skipped: SkippedExit[] = [];
+    const siteOwners = new Map<number, WorldEdge[]>();
+
+    for (const edge of graph.edges) {
+        if (!matchesPool(edge, pool)) continue;
+        if (roomFilter && !roomFilter.has(edge.sourceMap)) continue;
+        if (edge.sourceKind !== 'step-on' && edge.sourceKind !== 'b-trigger') {
+            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'non_trigger_edge', detail: edge.sourceKind });
+            continue;
+        }
+        const callSites = resolveCallSites(rom, edge, rsCache);
+        if (callSites.length === 0) {
+            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'no_load_map_site', detail: 'no 0x22 address found' });
+            continue;
+        }
+        if (callSites.some((s) => excluded.hard.has(s.changeMapAt))) {
+            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'shared_with_excluded', detail: '0x22 also reachable from enter/excluded script' });
+            continue;
+        }
+        candidates.push({ edge, callSites });
+        for (const s of callSites) {
+            const list = siteOwners.get(s.changeMapAt);
+            if (list) list.push(edge);
+            else siteOwners.set(s.changeMapAt, [edge]);
+        }
+    }
+
+    // Candidates that reach one load_map are one door: the same trigger counted once per state branch
+    // (one edge paired, its twin not), or several triggers with one landing. Group them; the primary
+    // (a mutually paired edge first) owns every member's sites, the rest follow it.
+    const parent = new Map<number, number>(candidates.map(({ edge }) => [edge.id, edge.id]));
+    const find = (id: number): number => { let r = id; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(id, r); return r; };
+    for (const owners of siteOwners.values()) for (const o of owners.slice(1)) parent.set(find(o.id), find(owners[0].id));
+    const groups = new Map<number, Array<{ edge: WorldEdge; callSites: CallSite[] }>>();
+    for (const c of candidates) {
+        const root = find(c.edge.id);
+        const list = groups.get(root);
+        if (list) list.push(c); else groups.set(root, [c]);
+    }
+    const mutual = (e: WorldEdge) => e.pairedEdgeId !== null && graph.edges[e.pairedEdgeId]?.pairedEdgeId === e.id;
+
+    const extracted: ExtractedExit[] = [];
+    for (const members of groups.values()) {
+        const first = members[0].edge;
+        const oneLanding = members.every(({ edge: o }) => o.sourceMap === first.sourceMap && o.targetMap === first.targetMap && o.tileX === first.tileX && o.tileY === first.tileY);
+        if (!oneLanding) {
+            for (const { edge } of members) skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'shared_load_map_subroutine', detail: '0x22 shared by different landings' });
+            continue;
+        }
+        const primary = [...members].sort((x, y) => Number(mutual(y.edge)) - Number(mutual(x.edge)) || x.edge.id - y.edge.id)[0];
+        const sites = new Map<number, CallSite>();
+        for (const m of [primary, ...members]) for (const cs of m.callSites) if (!sites.has(cs.changeMapAt)) sites.set(cs.changeMapAt, cs);
+        const built = buildExtractedEdge(base, rom, primary.edge, [...sites.values()], globals);
+        if (built.ok === false) {
+            for (const { edge } of members) skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: built.reason, detail: built.detail });
+            continue;
+        }
+        for (const { edge } of members) {
+            if (edge.id === primary.edge.id) continue;
+            built.value.followers.push(edge.id);
+            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'duplicate_branch_load_map', detail: `coalesced into edge #${primary.edge.id}` });
+        }
+        extracted.push(built.value);
+    }
+    extracted.sort((x, y) => x.edgeId - y.edgeId);
+    const threadShared = extracted.filter((ex) => ex.callSites.some((cs) => excluded.thread.has(cs.changeMapAt))).length;
+
+    // Chaos fixes (door-fixes.ts): what each arrival adds so it works after any exit, and the scenes kept vanilla.
+    const { fixes, locked, lockedWhy } = chaos && (options.fixes ?? true)
+        ? planArrivalFixes(base, graph, extracted)
+        : { fixes: new Map<number, DoorFix>(), locked: [] as number[], lockedWhy: new Map<number, string>() };
+
+    // Doors kept vanilla by choice (door-exclusions.ts): Dog-only doors and boss rooms, unless turned off.
+    const byChoice: Array<{ edgeId: number } & DoorExclusion> = [];
+    if (chaos) {
+        const exOpts: DoorExclusionOptions = { ...DEFAULT_DOOR_EXCLUSIONS, ...options.exclude };
+        const verdicts: Map<number, DoorVerdict> = isUsRom(base) ? doorVerdicts(graph) : new Map();
+        const lockedSet = new Set(locked);
+        for (const ex of extracted) {
+            const hit = [ex.edgeId, ...ex.followers]
+                .map((id) => doorExclusion(graph, graph.edges[id], verdicts, exOpts))
+                .find((x) => x !== null);
+            if (!hit) continue;
+            byChoice.push({ edgeId: ex.edgeId, ...hit });
+            if (!lockedSet.has(ex.edgeId)) { lockedSet.add(ex.edgeId); locked.push(ex.edgeId); }
+        }
+    }
+
+    const extractedIds = extracted.map((e) => e.edgeId);
+    const extractedById = new Map(extracted.map((e) => [e.edgeId, e]));
+    const wiring = chaos ? buildChaosWiring(extractedIds, graph, numericSeed, new Set(locked)) : null;
+    const exitToArrival = new Map<number, number>();
+    for (const id of extractedIds) {
+        exitToArrival.set(id, wiring?.exitToArrivalEdge.get(id) ?? id);
+    }
+
+    // Allocate one extension script for every unique arrival needed by the wiring.
+    const allocator = new ExtensionAllocator(extStart.fileOffset);
+    const arrivalMap = new Map<number, { ex: ExtractedExit; busAddr: number; tileX: number; tileY: number }>();
+    const allocations: RelocatedAllocation[] = [];
+    const neededArrivals = new Set<number>(exitToArrival.values());
+
+    for (const arrId of [...neededArrivals].sort((a, b) => a - b)) {
+        const arrEx = extractedById.get(arrId);
+        if (!arrEx) continue;
+        const fix = fixes.get(arrId) ?? null;
+        const a = arrivalScript(arrEx, graph.rooms[arrEx.targetMap], { hygiene: chaos && crossActFix, fix });
+        const { fileOffset, busAddr } = allocator.allocate(a.bytes);
+        image.set(a.bytes, fileOffset);
+        arrivalMap.set(arrId, { ex: arrEx, busAddr, tileX: a.tileX, tileY: a.tileY });
+        allocations.push({
+            arrivalEdgeId: arrId,
+            targetMap: arrEx.targetMap,
+            tileX: a.tileX,
+            tileY: a.tileY,
+            fileOffset,
+            busAddr,
+            bytesLength: a.bytes.length,
+            hygieneBytesLength: a.hygieneLength,
+            fixBytesLength: a.fixLength,
+        });
+    }
+
+    // Determine shared prep addresses across ALL extracted edges so we never NOP shared code.
+    const prepUseCount = new Map<number, number>();
+    for (const ex of extracted) {
+        for (const addr of ex.directPrepAddrs) {
+            prepUseCount.set(addr, (prepUseCount.get(addr) ?? 0) + 1);
+        }
+    }
+    const sharedPrepAddrs = new Set<number>();
+    for (const [addr, count] of prepUseCount) {
+        if (count > 1) sharedPrepAddrs.add(addr);
+    }
+
+    // Patch original scripts: NOP safe linear prep instructions and overwrite 0x22 -> 0x29 u24 0x00.
+    for (const ex of extracted) {
+        const arrId = exitToArrival.get(ex.edgeId)!;
+        const targetBus = arrivalMap.get(arrId)!.busAddr;
+        const callBytes = encodeCallAndEnd(targetBus);
+        for (const site of ex.callSites) {
+            const safeNops = findSafeNopPreps(rom, site.scriptEntry, site.changeMapAt, ex.directPrepAddrs, sharedPrepAddrs);
+            for (const np of safeNops) {
+                image.set(encodeNops(np.size), hiromFileOffset(np.addr));
+                ex.noppedPreps.push(np);
+            }
+            image.set(callBytes, hiromFileOffset(site.changeMapAt));
+        }
+    }
+
+    finalizeHiRom(image, base);
+    const checksum = readHiRomChecksum(image);
+    const { verifiedSites, verifiedExtScripts } = verifyPatchedRom(image, extracted, exitToArrival, arrivalMap, chaos, wiring);
+
+    const spoiler: SpoilerEntry[] = [];
+    if (chaos && wiring) {
+        const pairLookup = new Map<number, number>();
+        for (const p of wiring.coupledPairs) {
+            pairLookup.set(p.doorA, p.doorB);
+            pairLookup.set(p.doorB, p.doorA);
+        }
+        for (const ex of extracted) {
+            const edge = graph.edges[ex.edgeId];
+            const arrEx = extractedById.get(exitToArrival.get(ex.edgeId)!)!;
+            const srcRoom = graph.rooms[edge.sourceMap];
+            const vanDst = graph.rooms[edge.targetMap];
+            const newDst = graph.rooms[arrEx.targetMap];
+            const retId = pairLookup.get(ex.edgeId) ?? null;
+            spoiler.push({
+                exitEdgeId: ex.edgeId,
+                fromRoomHex: srcRoom?.hex ?? `0x${edge.sourceMap.toString(16)}`,
+                fromRoomName: srcRoom?.shortName ?? '',
+                fromTrigger: formatTriggerLabel(edge),
+                vanillaToHex: vanDst?.hex ?? `0x${edge.targetMap.toString(16)}`,
+                vanillaToName: vanDst?.shortName ?? '',
+                newToHex: newDst?.hex ?? `0x${arrEx.targetMap.toString(16)}`,
+                newToName: newDst?.shortName ?? '',
+                newTileX: arrEx.tileX,
+                newTileY: arrEx.tileY,
+                bidirectional: retId !== null,
+                returnEdgeId: retId,
+            });
+        }
+    }
+
+    return {
+        image,
+        base,
+        graph,
+        chaos,
+        seed: numericSeed,
+        pool,
+        crossActFix,
+        extensionStartOffset: extStart.fileOffset,
+        extensionStartBus: extStart.busAddr,
+        extensionEndOffset: allocator.cursor,
+        extensionBytesUsed: allocator.bytesUsed,
+        bankSkips: allocator.bankSkips,
+        oobSkips: allocator.oobSkips,
+        checksum,
+        extracted,
+        skipped,
+        allocations,
+        wiring,
+        spoiler,
+        verifiedSites,
+        verifiedExtScripts,
+        fixes,
+        locked,
+        lockedWhy,
+        excluded: byChoice,
+        threadShared,
+    };
+}

@@ -59,5 +59,5 @@ fights, Dog-only doors and boss rooms vanilla. It does not check reachability.
 
 | # | Problem | Status | Fix |
 |---|---|---|---|
-| P21 | **No in-game map of the seed.** | 🟥 | The World tab could load a spoiler JSON and draw the shuffled connections on the Map Atlas (a tracker). |
+| P21 | **No map of the seed.** | 🟨 | The World tab generates and draws a seed on the Map Atlas with each connection's workarounds and proof ([world-tab-seeds.md](world-tab-seeds.md)). Open: a seed walk that drives each seed's own connections in the emulator; a tracker inside the game. |
 | P22 | **Soft-lock escape.** | 🟥 | A failsafe: a button combination that returns to the last 2-way door (Phase 4 in the plan). |
