@@ -32,7 +32,8 @@ and that is the seed.
 - **Edge colour = proof** (below). Grey dotted: not a door the randomizer extracts.
 - **Overview** (nothing selected): pairs, one-way, kept vanilla, the proof counts, then every
   connection that is not proven, worst first, each with its workarounds. Click one to select it.
-- **Connection panel** (an edge selected): mode (2-way with its way back, one-way, follower), from,
+- **Connection panel** (an edge selected): mode (2-way with its way back, one-way, follower: another trigger of the same `load_map`, or the way out of a
+  kept detour room such as the raptors fight, which follows the branch it sits on), from,
   the vanilla target, the target now and whose arrival it runs, the proof with its reasons, the
   workarounds (the chaos fix: notes and the commands) and the hygiene every chaos arrival carries.
 
@@ -51,6 +52,8 @@ every arrival after each of the 9 departure classes ([door-walk.md](door-walk.md
 Proven is "by departure class": the walk did not drive X into A itself. Driving each seed's own
 connections in the emulator (a seed walk) is the next step to make every connection proven.
 
-Seed 42 (US ROM, v0.520.0): 107 2-way pairs, 48 one-way, 19 follower triggers; of the shuffled
-connections 202 proven, 6 untested, 0 failed, 73 not walked; 213 kept vanilla (74 by the fix plan,
-139 by choice).
+Seed 42 (US ROM, v0.521.0): 109 2-way pairs, 48 one-way, 20 followers (the raptors exit #406 follows
+#219); of the shuffled connections 212 proven, 0 untested, 0 failed, 74 not walked; 208 kept vanilla (70
+by the fix plan, 138 by choice). 34 arrivals keep the song (door-music.ts). Was (v0.520.0): 107 pairs,
+202 proven, 6 untested, 73 not walked. The 74 not walked are exits a fresh save cannot reach (story
+gates, rooms with no control): they need a walk from a mid-game save (open-problems P14).

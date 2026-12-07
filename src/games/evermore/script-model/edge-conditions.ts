@@ -6,9 +6,8 @@
 // through a cell (the Ivor Dog holes: `$98:819B` writes $7E:24B3, the trigger tests it) prunes the
 // paths that cannot happen. A condition on a cell the path wrote itself is not a precondition.
 
-import {
-    Fact, Instruction, Names, Node, ScriptRom, SAVE_AREA, TEMP_AREA, facts, nodeExpressionText, tree, walk,
-} from '../script-vm';
+import { Fact, Instruction, Names, Node, ScriptRom, facts, nodeExpressionText, tree, walk } from '../script-vm';
+import { preconditionWrite, readsOf, readsOpaque, termKey, type PreconditionWrite } from './condition-terms';
 import { Step, paths } from './paths';
 
 export type CharacterRequirement = 'boy' | 'dog';
@@ -18,7 +17,11 @@ export interface EdgePrecondition {
     kind: PreconditionKind;
     /** The condition as it must hold, in listing notation (`!QUEEN_S_KEY_ON_DOG`, `CAVE_ENTRANCE_ID == 3`). */
     text: string;
+    /** A write that makes it hold, when it is one flag or one cell compared to a constant (the door walk sets gates with it). */
+    set?: PreconditionWrite;
 }
+
+export type { PreconditionWrite } from './condition-terms';
 
 export interface RoomSelectorWrite {
     addr: number;
@@ -59,40 +62,6 @@ const ENTITY_DOG = -0x10002;
 
 const bitOf = (mask: number): number => 31 - Math.clz32(mask);
 
-interface TermKey { key: string; addr: number; bit?: number; area: 'save' | 'temp' }
-
-function termKey(t: { spec: { kind: string; area?: string }; value?: number }): TermKey | null {
-    const area = t.spec.area;
-    if (area !== 'save' && area !== 'temp') return null;
-    const base = area === 'save' ? SAVE_AREA : TEMP_AREA;
-    if (t.spec.kind === 'flag') {
-        const id = t.value ?? 0;
-        const addr = base + (id >> 3);
-        return { key: `f:${addr}:${id & 7}`, addr, bit: id & 7, area };
-    }
-    if (t.spec.kind === 'read') {
-        const addr = base + (t.value ?? 0);
-        return { key: `c:${addr}`, addr, area };
-    }
-    return null;
-}
-
-/** Every save/temp cell or flag a value tree reads. */
-function readsOf(n: Node, out: TermKey[] = []): TermKey[] {
-    if (n.k === 'read') { const k = termKey(n.term); if (k) out.push(k); }
-    else if (n.k === 'unary') readsOf(n.arg, out);
-    else if (n.k === 'binary') { readsOf(n.left, out); readsOf(n.right, out); }
-    return out;
-}
-
-/** Whether a tree reads anything the path cannot know (local slot bytes, entity fields, randomness). */
-function readsOpaque(n: Node): boolean {
-    if (n.k === 'read') return termKey(n.term) === null;
-    if (n.k === 'value') return !['boy', 'dog', 'active', 'inactive', 'script_owner', 'camera_on_dog'].includes(n.term.spec.name);
-    if (n.k === 'unary') return n.op === 'deref' || n.op === 'deref_byte' || n.op === 'random_below' || readsOpaque(n.arg);
-    if (n.k === 'binary') return readsOpaque(n.left) || readsOpaque(n.right);
-    return n.k === 'unknown';
-}
 
 /** A party the path is tried with: who is active, both available, room state as on arrival (temp area 0). */
 interface Scenario { active: CharacterRequirement }
@@ -249,7 +218,8 @@ class PathState {
             if (positive) this.pinned.add(reads[0].key);
             else this.literalCell.set(text, reads[0].key);
         }
-        this.literals.set(text, { kind, text });
+        const set = preconditionWrite(n, want, reads);
+        this.literals.set(text, set ? { kind, text, set } : { kind, text });
     }
 
     /** The literals, without the `!=` rungs of a ladder that ends in `==` on the same cell. */

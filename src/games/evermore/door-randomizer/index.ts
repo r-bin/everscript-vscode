@@ -2,7 +2,7 @@
 // returns a new image, the wiring and what the World tab shows of a seed.
 
 export * from './bytecode';
-export { hashSeed, mulberry32, buildCrossActHygiene, encodeArrivalOps, buildChaosWiring } from './chaos';
+export { hashSeed, mulberry32, buildCrossActHygiene, encodeArrivalOps, buildChaosWiring, detourFollowers, planArrivalMusic } from './chaos';
 export type { ExistingPrepWrites } from './chaos';
 export { RANDOMISABLE_POOLS, isRandomisableDoor, planArrivalFixes, arrivalScript } from './extract';
 export { runDoorRandomizer } from './randomize';

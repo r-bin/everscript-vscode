@@ -53,7 +53,11 @@ console.log(
     const dog = kept(chaosRes, 'dog_only');
     const boss = kept(chaosRes, 'boss_room');
     assert.ok(dog.length > 20 && boss.length > 20, `expected Dog-only and boss doors kept, got ${dog.length} / ${boss.length}`);
-    for (const id of [...dog, ...boss]) assert.ok(vanilla(chaosRes, id), `excluded door #${id} must keep its own arrival`);
+    // An excluded exit keeps its own arrival, unless its room is a detour on a shuffled door (it follows that branch).
+    for (const id of [...dog, ...boss]) {
+        const lead = chaosRes.detours.get(id);
+        assert.ok(lead !== undefined ? chaosRes.wiring!.exitToArrivalEdge.get(id) === chaosRes.wiring!.exitToArrivalEdge.get(lead) : vanilla(chaosRes, id), `excluded door #${id} must keep its own arrival`);
+    }
     // The Ebon Keep / Ivor Tower vents (0x71, 0x72 <-> 0x73): the Boy can leave them, never enter; both ways stay.
     const vents = chaosRes.extracted.filter((x) => (x.sourceMap === 0x73) !== (x.targetMap === 0x73) && [0x71, 0x72].includes(x.sourceMap === 0x73 ? x.targetMap : x.sourceMap));
     assert.ok(vents.length >= 10 && vents.every((x) => dog.includes(x.edgeId)), 'every vent door kept vanilla');
@@ -83,4 +87,36 @@ console.log(
         assert.ok(found, `arrival #${a.arrivalEdgeId} (${g.rooms[0x5D]?.shortName}) must write $23b9 = ${want}`);
     }
     console.log('  ✓ 0x5D side gates: chaos arrivals carry the gate number ($23b9)');
+}
+
+// 6. Music (script-model/door-music.ts, open-problems P4): the village rooms share one song and their doors
+//    do not fade it, so a connection between them keeps it playing; a fading door restarts it.
+{
+    const model = require('../../dist/games/evermore/script-model');
+    const vm = require('../../dist/games/evermore/script-vm');
+    const rom = new vm.ScriptRom(extractRes.base);
+    const g = extractRes.graph;
+    assert.strictEqual(model.roomSong(rom, 0x25), 0x12, 'village 0x25 plays song 0x12 behind its CHANGE_MUSIC test');
+    assert.strictEqual(model.roomSong(rom, 0x26), 0x12);
+    const village = g.edges.find((e) => e.sourceMap === 0x25 && e.targetMap === 0x26 && e.sourceKind === 'step-on')!;
+    assert.strictEqual(model.connectionMusic(rom, village, 0x26), 'continue', '0x25 -> 0x26 keeps the song');
+    const jungle = g.edges.find((e) => e.sourceMap === 0x25 && e.targetMap === 0x38 && e.sourceKind === 'step-on')!;
+    assert.strictEqual(model.connectionMusic(rom, jungle, 0x26), 'restart', 'a door that fades the song restarts it');
+    console.log('  ✓ music: same song and no fade keeps it playing, a fade restarts it');
+}
+
+// 7. Gates the door walk sets (edge-conditions.ts `set`) and the raptors detour (chaos.ts detourFollowers):
+//    0x38's north trigger goes to the raptors fight 0x5c before ACT1_RAPTORS_FOUGHT and to the village after;
+//    0x5c's way out lands where the village branch does, so it follows that branch when it is shuffled.
+{
+    const g = chaosRes.graph;
+    const after = g.edges.find((e) => e.sourceMap === 0x38 && e.targetMap === 0x25 && e.sourceKind === 'step-on')!;
+    assert.deepStrictEqual(after.preconditions?.[0]?.set, { addr: 0x225F, bit: 6, value: 1 }, 'ACT1_RAPTORS_FOUGHT = 1 opens the village branch');
+    const out = g.edges.find((e) => e.sourceMap === 0x5C && e.targetMap === 0x25 && e.sourceKind === 'step-on')!;
+    const shuffled = chaosRes.wiring!.exitToArrivalEdge.get(after.id) !== after.id;
+    if (shuffled) {
+        assert.strictEqual(chaosRes.detours.get(out.id), after.id, 'the raptors exit follows the village branch');
+        assert.strictEqual(chaosRes.wiring!.exitToArrivalEdge.get(out.id), chaosRes.wiring!.exitToArrivalEdge.get(after.id));
+    }
+    console.log(`  ✓ gates: the raptors branch has its write; detour ${shuffled ? 'followed' : 'not needed (branch kept)'}`);
 }

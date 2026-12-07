@@ -3,12 +3,15 @@
 
 import { ScriptRom, facts, roomCount, roomScripts, walk, type Instruction, type RoomScripts } from '../script-vm';
 import {
-    doorVerdicts, extractEdgeExitScript, flagName, hasFix, memoryName, noArrivalWrites, noteArrivalWrite, planDoorFix,
-    type DoorFix, type DoorVerdict, type EdgeExitScript, type TransitionGlobalInfo, type WorldEdge, type WorldGraph, type WorldNode,
+    doorVerdicts, extractEdgeExitScript, flagName, hasFix, memoryName, musicContinueOps, noArrivalWrites, noteArrivalWrite, planDoorFix,
+    type DoorFix, type MusicPlan, type DoorVerdict, type EdgeExitScript, type TransitionGlobalInfo, type WorldEdge, type WorldGraph, type WorldNode,
 } from '../script-model';
 import { identifyEvermoreVariant } from '../variant-resolver';
 import { OPCODE_LOAD_MAP, OPCODE_END, copyInstructionBytes, isRelocatableInstruction } from './bytecode';
 import { buildCrossActHygiene, encodeArrivalOps, type ExistingPrepWrites } from './chaos';
+
+/** `music_fade_out`. */
+const OPCODE_MUSIC_FADE = 0x59;
 import type { CallSite, ExtractedExit, PoolFilter } from './types';
 
 /** The graph's doorway pools the randomizer may shuffle (world-graph-pairing.ts). */
@@ -141,6 +144,7 @@ export function buildExtractedEdge(
     const existingWrites: ExistingPrepWrites = noArrivalWrites();
     const prepCells = new Set<string>();
     let inAnim: number | null = null;
+    let prepFadesMusic = false;
 
     for (const line of ees.exitScript) {
         if (line.addr <= 0 || !rom.contains(line.addr) || seenAddrs.has(line.addr)) continue;
@@ -153,6 +157,7 @@ export function buildExtractedEdge(
         }
         prepBytes.push(...bytes);
         prepTexts.push(line.text);
+        if (ins.opcode === OPCODE_MUSIC_FADE) prepFadesMusic = true;
         scanExistingWrites(ins, existingWrites);
         const f = facts(ins);
         if (f.k === 'write' && f.area === 'save') { prepCells.add(String(f.addr)); if (f.width === 2) prepCells.add(String(f.addr + 1)); }
@@ -197,6 +202,7 @@ export function buildExtractedEdge(
             prepState: { inAnim, cells: prepCells },
             prepTexts,
             followers: [],
+            prepFadesMusic,
         },
     };
 }
@@ -233,13 +239,16 @@ export function planArrivalFixes(base: Uint8Array, graph: WorldGraph, extracted:
 
 /**
  * One arrival script: hygiene (chaos), the moved prep, the chaos fix's commands (after the prep, so a
- * door global's walk-in direction cannot undo them), load_map (at the fixed landing), end.
+ * door global's walk-in direction cannot undo them), the music hold when the song continues (after the
+ * prep, whose CHANGE_MUSIC = True came from the vanilla exit), load_map (at the fixed landing), end.
  */
-export function arrivalScript(ex: ExtractedExit, target: WorldNode | undefined, opts: { hygiene: boolean; fix: DoorFix | null }):
+export function arrivalScript(ex: ExtractedExit, target: WorldNode | undefined, opts: { hygiene: boolean; fix: DoorFix | null; music?: MusicPlan }):
     { bytes: number[]; tileX: number; tileY: number; hygieneLength: number; fixLength: number } {
     const landing = opts.fix?.landing ?? null;
-    const hygiene = opts.hygiene ? buildCrossActHygiene(target, ex.existingWrites, landing?.enterDirection ?? ex.enterDirection) : [];
-    const fixBytes = opts.fix ? encodeArrivalOps(opts.fix.ops) : [];
+    const music: MusicPlan = opts.music ?? 'restart';
+    const hygiene = opts.hygiene ? buildCrossActHygiene(target, ex.existingWrites, landing?.enterDirection ?? ex.enterDirection, music) : [];
+    const hold = opts.hygiene && music === 'continue' ? encodeArrivalOps(musicContinueOps(target)) : [];
+    const fixBytes = [...(opts.fix ? encodeArrivalOps(opts.fix.ops) : []), ...hold];
     const load = [...ex.loadMapBytes];
     if (landing) { load[1] = landing.tileX; load[2] = landing.tileY; }
     return {

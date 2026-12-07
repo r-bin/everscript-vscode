@@ -23,7 +23,7 @@ import {
     parseExtensionOffset,
 } from '../../tools/door-randomizer/bytecode.mts';
 import { runDoorRandomizer } from '../../tools/door-randomizer/extract.mts';
-import { buildChaosWiring, buildCrossActHygiene, encodeArrivalOps } from '../../tools/door-randomizer/chaos.mts';
+import { buildChaosWiring, buildCrossActHygiene, detourFollowers, encodeArrivalOps } from '../../tools/door-randomizer/chaos.mts';
 
 const require = createRequire(import.meta.url);
 const vm = require('../../dist/games/evermore/script-vm');
@@ -497,8 +497,14 @@ test('door fixes: chaos commands per entrance, landing overrides, vanilla locks,
     assert.strictEqual(model.doorCompat(edge, [], v, plan(v)).compat, 'fixable');
     const passed = ent('Dog-only entrance', { fixed: { ok: 9, runs: 9, musicWrong: 0, fails: '', plan: plan(v).notes.join('; ') } });
     assert.strictEqual(model.doorCompat(edge, [], passed, plan(passed)).compat, 'ok');
+    // A plan that passed every run is kept even when the verdicts moved on (no oscillation between rounds).
     const other = ent('Dog-only entrance', { fixed: { ok: 9, runs: 9, musicWrong: 0, fails: '', plan: 'IN_ANIMATION = 1' } });
-    assert.strictEqual(model.doorCompat(edge, [], other, plan(other)).compat, 'fixable');
+    assert.strictEqual(plan(other).notes.join('; '), 'IN_ANIMATION = 1', 'the passed plan comes back');
+    assert.strictEqual(model.doorCompat(edge, [], other, plan(other)).compat, 'ok');
+    const later = ent('trapped landing: move it or walk in further', { free: { dir: 'UP', px: 21 }, fixed: { ok: 9, runs: 9, musicWrong: 0, fails: '', plan: 'IN_ANIMATION = 1; land at (30, 20) walking in 2: the landing of #8, 10 tiles away, which works after any exit' } });
+    assert.deepStrictEqual([plan(later).landing.tileX, plan(later).landing.enterDirection], [30, 2], 'a passing later landing strategy is not replaced by the first one');
+    const unknown = ent('Dog-only entrance', { fixed: { ok: 9, runs: 9, musicWrong: 0, fails: '', plan: 'IN_ANIMATION = 1; something else' } });
+    assert.strictEqual(model.doorCompat(edge, [], unknown, plan(unknown)).compat, 'fixable', 'a passed plan that cannot be rebuilt does not count');
     const failed = ent('Dog-only entrance', { fixed: { ok: 7, runs: 9, musicWrong: 0, fails: 'NO_CONTROL after x', plan: plan(v).notes.join('; ') } });
     assert.strictEqual(model.doorCompat(edge, [], failed, plan(failed)).compat, 'vanilla');
     // Without a fix context the contract is the static one: IN_ANIMATION stays missing.
@@ -511,6 +517,33 @@ test('chaos wiring: kept-vanilla edges and their coupled partners keep their own
     assert.strictEqual(w.exitToArrivalEdge.get(2), 2);
     assert.strictEqual(w.exitToArrivalEdge.get(3), 3, 'the partner of a locked doorway stays vanilla too');
     assert.ok(!w.coupledPairs.some((p) => [2, 3].includes(p.doorA) || [2, 3].includes(p.doorB)));
+});
+
+test('detour room: a kept exit landing where a shuffled sibling branch lands follows that branch', () => {
+    // 0x38's north trigger: #218 → raptors 0x5c (boss, kept) before the fight, #219 → village after;
+    // 0x5c's exit #406 lands where #219 does. #219 is shuffled to #9's arrival.
+    const e = (id: number, sourceMap: number, targetMap: number, tileX: number, tileY: number, trig: number, pairedEdgeId: number | null = null) =>
+        ({ id, sourceMap, targetMap, tileX, tileY, sourceKind: 'step-on', triggerIndices: [trig], pairedEdgeId });
+    const edges: Record<number, object> = {
+        218: e(218, 0x38, 0x5c, 29, 51, 0), 219: e(219, 0x38, 0x25, 89, 115, 0),
+        406: e(406, 0x5c, 0x25, 89, 115, 0), 407: e(407, 0x5c, 0x38, 98, 11, 1, 218),
+        500: e(500, 0x10, 0x25, 89, 115, 3),
+    };
+    const graph = { edges: Object.assign([], edges) } as never;
+    const ids = [218, 219, 406, 407, 500];
+    const wiring = new Map([[218, 218], [219, 9], [406, 406], [407, 407], [500, 500]]);
+    assert.deepStrictEqual([...detourFollowers(graph, ids, wiring)], [[406, 219]]);
+    assert.strictEqual(detourFollowers(graph, ids, new Map([...wiring, [219, 219]])).size, 0, 'nothing to follow when the branch stays');
+});
+
+test('music: a connection keeping its song drops the restart and holds CHANGE_MUSIC after the prep', () => {
+    const model = require('../../dist/games/evermore/script-model');
+    const room = { act: 'Other', checksChangeMusic: true, invariants: { setsDogBreed: true, setsCurrency: true, setsPacified: true } };
+    const w = { hasEnterDir: true, hasChangeMusic: false, hasMusicVolume: true, hasMapPalette: true, hasDogForm: true, hasCurrency: true, hasPacified: true };
+    assert.deepStrictEqual(buildCrossActHygiene(room as never, w, 3), [...encodeMusicFadeOut(), ...encodeSaveWord(SAVE_WRAM.CHANGE_MUSIC_ADDR, 1)]);
+    assert.deepStrictEqual(buildCrossActHygiene(room as never, w, 3, 'continue'), []);
+    assert.deepStrictEqual(model.musicContinueOps(room).map((o: { addr: number; value: number }) => [o.addr, o.value]), [[0x238D, 0]]);
+    assert.deepStrictEqual(model.musicContinueOps({ ...room, checksChangeMusic: false }), []);
 });
 
 test('arrival ops encode: IN_ANIMATION flag, player_control, word', () => {

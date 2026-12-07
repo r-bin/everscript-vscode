@@ -70,9 +70,12 @@ function exitDecision(e: any): Decision {
         const why = w?.departure.how === 'room not entered' ? 'source room gives no control on a fresh save' : e.preconditions.length ? `gated: ${e.preconditions.map((p: any) => p.text).join(' & ')}` : 'not reached on a fresh save';
         return d('unverified', why, others.length ? `trigger has ${others.length} other branch(es)` : '');
     }
-    if (others.length && e.kind !== 'cutscene_door') return d('keep', 'door (multi-target trigger)', `other branches: ${others.map((b: any) => '#' + b.id + '→' + hx(b.targetMap)).join(', ')}`);
-    if (e.kind === 'cutscene_door') return d('keep', 'door with a departure scene', 'the scene stays with the exit');
-    return d('keep', 'door', '');
+    // The walk sets the exit's gate before firing it (walk-doors.mts): say so, a fresh save would not take it.
+    const gate = w.gates?.length ? `walked with its gate set: ${w.gates.join(' & ')}` : '';
+    const and = (x: string) => [x, gate].filter(Boolean).join('; ');
+    if (others.length && e.kind !== 'cutscene_door') return d('keep', 'door (multi-target trigger)', and(`other branches: ${others.map((b: any) => '#' + b.id + '→' + hx(b.targetMap)).join(', ')}`));
+    if (e.kind === 'cutscene_door') return d('keep', 'door with a departure scene', and('the scene stays with the exit'));
+    return d('keep', 'door', gate);
 }
 
 function freeDir(moves: any[] | undefined): string {

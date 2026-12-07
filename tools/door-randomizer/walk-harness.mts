@@ -36,7 +36,7 @@ const ARRIVAL_FILE_START = 0x338000;
 export const HUB = { room: 0x25, x: 37, y: 91 } as const;
 const HUB_SITE = 0x94be99;
 
-export type ArrivalKind = 'plain' | 'hygiene' | 'fixed' | 'room_entry';
+export type ArrivalKind = 'plain' | 'hygiene' | 'fixed' | 'music' | 'room_entry';
 
 export interface HarnessArrival {
     index: number;
@@ -59,6 +59,8 @@ export interface Harness {
     hygieneOf: Map<number, number>;
     /** Extracted edge id → index of its fixed arrival (the hygiene one when it has no fix; none when kept vanilla). */
     fixedOf: Map<number, number>;
+    /** Extracted edge id → its chaos arrival keeping the song (door-music.ts `continue`), for the edges asked for. */
+    musicOf: Map<number, number>;
     /** The chaos fix per extracted edge that has one, and the edges kept vanilla. */
     fixes: Map<number, DoorFix>;
     locked: Set<number>;
@@ -90,7 +92,9 @@ function probeBytes(arrivals: readonly HarnessArrival[]): number[] {
     return out;
 }
 
-export function buildHarness(rawRom: Uint8Array): Harness {
+/** `music`: edges that also get a chaos arrival keeping the song (the music test, walk-doors.mts --own music). */
+export function buildHarness(rawRom: Uint8Array, opts: { music?: Iterable<number> } = {}): Harness {
+    const musicEdges = new Set(opts.music ?? []);
     const rando = runDoorRandomizer(rawRom, { chaos: false, crossActFix: false });
     const image = Uint8Array.from(rando.image);
     if (rando.extensionEndOffset > 0x328000) throw new Error('extractor output reaches the probe bank $B2');
@@ -100,6 +104,7 @@ export function buildHarness(rawRom: Uint8Array): Harness {
     const plainOf = new Map<number, number>();
     const hygieneOf = new Map<number, number>();
     const fixedOf = new Map<number, number>();
+    const musicOf = new Map<number, number>();
     const { fixes, locked, verdicts } = planArrivalFixes(rando.base, graph, rando.extracted);
     const lockedSet = new Set(locked);
     const entryOf = new Map<number, number>();
@@ -119,6 +124,10 @@ export function buildHarness(rawRom: Uint8Array): Harness {
             const a = arrivalScript(ex, graph.rooms[ex.targetMap], { hygiene: true, fix });
             fixedOf.set(ex.edgeId, add('fixed', ex.edgeId, ex.targetMap, a.tileX, a.tileY, a.bytes));
         } else if (!lockedSet.has(ex.edgeId)) fixedOf.set(ex.edgeId, hygieneOf.get(ex.edgeId)!);
+        if (musicEdges.has(ex.edgeId)) {
+            const a = arrivalScript(ex, graph.rooms[ex.targetMap], { hygiene: true, fix: fix ?? null, music: 'continue' });
+            musicOf.set(ex.edgeId, add('music', ex.edgeId, ex.targetMap, a.tileX, a.tileY, a.bytes));
+        }
         // Prefer a coupled door's arrival to walk into a room: it lands in front of a doorway.
         const cur = entryOf.get(ex.targetMap);
         if (cur === undefined || (ex.shufflePool === 'coupled_door' && graph.edges[arrivals[cur].edgeId!].shufflePool !== 'coupled_door')) {
@@ -151,5 +160,5 @@ export function buildHarness(rawRom: Uint8Array): Harness {
     if (!rando.extracted.some((ex) => ex.callSites.some((c) => c.changeMapAt === HUB_SITE))) throw new Error('the hub door is not an extracted exit');
     // Boot straight into the hub: the intro hook becomes load_map(hub).
     image.set([0x22, HUB.x, HUB.y, HUB.room, 0x00], hirom.hiromFileOffset(0x92e0ca, image.length) as number);
-    return { image, rando, extracted: rando.extracted, arrivals, plainOf, hygieneOf, fixedOf, fixes, locked: lockedSet, verdicts, entryOf };
+    return { image, rando, extracted: rando.extracted, arrivals, plainOf, hygieneOf, fixedOf, musicOf, fixes, locked: lockedSet, verdicts, entryOf };
 }

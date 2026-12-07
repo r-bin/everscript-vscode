@@ -120,6 +120,8 @@ export interface WorldEdge {
 export interface EdgeConditionText {
     kind: 'flag' | 'value' | 'room' | 'currency';
     text: string;
+    /** A write that makes it hold (edge-conditions.ts `PreconditionWrite`): the door walk sets gates with it. */
+    set?: { addr: number; bit?: number; width?: 1 | 2; value: number };
 }
 
 export interface WorldEntrance {

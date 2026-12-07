@@ -710,6 +710,15 @@ async function dom(rom: Buffer | null) {
             assert.ok(await page.locator('#wld-viewport [stroke="#3fb950"]').count() > 0, 'proven connections are drawn green');
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-seed-42.png') });
 
+            // The raptors fight 0x5c is kept, the door around it is shuffled: its way out (#406) follows the village branch #219.
+            await page.locator('#wld-side .wld-erow[data-wld-edge="406"]').first().dispatchEvent('click');
+            await pump();
+            const detour = (await page.locator('#wld-side').textContent()) ?? '';
+            assert.ok(detour.includes("detour on #219's door"), `the raptors exit names the door it follows (${detour.slice(0, 200)})`);
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-seed-detour.png') });
+            await page.click('#wld-side [data-wld-clear]').catch(() => undefined);
+            await pump();
+
             // A connection with workarounds: its panel says where it leads now and what was added.
             await page.locator('#wld-side details[open] .wld-erow').first().click();
             await pump();

@@ -10,6 +10,7 @@ import type {
     ArrivalOp, ContractItem, ContractKey, ContractLine, DoorCompat, DoorContract, DoorFix, DoorVerdict,
 } from './door-contract-types';
 import { hasFix, planDoorFix, type FixContext } from './door-fixes';
+import type { MusicPlan } from './door-music';
 import type { EdgeExitScript, WorldEdge, WorldNode } from './world-graph-types';
 
 /** Save-area cells an arrival owns ($7E bank). */
@@ -55,15 +56,19 @@ export function noteArrivalWrite(w: ArrivalWrites, opcode: number, f: Fact): voi
 
 export type { ArrivalOp } from './door-contract-types';
 
-/** The cross-act hygiene for one arrival, in the order the randomizer writes it. */
-export function arrivalHygieneOps(target: WorldNode | undefined, w: ArrivalWrites, enterDirection: number | null): ArrivalOp[] {
+/**
+ * The cross-act hygiene for one arrival, in the order the randomizer writes it. `music` is the
+ * connection's plan (door-music.ts): `continue` drops the fade and the restart; `musicContinueOps`
+ * then goes after the prep.
+ */
+export function arrivalHygieneOps(target: WorldNode | undefined, w: ArrivalWrites, enterDirection: number | null, music: MusicPlan = 'restart'): ArrivalOp[] {
     if (!target) return [];
     const ops: ArrivalOp[] = [];
     // The walk-in direction belongs to the arrival: door globals write it during the departure.
     if (!w.hasEnterDir) ops.push({ kind: 'word', addr: ARRIVAL_CELL.ENTER_DIR, value: enterDirection ?? 0, text: `TRANSITION_ENTER_DIRECTION = ${enterDirection ?? 0};`, item: 'direction' });
     if (!w.hasMusicVolume) ops.push({ kind: 'volume', value: 0xFF, text: 'music_volume(255);', item: 'volume' });
     if (!w.hasMapPalette) ops.push({ kind: 'word', addr: ARRIVAL_CELL.MAP_PALETTE, value: 0, text: 'MAP_PALETTE = 0;', item: 'palette' });
-    if (target.checksChangeMusic && !w.hasChangeMusic) {
+    if (target.checksChangeMusic && !w.hasChangeMusic && music === 'restart') {
         ops.push({ kind: 'musicFade', text: 'music_fade();', item: 'music' });
         ops.push({ kind: 'word', addr: ARRIVAL_CELL.CHANGE_MUSIC, value: 1, text: 'CHANGE_MUSIC = True;', item: 'music' });
     }
@@ -73,6 +78,15 @@ export function arrivalHygieneOps(target: WorldNode | undefined, w: ArrivalWrite
     if (cur !== undefined && !target.invariants?.setsCurrency && !w.hasCurrency) ops.push({ kind: 'byte', addr: ARRIVAL_CELL.CURRENCY, value: cur, text: `(Byte)CURRENCY_CURRENT = ${cur}; // ${CURRENCY_NAME[cur]}`, item: 'currency' });
     if (!target.invariants?.setsPacified && !w.hasPacified) ops.push({ kind: 'word', addr: ARRIVAL_CELL.PACIFIED, value: 0, text: 'PACIFIED = 0;', item: 'pacified' });
     return ops;
+}
+
+/**
+ * A connection that keeps its song: CHANGE_MUSIC = 0 after the moved prep (whose CHANGE_MUSIC = True
+ * was for the vanilla exit's room), so the room's enter script does not start the song again.
+ */
+export function musicContinueOps(target: WorldNode | undefined): ArrivalOp[] {
+    if (!target?.checksChangeMusic) return [];
+    return [{ kind: 'word', addr: ARRIVAL_CELL.CHANGE_MUSIC, value: 0, text: 'CHANGE_MUSIC = False; // same song: keep it playing', item: 'music' }];
 }
 
 const NOT_DOOR_POOLS = new Set(['self_loop', 'windwalker', 'special_hook']);

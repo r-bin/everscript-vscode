@@ -4,6 +4,15 @@
 //
 //   node tools/door-randomizer/walk-doors.mts [rom] [--rooms 25,51] [--limit N] [--cross plain|hygiene|both|fixed|none]
 //        [--arrivals 414,609] [--classes-from out/door-randomizer/walk-doors.json] [--json out/door-randomizer/walk-doors.json]
+//        [--edges 219,204] [--merge-into out/door-randomizer/walk-doors.json] [--own plain|hygiene|fixed|music]
+//
+// --own picks the arrival each walked exit runs: plain (default, the vanilla prep), hygiene, fixed, or
+// music (the chaos arrival keeping the song, for the exits door-music.ts says keep it: the music test).
+//
+// Every exit is walked with its gate set (the preconditions with a write, edge-conditions.ts): a branch a fresh
+// save does not take (ACT1_RAPTORS_FOUGHT, WINDWALKER_LOCATION_HELPER == 1) fires as itself. --edges walks only
+// those exits (with --classes-from, also the class representatives); --merge-into replaces those exits and
+// the re-run arrivals in an earlier walk's file instead of writing a new one.
 //
 // --cross fixed is the fix test: each arrival with its chaos fix (door-fixes.ts), after every departure
 // class. --classes-from walks only the exits that stood for a departure class in an earlier walk (minutes,
@@ -37,6 +46,11 @@ const PREVIOUS = opt('classes-from', '') ? JSON.parse(fs.readFileSync(path.resol
 } : null;
 /** --all-fixes: test every fix again, not only plans the last test did not run. */
 const ALL_FIXES = argv.includes('--all-fixes');
+const OWN = opt('own', 'plain');
+const EDGES = opt('edges', '') ? new Set(opt('edges', '').split(',').map(Number)) : null;
+const MERGE_INTO = opt('merge-into', '') ? path.resolve(ROOT, opt('merge-into', '')) : null;
+/** `JUNGLE_START_FLAGS_22AB` bit $40: the jungle landing scene has played (knowledge wram/JUNGLE_START_FLAGS_22AB.md). */
+const LANDING_PLAYED = { addr: 0x22AB, bit: 6, value: 1 } as const;
 
 /** A departure class: what a departure hands over (music state, IN_ANIMATION, who is in control, the party split, the map palette). */
 function classOf(s: Record<string, number>): string {
@@ -115,6 +129,8 @@ interface RoomEntry { room: number; outcome: ArrivalOutcome | null; state: Uint8
 interface ExitResult {
     edgeId: number; sourceMap: number; targetMap: number; kind: string; sourceKind: string; trigger: string;
     shufflePool: string; extracted: boolean; preconditions: string[];
+    /** The preconditions the walk set before firing (its gate). */
+    gates: string[];
     entry: string; departure: Omit<Departure, 'state'>; departureState: Record<string, number> | null;
     arrival: ArrivalOutcome | null; arrivalEdgeFired: number | null;
 }
@@ -122,7 +138,19 @@ interface ExitResult {
 async function main(): Promise<void> {
     let raw = new Uint8Array(fs.readFileSync(ROM_PATH));
     if (raw.length % 0x8000 === 0x200) raw = raw.subarray(0x200);
-    const h: Harness = buildHarness(raw);
+    // The music test: exits whose own connection keeps the song get the arrival that keeps it.
+    const music: number[] = [];
+    if (OWN === 'music') {
+        const probe = buildHarness(raw);
+        const sm = require(path.join(ROOT, 'dist/games/evermore/script-model'));
+        const r = new vmLib.ScriptRom(probe.rando.base);
+        for (const ex of probe.extracted) {
+            if ((EDGES && !EDGES.has(ex.edgeId)) || ex.prepFadesMusic) continue;
+            if (sm.connectionMusic(r, probe.rando.graph.edges[ex.edgeId], ex.targetMap) === 'continue') music.push(ex.edgeId);
+        }
+        console.log(`music test: ${music.length} exits keep their song`);
+    }
+    const h: Harness = buildHarness(raw, { music });
     const graph = h.rando.graph;
     const rom = new vmLib.ScriptRom(h.rando.base);
     const e = await Emu.boot(h.image);
@@ -130,6 +158,9 @@ async function main(): Promise<void> {
     if (e.room() !== HUB.room) throw new Error(`boot did not land in the hub (room 0x${e.room().toString(16)})`);
     if (e.r16(W.MARK) || e.r16(W.ARRIVAL) || e.r16(SITE)) throw new Error('scratch words at $25FA..$25FF are not zero after boot');
     e.w16(0x7e4e99, e.r16(0x7e4e99) & ~0x0020); // as the entrance audit: clear the Boy's "untargeted" bit
+    // The harness boots straight into the hub, skipping the start: every real game has played the jungle
+    // landing before its first door, so set its flag (else every arrival into 0x38 replays it).
+    e.set(LANDING_PLAYED);
     const hub = e.save();
     const t0 = Date.now();
 
@@ -176,7 +207,8 @@ async function main(): Promise<void> {
         }
     }
     const exits = graph.edges.filter((x: WorldEdge) => (x.sourceKind === 'step-on' || x.sourceKind === 'b-trigger')
-        && (!ROOMS || ROOMS.has(x.sourceMap)) && (!reps || reps.has(x.id)));
+        && (!ROOMS || ROOMS.has(x.sourceMap)) && ((!reps && !EDGES) || reps?.has(x.id) || EDGES?.has(x.id))
+        && (OWN !== 'music' || h.musicOf.has(x.id)));
     const todo = LIMIT > 0 ? exits.slice(0, LIMIT) : exits;
     const extractedIds = new Set(h.extracted.map((x) => x.edgeId));
     const results: ExitResult[] = [];
@@ -194,6 +226,7 @@ async function main(): Promise<void> {
             edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, kind: edge.kind, sourceKind: edge.sourceKind,
             trigger: key, shufflePool: edge.shufflePool, extracted: extractedIds.has(edge.id),
             preconditions: [...edge.preconditions, ...(edge.alternativeConditions ?? [])].map((p) => p.text),
+            gates: (edge.preconditions ?? []).filter((p) => p.set).map((p) => p.text),
         };
         if (!entry.state || !rect) {
             results.push({ ...base, entry: entry.outcome?.status ?? 'NO_ENTRY', departure: { fired: 'none', site: null, frames: 0, how: rect ? 'room not entered' : 'no rect', room: edge.sourceMap }, departureState: null, arrival: null, arrivalEdgeFired: null });
@@ -202,12 +235,14 @@ async function main(): Promise<void> {
         e.load(entry.state);
         e.w16(W.ARRIVAL, ARRIVAL_WAIT);
         e.w16(W.MARK, 0);
+        for (const p of edge.preconditions ?? []) if (p.set) e.set(p.set);
         const dep = fire(e, edge.sourceKind, rect, edge.character ?? null);
         let arrival: ArrivalOutcome | null = null;
         let firedEdge: number | null = null;
         if (dep.fired === 'probe') {
             firedEdge = dep.site;
-            const own = firedEdge !== null ? h.plainOf.get(firedEdge) : undefined;
+            const pick = OWN === 'music' ? h.musicOf : OWN === 'hygiene' ? h.hygieneOf : OWN === 'fixed' ? h.fixedOf : h.plainOf;
+            const own = firedEdge !== null ? pick.get(firedEdge) ?? (OWN === 'music' ? undefined : h.plainOf.get(firedEdge)) : undefined;
             if (firedEdge !== null && firedEdge === edge.id && !snapshots.has(edge.id)) snapshots.set(edge.id, e.save());
             if (own !== undefined) {
                 const a = h.arrivals[own];
@@ -280,7 +315,19 @@ async function main(): Promise<void> {
         allCross = [...(old.cross ?? []).filter((c) => !tested.has(c.arrivalEdge)), ...cross];
         fixPlans = { ...(old.fixPlans ?? {}), ...Object.fromEntries([...tested].map((id) => [String(id), fixPlans[String(id)] ?? ''])) };
     }
-    fs.writeFileSync(JSON_OUT, JSON.stringify({ rom: path.basename(ROM_PATH), frames: e.frames, seconds: (Date.now() - t0) / 1000, rooms: roomOut, exits: results, classes: [...classes], cross: allCross, fixPlans }, null, 1));
+    if (MERGE_INTO) {
+        // A targeted run: its exits and arrivals replace the earlier walk's; everything else stays.
+        const old = JSON.parse(fs.readFileSync(MERGE_INTO, 'utf8'));
+        const walked = new Set(results.map((r) => r.edgeId));
+        const rerun = new Set(cross.map((c) => `${c.variant}:${c.arrivalEdge}`));
+        old.exits = [...old.exits.filter((x: ExitResult) => !walked.has(x.edgeId)), ...results];
+        old.cross = [...(old.cross ?? []).filter((c: typeof cross[number]) => !rerun.has(`${c.variant}:${c.arrivalEdge}`)), ...cross];
+        old.merged = [...(old.merged ?? []), { at: new Date().toISOString().slice(0, 10), exits: [...walked], arrivals: [...new Set(cross.map((c) => c.arrivalEdge))] }];
+        fs.writeFileSync(MERGE_INTO, JSON.stringify(old, null, 1));
+        console.log(`merged ${walked.size} exits and ${rerun.size} arrival runs into ${path.relative(ROOT, MERGE_INTO)}`);
+    } else {
+        fs.writeFileSync(JSON_OUT, JSON.stringify({ rom: path.basename(ROM_PATH), frames: e.frames, seconds: (Date.now() - t0) / 1000, rooms: roomOut, exits: results, classes: [...classes], cross: allCross, fixPlans }, null, 1));
+    }
     const count = (xs: string[]) => xs.reduce<Record<string, number>>((m, k) => { m[k] = (m[k] ?? 0) + 1; return m; }, {});
     console.log('departures', count(results.map((r) => r.departure.fired)));
     console.log('arrivals', count(results.map((r) => r.arrival?.status ?? '-')));

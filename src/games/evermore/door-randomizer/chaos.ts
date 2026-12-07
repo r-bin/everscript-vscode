@@ -1,7 +1,10 @@
 // Ownership: chaos mode's wiring (2-way involution + one-way derangement) and the encoding of the
 // arrival ops the door contract decides (hygiene, chaos fixes). Pure.
 
-import { arrivalHygieneOps, type ArrivalOp, type ArrivalWrites, type WorldEdge, type WorldGraph, type WorldNode } from '../script-model';
+import {
+    arrivalHygieneOps, connectionMusic, type ArrivalOp, type ArrivalWrites, type MusicPlan, type WorldEdge, type WorldGraph, type WorldNode,
+} from '../script-model';
+import type { ScriptRom } from '../script-vm';
 import {
     encodeMusicFadeOut,
     encodeMusicVolume,
@@ -10,7 +13,7 @@ import {
     encodeSaveFlag,
     encodeSaveWord,
 } from './bytecode';
-import type { ChaosWiring, CoupledPairWiring, OneWayWiring } from './types';
+import type { ChaosWiring, CoupledPairWiring, ExtractedExit, OneWayWiring } from './types';
 
 /** What an arrival's own prep already writes (the door contract's `ArrivalWrites`). */
 export type ExistingPrepWrites = ArrivalWrites;
@@ -56,8 +59,8 @@ function shuffleInPlace<T>(arr: T[], rng: () => number): T[] {
  * the door contract's `arrivalHygieneOps` (walk-in direction, volume, palette, music restart, dog
  * form, currency, pacified), encoded in its order. The World tab shows the same ops as text.
  */
-export function buildCrossActHygiene(targetRoom: WorldNode | undefined, existing: ExistingPrepWrites, enterDirection: number | null = null): number[] {
-    return encodeArrivalOps(arrivalHygieneOps(targetRoom, existing, enterDirection));
+export function buildCrossActHygiene(targetRoom: WorldNode | undefined, existing: ExistingPrepWrites, enterDirection: number | null = null, music: MusicPlan = 'restart'): number[] {
+    return encodeArrivalOps(arrivalHygieneOps(targetRoom, existing, enterDirection, music));
 }
 
 /** Encode the door contract's arrival ops (hygiene and chaos fixes, door-fixes.ts) in order. */
@@ -177,4 +180,51 @@ export function buildChaosWiring(
     }
 
     return { seed, exitToArrivalEdge, coupledPairs, oneWayLinks };
+}
+
+const sameTrigger = (a: WorldEdge, b: WorldEdge): boolean =>
+    a.sourceMap === b.sourceMap && a.sourceKind === b.sourceKind && a.triggerIndices.join() === b.triggerIndices.join();
+
+/**
+ * Exits kept in place that sit inside a shuffled door. One trigger leads into room R under one
+ * condition and straight to landing L otherwise, and R's exit lands at L: R is a detour on that door
+ * (0x38's north trigger: the raptors fight 0x5c before ACT1_RAPTORS_FOUGHT, the village 0x25 after;
+ * 0x5c's exit lands where the village branch does). R's exit then follows the branch to L wherever it
+ * now leads. Only unpaired exits: a coupled exit's way back would no longer match. Exit → the branch.
+ */
+export function detourFollowers(graph: WorldGraph, extractedIds: readonly number[], exitToArrival: ReadonlyMap<number, number>): Map<number, number> {
+    const out = new Map<number, number>();
+    const shuffled = extractedIds.filter((id) => (exitToArrival.get(id) ?? id) !== id);
+    for (const id of extractedIds) {
+        if ((exitToArrival.get(id) ?? id) !== id) continue;
+        const e = graph.edges[id];
+        const p = e.pairedEdgeId;
+        if (p !== null && graph.edges[p]?.pairedEdgeId === id) continue;
+        const leaders = shuffled.filter((s) => {
+            const b = graph.edges[s];
+            return b.sourceMap !== e.sourceMap && b.targetMap === e.targetMap && b.tileX === e.tileX && b.tileY === e.tileY
+                && graph.edges.some((f) => f.id !== s && f.targetMap === e.sourceMap && sameTrigger(f, b));
+        });
+        if (leaders.length === 1) out.set(id, leaders[0]);
+    }
+    return out;
+}
+
+/**
+ * The music plan of every arrival in use (script-model/door-music.ts): `continue` only when every exit
+ * that runs it (followers and detours included) leaves a room with the arrival room's song and does not
+ * fade it, and the arrival's own prep does not fade it either.
+ */
+export function planArrivalMusic(rom: ScriptRom, graph: WorldGraph, extracted: readonly ExtractedExit[], exitToArrival: ReadonlyMap<number, number>): Map<number, MusicPlan> {
+    const byId = new Map(extracted.map((e) => [e.edgeId, e]));
+    const realMap = (m: number): number => graph.rooms[m]?.realMapId ?? m;
+    const plans = new Map<number, MusicPlan>();
+    for (const ex of extracted) {
+        const arrId = exitToArrival.get(ex.edgeId) ?? ex.edgeId;
+        const arr = byId.get(arrId);
+        if (!arr || plans.get(arrId) === 'restart') continue;
+        const keeps = !arr.prepFadesMusic && [ex.edgeId, ...ex.followers].every((id) => connectionMusic(rom, graph.edges[id], arr.targetMap, realMap) === 'continue');
+        plans.set(arrId, keeps ? 'continue' : 'restart');
+    }
+    return plans;
 }

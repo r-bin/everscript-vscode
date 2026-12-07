@@ -10,7 +10,8 @@ import type { WorldEdge, WorldGraph } from '../script-model/world-graph-types';
  */
 export type ConnectionProof = 'proven' | 'untested' | 'failed' | 'unmeasured' | 'vanilla';
 /** two_way: X leads to Y and Y back to X · one_way: a drop shuffled among drops · follower: another trigger of the
- *  same load_map, it goes where its primary goes · vanilla: kept by the fix plan · excluded: kept by choice. */
+ *  same load_map, it goes where its primary goes, or the way out of a kept detour room (the raptors fight) that
+ *  goes where the branch it sits on goes · vanilla: kept by the fix plan · excluded: kept by choice. */
 export type SeedMode = 'two_way' | 'one_way' | 'follower' | 'vanilla' | 'excluded';
 
 export interface SeedSpot { map: number; tileX: number; tileY: number }

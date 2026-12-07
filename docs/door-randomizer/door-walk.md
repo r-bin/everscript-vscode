@@ -21,6 +21,9 @@ over into every arrival.
 `tools/door-randomizer/walk-doors.mts` (US ROM, headless `snes9x2005-wasm`, fresh save, about 10.7 M
 frames, 2 h 17 min under the heat governor). How the harness works: [README](../../tools/door-randomizer/README.md#door-walk).
 
+0. **The start of the game.** The harness boots straight into the hub `0x25`, so it sets the jungle
+   landing's flag (`$22AB` bit `$40`, set by every real game before its first door). Before
+   2026-12-07 it did not, and every arrival into `0x38` replayed the landing (#156, #407: "scene").
 1. **The harness ROM.** The extractor (`runDoorRandomizer`, vanilla wiring) moves every randomisable
    exit's `load_map` into the 4th MB. The walk then points each of those call sites at a stub that
    writes the edge id and calls one **probe** script. The probe stops the exit at the point of
@@ -29,6 +32,8 @@ frames, 2 h 17 min under the heat governor). How the harness works: [README](../
 2. **The walk.** For each of the 786 trigger exits (step-on and B):
    - enter the source room through a real arrival (several are tried until one gives control);
    - switch to the Dog or the Boy when the edge needs one character;
+   - set the exit's gate (its preconditions that carry a write: one flag, or one cell `==` a
+     constant), so a branch a fresh save does not take fires as itself (since 2026-12-07);
    - walk onto the trigger from each side, or press B in it;
    - take the exit's own arrival;
    - judge it.
@@ -241,12 +246,32 @@ The 5 that differ every time are rooms whose song depends on story state.
 song. Without it half of all connections keep the old area's song. What hygiene does today:
 - It restarts the music for every room that checks `CHANGE_MUSIC`, even when the same song plays.
   That costs an audible restart on doors that stay in one area.
-- The better rule, "restart only when the target's song differs", cannot be written in a script. A
-  script expression cannot read `$7E:0E4D`: save-area reads are 24-bit and reach `$7F`
-  ([expression-eval.md](../disassembly/script-vm/expression-eval.md)). It belongs in the Phase 2
-  portal opcode (assembly).
-- Until then: always restart when the arrival's act or area differs from the exit's; keep the music
-  inside one area.
+- The better rule, "restart only when the target's song differs", cannot be read at run time: a
+  script expression cannot read `$7E:0E4D` (save-area reads are 24-bit and reach `$7F`,
+  [expression-eval.md](../disassembly/script-vm/expression-eval.md)).
+- **Done at seed time instead (2026-12-07, `script-model/door-music.ts`).** The wiring is known when
+  the seed is built. Each room's song is the `music(id)` behind its `CHANGE_MUSIC` test, and each
+  departure either runs `music_fade_out` or not. Same song and no fade: the arrival keeps the song
+  (no fade, `CHANGE_MUSIC = 0` after the prep). See [open-problems.md](open-problems.md) P4 and the
+  music test below.
+
+### 6.1 The music test (`walk-doors.mts --own music`)
+
+Every exit whose own connection keeps its song, walked into the chaos arrival that keeps it, and the
+same exits into today's restarting arrival (`--own hygiene`). `judgeArrival` records the lowest volume
+and the sound-driver commands sent until control (`$2143` each time the `$2142` counter moves).
+US ROM, 2026-12-07, 83 exits keep their song (71 fired from a fresh save):
+
+| Arrival | OK | Volume never below the departure's | Music-change commands (`$1A`, `$28`, `$06`) |
+|---|---:|---:|---:|
+| Keeps the song (chaos, this change) | 65 | 64 | 0 |
+| Restarts it (chaos before) | 57 | 1 | 7 |
+
+- The one dip on the keeping side is `#158 0x25 → 0x26`: `0x26` sets its own volume (100), as in vanilla.
+- The 8 more OK on the keeping side are the pipe chutes into `0x3e` (#277–#287, #289): the `music`
+  arrival carries the connection's chaos fix (Dog control), the `hygiene` arrival does not. Not music.
+- Sampling the ports once a frame can miss a command the game clears within the frame: the absence of
+  commands is evidence, not proof. Listen in the game to confirm (`out/door-randomizer/walk-music-*.json`).
 
 ---
 

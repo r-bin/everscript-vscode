@@ -63,6 +63,20 @@ export class Emu {
     r8(a: number): number { return this.M.readMemory(a); }
     r16(a: number): number { return this.M.readMemory(a) | (this.M.readMemory(a + 1) << 8); }
     w16(a: number, v: number): void { this.M.writeMemory(a, v & 0xff); this.M.writeMemory(a + 1, (v >> 8) & 0xff); }
+    w8(a: number, v: number): void { this.M.writeMemory(a, v & 0xff); }
+    /** The CPU→sound ports as the sound CPU reads them (ARAM $F4-$F7, `getApuView` bytes 12-15): $2142 counter, $2143 command. */
+    apuPorts(): [number, number, number, number] {
+        const p = this.M._getApuView();
+        const h = (globalThis as any).HEAPU8 as Uint8Array;
+        return [h[p + 12], h[p + 13], h[p + 14], h[p + 15]];
+    }
+    /** Make one precondition hold (`EdgeConditionText.set`, a `$7E` address): a flag bit, a byte or a word. */
+    set(w: { addr: number; bit?: number; width?: 1 | 2; value: number }): void {
+        const a = 0x7e0000 + w.addr;
+        if (w.bit !== undefined) this.w8(a, w.value ? this.r8(a) | (1 << w.bit) : this.r8(a) & ~(1 << w.bit));
+        else if (w.width === 1) this.w8(a, w.value);
+        else this.w16(a, w.value);
+    }
     step(pad = 0): void { this.M._setJoypadInput(pad); this.M._mainLoop(); this.frames++; }
     run(n: number, pad = 0): void { for (let i = 0; i < n; i++) this.step(pad); }
 
@@ -156,6 +170,16 @@ export interface ArrivalOutcome {
     moves: MoveProbe[];
     song: number;
     volume: number;
+    /** The lowest music volume seen from the hand-over to control: a fade or a restart dips it. */
+    minVolume: number;
+    /** Every song id seen from the hand-over to control, in order. */
+    songs: number[];
+    /**
+     * Sound-driver commands sent from the hand-over to control ($2143 each time the $2142 counter moves):
+     * `$06` plays a song, `$1C`/`$1A` precede a music change, `$0E` uploads a package. A song that plays
+     * on sends none of `$06`/`$0E`.
+     */
+    apuCommands: number[];
     fade: number;
     changeMusic: number;
     inAnim: number;
@@ -170,8 +194,20 @@ export function judgeArrival(e: Emu, targetMap: number, loadX: number, loadY: nu
     const startRoom = e.room();
     const visited = [startRoom];
     let framesToLand = -1;
+    let minVolume = e.r8(W.VOLUME);
+    const songs = [e.r16(W.SONG)];
+    const apuCommands: number[] = [];
+    let counter = e.apuPorts()[2];
+    const listen = (): void => {
+        const [, , c, cmd] = e.apuPorts();
+        if (c !== counter) { counter = c; apuCommands.push(cmd); }
+        minVolume = Math.min(minVolume, e.r8(W.VOLUME));
+        const s = e.r16(W.SONG);
+        if (s !== songs[songs.length - 1]) songs.push(s);
+    };
     for (let f = 0; f < 900; f++) {
         e.step(0);
+        listen();
         if (e.room() !== visited[visited.length - 1]) visited.push(e.room());
         if (e.r16(W.MARK) === DISPATCHED_VALUE) { e.w16(W.MARK, 0); e.w16(W.ARRIVAL, ARRIVAL_WAIT); }
         if (e.room() !== startRoom || f > 30) {
@@ -185,7 +221,7 @@ export function judgeArrival(e: Emu, targetMap: number, loadX: number, loadY: nu
         return {
             room: e.room(), visited, framesToLand, framesToControl: -1, neededB: false, landedPx: [px, py],
             offPx: Math.round(Math.hypot(px - ox, py - oy)), moves: [],
-            song: e.r16(W.SONG), volume: e.r8(W.VOLUME), fade: e.r8(W.FADE), changeMusic: e.r16(W.CHANGE_MUSIC),
+            song: e.r16(W.SONG), volume: e.r8(W.VOLUME), minVolume, songs, apuCommands, fade: e.r8(W.FADE), changeMusic: e.r16(W.CHANGE_MUSIC),
             inAnim: e.inAnim(), active: e.active(),
         };
     };
@@ -198,7 +234,7 @@ export function judgeArrival(e: Emu, targetMap: number, loadX: number, loadY: nu
         if (hasControl(e)) { framesToControl = t * 30; break; }
         const tap = t >= 4;
         if (tap) neededB = true;
-        for (let f = 0; f < 30; f++) e.step(tap && f % 10 < 2 ? PAD.B : 0);
+        for (let f = 0; f < 30; f++) { e.step(tap && f % 10 < 2 ? PAD.B : 0); listen(); }
         if (e.boyHp() === 0) break;
     }
     const out = { ...base(), framesToControl, neededB };

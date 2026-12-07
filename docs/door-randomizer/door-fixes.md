@@ -137,6 +137,11 @@ After both rounds, 147 of the 169 tested arrivals pass after every departure cla
   primary's result. #490 and #492 then showed "broken" with a test of a plan that was no longer the current one.
 - **Strict Dog-only / Boy-only rules.** A loose "the Dog departures pass" rule called #142 and #218 Dog-only.
   The rule now needs every Boy departure to fail and every Dog one to pass.
+- **A plan that passed is kept** (`keepPassed`, 2026-12-07). A passing later landing strategy leaves no
+  failure to step past, so the next plan started the cascade over; and a fix tested in place makes its own
+  entrance look fine, so the next plan dropped it (#113, #378, #404, #436, #491–#529). The fix test re-ran
+  the same 11 arrivals every round. The passed plan is now rebuilt from its notes; three rounds of
+  `door:test-fixes` converged (0 untested).
 - **Enter scripts leave through `0xA4`, not `start`.** The rule about thread-shared doors had to follow trigger
   calls (knowledge `opcodes/a4.md`).
 
@@ -155,6 +160,14 @@ default in the randomizer and in the World tab's **Door Rando** view (toggles *E
 they spawn, and the handler sets the fight's "defeated" flag or leaves the room. Hubs where such a
 handler only guards a room (`0x00`, `0x35`, `0x48`, `0x7E`) are not boss rooms. Unsure, left out:
 `0x27` (graveyard fight flag), `0x65` (swamp: the defeat flag is written in `0x01`).
+
+**Detour rooms follow the door they sit on** (`detourFollowers`, `door-randomizer/chaos.ts`). One trigger
+can lead into a kept room under one condition and straight on otherwise: `0x38`'s north trigger goes to
+the raptors fight `0x5c` (#218) before `ACT1_RAPTORS_FOUGHT` and to the village `0x25` (#219) after.
+`0x5c`'s way out (#406) lands exactly where #219 lands. When #219 is shuffled, #406 runs #219's new
+arrival, so the fight stays vanilla and the door around it is shuffled. The rule: a kept, unpaired exit
+whose landing is the landing of one shuffled exit of another room, whose trigger also leads into the
+kept exit's room. The World tab shows it as a follower.
 
 **Gap:** the pipe side rooms `0x3e` have Dog-only entrances and ordinary ones. Their exits back to
 `0x3d` (#288, #289) are not excluded, because the graph does not know which sub-room they leave from

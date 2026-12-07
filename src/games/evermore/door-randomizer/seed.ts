@@ -3,7 +3,7 @@
 // the workarounds the run added and whether the door walk proves it (docs/door-randomizer/world-tab-seeds.md).
 // Pure: reads a `DoorRandoResult` and the walk's verdicts, writes nothing.
 
-import { arrivalHygieneOps, doorVerdicts, hasFix, type DoorFix, type DoorVerdict, type WorldEdge, type WorldGraph } from '../script-model';
+import { arrivalHygieneOps, doorVerdicts, hasFix, musicContinueOps, type DoorFix, type DoorVerdict, type WorldEdge, type WorldGraph } from '../script-model';
 import { isUsRom } from './extract';
 import type { DoorRandoResult, ExtractedExit } from './types';
 import type { ConnectionProof, SeedConnection, SeedMode, SeedView } from './seed-types';
@@ -55,15 +55,19 @@ export function seedView(res: DoorRandoResult): SeedView {
         const a = alloc.get(arrivalId);
         const fix = res.fixes.get(arrivalId) ?? null;
         const landing = fix?.landing ?? null;
+        const target = res.graph.rooms[arr.targetMap];
+        const music = res.music?.get(arrivalId) ?? 'restart';
         const hygiene = res.chaos && res.crossActFix
-            ? arrivalHygieneOps(res.graph.rooms[arr.targetMap], arr.existingWrites, landing?.enterDirection ?? arr.enterDirection).map((o) => o.text)
+            ? [...arrivalHygieneOps(target, arr.existingWrites, landing?.enterDirection ?? arr.enterDirection, music), ...(music === 'continue' ? musicContinueOps(target) : [])].map((o) => o.text)
             : [];
-        const kept = res.lockedWhy.get(ex.edgeId) ?? exclusion.get(ex.edgeId) ?? null;
+        const lead = res.detours?.get(ex.edgeId) ?? null;
+        const kept = lead !== null ? null : res.lockedWhy.get(ex.edgeId) ?? exclusion.get(ex.edgeId) ?? null;
         const partnerKept = arrivalId === ex.edgeId && res.chaos && !kept;
-        const mode: SeedMode = !res.chaos ? 'vanilla' : exclusion.has(ex.edgeId) ? 'excluded' : kept || partnerKept ? 'vanilla' : returns.has(ex.edgeId) ? 'two_way' : oneWay.has(ex.edgeId) ? 'one_way' : 'vanilla';
-        const shuffled = mode === 'two_way' || mode === 'one_way';
+        const mode: SeedMode = !res.chaos ? 'vanilla' : lead !== null ? 'follower' : exclusion.has(ex.edgeId) ? 'excluded' : kept || partnerKept ? 'vanilla' : returns.has(ex.edgeId) ? 'two_way' : oneWay.has(ex.edgeId) ? 'one_way' : 'vanilla';
+        const shuffled = mode === 'two_way' || mode === 'one_way' || mode === 'follower';
         const proved = shuffled ? proveConnection(verdicts.get(ex.edgeId) ?? null, verdicts.get(arrivalId) ?? null, fix) : null;
-        const why = proved?.why ?? [kept ?? (partnerKept ? `kept vanilla with its partner #${ex.pairedEdgeId} (its way back would be taken)` : 'vanilla extraction: every door leads where it did')];
+        const detour = lead !== null ? [`the room is a detour on #${lead}'s door (${exclusion.get(ex.edgeId) ?? 'kept'}): its way out follows #${lead}`] : [];
+        const why = [...detour, ...(proved?.why ?? [kept ?? (partnerKept ? `kept vanilla with its partner #${ex.pairedEdgeId} (its way back would be taken)` : 'vanilla extraction: every door leads where it did')])];
         const conn: SeedConnection = {
             exitEdgeId: ex.edgeId, arrivalEdgeId: arrivalId, mode, returnEdgeId: returns.get(ex.edgeId) ?? null, fromMap: ex.sourceMap,
             vanillaTo: { map: ex.targetMap, tileX: ex.tileX, tileY: ex.tileY },

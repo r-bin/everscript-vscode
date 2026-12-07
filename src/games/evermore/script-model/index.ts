@@ -57,7 +57,7 @@ export type {
     WorldEdge, WorldEntrance, WorldDoorPair, CutsceneChain, WorldNode, WorldGraphStats, WorldGraph, EdgeConditionText,
 } from './world-graph-types';
 export {
-    ARRIVAL_CELL, ACT_DOG_FORM, ACT_CURRENCY, noArrivalWrites, noteArrivalWrite, arrivalHygieneOps, buildDoorContract, doorCompat,
+    ARRIVAL_CELL, ACT_DOG_FORM, ACT_CURRENCY, noArrivalWrites, noteArrivalWrite, arrivalHygieneOps, musicContinueOps, buildDoorContract, doorCompat,
 } from './door-contract';
 export type { ArrivalWrites, ArrivalOp } from './door-contract';
 export type {
@@ -67,8 +67,10 @@ export type {
 export { planDoorFix, vanillaCarry, landingFix, vanillaReason, hasFix, SHORT_TO_LONG } from './door-fixes';
 export type { FixContext, PrepState } from './door-fixes';
 export { DEFAULT_DOOR_EXCLUSIONS, doorExclusion, doorExclusions } from './door-exclusions';
+export { connectionMusic, departureFades, roomSong } from './door-music';
+export type { MusicPlan } from './door-music';
 export type { DoorExclusion, DoorExclusionKind, DoorExclusionOptions } from './door-exclusions';
 export { doorKey, doorKeys, doorVerdicts, packDoorWalk } from './door-walk';
 export type { DoorWalkFile } from './door-walk';
 export { edgeConditions, arrivalReads, pathCache } from './edge-conditions';
-export type { EdgeConditions, EdgePrecondition, RoomSelectorWrite, CharacterRequirement, PreconditionKind } from './edge-conditions';
+export type { EdgeConditions, EdgePrecondition, PreconditionWrite, RoomSelectorWrite, CharacterRequirement, PreconditionKind } from './edge-conditions';

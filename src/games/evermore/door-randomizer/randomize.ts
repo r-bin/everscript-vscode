@@ -12,7 +12,7 @@ import {
     ExtensionAllocator, OPCODE_END, encodeCallAndEnd, encodeNops, extendRomTo4Mb, finalizeHiRom, findSafeNopPreps,
     parseExtensionOffset, readHiRomChecksum,
 } from './bytecode';
-import { buildChaosWiring, hashSeed } from './chaos';
+import { buildChaosWiring, detourFollowers, hashSeed, planArrivalMusic } from './chaos';
 import {
     arrivalScript, buildExtractedEdge, collectExcludedLoadMapAddrs, formatTriggerLabel, isUsRom, matchesPool, planArrivalFixes,
     resolveCallSites, walkLocalInstructions,
@@ -195,10 +195,16 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
     const extractedIds = extracted.map((e) => e.edgeId);
     const extractedById = new Map(extracted.map((e) => [e.edgeId, e]));
     const wiring = chaos ? buildChaosWiring(extractedIds, graph, numericSeed, new Set(locked)) : null;
+    // A kept exit of a detour room (the raptors fight on 0x38's way to the village) follows the shuffled branch it ends on.
+    const detours = wiring ? detourFollowers(graph, extractedIds, wiring.exitToArrivalEdge) : new Map<number, number>();
+    for (const [id, lead] of detours) wiring!.exitToArrivalEdge.set(id, wiring!.exitToArrivalEdge.get(lead)!);
     const exitToArrival = new Map<number, number>();
     for (const id of extractedIds) {
         exitToArrival.set(id, wiring?.exitToArrivalEdge.get(id) ?? id);
     }
+
+    // Same song on both sides and no fade on the way: the arrival keeps it playing (door-music.ts, P4).
+    const music = chaos && crossActFix ? planArrivalMusic(rom, graph, extracted, exitToArrival) : new Map();
 
     // Allocate one extension script for every unique arrival needed by the wiring.
     const allocator = new ExtensionAllocator(extStart.fileOffset);
@@ -210,7 +216,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         const arrEx = extractedById.get(arrId);
         if (!arrEx) continue;
         const fix = fixes.get(arrId) ?? null;
-        const a = arrivalScript(arrEx, graph.rooms[arrEx.targetMap], { hygiene: chaos && crossActFix, fix });
+        const a = arrivalScript(arrEx, graph.rooms[arrEx.targetMap], { hygiene: chaos && crossActFix, fix, music: music.get(arrId) });
         const { fileOffset, busAddr } = allocator.allocate(a.bytes);
         image.set(a.bytes, fileOffset);
         arrivalMap.set(arrId, { ex: arrEx, busAddr, tileX: a.tileX, tileY: a.tileY });
@@ -316,5 +322,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         lockedWhy,
         excluded: byChoice,
         threadShared,
+        detours,
+        music,
     };
 }

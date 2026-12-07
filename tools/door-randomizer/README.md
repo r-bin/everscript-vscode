@@ -88,6 +88,17 @@ rules there, not here.
   - The scratch words are `$25FA`–`$25FF`, at the end of the save area, kept across `load_map`.
 - `walk-emu.mts` drives the core: save/load, WRAM, `judgeArrival` (landing, control, music).
 - `--arrivals 414,609` limits the matrix to some arrivals; `--rooms` limits the walk to some source rooms.
+- `--edges 219,204` walks only those exits (plus the class representatives with `--classes-from`);
+  `--merge-into out/door-randomizer/walk-doors.json` puts their exits and arrival runs into an earlier
+  walk instead of writing a new file. Then run `walk-classify.mts --verdicts` again.
+- **Gates.** Every exit is walked with its gate set: the preconditions that carry a write
+  (`EdgePrecondition.set`, one flag or one cell `==` a constant) are written just before firing, so a
+  branch a fresh save does not take (`ACT1_RAPTORS_FOUGHT`, `WINDWALKER_LOCATION_HELPER == 1`) fires as itself.
+- **Boot.** The harness skips the game's start, so it sets `JUNGLE_START_FLAGS_22AB` bit `$40` (the jungle
+  landing played). Without it every arrival into `0x38` replays the landing and reads as a scene.
+- `--own plain|hygiene|fixed|music` picks the arrival a walked exit runs. `music` is the music test: only
+  the exits whose own connection keeps its song (`script-model/door-music.ts`), into the chaos arrival
+  that keeps it. `judgeArrival` records `minVolume` and every song id seen until control (a restart dips).
 
 Traps found while building it:
 - **Move only the active character.** Stacking the Boy and the Dog on one spot blocks both.

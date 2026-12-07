@@ -252,7 +252,42 @@ export function planDoorFix(edge: WorldEdge, target: WorldNode | undefined, prep
     if (failedPlan !== null && failedPlan === notes.join('; ')) {
         return keepVanilla(`kept vanilla: its fix failed the test (${test!.fails})`);
     }
-    return { ops, landing, vanilla: null, notes };
+    const plan: DoorFix = { ops, landing, vanilla: null, notes };
+    return test && test.ok === test.runs && test.runs > 0 && test.plan !== notes.join('; ') ? keepPassed(plan, test.plan, ctx) ?? plan : plan;
+}
+
+const LANDING_NOTE = /^land at \((\d+), (\d+)\) walking in (\d+): (.*)$/;
+
+/**
+ * A plan that passed every run of its test is kept, even when the verdicts it was planned from have moved
+ * on: a passing later landing strategy leaves no failure to step past (the cascade would start over), and a
+ * fix tested in place makes its own entrance look fine (the character switch would be dropped). Rebuilt
+ * from the passed plan's notes on top of the static part, which never changes; null when a note is not one
+ * this function can rebuild (the current plan stands).
+ */
+function keepPassed(now: DoorFix, passed: string, ctx: FixContext | null): DoorFix | null {
+    const isOwn = (n: string) => LANDING_NOTE.test(n) || n === 'switch control to the Dog' || n === REJOIN_BOY;
+    const ops = now.ops.filter((o) => o.item !== 'landing' && o.item !== 'character');
+    const notes = now.notes.filter((n) => !isOwn(n));
+    let landing: LandingFix | null = null;
+    for (const n of passed.split('; ')) {
+        if (notes.includes(n)) continue;
+        const m = LANDING_NOTE.exec(n);
+        if (m) { landing = { tileX: Number(m[1]), tileY: Number(m[2]), enterDirection: Number(m[3]), why: m[4] }; continue; }
+        if (n === 'switch control to the Dog') { ops.push({ kind: 'control', who: 'dog', text: 'player_control(dog);', item: 'character' }); notes.push(n); continue; }
+        if (n === REJOIN_BOY) {
+            ops.push({ kind: 'flag', addr: BOY_UNAVAILABLE.addr, bit: BOY_UNAVAILABLE.bit, value: 0, text: `${ctx?.cellName(`${BOY_UNAVAILABLE.addr}:${BOY_UNAVAILABLE.bit}`) ?? 'BOY_UNAVAILABLE'} = False;`, item: 'character' });
+            ops.push({ kind: 'control', who: 'boy', text: 'player_control(boy);', item: 'character' });
+            notes.push(n);
+            continue;
+        }
+        return null;
+    }
+    if (landing) {
+        ops.push({ kind: 'word', addr: 0x238F, value: landing.enterDirection, text: `TRANSITION_ENTER_DIRECTION = ${landing.enterDirection};`, item: 'landing' });
+        notes.push(landingNote(landing));
+    }
+    return notes.join('; ') === passed ? { ops, landing, vanilla: null, notes } : null;
 }
 
 /** A fix is something to add or change; a vanilla decision is not. */
