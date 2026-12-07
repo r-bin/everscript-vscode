@@ -20,4 +20,4 @@ Tracks the matched overworld landing zone ID during Mode 7 vehicle flight.
 Room scripts (where it is called `WINDWALKER_LOCATION_HELPER`) also use it outside the flight: the one map
 `0x36` is both Prehistoria fire pits, the pit off the jungle (`0x5B` writes 0) and the pit off the swamp
 (`0x66` writes 1), and `0x36`'s way out tests it to pick the room to return to. Windwalker departures from
-the pit test 2, 3 and 4. The World tab shows the two pits as pseudo rooms (`docs/door-randomizer/pseudo-rooms.md`).
+the pit test 2, 3 and 4. The World tab shows the two pits as pseudo rooms (`docs/scripts/reused-maps.md`).

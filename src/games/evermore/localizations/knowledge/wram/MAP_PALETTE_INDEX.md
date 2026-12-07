@@ -19,4 +19,4 @@ entries loads only those; the remaining BG palettes keep their colours.
 One map can be two places this way. The waterfall `0x6B` shows its left half (from Horace's camp) with set 7
 and its right half, where the drop behind the falls lands, with set 0. The castle maps shared by Ebon Keep and
 Ivor Tower show one town with set 7 (`STORY_ROOM_FLAGS_22DC`, bit `$22DD.6`). The World tab draws each place
-in its own set (`docs/door-randomizer/pseudo-rooms.md`).
+in its own set (`docs/scripts/reused-maps.md`).

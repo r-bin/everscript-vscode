@@ -1,7 +1,7 @@
 // Ownership: the reused maps the World tab shows as pseudo rooms (pure data; split by world-graph-split.ts).
 // One map id that stands for several places: a selector cell picks the place (castle, fire pit), or each
 // half of the map is its own place with its own palette set (waterfall). The Dark Forest (0x22) is split
-// by world-graph-forest.ts (a maze, not a selector). Evidence: docs/door-randomizer/pseudo-rooms.md.
+// by world-graph-forest.ts (a maze, not a selector). Evidence: docs/scripts/reused-maps.md.
 
 /** One place a reused map stands for. Its pseudo map id is `realMapId << 8 | part`. */
 export interface PseudoRoomPart {

@@ -21,5 +21,11 @@ Ivor Tower side. The enter scripts branch on it for music, people, object states
 to pick a town's door (`0x7C` north door: `0x5D` or `0x6E`; `0x74` stair: `0x0D` or `0x75`). It keeps its value
 from map to map, so every link inside the castle exists once per side. Each map shows one side in the colours
 it loads with and the other with `MAP_PALETTE_INDEX = 7`: `0x7B` the Ivor Tower side (`$98:C587`), `0x74` /
-`0x7C` / `0x7D` the Ebon Keep side (`$98:B0B2`, `$98:CA73`, `$98:E03D`). Read from the scripts (2026-12-07); the
-World tab shows each side as a pseudo room (`docs/door-randomizer/pseudo-rooms.md`).
+`0x7C` / `0x7D` the Ebon Keep side (`$98:B0B2`, `$98:CA73`, `$98:E03D`). People, music and `PACIFIED` follow
+`LOAD_EAST_CASTLE == WINDWALKER_UNLOCKED` instead (`$98:C435`, `$98:C44F`): the townspeople are in Ivor Tower
+before the Windwalker and in Ebon Keep after it. Read from the scripts (2026-12-07); the
+World tab shows each side as a pseudo room (`docs/scripts/reused-maps.md`).
+
+`$22DC` bit 3 (`WINDWALKER_UNLOCKED`): the Ebon Keep rooms `0x0D`, `0x0E`, `0x0F`, `0x11`, `0x14` switch to palette set
+7 and `0x5E`, `0x60` to set 4 when it is set; Thraxx's chamber `0x18` to 7 when it is set and `$22E8` bit 6 is clear
+(enter scripts, 2026-12-07; `docs/scripts/reused-maps.md` §5).
