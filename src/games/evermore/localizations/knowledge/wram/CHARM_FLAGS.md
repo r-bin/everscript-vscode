@@ -33,3 +33,12 @@ the Boy staying behind, and the kitchen holes into the maze test *Boy unavailabl
 (`docs/door-randomizer/door-walk.md`, class `split=2`). The barrier reading above is not confirmed against
 that; check which code reads bits 0–1 before relying on either. The door randomizer's chaos fix clears bit 1
 before `player_control(boy)` for entrances that fail only after Dog departures (`docs/door-randomizer/door-fixes.md`).
+
+## Disputed: `$2261` bit 1
+
+The list above calls it "Barrier active on Boy". The door scripts read it as **the Boy away (the Dog
+alone)**: the `0x72` hole gate `$98:8C46` allows the Dog in only when it is set and then does not
+unfreeze the inactive character (`routines/ivor_dog_maze_hole_gate_72.md`); door fixes clear it to bring
+the Boy back (`script-model/door-fixes.ts` `BOY_UNAVAILABLE`, measured on the Dog-maze exits). The door
+walk set it to fire the `0x72` holes #523–#531 (2026-12-07). Which reading the Barrier code agrees with
+is unchecked.

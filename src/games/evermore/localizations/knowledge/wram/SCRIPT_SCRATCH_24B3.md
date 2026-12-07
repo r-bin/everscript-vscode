@@ -15,7 +15,8 @@ only the first use. Uses found so far:
 
 - Volcano pipes (`0x3D`): the jump arc's initial vertical speed for `PIPE_FALL_TRAJECTORY`, with
   `$7E:24B5` (max speed) and `$7E:24B7` (horizontal speed).
-- Ivor Tower holes (`0x71`/`0x72`): the return value of the gate `$98:819B` (1 = refused).
+- Ivor Tower holes (`0x71`/`0x72`): the return value of the gate `$98:819B` (1 = refused), and of
+  the stricter `0x72` gate `$98:8C46` (`routines/ivor_dog_maze_hole_gate_72.md`).
 - Dog maze (`0x73`): a coordinate of the Dog, written before it is read.
 - Dog maze exits back up (`0x73` → `0x71`): a value `0x71`'s enter script reads on arrival
   (which way the Dog comes back up).

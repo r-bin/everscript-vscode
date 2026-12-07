@@ -20,3 +20,7 @@ Bit allocation order is alphabetical:
 - `$7E:225C`: bits 0..2: Sting, Stop, Super Heal
 
 Corrected v0.456.0: five bytes ($2258-$225C), as the learned table `$C4:5C3B` says; bits 3-7 of `$225C` are no formula's (bit 7 is a Call Bead caller's, `RING_ITEMS` sites).
+
+`$2258` bit 0 (Acid Rain known) also gates room `0x5A`'s scene: its enter script (`$93:AF06`)
+freezes the giver and calls the gift scene `$93:AE82` (which sets the bit) while the formula is
+unknown. Measured 2026-12-07: with the bit set the room gives control and exit #400 fires (door walk).

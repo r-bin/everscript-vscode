@@ -8,3 +8,9 @@ evidence: ["disasm", "cdl"]
 ---
 Save RAM Subsystem: Persistent room selector, dungeon puzzle, and scene progression flags array (13 bytes, $7E:22DC..$7E:22E8; evaluated in rooms 0x00, 0x06, 0x07, 0x0D, 0x10, 0x11, 0x18, 0x1A..0x1C, 0x24, 0x29, 0x42..0x47, 0x55, 0x56, 0x6C..0x6F, 0x71, 0x7C..0x7E).
 
+## Notes
+
+`$22DF` bit 6 (flag `0x43E`): room `0x11`'s first-visit scene has played. Its enter script tests it at
+`$98:EFDF`; clear, it freezes the party, sets the bit and runs the scene `$98:EBE0`. Measured
+2026-12-07: with it set the room gives control on arrival, and its exits #78 and #79 fire (door walk,
+`docs/door-randomizer/door-walk.md` §1.1).

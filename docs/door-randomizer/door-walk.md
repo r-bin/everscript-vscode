@@ -87,10 +87,58 @@ unverified, each with its reason (`pool.json`):
 - **Not fired even teleported or run in place** (6): #215 (`0x37`, the script plays a scene first),
   #335–#337 (`0x48`), #340 (`0x49`: needs `$2264` bit 5 or `$22EB` bit 3, an `||` gate the graph
   does not record), #565 (`0x74` prison: `$2351` must equal the cell number, tested in a subroutine).
-- **Gated** (1): #564, a gate with two parts the walk cannot both write.
+- **Gated** (1): #564 (`0x74` cell 2 → `0x7B`): the graph's gate is `PRISON_TOWN_EXIT != 0`, but the
+  cell leaves only when it equals 2; the walk wrote 1 (§1.2).
 
 A cheat is not the game: a cheated exit proves its departure and arrival, not that a player can reach
 the trigger.
+
+### 1.2 What the cheated walk found (2026-12-07)
+
+**Arrivals of the newly walked exits.** 78 of 87 OK. The others, after their own vanilla departure:
+
+| Exit | Outcome | Note |
+|---|---|---|
+| #178 `0x2f` → `0x06`, #391 `0x58` → `0x06` | no control | the pyramid outside: party split or scene (as #178 in §3.1) |
+| #39 `0x06` → `0x2f` | no control | the camp (`#463` into it has no control either, §3.1) |
+| #169 `0x2a` → `0x29` | no control | Collosia main hall (§3.1 lists the same arrival) |
+| #331 `0x48` → `0x46` | no control | the Professor's lab: story scene |
+| #566 `0x74` → `0x12` | no control | prison cell 3, east castle (`routines/ivor_prison_cell_exit.md`) |
+| #412 `0x5e` → `0x0d` | trapped | the `0x0d` stair-hall pocket (§3.2) |
+| #529 `0x72` → `0x73` | trapped | a Dog-maze cell (by design, §3.2) |
+| #460 `0x69` → `0x52` | bounced | ends in `0x50` |
+
+**Engine facts** (written into the knowledge entries for `$2429`, `$1064`, and
+[map_collision_mechanics.md](../map-format/map_collision_mechanics.md) §7.1):
+- The step-on gate (`$8F:B078`) reads the collision word `+0x3C` that the same frame has just
+  recomputed: writing bit 14 there beforehand does nothing.
+- After the character is moved by a write, the gate skips it for up to 7 frames (room `0x17`).
+- During a scene the gate does not run at all: no cheat fires a step-on box in a room without control.
+- In `0x48`, B never reaches the B-box search: a check at `$8F:CE15` (`JSR $ABED`) refuses it first.
+- Some rooms clear a gate flag every frame: `0x18` clears `$22E9` bit 3, so the gate must be written
+  again on each frame the trigger is forced.
+
+**Script facts** (knowledge entries in `localizations/knowledge/`):
+- *Door scripts wait for both characters.* Many exits walk the Boy and the Dog to a spot and `wait` for
+  both (#162 `$97:A931`, #1, #310, #373): a Boy teleported alone hangs there. The cheat puts the partner
+  12 px beside him (not on the same pixel: stacked, neither can move).
+- *Gates hidden in calls.* The graph's preconditions miss tests made inside a called script that
+  return through a cell:
+  - the `0x72` holes refuse everyone unless the Dog is alone (`$2261` bit 1;
+    `routines/ivor_dog_maze_hole_gate_72.md`, stricter than the `0x71` gate);
+  - the prison cells (`0x74`) leave only by the cell number written to `$2351` (to `0x79`) or
+    `$234F` (to `0x7B`, or `0x12` from cell 3). The graph also lists 5 branches no cell can take:
+    #563, #567, #569, #572, #575 (`routines/ivor_prison_cell_exit.md`).
+- *`||` gates.* `0x49` #340 runs only if `$2264` bit 5 or `$22EB` bit 3 is set; the graph records
+  neither.
+- *What the scene flags are.* `0x11`'s is `$22DF` bit 6 (its first-visit scene, `$98:EBE0`). `0x5A`'s
+  is `$2258` bit 0, Acid Rain known: the room is the formula's giver, and the gift scene `$93:AE82`
+  plays while the formula is unknown. `0x52`'s (`$22DC` bit 3, `$2273` bit 5) let the walk in, but its
+  exit #370 then left through a scene.
+- *Overlapping story boxes.* In the `0x0d` stair hall every teleport (#67–#70) sets off a story box that
+  sends the party to `0x11`: the doors under it are tested only with that story state past.
+- *Contradiction.* `$2261` bit 1 reads as "the Boy away" in every door script, but `CHARM_FLAGS` lists
+  it as "Barrier active on Boy". Marked disputed there.
 
 **Limits.**
 - This is a fresh save, cheated where §1.1 says. Exits behind story flags, closed doors or bosses are not reached. In a
