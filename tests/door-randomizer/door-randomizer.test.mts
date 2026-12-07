@@ -22,6 +22,7 @@ import {
     parseExtensionOffset,
 } from '../../tools/door-randomizer/bytecode.mts';
 import { runDoorRandomizer } from '../../tools/door-randomizer/extract.mts';
+import { buildCrossActHygiene } from '../../tools/door-randomizer/chaos.mts';
 
 const require = createRequire(import.meta.url);
 const vm = require('../../dist/games/evermore/script-vm');
@@ -405,6 +406,16 @@ test('synthetic ROM: Chaos Mode maintains 2-way bidirectional involution and cro
     // Cross-act hygiene: extension scripts emit PACIFIED / MAP_PALETTE / music_volume when missing.
     assert.ok(res1.allocations.some((a) => a.hygieneBytesLength > 0));
     assert.strictEqual(res1.spoiler.length, 6);
+});
+
+test('cross-act hygiene writes the arrival\'s own walk-in direction, not 0', () => {
+    // The door walk (docs/door-randomizer/door-walk.md §4.1): an arrival without its own
+    // TRANSITION_ENTER_DIRECTION inherits the departure's; 0 strands the player on the return trigger.
+    const room = { act: 'Antiqua', checksChangeMusic: false, invariants: { setsDogBreed: true, setsCurrency: true, setsPacified: true } } as never;
+    const none = { hasEnterDir: false, hasChangeMusic: true, hasMusicVolume: true, hasMapPalette: true, hasDogForm: true, hasCurrency: true, hasPacified: true };
+    assert.deepStrictEqual(buildCrossActHygiene(room, none, 3), encodeSaveWord(SAVE_WRAM.ENTER_DIR_ADDR, 3));
+    assert.deepStrictEqual(buildCrossActHygiene(room, none, null), encodeSaveWord(SAVE_WRAM.ENTER_DIR_ADDR, 0));
+    assert.deepStrictEqual(buildCrossActHygiene(room, { ...none, hasEnterDir: true }, 3), []);
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);

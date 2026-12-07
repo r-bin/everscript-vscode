@@ -40,3 +40,35 @@ npm run door:rando -- --chaos --seed random --pool coupled --dry-run
 3. **4th-MB Extension (`ExtensionAllocator`):** Allocates relocated arrival scripts inside upper bank halves (`$8000..$FFFF`), never splits a script across a 64 KB bank boundary, and skips the `$80:D113` Mode 2 OOB read zone (`0x30E293..0x30E6D1`).
 4. **Symmetric Chaos Pairing:** Every coupled 2-way pair `(A, B)` is shuffled via a fixed-point-free involution: for each new pair `(X, Y)`, exiting `X` calls `arrival(vanilla_partner(Y))` (landing in front of `Y`) and exiting `Y` calls `arrival(vanilla_partner(X))` (landing back in front of `X`).
 5. **Post-Patch Verification:** Re-parses the patched 4 MB image with `ScriptRom` to verify every `0x29` target, extension `0x22` landing, trigger reachability, SNES checksum, and 2-way symmetry.
+
+## Door walk
+
+`walk-doors.mts` walks every exit trigger of the game headless and checks each arrival: did it land,
+does the player get control after the walk-in, what does the music do. It then sends one exit of each
+departure class into every arrival (the exit × entrance matrix). Results and their reading:
+[docs/door-randomizer/door-walk.md](../../docs/door-randomizer/door-walk.md).
+
+```sh
+npm run build:ts
+npm run govern -- -- node tools/door-randomizer/walk-doors.mts --cross none            # the walk, ~20 min
+npm run govern -- -- node tools/door-randomizer/walk-doors.mts --cross both            # + matrix, ~2.5 h
+node tools/door-randomizer/walk-doors.mts --rooms 25,33 --cross none --json out/door-randomizer/walk-test.json
+node tools/door-randomizer/walk-report.mts out/door-randomizer/walk-doors.json         # Markdown tables
+```
+
+- `walk-harness.mts` builds the harness ROM. Each extracted call site calls a stub (`SITE = edge id`),
+  then the probe at `$B2:8000`. The probe writes `MARK = $A5A5` and waits while `ARRIVAL == $FFFF`.
+  On a match it writes `MARK = $5A5A` and calls the chosen arrival.
+  - `$B3:8000`+ holds a plain and a hygiene arrival per extracted exit, plus a raw `load_map` for each
+    room no extracted arrival reaches.
+  - The scratch words are `$25FA`–`$25FF`, at the end of the save area, kept across `load_map`.
+- `walk-emu.mts` drives the core: save/load, WRAM, `judgeArrival` (landing, control, music).
+- `--arrivals 414,609` limits the matrix to some arrivals; `--rooms` limits the walk to some source rooms.
+
+Traps found while building it:
+- **Move only the active character.** Stacking the Boy and the Dog on one spot blocks both.
+- **Control means standing still on its own and moving under input.** A walk-in still running moves
+  the Boy whatever the d-pad says.
+- **Write the arrival index after the probe has matched.** Its table scan can run past one frame.
+- **`load_map` x/y are 8-px units from the room's top-left.** Trigger rects are 16-px cells from the
+  room origin.

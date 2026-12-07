@@ -2,6 +2,8 @@
 
 Back to [README.md](README.md) · [progress.md](progress.md) · [world-tab-audit.md](world-tab-audit.md).
 
+Followed up by the [door walk](door-walk.md) (2026-12-07): every exit walked in its own room and an exit × entrance matrix.
+
 Empirical + static audit of all **395** extracted doors (`tools/door-randomizer/extract.mts`) run in headless `snes9x2005-wasm` (`tools/door-randomizer/audit-entrances.mts`) and across the `395 × 395 = 156,025` exit/entrance combinations.
 
 ---

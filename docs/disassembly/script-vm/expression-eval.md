@@ -50,6 +50,14 @@ Expressions use Reverse Polish Notation (postfix evaluation):
 > Centralized comments infused at runtime.
 > [View in VFS: soe://rom/code/8CD315](soe://rom/code/8CD315?asm=1&c=0)
 
+**Save-area reads do not wrap inside bank `$7E` (measured 2026-12-06).** Sub-op `0x09` with offset
+`$EBF5` (`$2258 + $EBF5 = $1_0E4D`) returned the word at `$7F:0E4D`, not the music id at `$7E:0E4D`: the
+address is 24-bit, so the carry reaches the bank. A script therefore cannot read `$7E:0000..2257`
+(music id, volume, the camera) through the save-area sub-ops. A check such as "restart the music only
+when the song differs" needs assembly (an opcode), not a script expression. Experiment: a script
+`write_word(MARK, save_word(0xEBF5))` run from a door, headless (door-randomizer
+[door-walk.md](../../door-randomizer/door-walk.md)).
+
 
 ---
 

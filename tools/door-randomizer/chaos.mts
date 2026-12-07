@@ -117,12 +117,15 @@ function shuffleInPlace<T>(arr: T[], rng: () => number): T[] {
  * Ensures act dog breed, currency, music fade/reload, volume, palette, pacified state, and
  * enter direction do not leak across acts when arbitrary doors are connected.
  */
-export function buildCrossActHygiene(targetRoom: WorldNode | undefined, existing: ExistingPrepWrites): number[] {
+export function buildCrossActHygiene(targetRoom: WorldNode | undefined, existing: ExistingPrepWrites, enterDirection: number | null = null): number[] {
     if (!targetRoom) return [];
     const bytes: number[] = [];
 
+    // The walk-in direction belongs to the arrival. Vanilla door globals write it during the
+    // departure, so an arrival without its own write inherits whatever the departure left; 0 (no
+    // walk-in) strands the player on the return trigger. Write the edge's own direction.
     if (!existing.hasEnterDir) {
-        bytes.push(...encodeSaveWord(SAVE_WRAM.ENTER_DIR_ADDR, 0));
+        bytes.push(...encodeSaveWord(SAVE_WRAM.ENTER_DIR_ADDR, enterDirection ?? 0));
     }
     if (!existing.hasMusicVolume) {
         bytes.push(...encodeMusicVolume(0xFF));

@@ -469,7 +469,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         const arrEx = extractedById.get(arrId);
         if (!arrEx) continue;
         const targetRoom: WorldNode | undefined = graph.rooms[arrEx.targetMap];
-        const hygieneBytes = chaos && crossActFix ? buildCrossActHygiene(targetRoom, arrEx.existingWrites) : [];
+        const hygieneBytes = chaos && crossActFix ? buildCrossActHygiene(targetRoom, arrEx.existingWrites, arrEx.enterDirection) : [];
         const scriptBytes = [...hygieneBytes, ...arrEx.prepBytes, ...arrEx.loadMapBytes, OPCODE_END];
         const { fileOffset, busAddr } = allocator.allocate(scriptBytes);
         image.set(scriptBytes, fileOffset);
