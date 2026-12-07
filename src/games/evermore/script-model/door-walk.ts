@@ -29,6 +29,7 @@ function realRoom(g: WorldGraph, mapId: number): number {
 
 /** Key of one transition: real rooms, trigger, the load_map site and the landing tile. */
 export function doorKey(g: WorldGraph, e: WorldEdge): string {
+    if (e.walkKey) return e.walkKey;
     return `${hx(realRoom(g, e.sourceMap))}:${e.sourceKind}:${e.triggerIndices.join(',')}>${hx(realRoom(g, e.targetMap))}@${e.changeMapAt.toString(16)}:${e.tileX},${e.tileY}`;
 }
 

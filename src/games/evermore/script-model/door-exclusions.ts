@@ -1,7 +1,7 @@
 // Ownership: which randomisable doors the door randomizer leaves in place by choice (not because they
 // cannot move): doors only the Dog can take, and doors of boss rooms. Both are on by default, in the
 // randomizer (tools/door-randomizer) and in the World tab's Door Rando view. Pure.
-// docs/door-randomizer/door-fixes.md §4.6.
+// docs/door-randomizer/door-fixes.md §4.7.
 
 import type { DoorVerdict } from './door-contract-types';
 import type { WorldEdge, WorldGraph } from './world-graph-types';

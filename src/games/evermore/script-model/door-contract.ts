@@ -214,6 +214,8 @@ export function doorCompat(edge: WorldEdge, items: readonly ContractItem[], verd
         return { compat: 'not_door', reasons: [ex ? `exit: ${ex.reason}` : `pool ${edge.shufflePool}`] };
     }
     if (fix?.vanilla) return { compat: 'vanilla', reasons: [fix.vanilla] };
+    // The randomizer never extracts a scene chain (RANDOMISABLE_POOLS): its exit and arrival stay as they are.
+    if (edge.shufflePool === 'cutscene_excluded') return { compat: 'vanilla', reasons: [`kept vanilla: a scene chain (${edge.reason}), the randomizer does not shuffle it`] };
     const fixes = fix ? hasFix(fix) : false;
     // A test counts only for the plan it ran: a changed plan (the next strategy after a failure) is untested.
     // A follower (same load_map as its primary) runs the primary's arrival bytes: the primary's test is its own.

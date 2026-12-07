@@ -121,15 +121,63 @@ After both rounds, 147 of the 169 tested arrivals pass after every departure cla
 - 3 entrances start a fight: #284, #325, and the boss #331.
 - 5 landings trap the player with no other landing in the room that works: #61, #71, #79, #412, #561.
 
-### 4.4 Still yellow (27)
+### 4.4 The non-green connections checked (2026-12-07, v0.525.0)
 
-- **Music (6):** #21, #173, #180, #413, #579, #618. Control works; another song plays after some exits.
-  This is not fixed yet, because the fix ops carry no song.
-- **Plan not tested yet (21):** round 2's failures got their next strategy, and the followers of a shared door
-  wait for their primary's plan. These are #24, #112, #113, #155, #176, #378, #379, #404, #436, #458,
-  #489–#496, #529, #530 and #633. `npm run door:test-fixes` (about 50 min, governed) tests them.
+`node tools/door-randomizer/compat.mts [--split]` prints the Doors lens's colours without VS Code
+(`--split`: the World tab's graph with pseudo rooms, ids as the tab shows them). Before and after:
 
-### 4.5 Traps found on the way
+| World tab (split graph) | Before | After | |
+|---|---:|---:|---|
+| ok (green) | 418 | **426** | |
+| fixable (yellow) | 20 | **5** | the `0x74` castle-town followers, below |
+| unmeasured | 15 | **15** | other edges than before: see below |
+| vanilla | 138 | **145** | scene chains and followers of a kept door, counted honestly |
+| not a door | 324 | 324 | |
+
+None of the 20 yellow connections was broken. They were yellow because the lens judged them wrongly:
+
+| What was yellow | Why | Fix |
+|---|---|---|
+| **Music, 9** (#21, #122, #173, #180, #408, #409, #413, #579, #617/#618) | The song was compared with the one vanilla exit's song; those exits keep the last area's song across the border | A wrong song is one that **depends on the departure** ([door-walk.md](door-walk.md) §6.2). After the restart every arrival plays one song after every departure class (358 of 358) |
+| **Followers, 4** (#32, #379, #521, #522 raw) | Another state branch of the same trigger runs the primary's `load_map`, so chaos runs the primary's arrival. Only followers of *another trigger* inherited the primary's verdict | Both kinds inherit it (`walk-classify.mts`). #32, #379 are green with #31, #378; #521, #522 stay vanilla with #513 (a scene) |
+| **Dark Forest, 4** (#120, #121, #123, #124 split) | The split draws each arrival on its maze cell, and the landing tile is part of the walk's key, so the walk's verdict was lost. The raw edges were green: the `$24F7` carry passed 9 of 9 | Split edges carry the raw edge's key (`WorldEdge.walkKey`) |
+| **Scene chains, 4** (#107, #575, #647, #648 split) | The `cutscene_excluded` pool is never extracted, but the lens planned a fix for it | `doorCompat`: the pool is kept vanilla, as the randomizer keeps it |
+
+The fix test (`door:test-fixes`) found nothing untested on the walk's graph: 143 fixed, 57 kept vanilla.
+
+**Followers must have been fired by someone.** A follower of a shared `load_map` counted as walked even
+when neither it nor its primary fired: the Dark Forest's maze triggers and the castle-town prison exits
+looked green. They are now unmeasured.
+
+**The Dark Forest's exits** (`0x22`) are one room-change script for every trigger. A trigger moves
+`temp[1]` (`$7E:2835`) one cell toward its side, and the script loads the map whose cell that is. The walk
+now sets the exit's cell before it fires (`walk-doors.mts`, the gate "maze cell"). With it:
+- the west exit to `0x1f` (#139, cell 118, site `$99:BCA1`) is walked and green;
+- the east exit to `0x1f` (site `$99:BCB6`) lands in a scene: kept vanilla;
+- the north exits to `0x21` and `0x20` (cells 4, 156) are not proven. Teleported onto the north
+  trigger, the walk ended in `0x25` through another script.
+
+Of the three trigger groups the graph gives each exit, only the one of the exit's side can reach it.
+The other two are phantoms of the static analysis (every group calls the same script).
+
+### 4.5 What still keeps a door from being swapped (split graph, 165)
+
+| Count | Kept because | What it takes |
+|---:|---|---|
+| 76 | The exit is an enter-script redirect: the room sends the party on as it loads (intro, story scene) | Not a door the player takes. Leave out, or shuffle the door that leads into the redirecting room |
+| 42 | The entrance is a scene: no control after arriving (25), after some ordinary exits (6), or a fight or boss (5); plus followers of such an arrival | Story logic: a seed may lead there only once the scene's flag is set, or the arrival sets the flag (skips the scene) |
+| 18 | The fix failed the test | One by one: #39, #636 NO_CONTROL; #144, #162 NO_LANDING in `0x29`; #352 BOUNCED; #601, #621, #634 and the castle-side copies TRAPPED in `0x7c` at every landing; #427–#429, #533, #534 only after the Dog-maze departure; #286, #451 TRAPPED after one class |
+| 5 | The landing traps the player and the room has no landing that works after any exit (#61, #71, #79, #412, #561) | Land at a tile no vanilla door uses (a new landing), checked by the walk |
+| 4 | A scene chain (`cutscene_excluded`): #107, #575, #647, #648 | As the scene entrances |
+| 15 | Unmeasured: the walk could not fire the exit (below) | Walk from a later save, or a cheat that reaches it |
+| 5 | Yellow: the `0x74` castle-town prison exits #551–#561 (followers whose primary was never fired) | The same walk as their primary |
+
+The unmeasured exits: `0x0d` → `0x74`/`0x0e` (#67, #68) and `0x52` → `0x69` (#354) fire another script when
+teleported onto; `0x14` → `0x10` (#88) and `0x46` → `0x48` (#301) leave rooms that give no control on a fresh
+save; `0x48` → `0x42` (#320, #321) and `0x74` → `0x79` (#549–#562) do not fire; `0x74` → `0x7b` (#548) needs
+`PRISON_TOWN_EXIT`; the Dark Forest's north exits (#913, #914).
+
+### 4.6 Traps found on the way
 
 - **The cascade must move forward.** A failed plan names its landing strategy, and the next plan starts
   *after* it (`failedAt + 1`). Starting from the beginning sent #155 and #176 back to round 1's failed landing.
@@ -145,7 +193,7 @@ After both rounds, 147 of the 169 tested arrivals pass after every departure cla
 - **Enter scripts leave through `0xA4`, not `start`.** The rule about thread-shared doors had to follow trigger
   calls (knowledge `opcodes/a4.md`).
 
-### 4.6 Kept vanilla by choice: Dog-only doors and boss rooms (on by default)
+### 4.7 Kept vanilla by choice: Dog-only doors and boss rooms (on by default)
 
 Not broken, left out on purpose (`script-model/door-exclusions.ts`, owner 2026-12-07). Both are on by
 default in the randomizer and in the World tab's **Door Rando** view (toggles *Exclude Dog-only doors*,

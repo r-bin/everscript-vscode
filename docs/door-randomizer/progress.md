@@ -19,6 +19,7 @@ becomes a 5-byte `call` + `end` to it (skill `door-randomizer` §3). Chaos rewir
 | Arrival hygiene + a fix per arrival (IN_ANIMATION, carried cells, character, landing) or kept vanilla | 🟨 | [door-contract.md](door-contract.md), [door-fixes.md](door-fixes.md) |
 | Door walk: every exit, every arrival after 9 departure classes; the fix test | 🟨 | [door-walk.md](door-walk.md); US ROM only, fresh save only |
 | Seeds in the World tab: Generate, drawn on the Map Atlas, workarounds and proof per connection, ▶ Play | 🟩 | [world-tab-seeds.md](world-tab-seeds.md) |
+| Doors lens checked (v0.525.0): 426 green, 5 yellow, 15 unmeasured, 145 kept vanilla; what keeps the rest from swapping | 🟨 | [door-fixes.md](door-fixes.md) §4.4–4.5, `npm run door:compat` |
 | Every connection of a seed proven (a seed walk) | 🟥 | [../todo/door-randomizer.md](../todo/door-randomizer.md) |
 | Reachability, logic, music lookahead, pseudo rooms | 🟥 | [open-problems.md](open-problems.md) |
 

@@ -6,6 +6,7 @@
 import {
     Expression, Instruction, ScriptRom, Term, advance, decodeAt, facts, roomScripts, scriptInstructions, smallConstant,
 } from '../script-vm';
+import { doorKey } from './door-walk';
 import { finishSplitGraph } from './world-graph-split';
 import type { SvgRect, WorldDoorPair, WorldEdge, WorldGraph, WorldNode } from './world-graph-types';
 
@@ -304,6 +305,7 @@ export function splitDarkForestGraph(graph: WorldGraph, forest: DarkForestLayout
             const selVal = parseArrivalSelectorValue(copy);
             const matchedExit = selVal !== null ? exitByTo.get(selVal) : undefined;
             const part: 1 | 2 = matchedExit ? matchedExit.part : (selVal !== null && selVal >= 140 ? 2 : 1);
+            copy.walkKey = doorKey(graph, e); // the walk measured the load_map's own landing
             copy.targetMap = pseudoIdOf(part);
             if (matchedExit) {
                 const xy = entranceTileXY(matchedExit, boundsOf(part));
@@ -354,6 +356,10 @@ export function splitDarkForestGraph(graph: WorldGraph, forest: DarkForestLayout
             (parseArrivalSelectorValue(inE) === ex.to || parseArrivalSelectorValue(inE) === null),
         );
 
+        // The walk measured the raw triggers that run this load_map (three groups per exit, one site):
+        // the first that fired stands for the cell exit (door-walk.md §5.1).
+        const raw = graph.edges.filter((e) => e.sourceMap === DARK_FOREST_ROOM && e.sourceKind === 'step-on'
+            && e.changeMapAt === ex.changeMapAt && e.targetMap === ex.targetMap && e.tileX === ex.tileX && e.tileY === ex.tileY);
         const outEdge: WorldEdge = {
             id: outId,
             sourceMap,
@@ -380,6 +386,7 @@ export function splitDarkForestGraph(graph: WorldGraph, forest: DarkForestLayout
             shufflePool: matchingIn ? 'coupled_door' : 'one_way',
             reason: 'exit_door',
             conditionsKnown: true,
+            ...(raw.length ? { walkKey: doorKey(graph, raw[0]) } : {}),
         };
         edges.push(outEdge);
 

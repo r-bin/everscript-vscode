@@ -70,7 +70,10 @@ function exitDecision(e: any): Decision {
     }
     // A trigger that runs without leaving on a fresh save is gated, not a scene: a later save may take it.
     if (w?.departure.fired === 'no_exit') return d('unverified', 'trigger runs without leaving on a fresh save', 'dialogue or a story-gated branch: walk it from a later save');
-    if (sk?.reason === 'duplicate_branch_load_map') return d('keep', 'same door as another edge', `${sk.detail}: its trigger reaches the same load_map`);
+    // A follower runs its primary's load_map: proven when either trigger fired (the Dark Forest's maze triggers fired none).
+    const primaryWalk = exitOf.get(Number(/#(\d+)/.exec(sk?.detail ?? '')?.[1]));
+    const fired = (x: any) => x && x.departure.fired !== 'none';
+    if (sk?.reason === 'duplicate_branch_load_map' && (fired(w) || fired(primaryWalk))) return d('keep', 'same door as another edge', `${sk.detail}: its trigger reaches the same load_map`);
     if (sk && (w?.arrival?.status === 'OK' || w?.departure.fired === 'vanilla')) return d('fix', `extractor skips it: ${sk.reason}`, sk.detail);
     if (!w || w.departure.fired === 'none') {
         // Not fired even with the walk's cheats (gate set, teleport, run, scenes skipped, walk-doors.mts).
@@ -163,6 +166,16 @@ if (argv.includes('--verdicts')) {
     const { createRequire } = await import('node:module');
     const model = createRequire(import.meta.url)('../../dist/games/evermore/script-model');
     const strip = (x: Decision) => ({ group: x.group, reason: x.reason, detail: x.detail });
+    // A wrong song is one the departure decides: the arrival plays another song after some departure classes
+    // than after the others (the last room's song kept). Runs that play the most common song count as right.
+    // Comparing with the one exit's vanilla song flagged every exit whose vanilla arrival keeps the last
+    // area's song across the border (#21 0x05→0x2b plays 30, the room's own song is 51). door-walk.md §6.2.
+    const wrongSong = (rs: any[]) => {
+        const ok = rs.filter((r) => r.outcome.status === 'OK');
+        const n = new Map<number, number>();
+        for (const r of ok) n.set(r.outcome.song, (n.get(r.outcome.song) ?? 0) + 1);
+        return ok.length - Math.max(0, ...n.values());
+    };
     const verdicts = new Map<number, any>();
     for (const e of graph.edges) {
         const w = exitOf.get(e.id);
@@ -176,9 +189,6 @@ if (argv.includes('--verdicts')) {
         if (!v) continue;
         if (x.role === 'exit') { v.exit = strip(x); continue; }
         const runs = byArrival.get(x.edgeId) ?? byFixed.get(x.edgeId) ?? [];
-        const own = exitOf.get(x.edgeId)?.arrival;
-        const song = own?.status === 'OK' ? own.song : null;
-        const wrongSong = (rs: any[]) => (song === null ? 0 : rs.filter((r) => r.outcome.status === 'OK' && r.outcome.song !== song).length);
         const fixedRuns = byFixed.get(x.edgeId);
         const fixed = fixedRuns ? {
             ok: fixedRuns.filter((r) => r.outcome.status === 'OK').length, runs: fixedRuns.length, musicWrong: wrongSong(fixedRuns),
@@ -188,8 +198,9 @@ if (argv.includes('--verdicts')) {
         v.entrance = { ...strip(x), ok: runs.filter((r) => r.outcome.status === 'OK').length, runs: runs.length, musicWrong: wrongSong(runs), free: x.free ?? null, fixed };
     }
     // A follower (same load_map as its primary) runs the primary's arrival: it shares its entrance verdict.
+    // Both kinds: another trigger on the same load_map, and another state branch of the same trigger (#32 → #31).
     for (const x of decisions) {
-        if (x.role !== 'exit' || x.reason !== 'same door as another edge') continue;
+        if (x.role !== 'exit' || !/^same door as another (edge|branch)$/.test(x.reason)) continue;
         const primary = Number(/#(\d+)/.exec(x.detail)?.[1]);
         const v = verdicts.get(x.edgeId), p = verdicts.get(primary);
         if (v && p?.entrance && !v.entrance) v.entrance = p.entrance;

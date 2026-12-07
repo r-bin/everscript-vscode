@@ -117,6 +117,11 @@ export interface WorldEdge {
     exitBlock?: ExitBlockAudit;
     /** Why the randomizer may keep this door vanilla by choice (door-exclusions.ts); set by the World tab host. */
     randoExclusions?: { kind: 'dog_only' | 'boss_room'; reason: string }[];
+    /**
+     * The door walk's key (door-walk.ts `doorKey`) when a split edge stands for a raw edge it draws
+     * elsewhere: the Dark Forest's arrivals land on a maze cell, its exits leave from one.
+     */
+    walkKey?: string;
 }
 
 export interface EdgeConditionText {

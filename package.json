@@ -2,7 +2,7 @@
   "name": "everscript",
   "displayName": "Everscript",
   "description": "Syntax highlighting, hover docs, and completions for Everscript (.evs) — the Secret of Evermore ROM scripting language",
-  "version": "0.524.0",
+  "version": "0.525.0",
   "publisher": "rbin",
   "main": "./bundle/extension.js",
   "engines": {
@@ -63,6 +63,7 @@
     "report:unnamed-resources": "npm run -s build:ts && node tools/unnamed-script-resources.mts",
     "script:classify": "npm run -s build:ts && node tools/script-classify/audit.mts",
     "door:graph": "npm run -s build:ts && node tools/door-graph/dump.mts",
+    "door:compat": "node tools/door-randomizer/compat.mts",
     "door:rando": "npm run -s build:ts && node tools/door-randomizer/cli.mts",
     "door:test-fixes": "npm run -s build:ts && npm run -s govern -- -- node tools/door-randomizer/walk-doors.mts --cross fixed --classes-from out/door-randomizer/walk-doors.json && node tools/door-randomizer/walk-classify.mts --verdicts src/games/evermore/script-model/door-walk.json > out/door-randomizer/pool.md",
     "check:comments": "node tools/check-comments.mts",

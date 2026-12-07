@@ -360,6 +360,38 @@ US ROM, 2026-12-07, 83 exits keep their song (71 fired from a fresh save):
 - Sampling the ports once a frame can miss a command the game clears within the frame: the absence of
   commands is evidence, not proof. Listen in the game to confirm (`out/door-randomizer/walk-music-*.json`).
 
+### 6.2 What counts as a wrong song (2026-12-07)
+
+A wrong song is one **the departure decides**: the arrival plays one song after some departure classes and
+another after the rest, because the last room's song kept playing. `walk-classify.mts` counts the runs
+that play another song than the arrival's most common one (`musicWrong`).
+
+| Arrivals, US walk | Same song after every departure class | Song depends on the departure |
+|---|---:|---:|
+| Plain (vanilla prep, no restart) | 165 | **140** of 305 |
+| Hygiene (restarts the music) | 358 | 0 |
+| Chaos fix test (restart or keep, per connection) | 161 | 0 |
+
+The rule before compared each run with the song of **the same exit's vanilla arrival**. That flagged 9
+connections as yellow whose arrival was right: their vanilla exit keeps the last area's song across the
+border, and the restarted room plays its own. Each of those songs is the one the room plays through its
+other vanilla entrances:
+
+| Exit | Vanilla, through this exit | After the restart = through the room's other entrances |
+|---|---:|---:|
+| #21 `0x05` → `0x2b` | 30 (the song of `0x05`) | 51 (as from `0x29`) |
+| #122 `0x20` → `0x13` | 16 | 51 (as from `0x12`) |
+| #173 `0x2d` → `0x29` | 50 | 14 (as from `0x23`, `0x24`, `0x2b`, `0x2c`, `0x28`) |
+| #180 `0x30` → `0x68` | 45 | 19 (as from `0x07`, `0x30`'s other doors, `0x4f`) |
+| #408, #409 `0x5d` → `0x5f` | 48 | 50 (as from `0x5e`) |
+| #579 `0x75` → `0x74` | 45 | 57 (as from `0x12`, `0x7b`) |
+| #617 `0x7c` → `0x5d` | 52 | 48 (as from `0x5e`, `0x5f`) |
+| #618 `0x7c` → `0x6e` | 52 | 58 (as from `0x6f`, `0x78`) |
+| #413 `0x5e` → `0x60` | 50 | 45 (the only entrance: the room's own song behind `CHANGE_MUSIC`) |
+
+Song ids here are the walk's (`judgeArrival`'s `song`, the sound driver's); `roomSong`
+(`script-model/door-music.ts`) numbers songs by the script's `music(id)` operand, another scale (`0x2b`: 104).
+
 ---
 
 ## 7. Should entrances move?

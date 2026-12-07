@@ -62,6 +62,8 @@ function classOf(s: Record<string, number>): string {
 }
 const ROM_PATH = romOrExit('evermore', argv.find((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--'))));
 const SITE = 0x7e0000 + SITE_ADDR;
+/** The Dark Forest's maze cell, temp[1] ($7E:2835; knowledge wram, world-graph-forest.ts). */
+const MAZE_CELL = 0x7e2835;
 
 interface RoomEntry {
     room: number; outcome: ArrivalOutcome | null; state: Uint8Array | null;
@@ -101,6 +103,10 @@ async function main(): Promise<void> {
     const h: Harness = buildHarness(raw, { music });
     const graph = h.rando.graph;
     const rom = new vmLib.ScriptRom(h.rando.base);
+    // The Dark Forest's maze (script-model/world-graph-forest.ts): its exits need the Boy on their cell.
+    const smLib = require(path.join(ROOT, 'dist/games/evermore/script-model'));
+    const forest = smLib.readDarkForestLayout(rom);
+    const forestRoom: number = smLib.DARK_FOREST_ROOM;
     // The run cheat writes its record at file 0x3FFFE0 (Emu.stepRunningTrigger): it must be unused fill.
     if (h.image.subarray(0x3fffe0, 0x3fffe6).some((b) => b !== 0xff)) throw new Error('0x3FFFE0..0x3FFFE5 of the harness image is in use');
     const e = await Emu.boot(h.image);
@@ -115,12 +121,17 @@ async function main(): Promise<void> {
     const t0 = Date.now();
 
     const rooms = new Map<number, RoomEntry>();
-    /** Every arrival into the room, room-entry fallback last: the walk tries them until one gives control. */
+    /**
+     * Every arrival into the room, room-entry fallback last: the walk tries them until one gives control.
+     * After the plain ones, the arrivals with their chaos fix: a room that needs state its vanilla exit
+     * sets outside the prep (the Dark Forest's maze cell $24F7) gives control only to those.
+     */
     const entriesInto = (room: number): number[] => {
         const plain = h.arrivals.filter((a) => a.kind === 'plain' && a.targetMap === room).map((a) => a.index);
+        const fixed = h.arrivals.filter((a) => a.kind === 'fixed' && a.targetMap === room).map((a) => a.index);
         const first = h.entryOf.get(room);
         const fallback = h.arrivals.filter((a) => a.kind === 'room_entry' && a.targetMap === room).map((a) => a.index);
-        return [...new Set([...(first !== undefined ? [first] : []), ...plain, ...fallback])];
+        return [...new Set([...(first !== undefined ? [first] : []), ...plain, ...fixed, ...fallback])];
     };
     const enter = (room: number): RoomEntry => {
         const cached = rooms.get(room);
@@ -128,7 +139,7 @@ async function main(): Promise<void> {
         let res: RoomEntry = { room, outcome: null, state: null, tried: [] };
         let noControl: { outcome: ArrivalOutcome; state: Uint8Array } | null = null;
         const tryEntries = (flags: SceneFlag[]): boolean => {
-            for (const idx of entriesInto(room).slice(0, 6)) {
+            for (const idx of entriesInto(room).slice(0, 10)) {
                 e.load(hub);
                 for (const f of flags) e.set({ addr: f.addr, bit: f.bit, value: 1 });
                 e.w16(W.ARRIVAL, idx);
@@ -201,6 +212,11 @@ async function main(): Promise<void> {
         e.w16(W.ARRIVAL, ARRIVAL_WAIT);
         e.w16(W.MARK, 0);
         for (const p of edge.preconditions ?? []) if (p.set) e.set(p.set);
+        // A Dark Forest exit leaves from one maze cell: its trigger steps temp[1] to the next cell and the
+        // room-change script loads the map whose cell that is. Stand on the exit's cell (written once: the
+        // trigger changes it). A trigger group of another side then reaches no exit: it does not lead there.
+        const mazeExit = forest && edge.sourceMap === forestRoom ? forest.exits.find((x: { changeMapAt: number }) => x.changeMapAt === edge.changeMapAt) : undefined;
+        if (mazeExit) { e.w16(MAZE_CELL, mazeExit.cell); base.gates.push(`maze cell temp[1] = ${mazeExit.cell}`); }
         // The teleport writes the gate again every frame it forces: some rooms clear a gate flag each frame (0x18 clears $22E9 bit 3).
         const hold = (): void => { for (const p of edge.preconditions ?? []) if (p.set) e.set(p.set); };
         let dep = fire(e, edge.sourceKind, rect, edge.character ?? null, entry.withoutControl === true, hold);
