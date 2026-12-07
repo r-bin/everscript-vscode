@@ -440,6 +440,7 @@ export function splitDarkForestGraph(graph: WorldGraph, forest: DarkForestLayout
             heightTiles: b.heightTiles,
             selectorsRead: ['CUTSCENE_TRIGGER_INDEX_F7'],
             selectorCellsRead: orig22.selectorCellsRead,
+            cellsRead: orig22.cellsRead,
             startsMusic: orig22.startsMusic,
             invariants: orig22.invariants,
             checksInAnimation: orig22.checksInAnimation,

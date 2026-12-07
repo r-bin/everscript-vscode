@@ -36,7 +36,7 @@ The pipeline exists in parts:
 |---|---|---|
 | **1. Find the transitions** | `buildWorldGraph` (`script-model/world-graph.ts`): 906 edges | Tell doors from the transitions in §2 and §4 by rule, not by room id (§1.1) |
 | **2. Split departure from arrival** | `extractEdgeExitScript` (`script-model/exit-block-audit.ts`) | Everything the target room reads belongs to the arrival (§1.2) |
-| **3. Move the arrival** | `runDoorRandomizer` (`tools/door-randomizer/extract.mts`): 395 of 494 candidates | Exits that share one `load_map` (36 skipped, §3.6) |
+| **3. Move the arrival** | `runDoorRandomizer` (`tools/door-randomizer/extract.mts`): 437 extracted (395 before v0.518.0) | Followers of a shared `load_map` (§3.6, resolved) |
 | **4. Prove it** | `walk-doors.mts`: walk + exit × entrance matrix | A mid-game save, so story-gated exits can be reached (§5) |
 | **5. Decide the pool** | `walk-classify.mts` → `pool.json` | The logic solver reads `pool.json` and the edges' story conditions |
 
@@ -156,6 +156,8 @@ Most fail only after departures that left `IN_ANIMATION` clear, which every arri
 without `IN_ANIMATION = 1`.
 
 ### 3.6 Exits the extractor skips
+
+> **Resolved in v0.518.0:** all 437 trigger doors are extracted; shared `load_map`s are one door with followers ([door-fixes.md](door-fixes.md) §1). The list below is the state before.
 
 These walk fine but share one `load_map` with other targets, so the extractor cannot move them in place:
 - `#31`, `#32 0x06→0x55`

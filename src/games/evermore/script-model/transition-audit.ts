@@ -49,6 +49,8 @@ export interface EnterInvariantAudit {
     checksInAnimation: boolean; checksChangeMusic: boolean; hasOwnLoadMap: boolean; selectorsRead: string[];
     /** The same reads as cells: `"addr"` (a save-area byte or word) or `"addr:bit"` (a flag). */
     selectorCells: string[];
+    /** Every save-area cell the enter script reads, as `"addr"` or `"addr:bit"` (door-fixes.ts carries the vanilla exit's writes to them). */
+    cellsRead: string[];
     /** The enter script starts a song itself (`0x33 music`), so the arrival need not. */
     startsMusic: boolean;
     invariants: { setsDogBreed: boolean; setsCurrency: boolean; setsPacified: boolean; setsMapPalette: boolean; setsMusicVolume: boolean; touchesPartySplit: boolean };
@@ -380,6 +382,7 @@ export function auditEnterScript(profile: ScriptProfile): EnterInvariantAudit {
         hasOwnLoadMap: profile.reason === 'enter_redirect',
         selectorsRead: [...new Set(selectorsRead)],
         selectorCells: [...new Set(selectorCells)],
+        cellsRead: [...new Set(profile.memory.saveReads.flatMap((r) => (r.bits.length ? r.bits.map((b) => `${r.addr}:${b}`) : [String(r.addr)])))],
         startsMusic: opSet.has(0x33),
         invariants: {
             setsDogBreed: writeMap.has(0x2443),

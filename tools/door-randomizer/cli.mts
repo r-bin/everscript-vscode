@@ -21,6 +21,7 @@ interface CliOpts {
     seed?: string;
     pool: PoolFilter;
     crossActFix: boolean;
+    fixes: boolean;
     rooms: number[] | null;
     report?: string;
     spoiler?: string;
@@ -33,6 +34,7 @@ function parseArgs(argv: string[]): CliOpts {
         chaos: false,
         pool: 'all',
         crossActFix: true,
+        fixes: true,
         rooms: null,
         dryRun: false,
         help: false,
@@ -43,6 +45,7 @@ function parseArgs(argv: string[]): CliOpts {
         if (a === '--help' || a === '-h') opts.help = true;
         else if (a === '--chaos') opts.chaos = true;
         else if (a === '--no-cross-act-fix') opts.crossActFix = false;
+        else if (a === '--no-fixes') opts.fixes = false;
         else if (a === '--dry-run') opts.dryRun = true;
         else if (a === '--out' && i + 1 < argv.length) opts.out = argv[++i];
         else if (a.startsWith('--out=')) opts.out = a.slice(6);
@@ -84,6 +87,7 @@ function printHelp(): void {
         '  --seed <n|str|random> Chaos PRNG seed (default: 1, or random integer when "random")',
         '  --pool <mode>         all (default) | coupled | clean',
         '  --no-cross-act-fix    Disable cross-act invariant hygiene in Chaos Mode',
+        '  --no-fixes            Chaos Mode without the per-arrival fixes and vanilla locks (door-fixes.ts)',
         '  --room <hex,hex>      Restrict extraction to source rooms (e.g. 33,34,25,51)',
         '  --report <file>       Write Markdown extraction & verification report',
         '  --spoiler <file>      Write JSON spoiler log',
@@ -118,6 +122,7 @@ function main(): void {
         seed,
         pool: opts.pool,
         crossActFix: opts.crossActFix,
+        fixes: opts.fixes,
         rooms: opts.rooms,
     });
 

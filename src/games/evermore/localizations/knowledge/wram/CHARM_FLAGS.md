@@ -24,3 +24,12 @@ Persistent SRAM save bitfields (`$7E:2261`..`$7E:2264`) tracking owned charms, r
   - Bit 7: Armor Polish (+defense calculation boost, checked by `$8F:8398`)
 - `$7E:2263`:
   - Bit 2: Wizard's Coin (+5% magic defense, checked by `$8C:9447`)
+
+## Bits 0 and 1: party split, not (only) barriers
+
+The script names call `$2261` bit 0 *Dog unavailable* and bit 1 *Boy unavailable*, and the door walk
+agrees with them: the Dog-maze exits (room `0x73` back to the kitchens `0x71`/`0x72`) leave `$2261 = 0x02`,
+the Boy staying behind, and the kitchen holes into the maze test *Boy unavailable*
+(`docs/door-randomizer/door-walk.md`, class `split=2`). The barrier reading above is not confirmed against
+that; check which code reads bits 0–1 before relying on either. The door randomizer's chaos fix clears bit 1
+before `player_control(boy)` for entrances that fail only after Dog departures (`docs/door-randomizer/door-fixes.md`).

@@ -28,6 +28,9 @@ npm run door:rando -- --chaos --seed 42 --report out/door-randomizer/report.md -
 npm run door:rando -- --chaos --seed random --pool coupled --dry-run
 npm run door:rando -- --room 33,34,25,51 --report out/door-randomizer/subset.md
 
+# Test the chaos fixes (minutes; governed): untested plans only, results into door-walk.json for the World tab
+npm run door:test-fixes
+
 # Inspect the World Graph & script block segmentation
 npm run door:graph -- --markdown
 npm run door:graph -- --json out/door-graph.json --html out/door-graph.html

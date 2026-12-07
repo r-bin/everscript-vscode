@@ -178,6 +178,8 @@ export interface WorldNode {
     selectorsRead: string[];
     /** The handshake cells the enter script reads: `"addr"` or `"addr:bit"` (door-contract.ts matches writes to them). */
     selectorCellsRead?: string[];
+    /** Every save-area cell the enter script reads (`"addr"` / `"addr:bit"`). */
+    cellsRead?: string[];
     /** The enter script starts a song itself. */
     startsMusic?: boolean;
     invariants: WorldInvariants | null;

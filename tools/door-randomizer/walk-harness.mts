@@ -4,15 +4,17 @@
 //
 // Layout (all in the 4th MB the extractor already opened):
 //   $B2:8000  probe   MARK = $A5A5; wait while ARRIVAL == $FFFF; dispatch on ARRIVAL (MARK = $5A5A on the match)
-//   $B3:8000+ arrival scripts: per extracted exit a plain one (its vanilla prep + load_map) and
-//             a hygiene one (the cross-act hygiene chaos mode prepends), plus one raw load_map
+//   $B3:8000+ arrival scripts: per extracted exit a plain one (its vanilla prep + load_map), a
+//             hygiene one (the cross-act hygiene chaos mode prepends) and a fixed one (hygiene plus
+//             the chaos fix, door-fixes.ts: exactly what chaos mode builds), plus one raw load_map
 //             per room no extracted arrival reaches (used to put the Boy into a source room).
 
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
-import { runDoorRandomizer, type ExtractedExit } from './extract.mts';
+import { arrivalScript, planArrivalFixes, runDoorRandomizer, type ExtractedExit } from './extract.mts';
 import { ExtensionAllocator, encodeCallAndEnd, OPCODE_END } from './bytecode.mts';
 import { buildCrossActHygiene } from './chaos.mts';
+import type { DoorFix, DoorVerdict } from '../../src/games/evermore/script-model/door-contract-types.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -34,7 +36,7 @@ const ARRIVAL_FILE_START = 0x338000;
 export const HUB = { room: 0x25, x: 37, y: 91 } as const;
 const HUB_SITE = 0x94be99;
 
-export type ArrivalKind = 'plain' | 'hygiene' | 'room_entry';
+export type ArrivalKind = 'plain' | 'hygiene' | 'fixed' | 'room_entry';
 
 export interface HarnessArrival {
     index: number;
@@ -55,6 +57,13 @@ export interface Harness {
     /** Extracted edge id → index of its plain / hygiene arrival. */
     plainOf: Map<number, number>;
     hygieneOf: Map<number, number>;
+    /** Extracted edge id → index of its fixed arrival (the hygiene one when it has no fix; none when kept vanilla). */
+    fixedOf: Map<number, number>;
+    /** The chaos fix per extracted edge that has one, and the edges kept vanilla. */
+    fixes: Map<number, DoorFix>;
+    locked: Set<number>;
+    /** The door walk's verdicts the fixes were planned from (US ROM; empty otherwise). */
+    verdicts: Map<number, DoorVerdict>;
     /** Room → arrival index used to walk into that room. */
     entryOf: Map<number, number>;
 }
@@ -90,6 +99,9 @@ export function buildHarness(rawRom: Uint8Array): Harness {
     const arrivals: HarnessArrival[] = [];
     const plainOf = new Map<number, number>();
     const hygieneOf = new Map<number, number>();
+    const fixedOf = new Map<number, number>();
+    const { fixes, locked, verdicts } = planArrivalFixes(rando.base, graph, rando.extracted);
+    const lockedSet = new Set(locked);
     const entryOf = new Map<number, number>();
     const add = (kind: ArrivalKind, edgeId: number | null, targetMap: number, tileX: number, tileY: number, bytes: number[]): number => {
         const { fileOffset, busAddr } = alloc.allocate(bytes);
@@ -102,6 +114,11 @@ export function buildHarness(rawRom: Uint8Array): Harness {
         plainOf.set(ex.edgeId, add('plain', ex.edgeId, ex.targetMap, ex.tileX, ex.tileY, body));
         const hyg = buildCrossActHygiene(graph.rooms[ex.targetMap], ex.existingWrites, ex.enterDirection);
         hygieneOf.set(ex.edgeId, add('hygiene', ex.edgeId, ex.targetMap, ex.tileX, ex.tileY, [...hyg, ...body]));
+        const fix = fixes.get(ex.edgeId);
+        if (fix) {
+            const a = arrivalScript(ex, graph.rooms[ex.targetMap], { hygiene: true, fix });
+            fixedOf.set(ex.edgeId, add('fixed', ex.edgeId, ex.targetMap, a.tileX, a.tileY, a.bytes));
+        } else if (!lockedSet.has(ex.edgeId)) fixedOf.set(ex.edgeId, hygieneOf.get(ex.edgeId)!);
         // Prefer a coupled door's arrival to walk into a room: it lands in front of a doorway.
         const cur = entryOf.get(ex.targetMap);
         if (cur === undefined || (ex.shufflePool === 'coupled_door' && graph.edges[arrivals[cur].edgeId!].shufflePool !== 'coupled_door')) {
@@ -134,5 +151,5 @@ export function buildHarness(rawRom: Uint8Array): Harness {
     if (!rando.extracted.some((ex) => ex.callSites.some((c) => c.changeMapAt === HUB_SITE))) throw new Error('the hub door is not an extracted exit');
     // Boot straight into the hub: the intro hook becomes load_map(hub).
     image.set([0x22, HUB.x, HUB.y, HUB.room, 0x00], hirom.hiromFileOffset(0x92e0ca, image.length) as number);
-    return { image, rando, extracted: rando.extracted, arrivals, plainOf, hygieneOf, entryOf };
+    return { image, rando, extracted: rando.extracted, arrivals, plainOf, hygieneOf, fixedOf, fixes, locked: lockedSet, verdicts, entryOf };
 }

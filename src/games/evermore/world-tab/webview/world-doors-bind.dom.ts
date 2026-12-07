@@ -18,7 +18,7 @@ export type OpenScript = (mapId: number, scriptKey: string, atHex: string) => vo
 
 /** The HUD's legend for the colouring in use. */
 export function hudLegend(m: { debugMode: boolean; requirementsMode: boolean; randomisableOnly: boolean }): string {
-    if (m.debugMode && debugLens() === 'doors') return 'Door lens · Green=works after any exit · Yellow=commands missing · Red=will not work · Blue=not walked · Grey=not a door · ';
+    if (m.debugMode && debugLens() === 'doors') return 'Door lens · Green=works after any exit · Yellow=fixed, not tested · Red=no fix or the fix failed · Purple=kept vanilla · Blue=not walked · Grey=not a door · ';
     if (m.debugMode) return 'Exit Debug · Green=Easily identified · Yellow=Needs review · Red=Way too much script / missed · ';
     if (m.requirementsMode) return 'Requirements · Orange 🐕=Dog only · Blue 👦=Boy only · Purple 🔒=condition · Teal ⇢=sets next room · ';
     if (m.randomisableOnly) return 'Randomisable audit · Green=1:1 Optimal · Amber=1:1 Review · Cyan dashed=One-way/Unpaired · ';

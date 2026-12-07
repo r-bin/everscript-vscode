@@ -6,7 +6,9 @@ import type { ArrivalOp, ArrivalWrites, WorldEdge, WorldGraph, WorldNode } from 
 import {
     encodeMusicFadeOut,
     encodeMusicVolume,
+    encodePlayerControl,
     encodeSaveByte,
+    encodeSaveFlag,
     encodeSaveWord,
 } from './bytecode.mts';
 
@@ -101,11 +103,17 @@ function shuffleInPlace<T>(arr: T[], rng: () => number): T[] {
  * form, currency, pacified), encoded in its order. The World tab shows the same ops as text.
  */
 export function buildCrossActHygiene(targetRoom: WorldNode | undefined, existing: ExistingPrepWrites, enterDirection: number | null = null): number[] {
-    const ops: ArrivalOp[] = model.arrivalHygieneOps(targetRoom, existing, enterDirection);
+    return encodeArrivalOps(model.arrivalHygieneOps(targetRoom, existing, enterDirection));
+}
+
+/** Encode the door contract's arrival ops (hygiene and chaos fixes, door-fixes.ts) in order. */
+export function encodeArrivalOps(ops: readonly ArrivalOp[]): number[] {
     const bytes: number[] = [];
     for (const op of ops) {
         if (op.kind === 'word') bytes.push(...encodeSaveWord(op.addr, op.value));
         else if (op.kind === 'byte') bytes.push(...encodeSaveByte(op.addr, op.value));
+        else if (op.kind === 'flag') bytes.push(...encodeSaveFlag(op.addr, op.bit, op.value));
+        else if (op.kind === 'control') bytes.push(...encodePlayerControl(op.who));
         else if (op.kind === 'musicFade') bytes.push(...encodeMusicFadeOut());
         else bytes.push(...encodeMusicVolume(op.value));
     }
@@ -124,10 +132,22 @@ export function buildChaosWiring(
     extractedEdgeIds: readonly number[],
     graph: WorldGraph,
     seed: number,
+    /** Edges kept vanilla (door-fixes.ts `vanilla`): they keep their own arrival and leave the pools. */
+    locked: ReadonlySet<number> = new Set(),
 ): ChaosWiring {
     const rng = mulberry32(seed);
-    const extractedSet = new Set(extractedEdgeIds);
     const exitToArrivalEdge = new Map<number, number>();
+    // A coupled doorway whose partner is kept vanilla stays vanilla too: its return would be taken.
+    const keep = new Set<number>();
+    for (const id of extractedEdgeIds) {
+        if (!locked.has(id)) continue;
+        keep.add(id);
+        const p = graph.edges[id]?.pairedEdgeId;
+        if (p !== null && p !== undefined && graph.edges[p]?.pairedEdgeId === id) keep.add(p);
+    }
+    for (const id of keep) exitToArrivalEdge.set(id, id);
+    extractedEdgeIds = extractedEdgeIds.filter((id) => !keep.has(id));
+    const extractedSet = new Set(extractedEdgeIds);
     const coupledPairs: CoupledPairWiring[] = [];
     const oneWayLinks: OneWayWiring[] = [];
 

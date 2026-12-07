@@ -100,7 +100,9 @@ function contractFor(variant: string, graph: WorldGraph, edge: WorldEdge, rom: R
             try { const ins = decodeAt(sr, addr); return { opcode: ins.opcode, fact: facts(ins) }; } catch { return null; }
         };
         const target = graph.rooms[edge.targetMap]?.mapId === edge.targetMap ? graph.rooms[edge.targetMap] : graph.rooms.find((r) => r.mapId === edge.targetMap);
-        c = buildDoorContract(edge, edgeScriptFor(variant, edge, rom), target, verdictsFor(graph, rom).get(edge.id) ?? null, factsAt, cellName);
+        const verdicts = verdictsFor(graph, rom);
+        // The chaos fix (door-fixes.ts): the same plan the randomizer encodes.
+        c = buildDoorContract(edge, edgeScriptFor(variant, edge, rom), target, verdicts.get(edge.id) ?? null, factsAt, cellName, { rom: sr, graph, verdicts, cellName });
         _cache.contracts.set(key, c);
     }
     return c;

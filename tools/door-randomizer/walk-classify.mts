@@ -2,11 +2,12 @@
 // and does its landing work as an entrance after any exit? Rules: docs/door-randomizer/pool-decisions.md.
 //
 //   node tools/door-randomizer/walk-classify.mts [--walk out/door-randomizer/walk-doors.json]
-//        [--fix out/door-randomizer/walk-fix.json] [--graph out/door-graph.json]
+//        [--fix out/door-randomizer/walk-fix.json] [--fixed out/door-randomizer/walk-fixed.json] [--graph out/door-graph.json]
 //        [--spoiler out/door-randomizer/baseline-spoiler.json] [--json out/door-randomizer/pool.json]
 //        [--verdicts src/games/evermore/script-model/door-walk.json]   (needs npm run build:ts)
 //
-// Inputs come from `npm run door:graph -- --json`, `npm run door:rando -- --spoiler ...` and walk-doors.mts.
+// Inputs come from `npm run door:graph -- --json`, `npm run door:rando -- --spoiler ...` and walk-doors.mts
+// (--fixed: the fix test, walk-doors.mts --cross fixed; docs/door-randomizer/door-fixes.md).
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -19,6 +20,7 @@ const read = (f: string) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'u
 const graph = read(opt('graph', 'out/door-graph.json'));
 const walk = read(opt('walk', 'out/door-randomizer/walk-doors.json'));
 const fix = read(opt('fix', 'out/door-randomizer/walk-fix.json'));
+const fixedWalk = read(opt('fixed', 'out/door-randomizer/walk-fixed.json'));
 const spoiler = read(opt('spoiler', 'out/door-randomizer/baseline-spoiler.json'));
 if (!graph || !walk) throw new Error('need out/door-graph.json and the walk JSON');
 
@@ -60,7 +62,9 @@ function exitDecision(e: any): Decision {
         return d('cutscene', 'branch of a multi-target trigger', `on a fresh save the trigger took #${w.arrivalEdgeFired} → ${hx(taken.targetMap)}; the target depends on state`);
     }
     const sk = skipped.get(e.id);
-    if (w?.departure.fired === 'no_exit') return d('cutscene', 'trigger runs without leaving', 'on a fresh save: dialogue or a story-gated branch');
+    // A trigger that runs without leaving on a fresh save is gated, not a scene: a later save may take it.
+    if (w?.departure.fired === 'no_exit') return d('unverified', 'trigger runs without leaving on a fresh save', 'dialogue or a story-gated branch: walk it from a later save');
+    if (sk?.reason === 'duplicate_branch_load_map') return d('keep', 'same door as another edge', `${sk.detail}: its trigger reaches the same load_map`);
     if (sk && (w?.arrival?.status === 'OK' || w?.departure.fired === 'vanilla')) return d('fix', `extractor skips it: ${sk.reason}`, sk.detail);
     if (!w || w.departure.fired === 'none') {
         const why = w?.departure.how === 'room not entered' ? 'source room gives no control on a fresh save' : e.preconditions.length ? `gated: ${e.preconditions.map((p: any) => p.text).join(' & ')}` : 'not reached on a fresh save';
@@ -77,7 +81,13 @@ function freeDir(moves: any[] | undefined): string {
     return best ? `${best.dir.toLowerCase()} (${best.dist} px free)` : 'none: every direction leads out again (the landing sits between triggers)';
 }
 
-function entranceDecision(edgeId: number, runs: any[]): Decision {
+/** The direction with the most room after a trapped landing (null: every way leads out). */
+function bestFree(moves: any[] | undefined): { dir: string; px: number } | null {
+    const best = [...(moves ?? [])].filter((m) => !m.left).sort((a, b) => b.dist - a.dist)[0];
+    return best ? { dir: best.dir, px: best.dist } : null;
+}
+
+function entranceDecision(edgeId: number, runs: any[]): Decision & { free?: { dir: string; px: number } | null } {
     const e = graph.edges[edgeId];
     const d = (group: Group, reason: string, detail = ''): Decision => ({ edgeId, role: 'entrance', group, reason, detail });
     const bad = runs.filter((r) => r.outcome.status !== 'OK');
@@ -88,7 +98,7 @@ function entranceDecision(edgeId: number, runs: any[]): Decision {
     if (bad.length === runs.length) {
         const s = [...new Set(bad.map(st))].join('/');
         const role = room(e.targetMap).role;
-        if (s === 'TRAPPED') return d('fix', 'trapped landing: move it or walk in further', `free way: ${freeDir(bad[0].outcome.moves)}`);
+        if (s === 'TRAPPED') return { ...d('fix', 'trapped landing: move it or walk in further', `free way: ${freeDir(bad[0].outcome.moves)}`), free: bestFree(bad[0].outcome.moves) };
         if (s === 'BOUNCED') return d('fix', 'lands on a trigger', `ends in ${hx(bad[0].outcome.room)}: move the landing off the trigger`);
         if (role === 'boss_arena' || role === 'cutscene_only') return d('cutscene', `arrival starts a ${role === 'boss_arena' ? 'boss fight' : 'cutscene'}`, 'keep out of the shuffle or gate it in the logic');
         return d('cutscene', 'no control after arriving', 'scene, NPC or story event on a fresh save; gate it in the logic or keep it vanilla');
@@ -101,21 +111,35 @@ function entranceDecision(edgeId: number, runs: any[]): Decision {
     const own = exitOf.get(edgeId)?.departureState?.active;
     if ((own === 0x4f37 || e.character === 'dog') && fails(/active=boy/)) return d('fix', 'Dog-only entrance', 'pool it with Dog exits or switch to the Dog in the arrival');
     if ((own === 0x4e89 || e.character === 'boy') && fails(/active=dog/) && oks(/anim=1 active=boy/)) return d('fix', 'Boy-only entrance', 'pool it with Boy exits or switch to the Boy in the arrival');
+    if (bad.every((r) => st(r) === 'TRAPPED')) return { ...d('fix', 'trapped landing: move it or walk in further', `after ${bad.length} of ${runs.length} departures; free way: ${freeDir(bad[0].outcome.moves)}`), free: bestFree(bad[0].outcome.moves) };
     if (fails(/anim=0/) && oks(/anim=1/)) return d('fix', 'needs IN_ANIMATION = 1', 'every arrival must set it');
+    // Only departures of one character fail: the entrance needs the other in control (the pipe chutes into 0x3e fail even after their own Boy departure).
+    const passes = (re: RegExp) => runs.some((r) => re.test(r.cls) && st(r) === 'OK');
+    if (fails(/active=boy/) && passes(/active=dog/) && bad.every((r) => /active=boy/.test(r.cls))) return d('fix', 'Dog-only entrance', `measured: only Dog departures get control (${bad.length} Boy departures fail); switch to the Dog in the arrival`);
+    if (fails(/active=dog/) && passes(/active=boy/) && bad.every((r) => /active=dog/.test(r.cls))) return d('fix', 'Boy-only entrance', `measured: only Boy departures get control (${bad.length} Dog departures fail); switch to the Boy in the arrival`);
+    if (bad.every((r) => /active=dog/.test(r.cls)) && passes(/active=boy/)) return d('fix', 'fails after Dog departures', `${[...new Set(bad.map((r) => `${st(r)} after ${r.cls}`))].join('; ')}: bring the Boy back and give him control`);
     if (fails(/anim=1 active=boy split=0/) && !fixRuns.length && e.enterDirection !== null && e.enterDirection !== 0 && e.enterDirection !== 5) {
         return d('fix', 'walk-in direction (probably fixed v0.516.0)', `arrival now writes direction ${e.enterDirection}; re-run the matrix to confirm`);
     }
     if (fails(/anim=1 active=boy split=0/)) {
         return d('fix', 'needs state its vanilla exit sets', fixRuns.length ? 'still fails with its own walk-in direction: carry the source state (D4)' : 'carry the source state (D4): no walk-in direction to blame');
     }
+    // No control after an ordinary departure (Boy, IN_ANIMATION set, party together) that other ordinary
+    // departures pass: no departure state explains it, so it is the room — a fight or a timed scene.
+    if (bad.some((r) => st(r) === 'NO_CONTROL' && /anim=1 active=boy split=0/.test(r.cls))) {
+        return d('cutscene', 'no control after some ordinary exits', `a fight or a timed scene: ${[...new Set(bad.map((r) => `${st(r)} after ${r.cls}`))].join('; ')}`);
+    }
     return d('fix', 'fails after some exits', [...new Set(bad.map((r) => `${st(r)} after ${r.cls}`))].join('; '));
 }
 
-const decisions: Decision[] = graph.edges.map(exitDecision);
-const hygiene = (walk.cross ?? []).filter((c: any) => c.variant === 'hygiene');
-const byArrival = new Map<number, any[]>();
-for (const c of hygiene) (byArrival.get(c.arrivalEdge) ?? byArrival.set(c.arrivalEdge, []).get(c.arrivalEdge)!).push(c);
+const decisions: Array<Decision & { free?: { dir: string; px: number } | null }> = graph.edges.map(exitDecision);
+const group = (xs: any[]) => { const m = new Map<number, any[]>(); for (const c of xs) (m.get(c.arrivalEdge) ?? m.set(c.arrivalEdge, []).get(c.arrivalEdge)!).push(c); return m; };
+const byArrival = group((walk.cross ?? []).filter((c: any) => c.variant === 'hygiene'));
+/** The fix test: arrivals with their chaos fix, after every departure class. */
+const byFixed = group((fixedWalk?.cross ?? []).filter((c: any) => c.variant === 'fixed'));
 for (const [edgeId, runs] of byArrival) decisions.push(entranceDecision(edgeId, runs));
+// Arrivals only the fix test ran (newly extracted): their entrance decision comes from it.
+for (const [edgeId, runs] of byFixed) if (!byArrival.has(edgeId)) decisions.push(entranceDecision(edgeId, runs));
 
 fs.writeFileSync(opt('json', 'out/door-randomizer/pool.json'), JSON.stringify(decisions, null, 1));
 
@@ -137,11 +161,24 @@ if (argv.includes('--verdicts')) {
         const v = verdicts.get(x.edgeId);
         if (!v) continue;
         if (x.role === 'exit') { v.exit = strip(x); continue; }
-        const runs = byArrival.get(x.edgeId) ?? [];
+        const runs = byArrival.get(x.edgeId) ?? byFixed.get(x.edgeId) ?? [];
         const own = exitOf.get(x.edgeId)?.arrival;
         const song = own?.status === 'OK' ? own.song : null;
-        const musicWrong = song === null ? 0 : runs.filter((r) => r.outcome.status === 'OK' && r.outcome.song !== song).length;
-        v.entrance = { ...strip(x), ok: runs.filter((r) => r.outcome.status === 'OK').length, runs: runs.length, musicWrong };
+        const wrongSong = (rs: any[]) => (song === null ? 0 : rs.filter((r) => r.outcome.status === 'OK' && r.outcome.song !== song).length);
+        const fixedRuns = byFixed.get(x.edgeId);
+        const fixed = fixedRuns ? {
+            ok: fixedRuns.filter((r) => r.outcome.status === 'OK').length, runs: fixedRuns.length, musicWrong: wrongSong(fixedRuns),
+            fails: [...new Set(fixedRuns.filter((r) => r.outcome.status !== 'OK').map((r) => `${r.outcome.status} after ${r.cls}`))].join('; '),
+            plan: fixedWalk?.fixPlans?.[String(x.edgeId)] ?? '',
+        } : null;
+        v.entrance = { ...strip(x), ok: runs.filter((r) => r.outcome.status === 'OK').length, runs: runs.length, musicWrong: wrongSong(runs), free: x.free ?? null, fixed };
+    }
+    // A follower (same load_map as its primary) runs the primary's arrival: it shares its entrance verdict.
+    for (const x of decisions) {
+        if (x.role !== 'exit' || x.reason !== 'same door as another edge') continue;
+        const primary = Number(/#(\d+)/.exec(x.detail)?.[1]);
+        const v = verdicts.get(x.edgeId), p = verdicts.get(primary);
+        if (v && p?.entrance && !v.entrance) v.entrance = p.entrance;
     }
     const file = model.packDoorWalk(graph, {
         about: 'Observed outcomes of the door walk (tools/door-randomizer/walk-doors.mts) classified by walk-classify.mts; no ROM bytes. docs/door-randomizer/door-contract.md',

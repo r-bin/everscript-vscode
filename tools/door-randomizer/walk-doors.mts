@@ -2,8 +2,13 @@
 // and check the arrival — landed in the right room, control back after the walk-in, music.
 // Then send each departure class into every arrival (the randomizer's exit × entrance matrix).
 //
-//   node tools/door-randomizer/walk-doors.mts [rom] [--rooms 25,51] [--limit N] [--cross plain|hygiene|both|none]
-//        [--arrivals 414,609] [--json out/door-randomizer/walk-doors.json]
+//   node tools/door-randomizer/walk-doors.mts [rom] [--rooms 25,51] [--limit N] [--cross plain|hygiene|both|fixed|none]
+//        [--arrivals 414,609] [--classes-from out/door-randomizer/walk-doors.json] [--json out/door-randomizer/walk-doors.json]
+//
+// --cross fixed is the fix test: each arrival with its chaos fix (door-fixes.ts), after every departure
+// class. --classes-from walks only the exits that stood for a departure class in an earlier walk (minutes,
+// not hours); with --cross fixed and no --arrivals it tests every arrival that has a fix, plus the
+// arrivals the earlier walk's matrix did not have (npm run door:test-fixes).
 //
 // Run it under `npm run govern -- -- node ...` (test-discipline §4): the full walk is long.
 
@@ -25,7 +30,19 @@ const ROOMS = opt('rooms', '') ? new Set(opt('rooms', '').split(',').map((h) => 
 const LIMIT = Number(opt('limit', '0'));
 const CROSS = opt('cross', 'hygiene');
 const ARRIVALS = opt('arrivals', '') ? new Set(opt('arrivals', '').split(',').map(Number)) : null;
-const JSON_OUT = path.resolve(ROOT, opt('json', 'out/door-randomizer/walk-doors.json'));
+const JSON_OUT = path.resolve(ROOT, opt('json', CROSS === 'fixed' ? 'out/door-randomizer/walk-fixed.json' : 'out/door-randomizer/walk-doors.json'));
+const PREVIOUS = opt('classes-from', '') ? JSON.parse(fs.readFileSync(path.resolve(ROOT, opt('classes-from', '')), 'utf8')) as {
+    classes: Array<[string, number]>; cross: Array<{ variant: string; arrivalEdge: number | null }>;
+    exits: Array<{ edgeId: number; arrivalEdgeFired: number | null; departureState: Record<string, number> | null }>;
+} : null;
+/** --all-fixes: test every fix again, not only plans the last test did not run. */
+const ALL_FIXES = argv.includes('--all-fixes');
+
+/** A departure class: what a departure hands over (music state, IN_ANIMATION, who is in control, the party split, the map palette). */
+function classOf(s: Record<string, number>): string {
+    const music = s.song === 0 ? 'silent' : s.changeMusic || s.fade >= 0x80 ? 'fading' : s.volume < 0xff ? 'dimmed' : 'full';
+    return `music=${music} anim=${s.inAnim} active=${s.active === W.DOG ? 'dog' : 'boy'} split=${s.unavailable} palette=${s.palette}`;
+}
 const ROM_PATH = romOrExit('evermore', argv.find((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--'))));
 const SITE = 0x7e0000 + SITE_ADDR;
 
@@ -145,8 +162,21 @@ async function main(): Promise<void> {
         return res;
     };
 
+    // --classes-from: up to three exits per departure class of the earlier walk, so one that no longer fires does not lose the class.
+    let reps: Set<number> | null = null;
+    if (PREVIOUS) {
+        reps = new Set();
+        const per = new Map<string, number>();
+        for (const x of PREVIOUS.exits) {
+            if (!x.departureState || x.arrivalEdgeFired !== x.edgeId) continue;
+            const c = classOf(x.departureState);
+            if ((per.get(c) ?? 0) >= 3) continue;
+            per.set(c, (per.get(c) ?? 0) + 1);
+            reps.add(x.edgeId);
+        }
+    }
     const exits = graph.edges.filter((x: WorldEdge) => (x.sourceKind === 'step-on' || x.sourceKind === 'b-trigger')
-        && (!ROOMS || ROOMS.has(x.sourceMap)));
+        && (!ROOMS || ROOMS.has(x.sourceMap)) && (!reps || reps.has(x.id)));
     const todo = LIMIT > 0 ? exits.slice(0, LIMIT) : exits;
     const extractedIds = new Set(h.extracted.map((x) => x.edgeId));
     const results: ExitResult[] = [];
@@ -198,23 +228,35 @@ async function main(): Promise<void> {
     // is in control, the party split and the map palette. Volume itself only says how far a fade got.
     const cross: Array<{ variant: string; cls: string; fromEdge: number; arrival: number; arrivalEdge: number | null; outcome: ArrivalOutcome }> = [];
     const classes = new Map<string, number>();
-    const musicOf = (s: Record<string, number>) => s.song === 0 ? 'silent' : s.changeMusic || s.fade >= 0x80 ? 'fading' : s.volume < 0xff ? 'dimmed' : 'full';
     if (CROSS !== 'none') {
         for (const r of results) {
             if (!r.departureState || r.arrivalEdgeFired !== r.edgeId || !snapshots.has(r.edgeId)) continue;
-            const s = r.departureState;
-            const cls = `music=${musicOf(s)} anim=${s.inAnim} active=${s.active === W.DOG ? 'dog' : 'boy'} split=${s.unavailable} palette=${s.palette}`;
+            const cls = classOf(r.departureState);
             if (!classes.has(cls)) classes.set(cls, r.edgeId);
         }
         const variants: Array<[string, Map<number, number>]> = CROSS === 'both' ? [['plain', h.plainOf], ['hygiene', h.hygieneOf]]
-            : [[CROSS, CROSS === 'plain' ? h.plainOf : h.hygieneOf]];
+            : [[CROSS, CROSS === 'plain' ? h.plainOf : CROSS === 'fixed' ? h.fixedOf : h.hygieneOf]];
+        // The fix test, by default: every fix whose plan has not been tested yet (door-walk.json holds the
+        // last tested plan), and every arrival neither matrix has measured.
+        let only = ARRIVALS;
+        if (CROSS === 'fixed' && !only) {
+            const before = new Set((PREVIOUS?.cross ?? []).filter((c) => c.variant === 'hygiene').map((c) => c.arrivalEdge));
+            const verdicts = h.verdicts;
+            only = new Set([...h.fixedOf.keys()].filter((id) => {
+                const tested = verdicts.get(id)?.entrance?.fixed ?? null;
+                if (h.fixes.has(id)) return ALL_FIXES || tested?.plan !== h.fixes.get(id)!.notes.join('; ');
+                return PREVIOUS !== null && !before.has(id) && !tested;
+            }));
+            console.log(`fix test: ${only.size} arrivals (${[...only].filter((id) => h.fixes.has(id)).length} with an untested fix), ${h.fixes.size} fixed, ${h.locked.size} kept vanilla`);
+        }
         console.log(`cross: ${classes.size} departure classes × ${h.plainOf.size} arrivals × ${variants.length} variant(s)`);
+        if (PREVIOUS && classes.size < PREVIOUS.classes.length) console.log(`  note: ${PREVIOUS.classes.length - classes.size} departure class(es) of the earlier walk did not recur`);
         for (const [variant, pick] of variants) {
             for (const [cls, fromEdge] of classes) {
                 // Without hygiene only the two common music states run: enough to show what hygiene changes.
                 if (CROSS === 'both' && variant === 'plain' && !/music=(full|fading) anim=1 active=boy split=0 palette=0/.test(cls)) continue;
                 for (const [arrEdge, idx] of pick) {
-                    if (ARRIVALS && !ARRIVALS.has(arrEdge)) continue;
+                    if (only && !only.has(arrEdge)) continue;
                     e.load(snapshots.get(fromEdge)!);
                     e.w16(W.MARK, 0);
                     e.w16(W.ARRIVAL, idx);
@@ -228,7 +270,17 @@ async function main(): Promise<void> {
 
     const roomOut = [...rooms.values()].map((r) => ({ room: r.room, outcome: r.outcome, tried: r.tried }));
     fs.mkdirSync(path.dirname(JSON_OUT), { recursive: true });
-    fs.writeFileSync(JSON_OUT, JSON.stringify({ rom: path.basename(ROM_PATH), frames: e.frames, seconds: (Date.now() - t0) / 1000, rooms: roomOut, exits: results, classes: [...classes], cross }, null, 1));
+    // The plan each fixed arrival ran: a test counts only for that plan (door-fixes.ts).
+    let fixPlans: Record<string, string> = Object.fromEntries([...h.fixes].map(([id, f]) => [String(id), f.notes.join('; ')]));
+    let allCross = cross;
+    if (CROSS === 'fixed' && fs.existsSync(JSON_OUT)) {
+        // Fix tests accumulate: keep the earlier results of arrivals this run did not test.
+        const old = JSON.parse(fs.readFileSync(JSON_OUT, 'utf8')) as { cross?: typeof cross; fixPlans?: Record<string, string> };
+        const tested = new Set(cross.map((c) => c.arrivalEdge));
+        allCross = [...(old.cross ?? []).filter((c) => !tested.has(c.arrivalEdge)), ...cross];
+        fixPlans = { ...(old.fixPlans ?? {}), ...Object.fromEntries([...tested].map((id) => [String(id), fixPlans[String(id)] ?? ''])) };
+    }
+    fs.writeFileSync(JSON_OUT, JSON.stringify({ rom: path.basename(ROM_PATH), frames: e.frames, seconds: (Date.now() - t0) / 1000, rooms: roomOut, exits: results, classes: [...classes], cross: allCross, fixPlans }, null, 1));
     const count = (xs: string[]) => xs.reduce<Record<string, number>>((m, k) => { m[k] = (m[k] ?? 0) + 1; return m; }, {});
     console.log('departures', count(results.map((r) => r.departure.fired)));
     console.log('arrivals', count(results.map((r) => r.arrival?.status ?? '-')));

@@ -16,13 +16,14 @@ import {
     encodeCallAndEnd,
     encodeMusicFadeOut,
     encodeMusicVolume,
+    encodePlayerControl,
     encodeSaveByte,
     encodeSaveFlag,
     encodeSaveWord,
     parseExtensionOffset,
 } from '../../tools/door-randomizer/bytecode.mts';
 import { runDoorRandomizer } from '../../tools/door-randomizer/extract.mts';
-import { buildCrossActHygiene } from '../../tools/door-randomizer/chaos.mts';
+import { buildChaosWiring, buildCrossActHygiene, encodeArrivalOps } from '../../tools/door-randomizer/chaos.mts';
 
 const require = createRequire(import.meta.url);
 const vm = require('../../dist/games/evermore/script-vm');
@@ -457,6 +458,68 @@ test('door contract: exit part, entrance part, missing and stale commands, measu
     const trapped = { ...keep, entrance: { ...keep.entrance, group: 'fix', reason: 'trapped landing: move it or walk in further', ok: 0 } };
     assert.strictEqual(model.buildDoorContract(edge, ees, room, trapped, (a: number) => facts[a] ?? null, String).compat, 'broken');
     assert.strictEqual(model.doorCompat({ ...edge, shufflePool: 'self_loop' }, [], null).compat, 'not_door');
+});
+
+test('door fixes: chaos commands per entrance, landing overrides, vanilla locks, the fix test decides', () => {
+    // docs/door-randomizer/door-fixes.md. No ROM: rom null leaves the carry out.
+    const model = require('../../dist/games/evermore/script-model');
+    const room = { mapId: 0x41, act: 'Prehistoria', checksInAnimation: true, checksChangeMusic: false, startsMusic: true, invariants: null };
+    const edge = { id: 7, sourceMap: 0x25, targetMap: 0x41, shufflePool: 'coupled_door', enterDirection: 0x0D, tileX: 10, tileY: 20, sourceKind: 'step-on' };
+    const ent = (reason: string, extra = {}) => ({ exit: { group: 'keep', reason: 'door', detail: '' }, walk: 'OK', entrance: { group: 'fix', reason, detail: '', ok: 3, runs: 9, musicWrong: 0, ...extra } });
+    const graph = { edges: [edge, { ...edge, id: 8, tileX: 30, tileY: 20, enterDirection: 2 }], rooms: [] };
+    const verdicts = new Map([[8, { exit: null, walk: '', entrance: { group: 'keep', reason: 'entrance', detail: '', ok: 9, runs: 9, musicWrong: 0 } }]]);
+    const ctx = { rom: null, graph, verdicts, cellName: (c: string) => `cell ${c}` };
+    const plan = (v: unknown, prep = { inAnim: null, cells: new Set<string>() }) => model.planDoorFix(edge, room, prep, v, ctx);
+
+    const a = plan(ent('Dog-only entrance'));
+    assert.deepStrictEqual(a.ops.map((o: { kind: string }) => o.kind), ['flag', 'control'], 'IN_ANIMATION = 1, then player_control(dog)');
+    assert.strictEqual(a.ops[1].who, 'dog');
+    assert.deepStrictEqual(plan(ent('Boy-only entrance')).ops.map((o: { kind: string; value?: number }) => `${o.kind}${o.value ?? ''}`), ['flag1', 'flag0', 'control'], 'the Boy rejoins before he gets control');
+    assert.strictEqual(plan(ent('x'), { inAnim: 1, cells: new Set() }).ops.length, 0, 'the prep sets IN_ANIMATION itself');
+
+    const short = plan(ent('trapped landing: move it or walk in further', { free: { dir: 'UP', px: 21 } }));
+    assert.deepStrictEqual([short.landing.tileX, short.landing.tileY, short.landing.enterDirection], [10, 20, 4], 'short walk-in 0x0D becomes the long north (4)');
+    const moved = model.planDoorFix({ ...edge, enterDirection: 2 }, room, { inAnim: 1, cells: new Set() }, ent('trapped landing: move it or walk in further', { free: { dir: 'LEFT', px: 17 } }), ctx);
+    assert.deepStrictEqual([moved.landing.tileX, moved.landing.tileY], [8, 20], 'one tile (2 units) toward the free way');
+    assert.ok(moved.ops.some((o: { kind: string; addr?: number; value?: number }) => o.kind === 'word' && o.addr === 0x238F && o.value === 2), 'the walk-in is written after the prep');
+    const borrowed = model.planDoorFix({ ...edge, enterDirection: 2 }, room, { inAnim: 1, cells: new Set() }, ent('lands on a trigger'), ctx);
+    assert.deepStrictEqual([borrowed.landing.tileX, borrowed.landing.enterDirection], [30, 2], 'the proven landing of #8');
+    const nowhere = model.planDoorFix({ ...edge, enterDirection: 2 }, room, { inAnim: 1, cells: new Set() }, ent('lands on a trigger'), { ...ctx, verdicts: new Map() });
+    assert.ok(nowhere.vanilla, 'no safe landing in the room: kept vanilla');
+
+    const scene = { exit: { group: 'keep', reason: 'door', detail: '' }, walk: '', entrance: { group: 'cutscene', reason: 'no control after arriving', detail: '', ok: 0, runs: 9, musicWrong: 0 } };
+    assert.ok(plan(scene).vanilla);
+    assert.strictEqual(model.doorCompat(edge, [], scene, plan(scene)).compat, 'vanilla');
+
+    // Compat follows the fix test of the current plan: untested is fixable, passed is ok, a test of another
+    // plan does not count, and a plan that failed with nothing left to try is kept vanilla.
+    const v = ent('Dog-only entrance');
+    assert.strictEqual(model.doorCompat(edge, [], v, plan(v)).compat, 'fixable');
+    const passed = ent('Dog-only entrance', { fixed: { ok: 9, runs: 9, musicWrong: 0, fails: '', plan: plan(v).notes.join('; ') } });
+    assert.strictEqual(model.doorCompat(edge, [], passed, plan(passed)).compat, 'ok');
+    const other = ent('Dog-only entrance', { fixed: { ok: 9, runs: 9, musicWrong: 0, fails: '', plan: 'IN_ANIMATION = 1' } });
+    assert.strictEqual(model.doorCompat(edge, [], other, plan(other)).compat, 'fixable');
+    const failed = ent('Dog-only entrance', { fixed: { ok: 7, runs: 9, musicWrong: 0, fails: 'NO_CONTROL after x', plan: plan(v).notes.join('; ') } });
+    assert.strictEqual(model.doorCompat(edge, [], failed, plan(failed)).compat, 'vanilla');
+    // Without a fix context the contract is the static one: IN_ANIMATION stays missing.
+    assert.strictEqual(model.planDoorFix(edge, room, { inAnim: null, cells: new Set() }, null, null).ops.length, 1);
+});
+
+test('chaos wiring: kept-vanilla edges and their coupled partners keep their own arrivals', () => {
+    const edges = [0, 1, 2, 3, 4, 5].map((id) => ({ id, bidirectional: true, pairedEdgeId: id ^ 1 }));
+    const w = buildChaosWiring([0, 1, 2, 3, 4, 5], { edges } as never, 7, new Set([2]));
+    assert.strictEqual(w.exitToArrivalEdge.get(2), 2);
+    assert.strictEqual(w.exitToArrivalEdge.get(3), 3, 'the partner of a locked doorway stays vanilla too');
+    assert.ok(!w.coupledPairs.some((p) => [2, 3].includes(p.doorA) || [2, 3].includes(p.doorB)));
+});
+
+test('arrival ops encode: IN_ANIMATION flag, player_control, word', () => {
+    assert.deepStrictEqual(encodePlayerControl('dog'), [0x98, 0xD1]);
+    assert.deepStrictEqual(encodePlayerControl('boy'), [0x98, 0xD0]);
+    assert.deepStrictEqual(encodeArrivalOps([
+        { kind: 'flag', addr: 0x22EB, bit: 5, value: 1, text: '', item: 'in_animation' },
+        { kind: 'control', who: 'dog', text: '', item: 'character' },
+    ] as never), [...encodeSaveFlag(0x22EB, 5, 1), 0x98, 0xD1]);
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);

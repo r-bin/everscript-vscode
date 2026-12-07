@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import type { Instruction, RoomScripts, ScriptRom } from '../../src/games/evermore/script-vm';
 import type {
-    EdgeExitScript, TransitionGlobalInfo, WorldEdge, WorldGraph, WorldNode,
+    DoorFix, DoorVerdict, EdgeExitScript, PrepState, TransitionGlobalInfo, WorldEdge, WorldGraph, WorldNode,
 } from '../../src/games/evermore/script-model';
 import {
     DEFAULT_EXTENSION_OFFSET,
@@ -27,6 +27,7 @@ import {
     type SpoilerEntry,
     buildChaosWiring,
     buildCrossActHygiene,
+    encodeArrivalOps,
     formatSpoilerMarkdown,
     hashSeed,
 } from './chaos.mts';
@@ -35,6 +36,7 @@ const require = createRequire(import.meta.url);
 const vm = require('../../dist/games/evermore/script-vm');
 const model = require('../../dist/games/evermore/script-model');
 const hirom = require('../../dist/platform/snes/hirom');
+const variants = require('../../dist/games/evermore/variant-resolver');
 
 export const RANDOMISABLE_POOLS = new Set(['coupled_door', 'shared_interior', 'selector_hub', 'one_way']);
 
@@ -46,6 +48,8 @@ export interface DoorRandoOptions {
     seed?: number | string;
     pool?: PoolFilter;
     crossActFix?: boolean;
+    /** Chaos mode: add each arrival's fix and keep scenes vanilla (door-fixes.ts). Default true. */
+    fixes?: boolean;
     rooms?: number[] | null;
 }
 
@@ -71,7 +75,11 @@ export interface ExtractedExit {
     directPrepAddrs: Set<number>;
     noppedPreps: Array<{ addr: number; size: number }>;
     existingWrites: ExistingPrepWrites;
+    /** IN_ANIMATION and the cells the prep writes (door-fixes.ts reads them). */
+    prepState: PrepState;
     prepTexts: string[];
+    /** Other trigger edges whose triggers reach the same load_map (one door counted twice, or several triggers with one landing). */
+    followers: number[];
 }
 
 export interface SkippedExit {
@@ -91,6 +99,7 @@ export interface RelocatedAllocation {
     busAddr: number;
     bytesLength: number;
     hygieneBytesLength: number;
+    fixBytesLength: number;
 }
 
 export interface DoorRandoResult {
@@ -115,6 +124,12 @@ export interface DoorRandoResult {
     spoiler: SpoilerEntry[];
     verifiedSites: number;
     verifiedExtScripts: number;
+    /** Chaos fixes per arrival edge (empty without chaos or with fixes off). */
+    fixes: Map<number, DoorFix>;
+    /** Edges kept vanilla in chaos mode. */
+    locked: number[];
+    /** load_map sites the trigger owns although a thread the room's enter script starts reaches them too. */
+    threadShared: number;
 }
 
 export function isRandomisableDoor(edge: Pick<WorldEdge, 'shufflePool'>): boolean {
@@ -134,18 +149,20 @@ function formatTriggerLabel(e: WorldEdge): string {
         : e.sourceKind;
 }
 
-function walkLocalInstructions(rom: ScriptRom, entry: number): Map<number, Instruction> {
+const walkLocalInstructions = (rom: ScriptRom, entry: number): Map<number, Instruction> => walkScript(rom, entry, true);
+
+/** Instructions of a script with local calls inlined; `reuse: false` leaves trigger scripts it calls (`0xA4`) alone. */
+function walkScript(rom: ScriptRom, entry: number, reuse: boolean): Map<number, Instruction> {
     const out = new Map<number, Instruction>();
     const seen = new Set<number>([entry]);
     const queue = [entry];
     while (queue.length) {
-        const cur = queue.pop()!;
-        const w = vm.walk(rom, [cur], false);
+        const w = vm.walk(rom, [queue.pop()!], false);
         for (const [addr, ins] of w.instructions) {
             const typed = ins as Instruction;
             out.set(addr, typed);
             const f = vm.facts(typed);
-            if (((f.k === 'call' && f.global === null) || f.k === 'start')
+            if (((f.k === 'call' && f.global === null && (reuse || f.trigger === null)) || f.k === 'start')
                 && typed.target !== null && !seen.has(typed.target) && rom.contains(typed.target)) {
                 seen.add(typed.target);
                 queue.push(typed.target);
@@ -155,28 +172,33 @@ function walkLocalInstructions(rom: ScriptRom, entry: number): Map<number, Instr
     return out;
 }
 
-function collectExcludedLoadMapAddrs(rom: ScriptRom, graph: WorldGraph): Set<number> {
-    const excluded = new Set<number>();
-    const addWalkLoads = (entry: number | null) => {
-        if (entry === null || !rom.contains(entry)) return;
-        for (const [addr, ins] of walkLocalInstructions(rom, entry)) {
-            if (ins.opcode === OPCODE_LOAD_MAP) excluded.add(addr);
-        }
-    };
+/**
+ * load_map sites the randomizer must leave alone (`hard`), and those the room's enter script reaches only
+ * by calling one of the room's trigger scripts (`0xA4`, `thread`): the enter script runs the door itself
+ * (it sends the party out through it under a story condition), so the trigger owns the site and the
+ * automatic exit follows the shuffled door.
+ */
+function collectExcludedLoadMapAddrs(rom: ScriptRom, graph: WorldGraph): { hard: Set<number>; thread: Set<number> } {
+    const hard = new Set<number>();
+    const direct = new Set<number>();
+    const thread = new Set<number>();
     const totalRooms = vm.roomCount(rom) as number;
     for (let r = 0; r < totalRooms; r++) {
-        const rs = vm.roomScripts(rom, r) as RoomScripts;
-        addWalkLoads(rs.enter);
+        const entry = (vm.roomScripts(rom, r) as RoomScripts).enter;
+        if (entry === null || !rom.contains(entry)) continue;
+        const own = walkScript(rom, entry, false);
+        for (const [addr, ins] of own) if (ins.opcode === OPCODE_LOAD_MAP) direct.add(addr);
+        for (const [addr, ins] of walkScript(rom, entry, true)) if (ins.opcode === OPCODE_LOAD_MAP && !own.has(addr)) thread.add(addr);
     }
+    for (const a of direct) { hard.add(a); thread.delete(a); }
     for (const e of graph.edges) {
-        if (!isRandomisableDoor(e) && e.changeMapAt > 0) {
-            excluded.add(e.changeMapAt);
-        }
-        if (e.sourceKind === 'attach_script') {
-            addWalkLoads(e.scriptEntry);
+        if (!isRandomisableDoor(e) && e.changeMapAt > 0 && !(e.sourceKind === 'enter' && thread.has(e.changeMapAt))) hard.add(e.changeMapAt);
+        if (e.sourceKind === 'attach_script' && e.scriptEntry && rom.contains(e.scriptEntry)) {
+            for (const [addr, ins] of walkScript(rom, e.scriptEntry, true)) if (ins.opcode === OPCODE_LOAD_MAP) hard.add(addr);
         }
     }
-    return excluded;
+    for (const a of hard) thread.delete(a);
+    return { hard, thread };
 }
 
 function resolveCallSites(rom: ScriptRom, edge: WorldEdge, rsCache: Map<number, RoomScripts>): CallSite[] {
@@ -235,6 +257,8 @@ function buildExtractedEdge(
     const directPrepAddrs = new Set<number>();
     const seenAddrs = new Set<number>();
     const existingWrites: ExistingPrepWrites = model.noArrivalWrites();
+    const prepCells = new Set<string>();
+    let inAnim: number | null = null;
 
     for (const line of ees.exitScript) {
         if (line.addr <= 0 || !rom.contains(line.addr) || seenAddrs.has(line.addr)) continue;
@@ -248,6 +272,13 @@ function buildExtractedEdge(
         prepBytes.push(...bytes);
         prepTexts.push(line.text);
         scanExistingWrites(ins, existingWrites);
+        const f = vm.facts(ins);
+        if (f.k === 'write' && f.area === 'save') { prepCells.add(String(f.addr)); if (f.width === 2) prepCells.add(String(f.addr + 1)); }
+        if (f.k === 'flag' && f.area === 'save') {
+            const bit = 31 - Math.clz32(f.mask);
+            prepCells.add(`${f.addr}:${bit}`);
+            if (f.addr === 0x22EB && bit === 5) inAnim = f.value;
+        }
         if (!line.note?.startsWith('from ')) {
             directPrepAddrs.add(line.addr);
         }
@@ -281,7 +312,9 @@ function buildExtractedEdge(
             directPrepAddrs,
             noppedPreps: [],
             existingWrites,
+            prepState: { inAnim, cells: prepCells },
             prepTexts,
+            followers: [],
         },
     };
 }
@@ -290,7 +323,7 @@ function verifyPatchedRom(
     image: Uint8Array,
     extracted: readonly ExtractedExit[],
     exitToArrival: ReadonlyMap<number, number>,
-    arrivalMap: ReadonlyMap<number, { ex: ExtractedExit; busAddr: number }>,
+    arrivalMap: ReadonlyMap<number, { ex: ExtractedExit; busAddr: number; tileX: number; tileY: number }>,
     chaos: boolean,
     wiring: ChaosWiring | null,
 ): { verifiedSites: number; verifiedExtScripts: number } {
@@ -326,12 +359,12 @@ function verifyPatchedRom(
         let foundLoad = false;
         for (const ins of wExt.instructions.values()) {
             const f = vm.facts(ins as Instruction);
-            if (f.k === 'changeMap' && f.map === arrInfo.ex.targetMap && f.x === arrInfo.ex.tileX && f.y === arrInfo.ex.tileY) {
+            if (f.k === 'changeMap' && f.map === arrInfo.ex.targetMap && f.x === arrInfo.tileX && f.y === arrInfo.tileY) {
                 foundLoad = true;
             }
         }
         if (!foundLoad) {
-            throw new Error(`Extension script $${arrInfo.busAddr.toString(16)} did not reach load_map(0x${arrInfo.ex.targetMap.toString(16)}, ${arrInfo.ex.tileX}, ${arrInfo.ex.tileY})`);
+            throw new Error(`Extension script $${arrInfo.busAddr.toString(16)} did not reach load_map(0x${arrInfo.ex.targetMap.toString(16)}, ${arrInfo.tileX}, ${arrInfo.tileY})`);
         }
     }
 
@@ -352,6 +385,51 @@ function verifyPatchedRom(
     return { verifiedSites, verifiedExtScripts: arrivalMap.size };
 }
 
+const isUsRom = (rom: Uint8Array): boolean => variants.identifyEvermoreVariant(rom) === 'us';
+
+/** A cell's name for fix texts (`"addr"` or `"addr:bit"`). */
+function cellName(cell: string): string {
+    const [a, b] = cell.split(':').map(Number);
+    const name = b === undefined ? model.memoryName(a) : model.flagName(a, b);
+    return name || `$${a.toString(16)}${b === undefined ? '' : ':' + b}`;
+}
+
+/**
+ * The chaos fix of every extracted arrival (door-fixes.ts): `fixes` holds the ones that add or change
+ * something, `locked` the transitions kept vanilla. The walk's verdicts (landings, Dog-only, scenes)
+ * exist for the US ROM only; the static fixes (IN_ANIMATION, carried cells) apply to any ROM.
+ */
+export function planArrivalFixes(base: Uint8Array, graph: WorldGraph, extracted: readonly ExtractedExit[]): { fixes: Map<number, DoorFix>; locked: number[]; verdicts: Map<number, DoorVerdict> } {
+    const rom = new vm.ScriptRom(base) as ScriptRom;
+    const verdicts: Map<number, DoorVerdict> = isUsRom(base) ? model.doorVerdicts(graph) : new Map();
+    const ctx = { rom, graph, verdicts, cellName };
+    const fixes = new Map<number, DoorFix>();
+    const locked: number[] = [];
+    for (const ex of extracted) {
+        const fix: DoorFix = model.planDoorFix(graph.edges[ex.edgeId], graph.rooms[ex.targetMap], ex.prepState, verdicts.get(ex.edgeId) ?? null, ctx);
+        if (fix.vanilla) locked.push(ex.edgeId);
+        else if (model.hasFix(fix)) fixes.set(ex.edgeId, fix);
+    }
+    return { fixes, locked, verdicts };
+}
+
+/**
+ * One arrival script: hygiene (chaos), the moved prep, the chaos fix's commands (after the prep, so a
+ * door global's walk-in direction cannot undo them), load_map (at the fixed landing), end.
+ */
+export function arrivalScript(ex: ExtractedExit, target: WorldNode | undefined, opts: { hygiene: boolean; fix: DoorFix | null }):
+    { bytes: number[]; tileX: number; tileY: number; hygieneLength: number; fixLength: number } {
+    const landing = opts.fix?.landing ?? null;
+    const hygiene = opts.hygiene ? buildCrossActHygiene(target, ex.existingWrites, landing?.enterDirection ?? ex.enterDirection) : [];
+    const fixBytes = opts.fix ? encodeArrivalOps(opts.fix.ops) : [];
+    const load = [...ex.loadMapBytes];
+    if (landing) { load[1] = landing.tileX; load[2] = landing.tileY; }
+    return {
+        bytes: [...hygiene, ...ex.prepBytes, ...fixBytes, ...load, OPCODE_END],
+        tileX: load[1], tileY: load[2], hygieneLength: hygiene.length, fixLength: fixBytes.length,
+    };
+}
+
 /** Extract randomisable door exit code to the 4th MB extension and optionally shuffle in Chaos Mode. */
 export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOptions = {}): DoorRandoResult {
     const extStart = parseExtensionOffset(options.offset);
@@ -365,7 +443,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
     const rom = new vm.ScriptRom(base) as ScriptRom;
     const graph: WorldGraph = model.buildWorldGraph(rom);
     const globals: Map<number, TransitionGlobalInfo> = model.inspectTransitionGlobals(rom);
-    const excludedLoadMapAddrs = collectExcludedLoadMapAddrs(rom, graph);
+    const excluded = collectExcludedLoadMapAddrs(rom, graph);
     const rsCache = new Map<number, RoomScripts>();
 
     const candidates: Array<{ edge: WorldEdge; callSites: CallSite[] }> = [];
@@ -384,7 +462,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
             skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'no_load_map_site', detail: 'no 0x22 address found' });
             continue;
         }
-        if (callSites.some((s) => excludedLoadMapAddrs.has(s.changeMapAt))) {
+        if (callSites.some((s) => excluded.hard.has(s.changeMapAt))) {
             skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'shared_with_excluded', detail: '0x22 also reachable from enter/excluded script' });
             continue;
         }
@@ -396,45 +474,52 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         }
     }
 
-    // Check shared changeMapAt conflicts across candidate edges.
-    const conflictSites = new Set<number>();
-    const coalescedPrimary = new Map<number, number>();
-    for (const [addr, owners] of siteOwners) {
-        if (owners.length <= 1) continue;
-        const first = owners[0];
-        const allIdentical = owners.every((o) =>
-            o.sourceMap === first.sourceMap
-            && o.targetMap === first.targetMap
-            && o.tileX === first.tileX
-            && o.tileY === first.tileY
-            && o.pairedEdgeId === first.pairedEdgeId,
-        );
-        if (allIdentical) coalescedPrimary.set(addr, first.id);
-        else conflictSites.add(addr);
+    // Candidates that reach one load_map are one door: the same trigger counted once per state branch
+    // (one edge paired, its twin not), or several triggers with one landing. Group them; the primary
+    // (a mutually paired edge first) owns every member's sites, the rest follow it.
+    const parent = new Map<number, number>(candidates.map(({ edge }) => [edge.id, edge.id]));
+    const find = (id: number): number => { let r = id; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(id, r); return r; };
+    for (const owners of siteOwners.values()) for (const o of owners.slice(1)) parent.set(find(o.id), find(owners[0].id));
+    const groups = new Map<number, Array<{ edge: WorldEdge; callSites: CallSite[] }>>();
+    for (const c of candidates) {
+        const root = find(c.edge.id);
+        const list = groups.get(root);
+        if (list) list.push(c); else groups.set(root, [c]);
     }
+    const mutual = (e: WorldEdge) => e.pairedEdgeId !== null && graph.edges[e.pairedEdgeId]?.pairedEdgeId === e.id;
 
     const extracted: ExtractedExit[] = [];
-    for (const { edge, callSites } of candidates) {
-        if (callSites.some((s) => conflictSites.has(s.changeMapAt))) {
-            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'shared_load_map_subroutine', detail: '0x22 shared by conflicting destinations/pairs' });
+    for (const members of groups.values()) {
+        const first = members[0].edge;
+        const oneLanding = members.every(({ edge: o }) => o.sourceMap === first.sourceMap && o.targetMap === first.targetMap && o.tileX === first.tileX && o.tileY === first.tileY);
+        if (!oneLanding) {
+            for (const { edge } of members) skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'shared_load_map_subroutine', detail: '0x22 shared by different landings' });
             continue;
         }
-        const primaryOwner = coalescedPrimary.get(edge.changeMapAt);
-        if (primaryOwner !== undefined && primaryOwner !== edge.id) {
-            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'duplicate_branch_load_map', detail: `coalesced into edge #${primaryOwner}` });
-            continue;
-        }
-        const built = buildExtractedEdge(base, rom, edge, callSites, globals);
+        const primary = [...members].sort((x, y) => Number(mutual(y.edge)) - Number(mutual(x.edge)) || x.edge.id - y.edge.id)[0];
+        const sites = new Map<number, CallSite>();
+        for (const m of [primary, ...members]) for (const cs of m.callSites) if (!sites.has(cs.changeMapAt)) sites.set(cs.changeMapAt, cs);
+        const built = buildExtractedEdge(base, rom, primary.edge, [...sites.values()], globals);
         if (!built.ok) {
-            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: built.reason, detail: built.detail });
+            for (const { edge } of members) skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: built.reason, detail: built.detail });
             continue;
+        }
+        for (const { edge } of members) {
+            if (edge.id === primary.edge.id) continue;
+            built.value.followers.push(edge.id);
+            skipped.push({ edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, reason: 'duplicate_branch_load_map', detail: `coalesced into edge #${primary.edge.id}` });
         }
         extracted.push(built.value);
     }
+    extracted.sort((x, y) => x.edgeId - y.edgeId);
+    const threadShared = extracted.filter((ex) => ex.callSites.some((cs) => excluded.thread.has(cs.changeMapAt))).length;
+
+    // Chaos fixes (door-fixes.ts): what each arrival adds so it works after any exit, and the scenes kept vanilla.
+    const { fixes, locked } = chaos && (options.fixes ?? true) ? planArrivalFixes(base, graph, extracted) : { fixes: new Map<number, DoorFix>(), locked: [] as number[] };
 
     const extractedIds = extracted.map((e) => e.edgeId);
     const extractedById = new Map(extracted.map((e) => [e.edgeId, e]));
-    const wiring = chaos ? buildChaosWiring(extractedIds, graph, numericSeed) : null;
+    const wiring = chaos ? buildChaosWiring(extractedIds, graph, numericSeed, new Set(locked)) : null;
     const exitToArrival = new Map<number, number>();
     for (const id of extractedIds) {
         exitToArrival.set(id, wiring?.exitToArrivalEdge.get(id) ?? id);
@@ -442,28 +527,28 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
 
     // Allocate one extension script for every unique arrival needed by the wiring.
     const allocator = new ExtensionAllocator(extStart.fileOffset);
-    const arrivalMap = new Map<number, { ex: ExtractedExit; busAddr: number }>();
+    const arrivalMap = new Map<number, { ex: ExtractedExit; busAddr: number; tileX: number; tileY: number }>();
     const allocations: RelocatedAllocation[] = [];
     const neededArrivals = new Set<number>(exitToArrival.values());
 
     for (const arrId of [...neededArrivals].sort((a, b) => a - b)) {
         const arrEx = extractedById.get(arrId);
         if (!arrEx) continue;
-        const targetRoom: WorldNode | undefined = graph.rooms[arrEx.targetMap];
-        const hygieneBytes = chaos && crossActFix ? buildCrossActHygiene(targetRoom, arrEx.existingWrites, arrEx.enterDirection) : [];
-        const scriptBytes = [...hygieneBytes, ...arrEx.prepBytes, ...arrEx.loadMapBytes, OPCODE_END];
-        const { fileOffset, busAddr } = allocator.allocate(scriptBytes);
-        image.set(scriptBytes, fileOffset);
-        arrivalMap.set(arrId, { ex: arrEx, busAddr });
+        const fix = fixes.get(arrId) ?? null;
+        const a = arrivalScript(arrEx, graph.rooms[arrEx.targetMap], { hygiene: chaos && crossActFix, fix });
+        const { fileOffset, busAddr } = allocator.allocate(a.bytes);
+        image.set(a.bytes, fileOffset);
+        arrivalMap.set(arrId, { ex: arrEx, busAddr, tileX: a.tileX, tileY: a.tileY });
         allocations.push({
             arrivalEdgeId: arrId,
             targetMap: arrEx.targetMap,
-            tileX: arrEx.tileX,
-            tileY: arrEx.tileY,
+            tileX: a.tileX,
+            tileY: a.tileY,
             fileOffset,
             busAddr,
-            bytesLength: scriptBytes.length,
-            hygieneBytesLength: hygieneBytes.length,
+            bytesLength: a.bytes.length,
+            hygieneBytesLength: a.hygieneLength,
+            fixBytesLength: a.fixLength,
         });
     }
 
@@ -551,6 +636,9 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         spoiler,
         verifiedSites,
         verifiedExtScripts,
+        fixes,
+        locked,
+        threadShared,
     };
 }
 
@@ -567,7 +655,8 @@ export function formatReportMarkdown(res: DoorRandoResult): string {
         `- Mode: **${res.chaos ? `Chaos (seed ${res.seed})` : 'Identity Extract (vanilla wiring)'}** · Pool: \`${res.pool}\` · Cross-act hygiene: \`${res.crossActFix}\``,
         `- Extension range: \`0x${res.extensionStartOffset.toString(16)}\` (\`$${res.extensionStartBus.toString(16).toUpperCase()}\`) .. \`0x${res.extensionEndOffset.toString(16)}\` (**${res.extensionBytesUsed}** bytes used, ${res.bankSkips} bank skips, ${res.oobSkips} OOB skips)`,
         `- Extracted doors: **${res.extracted.length}** (${res.verifiedSites} \`0x22\` sites patched → \`0x29 u24 0x00\`, ${noppedCount} inline preps NOPed)`,
-        `- Relocated extension scripts: **${res.verifiedExtScripts}** · Skipped candidates: **${res.skipped.length}**`,
+        `- Relocated extension scripts: **${res.verifiedExtScripts}** · Skipped candidates: **${res.skipped.length}** (${res.skipped.filter((x) => x.reason === 'duplicate_branch_load_map').length} of them follow another edge's load_map) · Thread-shared sites owned by their trigger: **${res.threadShared}**`,
+        ...(res.chaos ? [`- Chaos fixes: **${res.fixes.size}** arrivals fixed (${[...res.fixes.values()].filter((f) => f.landing).length} landings moved) · **${res.locked.length}** transitions kept vanilla (\`--no-fixes\` turns both off)`] : []),
         `- ROM Checksum: \`0x${res.checksum.checksum.toString(16).padStart(4, '0').toUpperCase()}\` (complement \`0x${res.checksum.complement.toString(16).padStart(4, '0').toUpperCase()}\`, valid=${res.checksum.valid})`,
         '',
     ];

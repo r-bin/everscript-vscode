@@ -3,7 +3,7 @@
 Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [README.md](README.md).
 
 ## Owns
-- The radar panel's **World** tab: interactive Evermore room-connection graph, optional **Map Atlas** mode (ROM-header-sized placeholders with lazy on-screen map renders, step-on/B-trigger overlays, entrance pins, Act highlights, trigger→entrance connections, and branching exits drawn as trunk → decision node → arms), exit/entrance inspector, cutscene-chain highlighter, door-randomizer shuffle-pool filters, **Exit Debug** mode with two lenses — **Doors** (default: each connection's door contract, static + measured, `world-doors*.dom.ts`) and **Block quality** (Green/Yellow/Red + next-room-prep viewer), and JSON export. **Map Atlas is the default view** (owner, 2026-12-07) (`host.ts`, `map-render.ts`, `render-world-tab.ts`, `webview/`).
+- The radar panel's **World** tab: interactive Evermore room-connection graph, optional **Map Atlas** mode (ROM-header-sized placeholders with lazy on-screen map renders, step-on/B-trigger overlays, entrance pins, Act highlights, trigger→entrance connections, and branching exits drawn as trunk → decision node → arms), exit/entrance inspector, cutscene-chain highlighter, door-randomizer shuffle-pool filters, **Exit Debug** mode with two lenses — **Doors** (default: each connection's door contract and chaos fix, static + measured + fix test, `world-doors*.dom.ts`) and **Block quality** (Green/Yellow/Red + next-room-prep viewer), and JSON export. **Map Atlas is the default view** (owner, 2026-12-07) (`host.ts`, `map-render.ts`, `render-world-tab.ts`, `webview/`).
 - Graph extraction and 1:1 door-pair matching belong in `../script-model/world-graph.ts`, never here.
 
 ## Dependencies

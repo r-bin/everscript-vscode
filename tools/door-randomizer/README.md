@@ -28,6 +28,7 @@ npm run door:rando -- --chaos --seed random --pool coupled --dry-run
 | `--seed <n\|str\|random>` | `1` | Deterministic PRNG seed (or `random`) |
 | `--pool <all\|coupled\|clean>` | `all` | `all`: all randomisable pools; `coupled`: mutual 1:1 pairs only; `clean`: `splitClean` + `good` quality only |
 | `--no-cross-act-fix` | enabled in `--chaos` | Skip automatic act dog-breed, currency, music, palette, and pacified hygiene |
+| `--no-fixes` | enabled in `--chaos` | Skip the per-arrival chaos fixes and the vanilla locks ([door-fixes.md](../../docs/door-randomizer/door-fixes.md)) |
 | `--room <hex,hex>` | all rooms | Restrict extraction to specific source rooms (e.g. `33,34`) |
 | `--report <file>` | — | Write Markdown extraction, skip, and spoiler report |
 | `--spoiler <file>` | — | Write JSON spoiler & allocation log |
@@ -39,7 +40,9 @@ npm run door:rando -- --chaos --seed random --pool coupled --dry-run
 2. **In-place 5-byte replacement:** `0x22 load_map(x, y, map16)` is 5 bytes. Overwriting it in place with `0x29 <packed u24> 0x00` (`call` + `end`) keeps every script pointer, trigger table, and relative jump offset intact.
 3. **4th-MB Extension (`ExtensionAllocator`):** Allocates relocated arrival scripts inside upper bank halves (`$8000..$FFFF`), never splits a script across a 64 KB bank boundary, and skips the `$80:D113` Mode 2 OOB read zone (`0x30E293..0x30E6D1`).
 4. **Symmetric Chaos Pairing:** Every coupled 2-way pair `(A, B)` is shuffled via a fixed-point-free involution: for each new pair `(X, Y)`, exiting `X` calls `arrival(vanilla_partner(Y))` (landing in front of `Y`) and exiting `Y` calls `arrival(vanilla_partner(X))` (landing back in front of `X`).
-5. **Post-Patch Verification:** Re-parses the patched 4 MB image with `ScriptRom` to verify every `0x29` target, extension `0x22` landing, trigger reachability, SNES checksum, and 2-way symmetry.
+5. **Shared `load_map`s:** triggers that reach one `load_map` with one landing are one door (the same trigger counted once per state branch, or several triggers): the first mutually paired edge owns every site, the rest follow it (`duplicate_branch_load_map`). A site the room's enter script reaches only by calling the room's own trigger script (`0xA4`) belongs to the trigger; that automatic exit follows the shuffled door.
+6. **Chaos fixes:** `planArrivalFixes` asks `script-model/door-fixes.ts` for each arrival's fix (commands after the prep, a landing override) and for the transitions kept vanilla, which keep their own arrival (with their coupled partner). Vanilla extraction applies none of it. `arrivalScript` builds hygiene, prep, fix, `load_map`, end, for the randomizer and the walk harness alike.
+7. **Post-Patch Verification:** Re-parses the patched 4 MB image with `ScriptRom` to verify every `0x29` target, extension `0x22` landing, trigger reachability, SNES checksum, and 2-way symmetry.
 
 ## Door walk
 
@@ -60,6 +63,13 @@ node tools/door-randomizer/walk-classify.mts                                    
 node tools/door-randomizer/walk-classify.mts --verdicts src/games/evermore/script-model/door-walk.json  # the World tab's Doors lens
 ```
 
+**The fix test** (`npm run door:test-fixes`, minutes): `walk-doors.mts --cross fixed --classes-from
+out/door-randomizer/walk-doors.json` walks only up to three exits per departure class of the earlier walk,
+then sends them into every arrival whose chaos fix has an untested plan (the `fixed` harness arrival is
+exactly what chaos mode builds). Results accumulate in `out/door-randomizer/walk-fixed.json` with the plan
+each arrival ran; `walk-classify.mts` folds them into `door-walk.json`. A failed plan makes the next one
+(door-fixes.md §3): run `door:test-fixes` again until nothing is left to test. `--all-fixes` retests all.
+
 `--verdicts` writes the decisions, the walk's own outcome and the matrix counts per transition (no ROM
 bytes) into the checked-in `door-walk.json`. Regenerate it after a new walk; the World tab reads it for
 the US ROM ([door-contract.md](../../docs/door-randomizer/door-contract.md)). The cross-act hygiene in
@@ -69,8 +79,8 @@ rules there, not here.
 - `walk-harness.mts` builds the harness ROM. Each extracted call site calls a stub (`SITE = edge id`),
   then the probe at `$B2:8000`. The probe writes `MARK = $A5A5` and waits while `ARRIVAL == $FFFF`.
   On a match it writes `MARK = $5A5A` and calls the chosen arrival.
-  - `$B3:8000`+ holds a plain and a hygiene arrival per extracted exit, plus a raw `load_map` for each
-    room no extracted arrival reaches.
+  - `$B3:8000`+ holds a plain, a hygiene and (when it has one) a fixed arrival per extracted exit, plus a
+    raw `load_map` for each room no extracted arrival reaches.
   - The scratch words are `$25FA`–`$25FF`, at the end of the save area, kept across `load_map`.
 - `walk-emu.mts` drives the core: save/load, WRAM, `judgeArrival` (landing, control, music).
 - `--arrivals 414,609` limits the matrix to some arrivals; `--rooms` limits the walk to some source rooms.

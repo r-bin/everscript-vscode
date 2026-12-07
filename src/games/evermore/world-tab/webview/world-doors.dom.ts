@@ -11,14 +11,15 @@ export type DebugLens = 'doors' | 'quality';
 
 export const DOOR_STYLE: Record<DoorCompat, { color: string; label: string; short: string; dash?: string }> = {
     ok: { color: '#3fb950', label: 'Works after any exit', short: 'OK' },
-    fixable: { color: '#eab308', label: 'Commands missing (the tool can add them)', short: 'Fix' },
-    broken: { color: '#f85149', label: 'Will not work as a shuffled door', short: 'Broken' },
+    fixable: { color: '#eab308', label: 'Fixed in chaos mode, the fix not tested yet', short: 'Fix' },
+    broken: { color: '#f85149', label: 'No fix, or the fix test failed', short: 'Broken' },
+    vanilla: { color: '#a371f7', label: 'Kept vanilla: a scene, fight or story branch', short: 'Vanilla', dash: '6 2' },
     unmeasured: { color: '#4fc1ff', label: 'Nothing wrong statically; not walked', short: '?', dash: '2 3' },
     not_door: { color: '#6e7681', label: 'Not a door', short: 'N/A', dash: '4 3' },
 };
-const RANK: Record<DoorCompat, number> = { broken: 4, fixable: 3, unmeasured: 2, ok: 1, not_door: 0 };
-const STATUS_TAG: Record<ContractStatus, string> = { set: 'SET', added: 'ADDED', missing: 'MISSING', stale: 'STALE', na: '—' };
-const ORIGIN_TAG: Record<ContractLine['origin'], string> = { hygiene: 'ADD', missing: 'MISS', prep: 'MOVE', load: 'LOAD' };
+const RANK: Record<DoorCompat, number> = { broken: 5, fixable: 4, unmeasured: 3, vanilla: 2, ok: 1, not_door: 0 };
+const STATUS_TAG: Record<ContractStatus, string> = { set: 'SET', added: 'ADDED', fixed: 'FIXED', missing: 'MISSING', stale: 'STALE', na: '—' };
+const ORIGIN_TAG: Record<ContractLine['origin'], string> = { hygiene: 'ADD', fix: 'FIX', missing: 'MISS', prep: 'MOVE', load: 'LOAD' };
 
 let _lens: DebugLens = 'doors';
 let _doors: Map<number, DoorCompatSummary> | null = null;
@@ -61,7 +62,7 @@ export function doorTriggerClass(edges: readonly WorldEdge[]): string {
 }
 
 function counts(g: WorldGraph): Record<DoorCompat, number> {
-    const out: Record<DoorCompat, number> = { ok: 0, fixable: 0, broken: 0, unmeasured: 0, not_door: 0 };
+    const out: Record<DoorCompat, number> = { ok: 0, fixable: 0, broken: 0, vanilla: 0, unmeasured: 0, not_door: 0 };
     for (const e of g.edges) out[doorCompatOf(e)]++;
     return out;
 }
@@ -73,7 +74,7 @@ export function debugLensBarHtml(g: WorldGraph): string {
         `<button class="scr-chip wld-lens${_lens === lens ? ' scr-on' : ''}" data-wld-lens="${lens}" title="${esc(tip)}">${label}</button>`;
     return `<span class="wld-lensbar">` +
         btn('doors', `Doors <span class="wld-dbg-counts"><b class="wld-door-c-ok">${c.ok}</b>/<b class="wld-door-c-fixable">${c.fixable}</b>/<b class="wld-door-c-broken">${c.broken}</b></span>`,
-            'Door lens: Green=works after any exit · Yellow=commands missing · Red=will not work · Blue dashed=not walked · Grey=not a door') +
+            'Door lens: Green=works after any exit (fix tested) · Yellow=fixed, not tested · Red=no fix or the fix failed · Purple=kept vanilla · Blue dashed=not walked · Grey=not a door') +
         btn('quality', 'Block quality', 'Exit-block lens: how cleanly the exit block was identified') + '</span>';
 }
 
@@ -95,9 +96,9 @@ export function renderDoorOverviewHtml(g: WorldGraph): string {
     }).join('');
     const sum = (k: DoorCompat) => `<span class="wld-dbg-sum wld-door-${k}" title="${esc(DOOR_STYLE[k].label)}"><b>${c[k]}</b> ${esc(DOOR_STYLE[k].short)}</span>`;
     return `<div class="wld-sec-h">Door Contracts${_measured ? '' : ' <span class="scr-dim">(static only: the door walk ran on the US ROM)</span>'}</div>` +
-        `<div class="scr-sub">Every connection split into the exit part (stays at the trigger) and the entrance part (runs for any exit that leads here). Click one for its script.</div>` +
-        `<div class="wld-dbg-summary wld-door-summary">${sum('ok')}${sum('fixable')}${sum('broken')}${sum('unmeasured')}${sum('not_door')}</div>` +
-        `<div class="wld-sec-h">Why connections fail</div>` + (rows || '<div class="scr-dim">None.</div>');
+        `<div class="scr-sub">Every connection split into the exit part (stays at the trigger) and the entrance part (runs for any exit that leads here). In chaos mode the randomizer adds each connection's fix (FIX lines); vanilla extraction adds none. Click one for its script.</div>` +
+        `<div class="wld-dbg-summary wld-door-summary">${sum('ok')}${sum('fixable')}${sum('broken')}${sum('vanilla')}${sum('unmeasured')}${sum('not_door')}</div>` +
+        `<div class="wld-sec-h">Fixes to test, and what still fails</div>` + (rows || '<div class="scr-dim">None.</div>');
 }
 
 function linesHtml(lines: readonly { addr: number; text: string; note?: string }[], tag: (i: number) => [string, string]): string {
@@ -136,12 +137,15 @@ export function renderDoorContractHtml(g: WorldGraph, e: WorldEdge, contract: Do
         (v.walk ? `<span>Own arrival</span><span><code>${esc(v.walk)}</code></span>` : '') +
         (v.entrance ? `<span>Entrance</span><span><b>${esc(v.entrance.group)}</b> · ${esc(v.entrance.reason)}${v.entrance.detail ? ` <span class="scr-dim">(${esc(v.entrance.detail)})</span>` : ''}` +
             `<div class="wld-emeta">control after ${v.entrance.ok} of ${v.entrance.runs} departure classes${v.entrance.musicWrong ? ` · another song after ${v.entrance.musicWrong}` : ''}</div></span>` : `<span>Entrance</span><span class="scr-dim">not in the matrix (not extracted)</span>`) +
+        (v.entrance?.fixed ? `<span>Fix test</span><span><b>${v.entrance.fixed.ok === v.entrance.fixed.runs ? 'passed' : 'failed'}</b> · control after ${v.entrance.fixed.ok} of ${v.entrance.fixed.runs} departure classes` +
+            `${v.entrance.fixed.musicWrong ? ` · another song after ${v.entrance.fixed.musicWrong}` : ''}${v.entrance.fixed.fails ? `<div class="wld-emeta">${esc(v.entrance.fixed.fails)}</div>` : ''}</span>` : '') +
         `</div>` : `<div class="scr-dim">${_measured ? 'The door walk did not reach this transition.' : 'No measurements for this ROM.'}</div>`;
     return `<div class="wld-sec-h">Door Contract</div>${banner}${open}` +
         `<div class="wld-sec-h">Exit part <span class="wld-dbg-sub">(stays at the trigger)</span></div>` +
         linesHtml(exitLines, () => ['exit', 'EXIT']) +
         `<div class="wld-sec-h">Entrance part <span class="wld-dbg-sub">(runs for any exit that leads here)</span></div>` +
         linesHtml(contract.entrancePart, (i) => { const o = contract.entrancePart[i].origin; return [o, ORIGIN_TAG[o]]; }) +
+        (contract.fix.notes.length ? `<div class="wld-sec-h">Chaos fix</div><div class="wld-door-fix wld-door-${contract.fix.vanilla ? 'vanilla' : contract.compat}">${contract.fix.notes.map((n) => `<div>${esc(n)}</div>`).join('')}</div>` : '') +
         `<div class="wld-sec-h">What the room needs</div><div class="wld-kv wld-door-items">${items}</div>` +
         `<div class="wld-sec-h">Measured (door walk)</div>${measured}`;
 }

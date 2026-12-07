@@ -7,8 +7,9 @@
 
 import type { Fact } from '../script-vm/facts';
 import type {
-    ContractItem, ContractKey, ContractLine, DoorCompat, DoorContract, DoorVerdict,
+    ArrivalOp, ContractItem, ContractKey, ContractLine, DoorCompat, DoorContract, DoorFix, DoorVerdict,
 } from './door-contract-types';
+import { hasFix, planDoorFix, type FixContext } from './door-fixes';
 import type { EdgeExitScript, WorldEdge, WorldNode } from './world-graph-types';
 
 /** Save-area cells an arrival owns ($7E bank). */
@@ -52,12 +53,7 @@ export function noteArrivalWrite(w: ArrivalWrites, opcode: number, f: Fact): voi
     if (f.addr === ARRIVAL_CELL.PACIFIED) w.hasPacified = true;
 }
 
-/** One command the hygiene adds in front of an arrival's own prep. */
-export type ArrivalOp =
-    | { kind: 'word'; addr: number; value: number; text: string; item: ContractKey }
-    | { kind: 'byte'; addr: number; value: number; text: string; item: ContractKey }
-    | { kind: 'musicFade'; text: string; item: ContractKey }
-    | { kind: 'volume'; value: number; text: string; item: ContractKey };
+export type { ArrivalOp } from './door-contract-types';
 
 /** The cross-act hygiene for one arrival, in the order the randomizer writes it. */
 export function arrivalHygieneOps(target: WorldNode | undefined, w: ArrivalWrites, enterDirection: number | null): ArrivalOp[] {
@@ -88,11 +84,13 @@ const cellOf = (f: Fact): string[] => {
 
 /**
  * The contract of one edge. `factsAt` decodes the instruction at a bus address (null outside the ROM),
- * `selectorName` names a cell for the reader.
+ * `selectorName` names a cell for the reader. With `fixCtx` the contract carries the chaos fix
+ * (door-fixes.ts); without it, the gaps stay `missing` / `stale`.
  */
 export function buildDoorContract(
     edge: WorldEdge, ees: EdgeExitScript, target: WorldNode | undefined, verdict: DoorVerdict | null,
     factsAt: (addr: number) => { opcode: number; fact: Fact } | null, selectorName: (cell: string) => string,
+    fixCtx: FixContext | null = null,
 ): DoorContract {
     const writes = noArrivalWrites();
     const cells = new Set<string>();
@@ -108,12 +106,20 @@ export function buildDoorContract(
         for (const c of cellOf(d.fact)) cells.add(c);
         if (d.fact.k === 'flag' && d.fact.addr === ARRIVAL_CELL.IN_ANIMATION && d.fact.mask === 1 << ARRIVAL_CELL.IN_ANIMATION_BIT) inAnim = d.fact.value;
     }
-    const hygiene = arrivalHygieneOps(target, writes, edge.enterDirection);
-    const items = contractItems(edge, target, writes, hygiene, inAnim, cells, verdict, selectorName);
+    const fix: DoorFix = fixCtx ? planDoorFix(edge, target, { inAnim, cells }, verdict, fixCtx) : { ops: [], landing: null, vanilla: null, notes: [] };
+    const hygiene = arrivalHygieneOps(target, writes, fix.landing?.enterDirection ?? edge.enterDirection);
+    const items = contractItems(edge, target, writes, hygiene, inAnim, cells, verdict, selectorName, fixCtx ? fix : null);
     const missingLines: ContractLine[] = items.filter((i) => i.status === 'missing' && i.line).map((i) => ({ addr: 0, text: i.line!, origin: 'missing', note: i.why }));
+    const fixLines: ContractLine[] = fix.ops.map((op) => ({ addr: 0, text: op.text, origin: 'fix' }));
+    if (fix.landing && load) {
+        // Display only: the bytes are rewritten by the randomizer (arrivalScript in tools/door-randomizer/extract.mts).
+        const text = load.text.replace(/load_map\(([^,]+), \d+, \d+\)/, `load_map($1, ${fix.landing.tileX}, ${fix.landing.tileY})`);
+        load = { ...load, text, origin: 'fix', note: `landing ${fix.landing.why}` };
+    }
+    // Fixes run after the prep: a prep write of the walk-in direction or a selector must not undo them.
     const entrancePart: ContractLine[] = [
         ...hygiene.map((op): ContractLine => ({ addr: 0, text: op.text, origin: 'hygiene' })),
-        ...missingLines, ...prep, ...(load ? [load] : []),
+        ...missingLines, ...prep, ...fixLines, ...(load ? [load] : []),
     ];
     // A door global the exit calls stays with the exit; the next-room writes inside it are copied above.
     const moved = prep.some((l) => l.note?.startsWith('from '));
@@ -121,14 +127,15 @@ export function buildDoorContract(
         const f = l.addr > 0 ? factsAt(l.addr)?.fact : null;
         return moved && f?.k === 'call' && f.global !== null ? { ...l, note: 'door global: its next-room writes are copied into the entrance' } : l;
     });
-    const { compat, reasons } = doorCompat(edge, items, verdict);
-    return { edgeId: edge.id, compat, reasons, missing: items.filter((i) => i.status === 'missing').length, exitPart, entrancePart, items, verdict };
+    const { compat, reasons } = doorCompat(edge, items, verdict, fixCtx ? fix : undefined);
+    return { edgeId: edge.id, compat, reasons, missing: items.filter((i) => i.status === 'missing').length, exitPart, entrancePart, items, verdict, fix };
 }
 
 function contractItems(
     edge: WorldEdge, target: WorldNode | undefined, w: ArrivalWrites, hygiene: ArrivalOp[], inAnim: number | null,
-    cells: Set<string>, verdict: DoorVerdict | null, selectorName: (cell: string) => string,
+    cells: Set<string>, verdict: DoorVerdict | null, selectorName: (cell: string) => string, fix: DoorFix | null,
 ): ContractItem[] {
+    const fixed = (k: ContractKey, cell?: string) => fix?.ops.find((o) => o.item === k && (cell === undefined || opCell(o) === cell));
     const added = (k: ContractKey) => hygiene.filter((o) => o.item === k).map((o) => o.text).join(' ');
     const item = (key: ContractKey, label: string, own: boolean, why: string, roomDoes = false): ContractItem => {
         const line = added(key);
@@ -140,7 +147,9 @@ function contractItems(
     if (target?.checksInAnimation) {
         out.push(inAnim !== null
             ? { key: 'in_animation', label: 'IN_ANIMATION', status: 'set', why: `the room uses load_map's spot only when it is 1; the arrival writes ${inAnim}` }
-            : { key: 'in_animation', label: 'IN_ANIMATION', status: 'missing', line: 'IN_ANIMATION = 1;', why: 'the room uses load_map\'s spot only when it is 1; this arrival leaves it to the exit (door-walk §4.3)' });
+            : fixed('in_animation')
+                ? { key: 'in_animation', label: 'IN_ANIMATION', status: 'fixed', line: fixed('in_animation')!.text, why: 'the room uses load_map\'s spot only when it is 1: the fix sets it' }
+                : { key: 'in_animation', label: 'IN_ANIMATION', status: 'missing', line: 'IN_ANIMATION = 1;', why: 'the room uses load_map\'s spot only when it is 1; this arrival leaves it to the exit (door-walk §4.3)' });
     }
     out.push(item('direction', 'Walk-in direction', w.hasEnterDir, edge.enterDirection === null ? 'no direction known: the hygiene writes 0 (no walk-in)' : 'door globals write it in the departure; the arrival must write its own'));
     if (target?.checksChangeMusic) out.push(item('music', 'Music restart', w.hasChangeMusic, 'the room starts its song only when CHANGE_MUSIC is set'));
@@ -153,36 +162,68 @@ function contractItems(
     out.push(item('pacified', 'PACIFIED', w.hasPacified, 'a peaceful room\'s flag would carry over', Boolean(inv?.setsPacified)));
     for (const c of target?.selectorCellsRead ?? []) {
         const name = selectorName(c);
+        const carried = fixed('carry', c) ?? fixed('selector', c);
         out.push(cells.has(c)
             ? { key: 'selector', label: name, status: 'set', why: 'the room reads it to pick the sub-room or landing' }
-            : { key: 'selector', label: name, status: 'stale', why: 'the room reads it, this arrival does not set it: it keeps what the last door left' });
+            : carried
+                ? { key: 'selector', label: name, status: 'fixed', line: carried.text, why: 'the room reads it: the fix writes the value its vanilla exit leaves' }
+                : { key: 'selector', label: name, status: 'stale', why: 'the room reads it, this arrival does not set it, and its vanilla exit does not either: it keeps what the last door left' });
     }
-    if (ent && /Dog-only|Boy-only/.test(ent.reason)) {
+    const handshake = new Set(target?.selectorCellsRead ?? []);
+    for (const o of fix?.ops ?? []) {
+        if (o.item === 'carry' && !handshake.has(opCell(o))) out.push({ key: 'carry', label: o.text.replace(/ = .*$/, '').replace('(Byte)', ''), status: 'fixed', line: o.text, why: 'the room reads it and its vanilla exit writes it before load_map, outside the moved prep' });
+    }
+    if (fix?.landing) out.push({ key: 'landing', label: 'Landing', status: 'fixed', line: `(${fix.landing.tileX}, ${fix.landing.tileY}) walk-in ${fix.landing.enterDirection}`, why: fix.landing.why });
+    if (ent && /Dog-only|Boy-only|fails after Dog departures/.test(ent.reason)) {
         const who = ent.reason.startsWith('Dog') ? 'Dog' : 'Boy';
-        out.push({ key: 'character', label: 'Character in control', status: 'missing', why: `measured: only the ${who} gets control here; no known command switches the character` });
+        const sw = fixed('character');
+        out.push(sw
+            ? { key: 'character', label: 'Character in control', status: 'fixed', line: (fix?.ops ?? []).filter((o) => o.item === 'character').map((o) => o.text).join(' '), why: `measured: only the ${who} gets control here; opcode 0x98 switches to them` }
+            : { key: 'character', label: 'Character in control', status: 'missing', line: `player_control(${who.toLowerCase()});`, why: `measured: only the ${who} gets control here` });
     }
     return out;
 }
 
-/** Combine static gaps with the measured walk: evidence beats suspicion, a failure beats both. */
-export function doorCompat(edge: WorldEdge, items: readonly ContractItem[], verdict: DoorVerdict | null): { compat: DoorCompat; reasons: string[] } {
+/** The cell an op writes, as contract items name cells. */
+function opCell(o: ArrivalOp): string {
+    if (o.kind === 'flag') return `${o.addr}:${o.bit}`;
+    return o.kind === 'word' || o.kind === 'byte' ? String(o.addr) : '';
+}
+
+/**
+ * Combine static gaps with the measured walk and the fix test: evidence beats suspicion, a failure beats
+ * both. A connection with a fix is `ok` only once the fix test has run it after every departure class.
+ */
+export function doorCompat(edge: WorldEdge, items: readonly ContractItem[], verdict: DoorVerdict | null, fix?: DoorFix): { compat: DoorCompat; reasons: string[] } {
     const ex = verdict?.exit, ent = verdict?.entrance;
     if (ex?.group === 'remove' || NOT_DOOR_POOLS.has(edge.shufflePool) || edge.sourceMap === edge.targetMap) {
         return { compat: 'not_door', reasons: [ex ? `exit: ${ex.reason}` : `pool ${edge.shufflePool}`] };
     }
+    if (fix?.vanilla) return { compat: 'vanilla', reasons: [fix.vanilla] };
+    const fixes = fix ? hasFix(fix) : false;
+    // A test counts only for the plan it ran: a changed plan (the next strategy after a failure) is untested.
+    // A follower (same load_map as its primary) runs the primary's arrival bytes: the primary's test is its own.
+    // A test counts only for the plan it ran (a follower inherits its primary's test, so the same rule holds).
+    const test = fixes && ent?.fixed && ent.fixed.plan === fix!.notes.join('; ') ? ent.fixed : null;
     const broken: string[] = [];
-    if (ex?.group === 'cutscene') broken.push(`exit: ${ex.reason}`);
+    if (!fix && ex?.group === 'cutscene') broken.push(`exit: ${ex.reason}`);
     if (ex?.group === 'fix') broken.push(`exit: ${ex.reason}`);
-    if (ent?.group === 'cutscene') broken.push(`entrance: ${ent.reason}`);
+    if (!fix && ent?.group === 'cutscene') broken.push(`entrance: ${ent.reason}`);
+    if (test && test.ok < test.runs) broken.push(`fix tested: control after ${test.ok} of ${test.runs} departure classes${test.fails ? ` (${test.fails})` : ''}`);
     // Walk-in direction (the hygiene writes it now) and IN_ANIMATION are commands an arrival can add.
-    if (ent?.group === 'fix' && !/walk-in direction|needs IN_ANIMATION/.test(ent.reason)) broken.push(`entrance: ${ent.reason}`);
+    else if (!test && ent?.group === 'fix' && !fixes && !/walk-in direction|needs IN_ANIMATION/.test(ent.reason)) broken.push(`entrance: ${ent.reason}`);
     if (broken.length) return { compat: 'broken', reasons: broken };
+    if (test) {
+        const notes = `fixed and tested after ${test.runs} departure classes: ${fix!.notes.join('; ')}`;
+        return test.musicWrong > 0 ? { compat: 'fixable', reasons: [notes, `music: another song after ${test.musicWrong} of ${test.runs} exits`] } : { compat: 'ok', reasons: [notes] };
+    }
     const proven = ent?.group === 'keep' || /walk-in direction \(fixed/.test(ent?.reason ?? '');
-    const fix: string[] = items.filter((i) => i.status === 'missing').map((i) => `missing: ${i.label}`);
-    if (!proven) fix.push(...items.filter((i) => i.status === 'stale').map((i) => `stale: ${i.label}`));
-    if (ent?.group === 'fix' && !proven) fix.push(`entrance: ${ent.reason}`);
-    if (ent && ent.musicWrong > 0) fix.push(`music: another song after ${ent.musicWrong} of ${ent.runs} exits`);
-    if (fix.length) return { compat: 'fixable', reasons: fix };
+    const todo: string[] = items.filter((i) => i.status === 'missing').map((i) => `missing: ${i.label}`);
+    if (fixes) todo.push(`fix not tested yet: ${fix!.notes.join('; ')}`);
+    if (!proven) todo.push(...items.filter((i) => i.status === 'stale').map((i) => `stale: ${i.label}`));
+    if (ent?.group === 'fix' && !proven && !fixes) todo.push(`entrance: ${ent.reason}`);
+    if (ent && ent.musicWrong > 0) todo.push(`music: another song after ${ent.musicWrong} of ${ent.runs} exits`);
+    if (todo.length) return { compat: 'fixable', reasons: todo };
     if (!ex || ex.group === 'unverified' || !ent) return { compat: 'unmeasured', reasons: [ex?.group === 'unverified' ? `exit: ${ex.reason}` : 'entrance not in the walk matrix'] };
     return { compat: 'ok', reasons: ['walked, and the entrance worked after every departure class'] };
 }

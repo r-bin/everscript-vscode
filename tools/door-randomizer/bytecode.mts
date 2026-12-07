@@ -68,6 +68,11 @@ export function encodeSaveFlag(addr: number, bit: number, val: 0 | 1): number[] 
     return [0x0C, bitNum & 0xFF, (bitNum >> 8) & 0xFF, 0x80 | (0x30 + (val ? 1 : 0))];
 }
 
+/** Encode opcode 0x98 player_control(boy | dog): switch control when another character has it (knowledge opcodes/98.md). */
+export function encodePlayerControl(who: 'boy' | 'dog'): number[] {
+    return [0x98, who === 'dog' ? 0xD1 : 0xD0];
+}
+
 /** Encode opcode 0x86 (music_volume 0..255). */
 export function encodeMusicVolume(vol: number): number[] {
     return [0x86, 0x82, vol & 0xFF];

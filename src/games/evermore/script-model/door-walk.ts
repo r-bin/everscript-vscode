@@ -8,7 +8,8 @@ import walkData from './door-walk.json';
 
 /** Stored form: reasons by index into `reasons`. */
 interface StoredDecision { g: WalkGroup; r: number; d?: string }
-interface StoredVerdict { x?: StoredDecision; w?: string; n?: StoredDecision & { ok: number; of: number; mw: number } }
+/** `fr`: free way of a trapped landing [dir, px]; `fx`: the fix test [ok, runs, musicWrong, fails, plan]. */
+interface StoredVerdict { x?: StoredDecision; w?: string; n?: StoredDecision & { ok: number; of: number; mw: number; fr?: [string, number]; fx?: [number, number, number, string, string] } }
 export interface DoorWalkFile {
     about: string;
     measured: string;
@@ -49,12 +50,16 @@ function unpack(file: DoorWalkFile, s: StoredVerdict): DoorVerdict {
     return {
         exit: s.x ? dec(s.x) : null,
         walk: s.w ?? '',
-        entrance: s.n ? { ...dec(s.n), ok: s.n.ok, runs: s.n.of, musicWrong: s.n.mw } : null,
+        entrance: s.n ? {
+            ...dec(s.n), ok: s.n.ok, runs: s.n.of, musicWrong: s.n.mw,
+            free: s.n.fr ? { dir: s.n.fr[0], px: s.n.fr[1] } : null,
+            fixed: s.n.fx ? { ok: s.n.fx[0], runs: s.n.fx[1], musicWrong: s.n.fx[2], fails: s.n.fx[3], plan: s.n.fx[4] ?? '' } : null,
+        } : null,
     };
 }
 
 /** The measured verdict of every edge of `g` that the walk saw (US ROM only). */
-export function doorVerdicts(g: WorldGraph, file: DoorWalkFile = walkData as DoorWalkFile): Map<number, DoorVerdict> {
+export function doorVerdicts(g: WorldGraph, file: DoorWalkFile = walkData as unknown as DoorWalkFile): Map<number, DoorVerdict> {
     const out = new Map<number, DoorVerdict>();
     for (const [id, { key, ordinal }] of doorKeys(g)) {
         const list = file.edges[key];
@@ -75,7 +80,14 @@ export function packDoorWalk(g: WorldGraph, about: { about: string; measured: st
         const s: StoredVerdict = {};
         if (v?.exit) s.x = pack(v.exit);
         if (v?.walk) s.w = v.walk;
-        if (v?.entrance) s.n = { ...pack(v.entrance), ok: v.entrance.ok, of: v.entrance.runs, mw: v.entrance.musicWrong };
+        if (v?.entrance) {
+            const { free, fixed } = v.entrance;
+            s.n = {
+                ...pack(v.entrance), ok: v.entrance.ok, of: v.entrance.runs, mw: v.entrance.musicWrong,
+                ...(free ? { fr: [free.dir, free.px] as [string, number] } : {}),
+                ...(fixed ? { fx: [fixed.ok, fixed.runs, fixed.musicWrong, fixed.fails, fixed.plan] as [number, number, number, string, string] } : {}),
+            };
+        }
         (edges[key] ??= []).push(s);
     }
     return { ...about, reasons, edges };

@@ -5,14 +5,14 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 | File | What |
 |---|---|
 | `render-world-tab.ts` | Pure `.wld-pane` HTML scaffold (toolbar with Graph / Map Atlas toggle, Map Atlas by default, connection-kind filter strip, 3-column rail / SVG viewport / inspector) |
-| `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`, `worldEdgeScript` + its door contract, `worldDoors`: every edge's door verdict) with ROM-keyed `WorldGraph`, map render cache, and per-edge exit-script and contract caches |
+| `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`, `worldEdgeScript` + its door contract and chaos fix, `worldDoors`: every edge's door verdict) with ROM-keyed `WorldGraph`, map render cache, and per-edge exit-script and contract caches |
 | `map-render.ts` | On-demand room composite renderer (`renderWorldMapThumbnail`, box downscaling for large maps) |
 | `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets (`Doors` includes `cutscene_door` & `one_way_drop`), audit coloring, and curved SVG edge paths |
 | `webview/world-inspector.dom.ts` | Rail filters (`Randomisable`, `Requirements`, `Exit Debug` + categories) and right-hand Inspector for rooms, edges, bundles, and multi-room cutscene chains |
 | `webview/world-inspector-format.dom.ts` | Door Randomizer phase split (`Relocate w/ Dest` vs `Stays w/ Source`), 1:1 matching summary, and overview diagnostics |
 | `webview/world-conditions.dom.ts` | Requirements display: Dog-only / Boy-only / condition / room-selector badges, the **Requirements** colouring chip, Map Atlas trigger markers, selector pills, the inspector's Requirements section |
 | `webview/world-debug.dom.ts` | Exit Debug mode: Green/Yellow/Red exit-block quality coloring, overview problem list, and swappable next-room-prep script inspector (excluding exit animation) |
-| `webview/world-doors.dom.ts` | Exit Debug **Doors** lens (default): connection colours from the door contract (ok / fixable / broken / not walked / not a door), overview of why connections fail, the edge's contract panel (exit part, entrance part tagged ADD/MISS/MOVE/LOAD, what the room needs, the walk's outcome, Open in Scripts) — [door-contract.md](../../../../docs/door-randomizer/door-contract.md) |
+| `webview/world-doors.dom.ts` | Exit Debug **Doors** lens (default): connection colours from the door contract and its chaos fix (ok = tested after every departure / fixed, not tested / broken / kept vanilla / not walked / not a door), overview of the fixes to test and what still fails, the edge's contract panel (exit part, entrance part tagged ADD/FIX/MISS/MOVE/LOAD, the chaos fix, what the room needs, the walk's outcome and the fix test, Open in Scripts) — [door-contract.md](../../../../docs/door-randomizer/door-contract.md), [door-fixes.md](../../../../docs/door-randomizer/door-fixes.md) |
 | `webview/world-doors-bind.dom.ts` | Lens switch, Open in Scripts, the `worldDoors` answer, the HUD legend |
 | `webview/world-fit.dom.ts` | View fitting math (box → pan/zoom, act box, chain box) |
 | `webview/world-atlas-layout.dom.ts` | Optional Map Atlas layout sized by ROM header dimensions, trigger/entrance anchors, and viewport culling |

@@ -598,7 +598,7 @@ async function dom(rom: Buffer | null) {
         assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 0);
     });
 
-    await test('Debug door lens: every connection coloured by its door contract; exit part, entrance part, missing commands', async () => {
+    await test('Debug door lens: every connection coloured by its door contract and chaos fix; exit part, entrance part, fix lines', async () => {
         if (await page.locator('#wld-side [data-wld-clear]').count()) await page.click('#wld-side [data-wld-clear]');
         await page.click('[data-wld-preset="doors"]');
         await page.click('[data-wld-debug]');
@@ -606,19 +606,20 @@ async function dom(rom: Buffer | null) {
         assert.strictEqual(await page.locator('[data-wld-lens="doors"].scr-on').count(), 1, 'the door lens is the default');
         assert.ok((await page.textContent('#wld-hud'))?.includes('Door lens'), 'HUD names the door lens');
         const overview = await page.locator('#wld-side').innerText();
-        assert.ok(overview.includes('DOOR CONTRACTS') && overview.includes('WHY CONNECTIONS FAIL'), 'overview lists why connections fail');
+        assert.ok(overview.includes('DOOR CONTRACTS') && overview.includes('FIXES TO TEST, AND WHAT STILL FAILS'), 'overview lists the fixes and what still fails');
         if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-overview.png') });
         if (rom) {
-            assert.ok(await page.locator('.wld-door-erow.wld-door-broken').count() >= 5, 'measured failures are listed');
-            // A landing the walk found trapped (0x25 → 0x41 and others; ids differ in the split-forest graph).
-            await page.locator('#wld-side .wld-door-erow', { hasText: 'trapped landing' }).locator('.wld-link').first().click();
+            assert.ok(await page.locator('.wld-door-erow.wld-door-fixable').count() >= 5, 'fixes waiting for their test are listed');
+            assert.ok((await page.locator('.wld-door-summary').innerText()).includes('Vanilla'), 'kept-vanilla connections are counted');
+            // A landing the walk found trapped (0x25 → 0x41 and others): the fix walks in further (ids differ in the split-forest graph).
+            await page.locator('#wld-side .wld-door-erow', { hasText: 'short walk-in' }).locator('.wld-link').first().click();
             await pump();
             const side = await page.locator('#wld-side').innerText();
-            assert.ok(side.includes('EXIT PART') && side.includes('ENTRANCE PART') && side.includes('WHAT THE ROOM NEEDS'), 'contract sections');
-            assert.ok(side.includes('trapped landing'), 'the measured reason is shown');
-            assert.strictEqual(await page.locator('#wld-side .wld-dbg-banner.wld-door-broken').count(), 1);
+            assert.ok(side.includes('EXIT PART') && side.includes('ENTRANCE PART') && side.includes('CHAOS FIX') && side.includes('WHAT THE ROOM NEEDS'), 'contract sections');
+            assert.ok(side.includes('trapped landing') && side.includes('short walk-in'), 'the measured reason and its fix are shown');
+            assert.ok(await page.locator('#wld-side .wld-dbg-banner.wld-door-fixable, #wld-side .wld-dbg-banner.wld-door-ok').count() === 1);
             const entrance = await page.locator('#wld-side .wld-dbg-code').nth(1).innerText();
-            assert.ok(entrance.includes('IN_ANIMATION') && entrance.includes('load_map('), 'the entrance part holds the moved prep and load_map');
+            assert.ok(entrance.includes('IN_ANIMATION') && entrance.includes('load_map(') && entrance.includes('FIX'), 'the entrance part holds the moved prep, the fix and load_map');
             assert.ok(await page.locator('#wld-side [data-wld-open-script]').count() === 1, 'Open in Scripts button');
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-edge-155.png') });
             await page.click('#wld-side [data-wld-open-script]');
@@ -629,7 +630,7 @@ async function dom(rom: Buffer | null) {
             await page.selectOption('#wld-act', 'Gothica');
             await page.click('[data-wld-mode="atlas"]');
             await pump();
-            assert.ok(await page.locator('#wld-viewport .wld-trig-door-broken').count() >= 1, 'Atlas triggers carry the door verdict');
+            assert.ok(await page.locator('#wld-viewport .wld-trig-door-fixable, #wld-viewport .wld-trig-door-ok').count() >= 1, 'Atlas triggers carry the door verdict');
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-atlas.png') });
             await page.selectOption('#wld-act', '');
             await page.click('[data-wld-mode="graph"]');

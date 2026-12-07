@@ -356,7 +356,7 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
             mapId, hex: hex2(mapId), name, shortName, act: actOf(name), area, role, hasEnter: orig.hasEnter,
             originX: orig.originX, originY: orig.originY,
             widthTiles: orig.widthTiles, heightTiles: orig.heightTiles,
-            selectorsRead: ea?.selectorsRead ?? [], selectorCellsRead: ea?.selectorCells ?? [], startsMusic: ea?.startsMusic ?? false,
+            selectorsRead: ea?.selectorsRead ?? [], selectorCellsRead: ea?.selectorCells ?? [], cellsRead: ea?.cellsRead ?? [], startsMusic: ea?.startsMusic ?? false,
             invariants: ea?.invariants ?? null,
             checksInAnimation: ea?.checksInAnimation ?? false, checksChangeMusic: ea?.checksChangeMusic ?? false,
             outEdgeIds, inEdgeIds, entranceIds, coupledCount: outEdgeIds.filter((id) => edges[id].bidirectional).length,

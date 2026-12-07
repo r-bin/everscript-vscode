@@ -59,7 +59,7 @@ The writes come from the arrival's own prep, read through script-vm facts by add
 | Volume, map palette | Always (unless the room sets volume) | Hygiene | Hygiene writes it |
 | Dog form, currency, `PACIFIED` | The room does not set them itself | Hygiene, by act | Hygiene writes it |
 | Room selectors (`DOORWAY_ARRIVAL`, `HUT_HOUSE_TO_ENTER`, `LOAD_EAST_CASTLE`, `$2357`, …) | The room reads them | The arrival's prep, for the selector that names *its* landing | **Stale**: the room keeps what the last door left |
-| Character in control | The walk found a Dog-only or Boy-only entrance | Nothing | **Missing**: no known command switches the character |
+| Character in control | The walk found a Dog-only or Boy-only entrance | The chaos fix: `player_control(dog/boy)` (opcode `0x98`) | **Missing** without the fix |
 
 ### What the static check found (US ROM, raw graph)
 
@@ -148,10 +148,8 @@ node tools/door-randomizer/walk-classify.mts --verdicts src/games/evermore/scrip
 [pool-decisions §1](pool-decisions.md) listed the stages. The contract adds stage 2½: **what the arrival must own**, per entrance,
 as data the randomizer and the World tab share.
 
-What it still needs, in order:
-1. Add `IN_ANIMATION = 1` to the hygiene for the 121 doors whose room checks it. Before that, run the
-   walk matrix for those arrivals to make sure none relies on the default spot.
-2. Reset stale selectors to their vanilla-exit values. Take the values from the walk's per-exit state
-   snapshot: write it into `door-walk.json`.
-3. Per-entrance overrides for trapped landings (walk-in length or one tile).
-4. A character switch, or a separate Dog pool, for the Dog-only entrances.
+The four next steps this page listed (`IN_ANIMATION`, stale selectors, landing overrides, the character)
+are done as the **chaos fix** of each connection, with a fix test that proves it: [door-fixes.md](door-fixes.md).
+With a fix context (the World tab, the randomizer) the contract carries the fix: its commands are `FIX`
+lines, its items `fixed`, and the colours follow the fix test (§4 of door-fixes.md). The counts in §3 and §4
+above are the state before the fixes.

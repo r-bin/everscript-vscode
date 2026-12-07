@@ -62,8 +62,10 @@ export {
 export type { ArrivalWrites, ArrivalOp } from './door-contract';
 export type {
     ContractKey, ContractStatus, ContractItem, ContractLine, DoorCompat, DoorCompatSummary, DoorContract,
-    DoorVerdict, WalkDecision, WalkGroup,
+    DoorVerdict, WalkDecision, WalkGroup, DoorFix, LandingFix, FixTest,
 } from './door-contract-types';
+export { planDoorFix, vanillaCarry, landingFix, vanillaReason, hasFix, SHORT_TO_LONG } from './door-fixes';
+export type { FixContext, PrepState } from './door-fixes';
 export { doorKey, doorKeys, doorVerdicts, packDoorWalk } from './door-walk';
 export type { DoorWalkFile } from './door-walk';
 export { edgeConditions, arrivalReads, pathCache } from './edge-conditions';
