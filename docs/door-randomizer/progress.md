@@ -251,6 +251,7 @@ Only `0x15` (Brian's test room) has no enter script. Across the `126` present en
 
 | Date | Version | What |
 |---|---|---|
+| 2026-12-07 | `v0.522.0` | [Door walk](door-walk.md) §1.1 cheats: teleport onto the trigger (step-on gate forced), run a trigger by id (step-on table pointed at it), skip first-visit scenes, Dog alone; 87 of the 108 untested exits now walked, 21 left with reasons |
 | 2026-12-07 | `v0.516.0` | [Door walk](door-walk.md): 786 exit triggers walked headless (272 OK, 22 no control, 19 trapped, 16 bounced; 61 untestable on a fresh save), exit × entrance matrix with and without hygiene (music: 113 / 216 wrong songs without, 5 with), hygiene now writes the arrival's own walk-in direction (9 arrivals fixed) |
 | 2026-12-07 | `v0.517.0` | [Door contract](door-contract.md): `buildDoorContract` splits every connection into exit part and entrance part and lists what the next room needs (121 doors miss `IN_ANIMATION`, hub selectors go stale; every room restarts or starts its music); hygiene is one op list shared by the randomizer and the World tab; World tab Debug **Doors** lens (206 ok / 62 fixable / 215 broken / 91 not walked / 332 not doors) from the walk's `door-walk.json`; Scripts tab marks both parts; Map Atlas is the World tab's default view |
 | 2026-12-07 | `v0.516.1` | [Pool decisions](pool-decisions.md): `walk-classify.mts` decides every transition as exit and entrance (exits: 296 keep, 331 remove, 93 cutscene, 36 fix, 150 unverified; entrances: 275 keep, 91 fix, 29 cutscene) |

@@ -25,7 +25,8 @@ import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { buildHarness, HUB, SITE_ADDR, ARRIVAL_WAIT, type Harness } from './walk-harness.mts';
-import { Emu, W, PAD, judgeArrival, departureState, type ArrivalOutcome } from './walk-emu.mts';
+import { Emu, W, PAD, judgeArrival, type ArrivalOutcome } from './walk-emu.mts';
+import { fire, triggerRects, sceneFlags, type Departure, type Rect, type SceneFlag } from './walk-fire.mts';
 import type { WorldEdge } from '../../src/games/evermore/script-model/world-graph-types.ts';
 
 const require = createRequire(import.meta.url);
@@ -51,6 +52,8 @@ const EDGES = opt('edges', '') ? new Set(opt('edges', '').split(',').map(Number)
 const MERGE_INTO = opt('merge-into', '') ? path.resolve(ROOT, opt('merge-into', '')) : null;
 /** `JUNGLE_START_FLAGS_22AB` bit $40: the jungle landing scene has played (knowledge wram/JUNGLE_START_FLAGS_22AB.md). */
 const LANDING_PLAYED = { addr: 0x22AB, bit: 6, value: 1 } as const;
+/** `$2261` bit 1: the Boy is away, the Dog alone (the Dog mazes' holes test it, $98:8C46; docs/door-randomizer/door-fixes.md). */
+const DOG_ALONE = { addr: 0x2261, bit: 1, value: 1 } as const;
 
 /** A departure class: what a departure hands over (music state, IN_ANIMATION, who is in control, the party split, the map palette). */
 function classOf(s: Record<string, number>): string {
@@ -60,77 +63,22 @@ function classOf(s: Record<string, number>): string {
 const ROM_PATH = romOrExit('evermore', argv.find((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--'))));
 const SITE = 0x7e0000 + SITE_ADDR;
 
-type Rect = { x1: number; y1: number; x2: number; y2: number };
-
-/** A room's trigger rects (absolute 16-px cells) as the world graph numbers them. */
-function triggerRects(rom: unknown, room: number): Map<string, Rect> {
-    const rs = vmLib.roomScripts(rom, room);
-    const out = new Map<string, Rect>();
-    let s = 0, b = 0;
-    for (const t of rs.triggers) {
-        if (!(rom as { contains(a: number): boolean }).contains(t.script)) continue;
-        out.set(t.kind === 'step' ? `step-on:${s++}` : `b-trigger:${b++}`, t);
-    }
-    return out;
+interface RoomEntry {
+    room: number; outcome: ArrivalOutcome | null; state: Uint8Array | null;
+    /** No arrival gave control: the state is a landing with a scene running (the teleport cheat fires from it). */
+    withoutControl?: boolean;
+    /** Control came only with the room's first-visit flags set (the scene cheat). */
+    sceneFlags?: string[];
+    tried: Array<{ arrival: number; edgeId: number | null; status: string; framesToControl: number; sceneFlags?: boolean }>;
 }
-
-interface Departure { fired: 'probe' | 'vanilla' | 'none' | 'no_exit'; site: number | null; frames: number; how: string; state: Record<string, number> | null; room: number }
-
-/** Walk (step-on) or press B (b-trigger) on the trigger; stop at the probe or a room change. */
-function fire(e: Emu, kind: string, r: Rect, who: 'boy' | 'dog' | null): Departure {
-    // Dog-only / Boy-only exits: switch the controlled character with Select first.
-    const want = who === 'dog' ? W.DOG : who === 'boy' ? W.BOY : null;
-    for (let f = 0; want !== null && e.active() !== want && f < 120; f++) e.step(f % 20 < 2 ? PAD.SELECT : 0);
-    const s0 = e.save();
-    const room0 = e.room();
-    const ox = e.r16(W.ORIGIN_X), oy = e.r16(W.ORIGIN_Y);
-    const cx = Math.floor((r.x1 + r.x2) / 2), cy = Math.floor((r.y1 + r.y2) / 2);
-    const px = (c: number, o: number) => (c - o) * 16 + 8;
-    type Try = { how: string; x: number; y: number; pads: number[] };
-    const tries: Try[] = [];
-    if (kind === 'step-on') {
-        tries.push({ how: 'from north', x: px(cx, ox), y: px(r.y1 - 1, oy), pads: [PAD.DOWN] });
-        tries.push({ how: 'from south', x: px(cx, ox), y: px(r.y2 + 1, oy), pads: [PAD.UP] });
-        tries.push({ how: 'from west', x: px(r.x1 - 1, ox), y: px(cy, oy), pads: [PAD.RIGHT] });
-        tries.push({ how: 'from east', x: px(r.x2 + 1, ox), y: px(cy, oy), pads: [PAD.LEFT] });
-        tries.push({ how: 'inside', x: px(cx, ox), y: px(cy, oy), pads: [PAD.UP, PAD.DOWN, PAD.LEFT, PAD.RIGHT] });
-    } else {
-        for (const [how, d] of [['B facing up', PAD.UP], ['B facing down', PAD.DOWN], ['B facing left', PAD.LEFT], ['B facing right', PAD.RIGHT]] as const) {
-            tries.push({ how, x: px(cx, ox), y: px(cy, oy), pads: [d, PAD.B] });
-        }
-    }
-    for (const t of tries) {
-        e.load(s0);
-        e.w16(SITE, 0);
-        e.place(t.x, t.y);
-        e.step(0);
-        let hit = false;
-        for (const pad of t.pads) {
-            for (let f = 0; f < (pad === PAD.B ? 6 : 20); f++) {
-                e.step(pad === PAD.B ? (f < 2 ? PAD.B : 0) : pad);
-                if (e.marked() || e.room() !== room0 || e.inAnim()) { hit = true; break; }
-            }
-            if (hit) break;
-            if (pad !== PAD.B) e.run(2);
-        }
-        // Let the departure play: until the probe, or a room change (non-extracted exits).
-        let f = 0;
-        for (; f < 600 && !e.marked() && e.room() === room0; f++) e.step(f > 150 && f % 10 < 2 ? PAD.B : 0);
-        if (e.marked()) return { fired: 'probe', site: e.r16(SITE) || null, frames: f, how: t.how, state: departureState(e), room: room0 };
-        if (e.room() !== room0) return { fired: 'vanilla', site: null, frames: f, how: t.how, state: null, room: e.room() };
-        if (hit) { e.load(s0); return { fired: 'no_exit', site: null, frames: f, how: t.how, state: null, room: room0 }; }
-    }
-    e.load(s0);
-    return { fired: 'none', site: null, frames: 0, how: '', state: null, room: room0 };
-}
-
-interface RoomEntry { room: number; outcome: ArrivalOutcome | null; state: Uint8Array | null; tried: Array<{ arrival: number; edgeId: number | null; status: string; framesToControl: number }> }
 
 interface ExitResult {
     edgeId: number; sourceMap: number; targetMap: number; kind: string; sourceKind: string; trigger: string;
     shufflePool: string; extracted: boolean; preconditions: string[];
     /** The preconditions the walk set before firing (its gate). */
     gates: string[];
+    /** The cheats the departure needed: its gate set, the teleport onto the trigger, a source room without control. */
+    cheats: string[];
     entry: string; departure: Omit<Departure, 'state'>; departureState: Record<string, number> | null;
     arrival: ArrivalOutcome | null; arrivalEdgeFired: number | null;
 }
@@ -153,6 +101,8 @@ async function main(): Promise<void> {
     const h: Harness = buildHarness(raw, { music });
     const graph = h.rando.graph;
     const rom = new vmLib.ScriptRom(h.rando.base);
+    // The run cheat writes its record at file 0x3FFFE0 (Emu.stepRunningTrigger): it must be unused fill.
+    if (h.image.subarray(0x3fffe0, 0x3fffe6).some((b) => b !== 0xff)) throw new Error('0x3FFFE0..0x3FFFE5 of the harness image is in use');
     const e = await Emu.boot(h.image);
     e.run(600);
     if (e.room() !== HUB.room) throw new Error(`boot did not land in the hub (room 0x${e.room().toString(16)})`);
@@ -176,19 +126,34 @@ async function main(): Promise<void> {
         const cached = rooms.get(room);
         if (cached) return cached;
         let res: RoomEntry = { room, outcome: null, state: null, tried: [] };
-        for (const idx of entriesInto(room).slice(0, 6)) {
-            e.load(hub);
-            e.w16(W.ARRIVAL, idx);
-            e.w16(W.MARK, 0);
-            const ox = e.r16(W.ORIGIN_X), oy = e.r16(W.ORIGIN_Y);
-            e.place((77 - ox) * 16, (59 - oy) * 16);
-            for (let f = 0; f < 30 && !e.marked(); f++) e.step(PAD.DOWN);
-            const a = h.arrivals[idx];
-            const outcome = judgeArrival(e, room, a.tileX, a.tileY);
-            res.tried.push({ arrival: idx, edgeId: a.edgeId, status: outcome.status, framesToControl: outcome.framesToControl });
-            res.outcome = outcome;
-            if (outcome.status === 'OK' || outcome.status === 'TRAPPED') { res.state = e.save(); break; }
+        let noControl: { outcome: ArrivalOutcome; state: Uint8Array } | null = null;
+        const tryEntries = (flags: SceneFlag[]): boolean => {
+            for (const idx of entriesInto(room).slice(0, 6)) {
+                e.load(hub);
+                for (const f of flags) e.set({ addr: f.addr, bit: f.bit, value: 1 });
+                e.w16(W.ARRIVAL, idx);
+                e.w16(W.MARK, 0);
+                const ox = e.r16(W.ORIGIN_X), oy = e.r16(W.ORIGIN_Y);
+                e.place((77 - ox) * 16, (59 - oy) * 16);
+                for (let f = 0; f < 30 && !e.marked(); f++) e.step(PAD.DOWN);
+                const a = h.arrivals[idx];
+                const outcome = judgeArrival(e, room, a.tileX, a.tileY);
+                res.tried.push({ arrival: idx, edgeId: a.edgeId, status: outcome.status, framesToControl: outcome.framesToControl, ...(flags.length ? { sceneFlags: true } : {}) });
+                res.outcome = outcome;
+                if (outcome.status === 'OK' || outcome.status === 'TRAPPED') { res.state = e.save(); return true; }
+                // No control (a scene, a fight): keep the first landing anyway, for the teleport cheat.
+                if (outcome.status === 'NO_CONTROL' && !noControl) noControl = { outcome, state: e.save() };
+            }
+            return false;
+        };
+        if (!tryEntries([])) {
+            // The scene cheat: enter as if the room's first-visit scenes had played (sceneFlags).
+            const flags = sceneFlags(rom, room);
+            if (flags.length && tryEntries(flags)) res.sceneFlags = flags.map((f) => `$${f.addr.toString(16).toUpperCase()} bit ${f.bit}`);
         }
+        // (TS narrows `noControl` to null: it is written inside tryEntries.)
+        const kept = noControl as { outcome: ArrivalOutcome; state: Uint8Array } | null;
+        if (!res.state && kept) res = { ...res, outcome: kept.outcome, state: kept.state, withoutControl: true };
         rooms.set(room, res);
         return res;
     };
@@ -222,21 +187,31 @@ async function main(): Promise<void> {
         rectCache.set(edge.sourceMap, rects);
         const key = `${edge.sourceKind}:${edge.triggerIndices[0]}`;
         const rect = rects.get(key);
-        const base: Omit<ExitResult, 'entry' | 'departure' | 'departureState' | 'arrival' | 'arrivalEdgeFired'> = {
+        const base: Omit<ExitResult, 'entry' | 'departure' | 'departureState' | 'arrival' | 'arrivalEdgeFired' | 'cheats'> = {
             edgeId: edge.id, sourceMap: edge.sourceMap, targetMap: edge.targetMap, kind: edge.kind, sourceKind: edge.sourceKind,
             trigger: key, shufflePool: edge.shufflePool, extracted: extractedIds.has(edge.id),
             preconditions: [...edge.preconditions, ...(edge.alternativeConditions ?? [])].map((p) => p.text),
             gates: (edge.preconditions ?? []).filter((p) => p.set).map((p) => p.text),
         };
         if (!entry.state || !rect) {
-            results.push({ ...base, entry: entry.outcome?.status ?? 'NO_ENTRY', departure: { fired: 'none', site: null, frames: 0, how: rect ? 'room not entered' : 'no rect', room: edge.sourceMap }, departureState: null, arrival: null, arrivalEdgeFired: null });
+            results.push({ ...base, cheats: [], entry: entry.outcome?.status ?? 'NO_ENTRY', departure: { fired: 'none', site: null, frames: 0, how: rect ? 'room not entered' : 'no rect', room: edge.sourceMap }, departureState: null, arrival: null, arrivalEdgeFired: null });
             continue;
         }
         e.load(entry.state);
         e.w16(W.ARRIVAL, ARRIVAL_WAIT);
         e.w16(W.MARK, 0);
         for (const p of edge.preconditions ?? []) if (p.set) e.set(p.set);
-        const dep = fire(e, edge.sourceKind, rect, edge.character ?? null);
+        // The teleport writes the gate again every frame it forces: some rooms clear a gate flag each frame (0x18 clears $22E9 bit 3).
+        const hold = (): void => { for (const p of edge.preconditions ?? []) if (p.set) e.set(p.set); };
+        let dep = fire(e, edge.sourceKind, rect, edge.character ?? null, entry.withoutControl === true, hold);
+        // Dog-only holes check "the Boy is not with the Dog" ($2261 bit 1) in a subroutine the graph's
+        // preconditions do not see (0x72's holes, $98:8C46): if the exit did not fire, set it and teleport again.
+        const extra: string[] = [];
+        if (dep.fired !== 'probe' && edge.character === 'dog') {
+            e.set(DOG_ALONE);
+            const again = fire(e, edge.sourceKind, rect, 'dog', true, () => { hold(); e.set(DOG_ALONE); });
+            if (again.fired === 'probe' || dep.fired === 'none') { dep = again; extra.push('Dog alone ($2261 bit 1)'); }
+        }
         let arrival: ArrivalOutcome | null = null;
         let firedEdge: number | null = null;
         if (dep.fired === 'probe') {
@@ -254,7 +229,8 @@ async function main(): Promise<void> {
             arrival = judgeArrival(e, edge.targetMap, edge.tileX, edge.tileY);
         }
         const { state, ...depOut } = dep;
-        results.push({ ...base, entry: entry.outcome!.status, departure: depOut, departureState: state, arrival, arrivalEdgeFired: firedEdge });
+        const cheats = [...(base.gates.length ? ['gate set'] : []), ...(dep.how.startsWith('teleport') ? ['teleport onto the trigger'] : []), ...(dep.how.startsWith('run trigger') ? ['trigger run where the character stands'] : []), ...(entry.sceneFlags ? [`scenes skipped (${entry.sceneFlags.join(', ')})`] : []), ...(entry.withoutControl ? ['source room without control'] : []), ...extra];
+        results.push({ ...base, cheats, entry: entry.outcome!.status, departure: depOut, departureState: state, arrival, arrivalEdgeFired: firedEdge });
         if (results.length % 25 === 0) console.log(`  ${results.length}/${todo.length}  ${((Date.now() - t0) / 1000).toFixed(0)} s  ${e.frames} frames`);
     }
 
@@ -303,7 +279,7 @@ async function main(): Promise<void> {
         }
     }
 
-    const roomOut = [...rooms.values()].map((r) => ({ room: r.room, outcome: r.outcome, tried: r.tried }));
+    const roomOut = [...rooms.values()].map((r) => ({ room: r.room, outcome: r.outcome, tried: r.tried, ...(r.sceneFlags ? { sceneFlags: r.sceneFlags } : {}), ...(r.withoutControl ? { withoutControl: true } : {}) }));
     fs.mkdirSync(path.dirname(JSON_OUT), { recursive: true });
     // The plan each fixed arrival ran: a test counts only for that plan (door-fixes.ts).
     let fixPlans: Record<string, string> = Object.fromEntries([...h.fixes].map(([id, f]) => [String(id), f.notes.join('; ')]));
@@ -332,7 +308,7 @@ async function main(): Promise<void> {
     console.log('departures', count(results.map((r) => r.departure.fired)));
     console.log('arrivals', count(results.map((r) => r.arrival?.status ?? '-')));
     if (cross.length) console.log('cross', count(cross.map((c) => c.outcome.status)));
-    console.log(`wrote ${path.relative(ROOT, JSON_OUT)} (${e.frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+    console.log(`wrote ${path.relative(ROOT, MERGE_INTO ?? JSON_OUT)} (${e.frames} frames, ${((Date.now() - t0) / 1000).toFixed(0)} s)`);
     process.exit(0);
 }
 

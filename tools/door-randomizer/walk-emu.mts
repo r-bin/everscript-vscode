@@ -30,11 +30,22 @@ export const W = {
     SONG: 0x7e0e4d,
     VOLUME: 0x7e009a,
     FADE: 0x7e009b,
+    STEP_LATCH: 0x7e2429,
+    STEP_TABLE: 0x7e1064, // 24-bit pointer to the room's step-on records ($8F:ACBD)
+    STEP_TABLE_SIZE: 0x7e1062, // their size in bytes, 6 per record // the step-on box the character stands in ($FFFF none): a box fires only when it differs
     MARK: 0x7e0000 + MARK_ADDR,
     ARRIVAL: 0x7e0000 + ARRIVAL_ADDR,
 } as const;
 
-export const PAD = { B: 0x8000, SELECT: 0x2000, UP: 0x0800, DOWN: 0x0400, LEFT: 0x0200, RIGHT: 0x0100 } as const;
+/** The step-on gate's `BNE` after `LDA $003C,Y / BIT #$4000` ($8F:B07E, file offset in HiROM; map_collision_mechanics.md §7.2). */
+const GATE_BNE_FILE = 0x0fb07e;
+/** The B dispatcher's `BEQ` after `BIT #$8000` on the tile in front ($8F:CE46, file offset in HiROM). */
+const INTERACT_BEQ_FILE = 0x0fce46;
+/** Six bytes of the 4 MB image no build uses ($FF:FFE0, below the bank's last 32 bytes): the run cheat's record. */
+const RUN_RECORD_BUS = 0xffffe0;
+const RUN_RECORD_FILE = 0x3fffe0;
+
+export const PAD ={ B: 0x8000, SELECT: 0x2000, UP: 0x0800, DOWN: 0x0400, LEFT: 0x0200, RIGHT: 0x0100 } as const;
 const DIRS = [['UP', PAD.UP, 0, -1], ['DOWN', PAD.DOWN, 0, 1], ['LEFT', PAD.LEFT, -1, 0], ['RIGHT', PAD.RIGHT, 1, 0]] as const;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -78,7 +89,51 @@ export class Emu {
         else this.w16(a, w.value);
     }
     step(pad = 0): void { this.M._setJoypadInput(pad); this.M._mainLoop(); this.frames++; }
+
+    /**
+     * One frame in which the step-on gate walks the step-on boxes whatever the collision word under the
+     * character says: its `BNE` on bit 14 (`$8F:B07E`) becomes `BRA` in the running ROM for the frame, and
+     * the latch `$2429` is cleared first, so the box the character stands in fires (the teleport cheat).
+     * A write to the collision word `+0x3C` does not do it: the frame recomputes the word before the gate.
+     */
+    stepForcingStepOn(pad = 0): void {
+        const M = this.M;
+        if (M._readRomByte(GATE_BNE_FILE) !== 0xd0) throw new Error('$8F:B07E is not the step-on gate\'s BNE (another release?)');
+        M._writeRomByte(GATE_BNE_FILE, 0x80);
+        try { this.w16(W.STEP_LATCH, 0xffff); this.step(pad); } finally { M._writeRomByte(GATE_BNE_FILE, 0xd0); }
+    }
     run(n: number, pad = 0): void { for (let i = 0; i < n; i++) this.step(pad); }
+
+    /**
+     * One frame in which B searches the B-trigger boxes in front of the character whatever the tile there
+     * says: the B dispatcher's `BEQ` on bit 15 (`$8F:CE46`, map_collision_mechanics.md §7.1) becomes two
+     * `NOP`s for the frame (the teleport cheat for B-triggers: a box whose tile lost its bit, or no tile).
+     */
+    stepForcingInteract(pad = 0): void {
+        const M = this.M;
+        if (M._readRomByte(INTERACT_BEQ_FILE) !== 0xf0) throw new Error('$8F:CE46 is not the B dispatcher\'s BEQ (another release?)');
+        const rel = M._readRomByte(INTERACT_BEQ_FILE + 1);
+        M._writeRomByte(INTERACT_BEQ_FILE, 0xea); M._writeRomByte(INTERACT_BEQ_FILE + 1, 0xea);
+        try { this.step(pad); } finally { M._writeRomByte(INTERACT_BEQ_FILE, 0xf0); M._writeRomByte(INTERACT_BEQ_FILE + 1, rel); }
+    }
+
+    /**
+     * One frame in which the step-on search sees a one-record table holding trigger `id` around the
+     * character's own cell, so trigger `id` (a step-on or a B-trigger: both records are
+     * `y1 x1 y2 x2 id`) runs where the character stands (the run cheat: no walking, no placing). The record
+     * goes into unused ROM of the 4 MB image; the table pointer `$1064` and its size `$1062` (bytes) are
+     * restored after the frame.
+     */
+    stepRunningTrigger(id: number, pad = 0): void {
+        const M = this.M;
+        const [x, y] = this.pos();
+        const cx = (x >> 4) + this.r16(W.ORIGIN_X), cy = (y >> 4) + this.r16(W.ORIGIN_Y);
+        const rec = [cy, cx, cy + 1, cx + 1, id & 0xff, id >> 8];
+        for (let i = 0; i < 6; i++) M._writeRomByte(RUN_RECORD_FILE + i, rec[i]);
+        const ptr = this.r16(W.STEP_TABLE), bank = this.r8(W.STEP_TABLE + 2), size = this.r16(W.STEP_TABLE_SIZE);
+        this.w16(W.STEP_TABLE, RUN_RECORD_BUS & 0xffff); this.w8(W.STEP_TABLE + 2, RUN_RECORD_BUS >> 16); this.w16(W.STEP_TABLE_SIZE, 6);
+        try { this.stepForcingStepOn(pad); } finally { this.w16(W.STEP_TABLE, ptr); this.w8(W.STEP_TABLE + 2, bank); this.w16(W.STEP_TABLE_SIZE, size); }
+    }
 
     save(): Uint8Array {
         const p = this.M._saveState();
@@ -108,6 +163,14 @@ export class Emu {
         const a = 0x7e0000 + this.active();
         this.w16(a + 0x1a, x);
         this.w16(a + 0x1c, y);
+    }
+
+    /** Put the other character `dx` px beside the active one (the teleport cheat: door scripts walk both to a spot and wait for both). */
+    placePartner(dx = -12): void {
+        const other = 0x7e0000 + (this.active() === W.BOY ? W.DOG : W.BOY);
+        const [x, y] = this.pos();
+        this.w16(other + 0x1a, x + dx);
+        this.w16(other + 0x1c, y);
     }
 }
 

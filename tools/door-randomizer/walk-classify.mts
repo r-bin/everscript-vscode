@@ -62,16 +62,27 @@ function exitDecision(e: any): Decision {
         return d('cutscene', 'branch of a multi-target trigger', `on a fresh save the trigger took #${w.arrivalEdgeFired} → ${hx(taken.targetMap)}; the target depends on state`);
     }
     const sk = skipped.get(e.id);
+    // A cheat that changes room without the probe set off something else (a scene): an extracted exit
+    // always reaches the probe. Even landing in the exit's own target is no proof then (0x0D → 0x11).
+    const cheated = (w?.cheats ?? []).some((c: string) => c !== 'gate set');
+    if (cheated && w?.departure.fired === 'vanilla' && (w.extracted || w.arrival?.status === 'WRONG_ROOM')) {
+        return d('unverified', 'a cheat fired something else', `${w.departure.how} ended in ${(w.arrival?.visited ?? []).map(hx).join(' → ')}, not through this exit`);
+    }
     // A trigger that runs without leaving on a fresh save is gated, not a scene: a later save may take it.
     if (w?.departure.fired === 'no_exit') return d('unverified', 'trigger runs without leaving on a fresh save', 'dialogue or a story-gated branch: walk it from a later save');
     if (sk?.reason === 'duplicate_branch_load_map') return d('keep', 'same door as another edge', `${sk.detail}: its trigger reaches the same load_map`);
     if (sk && (w?.arrival?.status === 'OK' || w?.departure.fired === 'vanilla')) return d('fix', `extractor skips it: ${sk.reason}`, sk.detail);
     if (!w || w.departure.fired === 'none') {
-        const why = w?.departure.how === 'room not entered' ? 'source room gives no control on a fresh save' : e.preconditions.length ? `gated: ${e.preconditions.map((p: any) => p.text).join(' & ')}` : 'not reached on a fresh save';
+        // Not fired even with the walk's cheats (gate set, teleport, run, scenes skipped, walk-doors.mts).
+        const why = w?.departure.how === 'room not entered' ? 'source room gives no control on a fresh save'
+            : (w?.cheats ?? []).includes('source room without control') ? 'source room gives no control, even with its scenes skipped'
+            : e.preconditions.length ? `gated: ${e.preconditions.map((p: any) => p.text).join(' & ')}` : 'not fired, even teleported onto it or run in place';
         return d('unverified', why, others.length ? `trigger has ${others.length} other branch(es)` : '');
     }
-    // The walk sets the exit's gate before firing it (walk-doors.mts): say so, a fresh save would not take it.
-    const gate = w.gates?.length ? `walked with its gate set: ${w.gates.join(' & ')}` : '';
+    // The walk sets the exit's gate before firing it, and teleports onto a trigger no walk-in fires
+    // (walk-doors.mts): say so, a fresh save would not take it that way.
+    const other = (w.cheats ?? []).filter((c: string) => c !== 'gate set');
+    const gate = [w.gates?.length ? `walked with its gate set: ${w.gates.join(' & ')}` : '', other.length ? `cheats: ${other.join(', ')}` : ''].filter(Boolean).join('; ');
     const and = (x: string) => [x, gate].filter(Boolean).join('; ');
     if (others.length && e.kind !== 'cutscene_door') return d('keep', 'door (multi-target trigger)', and(`other branches: ${others.map((b: any) => '#' + b.id + '→' + hx(b.targetMap)).join(', ')}`));
     if (e.kind === 'cutscene_door') return d('keep', 'door with a departure scene', and('the scene stays with the exit'));
@@ -156,7 +167,7 @@ if (argv.includes('--verdicts')) {
     for (const e of graph.edges) {
         const w = exitOf.get(e.id);
         const walkText = !w ? '' : w.departure.fired === 'probe'
-            ? (w.arrivalEdgeFired !== e.id ? `took #${w.arrivalEdgeFired}` : (w.arrival?.status ?? 'fired'))
+            ? (w.arrivalEdgeFired !== e.id ? `took #${w.arrivalEdgeFired}` : (w.arrival?.status ?? 'fired')) + (w.cheats?.length ? ` (${w.cheats.join(', ')})` : '')
             : `not fired (${w.departure.fired}${w.departure.how ? ': ' + w.departure.how : ''})`;
         verdicts.set(e.id, { exit: null, walk: walkText, entrance: null });
     }

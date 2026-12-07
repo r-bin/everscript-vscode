@@ -279,6 +279,11 @@ When the player presses the **B** button, before any B-trigger bounding boxes ar
    The Map Editor provides:
    - **Special tab -> Interact group:** Allows painting **Force 1** (sets Bit 15) or **Force 0** (clears Bit 15) overrides on any tile.
    - **Bottom bar -> Interact toggle:** Visual overlay (default off) displaying the state of each cell: `forced 1` (green F1), `forced 0` (red F0), natural `1` (amber 1), or default `0` (faint 0).
+6. **A check before the bit-15 test (measured 2026-12-07, headless snes9x, US).**
+   Before the tile test, `$8F:CE15 JSR $ABED` returns carry; clear skips to `$8F:CE89` and no B-box is
+   searched. In the Metroplex hub `0x48`, pressing B next to or inside a terminal's box never reached
+   `$8F:CE43`. What `$ABED` checks there is open. The door walk fires those boxes through the step-on
+   search instead (`$1064` pointed at the record, `tools/door-randomizer/walk-emu.mts` `stepRunningTrigger`).
 
 ---
 

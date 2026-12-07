@@ -32,9 +32,11 @@ frames, 2 h 17 min under the heat governor). How the harness works: [README](../
 2. **The walk.** For each of the 786 trigger exits (step-on and B):
    - enter the source room through a real arrival (several are tried until one gives control);
    - switch to the Dog or the Boy when the edge needs one character;
-   - set the exit's gate (its preconditions that carry a write: one flag, or one cell `==` a
-     constant), so a branch a fresh save does not take fires as itself (since 2026-12-07);
+   - set the exit's gate (its preconditions that carry a write: one flag, one cell read as a truth
+     value, or one cell `==` / `!=` a constant), so a branch a fresh save does not take fires as itself
+     (since 2026-12-07);
    - walk onto the trigger from each side, or press B in it;
+   - if that does not fire it, cheat (§1.1);
    - take the exit's own arrival;
    - judge it.
 3. **Judging an arrival.**
@@ -56,8 +58,42 @@ frames, 2 h 17 min under the heat governor). How the harness works: [README](../
 
    A full 395 × 395 run would be about 50 hours; the classes cover the same hand-over states.
 
+### 1.1 Cheats for exits a fresh save cannot reach (2026-12-07)
+
+108 exits were untested: the trigger never fired, or the source room never gave control. The walk now
+alters WRAM (and, for a frame, the running ROM) to reach them. Each exit records the cheats it needed
+(`cheats` in the walk JSON); the World tab shows them in the walk's text. How each works:
+[tools/door-randomizer/README.md](../../tools/door-randomizer/README.md#door-walk).
+
+| Cheat (the main one an exit needed) | What it does | Exits |
+|---|---|---:|
+| Teleport onto the trigger | Character in the box, partner beside it, step-on gate forced (`$8F:B07E BNE` → `BRA`), gate flags written every frame | 54 |
+| Run the trigger | The step-on table pointer `$1064` aimed for one frame at a one-record table holding the trigger's id, around the character | 14 (Metroplex `0x48` terminals, `0x43`, `0x54`, `0x06` #26) |
+| Dog alone | `$2261` bit 1 for Dog-only exits (the Dog-maze holes test it in `$98:8C46`) | 5 (`0x72` holes) |
+| Skip first-visit scenes | Enter the source room with every flag its enter script tests as `if! (!flag)` set | 3 (`0x11`, `0x5a`) |
+| Teleport from a room with its scene running | The landing kept without control, then the teleport | 2 (`0x5c` raptors) |
+| Gate set (the widened writer: truth values, `!=`) | Only the gate | 1 (#562) |
+| None | The source room gave control in today's harness (`0x55`, `0x56`, `0x58`); the full walk predates v0.518–v0.521 | 8 |
+
+**Result: 87 of the 108 now fire through their own exit and are judged like the others** (their own
+arrival: 78 OK, 6 no control, 2 trapped, 1 bounced). 21 stay
+unverified, each with its reason (`pool.json`):
+- **Source room without control, even with its scenes skipped** (8): `0x14`, `0x1e` (Vigor),
+  `0x22` (forest maze state), `0x46` (lab). During a scene the step-on gate does not run, so neither
+  cheat fires anything there.
+- **A cheat set off something else** (6): `0x0d` #67–#70 (a story box over the hall sends the party
+  to `0x11`), #342 and #370 left the room without their extracted exit. An extracted exit always reaches
+  the probe, so landing in the right room this way is no proof.
+- **Not fired even teleported or run in place** (6): #215 (`0x37`, the script plays a scene first),
+  #335–#337 (`0x48`), #340 (`0x49`: needs `$2264` bit 5 or `$22EB` bit 3, an `||` gate the graph
+  does not record), #565 (`0x74` prison: `$2351` must equal the cell number, tested in a subroutine).
+- **Gated** (1): #564, a gate with two parts the walk cannot both write.
+
+A cheat is not the game: a cheated exit proves its departure and arrival, not that a player can reach
+the trigger.
+
 **Limits.**
-- This is a fresh save. Exits behind story flags, closed doors or bosses are not reached. In a
+- This is a fresh save, cheated where §1.1 says. Exits behind story flags, closed doors or bosses are not reached. In a
   randomizer the player can reach any room early, so fresh-save results still matter.
 - "Did not fire" can also mean the harness could not reach the trigger.
 - snes9x is never the accuracy reference (`reference-emulators` skill). This walk finds candidates;
@@ -78,6 +114,8 @@ frames, 2 h 17 min under the heat governor). How the harness works: [README](../
 | Died on arrival | 1 | `#82 0x13 → 0x20` Timberdrake clearing (fresh-save fight) |
 | Did not fire | 321 | 179 self-loops, 28 Windwalker flights (they need the flight menu), 39 with known conditions, 75 others (closed doors, story gates, Dog-only holes whose script checks a flag) |
 | Source room never gave control | 61 | 11 rooms (§3.4) |
+
+The table is the walk before the cheats; §1.1 has what the cheats added.
 
 ### 2.1 What the matrix shows (with hygiene)
 
@@ -165,7 +203,8 @@ Every arrival into them gave no control on a fresh save:
 - `0x5a` Acid Rain giver
 - `0x5c` raptors
 
-Their 61 exits are untested.
+Their 61 exits were untested. Today `0x11`, `0x55`, `0x56`, `0x58`, `0x5a` and `0x5c` give their exits up
+(§1.1); `0x14`, `0x1e`, `0x22` and `0x46` do not, nor `0x52`'s #370 (its scene leaves without the exit).
 
 ---
 
@@ -301,5 +340,6 @@ The decision per transition (remove, cutscene, fix, keep), made by `walk-classif
 2. Pools: Dog-only and Boy-only entrances apart; camera trips, multi-target triggers and Windwalker
    flights out.
 3. Carry the source state for the arrivals in §4.4 (D4).
-4. A mid-game save (flags of each act set) to reach the 61 untested exits and the story-gated doors.
+4. The 21 exits the cheats do not reach (§1.1): a mid-game save for `0x14`, `0x1e`, `0x22`, `0x46`;
+   preconditions read through calls and `||` gates for #340, #565.
 5. Confirm §3.1 and §3.3 in MesenCE.

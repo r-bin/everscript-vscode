@@ -86,14 +86,35 @@ rules there, not here.
   - `$B3:8000`+ holds a plain, a hygiene and (when it has one) a fixed arrival per extracted exit, plus a
     raw `load_map` for each room no extracted arrival reaches.
   - The scratch words are `$25FA`–`$25FF`, at the end of the save area, kept across `load_map`.
-- `walk-emu.mts` drives the core: save/load, WRAM, `judgeArrival` (landing, control, music).
+- `walk-emu.mts` drives the core: save/load, WRAM, `judgeArrival` (landing, control, music), the forced
+  step-on and interact gates and the run cheat.
+- `walk-fire.mts` fires one exit: the walk-ins, B presses and the cheats below; trigger rects; scene flags.
 - `--arrivals 414,609` limits the matrix to some arrivals; `--rooms` limits the walk to some source rooms.
 - `--edges 219,204` walks only those exits (plus the class representatives with `--classes-from`);
   `--merge-into out/door-randomizer/walk-doors.json` puts their exits and arrival runs into an earlier
   walk instead of writing a new file. Then run `walk-classify.mts --verdicts` again.
 - **Gates.** Every exit is walked with its gate set: the preconditions that carry a write
-  (`EdgePrecondition.set`, one flag or one cell `==` a constant) are written just before firing, so a
-  branch a fresh save does not take (`ACT1_RAPTORS_FOUGHT`, `WINDWALKER_LOCATION_HELPER == 1`) fires as itself.
+  (`EdgePrecondition.set`: one flag, one cell read as a truth value, or one cell `==` / `!=` a constant) are
+  written just before firing, so a branch a fresh save does not take (`ACT1_RAPTORS_FOUGHT`,
+  `WINDWALKER_LOCATION_HELPER == 1`, `PRISON_TOWN_EXIT != 0`) fires as itself.
+- **Cheats**, for exits a fresh save cannot reach (each exit's `cheats` lists the ones it needed; the
+  World tab shows them in the walk's text):
+  - *Teleport onto the trigger.* When no walk-in fires a step-on box (a wall, a closed door in the way),
+    the character is put inside it (centre, then corners), the partner 12 px beside it (door scripts walk
+    both to a spot and `wait` for both), and the step-on gate is forced: `$8F:B07E BNE` becomes `BRA` in
+    the running ROM for up to 30 frames, until the latch `$2429` catches the box. The gate is written
+    again every forced frame (room `0x18` clears `$22E9` bit 3 each frame). For B boxes: stand in or next
+    to the box, face it, press B with the bit-15 test (`$8F:CE46 BEQ`) turned into `NOP`s.
+  - *Run the trigger.* Last: the step-on table pointer (`$1064`, size `$1062`) points for one frame at a
+    one-record table around the character, written at file `0x3FFFE0` (unused `$FF` fill, checked), with
+    the trigger's id. Any step-on or B record runs where the character stands (Metroplex `0x48`'s
+    terminals, whose B never reaches the box search).
+  - *Skip first-visit scenes.* When no arrival into a source room gives control, it is entered again with
+    every flag its enter script tests as `if! (!flag)` set (not `IN_ANIMATION`): 0x11 `$22DF` bit 6,
+    0x5A `$2258` bit 0, … If that fails too, the landing with the scene running is kept and only the
+    teleport is tried (it rarely fires: the gate does not run during a scene).
+  - *Dog alone.* A Dog-only exit that does not fire gets `$2261` bit 1 (the Boy away) and is teleported
+    again: the Dog-maze holes test it in a subroutine (`$98:8C46`) the graph's preconditions do not see.
 - **Boot.** The harness skips the game's start, so it sets `JUNGLE_START_FLAGS_22AB` bit `$40` (the jungle
   landing played). Without it every arrival into `0x38` replays the landing and reads as a scene.
 - `--own plain|hygiene|fixed|music` picks the arrival a walked exit runs. `music` is the music test: only

@@ -42,16 +42,20 @@ export function readsOpaque(n: Node): boolean {
 export interface PreconditionWrite { addr: number; bit?: number; width?: 1 | 2; value: number }
 
 /**
- * The write that makes `n` hold as `want`, when it is one flag or one cell `==` / `!=` a constant (the door
- * walk sets gates with it); null for anything else.
+ * The write that makes `n` hold as `want`, when it is one flag, one cell read as a truth value, or one cell
+ * `==` / `!=` a constant (the door walk sets gates with it); null for anything else. A cell that must differ
+ * from a constant gets 1, or 0 when the constant is 1 or more: any value other than the constant makes it hold.
  */
 export function preconditionWrite(n: Node, want: boolean, reads: TermKey[]): PreconditionWrite | null {
     if (reads.length !== 1) return null;
     const k = reads[0];
+    const widthOf = (cell: Node & { k: 'read' }): 1 | 2 => ((cell.term.spec as { width?: number }).width === 1 ? 1 : 2);
     if (n.k === 'read' && k.bit !== undefined) return { addr: k.addr, bit: k.bit, value: want ? 1 : 0 };
-    if (n.k !== 'binary' || (n.op !== '==' && n.op !== '!=') || (n.op === '==') !== want) return null;
+    if (n.k === 'read') return { addr: k.addr, width: widthOf(n), value: want ? 1 : 0 };
+    if (n.k !== 'binary' || (n.op !== '==' && n.op !== '!=')) return null;
     const [cell, c] = n.left.k === 'read' && n.right.k === 'const' ? [n.left, n.right] : n.right.k === 'read' && n.left.k === 'const' ? [n.right, n.left] : [null, null];
     if (!cell || !c || k.bit !== undefined) return null;
-    const width = (cell.term.spec as { width?: number }).width === 1 ? 1 : 2;
-    return { addr: k.addr, width, value: c.value & (width === 1 ? 0xFF : 0xFFFF) };
+    const width = widthOf(cell);
+    const v = c.value & (width === 1 ? 0xFF : 0xFFFF);
+    return { addr: k.addr, width, value: (n.op === '==') === want ? v : v === 0 ? 1 : 0 };
 }

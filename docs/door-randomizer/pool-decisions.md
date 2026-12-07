@@ -37,7 +37,7 @@ The pipeline exists in parts:
 | **1. Find the transitions** | `buildWorldGraph` (`script-model/world-graph.ts`): 906 edges | Tell doors from the transitions in §2 and §4 by rule, not by room id (§1.1) |
 | **2. Split departure from arrival** | `extractEdgeExitScript` (`script-model/exit-block-audit.ts`) | Everything the target room reads belongs to the arrival (§1.2) |
 | **3. Move the arrival** | `runDoorRandomizer` (`tools/door-randomizer/extract.mts`): 437 extracted (395 before v0.518.0) | Followers of a shared `load_map` (§3.6, resolved) |
-| **4. Prove it** | `walk-doors.mts`: walk + exit × entrance matrix | A mid-game save, so story-gated exits can be reached (§5) |
+| **4. Prove it** | `walk-doors.mts`: walk + exit × entrance matrix, cheats for exits a fresh save does not reach ([door-walk.md](door-walk.md) §1.1) | A mid-game save for the 4 rooms the cheats do not open (§5) |
 | **5. Decide the pool** | `walk-classify.mts` → `pool.json` | The logic solver reads `pool.json` and the edges' story conditions |
 
 ### 1.1 Rules that find "not a door"

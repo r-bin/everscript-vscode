@@ -2,6 +2,7 @@
  "//": "Test tiers (docs/cleanup.md 6.6, guide \u00a74). unit: no ROM, no browser, no built cores. rom: needs a ROM from the ROM library (skips without). dom: headless Chromium (Playwright). emulator: the built snes9x cores. Every tests/**/*.test.js is in one tier or in manual. Run: node tools/test.mts <tier...>",
  "unit": [
   "tests/script-model/classify.test.mts",
+  "tests/script-model/precondition-write.test.mts",
   "tests/script-model/world-graph.test.mts",
   "tests/door-randomizer/door-randomizer.test.mts",
   "tests/memory/dark-forest-maze.test.mts",
