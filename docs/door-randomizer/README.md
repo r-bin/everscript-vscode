@@ -1,6 +1,6 @@
 # Door Randomizer (Zelda 3-Style)
 
-Status: **Phase 0 audit built (`🟨`); Phases 1–4 not started (`🟥`).** See [progress.md](progress.md) for current readiness, full-ROM block-detection evaluation, and what remains.
+Status (2026-12-07, v0.520.0): **chaos seeds work end to end (`🟨`)**: 437 trigger doors extracted to the 4th MB, shuffled by pre-defined rules (no logic yet), a fix per arrival, proven by the door walk, generated, drawn and played in the World tab ([world-tab-seeds.md](world-tab-seeds.md)). See [progress.md](progress.md) for what is done and what remains, [../todo/door-randomizer.md](../todo/door-randomizer.md) for the open work.
 
 ## Documents
 

@@ -6,7 +6,26 @@ Legend: 🟩 tested and working · 🟨 in progress, or works with a known gap �
 
 ---
 
-## 0. Executive Summary (2026-12-05, `v0.490.1`)
+## 0. Status (2026-12-07, `v0.520.0`)
+
+The randomizer took another road than the Phase 1–4 plan below: no custom portal opcode. Every trigger
+door's arrival (its next-room prep and `load_map`) is moved into the 4th MB, and the `load_map` in place
+becomes a 5-byte `call` + `end` to it (skill `door-randomizer` §3). Chaos rewires the calls.
+
+| Step | State | Where |
+|---|---|---|
+| Extraction: all 437 trigger doors, 57 skipped (shared subroutines, non-trigger exits) | 🟩 | [door-fixes.md](door-fixes.md), `src/games/evermore/door-randomizer/` |
+| Chaos wiring: paired doors 2-way, drops among drops, seeded | 🟩 | `door-randomizer/chaos.ts` |
+| Arrival hygiene + a fix per arrival (IN_ANIMATION, carried cells, character, landing) or kept vanilla | 🟨 | [door-contract.md](door-contract.md), [door-fixes.md](door-fixes.md) |
+| Door walk: every exit, every arrival after 9 departure classes; the fix test | 🟨 | [door-walk.md](door-walk.md); US ROM only, fresh save only |
+| Seeds in the World tab: Generate, drawn on the Map Atlas, workarounds and proof per connection, ▶ Play | 🟩 | [world-tab-seeds.md](world-tab-seeds.md) |
+| Every connection of a seed proven (a seed walk) | 🟥 | [../todo/door-randomizer.md](../todo/door-randomizer.md) |
+| Reachability, logic, music lookahead, pseudo rooms | 🟥 | [open-problems.md](open-problems.md) |
+
+Seed 42 today: 202 shuffled connections proven, 6 with untested workarounds, 0 failed, 73 not walked,
+213 kept vanilla. The summary below is the 2026-12-05 state, kept for its detector evaluation.
+
+## 0a. Executive Summary (2026-12-05, `v0.490.1`)
 
 ### How far are we in the process?
 - **Phase 0 (Automated Door & Invariant Audit): 🟨 Built, needs cleanup.** `src/games/evermore/script-model/` and `tools/script-classify/` (`npm run script:classify`) scan all **127 rooms / 2,396 scripts** with zero crashes, classify script purposes, decompose exit paths, extract entrances, and audit enter-script invariants.
