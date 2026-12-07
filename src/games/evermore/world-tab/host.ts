@@ -3,7 +3,7 @@
 
 import { ScriptRom, decodeAt, facts } from '../script-vm';
 import {
-    buildDoorContract, buildWorldGraph, doorVerdicts, extractEdgeExitScript, flagName, inspectTransitionGlobals, memoryName,
+    buildDoorContract, buildWorldGraph, doorExclusions, doorVerdicts, extractEdgeExitScript, flagName, inspectTransitionGlobals, memoryName,
     readDarkForestLayout, splitDarkForestGraph,
     type DoorCompatSummary, type DoorContract, type DoorVerdict, type EdgeExitScript, type TransitionGlobalInfo, type WorldEdge, type WorldGraph,
 } from '../script-model';
@@ -61,6 +61,7 @@ function graphFor(deps: WorldHostDeps): WorldGraph | null {
     _cache.graph = graph;
     const forest = readDarkForestLayout(sr);
     _cache.splitGraph = forest ? splitDarkForestGraph(graph, forest) : null;
+    for (const g of [graph, _cache.splitGraph]) if (g) markExclusions(g, entry.rom);
     return graph;
 }
 
@@ -71,6 +72,15 @@ function verdictsFor(graph: WorldGraph, rom: Rom): Map<number, DoorVerdict> {
     let v = _verdicts.get(graph);
     if (!v) { v = identifyEvermoreVariant(rom) === 'us' ? doorVerdicts(graph) : new Map(); _verdicts.set(graph, v); }
     return v;
+}
+
+/** Doors the randomizer keeps vanilla by choice (door-exclusions.ts); the Door Rando view toggles them. */
+function markExclusions(g: WorldGraph, rom: Rom): void {
+    const verdicts = verdictsFor(g, rom);
+    for (const e of g.edges) {
+        const list = doorExclusions(g, e, verdicts);
+        if (list.length) e.randoExclusions = list;
+    }
 }
 
 function edgeScriptFor(variant: string, edge: WorldEdge, rom: Rom): EdgeExitScript {

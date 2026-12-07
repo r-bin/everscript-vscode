@@ -140,6 +140,26 @@ After both rounds, 147 of the 169 tested arrivals pass after every departure cla
 - **Enter scripts leave through `0xA4`, not `start`.** The rule about thread-shared doors had to follow trigger
   calls (knowledge `opcodes/a4.md`).
 
+### 4.6 Kept vanilla by choice: Dog-only doors and boss rooms (on by default)
+
+Not broken, left out on purpose (`script-model/door-exclusions.ts`, owner 2026-12-07). Both are on by
+default in the randomizer and in the World tab's **Door Rando** view (toggles *Exclude Dog-only doors*,
+*Exclude boss rooms*). `--shuffle-dog-doors` / `--shuffle-boss-rooms` turn them off.
+
+| Exclusion | Rule | US, seed 7 |
+|---|---|---|
+| Dog-only door | Either direction needs the Dog: `edge.character === 'dog'`, or the walk reached the entrance with the Dog only. Both directions stay, because the Boy can leave a vent he can never enter (Dog maze `0x73` ↔ `0x71`/`0x72`, Pyramid `0x55` ↔ `0x06`, pipe chutes into `0x3e`) | 50 doors |
+| Boss room | Source or target is a boss room (`BOSS_ROOMS`, the graph's `boss_arena` role, or the walk's "arrival starts a boss fight") | 57 doors |
+
+`BOSS_ROOMS` evidence: the room's scripts attach a death handler (`0x3F`, mask `0x0200`) to an entity
+they spawn, and the handler sets the fight's "defeated" flag or leaves the room. Hubs where such a
+handler only guards a room (`0x00`, `0x35`, `0x48`, `0x7E`) are not boss rooms. Unsure, left out:
+`0x27` (graveyard fight flag), `0x65` (swamp: the defeat flag is written in `0x01`).
+
+**Gap:** the pipe side rooms `0x3e` have Dog-only entrances and ordinary ones. Their exits back to
+`0x3d` (#288, #289) are not excluded, because the graph does not know which sub-room they leave from
+([open-problems.md](open-problems.md) P2).
+
 ---
 
 ## 5. Caveats

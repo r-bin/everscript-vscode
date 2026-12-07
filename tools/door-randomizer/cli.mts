@@ -22,6 +22,8 @@ interface CliOpts {
     pool: PoolFilter;
     crossActFix: boolean;
     fixes: boolean;
+    dogDoors: boolean;
+    bossRooms: boolean;
     rooms: number[] | null;
     report?: string;
     spoiler?: string;
@@ -35,6 +37,8 @@ function parseArgs(argv: string[]): CliOpts {
         pool: 'all',
         crossActFix: true,
         fixes: true,
+        dogDoors: false,
+        bossRooms: false,
         rooms: null,
         dryRun: false,
         help: false,
@@ -46,6 +50,8 @@ function parseArgs(argv: string[]): CliOpts {
         else if (a === '--chaos') opts.chaos = true;
         else if (a === '--no-cross-act-fix') opts.crossActFix = false;
         else if (a === '--no-fixes') opts.fixes = false;
+        else if (a === '--shuffle-dog-doors') opts.dogDoors = true;
+        else if (a === '--shuffle-boss-rooms') opts.bossRooms = true;
         else if (a === '--dry-run') opts.dryRun = true;
         else if (a === '--out' && i + 1 < argv.length) opts.out = argv[++i];
         else if (a.startsWith('--out=')) opts.out = a.slice(6);
@@ -88,6 +94,8 @@ function printHelp(): void {
         '  --pool <mode>         all (default) | coupled | clean',
         '  --no-cross-act-fix    Disable cross-act invariant hygiene in Chaos Mode',
         '  --no-fixes            Chaos Mode without the per-arrival fixes and vanilla locks (door-fixes.ts)',
+        '  --shuffle-dog-doors   Chaos Mode: shuffle Dog-only doors too (vents, Dog mazes; kept vanilla by default)',
+        '  --shuffle-boss-rooms  Chaos Mode: shuffle the doors of boss rooms too (kept vanilla by default)',
         '  --room <hex,hex>      Restrict extraction to source rooms (e.g. 33,34,25,51)',
         '  --report <file>       Write Markdown extraction & verification report',
         '  --spoiler <file>      Write JSON spoiler log',
@@ -123,6 +131,7 @@ function main(): void {
         pool: opts.pool,
         crossActFix: opts.crossActFix,
         fixes: opts.fixes,
+        exclude: { dogOnly: !opts.dogDoors, bossRooms: !opts.bossRooms },
         rooms: opts.rooms,
     });
 
@@ -157,6 +166,7 @@ function main(): void {
             spoiler: res.spoiler,
             allocations: res.allocations,
             skipped: res.skipped,
+            excluded: res.excluded,
         };
         writeWithMkdir(opts.spoiler, JSON.stringify(payload, null, 2));
         console.log(`Wrote spoiler JSON: ${opts.spoiler}`);

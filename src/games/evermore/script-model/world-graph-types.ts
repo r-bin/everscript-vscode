@@ -113,6 +113,8 @@ export interface WorldEdge {
     conditionsKnown?: boolean;
     /** Exit-block detection quality audit for World tab Debug Mode. */
     exitBlock?: ExitBlockAudit;
+    /** Why the randomizer may keep this door vanilla by choice (door-exclusions.ts); set by the World tab host. */
+    randoExclusions?: { kind: 'dog_only' | 'boss_room'; reason: string }[];
 }
 
 export interface EdgeConditionText {

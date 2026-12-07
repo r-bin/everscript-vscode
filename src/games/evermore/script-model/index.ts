@@ -66,6 +66,8 @@ export type {
 } from './door-contract-types';
 export { planDoorFix, vanillaCarry, landingFix, vanillaReason, hasFix, SHORT_TO_LONG } from './door-fixes';
 export type { FixContext, PrepState } from './door-fixes';
+export { DEFAULT_DOOR_EXCLUSIONS, doorExclusion, doorExclusions } from './door-exclusions';
+export type { DoorExclusion, DoorExclusionKind, DoorExclusionOptions } from './door-exclusions';
 export { doorKey, doorKeys, doorVerdicts, packDoorWalk } from './door-walk';
 export type { DoorWalkFile } from './door-walk';
 export { edgeConditions, arrivalReads, pathCache } from './edge-conditions';

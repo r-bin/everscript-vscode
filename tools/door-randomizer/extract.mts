@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import type { Instruction, RoomScripts, ScriptRom } from '../../src/games/evermore/script-vm';
 import type {
-    DoorFix, DoorVerdict, EdgeExitScript, PrepState, TransitionGlobalInfo, WorldEdge, WorldGraph, WorldNode,
+    DoorExclusion, DoorExclusionOptions, DoorFix, DoorVerdict, EdgeExitScript, PrepState, TransitionGlobalInfo, WorldEdge, WorldGraph, WorldNode,
 } from '../../src/games/evermore/script-model';
 import {
     DEFAULT_EXTENSION_OFFSET,
@@ -51,6 +51,8 @@ export interface DoorRandoOptions {
     /** Chaos mode: add each arrival's fix and keep scenes vanilla (door-fixes.ts). Default true. */
     fixes?: boolean;
     rooms?: number[] | null;
+    /** Chaos mode: doors kept vanilla by choice (door-exclusions.ts); both on by default. */
+    exclude?: Partial<DoorExclusionOptions>;
 }
 
 export interface CallSite {
@@ -128,6 +130,8 @@ export interface DoorRandoResult {
     fixes: Map<number, DoorFix>;
     /** Edges kept vanilla in chaos mode. */
     locked: number[];
+    /** Chaos mode: doors kept vanilla by choice (Dog-only, boss rooms), with why. Part of `locked`. */
+    excluded: Array<{ edgeId: number } & DoorExclusion>;
     /** load_map sites the trigger owns although a thread the room's enter script starts reaches them too. */
     threadShared: number;
 }
@@ -517,6 +521,22 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
     // Chaos fixes (door-fixes.ts): what each arrival adds so it works after any exit, and the scenes kept vanilla.
     const { fixes, locked } = chaos && (options.fixes ?? true) ? planArrivalFixes(base, graph, extracted) : { fixes: new Map<number, DoorFix>(), locked: [] as number[] };
 
+    // Doors kept vanilla by choice (door-exclusions.ts): Dog-only doors and boss rooms, unless turned off.
+    const byChoice: Array<{ edgeId: number } & DoorExclusion> = [];
+    if (chaos) {
+        const exOpts: DoorExclusionOptions = { ...model.DEFAULT_DOOR_EXCLUSIONS, ...options.exclude };
+        const verdicts: Map<number, DoorVerdict> = isUsRom(base) ? model.doorVerdicts(graph) : new Map();
+        const lockedSet = new Set(locked);
+        for (const ex of extracted) {
+            const hit = [ex.edgeId, ...ex.followers]
+                .map((id) => model.doorExclusion(graph, graph.edges[id], verdicts, exOpts) as DoorExclusion | null)
+                .find((x) => x !== null);
+            if (!hit) continue;
+            byChoice.push({ edgeId: ex.edgeId, ...hit });
+            if (!lockedSet.has(ex.edgeId)) { lockedSet.add(ex.edgeId); locked.push(ex.edgeId); }
+        }
+    }
+
     const extractedIds = extracted.map((e) => e.edgeId);
     const extractedById = new Map(extracted.map((e) => [e.edgeId, e]));
     const wiring = chaos ? buildChaosWiring(extractedIds, graph, numericSeed, new Set(locked)) : null;
@@ -638,6 +658,7 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
         verifiedExtScripts,
         fixes,
         locked,
+        excluded: byChoice,
         threadShared,
     };
 }
@@ -656,7 +677,8 @@ export function formatReportMarkdown(res: DoorRandoResult): string {
         `- Extension range: \`0x${res.extensionStartOffset.toString(16)}\` (\`$${res.extensionStartBus.toString(16).toUpperCase()}\`) .. \`0x${res.extensionEndOffset.toString(16)}\` (**${res.extensionBytesUsed}** bytes used, ${res.bankSkips} bank skips, ${res.oobSkips} OOB skips)`,
         `- Extracted doors: **${res.extracted.length}** (${res.verifiedSites} \`0x22\` sites patched → \`0x29 u24 0x00\`, ${noppedCount} inline preps NOPed)`,
         `- Relocated extension scripts: **${res.verifiedExtScripts}** · Skipped candidates: **${res.skipped.length}** (${res.skipped.filter((x) => x.reason === 'duplicate_branch_load_map').length} of them follow another edge's load_map) · Thread-shared sites owned by their trigger: **${res.threadShared}**`,
-        ...(res.chaos ? [`- Chaos fixes: **${res.fixes.size}** arrivals fixed (${[...res.fixes.values()].filter((f) => f.landing).length} landings moved) · **${res.locked.length}** transitions kept vanilla (\`--no-fixes\` turns both off)`] : []),
+        ...(res.chaos ? [`- Chaos fixes: **${res.fixes.size}** arrivals fixed (${[...res.fixes.values()].filter((f) => f.landing).length} landings moved) · **${res.locked.length}** transitions kept vanilla, the choices below included (\`--no-fixes\` turns the fixes off)`] : []),
+        ...(res.chaos ? [`- Kept vanilla by choice: **${res.excluded.filter((x) => x.kind === 'dog_only').length}** Dog-only doors (\`--shuffle-dog-doors\`), **${res.excluded.filter((x) => x.kind === 'boss_room').length}** boss-room doors (\`--shuffle-boss-rooms\`)`] : []),
         `- ROM Checksum: \`0x${res.checksum.checksum.toString(16).padStart(4, '0').toUpperCase()}\` (complement \`0x${res.checksum.complement.toString(16).padStart(4, '0').toUpperCase()}\`, valid=${res.checksum.valid})`,
         '',
     ];

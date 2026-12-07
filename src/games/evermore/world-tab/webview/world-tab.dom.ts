@@ -14,7 +14,7 @@ import { createAtlasRenderQueue, renderAtlasViewportSvgHtml, type AtlasSyncStatu
 import { bindWorldCanvasInput } from './world-canvas-input.dom';
 import { computeWorldFocus, esc, renderFiltersHtml, renderInspectorHtml, renderRailHtml, renderViewportSvgHtml } from './world-inspector.dom';
 import {
-    ALL_KINDS, EDGE_CATEGORIES, PRESET_KINDS, layoutWorldGraph, matchWorldPreset, roomFocusBox,
+    ALL_KINDS, EDGE_CATEGORIES, PRESET_KINDS, layoutWorldGraph, matchWorldPreset, randoExclusions, roomFocusBox,
     worldEdgeVisible, worldRoomMatches, type GraphLayout, type WorldPreset,
 } from './world-layout.dom';
 
@@ -277,6 +277,8 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
             return;
         }
 
+        const exBtn = t.closest<HTMLElement>('[data-wld-exclude]');
+        if (exBtn) { const k = exBtn.dataset.wldExclude as 'dogOnly' | 'bossRooms'; randoExclusions[k] = !randoExclusions[k]; refreshAll(); return; }
         if (t.closest('[data-wld-rando-only]')) { st.randomisableOnly = !st.randomisableOnly; syncPresetButtons(); refreshAll(); return; }
         if (t.closest('[data-wld-req]')) { st.requirementsMode = !st.requirementsMode; if (st.requirementsMode) st.debugMode = false; refreshAll(); return; }
         if (t.closest('[data-wld-debug]')) {

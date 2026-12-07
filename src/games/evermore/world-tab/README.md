@@ -8,7 +8,7 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 | `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`, `worldEdgeScript` + its door contract and chaos fix, `worldDoors`: every edge's door verdict) with ROM-keyed `WorldGraph`, map render cache, and per-edge exit-script and contract caches |
 | `map-render.ts` | On-demand room composite renderer (`renderWorldMapThumbnail`, box downscaling for large maps) |
 | `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets (`Doors` includes `cutscene_door` & `one_way_drop`), audit coloring, and curved SVG edge paths |
-| `webview/world-inspector.dom.ts` | Rail filters (`Randomisable`, `Requirements`, `Exit Debug` + categories) and right-hand Inspector for rooms, edges, bundles, and multi-room cutscene chains |
+| `webview/world-inspector.dom.ts` | Rail filters (`Randomisable` with its *Exclude Dog-only doors* / *Exclude boss rooms* toggles, on by default like the randomizer, `Requirements`, `Exit Debug` + categories) and right-hand Inspector for rooms, edges, bundles, and multi-room cutscene chains |
 | `webview/world-inspector-format.dom.ts` | Door Randomizer phase split (`Relocate w/ Dest` vs `Stays w/ Source`), 1:1 matching summary, and overview diagnostics |
 | `webview/world-conditions.dom.ts` | Requirements display: Dog-only / Boy-only / condition / room-selector badges, the **Requirements** colouring chip, Map Atlas trigger markers, selector pills, the inspector's Requirements section |
 | `webview/world-debug.dom.ts` | Exit Debug mode: Green/Yellow/Red exit-block quality coloring, overview problem list, and swappable next-room-prep script inspector (excluding exit animation) |

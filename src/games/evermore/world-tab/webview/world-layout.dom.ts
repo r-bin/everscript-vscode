@@ -324,15 +324,27 @@ export const PRESET_KINDS: Record<Exclude<WorldPreset, ''>, ReadonlySet<Connecti
     all: new Set<ConnectionKind>(ALL_KINDS),
 };
 
-const RANDOMISABLE_POOLS = new Set(['coupled_door', 'shared_interior', 'selector_hub', 'one_way']);
+export const RANDOMISABLE_POOLS: ReadonlySet<string> = new Set(['coupled_door', 'shared_interior', 'selector_hub', 'one_way']);
 
-/** Whether an edge belongs to a doorway pool eligible for door randomization. */
-export function isRandomisableDoor(e: Pick<WorldEdge, 'shufflePool'>): boolean {
-    return RANDOMISABLE_POOLS.has(e.shufflePool);
+type RandoEdge = Pick<WorldEdge, 'shufflePool' | 'randoExclusions'>;
+
+/** Doors the randomizer keeps vanilla by choice (script-model/door-exclusions.ts); on by default, as in the CLI. */
+export const randoExclusions = { dogOnly: true, bossRooms: true };
+
+/** The exclusion the Door Rando toggles turn on for this edge, or null. */
+export function randoExclusionOf(e: RandoEdge): { kind: string; reason: string } | null {
+    return e.randoExclusions?.find((x) => (x.kind === 'dog_only' ? randoExclusions.dogOnly : randoExclusions.bossRooms)) ?? null;
+}
+
+/** Whether an edge belongs to a doorway pool eligible for door randomization and is not excluded by choice. */
+export function isRandomisableDoor(e: RandoEdge): boolean {
+    return RANDOMISABLE_POOLS.has(e.shufflePool) && !randoExclusionOf(e);
 }
 
 /** Audit color/stroke for judging door randomizer detection (1:1 Optimal vs Review vs One-way). */
-export function randoAuditStyle(e: Pick<WorldEdge, 'bidirectional' | 'splitClean' | 'shufflePool'>): { color: string; dash?: string; label: string } {
+export function randoAuditStyle(e: Pick<WorldEdge, 'bidirectional' | 'splitClean' | 'shufflePool' | 'randoExclusions'>): { color: string; dash?: string; label: string } {
+    const choice = randoExclusionOf(e);
+    if (choice) return { color: '#94a3b8', dash: '3 3', label: `Kept vanilla: ${choice.reason}` };
     if (!isRandomisableDoor(e)) return { color: '#94a3b8', dash: '3 3', label: `Excluded (${e.shufflePool})` };
     if (e.bidirectional) {
         return e.splitClean

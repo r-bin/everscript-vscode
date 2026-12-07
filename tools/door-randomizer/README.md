@@ -29,6 +29,8 @@ npm run door:rando -- --chaos --seed random --pool coupled --dry-run
 | `--pool <all\|coupled\|clean>` | `all` | `all`: all randomisable pools; `coupled`: mutual 1:1 pairs only; `clean`: `splitClean` + `good` quality only |
 | `--no-cross-act-fix` | enabled in `--chaos` | Skip automatic act dog-breed, currency, music, palette, and pacified hygiene |
 | `--no-fixes` | enabled in `--chaos` | Skip the per-arrival chaos fixes and the vanilla locks ([door-fixes.md](../../docs/door-randomizer/door-fixes.md)) |
+| `--shuffle-dog-doors` | kept vanilla | Shuffle Dog-only doors (vents, Dog mazes) too ([door-fixes.md](../../docs/door-randomizer/door-fixes.md) §4.6) |
+| `--shuffle-boss-rooms` | kept vanilla | Shuffle the doors of boss rooms too (§4.6) |
 | `--room <hex,hex>` | all rooms | Restrict extraction to specific source rooms (e.g. `33,34`) |
 | `--report <file>` | — | Write Markdown extraction, skip, and spoiler report |
 | `--spoiler <file>` | — | Write JSON spoiler & allocation log |

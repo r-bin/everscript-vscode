@@ -348,8 +348,23 @@ async function dom(rom: Buffer | null) {
         assert.ok(randoCount > 0 && randoCount < allCount, `Randomisable should filter out excluded edges (${randoCount} < ${allCount})`);
         const hud = await page.textContent('#wld-hud');
         assert.ok(hud && hud.includes('Randomisable audit'), 'HUD must show audit color legend');
+        // Doors kept vanilla by choice (door-exclusions.ts): both toggles on by default, like the randomizer.
+        assert.strictEqual(await page.locator('[data-wld-exclude].wld-cat-on').count(), 2, 'Dog-only and boss-room exclusions on by default');
+        if (rom) {
+            await page.click('[data-wld-exclude="dogOnly"]');
+            await page.click('[data-wld-exclude="bossRooms"]');
+            await page.click('[data-wld-bundle]');
+            const openCount = await page.locator('#wld-viewport .wld-edge').count();
+            await page.click('[data-wld-exclude="dogOnly"]');
+            await page.click('[data-wld-exclude="bossRooms"]');
+            const keptCount = await page.locator('#wld-viewport .wld-edge').count();
+            assert.ok(openCount > keptCount, `turning the exclusions off shows more doors (${openCount} > ${keptCount})`);
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-rando-exclusions.png') });
+            await page.click('[data-wld-bundle]');
+        }
         await page.click('[data-wld-rando-only]');
         assert.strictEqual(await page.locator('[data-wld-rando-only].wld-cat-on').count(), 0);
+        assert.strictEqual(await page.locator('[data-wld-exclude]').count(), 0, 'exclusion toggles only in the Randomisable view');
     });
 
     await test('optional Map Atlas mode sizes maps by header, shows Act zones, triggers, entrances, and lazy-renders only on-screen maps', async () => {
