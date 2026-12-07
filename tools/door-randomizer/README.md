@@ -46,7 +46,9 @@ npm run door:rando -- --chaos --seed random --pool coupled --dry-run
 `walk-doors.mts` walks every exit trigger of the game headless and checks each arrival: did it land,
 does the player get control after the walk-in, what does the music do. It then sends one exit of each
 departure class into every arrival (the exit × entrance matrix). Results and their reading:
-[docs/door-randomizer/door-walk.md](../../docs/door-randomizer/door-walk.md).
+[docs/door-randomizer/door-walk.md](../../docs/door-randomizer/door-walk.md). `walk-classify.mts` turns
+the walk into one decision per exit and per entrance (remove, cutscene, fix, keep, unverified):
+[docs/door-randomizer/pool-decisions.md](../../docs/door-randomizer/pool-decisions.md).
 
 ```sh
 npm run build:ts
@@ -54,6 +56,7 @@ npm run govern -- -- node tools/door-randomizer/walk-doors.mts --cross none     
 npm run govern -- -- node tools/door-randomizer/walk-doors.mts --cross both            # + matrix, ~2.5 h
 node tools/door-randomizer/walk-doors.mts --rooms 25,33 --cross none --json out/door-randomizer/walk-test.json
 node tools/door-randomizer/walk-report.mts out/door-randomizer/walk-doors.json         # Markdown tables
+node tools/door-randomizer/walk-classify.mts                                           # pool decisions → out/door-randomizer/pool.json
 ```
 
 - `walk-harness.mts` builds the harness ROM. Each extracted call site calls a stub (`SITE = edge id`),

@@ -51,4 +51,5 @@ When crossing acts in Chaos Mode (`buildCrossActHygiene` in `tools/door-randomiz
 - **Shared `0x22` safety:** Never relocate a `0x22` reachable from an enter/excluded script or shared by conflicting destinations (`shared_with_excluded`, `shared_load_map_subroutine`). Never NOP a prep line used by multiple branches or after a branch merge.
 - **Wide doorways:** One `WorldEdge` can represent multiple adjacent trigger rects in `triggerIndices`; patch every rect's `0x22` site atomically.
 - **Walk-in direction is the arrival's:** door globals write `$238F` during the departure, so hygiene writes the edge's own `enterDirection` (0 strands the player on the return trigger; `docs/door-randomizer/door-walk.md` §4.1).
+- **Pool decisions come from the walk, not a room list:** `tools/door-randomizer/walk-classify.mts` → `out/door-randomizer/pool.json`; rules and lists in `docs/door-randomizer/pool-decisions.md`.
 - **Prove connections with the door walk** (`tools/door-randomizer/walk-doors.mts`, README "Door walk"): Dog-only / Boy-only entrances, camera trips (`0x43` machines) and multi-target triggers are not plain doors.

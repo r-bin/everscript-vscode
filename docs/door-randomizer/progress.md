@@ -233,5 +233,6 @@ Only `0x15` (Brian's test room) has no enter script. Across the `126` present en
 | Date | Version | What |
 |---|---|---|
 | 2026-12-07 | `v0.516.0` | [Door walk](door-walk.md): 786 exit triggers walked headless (272 OK, 22 no control, 19 trapped, 16 bounced; 61 untestable on a fresh save), exit × entrance matrix with and without hygiene (music: 113 / 216 wrong songs without, 5 with), hygiene now writes the arrival's own walk-in direction (9 arrivals fixed) |
+| 2026-12-07 | `v0.516.1` | [Pool decisions](pool-decisions.md): `walk-classify.mts` decides every transition as exit and entrance (exits: 296 keep, 331 remove, 93 cutscene, 36 fix, 150 unverified; entrances: 275 keep, 91 fix, 29 cutscene) |
 | 2026-12-05 | `v0.491.0` | Added `buildWorldGraph` (`script-model/world-graph.ts`), visual **🌐 World** tab (`src/games/evermore/world-tab/`), and `npm run door:graph` CLI dumper/HTML visualizer (`tools/door-graph/dump.mts`): `127` rooms, `676` edges, `612` entrances, `184` 1:1 pairs, `50` cutscene chains (`D6` 🟩, `D5` 🟨) |
 | 2026-12-05 | `v0.490.1` | Moved progress report to `docs/door-randomizer/` with `README.md`; full-ROM baseline (`127` rooms, `2,396` scripts, `641` exit groups, `591` entrances, `181` 1:1 door pairs); documented `D1`–`D7` |

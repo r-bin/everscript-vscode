@@ -268,6 +268,9 @@ moving anything.
 
 ## 8. Next steps
 
+The decision per transition (remove, cutscene, fix, keep), made by `walk-classify.mts`, is in
+[pool-decisions.md](pool-decisions.md).
+
 1. Re-run the matrix with the walk-in fix for all classes (`npm run govern -- -- node
    tools/door-randomizer/walk-doors.mts --cross hygiene`, about 70 min).
 2. Pools: Dog-only and Boy-only entrances apart; camera trips, multi-target triggers and Windwalker
