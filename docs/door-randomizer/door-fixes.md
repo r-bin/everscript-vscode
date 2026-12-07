@@ -233,3 +233,14 @@ kept exit's room. The World tab shows it as a follower.
   split (knowledge `wram/CHARM_FLAGS.md`).
 - **Thread-shared doors.** When an enter script sends the party out through a door, a shuffled door sends
   it elsewhere. That is the door's meaning, but a story scene may expect the vanilla room.
+- **A carry is written twice (2026-12-07, open).** The carry copies the write into the arrival but leaves
+  the original at the trigger (only the moved prep is NOPed). The six ways out of the bug `0x17` write
+  `ON_BUG_LEGS` (`$22EC` bit 2) before the door global (`$93:C460`…), so in chaos mode the flag is set when
+  leaving the bug, wherever the door now leads, and again when landing on the legs. The owner wants it only
+  on landing. NOPing every carried write at its trigger was tried and reverted: on seed 396725 it also
+  moved story-looking writes (`Volcano - Viper commander spawn?`, `Swamp leafpad activated`, `$22F4:0`, …),
+  and nothing static tells a signal from a story flag. `ON_BUG_LEGS` is written only by those six
+  triggers and cleared by no script, and the Bugmuck enter script does not always write it, so
+  `restingValues` misses it. Next step: a list of carried cells known to be signals (checked in the game),
+  NOPed at the trigger in chaos mode, then a fix-test walk. The World tab shows the write under Departure
+  ("the arrival writes it too").

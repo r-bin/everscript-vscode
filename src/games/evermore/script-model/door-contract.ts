@@ -11,7 +11,7 @@ import type {
 } from './door-contract-types';
 import { hasFix, planDoorFix, type FixContext } from './door-fixes';
 import type { MusicPlan } from './door-music';
-import type { EdgeExitScript, WorldEdge, WorldNode } from './world-graph-types';
+import type { EdgeExitScript, ExitScriptLine, WorldEdge, WorldNode } from './world-graph-types';
 
 /** Save-area cells an arrival owns ($7E bank). */
 export const ARRIVAL_CELL = {
@@ -137,10 +137,16 @@ export function buildDoorContract(
     ];
     // A door global the exit calls stays with the exit; the next-room writes inside it are copied above.
     const moved = prep.some((l) => l.note?.startsWith('from '));
-    const exitPart = ees.blockLines.filter((l) => l.role === 'anim').map((l) => {
+    // The trigger's own lines the randomizer leaves in place: the walk-out, and the writes the arrival
+    // carries (ON_BUG_LEGS = 1 before the bug's door global), which still run on leaving, wherever it leads.
+    const kept: ExitScriptLine[] = fix.ops.filter((o) => o.item === 'carry').map((o, i) => ({
+        line: -1 - i, addr: 0, indent: 0, text: o.text, role: 'excluded',
+        note: 'stays at the trigger, before the door: runs on leaving; the arrival writes it too (chaos fix)',
+    }));
+    const exitPart = [...kept, ...ees.blockLines.filter((l) => l.role === 'anim').map((l) => {
         const f = l.addr > 0 ? factsAt(l.addr)?.fact : null;
         return moved && f?.k === 'call' && f.global !== null ? { ...l, note: 'door global: its next-room writes are copied into the entrance' } : l;
-    });
+    })];
     const { compat, reasons } = doorCompat(edge, items, verdict, fixCtx ? fix : undefined);
     return { edgeId: edge.id, compat, reasons, missing: items.filter((i) => i.status === 'missing').length, exitPart, entrancePart, items, verdict, fix };
 }

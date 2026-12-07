@@ -627,17 +627,21 @@ async function dom(rom: Buffer | null) {
         assert.ok(overview.includes('DOOR CONTRACTS') && overview.includes('FIXES TO TEST, AND WHAT STILL FAILS'), 'overview lists the fixes and what still fails');
         if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-overview.png') });
         if (rom) {
-            assert.ok(await page.locator('.wld-door-erow.wld-door-fixable').count() >= 5, 'fixes waiting for their test are listed');
+            assert.ok(await page.locator('.wld-door-erow.wld-door-fixable').count() >= 1, 'fixes waiting for their test are listed');
             assert.ok((await page.locator('.wld-door-summary').innerText()).includes('Vanilla'), 'kept-vanilla connections are counted');
-            // A landing the walk found trapped (0x25 → 0x41 and others): the fix walks in further (ids differ in the split-forest graph).
-            await page.locator('#wld-side .wld-door-erow', { hasText: 'short walk-in' }).locator('.wld-link').first().click();
+            // A connection with a fix waiting for its test (v0.525: the castle's stale cells; ids differ in the split-forest graph).
+            await page.locator('#wld-side .wld-door-erow.wld-door-fixable').first().locator('.wld-link').first().click();
             await pump();
             const side = await page.locator('#wld-side').innerText();
-            assert.ok(side.includes('EXIT PART') && side.includes('ENTRANCE PART') && side.includes('CHAOS FIX') && side.includes('WHAT THE ROOM NEEDS'), 'contract sections');
-            assert.ok(side.includes('trapped landing') && side.includes('short walk-in'), 'the measured reason and its fix are shown');
+            assert.ok(side.includes('DEPARTURE') && side.includes('ARRIVAL') && side.includes('WHAT THE ROOM NEEDS'), 'contract sections');
+            assert.ok(side.includes('stale'), 'the reason and its fix are shown');
             assert.ok(await page.locator('#wld-side .wld-dbg-banner.wld-door-fixable, #wld-side .wld-dbg-banner.wld-door-ok').count() === 1);
-            const entrance = await page.locator('#wld-side .wld-dbg-code').nth(1).innerText();
-            assert.ok(entrance.includes('IN_ANIMATION') && entrance.includes('load_map(') && entrance.includes('FIX'), 'the entrance part holds the moved prep, the fix and load_map');
+            const entrance = await page.locator('#wld-side .wld-door-entrance').innerText();
+            assert.ok(entrance.includes('load_map('), 'the arrival ends in load_map');
+            if (side.includes('CHAOS FIX')) assert.ok(await page.locator('#wld-side .wld-door-entrance .wld-door-g-fix').count() >= 1, 'the arrival groups the chaos fix');
+            const cells = (await page.locator('#wld-side .wld-door-entrance .wld-door-code').allTextContents())
+                .map((t) => /^(?:\(Byte\))?\s*([^=();]+?)\s*=(?!=)/.exec(t)?.[1].trim().toLowerCase()).filter(Boolean);
+            assert.strictEqual(new Set(cells).size, cells.length, 'the arrival shows each cell once: an overwritten write is left out');
             assert.ok(await page.locator('#wld-side [data-wld-open-script]').count() === 1, 'Open in Scripts button');
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-edge-155.png') });
             await page.click('#wld-side [data-wld-open-script]');
@@ -650,12 +654,27 @@ async function dom(rom: Buffer | null) {
             await pump();
             assert.ok(await page.locator('#wld-viewport .wld-trig-door-fixable, #wld-viewport .wld-trig-door-ok').count() >= 1, 'Atlas triggers carry the door verdict');
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-atlas.png') });
+            // The bug's way out (0x17 → Bugmuck 0x67): ON_BUG_LEGS belongs to landing on the legs, so its pill is in 0x67;
+            // the trigger still writes it, and the departure says so.
+            await page.selectOption('#wld-act', 'Prehistoria');
+            await page.click('#wld-rail [data-wld-room="23"]');
+            await pump();
+            await page.locator('#wld-viewport [data-wld-node="23"] rect.wld-trig', { has: page.locator('title', { hasText: '0x67' }) }).first().dispatchEvent('click');
+            await pump();
+            const bug = await page.locator('#wld-side').innerText();
+            assert.ok(/ON_BUG_LEGS|on bug legs/i.test(await page.locator('#wld-side .wld-door-departure').innerText()), 'the departure lists the flag the trigger still writes');
+            assert.ok(bug.includes('the arrival writes it too'), 'and that the arrival carries it');
+            const pill = await page.locator('#wld-viewport .wld-sel-pill', { hasText: 'ON_BUG_LEGS' }).first().boundingBox();
+            const legs = await page.locator('#wld-viewport [data-wld-node="103"] .wld-atlas-card').boundingBox();
+            assert.ok(pill && legs && pill.x >= legs.x && pill.x <= legs.x + legs.width && pill.y >= legs.y && pill.y <= legs.y + legs.height, 'the selector pill sits at the landing in Bugmuck');
+            if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-bug-legs.png') });
+            await page.click('#wld-side [data-wld-clear]').catch(() => undefined);
             await page.selectOption('#wld-act', '');
             await page.click('[data-wld-mode="graph"]');
         } else {
             await page.locator('#wld-viewport .wld-edge').first().click({ force: true });
             await pump();
-            assert.ok((await page.locator('#wld-side').innerText()).includes('EXIT PART'), 'contract panel renders');
+            assert.ok((await page.locator('#wld-side').innerText()).includes('DEPARTURE'), 'contract panel renders');
         }
         if (await page.locator('#wld-side [data-wld-clear]').count()) await page.click('#wld-side [data-wld-clear]');
         await page.click('[data-wld-debug]');
@@ -688,6 +707,7 @@ async function dom(rom: Buffer | null) {
                 await pump();
                 await page.waitForSelector(`#wld-viewport [data-wld-img-slot="${id}"] image`, { timeout: 5000 });
             }
+            assert.ok((await page.locator(`#wld-viewport [data-wld-node="${0x7c01}"] .wld-atlas-prop`).textContent())?.includes('LOAD_EAST_CASTLE = 1'), 'the header names what makes the place');
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-castle-sides.png') });
             await page.selectOption('#wld-act', 'Antiqua');
             await pump();
@@ -739,7 +759,9 @@ async function dom(rom: Buffer | null) {
             await page.click('#wld-side [data-wld-clear]').catch(() => undefined);
             await pump();
 
-            // A connection with workarounds: its panel says where it leads now and what was added.
+            // A connection: its panel says where it leads now and what was added (since v0.525 seed 42 may have no
+            // failed or untested group, which open by themselves).
+            if (!(await page.locator('#wld-side details[open] .wld-erow').count())) await page.locator('#wld-side details.wld-seed-group summary').first().click();
             await page.locator('#wld-side details[open] .wld-erow').first().click();
             await pump();
             const panel = (await page.locator('#wld-side').textContent()) ?? '';

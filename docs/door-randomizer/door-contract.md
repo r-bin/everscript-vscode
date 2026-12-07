@@ -126,8 +126,14 @@ and evidence beats suspicion.
 
 - Map Atlas triggers carry the same colour.
 - The overview lists every reason with its edges.
-- Clicking an edge shows its contract: exit part, entrance part (tagged `ADD` / `MISS` / `MOVE` /
-  `LOAD`), the checklist, and the measured outcome.
+- Clicking an edge shows its contract: **Departure** (the exit part, plus the trigger's own writes the
+  randomizer leaves in place, noted when the arrival carries them too), **Arrival** (the entrance part as
+  it runs, grouped: reset for any exit, missing, moved from the exit, chaos fix, load; a write that a
+  later line overwrites is left out, and the later line says what it replaces), the checklist, and the
+  measured outcome. The vanilla shape of the trigger is in the Scripts tab (Open in Scripts).
+- Room selectors (`HUT_HOUSE_TO_ENTER = 5`, `ON_BUG_LEGS = 1`) are drawn at the landing in the target
+  map, not at the trigger: they belong to the arrival (moved prep or carry). What the exit needs (Dog,
+  conditions) stays at the trigger.
 
 The measured part is `src/games/evermore/script-model/door-walk.json`.
 - **What it holds:** observed outcomes only (groups, reasons, OK counts); no ROM bytes.

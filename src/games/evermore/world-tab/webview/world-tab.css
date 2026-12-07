@@ -203,3 +203,16 @@
 .wld-seed-link{cursor:pointer;text-decoration:underline}
 .wld-seed-group{margin:4px 0}
 .wld-seed-group summary{cursor:pointer;font-weight:600;font-size:12px;padding:2px 0}
+/* Door lens arrival (world-doors.dom.ts entranceHtml): one group per origin, the line as it runs, notes wrap under it. */
+.wld-door-lines{padding:0;overflow-x:hidden}
+.wld-door-grp{border-left:3px solid var(--gc,#3fb950);padding:2px 0 3px}
+.wld-door-grp+.wld-door-grp{border-top:1px solid var(--scr-line)}
+.wld-door-g-hygiene{--gc:#4fc1ff}.wld-door-g-prep,.wld-door-g-load{--gc:#3fb950}.wld-door-g-fix{--gc:#eab308;background:rgba(234,179,8,.06)}.wld-door-g-missing{--gc:#f85149;background:rgba(248,81,73,.08)}
+.wld-door-gh{font:600 9.5px var(--vscode-font-family,sans-serif);text-transform:uppercase;letter-spacing:.04em;color:var(--gc);padding:1px 8px 2px;opacity:.9}
+.wld-door-ln{display:flex;align-items:baseline;gap:6px;padding:0 8px}
+.wld-door-code{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.wld-door-lnote{display:block;font-size:10px;color:var(--scr-dim);white-space:normal}
+.wld-door-foot{font-size:10.5px;color:var(--scr-dim);margin-top:2px}
+.wld-sel-pill text{fill:#2dd4bf}
+.wld-atlas-prop{fill:#2dd4bf;font:600 9.5px var(--scr-mono);pointer-events:none}
+.wld-door-g-exit{--gc:#94a3b8}

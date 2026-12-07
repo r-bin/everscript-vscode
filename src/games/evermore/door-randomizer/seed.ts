@@ -81,7 +81,7 @@ export function seedView(res: DoorRandoResult): SeedView {
         for (const id of [ex.edgeId, ...ex.followers]) {
             const c = id === ex.edgeId ? conn : { ...conn, exitEdgeId: id, mode: shuffled ? 'follower' as const : conn.mode, why: [`another trigger of #${ex.edgeId}'s load_map: goes where it goes`, ...conn.why] };
             if (id !== ex.edgeId) connections.push(c);
-            rewire(graph, id, c, arr);
+            rewire(graph, id, c, arr, res.graph.edges[arrivalId]);
         }
     }
 
@@ -96,7 +96,7 @@ export function seedView(res: DoorRandoResult): SeedView {
 }
 
 /** Point one edge of the copied graph where the seed sends it, and keep the rooms' edge lists true. */
-function rewire(graph: SeedView['graph'], edgeId: number, c: SeedConnection, arr: ExtractedExit): void {
+function rewire(graph: SeedView['graph'], edgeId: number, c: SeedConnection, arr: ExtractedExit, arrEdge: WorldEdge | undefined): void {
     const e = graph.edges[edgeId];
     if (!e) return;
     e.rando = c;
@@ -115,4 +115,7 @@ function rewire(graph: SeedView['graph'], edgeId: number, c: SeedConnection, arr
     e.enterDirection = arr.enterDirection;
     e.pairedEdgeId = c.returnEdgeId;
     e.bidirectional = c.returnEdgeId !== null;
+    // The next-room selectors are moved prep: they run with the arrival (HUT_HOUSE_TO_ENTER goes with the hut).
+    if (arrEdge?.roomSelectors?.length) e.roomSelectors = arrEdge.roomSelectors; else delete e.roomSelectors;
+    if (arrEdge?.roomSelectorWrites?.length) e.roomSelectorWrites = arrEdge.roomSelectorWrites; else delete e.roomSelectorWrites;
 }

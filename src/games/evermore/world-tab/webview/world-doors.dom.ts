@@ -19,7 +19,6 @@ export const DOOR_STYLE: Record<DoorCompat, { color: string; label: string; shor
 };
 const RANK: Record<DoorCompat, number> = { broken: 5, fixable: 4, unmeasured: 3, vanilla: 2, ok: 1, not_door: 0 };
 const STATUS_TAG: Record<ContractStatus, string> = { set: 'SET', added: 'ADDED', fixed: 'FIXED', missing: 'MISSING', stale: 'STALE', na: '—' };
-const ORIGIN_TAG: Record<ContractLine['origin'], string> = { hygiene: 'ADD', fix: 'FIX', missing: 'MISS', prep: 'MOVE', load: 'LOAD' };
 
 let _lens: DebugLens = 'doors';
 let _doors: Map<number, DoorCompatSummary> | null = null;
@@ -96,19 +95,61 @@ export function renderDoorOverviewHtml(g: WorldGraph): string {
     }).join('');
     const sum = (k: DoorCompat) => `<span class="wld-dbg-sum wld-door-${k}" title="${esc(DOOR_STYLE[k].label)}"><b>${c[k]}</b> ${esc(DOOR_STYLE[k].short)}</span>`;
     return `<div class="wld-sec-h">Door Contracts${_measured ? '' : ' <span class="scr-dim">(static only: the door walk ran on the US ROM)</span>'}</div>` +
-        `<div class="scr-sub">Every connection split into the exit part (stays at the trigger) and the entrance part (runs for any exit that leads here). In chaos mode the randomizer adds each connection's fix (FIX lines); vanilla extraction adds none. Click one for its script.</div>` +
+        `<div class="scr-sub">Every connection split into the departure (stays at the trigger) and the arrival (runs for any exit that leads here). In chaos mode the randomizer adds each connection's fix (the Chaos fix lines); vanilla extraction adds none. Click one for its script.</div>` +
         `<div class="wld-dbg-summary wld-door-summary">${sum('ok')}${sum('fixable')}${sum('broken')}${sum('vanilla')}${sum('unmeasured')}${sum('not_door')}</div>` +
         `<div class="wld-sec-h">Fixes to test, and what still fails</div>` + (rows || '<div class="scr-dim">None.</div>');
 }
 
-function linesHtml(lines: readonly { addr: number; text: string; note?: string }[], tag: (i: number) => [string, string]): string {
+/** The departure: the lines that stay at the trigger, notes wrapped under each line. */
+function departureHtml(lines: readonly { addr: number; text: string; note?: string }[]): string {
     if (!lines.length) return '<div class="scr-dim wld-dbg-empty">None.</div>';
-    return `<div class="wld-dbg-code">${lines.map((l, i) => {
-        const [cls, label] = tag(i);
-        return `<div class="wld-dbg-line wld-door-l-${cls}"><span class="wld-dbg-addr">${esc(hex6(l.addr))}</span>` +
-            `<span class="wld-dbg-tag wld-door-t-${cls}">${label}</span>` +
-            `<span class="wld-dbg-txt">${highlightScript(l.text)}${l.note ? `<span class="wld-dbg-note">${esc(l.note)}</span>` : ''}</span></div>`;
-    }).join('')}</div>`;
+    return `<div class="wld-dbg-code wld-door-lines wld-door-departure"><div class="wld-door-grp wld-door-g-exit">${lines.map((l) =>
+        `<div class="wld-door-ln"><span class="wld-dbg-addr">${esc(hex6(l.addr))}</span><span class="wld-door-code">${highlightScript(l.text)}` +
+        `${l.note ? `<span class="wld-door-lnote">${esc(l.note)}</span>` : ''}</span></div>`).join('')}</div></div>`;
+}
+
+const GROUP_LABEL: Record<ContractLine['origin'], string> = {
+    hygiene: 'Reset for any exit', missing: 'Missing', prep: 'Moved from the exit', fix: 'Chaos fix', load: 'Load',
+};
+
+/** What a line assigns (`TRANSITION_ENTER_DIRECTION`, `on_bug_legs`), so a later write to it can replace it; '' when none. */
+function assignedCell(text: string): string {
+    if (/^\s*load_map\(/.test(text)) return 'load_map';
+    const m = /^\s*(?:\((?:Byte|Word)\))?\s*([^=();]+?)\s*=(?!=)/.exec(text);
+    return m ? m[1].trim().toLowerCase().replace(/\s+/g, '_') : '';
+}
+
+/**
+ * The entrance part as the arrival runs it: grouped by where each line comes from, and a line a later one
+ * overwrites left out (the later one says what it replaced when the value differed). The vanilla shape of
+ * the trigger is the Scripts tab's job (Open in Scripts).
+ */
+function entranceHtml(lines: readonly ContractLine[]): string {
+    if (!lines.length) return '<div class="scr-dim wld-dbg-empty">None.</div>';
+    const keys = lines.map((l) => assignedCell(l.text));
+    const replaced = new Map<number, string[]>();
+    const kept = lines.map((l, i) => {
+        const later = keys[i] ? keys.indexOf(keys[i], i + 1) : -1;
+        if (later < 0) return true;
+        const was = l.text.replace(/;.*$/, '').trim();
+        if (was !== lines[later].text.replace(/;.*$/, '').trim()) (replaced.get(later) ?? replaced.set(later, []).get(later)!).push(was);
+        return false;
+    });
+    let html = '', open = '';
+    lines.forEach((l, i) => {
+        if (!kept[i]) return;
+        const grp = l.origin === 'fix' && keys[i] === 'load_map' ? 'fix' : l.origin;
+        if (grp !== open) {
+            html += (open ? '</div>' : '') + `<div class="wld-door-grp wld-door-g-${grp}"><div class="wld-door-gh">${GROUP_LABEL[grp]}</div>`;
+            open = grp;
+        }
+        const notes = [...(l.note ? [l.note] : []), ...(replaced.get(i) ?? []).map((w) => `replaces ${w}`)];
+        html += `<div class="wld-door-ln"><span class="wld-dbg-addr">${esc(hex6(l.addr))}</span><span class="wld-door-code">${highlightScript(l.text)}` +
+            `${notes.length ? `<span class="wld-door-lnote">${notes.map(esc).join(' · ')}</span>` : ''}</span></div>`;
+    });
+    const dropped = kept.filter((k) => !k).length;
+    const foot = dropped ? `<div class="wld-door-foot" title="${esc(lines.filter((_, i) => !kept[i]).map((l) => l.text).join('\n'))}">${dropped} earlier write${dropped > 1 ? 's' : ''} to the same cell left out</div>` : '';
+    return `<div class="wld-dbg-code wld-door-lines wld-door-entrance">${html}</div></div>${foot}`;
 }
 
 /** The Scripts tab address of an edge's trigger script, for the "open" button. */
@@ -141,10 +182,10 @@ export function renderDoorContractHtml(g: WorldGraph, e: WorldEdge, contract: Do
             `${v.entrance.fixed.musicWrong ? ` · another song after ${v.entrance.fixed.musicWrong}` : ''}${v.entrance.fixed.fails ? `<div class="wld-emeta">${esc(v.entrance.fixed.fails)}</div>` : ''}</span>` : '') +
         `</div>` : `<div class="scr-dim">${_measured ? 'The door walk did not reach this transition.' : 'No measurements for this ROM.'}</div>`;
     return `<div class="wld-sec-h">Door Contract</div>${banner}${open}` +
-        `<div class="wld-sec-h">Exit part <span class="wld-dbg-sub">(stays at the trigger)</span></div>` +
-        linesHtml(exitLines, () => ['exit', 'EXIT']) +
-        `<div class="wld-sec-h">Entrance part <span class="wld-dbg-sub">(runs for any exit that leads here)</span></div>` +
-        linesHtml(contract.entrancePart, (i) => { const o = contract.entrancePart[i].origin; return [o, ORIGIN_TAG[o]]; }) +
+        `<div class="wld-sec-h">Departure <span class="wld-dbg-sub">(stays at the trigger)</span></div>` +
+        departureHtml(exitLines) +
+        `<div class="wld-sec-h">Arrival <span class="wld-dbg-sub">(runs for any exit that leads here, in this order)</span></div>` +
+        entranceHtml(contract.entrancePart) +
         (contract.fix.notes.length ? `<div class="wld-sec-h">Chaos fix</div><div class="wld-door-fix wld-door-${contract.fix.vanilla ? 'vanilla' : contract.compat}">${contract.fix.notes.map((n) => `<div>${esc(n)}</div>`).join('')}</div>` : '') +
         `<div class="wld-sec-h">What the room needs</div><div class="wld-kv wld-door-items">${items}</div>` +
         `<div class="wld-sec-h">Measured (door walk)</div>${measured}`;

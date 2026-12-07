@@ -1,7 +1,8 @@
 // Ownership: Map Atlas SVG renderer (Act zones, header-sized room cards, triggers, entrances, edges)
 // and bounded on-screen lazy <image> mount/unmount queue. Bundled with world-tab.dom.ts.
 
-import type { WorldEdge, WorldGraph } from '../../script-model/world-graph-types';
+import type { WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
+import { pseudoRoomPart } from '../../script-model/pseudo-rooms';
 import {
     ACT_STYLE, ATLAS_HEADER_H, atlasEdgeItems, atlasEdgePathInfo, entrancePointInAtlas,
     triggerRectInAtlas, visibleAtlasRooms, type AtlasLayout, type AtlasNodeBox,
@@ -47,6 +48,20 @@ export interface AtlasSyncStatus {
     onScreen: number;
     loaded: number;
     pending: number;
+}
+
+/**
+ * What makes a pseudo room that place, for its header: the selector and the value that picks it
+ * (`LOAD_EAST_CASTLE = 1`), the window of a position split, the palette set; '' for a real room.
+ */
+function pseudoRoomProperty(r: Pick<WorldNode, 'mapId' | 'realMapId' | 'palette'>): string {
+    const p = pseudoRoomPart(r.mapId);
+    const out: string[] = [];
+    if (p?.spec.cell && p.part.value !== undefined) out.push(`${p.spec.cell.name} = ${p.part.value}`);
+    if (p?.part.window) out.push(`x ${p.part.window.x1 * 8}–${p.part.window.x2 * 8} px`);
+    if (r.palette !== undefined) out.push(`pal ${r.palette}`);
+    if (!out.length && r.realMapId !== undefined) out.push(`part of 0x${r.realMapId.toString(16).padStart(2, '0')}`);
+    return out.join(' · ');
 }
 
 const pairKey = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
@@ -108,7 +123,10 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
         const ndim = (!visible) || (hasFocus && !hiRooms.has(r.mapId));
         const cls = `wld-node wld-atlas-node wld-role-${r.role}${selectedRoom === r.mapId ? ' wld-nsel' : ''}${ndim ? ' wld-dim' : ''}`;
         const st = ACT_STYLE[r.act];
-        const maxChars = Math.max(6, Math.floor((box.w - 58) / 6.2));
+        const dims = `${box.widthTiles}×${box.heightTiles}`;
+        const prop = pseudoRoomProperty(r);
+        const propW = prop ? prop.length * 5.8 + 10 : 0;
+        const maxChars = Math.max(6, Math.floor((box.w - 58 - propW) / 6.2));
         const label = r.shortName.length > maxChars ? r.shortName.slice(0, maxChars - 1) + '…' : r.shortName;
 
         const trigSeen = new Map<string, { e: WorldEdge; all: WorldEdge[] }>();
@@ -143,7 +161,8 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
             `<rect class="wld-atlas-stripe" width="4" height="${ATLAS_HEADER_H}" rx="2" fill="${st.stroke}"/>` +
             `<text class="wld-nhex" x="8" y="15">${r.hex}</text>` +
             `<text class="wld-atlas-title" x="42" y="15">${esc(label)}</text>` +
-            `<text class="wld-ncnt" x="${box.w - 6}" y="15" text-anchor="end">${box.widthTiles}×${box.heightTiles}</text>` +
+            `<text class="wld-ncnt" x="${box.w - 6}" y="15" text-anchor="end">${dims}</text>` +
+            (prop ? `<text class="wld-atlas-prop" x="${(box.w - 12 - dims.length * 6).toFixed(1)}" y="15" text-anchor="end"><title>${esc(`pseudo room of ${r.realMapId !== undefined ? '0x' + r.realMapId.toString(16).padStart(2, '0') : 'a reused map'}: ${prop}`)}</title>${esc(prop)}</text>` : '') +
             `<g class="wld-atlas-ph">` +
             `<rect x="0" y="${ATLAS_HEADER_H}" width="${box.w}" height="${box.imgH}" fill="#141820"/>` +
             `<text class="wld-atlas-ph-id" x="${box.w / 2}" y="${ATLAS_HEADER_H + box.imgH / 2 - 4}" text-anchor="middle">${r.hex}</text>` +
@@ -183,10 +202,13 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
             if (step !== undefined) {
                 h += `<g class="wld-step-badge" data-wld-edge="${e.id}" transform="translate(${mx},${my})"><circle r="8" fill="${m.color}"/><text y="3.5">${step}</text></g>`;
             }
-            // At the trigger (where the exits fan out) rather than the midpoint, where 1:N exits converge.
-            const box = lay.pos[e.sourceMap];
+            // What the exit needs at the trigger (where the exits fan out); the next room it picks at the landing:
+            // the selector is part of the arrival (door contract: moved prep), not of leaving.
+            const box = lay.pos[e.sourceMap], tbox = lay.pos[e.targetMap];
             const tr = box && e.rectSvg && e.sourceKind !== 'enter' ? triggerRectInAtlas(box, e.rectSvg) : null;
-            return h + (tr ? edgeGatePillSvg(e, tr.x + tr.w / 2, tr.y + tr.h) : edgeGatePillSvg(e, mx, my));
+            const land = tbox ? entrancePointInAtlas(tbox, e.tileX, e.tileY) : null;
+            const gate = tr ? edgeGatePillSvg(e, tr.x + tr.w / 2, tr.y + tr.h, land ? 'gate' : 'all') : edgeGatePillSvg(e, mx, my, land ? 'gate' : 'all');
+            return h + gate + (land ? edgeGatePillSvg(e, land.x, land.y + 4, 'select') : '');
         })
         : '';
 

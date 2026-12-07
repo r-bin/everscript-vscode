@@ -30,6 +30,9 @@ one connection per extracted exit. The Atlas lays the rewired graph out again; t
 and that is the seed.
 
 - **Edge colour = proof** (below). Grey dotted: not a door the randomizer extracts.
+- **Room selectors follow the arrival.** A rewired exit shows the selectors of the arrival it now runs
+  (`rewire`): the hut door that now leads into the bug shows none, the exit that now lands on the bug
+  legs shows `ON_BUG_LEGS = 1`.
 - **Overview** (nothing selected): pairs, one-way, kept vanilla, the proof counts, then every
   connection that is not proven, worst first, each with its workarounds. Click one to select it.
 - **Connection panel** (an edge selected): mode (2-way with its way back, one-way, follower: another trigger of the same `load_map`, or the way out of a

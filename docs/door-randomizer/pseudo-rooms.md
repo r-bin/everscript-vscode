@@ -3,7 +3,9 @@
 Some maps stand for more than one place ([../scripts/reused-maps.md](../scripts/reused-maps.md): what
 picks the place, the palette sets, the evidence). The World tab shows each place as its own node, a
 **pseudo room**, with its own doors and colours. Untick **Pseudo rooms** in the tab's filter bar to see
-the real maps.
+the real maps. In the Map Atlas a pseudo room's header names what makes it that place, before its size:
+the selector and its value (`LOAD_EAST_CASTLE = 1`), the window (`x 512–768 px`), the palette set
+(`pal 7`), or `part of 0x22` for a Dark Forest part (`pseudoRoomProperty`, `world-atlas-render.dom.ts`).
 
 | Real map | Pseudo rooms | Split by | Code |
 |---|---|---|---|

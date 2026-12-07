@@ -115,16 +115,20 @@ export function triggerGateClass(edges: readonly Gated[]): string {
     return '';
 }
 
-/** A pill at an edge's midpoint naming its requirement and the room selector it writes (lit edges only). */
-export function edgeGatePillSvg(e: Gated, mx: number, my: number): string {
-    const icons = gateIcons(e);
-    const sel = e.roomSelectors?.length ? e.roomSelectors[0].join(', ') + (e.roomSelectors.length > 1 ? ' …' : '') : '';
+/**
+ * A pill naming an edge's requirement and the room selector it writes (lit edges only). `part`: `gate` = who
+ * and what it needs (belongs to the trigger), `select` = the next room it picks (belongs to the landing: the
+ * randomizer moves it into the arrival, so it holds whatever exit leads there), `all` = both (graph view).
+ */
+export function edgeGatePillSvg(e: Gated, mx: number, my: number, part: 'all' | 'gate' | 'select' = 'all'): string {
+    const icons = part === 'select' ? '' : gateIcons(e);
+    const sel = part !== 'gate' && e.roomSelectors?.length ? (part === 'select' ? '⇢ ' : '') + e.roomSelectors[0].join(', ') + (e.roomSelectors.length > 1 ? ' …' : '') : '';
     const text = [icons, sel].filter(Boolean).join(' ');
     if (!text) return '';
     const shown = text.length > 42 ? text.slice(0, 41) + '…' : text;
     const w = shown.length * 5.6 + 12;
-    const color = GATE_STYLE[gateOf(e)].color;
-    return `<g class="wld-gate-pill" transform="translate(${mx.toFixed(1)},${(my + 14).toFixed(1)})">` +
+    const color = GATE_STYLE[part === 'select' ? 'select' : gateOf(e)].color;
+    return `<g class="wld-gate-pill${part === 'select' ? ' wld-sel-pill' : ''}" transform="translate(${mx.toFixed(1)},${(my + 14).toFixed(1)})">` +
         `<rect x="${(-w / 2).toFixed(1)}" y="-8" width="${w.toFixed(1)}" height="15" rx="7" stroke="${color}"/>` +
         `<text y="3">${esc(shown)}</text></g>`;
 }
