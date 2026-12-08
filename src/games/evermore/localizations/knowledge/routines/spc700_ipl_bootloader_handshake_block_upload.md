@@ -22,3 +22,9 @@ wrapping past `$FFFF`) costs extra cycles. A transfer that crosses a bank pays i
 whose last byte is a bank's last, even though it reads nothing more. Vanilla has no such piece. A layout that
 creates one shifts the end of the upload, and since the engine is busy most of every frame, the game never gets
 back in step (Open Evermore keeps the rule: `noBankEnd`, `tools/open-evermore/evermore/codecs/music.mts`).
+
+It waits on port 0 in five places: `$8087` (16-bit, for the IPL's `$BBAA`), `$80E8` (each block's kick), `$80FF` (the
+final "run at `$0700`"), and inside the byte streamer `$8C:819E`: `$81C6` (each byte's echo) and `$81B9` (the same
+counter again before it steps). An upload therefore spans frames; the PHP, the PHY of `$0E65` and, between `$8098` and
+`$80E4`, the 8-bit kick value sit on the stack (and from `$80BE` to `$80DE` the block's source offset). A register-exact copy of every wait is what lets the recomp's C stop at
+any of them and the ROM go on (everscript-vscode 0.533.0, replays 01, 02, 05-07 identical to MesenCE).

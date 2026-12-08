@@ -98,20 +98,23 @@ named four wrong rows; all four are fixed, and 05, 06 and 07 now stay identical 
 Also: `apu_wait_ready_timeout` always set the carry; on the timeout path it is the last `CMP $2142`'s (fixed, row still
 parked). Coverage with the local replays: 290 of 302 rows run as C (288 on 01+02 alone).
 
-## Loops bound per pass (2026-12-08, v0.532.0)
+## Loops bound per pass (2026-12-08, v0.532.0-v0.533.0)
 
 `SOE_AT_LOOP(pc, r)` (soe.h) marks a loop head where the recomp may stop the C and hand the loop to the ROM, so a row's
 bound is per pass, not per run. The C at that head must hold the asm's registers exactly. Rewritten for it:
-`apu_wait_ready_timeout` (`$81E4`, X counts down from 0) and `window_tilemap_buffer_init` (`$AF45`; the C was also wrong:
+`apu_wait_ready_timeout` (`$81E4`, X counts down from 0), `spc700_ipl_stream_uploader` (its five APU waits: `$8087`,
+`$80E8`, `$80FF` and, inside the block streamer, `$81B9`, `$81C6`; parked since 2026-12-06: replay 01 differed) and
+`window_tilemap_buffer_init` (`$AF45`; the C was also wrong:
 it kept only the low bytes of the multiplier factors, dropped the carry from `$02` into `$04`, and ran no rows for a
 count of 0 where the ROM runs 65,536). The latter waits for the NMI between chunks, so G1 cannot run it
 (`G1-UNTESTABLE`); its proof is the replays (01, 02, 05, 06, 07 identical to MesenCE). The knowledge entry and the ROM
 map no longer split it into a padding block at `$AF81` and CDL subroutines at `$AF96` and `$AFBD`.
-`manifest.mts` and `walk-check.mts` read `SOE_AT_LOOP` as a mark. Coverage: 293 of 302 rows run as C.
+Neither the uploader nor the window routine can run in G1 (APU, NMI): the replays are their proof.
+`manifest.mts` and `walk-check.mts` read `SOE_AT_LOOP` as a mark. Coverage: 294 of 302 rows run as C.
 
 ## Next
 
-1. `spc700_ipl_stream_uploader`: a register-exact rewrite with `SOE_AT_LOOP`; `sub_80B151` always returns non-paired.
+1. `sub_80B151`: always returns non-paired (its RTL is not its host caller's).
 2. The 4 DB-gated rows: SRAM in the recomp's `soe_bus` (banks `$30-$3F`, `$6000-$7FFF`) and a gate for it; `sub_9099CE`
    needs Y + 2 × `$12` below `$2000`.
 3. The 75 rows that hand over at a call: they run in C up to their first ROM call. Finishing in C needs the callee
