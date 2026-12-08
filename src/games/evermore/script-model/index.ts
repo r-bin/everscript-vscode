@@ -60,7 +60,7 @@ export type {
     WorldEdge, WorldEntrance, WorldDoorPair, CutsceneChain, WorldNode, WorldGraphStats, WorldGraph, EdgeConditionText,
 } from './world-graph-types';
 export {
-    ARRIVAL_CELL, ACT_DOG_FORM, ACT_CURRENCY, noArrivalWrites, noteArrivalWrite, arrivalHygieneOps, musicContinueOps, buildDoorContract, doorCompat,
+    ARRIVAL_CELL, noArrivalWrites, noteArrivalWrite, arrivalHygieneOps, musicContinueOps, buildDoorContract, doorCompat,
 } from './door-contract';
 export type { ArrivalWrites, ArrivalOp } from './door-contract';
 export type {

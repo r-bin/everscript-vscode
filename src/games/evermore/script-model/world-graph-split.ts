@@ -99,6 +99,7 @@ const byPoint = (spec: PseudoRoomSpec, x: number, y: number): PseudoRoomPart =>
  * Edge ids are renumbered; a door pair whose both doors were copied is paired part by part.
  */
 export function splitPseudoRooms(graph: WorldGraph, specs: readonly PseudoRoomSpec[] = PSEUDO_ROOMS): WorldGraph {
+    const sceneRooms = new Set(graph.rooms.filter((r) => r.role === 'cutscene_only').map((r) => r.mapId));
     const specOf = new Map<number, PseudoRoomSpec>();
     for (const s of specs) for (const r of s.rooms) if (graph.rooms.some((n) => n.mapId === r)) specOf.set(r, s);
     if (specOf.size === 0) return graph;
@@ -173,7 +174,7 @@ export function splitPseudoRooms(graph: WorldGraph, specs: readonly PseudoRoomSp
             if (!d) {
                 c.bidirectional = false;
                 c.pairMethod = null;
-                c.shufflePool = shufflePoolOf(c);
+                c.shufflePool = shufflePoolOf(c, sceneRooms);
             }
         }
     }

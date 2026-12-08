@@ -9,7 +9,7 @@ How Secret of Evermore door randomization works across `src/games/evermore/scrip
 
 ## 1. What Counts as a Randomisable Door
 
-`buildWorldGraph` (`src/games/evermore/script-model/world-graph.ts`) classifies every transition into a `shufflePool` (`world-graph-pairing.ts`). Only four pools are eligible for door randomization (`RANDOMISABLE_POOLS` in `src/games/evermore/world-tab/webview/world-layout.dom.ts` and `door-randomizer/extract.ts`):
+`buildWorldGraph` (`src/games/evermore/script-model/world-graph.ts`) classifies every transition into a `shufflePool` (`world-graph-pairing.ts`). Only four pools are eligible for door randomization (`RANDOMISABLE_POOLS`, `script-model/world-graph-types.ts`):
 
 | Pool | Meaning |
 |---|---|
@@ -18,7 +18,9 @@ How Secret of Evermore door randomization works across `src/games/evermore/scrip
 | `selector_hub` | Portals writing a subroom selector (`HUT_HOUSE_TO_ENTER`, `CAVE_ENTRANCE_ID`, `PIPE_DESTINATION_ID`, `DUCT_ENTRANCE_SECTOR_ID`) |
 | `one_way` | Playable trigger exits with no reverse doorway (drops, chutes, one-way doors) |
 
-Excluded pools: `cutscene_excluded` (`enter_redirect`, cutscene chains, cutscene-only maps `0x02`/`0x31`/`0x32`/`0x53`/`0x61`), `special_hook` (`0x3F attach_script` Escape/Wings, Pyramid Select switch, boss-death exits), `windwalker`, and `self_loop`.
+Excluded pools: `cutscene_excluded` (`enter_redirect`, cutscene chains, scene rooms: no trigger leads in or out), `special_hook` (`0x3F attach_script` Escape/Wings, the pyramid's character switch, boss-death exits), `windwalker` (the way to `load_map` runs opcode `0x99`), and `self_loop`.
+
+**Derive from the scripts, not from room ids.** Flights, scene rooms, landing pads, the pyramid switch and each act's dog form and currency are read from the scripts (`world-graph.ts`). The hand sets still left (hubs, selector cells, boss rooms, pseudo-room specs, acts from names) and what the scripts say about each: `docs/door-randomizer/world-from-scripts.md`. Add no new room-id set without trying a derivation there first; check a replacement with a byte diff of `npm run door:graph -- --json`.
 
 ## 2. Departure vs Arrival Split
 

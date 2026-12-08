@@ -2,6 +2,7 @@
 // Pure DOM-free geometry module bundled with world-tab.dom.ts.
 
 import type { ConnectionKind, WorldAct, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
+import { RANDOMISABLE_POOLS } from '../../script-model/world-graph-types';
 
 export interface NodeBox {
     x: number;
@@ -324,7 +325,7 @@ export const PRESET_KINDS: Record<Exclude<WorldPreset, ''>, ReadonlySet<Connecti
     all: new Set<ConnectionKind>(ALL_KINDS),
 };
 
-export const RANDOMISABLE_POOLS: ReadonlySet<string> = new Set(['coupled_door', 'shared_interior', 'selector_hub', 'one_way']);
+export { RANDOMISABLE_POOLS } from '../../script-model/world-graph-types';
 
 type RandoEdge = Pick<WorldEdge, 'shufflePool' | 'randoExclusions'>;
 

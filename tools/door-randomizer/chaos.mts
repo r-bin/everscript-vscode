@@ -8,5 +8,3 @@ export type { ExistingPrepWrites } from '../../src/games/evermore/door-randomize
 
 const require = createRequire(import.meta.url);
 export const { hashSeed, mulberry32, buildCrossActHygiene, encodeArrivalOps, buildChaosWiring, detourFollowers, formatSpoilerMarkdown } = require('../../dist/games/evermore/door-randomizer');
-/** Dog form and currency per act: the door contract owns them (src/games/evermore/script-model/door-contract.ts). */
-export const { ACT_DOG_FORM, ACT_CURRENCY } = require('../../dist/games/evermore/script-model');

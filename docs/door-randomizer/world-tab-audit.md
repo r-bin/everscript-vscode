@@ -344,12 +344,12 @@ Limits:
 
 | # | Change | Where | Clears |
 |---|---|---|---|
-| W1 | Split door-global calls into `depart(dx, dy)` and `arrive(dir)`; accept `0x2F`/`0x30` | `transition-audit.ts`, `world-tab/webview/world-inspector-format.dom.ts` | §1 |
+| W1 | ✅ v0.517.0 by the door contract (`extractEdgeExitScript` copies the arrival half out of the global, [door-contract.md](door-contract.md)). Was: split door-global calls into `depart(dx, dy)` and `arrive(dir)`; accept `0x2F`/`0x30` | `transition-audit.ts`, `world-tab/webview/world-inspector-format.dom.ts` | §1 |
 | W2 | Liveness classification of pre-`load_map` writes and `tilePair`s (execution order via `paths()`) | `transition-audit.ts` | most of the 193 "review" |
 | W3 | Tag the presentation opcodes; `call_async` of animation-only scripts → departure | `classify.ts` | 64 "review" |
 | W4 | ✅ v0.502.0 `character` on edges, following calls. Still to do: Dog-hole and Pyramid pools out of the door pool | `world-graph.ts`, `world-graph-pairing.ts` | §2.4 |
 | W5 | Collapse branch duplicates; N:1 doorway assignment; (map, selector) nodes; duct pairing by sector | `world-graph-pairing.ts` | ~100 "unmatched" |
 | W6 | Header counts doors only (no self-loops, no Windwalker; one-way on its own line) | `world-inspector-format.dom.ts` | misleading totals |
-| W7 | Guard-consistent chain tracing (`IN_ANIMATION`, `DEBUG`, showcase, outro) | `world-graph-pairing.ts` | §3 noise |
+| W7 | Guard-consistent chain tracing (`IN_ANIMATION`, `DEBUG`, showcase, outro); guards are text without polarity, so build it on per-path conditions ([world-from-scripts.md](world-from-scripts.md) §3.1) | `world-graph-pairing.ts` | §3 noise |
 | W8 | Check the selector invariant (§4) from the ROM; report violations | new check in `script-model` | proof for in-place portals |
 | W9 | Check the hook mask behind `0x46` → `0x38` (`boss_death_exit` label) | `world-graph-pairing.ts` | §3 |

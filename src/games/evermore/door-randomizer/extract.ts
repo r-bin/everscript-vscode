@@ -7,6 +7,7 @@ import {
     pseudoRoomPlaceOps, realMapOf, worldRoom,
     type DoorFix, type MusicPlan, type DoorVerdict, type EdgeExitScript, type TransitionGlobalInfo, type WorldEdge, type WorldGraph, type WorldNode,
 } from '../script-model';
+import { RANDOMISABLE_POOLS } from '../script-model/world-graph-types';
 import { identifyEvermoreVariant } from '../variant-resolver';
 import { OPCODE_LOAD_MAP, OPCODE_END, copyInstructionBytes, isRelocatableInstruction } from './bytecode';
 import { buildCrossActHygiene, encodeArrivalOps, type ExistingPrepWrites } from './chaos';
@@ -15,8 +16,7 @@ import { buildCrossActHygiene, encodeArrivalOps, type ExistingPrepWrites } from 
 const OPCODE_MUSIC_FADE = 0x59;
 import type { CallSite, ExtractedExit, PoolFilter } from './types';
 
-/** The graph's doorway pools the randomizer may shuffle (world-graph-pairing.ts). */
-export const RANDOMISABLE_POOLS: ReadonlySet<string> = new Set(['coupled_door', 'shared_interior', 'selector_hub', 'one_way']);
+export { RANDOMISABLE_POOLS };
 
 export function isRandomisableDoor(edge: Pick<WorldEdge, 'shufflePool'>): boolean {
     return RANDOMISABLE_POOLS.has(edge.shufflePool);

@@ -24,10 +24,7 @@ export const ARRIVAL_CELL = {
     DOG_FORM: 0x2443,      // u16
 } as const;
 
-/** DOG_FORM_REQUEST value per act. */
-export const ACT_DOG_FORM: Readonly<Record<string, number>> = { Prehistoria: 2, Antiqua: 6, Gothica: 8, Podunk: 10, Omnitopia: 12 };
-/** CURRENCY_CURRENT value per act (u8). */
-export const ACT_CURRENCY: Readonly<Record<string, number>> = { Prehistoria: 0, Antiqua: 3, Gothica: 6, Omnitopia: 9 };
+// The act's dog form and currency are read from the enter scripts (WorldNode.actState, world-graph.ts).
 const DOG_NAME: Record<number, string> = { 2: 'Wolf', 6: 'Greyhound', 8: 'Poodle', 10: 'Podunk', 12: 'Toaster' };
 const CURRENCY_NAME: Record<number, string> = { 0: 'Talons', 3: 'Jewels', 6: 'Gold', 9: 'Credits' };
 
@@ -72,10 +69,10 @@ export function arrivalHygieneOps(target: WorldNode | undefined, w: ArrivalWrite
         ops.push({ kind: 'musicFade', text: 'music_fade();', item: 'music' });
         ops.push({ kind: 'word', addr: ARRIVAL_CELL.CHANGE_MUSIC, value: 1, text: 'CHANGE_MUSIC = True;', item: 'music' });
     }
-    const dog = ACT_DOG_FORM[target.act];
-    if (dog !== undefined && !target.invariants?.setsDogBreed && !w.hasDogForm) ops.push({ kind: 'word', addr: ARRIVAL_CELL.DOG_FORM, value: dog, text: `DOG_FORM_REQUEST = ${dog}; // ${DOG_NAME[dog]}`, item: 'dog_form' });
-    const cur = ACT_CURRENCY[target.act];
-    if (cur !== undefined && !target.invariants?.setsCurrency && !w.hasCurrency) ops.push({ kind: 'byte', addr: ARRIVAL_CELL.CURRENCY, value: cur, text: `(Byte)CURRENCY_CURRENT = ${cur}; // ${CURRENCY_NAME[cur]}`, item: 'currency' });
+    const dog = target.actState?.dogForm;
+    if (dog !== undefined && !target.invariants?.setsDogBreed && !w.hasDogForm) ops.push({ kind: 'word', addr: ARRIVAL_CELL.DOG_FORM, value: dog, text: `DOG_FORM_REQUEST = ${dog};${DOG_NAME[dog] ? ` // ${DOG_NAME[dog]}` : ''}`, item: 'dog_form' });
+    const cur = target.actState?.currency;
+    if (cur !== undefined && !target.invariants?.setsCurrency && !w.hasCurrency) ops.push({ kind: 'byte', addr: ARRIVAL_CELL.CURRENCY, value: cur, text: `(Byte)CURRENCY_CURRENT = ${cur};${CURRENCY_NAME[cur] ? ` // ${CURRENCY_NAME[cur]}` : ''}`, item: 'currency' });
     if (!target.invariants?.setsPacified && !w.hasPacified) ops.push({ kind: 'word', addr: ARRIVAL_CELL.PACIFIED, value: 0, text: 'PACIFIED = 0;', item: 'pacified' });
     return ops;
 }
@@ -177,8 +174,8 @@ function contractItems(
     const inv = target?.invariants;
     out.push(item('volume', 'Music volume', w.hasMusicVolume, 'a dimmed hut volume would carry over', Boolean(inv?.setsMusicVolume)));
     out.push(item('palette', 'Map palette', w.hasMapPalette, 'a palette index from another area would carry over'));
-    if (target && ACT_DOG_FORM[target.act] !== undefined) out.push(item('dog_form', 'Dog form', w.hasDogForm, 'the act\'s dog', Boolean(inv?.setsDogBreed)));
-    if (target && ACT_CURRENCY[target.act] !== undefined) out.push(item('currency', 'Currency', w.hasCurrency, 'the act\'s money', Boolean(inv?.setsCurrency)));
+    if (target?.actState?.dogForm !== undefined) out.push(item('dog_form', 'Dog form', w.hasDogForm, 'the act\'s dog', Boolean(inv?.setsDogBreed)));
+    if (target?.actState?.currency !== undefined) out.push(item('currency', 'Currency', w.hasCurrency, 'the act\'s money', Boolean(inv?.setsCurrency)));
     out.push(item('pacified', 'PACIFIED', w.hasPacified, 'a peaceful room\'s flag would carry over', Boolean(inv?.setsPacified)));
     for (const c of target?.selectorCellsRead ?? []) {
         const name = selectorName(c);

@@ -12,6 +12,11 @@ its status and its fix: [open-problems.md](../door-randomizer/open-problems.md) 
 - ✅ v0.518.0 door fixes: all 437 trigger doors extracted, a fix or vanilla per arrival, the fix test ([door-fixes.md](../door-randomizer/door-fixes.md))
 - ✅ v0.519.0 Dog-only doors and boss rooms kept vanilla by default
 - ✅ v0.520.0 seeds in the World tab: Generate, the seed on the Map Atlas, workarounds and proof per connection, ▶ Play ([world-tab-seeds.md](../door-randomizer/world-tab-seeds.md))
+- ✅ v0.521.0 the raptors branch shuffled, detour rooms follow; same-song doors keep the music (P4)
+- ✅ v0.522.0 door walk with cheats: 87 of the 108 exits a fresh save cannot reach
+- ✅ v0.523.0–v0.524.0 pseudo rooms (castle sides, act 1 fire pits, waterfall halves) drawn and shuffled as rooms ([pseudo-rooms.md](../door-randomizer/pseudo-rooms.md))
+- ✅ v0.525.0–v0.526.0 Doors lens checked (`door:compat`), readable door contract
+- ✅ v0.527.0 flights, scene rooms, landing pads, the pyramid switch and each act's dog form and currency read from the scripts ([world-from-scripts.md](../door-randomizer/world-from-scripts.md))
 
 ## Open
 
@@ -21,8 +26,9 @@ its status and its fix: [open-problems.md](../door-randomizer/open-problems.md) 
 | 🟡 | Walk the 73 never-walked connections (seed 42): mid-game saves per act for gated exits and rooms with no control on a fresh save | P14; most unproven connections are exits a fresh save cannot reach |
 | 🟡 | Run `npm run door:test-fixes` on the untested plans (6 in seed 42) | a fix counts only once its exact plan was walked |
 | 🟡 | Seed on the split Dark Forest graph | P3; a seed is drawn on the raw graph (0x22 is one room) |
-| 🟡 | Music per connection at seed time | P4 |
-| 🟡 | Pseudo rooms for reused maps (palette, selector) | P2 |
+| 🟡 | Music for rooms with no single song (hubs, boss rooms): pick it by the arrival's selector | P4 |
+| 🟡 | Pseudo rooms for the hubs (`0x35`, `0x3e`, `0x48`, `0x51`, `0x63`, `0x74`, `0x7d`); the specs' split cell and palettes from the enter scripts | P2, [world-from-scripts.md](../door-randomizer/world-from-scripts.md) S1, S3 |
+| 🟡 | Replace the remaining hand room lists with script derivations: hubs and selector cells, cutscene chains, Dark Forest areas, acts, boss rooms | [world-from-scripts.md](../door-randomizer/world-from-scripts.md) S1–S6 |
 | 🔴 | Reachability check, retry the seed until every region reaches the next goal | P9, P10 |
 | 🔴 | Logic (assumed fill over items, formulas, gates) | P12, P13, P15 |
 | 💡 | Export the seed graph / spoiler from the World tab; an in-game tracker | P21 |

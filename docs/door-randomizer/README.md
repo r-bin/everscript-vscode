@@ -1,11 +1,12 @@
 # Door Randomizer (Zelda 3-Style)
 
-Status (2026-12-07, v0.520.0): **chaos seeds work end to end (`🟨`)**: 437 trigger doors extracted to the 4th MB, shuffled by pre-defined rules (no logic yet), a fix per arrival, proven by the door walk, generated, drawn and played in the World tab ([world-tab-seeds.md](world-tab-seeds.md)). See [progress.md](progress.md) for what is done and what remains, [../todo/door-randomizer.md](../todo/door-randomizer.md) for the open work.
+Status (2026-12-08, v0.527.0): **chaos seeds work end to end (`🟨`)**: 437 trigger doors extracted to the 4th MB, shuffled by pre-defined rules (no logic yet), a fix per arrival, proven by the door walk, generated, drawn and played in the World tab ([world-tab-seeds.md](world-tab-seeds.md)); pseudo rooms shuffle as rooms (v0.524.0). How much of the graph comes from the scripts: [world-from-scripts.md](world-from-scripts.md). See [progress.md](progress.md) for what is done and what remains, [../todo/door-randomizer.md](../todo/door-randomizer.md) for the open work.
 
 ## Documents
 
 | Page | What it covers |
 |---|---|
+| [world-from-scripts.md](world-from-scripts.md) | The World graph from the scripts (2026-12-08): which facts the graph reads from the game's scripts, which are still hand lists (hubs and selector cells, boss rooms, pseudo-room specs, acts from names, Dark Forest areas), what the scripts say about each, and the work list to replace them |
 | [world-tab-audit.md](world-tab-audit.md) | World tab audit (2026-12-06): door globals fuse departure + arrival, why 193 doors read "review" and 330 triggers "unmatched", Dog-only holes vs Boy-led ducts, intro safety, in-place 5-byte portal opcode |
 | [progress.md](progress.md) | Where we are, what else we need (`D1`–`D7` + Phases 1–4), 127-room block-detection quality & 1:1 pairing evaluation |
 | [door-walk.md](door-walk.md) | Door walk (2026-12-07): all 786 exit triggers walked headless, exit × entrance matrix (9 departure classes × 395 arrivals), stuck / no-control / music findings, which exits are not exits, which entrances to move; walk-in direction fix |

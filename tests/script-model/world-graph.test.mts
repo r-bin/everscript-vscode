@@ -50,8 +50,21 @@ test('classifyConnectionKind distinguishes static_door, boss_death_exit, cutscen
 
     assert.strictEqual(model.classifyConnectionKind({
         sourceMap: 0x06, targetMap: 0x55, sourceKind: 'attach_script', reason: 'exit_special',
-        bidirectional: false, hasReverseRoom: false, selectorAddrs: [], selectorStrings: [], hookMask: 0x0001,
+        bidirectional: false, hasReverseRoom: false, selectorAddrs: [0x2358], selectorStrings: [], hookMask: 0x0001,
+        sharesSplitState: true,
     }), 'character_switch');
+
+    // The same hook without a cell both rooms read is the Escape spell's way out.
+    assert.strictEqual(model.classifyConnectionKind({
+        sourceMap: 0x06, targetMap: 0x55, sourceKind: 'attach_script', reason: 'exit_special',
+        bidirectional: false, hasReverseRoom: false, selectorAddrs: [], selectorStrings: [], hookMask: 0x0001,
+    }), 'escape_hook');
+
+    // A flight is a flight by what its script runs (mode-7 opcode 0x99), whatever rooms it joins.
+    assert.strictEqual(model.classifyConnectionKind({
+        sourceMap: 0x10, targetMap: 0x20, sourceKind: 'step-on', reason: 'exit_special',
+        bidirectional: false, hasReverseRoom: false, selectorAddrs: [], selectorStrings: [], runsFlight: true,
+    }), 'windwalker_flight');
 
     assert.strictEqual(model.classifyConnectionKind({
         sourceMap: 0x31, targetMap: 0x02, sourceKind: 'enter', reason: 'enter_redirect',
@@ -152,6 +165,25 @@ if (ROM && existsSync(ROM)) {
     console.log('\nworld-graph — ROM');
     const rom = new vm.ScriptRom(new Uint8Array(readFileSync(ROM)));
     const g: WorldGraph = model.buildWorldGraph(rom);
+
+    test('derived from the scripts: flights, landing pads, scene rooms, pyramid switches and each act\'s dog form and currency', () => {
+        const roomsOf = (pred: (r: WorldGraph['rooms'][number]) => boolean) => g.rooms.filter(pred).map((r) => r.mapId).sort((a, b) => a - b);
+        assert.deepStrictEqual(roomsOf((r) => r.role === 'windwalker_hub'), [0x04, 0x36, 0x39, 0x3A], 'landing pads: a flight leaves, the enter script picks the landing');
+        assert.deepStrictEqual(roomsOf((r) => r.role === 'cutscene_only'), [0x02, 0x03, 0x31, 0x32, 0x50, 0x53, 0x61, 0x6A], 'scene rooms: no trigger leads in or out');
+        const flights = g.edges.filter((e) => e.kind === 'windwalker_flight');
+        assert.strictEqual(flights.length, 32);
+        const pads = new Set([0x04, 0x36, 0x39, 0x3A, 0x46]);
+        assert.ok(flights.every((e) => pads.has(e.sourceMap) && pads.has(e.targetMap)), 'every flight joins the pads and the lab');
+        const switches = g.edges.filter((e) => e.kind === 'character_switch');
+        assert.strictEqual(switches.length, 14);
+        assert.ok(switches.every((e) => [0x06, 0x55, 0x56].includes(e.sourceMap) && [0x06, 0x55, 0x56].includes(e.targetMap)), 'only the pyramid');
+        const act = (a: string) => g.rooms.find((r) => r.act === a)?.actState;
+        assert.deepStrictEqual(act('Prehistoria'), { dogForm: 2, currency: 0 });
+        assert.deepStrictEqual(act('Antiqua'), { dogForm: 6, currency: 3 });
+        assert.deepStrictEqual(act('Gothica'), { dogForm: 8, currency: 6 });
+        assert.deepStrictEqual(act('Omnitopia'), { dogForm: 12, currency: 9 });
+        assert.deepStrictEqual(act('Podunk'), { dogForm: 10 });
+    });
 
     test('covers all 127 rooms across all 5 acts', () => {
         assert.strictEqual(g.rooms.length, 127);

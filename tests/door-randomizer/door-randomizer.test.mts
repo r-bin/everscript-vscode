@@ -423,7 +423,7 @@ test('door contract: exit part, entrance part, missing and stale commands, measu
     // docs/door-randomizer/door-contract.md. Facts are stubbed per address; no ROM.
     const model = require('../../dist/games/evermore/script-model');
     const room = {
-        mapId: 0x41, act: 'Prehistoria', checksInAnimation: true, checksChangeMusic: true, startsMusic: false,
+        mapId: 0x41, act: 'Prehistoria', actState: { dogForm: 2, currency: 0 }, checksInAnimation: true, checksChangeMusic: true, startsMusic: false,
         selectorCellsRead: ['9035'], invariants: { setsDogBreed: true, setsCurrency: false, setsPacified: true, setsMusicVolume: false },
     };
     const edge = { id: 7, sourceMap: 0x25, targetMap: 0x41, shufflePool: 'coupled_door', enterDirection: 4 };

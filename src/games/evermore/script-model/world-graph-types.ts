@@ -30,6 +30,9 @@ export type ShufflePool =
     | 'special_hook'
     | 'self_loop';
 
+/** The doorway pools the door randomizer may shuffle (the World tab's Randomisable filter uses the same). */
+export const RANDOMISABLE_POOLS: ReadonlySet<string> = new Set<ShufflePool>(['coupled_door', 'shared_interior', 'selector_hub', 'one_way']);
+
 export type EdgeSourceKind = 'enter' | 'step-on' | 'b-trigger' | 'attach_script';
 
 export type ExitBlockQuality = 'good' | 'review' | 'poor' | 'na';
@@ -183,6 +186,8 @@ export interface WorldNode {
     name: string;
     shortName: string;
     act: WorldAct;
+    /** The act's own dog form and currency, as most enter scripts of the act write them (world-graph.ts `actStates`). */
+    actState?: { dogForm?: number; currency?: number };
     area: string;
     role: RoomRole;
     hasEnter: boolean;

@@ -5,13 +5,14 @@ import type {
     ConnectionKind, CutsceneChain, EdgeSourceKind, ShufflePool, SvgRect, WorldDoorPair, WorldEdge,
 } from './world-graph-types';
 
-const WINDWALKER_ALL = new Set([0x04, 0x36, 0x39, 0x3A, 0x46]);
-const CUTSCENE_ONLY_MAPS = new Set([0x02, 0x31, 0x32, 0x53, 0x61]);
-const PYRAMID_MAPS = new Set([0x06, 0x55, 0x56]);
+// Hand-curated room and cell sets: the scripts do not derive them yet. What the scripts say instead,
+// and why these are not replaced yet: docs/door-randomizer/world-from-scripts.md §2.
+/** Rooms whose sub-rooms share one interior map (§2.2). */
 const SHARED_INTERIOR_MAPS = new Set([0x35, 0x48, 0x51, 0x63, 0x74, 0x7D]);
-const MULTI_SUBROOM_HUBS = new Set([0x35, 0x3E, 0x48, 0x51, 0x63, 0x74, 0x7D]);
+/** Rooms whose enter script picks a sub-room by a selector cell (§2.2). */
+export const MULTI_SUBROOM_HUBS: ReadonlySet<number> = new Set([0x35, 0x3E, 0x48, 0x51, 0x63, 0x74, 0x7D]);
+/** The selector cells of those hubs (§2.2). */
 const SELECTOR_ADDR_SET = new Set([0x234B, 0x234C, 0x234D, 0x234E, 0x2357, 0x2358, 0x24C3, 0x24FD]);
-const WW_SELECTOR_ADDRS = new Set([0x237B, 0x237D]);
 const PAIR_DIST_MAX = 14;
 const hex2 = (n: number): string => '0x' + n.toString(16).padStart(2, '0').toUpperCase();
 
@@ -41,18 +42,19 @@ export function classifyConnectionKind(input: {
     pairMethod?: 'geometry' | 'selector' | null;
     isCutsceneDetour?: boolean;
     hookMask?: number;
+    /** The way to `load_map` runs the mode-7 flight (opcode 0x99): a Windwalker flight. */
+    runsFlight?: boolean;
+    /** The way to `load_map` writes a cell both rooms' enter scripts read: the two maps are one split place (the pyramid's Boy and Dog halves). */
+    sharesSplitState?: boolean;
 }): ConnectionKind {
     if (input.sourceKind === 'attach_script') {
         if (((input.hookMask ?? 0) & 0x0300) !== 0) return 'boss_death_exit';
-        if (PYRAMID_MAPS.has(input.sourceMap) && PYRAMID_MAPS.has(input.targetMap)) return 'character_switch';
+        if (input.sharesSplitState) return 'character_switch';
         return 'escape_hook';
     }
     if (input.sourceMap === input.targetMap) return 'self_loop';
     if (input.sourceKind === 'enter') return 'cutscene_chain';
-    const isWw = WINDWALKER_ALL.has(input.sourceMap) && WINDWALKER_ALL.has(input.targetMap)
-        && (input.selectorAddrs.some((a) => WW_SELECTOR_ADDRS.has(a))
-            || input.selectorStrings.some((s) => s.includes('WW ') || s.includes('0x237b') || s.includes('0x237d')));
-    if (isWw) return 'windwalker_flight';
+    if (input.runsFlight) return 'windwalker_flight';
     if (input.isCutsceneDetour) return 'cutscene_chain';
     if (input.sourceKind === 'b-trigger') return 'interactive_door';
     if (input.reason === 'cutscene_transition') return 'cutscene_door';
@@ -65,9 +67,13 @@ export function classifyConnectionKind(input: {
     return 'static_door';
 }
 
-export function shufflePoolOf(edge: { sourceMap: number; targetMap: number; kind: ConnectionKind; bidirectional: boolean }): ShufflePool {
+/** `sceneRooms`: rooms no trigger leads into or out of (world-graph.ts `sceneOnlyRooms`). */
+export function shufflePoolOf(
+    edge: { sourceMap: number; targetMap: number; kind: ConnectionKind; bidirectional: boolean },
+    sceneRooms: ReadonlySet<number> = new Set(),
+): ShufflePool {
     if (edge.kind === 'self_loop') return 'self_loop';
-    if (edge.kind === 'cutscene_chain' || CUTSCENE_ONLY_MAPS.has(edge.sourceMap) || CUTSCENE_ONLY_MAPS.has(edge.targetMap)) {
+    if (edge.kind === 'cutscene_chain' || sceneRooms.has(edge.sourceMap) || sceneRooms.has(edge.targetMap)) {
         return 'cutscene_excluded';
     }
     if (edge.kind === 'boss_death_exit' || edge.kind === 'escape_hook' || edge.kind === 'character_switch') return 'special_hook';
@@ -230,9 +236,13 @@ function formatHandoff(edge: { guards?: readonly string[]; selectors?: readonly 
     return 'auto enter redirect';
 }
 
-/** Identify unpaired trigger edges whose non-zero selector write matches an enter redirect guard in targetMap. */
+/**
+ * Identify unpaired trigger edges whose non-zero selector write matches an enter redirect guard in targetMap.
+ * `flights`: the Windwalker flights (their landing selector is not a detour).
+ */
 export function findCutsceneDetourEdgeIds(
     edges: readonly Pick<WorldEdge, 'id' | 'sourceMap' | 'targetMap' | 'sourceKind' | 'bidirectional' | 'selectors' | 'guards'>[],
+    flights: ReadonlySet<number> = new Set(),
 ): Set<number> {
     const enterByRoom = new Map<number, Array<typeof edges[number]>>();
     for (const e of edges) {
@@ -244,7 +254,7 @@ export function findCutsceneDetourEdgeIds(
     const detours = new Set<number>();
     for (const e of edges) {
         if ((e.sourceKind !== 'step-on' && e.sourceKind !== 'b-trigger') || e.bidirectional || e.sourceMap === e.targetMap) continue;
-        if (WINDWALKER_ALL.has(e.sourceMap) && WINDWALKER_ALL.has(e.targetMap)) continue;
+        if (flights.has(e.id)) continue;
         const writes = e.selectors.map(parseSelectorWrite).filter((w): w is NonNullable<typeof w> => w !== null && w.value !== 0);
         if (writes.length === 0) continue;
         const targetEnters = enterByRoom.get(e.targetMap) ?? [];
@@ -271,6 +281,8 @@ function isSubpath(sub: readonly number[], full: readonly number[]): boolean {
 export function traceCutsceneChains(
     edges: readonly (Pick<WorldEdge, 'id' | 'sourceMap' | 'targetMap' | 'kind'> & Partial<Pick<WorldEdge, 'sourceKind' | 'selectors' | 'guards' | 'destinationPrep'>>)[],
     nameOf: (mapId: number) => string,
+    /** Rooms only scenes pass through (world-graph.ts `sceneOnlyRooms`): a chain may start there. */
+    sceneRooms: ReadonlySet<number> = new Set(),
 ): CutsceneChain[] {
     const chainEdges = edges.filter((e) => e.kind === 'cutscene_chain' || e.kind === 'boss_death_exit');
     const out = new Map<number, typeof chainEdges>();
@@ -289,7 +301,7 @@ export function traceCutsceneChains(
     }
 
     const roots = [...nodes].filter((n) =>
-        (inDeg.get(n) ?? 0) === 0 || CUTSCENE_ONLY_MAPS.has(n) || (out.get(n) ?? []).some((e) => e.sourceKind && e.sourceKind !== 'enter'),
+        (inDeg.get(n) ?? 0) === 0 || sceneRooms.has(n) || (out.get(n) ?? []).some((e) => e.sourceKind && e.sourceKind !== 'enter'),
     ).sort((a, b) => a - b);
     const raw: Array<{ rooms: number[]; edgeIds: number[]; kinds: ConnectionKind[]; handoffs: string[]; triggerStart: boolean }> = [];
     const compatibleNext = (
@@ -329,7 +341,7 @@ export function traceCutsceneChains(
         );
         if (matched.length > 0) nexts = matched;
         if (nexts.length === 0 || rooms.length >= 10) {
-            if (pathEdges.length >= 2 || (pathEdges.length === 1 && (CUTSCENE_ONLY_MAPS.has(rooms[0]) || CUTSCENE_ONLY_MAPS.has(rooms[1])))) {
+            if (pathEdges.length >= 2 || (pathEdges.length === 1 && (sceneRooms.has(rooms[0]) || sceneRooms.has(rooms[1])))) {
                 raw.push({
                     rooms,
                     edgeIds: pathEdges.map((e) => e.id),

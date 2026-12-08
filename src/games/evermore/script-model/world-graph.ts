@@ -12,20 +12,21 @@ import {
     type DecomposedExit, type EnterInvariantAudit, type SelectorWrite, type TransitionGlobalInfo,
 } from './transition-audit';
 import {
+    MULTI_SUBROOM_HUBS,
     classifyConnectionKind, findCutsceneDetourEdgeIds, pairDoorEdges, shufflePoolOf, traceCutsceneChains,
 } from './world-graph-pairing';
 import { collectPseudoTransitions } from './world-graph-pseudo';
 import { arrivalReads, edgeConditions, pathCache } from './edge-conditions';
 import { displayNames } from './names';
+import { ARRIVAL_CELL } from './door-contract';
 import { hiromFileOffset } from '../../../platform/snes/hirom';
 import {
     WORLD_ACTS, type ConnectionKind, type EdgeSourceKind, type RoomRole, type ShufflePool,
     type SvgRect, type WorldAct, type WorldEdge, type WorldEntrance, type WorldGraph, type WorldNode,
 } from './world-graph-types';
 
-const WINDWALKER_PITS = new Set([0x04, 0x36, 0x39, 0x3A]);
-const MULTI_SUBROOM_HUBS = new Set([0x35, 0x3E, 0x48, 0x51, 0x63, 0x74, 0x7D]);
-const CUTSCENE_ONLY_MAPS = new Set([0x02, 0x31, 0x32, 0x53, 0x61]);
+/** Mode-7 flight (`windwalker`): the opcode that flies the Windwalker between landing pads. */
+const OP_MODE7_FLIGHT = 0x99;
 const hex2 = (n: number): string => '0x' + n.toString(16).padStart(2, '0').toUpperCase();
 const u16Op = (op: Operand | undefined): number | undefined => (op?.k === 'u16' ? op.value : undefined);
 
@@ -155,6 +156,66 @@ function annotateConditions(
         e.roomSelectors = c.roomSelectors.map((set) => set.map((w) => w.text));
         if (c.roomSelectors.length) e.roomSelectorWrites = c.roomSelectors.map((set) => set.map((w) => ({ addr: w.addr, ...(w.bit !== undefined ? { bit: w.bit } : {}), value: w.value })));
     }
+}
+
+/** The steps on the ways from `entry` to the `load_map` at `at` (each way up to that instruction). */
+function waysTo(pathsOf: (entry: number) => Step[][], entry: number, at: number): Step[][] {
+    const out: Step[][] = [];
+    for (const p of pathsOf(entry)) {
+        const i = p.findIndex((s) => s.ins.address === at);
+        if (i >= 0) out.push(p.slice(0, i));
+    }
+    return out;
+}
+
+/**
+ * The act's own dog form and currency: the value most enter scripts of the act write to DOG_FORM_REQUEST
+ * (`$2443`) and CURRENCY_CURRENT (`$2348`). An act no enter script writes one for gets none.
+ */
+function actStates(rom: ScriptRom, rooms: ReadonlyMap<number, ReturnType<typeof roomScripts>>, actOfRoom: (mapId: number) => WorldAct): Map<WorldAct, { dogForm?: number; currency?: number }> {
+    const votes = new Map<string, Map<number, number>>();
+    const vote = (key: string, v: number): void => {
+        const m = votes.get(key) ?? votes.set(key, new Map()).get(key)!;
+        m.set(v, (m.get(v) ?? 0) + 1);
+    };
+    for (const [mapId, rs] of rooms) {
+        if (rs.enter === null || !rom.contains(rs.enter)) continue;
+        const act = actOfRoom(mapId);
+        for (const ins of walk(rom, [rs.enter], true).instructions.values()) {
+            const f = facts(ins);
+            if (f.k !== 'write' || f.area !== 'save' || typeof f.value !== 'number') continue;
+            if (f.addr === ARRIVAL_CELL.DOG_FORM) vote(`${act}:dog`, f.value);
+            if (f.addr === ARRIVAL_CELL.CURRENCY) vote(`${act}:cur`, f.value);
+        }
+    }
+    const top = (key: string): number | undefined => {
+        const m = votes.get(key);
+        if (!m) return undefined;
+        return [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+    };
+    const out = new Map<WorldAct, { dogForm?: number; currency?: number }>();
+    for (const act of WORLD_ACTS) {
+        const dogForm = top(`${act}:dog`);
+        const currency = top(`${act}:cur`);
+        out.set(act, { ...(dogForm !== undefined ? { dogForm } : {}), ...(currency !== undefined ? { currency } : {}) });
+    }
+    return out;
+}
+
+/**
+ * Rooms only scenes pass through: the room has an enter script, and no trigger leads into it or out of it
+ * (its ways in and out are enter scripts and death hooks), e.g. Podunk 1965 / 1995, the opening over the machine.
+ */
+function sceneOnlyRooms(edges: readonly WorldEdge[], hasEnter: (mapId: number) => boolean, totalRooms: number): Set<number> {
+    const byTrigger = new Set<number>();
+    for (const e of edges) {
+        if (e.sourceMap === e.targetMap || (e.sourceKind !== 'step-on' && e.sourceKind !== 'b-trigger')) continue;
+        byTrigger.add(e.sourceMap);
+        byTrigger.add(e.targetMap);
+    }
+    const out = new Set<number>();
+    for (let mapId = 0; mapId < totalRooms; mapId++) if (hasEnter(mapId) && !byTrigger.has(mapId)) out.add(mapId);
+    return out;
 }
 
 /** Build the complete Evermore World Map & Door Connection Graph from a ROM. */
@@ -301,16 +362,29 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
     annotateConditions(rom, edges, roomScriptsCache, pathsOf);
     annotateExitBlockAudits(rom, edges, globals, pathsOf);
     const doorPairs = pairDoorEdges(edges, roomRects);
-    const cutsceneDetours = findCutsceneDetourEdgeIds(edges);
+    const flights = new Set(edges.filter((e) => e.changeMapAt && rom.contains(e.scriptEntry)
+        && waysTo(pathsOf, e.scriptEntry, e.changeMapAt).some((w) => w.some((s) => s.ins.opcode === OP_MODE7_FLIGHT))).map((e) => e.id));
+    const cutsceneDetours = findCutsceneDetourEdgeIds(edges, flights);
     const roomPairSet = new Set(edges.filter((e) => e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger').map((e) => `${e.sourceMap}->${e.targetMap}`));
+    const sceneRooms = sceneOnlyRooms(edges, (id) => roomMeta.get(id)?.hasEnter ?? false, totalRooms);
+    const enterReads = new Map<number, Set<string>>();
+    for (const [mapId, ea] of enterAudits) enterReads.set(mapId, new Set(ea.selectorCells));
     for (const e of edges) {
+        const runsFlight = flights.has(e.id);
+        const both = (c: string): boolean => Boolean(enterReads.get(e.sourceMap)?.has(c) && enterReads.get(e.targetMap)?.has(c));
+        const written = [
+            ...(selectorAddrsByEdge.get(e.id) ?? []).map(String),
+            ...(e.roomSelectorWrites ?? []).flat().map((w) => (w.bit !== undefined ? `${w.addr}:${w.bit}` : String(w.addr))),
+        ];
+        const sharesSplitState = e.sourceMap !== e.targetMap && written.some(both);
         e.kind = classifyConnectionKind({
             sourceMap: e.sourceMap, targetMap: e.targetMap, sourceKind: e.sourceKind, reason: e.reason,
             bidirectional: e.bidirectional, hasReverseRoom: roomPairSet.has(`${e.targetMap}->${e.sourceMap}`),
             selectorAddrs: selectorAddrsByEdge.get(e.id) ?? [], selectorStrings: e.selectors,
             pairMethod: e.pairMethod, isCutsceneDetour: cutsceneDetours.has(e.id), hookMask: e.hookMask,
+            runsFlight, sharesSplitState,
         });
-        e.shufflePool = shufflePoolOf(e);
+        e.shufflePool = shufflePoolOf(e, sceneRooms);
     }
 
     const entByKey = new Map<string, WorldEntrance>();
@@ -335,8 +409,11 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
     for (const ent of entrances) if ((coordFreq.get(`${ent.mapId}:${ent.tileX}:${ent.tileY}`) ?? 0) > 1) ent.coordCollision = true;
 
     const nameLookup = (id: number) => mapName(id) || `room_${hex2(id)}`;
-    const cutsceneChains = traceCutsceneChains(edges, nameLookup);
+    const cutsceneChains = traceCutsceneChains(edges, nameLookup, sceneRooms);
 
+    // A Windwalker landing pad: a flight leaves it, and its enter script picks where you land by a selector cell.
+    const flightPads = new Set(edges.filter((e) => e.kind === 'windwalker_flight' && (enterAudits.get(e.sourceMap)?.selectorCells.length ?? 0) > 0).map((e) => e.sourceMap));
+    const acts = actStates(rom, roomScriptsCache, (id) => actOf(nameLookup(id)));
     const rooms: WorldNode[] = [];
     for (let mapId = 0; mapId < totalRooms; mapId++) {
         const name = nameLookup(mapId);
@@ -348,13 +425,13 @@ export function buildWorldGraph(rom: ScriptRom): WorldGraph {
         const entranceIds = entrances.filter((ent) => ent.mapId === mapId).map((ent) => ent.id);
         let role: RoomRole = 'normal';
         if (!orig.hasEnter && outEdgeIds.length === 0 && inEdgeIds.length === 0) role = 'test_unused';
-        else if (WINDWALKER_PITS.has(mapId)) role = 'windwalker_hub';
+        else if (flightPads.has(mapId)) role = 'windwalker_hub';
         else if (MULTI_SUBROOM_HUBS.has(mapId)) role = 'multi_subroom_hub';
-        else if (CUTSCENE_ONLY_MAPS.has(mapId)) role = 'cutscene_only';
+        else if (sceneRooms.has(mapId)) role = 'cutscene_only';
         else if (outEdgeIds.some((id) => edges[id].kind === 'boss_death_exit')) role = 'boss_arena';
 
         rooms.push({
-            mapId, hex: hex2(mapId), name, shortName, act: actOf(name), area, role, hasEnter: orig.hasEnter,
+            mapId, hex: hex2(mapId), name, shortName, act: actOf(name), actState: acts.get(actOf(name)) ?? {}, area, role, hasEnter: orig.hasEnter,
             originX: orig.originX, originY: orig.originY,
             widthTiles: orig.widthTiles, heightTiles: orig.heightTiles,
             selectorsRead: ea?.selectorsRead ?? [], selectorCellsRead: ea?.selectorCells ?? [], cellsRead: ea?.cellsRead ?? [], startsMusic: ea?.startsMusic ?? false,

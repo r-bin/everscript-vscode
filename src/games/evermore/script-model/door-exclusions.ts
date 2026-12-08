@@ -29,7 +29,8 @@ export const DEFAULT_DOOR_EXCLUSIONS: Readonly<DoorExclusionOptions> = { dogOnly
  * fight's "defeated" flag or leaves the room. Rooms where such a handler only guards a hub (the Caves
  * hub 0x35, the Metroplex tunnels 0x48, the alarm room 0x00, the jail 0x7E) are not listed. The graph's
  * `boss_arena` role (a death handler that leaves the room) and the walk's "arrival starts a boss fight"
- * count as well (isBossRoom).
+ * count as well (isBossRoom). Written by hand: what the scripts say and what a derivation still needs,
+ * docs/door-randomizer/world-from-scripts.md §2.1.
  */
 const BOSS_ROOMS: ReadonlySet<number> = new Set([
     0x09, // Nobilia square fight
