@@ -208,7 +208,8 @@ function parseHex(text: string): Map<number, number> {
 
 export interface BuildResult { image: Uint8Array; bindings: Binding[]; symbols: Record<string, number>; codeBytes: number }
 
-export interface BuildOptions { skip?: string[]; optimize?: boolean }
+/** marks: SOE_AT as a store to $21FC (soe.h SOE_MARK_TRACE), for walk-check.mts; never an image to ship. */
+export interface BuildOptions { skip?: string[]; optimize?: boolean; marks?: boolean }
 
 export async function buildImage(source: Uint8Array, workDir = join(OUT, 'obj'), opts: BuildOptions = {}): Promise<BuildResult> {
     const skip = opts.skip || [];
@@ -226,7 +227,7 @@ export async function buildImage(source: Uint8Array, workDir = join(OUT, 'obj'),
     const objs: string[] = files.map(f => join(workDir, basename(f, '.c') + '.o'));
     const concurrency = 8;
     let nextIdx = 0;
-    const ccArgsBase = [...MODEL, ...OPT, ...(opts.optimize ? ['-DSOE_OPTIMIZE'] : []), '-I', INCLUDE];
+    const ccArgsBase = [...MODEL, ...OPT, ...(opts.optimize ? ['-DSOE_OPTIMIZE'] : []), ...(opts.marks ? ['-DSOE_MARK_TRACE'] : []), '-I', INCLUDE];
     await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, async () => {
         while (nextIdx < files.length) {
             const idx = nextIdx++;

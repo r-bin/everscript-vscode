@@ -85,7 +85,12 @@ this is a no-op, so a mistake here shows only as a replay desync:
   the next `soe_io_*` or `soe_call_*`, or the walk takes the loop again. A mark lives in one file only (the
   callee's, a shared helper's or a header's; the tools follow `_bind(`, helper calls and local headers); a second
   copy aborts the walk. A mark inside an expression keeps the ROM build identical: `c ? (SOE_AT(0x943A), v) : d`.
-  `node tools/c-to-rom/check-marks.mts [name]` lists unmarked targets; it cannot tell a misplaced mark.
+  Two traps that cost replays (2026-12-07): a join (`SBC; BPL j; DEC; EOR; j:` with one mark at `j` "either way"
+  makes the walk take the BPL every time: mark the DEC when it runs), and a loop head the entry falls into, marked
+  at the end of the body (the fall-in uses that mark up, the walk charges one pass too few: mark it at the top).
+  `node tools/c-to-rom/walk-check.mts [name]` proves the marks: it replays the walk over the ROM's own path from G1's
+  real and fuzzed entry states and names the first branch it takes differently (run it after G1).
+  `check-marks.mts [name]` lists unmarked targets and joins statically, as questions, not verdicts.
 - **A marks-only edit** needs no G1 when the host object code without `SOE_COST` is unchanged (clang -O2,
   objdump); anything else (I/O, restructuring) needs G1. Ratings: `rate-files.mts --update <one name>`.
 - **Pushes.** The walk writes what PHA/PHX/PHY/PHP leave below S (the replays hash it) when it knows the

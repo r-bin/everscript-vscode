@@ -191,6 +191,7 @@ PROGRESS.md and `soe://rom/code/todo.md` count by gate, not by "a C file exists"
 |---|---|---|
 | **G0** | Compiles on the host with `-Werror` against the generated headers: no local `extern`, no float, no raw pointers | — |
 | **G1** | Equal to the ROM's own bytes on captured and generated entry states: registers, flags, S, full WRAM, I/O writes in order; a deliberate mutation of the ROM routine is caught | Lufia 2 |
+| **G1w** | The `SOE_AT` marks walk the ROM's own path on the same states (`walk-check.mts`: a marks build, `SOE_MARK_TRACE`, lists the C's marks, I/O and calls; the recomp's walk rules replayed over the vanilla path). Only for C the recomp binds | the recomp's cost walk (2026-12-07) |
 | **G2** | The recomp with the binding equals the recomp without it, every frame, on recorded playbacks | MMX, Super Metroid (`--no-hle` A/B, stop at first divergence) |
 | **G3** | Per-frame WRAM (+ VRAM, CGRAM, OAM) equal to the original ROM in snes9x on recorded playbacks, with one documented exclusion list | zelda3, smw |
 

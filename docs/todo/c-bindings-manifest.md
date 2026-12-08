@@ -55,47 +55,37 @@ target has a mark somewhere.
   the old path.
 - Built; **no replay run**. The 117 rows bound today keep their behaviour until the next import.
 
-## State in the recomp (2026-12-06, v0.502.1): all bound, 248 run as C, replays in sync
+## State in the recomp (2026-12-08, v0.528.0): 288 of 302 generic rows run as C, replays in sync
 
-All 321 rows are bound in the recomp (19 hand-written helpers, 302 generic rows). With all of them on: ctest 9/9
-(replays 01 and 02, plain and widescreen), replay 01 in sync with MesenCE itself, no row past its bound. Not run:
-`bindings-proof.mts mutate` for the new rows. Per row (`run-stats.mts --stats` on 01 and 02):
+All 321 rows are bound (19 hand-written helpers, 302 generic rows). With all of them on, replays 01 and 02 stay in sync
+with their references. Per generic row (`run-stats.mts --stats` on 01 and 02):
 
 | | Rows |
 |---|---|
-| C ran on 01 or 02 | 248 |
-| parked again (`bound=999999`): breaks 01 or 02 when admitted, to diagnose (the key is in `recomp/bindings.txt`) | 12 |
-| parked: a loop 01 and 02 never run to the end in C (no measured bound) | 26 |
-| declined on every entry by the DB gate (`wdb`, entered with DB `$80`) | 12 |
-| never entered on 01 or 02 | 4 |
+| ran whole in C | 213 |
+| started in C, handed over to compiled ROM code at a call (the callee met the slice's refresh-stop deadline) | 75 |
+| declined by the DB gate: SRAM checksums with DB `$30` (`sram_compute_checksum`, `sram_verify_all_save_slots`, `sub_8DB481`), `sub_9099CE` (DB `$8E`, Y stepped in a loop) | 4 |
+| longer than a frame: `spc700_ipl_stream_uploader`, `apu_wait_ready_timeout` (APU waits), `window_tilemap_buffer_init` | 3 |
+| never entered on 01 or 02: `sub_90D342`, `sub_80B151`, `format_32bit_integer_to_decimal_ascii`, `sub_8E9B16`, `sub_8EAD67`, `mode7_flight_sprite_render`, `anim_select_attack_tier3` | 7 |
 
-The 12 to diagnose: `companion_dog_sniff_and_forage_timer_tick`, `spc700_ipl_stream_uploader`, `apu_wait_ready_timeout`,
-`memory_block_copy_indirect_words`, `load_up_to_7_tile_families_from_map_palette`, `entity_collision_check`,
-`entity_linked_list_validate_entity`, `sub_8FAB0B`, `calc_visible_tilemap_bounds_from_scroll`,
-`room_tilemap_camera_scroll_seam_update`, `dialogue_window_arrow_cursor_draw`, `companion_waypoint_raycast_probe`.
-
-Fixed here (v0.502.1; bugs: recomp `docs/bugs-and-todos.md` §2, 2026-12-06), all G1-passing:
-- marks: `projectile_entity_slot_allocate_and_init` (`$DC45` only on the taken BCC; `$06` read again after each call as
-  the asm does), `enemy_attack_reach_test` (`$DA0C`: two BCS share `$DA48`), `companion_waypoint_raycast_probe` (no mark
-  after the `$9EC0` RTL), `entity_linked_list_validate_entity` (marks in loop order, the trap is BRK).
-- registers at a call: `ai_wander_step` (the carry of `CMP #5` / `CMP $0B19` reaches the RNG's ROL; A and N Z of
-  `LDA #4/#5`; `ABS16` for DB-relative operands), `script_spawn_room_enter_script` (DB `$7E` and A at the JSL, as the
-  asm's own `PLB` sets them).
-- `manifest.mts`: `ownDb`: a routine that sets DB itself at the entry (`PHB; PEA; PLB; PLB` or `PHB; PHK; PLB`) and gives
-  it back only right before its return needs no DB gate, when its C switches `r->db` too (or reads nothing through DB).
-  7 rows lost the gate. Unit test: `tests/tools/c-to-rom-manifest.test.mts`.
-- G1 gap (docs/reverse-engineering/c-to-rom.md, G1): it fuzzes no routine that calls ROM code.
-
-Fixed in the recomp glue (`soe_cost.c`): loads from memory leave a guess for indexed operands whose base is a system
-bank's low half; `[dp],y` adds Y; `JSR (abs,x)` as a call site; BRK and COP hand over like STP.
+What it took (2026-12-07/08; bugs: recomp `docs/bugs-and-todos.md`, 2026-12-07):
+- The 12 parked rows: bounds measured on the master clock (the old "longest" counted only the walk after the last I/O or
+  call), refreshes paid before each I/O and call (`soe_frame_driver_settle_refresh`), marks fixed where the walk misread
+  them (joins, a fall-in loop head, a stale mark) and `SOE_PUSH` for the raycast's `PHX; PHY`.
+- G1w, `tools/c-to-rom/walk-check.mts`: replays the recomp's walk over the ROM's path on G1's states; 266 marked rows pass
+  (`--fuzz 2`). Fuzzed states G1 skips, and those whose random index reaches I/O no real state reaches, are skipped.
+- The DB gate (`manifest.mts`): `abs,X`/`abs,Y` on a base below `$2000` is the same memory under every system bank; a
+  callee that sets its own DB, and ROM code the called C hands over (`soe_call_*`), no longer gate the caller; the
+  called C's `soe_io_*` counts; `y_ptr_span`: a Y pointer nothing changes is gated at run time (Y + span ≤ `$2000`); a
+  fixed unmapped address reached through `soe_io_*` makes the row system-bank only (`screen_shake_init_*`, whose
+  `STZ $2417` under DB `$90` is a dead write). `db_risky` lists what keeps a row gated.
+- The recomp's walk charges an 8-bit index's page cross from the known index instead of stopping.
 
 ## Next
 
-1. Diagnose the 12 parked rows: `SOE_HLE_ONLY=<row>` on the replay that breaks, compare against MesenCE for the bytes,
-   `SOE_HLE_LOG=1`, then the asm's paths against the C's marks and registers at each call.
-2. The 12 DB-declined rows: their C must follow `r->db` through every DB-relative operand (`ABS*`, a callee's DB) before
-   a gate for DB `$80` can admit them.
-3. A replay that reaches the 26 unmeasured loops and the 4 never-entered rows (shops, menus, saves, Mode 7).
+1. The 4 DB-gated rows: SRAM in the recomp's `soe_bus` (banks `$30-$3F`, `$6000-$7FFF`) and a gate for it; `sub_9099CE`
+   needs Y + 2 × `$12` below `$2000`.
+2. The 75 rows that hand over at a call: they run in C up to their first ROM call. Finishing in C needs the callee
+   to run past a DRAM refresh stop, which only the frame driver may decide.
+3. A replay that reaches the 7 never-entered rows (shops, menus, saves, Mode 7).
 4. `bindings-proof.mts mutate` on 01 and 02 for every row that runs.
-5. Measure mode (`SOE_HLE_MEASURE=1`, all rows) runs replay 01 into data at `$90:BB80` after key ~7600, from rows of
-   both halves of the parked set together; exact runs never do.

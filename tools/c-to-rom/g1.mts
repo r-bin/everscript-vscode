@@ -35,8 +35,8 @@ const STATE_D = 98;        // the save state's ICPU.Registers block starts at 92
 const KEEP_FIRST = 8;
 const CAPTURE_BATCH = 24;      // routines per capture run, leaving breakpoints for their pending returns
 
-interface Regs { a: number; x: number; y: number; s: number; d: number; db: number; p: number; pb: number; pc: number }
-interface Sample { frame: number; regs: Regs; wram: Uint8Array; after?: { regs: Regs; wram: Uint8Array } }
+export interface Regs { a: number; x: number; y: number; s: number; d: number; db: number; p: number; pb: number; pc: number }
+export interface Sample { frame: number; regs: Regs; wram: Uint8Array; after?: { regs: Regs; wram: Uint8Array } }
 interface Run { regs: Regs; wram: Uint8Array; io: string[]; minS: number; steps: number; error?: string; stackWrite?: boolean /* loads or stores below S, or loads from the C code banks */ }
 
 // ---------- capture ----------
@@ -125,7 +125,7 @@ function cachePath(rom: Uint8Array, b: Binding, samples: number, frames: number,
     return join(OUT, 'states', `${b.addr.toString(16)}-${key}.bin`);
 }
 
-function findCachePath(rom: Uint8Array, b: Binding, samples: number, frames: number, movieFile?: string): string {
+export function findCachePath(rom: Uint8Array, b: Binding, samples: number, frames: number, movieFile?: string): string {
     const expected = cachePath(rom, b, samples, frames, movieFile);
     if (existsSync(expected)) return expected;
     const dir = join(OUT, 'states');
@@ -146,7 +146,7 @@ function saveSamples(file: string, list: Sample[]): void {
     writeFileSync(file, Buffer.concat(parts));
 }
 
-function loadSamples(file: string): Sample[] {
+export function loadSamples(file: string): Sample[] {
     const buf = readFileSync(file);
     const n = buf.readUInt32LE(0), meta = JSON.parse(buf.subarray(4, 4 + n).toString());
     let at = 4 + n;
@@ -162,7 +162,7 @@ function loadSamples(file: string): Sample[] {
 
 /** Variants of a real entry state: random A, X, Y (8-bit index keeps a 0 high byte), N V Z C, and the 256 bytes
  * of the direct page. Deterministic (seeded by the sample's position). */
-function fuzz(s: Sample, n: number, seed: number): Sample[] {
+export function fuzz(s: Sample, n: number, seed: number): Sample[] {
     let x = (seed * 2654435761 + 12345) >>> 0;
     const rnd = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x; };
     const out: Sample[] = [];
@@ -185,7 +185,10 @@ function fuzz(s: Sample, n: number, seed: number): Sample[] {
 
 // ---------- run ----------
 
-function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: string[], otherRom?: Uint8Array, ownAddr = -1): Run {
+/** What walk-check.mts watches: each instruction before it runs, each access to I/O (system bank, $2000-$7FFF) in it. */
+export interface RunHook { step(pc24: number, op: number, s: number, cpu: any): void; io(off: number, write: boolean, v: number): void }
+
+export function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: string[], otherRom?: Uint8Array, ownAddr = -1, hook?: RunHook): Run {
     const bus = new SnesBus(image);
     bus.wram.set(s.wram);
     if ((s.regs.pc === 0xD2F4 || s.regs.pc === 0xD31E) && (s.regs.pb === 0x90 || s.regs.pb === 0xD0)) {
@@ -209,6 +212,7 @@ function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: string[], 
             // the 4th MB holds the C code in one image and mirror bytes in the other, and bound entry points hold JML hooks
             if ((bank & 0x3F) >= 0x38 && (bank & 0x3F) <= 0x3B && (bank >= 0xC0 || (bank >= 0x80 && off >= 0x8000))) stackWrite = true;
             if (otherRom && (a < ownAddr || a >= ownAddr + 5) && ((bank & 0x40) !== 0 || off >= 0x8000) && image[a & 0x3FFFFF] !== otherRom[a & 0x3FFFFF]) stackWrite = true;
+            if (hook && (bank & 0x40) === 0 && off >= 0x2000 && off < 0x8000) hook.io(off, false, 0);
             if ((bank & 0x40) === 0 && off === 0x2142) return bus.wram[(s.regs.d + 0x9F) & 0x1FFFF];
             return bus.read(a);
         },
@@ -218,7 +222,7 @@ function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: string[], 
             const w = (bank & 0x40) === 0 || bank === 0x7E ? off : -1;
             if (w >= 0 && w < cpu.s && w > s.regs.s - 0x200) stackWrite = true;
             // every system bank ($00-$3F, $80-$BF) reaches the same I/O: `STA $4202` with DB $80 and soe_io_write16(0x4202) match
-            if ((bank & 0x40) === 0 && off >= 0x2000 && off < 0x8000) io.push(`${hex(off)}=${v.toString(16)}`);
+            if ((bank & 0x40) === 0 && off >= 0x2000 && off < 0x8000) { io.push(`${hex(off)}=${v.toString(16)}`); hook?.io(off, true, v); }
             bus.write(a, v);
         },
     };
@@ -235,6 +239,7 @@ function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: string[], 
                 trace.push(`${hex(cpu.pb << 16 | cpu.pc)} ${l.text.padEnd(18)} A=${hex(cpu.a, 4)} X=${hex(cpu.x, 4)} Y=${hex(cpu.y, 4)} S=${hex(cpu.s, 4)} D=${hex(cpu.d, 4)} P=${hex(cpu.p, 2)}`);
             }
             const op = bus.read(cpu.pb << 16 | cpu.pc), prevS = cpu.s;
+            hook?.step(cpu.pb << 16 | cpu.pc, op, cpu.s, cpu);
             cpu.step();
             if (cpu.s < minS) minS = cpu.s;
             if (op === 0x20 || op === 0xFC || op === 0x22) callS.push({ s: cpu.s, prevS });
