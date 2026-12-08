@@ -166,6 +166,10 @@ export function buildDarkForestTabHtml(): string {
         '</div>' +
         '</div>' +
         '<div class="dfo-view-filters" id="dfo-view-filters" role="toolbar" aria-label="Map overlays" hidden>' +
+        '<span class="dfo-filter-seg" role="group" id="dfo-proj" aria-label="Map projection">' +
+        '<button type="button" class="dfo-filter-chip on" data-dfo-proj="ingame" aria-pressed="true" title="Connects Part 1 and Part 2 directly through Doubles">In-Game</button>' +
+        '<button type="button" class="dfo-filter-chip" data-dfo-proj="exact" aria-pressed="false" title="Uncompressed 1:1 grid showing every empty row before 150+">1:1 Exact</button>' +
+        '</span>' +
         '<span class="dfo-filter-seg" role="group" id="dfo-routes" aria-label="Route paths">' +
         '<button type="button" class="dfo-filter-chip on" data-dfo-route="both" title="Show By Foot and OOB paths together">Both</button>' +
         '<button type="button" class="dfo-filter-chip" data-dfo-route="foot" title="Fastest route by foot"><span class="dfo-dot is-foot"></span>Foot</button>' +
@@ -176,7 +180,7 @@ export function buildDarkForestTabHtml(): string {
         filterChipHtml('roomNums', 'Room #', 'Show room / cell numbers on tiles', true) +
         filterChipHtml('sniffSpots', 'Sniff spots', 'Highlight sniff spots and kept extras on cells', true) +
         filterChipHtml('owls', 'Owls', 'Show guide owl canopy badges on route cells', true) +
-        filterChipHtml('oobLayouts', 'OOB layouts', 'Show dimmed room layouts in traversed OOB void cells', true) +
+        filterChipHtml('oobLayouts', 'OOB layouts', 'Show dimmed OOB room layouts in empty void tiles', true) +
         filterChipHtml('grid', 'Grid', 'Show cell borders and grid outlines', true) +
         '</div>' +
         '<div class="dfo-status-bar" id="dfo-hover"></div>' +
@@ -191,18 +195,6 @@ export function buildDarkForestTabHtml(): string {
         '</div>' +
         '<div class="dfo-side-panels">' +
         '<section class="dfo-panel" id="dfo-panel-settings" role="tabpanel">' +
-        '<div class="dfo-stat-card">' +
-        '<div class="dfo-stat-h">Map View</div>' +
-        '<div class="dfo-field">' +
-        '<span class="dfo-label">Projection</span>' +
-        '<div class="dfo-seg dfo-seg-2" role="group" id="dfo-proj" aria-label="Map projection">' +
-        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-proj="ingame" title="Connects Part 1 and Part 2 directly through Doubles">In-Game</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-proj="exact" title="Uncompressed 1:1 grid showing every empty row before 150+">1:1 Exact</button>' +
-        '</div>' +
-        '<div class="dfo-hint" id="dfo-proj-hint"></div>' +
-        '</div>' +
-        '</div>' +
-
         '<div class="dfo-stat-card">' +
         '<div class="dfo-stat-h">Maze Generation</div>' +
         '<div class="dfo-field">' +

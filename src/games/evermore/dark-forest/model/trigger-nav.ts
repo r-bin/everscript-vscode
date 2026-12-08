@@ -302,3 +302,190 @@ export function navMeshFor(triggers: readonly StepTrigger[]): TriggerNavMesh {
     }
     return mesh;
 }
+
+/** Sub-tile collision bitmap cropped to an area (`solid[r * w + c] === '1'` is solid/blocked). */
+export interface TemplateCollisionGrid {
+    x1: number;
+    y1: number;
+    w: number;
+    h: number;
+    subPx: number;
+    solid: string;
+}
+
+/**
+ * Collision-aware 8-directional A* + corner-safe string-pulling inside a single Room 0x22 area.
+ * Follows actual tile collision instead of cutting corners diagonally across walls/trees.
+ */
+export function findCollisionWalkPath(
+    grid: TemplateCollisionGrid,
+    startX: number,
+    startY: number,
+    targetTrig: StepTrigger,
+    allTriggers: readonly StepTrigger[],
+): [number, number][] | null {
+    const { x1, y1, w, h, subPx, solid } = grid;
+    if (w <= 0 || h <= 0 || subPx <= 0 || solid.length < w * h) return null;
+
+    const minPx = x1 * 16;
+    const minPy = y1 * 16;
+    const maxPx = minPx + w * subPx;
+    const maxPy = minPy + h * subPx;
+    const centerOf = (c: number, r: number): [number, number] => [
+        minPx + (c + 0.5) * subPx,
+        minPy + (r + 0.5) * subPx,
+    ];
+    const inTarget = (px: number, py: number): boolean =>
+        px >= targetTrig.px1 - subPx * 0.5 &&
+        px <= targetTrig.px2 + subPx * 0.5 &&
+        py >= targetTrig.py1 - subPx * 0.5 &&
+        py <= targetTrig.py2 + subPx * 0.5;
+    const hitsOtherTrigger = (px: number, py: number, pad: number): boolean => {
+        for (const t of allTriggers) {
+            if (t.index === targetTrig.index) continue;
+            if (px >= t.px1 - pad && px <= t.px2 + pad && py >= t.py1 - pad && py <= t.py2 + pad) return true;
+        }
+        return false;
+    };
+    const isCellFree = (c: number, r: number): boolean => {
+        if (c < 0 || c >= w || r < 0 || r >= h) return false;
+        if (solid[r * w + c] === '1') return false;
+        const [px, py] = centerOf(c, r);
+        return !hitsOtherTrigger(px, py, 0.5);
+    };
+
+    const rawSc = clamp(Math.floor((startX - minPx) / subPx), 0, w - 1);
+    const rawSr = clamp(Math.floor((startY - minPy) / subPx), 0, h - 1);
+    let sc = rawSc;
+    let sr = rawSr;
+    if (!isCellFree(sc, sr)) {
+        let found = false;
+        for (let rad = 1; rad <= 3 && !found; rad++) {
+            for (let dr = -rad; dr <= rad && !found; dr++) {
+                for (let dc = -rad; dc <= rad && !found; dc++) {
+                    const nc = rawSc + dc;
+                    const nr = rawSr + dr;
+                    if (isCellFree(nc, nr)) { sc = nc; sr = nr; found = true; }
+                }
+            }
+        }
+        if (!found) return null;
+    }
+
+    // Target goal sub-cells overlapping `targetTrig` (or clipped inside area bounds).
+    const tc1 = clamp(Math.floor((targetTrig.px1 - minPx) / subPx), 0, w - 1);
+    const tr1 = clamp(Math.floor((targetTrig.py1 - minPy) / subPx), 0, h - 1);
+    const tc2 = clamp(Math.floor((targetTrig.px2 - 0.5 - minPx) / subPx), 0, w - 1);
+    const tr2 = clamp(Math.floor((targetTrig.py2 - 0.5 - minPy) / subPx), 0, h - 1);
+    const goalCx = (tc1 + tc2) / 2;
+    const goalCy = (tr1 + tr2) / 2;
+
+    const total = w * h;
+    const gScore = new Float64Array(total).fill(Infinity);
+    const fScore = new Float64Array(total).fill(Infinity);
+    const parent = new Int32Array(total).fill(-1);
+    const closed = new Uint8Array(total);
+    const startIdx = sr * w + sc;
+    gScore[startIdx] = 0;
+    const heur = (c: number, r: number): number => {
+        const dx = Math.abs(c - goalCx);
+        const dy = Math.abs(r - goalCy);
+        return Math.max(dx, dy) + 0.41421356 * Math.min(dx, dy);
+    };
+    fScore[startIdx] = heur(sc, sr);
+    const open: number[] = [startIdx];
+
+    const DIRS: readonly [number, number, number][] = [
+        [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+        [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
+    ];
+
+    let goalIdx = -1;
+    while (open.length > 0) {
+        let bestPos = 0;
+        let bestF = fScore[open[0]];
+        for (let i = 1; i < open.length; i++) {
+            const f = fScore[open[i]];
+            if (f < bestF) { bestF = f; bestPos = i; }
+        }
+        const cur = open.splice(bestPos, 1)[0];
+        if (closed[cur]) continue;
+        closed[cur] = 1;
+
+        const cr = Math.floor(cur / w);
+        const cc = cur - cr * w;
+        const [cpx, cpy] = centerOf(cc, cr);
+        if (inTarget(cpx, cpy)) {
+            goalIdx = cur;
+            break;
+        }
+
+        for (const [dc, dr, stepCost] of DIRS) {
+            const nc = cc + dc;
+            const nr = cr + dr;
+            if (!isCellFree(nc, nr)) continue;
+            // Prevent diagonal corner cutting across solid obstacles.
+            if (dc !== 0 && dr !== 0 && (!isCellFree(cc + dc, cr) || !isCellFree(cc, cr + dr))) continue;
+            const nIdx = nr * w + nc;
+            if (closed[nIdx]) continue;
+            const ng = gScore[cur] + stepCost;
+            if (ng < gScore[nIdx]) {
+                gScore[nIdx] = ng;
+                fScore[nIdx] = ng + heur(nc, nr);
+                parent[nIdx] = cur;
+                open.push(nIdx);
+            }
+        }
+    }
+
+    if (goalIdx < 0) return null;
+
+    const rawPts: [number, number][] = [];
+    for (let cur = goalIdx; cur >= 0; cur = parent[cur]) {
+        const r = Math.floor(cur / w);
+        const c = cur - r * w;
+        rawPts.push(centerOf(c, r));
+        if (cur === startIdx) break;
+    }
+    rawPts.reverse();
+    rawPts[0] = [startX, startY];
+    const lastPt = rawPts[rawPts.length - 1];
+    rawPts[rawPts.length - 1] = [
+        clamp(lastPt[0], targetTrig.px1, targetTrig.px2),
+        clamp(lastPt[1], targetTrig.py1, targetTrig.py2),
+    ];
+
+    const pointClear = (px: number, py: number, isEnd: boolean): boolean => {
+        if (px < minPx || px >= maxPx || py < minPy || py >= maxPy) return false;
+        const pad = isEnd ? 0 : 2;
+        for (const [ox, oy] of [[0, 0], [-pad, -pad], [pad, -pad], [-pad, pad], [pad, pad]]) {
+            const sx = clamp(Math.floor((px + ox - minPx) / subPx), 0, w - 1);
+            const sy = clamp(Math.floor((py + oy - minPy) / subPx), 0, h - 1);
+            if (solid[sy * w + sx] === '1') return false;
+        }
+        return !hitsOtherTrigger(px, py, 0.25);
+    };
+
+    const hasLos = (ax: number, ay: number, bx: number, by: number): boolean => {
+        const dist = Math.hypot(bx - ax, by - ay);
+        const steps = Math.max(2, Math.ceil(dist / 2));
+        for (let i = 1; i < steps; i++) {
+            const t = i / steps;
+            if (!pointClear(ax + (bx - ax) * t, ay + (by - ay) * t, false)) return false;
+        }
+        return pointClear(bx, by, true);
+    };
+
+    // Greedy line-of-sight string-pulling keeping full collision clearance.
+    const smooth: [number, number][] = [rawPts[0]];
+    let anchor = 0;
+    while (anchor < rawPts.length - 1) {
+        let next = rawPts.length - 1;
+        while (next > anchor + 1 && !hasLos(rawPts[anchor][0], rawPts[anchor][1], rawPts[next][0], rawPts[next][1])) {
+            next--;
+        }
+        smooth.push(rawPts[next]);
+        anchor = next;
+    }
+    return smooth;
+}

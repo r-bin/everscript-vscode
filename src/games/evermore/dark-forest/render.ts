@@ -8,16 +8,20 @@ import {
     composeSprite,
     decodeRoom,
     encodePngDataUri,
+    geometryMask,
+    passability,
     readSpriteInfo,
     renderRoomComposite,
     resolveCharacterSprite,
+    tilePlane,
 } from '../maps';
 import type { PixelBuffer } from '../maps';
 import { FOREST_ROOM } from './model/rom';
 import { TEMPLATES } from './model/maze';
-import { ROOM22_AREAS, ROOM22_OOB_CROP } from './model/oob';
+import { ROOM22_AREAS, ROOM22_OOB_CROP, landingOrigin, walkInTilesOf } from './model/oob';
 import type { BoySpritePicture, RoomPictures } from './model/projection';
-export type { BoySpritePicture, RoomPictures };
+import type { TemplateCollisionGrid } from './model/trigger-nav';
+export type { BoySpritePicture, RoomPictures, TemplateCollisionGrid };
 
 /** The five areas of room 0x22 (16px tiles, inclusive): the camera bounds sub 4 (`$99:AF97`) sets per template. */
 const AREAS = ROOM22_AREAS;
@@ -310,6 +314,62 @@ export function templatePictures(rom: Uint8Array): TemplatePicture[] {
             badges,
         };
     });
+}
+
+/** Sample 8px sub-tile collision grids per Room 0x22 template (1..14) with template object states applied. */
+export function templateCollisionGrids(rom: Uint8Array): Record<number, TemplateCollisionGrid> {
+    const room = decodeRoom(rom, FOREST_ROOM);
+    const maskCache = new Map<number, Uint8Array>();
+    const maskOf = (code: number): Uint8Array => {
+        let m = maskCache.get(code);
+        if (!m) { m = geometryMask(code); maskCache.set(code, m); }
+        return m;
+    };
+
+    const out: Record<number, TemplateCollisionGrid> = {};
+    for (const t of TEMPLATES) {
+        const a = AREAS[t.area];
+        const staged = applyObjectStates(rom, room, OBJECT_STATES[t.id]);
+        // Pick Boy's plane from a valid landing tile inside this template's area.
+        let plane = 0;
+        for (const d of [1, 2, 3, 4] as const) {
+            const origin = landingOrigin(t.id, d);
+            if (!origin) continue;
+            const [wx, wy] = walkInTilesOf(d);
+            const tx = Math.floor((origin[0] + wx * 16) / 16);
+            const ty = Math.floor((origin[1] + wy * 16) / 16);
+            const cw = staged.collisionWords[ty]?.[tx];
+            if (cw !== undefined) { plane = tilePlane(cw); break; }
+        }
+
+        const tilesW = a.x2 - a.x1 + 1;
+        const tilesH = a.y2 - a.y1 + 1;
+        const w = tilesW * 2;
+        const h = tilesH * 2;
+        const chars = new Array<string>(w * h);
+
+        for (let ty = 0; ty < tilesH; ty++) {
+            const row = staged.collisionWords[a.y1 + ty] ?? [];
+            for (let tx = 0; tx < tilesW; tx++) {
+                const cw = row[a.x1 + tx] ?? 0x0f;
+                const geom = passability(cw, plane, 'boy');
+                const mask = maskOf(geom);
+                for (let sy = 0; sy < 2; sy++) {
+                    for (let sx = 0; sx < 2; sx++) {
+                        let blocked = false;
+                        for (let py = sy * 8 + 2; py <= sy * 8 + 5 && !blocked; py++) {
+                            for (let px = sx * 8 + 2; px <= sx * 8 + 5; px++) {
+                                if (mask[py * 16 + px]) { blocked = true; break; }
+                            }
+                        }
+                        chars[(ty * 2 + sy) * w + (tx * 2 + sx)] = blocked ? '1' : '0';
+                    }
+                }
+            }
+        }
+        out[t.id] = { x1: a.x1, y1: a.y1, w, h, subPx: 8, solid: chars.join('') };
+    }
+    return out;
 }
 
 /** Render per-(templateId:kind) area PNGs with sign or sniff objects active for the in-game Room inspector. */

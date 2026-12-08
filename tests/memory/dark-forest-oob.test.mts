@@ -349,6 +349,41 @@ test('solveMazeRoute uses internal walk pixel distances, 5-stop checklist, Doubl
     assert.equal(enterHop.wingsAnchorAfter, 'waterfall');
     const firstOobHop = oobSkipDoubles.hops.find((h: { isVoid?: boolean }) => h.isVoid);
     assert.equal(firstOobHop.wingsAnchorAfter, 'waterfall', 'OOB jumps inside room 0x22 preserve entry Wings anchor');
+
+    // avoidDoubles forces OOB solver to stay out of Doubles even if entering Doubles + Wings were cheaper or allowed.
+    const oobAvoidDoubles = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'room', room: 'timberdrake' },
+        visitDoubles: false,
+        avoidDoubles: true,
+        oob: true,
+        wings: 6,
+    });
+    assert.equal(oobAvoidDoubles.reachable, true);
+    assert.equal(oobAvoidDoubles.visitedDoubles, false, 'avoidDoubles avoids Doubles clearing completely');
+});
+
+test('findCollisionWalkPath routes around solid obstacles instead of cutting corners', () => {
+    // 10x10 metatile area (160x160px) sampled at 8px sub-tiles -> 20x20 grid ('1' = solid, '0' = open).
+    const w = 20;
+    const h = 20;
+    const cells = new Array<string>(w * h).fill('0');
+    // Solid horizontal wall across rows 8..10, cols 0..15, leaving an opening only on the right (cols 16..19).
+    for (let r = 8; r <= 10; r++) {
+        for (let c = 0; c <= 15; c++) cells[r * w + c] = '1';
+    }
+    const grid = { x1: 0, y1: 0, w, h, subPx: 8, solid: cells.join('') };
+    const trig = {
+        index: 1,
+        x1: 2, y1: 1, x2: 4, y2: 3,
+        px1: 32, py1: 16, px2: 64, py2: 48,
+    };
+    // Start below wall at (48, 120), target above wall at (48, 32).
+    const path = N.findCollisionWalkPath(grid, 48, 120, trig, [trig]);
+    assert.ok(path && path.length >= 3, `detour path found (len=${path?.length})`);
+    // Every intermediate waypoint must detour around col >= 16 (x >= 128) rather than cutting through solid cols 2..15!
+    const maxX = Math.max(...path!.map((p: [number, number]) => p[0]));
+    assert.ok(maxX >= 128, `detour goes right past obstacle wall (maxX=${maxX})`);
 });
 
 test('SNIFF_CELLS lists all 15 vanilla sniff cells from $99:BB9D', () => {

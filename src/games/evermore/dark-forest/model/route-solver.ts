@@ -49,6 +49,7 @@ export interface RouteSolverOptions {
     visitDoubles?: boolean;
     visitOglin?: boolean;
     visitTimberdrake?: boolean;
+    avoidDoubles?: boolean;
     wings?: number;
     oob?: boolean;
     triggers?: readonly StepTrigger[];
@@ -192,6 +193,12 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
     if (opts.visitDoubles) needMask |= BIT_DOUBLES;
     if (opts.visitOglin && maze.cells.has(KEY_CELLS.oglin)) needMask |= BIT_OGLIN;
     if (opts.visitTimberdrake) needMask |= BIT_TIMBERDRAKE;
+    const forbidDoubles = Boolean(
+        opts.avoidDoubles &&
+        !opts.visitDoubles &&
+        !(opts.start.kind === 'room' && opts.start.room === 'doubles') &&
+        !(opts.goal.kind === 'room' && opts.goal.room === 'doubles'),
+    );
 
     const allCells = [...maze.cells.keys(), ...maze.exits.map((e) => e.to)];
     if (opts.start.kind === 'cell') allCells.push(opts.start.cell);
@@ -331,29 +338,31 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
         // Wings escape to the entry room set when entering room 0x22 (preserved across OOB transitions in 0x22).
         if (st.wingsLeft > 0 && (st.anchor === 'waterfall' || st.anchor === 'doubles')) {
             const wingRoom: SpecialRoomId = st.anchor === 'waterfall' ? 'waterfall' : 'doubles';
-            const wingNode: MapNode = { kind: 'room', room: wingRoom };
-            pushState(
-                top.stateId,
-                top.cost,
-                {
-                    node: wingNode,
-                    oobState: null,
-                    doublesSide: wingRoom === 'doubles' ? 'west' : 'any',
-                    anchor: 'none',
-                    mask: st.mask | maskForNode(wingNode, needMask),
-                    wingsLeft: st.wingsLeft - 1,
-                },
-                {
-                    from: st.node,
-                    to: wingNode,
-                    kind: 'wing',
-                    sec: WING_SEC,
-                    distPx: 0,
-                    walkSec: 0,
-                    roomPortal: wingRoom === 'waterfall' ? 'entrance' : 'doubles',
-                    wingsAnchorAfter: 'none',
-                },
-            );
+            if (!(forbidDoubles && wingRoom === 'doubles')) {
+                const wingNode: MapNode = { kind: 'room', room: wingRoom };
+                pushState(
+                    top.stateId,
+                    top.cost,
+                    {
+                        node: wingNode,
+                        oobState: null,
+                        doublesSide: wingRoom === 'doubles' ? 'west' : 'any',
+                        anchor: 'none',
+                        mask: st.mask | maskForNode(wingNode, needMask),
+                        wingsLeft: st.wingsLeft - 1,
+                    },
+                    {
+                        from: st.node,
+                        to: wingNode,
+                        kind: 'wing',
+                        sec: WING_SEC,
+                        distPx: 0,
+                        walkSec: 0,
+                        roomPortal: wingRoom === 'waterfall' ? 'entrance' : 'doubles',
+                        wingsAnchorAfter: 'none',
+                    },
+                );
+            }
         }
 
         if (st.oobState) {
@@ -363,6 +372,7 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                 if (!out.reachable) continue;
                 if (out.next.exited) {
                     const dest = exitRoomOf(out.next.exited.label);
+                    if (forbidDoubles && dest.room === 'doubles') continue;
                     const toNode: MapNode = { kind: 'room', room: dest.room };
                     // $90:8F30 clears WINGS_HOOK ($0EB4 = $FFFF) upon loading room 0x21, 0x1F, or 0x20.
                     pushState(

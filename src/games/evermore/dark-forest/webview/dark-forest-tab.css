@@ -265,13 +265,13 @@
   top: var(--ui-s-4);
   left: var(--ui-s-4);
   z-index: var(--ui-z-float, 20);
-  width: 210px;
+  width: 162px;
   max-height: calc(100% - 24px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--ui-s-3);
-  padding: var(--ui-s-3);
+  gap: var(--ui-s-2);
+  padding: var(--ui-s-2);
   background: color-mix(in srgb, var(--ui-bg-float) 90%, transparent);
   backdrop-filter: blur(6px);
   border: 1px solid var(--ui-line-strong);
@@ -763,6 +763,17 @@
   pointer-events: none;
 }
 
+.dfo-void-cell.is-untraversed .dfo-void-img {
+  opacity: 0.42;
+  filter: saturate(0.45) brightness(0.8);
+}
+
+.dfo-void-cell.is-untraversed .dfo-void-slot {
+  stroke: var(--ui-line-strong);
+  stroke-opacity: 0.42;
+  stroke-width: 1;
+}
+
 .dfo-map-oob-tag-bg {
   fill: var(--ui-bg-float);
   fill-opacity: 0.92;
@@ -1035,7 +1046,7 @@
 .dfo-oob-trig-lbl {
   fill: var(--ui-fg);
   font-family: var(--ui-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   paint-order: stroke;
   stroke: var(--ui-bg);
@@ -1046,7 +1057,7 @@
 .dfo-oob-trig-sub {
   fill: var(--ui-fg-dim);
   font-family: var(--ui-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--ui-bg);
@@ -1054,42 +1065,50 @@
   pointer-events: none;
 }
 
+.dfo-path-casing {
+  fill: none;
+  stroke: var(--ui-bg);
+  stroke-opacity: 0.78;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 .dfo-oob-path {
   fill: none;
   stroke: var(--ui-warn);
-  stroke-width: 3.2;
+  stroke-width: 3.6;
+  stroke-opacity: 0.94;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
 }
 
 .dfo-oob-path.is-wall-oob {
-  stroke-dasharray: 6 4;
+  stroke-dasharray: 7 4;
 }
 
-.dfo-oob-path.is-dim,
-.dfo-oob-path.is-secondary {
-  stroke-opacity: 0.45;
-  stroke-width: 2.2;
+.dfo-oob-path.is-dim {
+  stroke-opacity: 0.55;
 }
 
+.dfo-oob-path.is-secondary,
 .dfo-oob-path.is-active {
-  stroke-opacity: 1;
-  stroke-width: 3.6;
+  stroke-opacity: 0.96;
 }
 
 .dfo-room-foot-path {
   fill: none;
   stroke: var(--ui-err);
-  stroke-width: 3.2;
+  stroke-width: 3.6;
+  stroke-opacity: 0.94;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
 }
 
 .dfo-room-foot-path.is-secondary {
-  stroke-opacity: 0.45;
-  stroke-width: 2.2;
+  stroke-opacity: 0.94;
 }
 
 .dfo-cam-screen {
@@ -1104,7 +1123,7 @@
 .dfo-cam-lbl {
   fill: var(--ui-fg);
   font-family: var(--ui-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--ui-bg);
@@ -1154,7 +1173,7 @@
 .dfo-feat-lbl {
   fill: var(--ui-fg);
   font-family: var(--ui-font);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   paint-order: stroke;
   stroke: var(--ui-bg);
@@ -1169,8 +1188,18 @@
 
 .dfo-room-badges {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 20px;
+  max-height: 20px;
+  overflow: hidden;
   gap: var(--ui-s-1);
+}
+
+.dfo-zoom-spacer {
+  width: 108px;
+  height: 24px;
+  flex-shrink: 0;
 }
 
 .dfo-badge-owl {
@@ -1367,9 +1396,9 @@
 .dfo-todo-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--ui-s-2);
-  padding: var(--ui-s-1) var(--ui-s-2);
+  padding: 3px var(--ui-s-2);
   border-radius: var(--ui-r-sm);
   border: 1px solid transparent;
   background: var(--ui-bg);
@@ -1487,6 +1516,10 @@
 }
 
 .dfo-step-mini-wrap {
+  height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-r-sm);
   background: var(--ui-stage-bg, var(--ui-bg));
@@ -1496,8 +1529,8 @@
 .dfo-step-mini-svg {
   display: block;
   width: 100%;
-  height: auto;
-  max-height: 380px;
+  height: 100%;
+  max-height: none;
 }
 
 .dfo-step-mini-svg image {

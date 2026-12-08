@@ -23,13 +23,13 @@ import type { Difficulty, Exit, Maze, OwlMode, ResolvedOwlMode } from './model/m
 import { buildForestRom, extraCells, owlCells, readForest, readStepTriggers } from './model/rom';
 import type { ForestScripts } from './model/rom';
 import type { StepTrigger } from './model/oob';
-import { areaExtraPictures, boySpritePicture, fullRoomPictures, oobMapPicture, roomPictures, templatePictures, templateVariations } from './render';
+import { areaExtraPictures, boySpritePicture, fullRoomPictures, oobMapPicture, roomPictures, templateCollisionGrids, templatePictures, templateVariations } from './render';
 import { dynamicConfig, previewMaze } from './model/shifting';
 import type { ShiftMode } from './model/shifting';
 import { buildDynamicForestRom, dynamicInputs, forestEvsSource } from './model/dynamic-rom';
 import { compileForestOnce, forestEvsBody } from './evs-compile';
 import type { EvsCompiler } from './evs-compile';
-import type { BoySpritePicture, FullRoomPicture, OobMapPicture, RoomPictures, TemplatePicture, TemplateVariation } from './render';
+import type { BoySpritePicture, FullRoomPicture, OobMapPicture, RoomPictures, TemplateCollisionGrid, TemplatePicture, TemplateVariation } from './render';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
 
 type Rom = Uint8Array;
@@ -93,6 +93,7 @@ let _cache: {
     pictures: TemplatePicture[] | null;
     variations: Record<number, TemplateVariation[]> | null;
     areaVariants: Record<string, string> | null;
+    templateCollisions: Record<number, TemplateCollisionGrid> | null;
     stepTriggers: StepTrigger[] | null;
     oobMap: OobMapPicture | null;
     roomPictures: RoomPictures | null;
@@ -100,14 +101,16 @@ let _cache: {
     boySprite: BoySpritePicture | null | undefined;
 } = {
     rom: null, forest: null, pictures: null, variations: null, areaVariants: null,
-    stepTriggers: null, oobMap: null, roomPictures: null, fullRooms: null, boySprite: undefined,
+    templateCollisions: null, stepTriggers: null, oobMap: null, roomPictures: null,
+    fullRooms: null, boySprite: undefined,
 };
 
 function forestOf(rom: Rom): ForestScripts {
     if (_cache.rom !== rom) {
         _cache = {
             rom, forest: null, pictures: null, variations: null, areaVariants: null,
-            stepTriggers: null, oobMap: null, roomPictures: null, fullRooms: null, boySprite: undefined,
+            templateCollisions: null, stepTriggers: null, oobMap: null, roomPictures: null,
+            fullRooms: null, boySprite: undefined,
         };
     }
     if (!_cache.forest) _cache.forest = readForest(rom);
@@ -198,11 +201,13 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             if (!_cache.stepTriggers) _cache.stepTriggers = readStepTriggers(rom);
             if (!_cache.areaVariants) _cache.areaVariants = areaExtraPictures(rom);
             if (!_cache.fullRooms) _cache.fullRooms = fullRoomPictures(rom);
+            if (!_cache.templateCollisions) _cache.templateCollisions = templateCollisionGrids(rom);
             reply('forestOobMapData', {
                 map: _cache.oobMap,
                 stepTriggers: _cache.stepTriggers,
                 areaVariants: _cache.areaVariants,
                 fullRooms: _cache.fullRooms,
+                templateCollisions: _cache.templateCollisions,
             });
         } else if (msg.command === 'forestVariations') {
             if (!_cache.variations) _cache.variations = templateVariations(rom);

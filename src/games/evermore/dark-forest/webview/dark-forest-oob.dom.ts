@@ -1,12 +1,12 @@
 // Ownership: Room inspector & in-game Room 0x22 / adjacent-room renderer — shows the
-// currently selected room exactly as rendered in game (starting position, 256×224 camera,
-// 4/5 off-camera veil, sniff spot, sign, NPC, owl, entrances) plus Foot (inside bounds) and
-// OOB (through walls) walk arrows and route step-through controls. Pure browser-safe TS.
+// currently selected room (including Waterfall 0x21, Doubles 0x1F, Timberdrake 0x20) exactly
+// as rendered in game (starting position, 256×224 camera, 4/5 off-camera veil, sniff spot,
+// sign, NPC, owl, entrances) plus equal-thickness collision-following Foot (inside bounds) and
+// OOB (through walls) walk arrows and fixed-size route step-through. Pure browser-safe TS.
 
 import { templateOf } from '../model/maze';
-import type { Maze, Side } from '../model/maze';
+import type { Maze } from '../model/maze';
 import {
-    KEY_CELLS,
     NPC_CELL_POS,
     ROOM22_AREAS,
     ROOM22_OOB_CROP,
@@ -19,8 +19,10 @@ import {
 } from '../model/oob';
 import type { OobState, StepTrigger } from '../model/oob';
 import type { BoySpritePicture, RoomPictures } from '../model/projection';
-import { mapNodeLabel } from '../model/route-solver';
+import { mapNodeEquals, mapNodeLabel } from '../model/route-solver';
 import type { MapNode, RouteHop, SolvedMazeRoute, SpecialRoomId } from '../model/route-solver';
+import { findCollisionWalkPath } from '../model/trigger-nav';
+import type { TemplateCollisionGrid } from '../model/trigger-nav';
 import type { MapMazeView, MapPicture, RouteDisplayMode } from './dark-forest-map.dom';
 
 export interface OobMapPicture {
@@ -40,6 +42,13 @@ export interface FullRoomPicture {
 export type MiniZoomMode = 'step' | 'room';
 export type StepTrack = 'foot' | 'oob';
 
+export interface RouteStepEntry {
+    index: number;
+    node: MapNode;
+    inHop: RouteHop | null;
+    outHop: RouteHop | null;
+}
+
 export const OOB_W = (ROOM22_OOB_CROP.x2 - ROOM22_OOB_CROP.x1 + 1) * 16; // 928
 export const OOB_H = (ROOM22_OOB_CROP.y2 - ROOM22_OOB_CROP.y1 + 1) * 16; // 736
 
@@ -56,18 +65,26 @@ export function pathPointsAttr(pts: [number, number][]): string {
     return pts.map(([x, y]) => `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`).join(' ');
 }
 
-/** Room 0x22 solver steps exclude `enter` hops from neighboring rooms (Timberdrake/Waterfall/Doubles). */
+/** Room 0x22 solver steps excluding `enter` hops from neighboring rooms (kept for compatibility). */
 export function oobStepHops(route: SolvedMazeRoute | null): RouteHop[] {
     return route && route.reachable ? route.hops.filter((h) => h.kind !== 'enter') : [];
 }
 
-/** Concise one-line route summary + trigger delta metadata for the active step. */
+/** Ordered room-by-room stepper entries starting at Waterfall/Timberdrake and ending at the goal room. */
+export function routeSteps(route: SolvedMazeRoute | null): RouteStepEntry[] {
+    if (!route || !route.reachable || route.nodes.length === 0) return [];
+    return route.nodes.map((node, index) => ({
+        index,
+        node,
+        inHop: index > 0 ? route.hops[index - 1] ?? null : null,
+        outHop: index < route.hops.length ? route.hops[index] ?? null : null,
+    }));
+}
+
+/** Concise one-line route summary + trigger delta metadata. */
 export function compactHopSummary(hop: RouteHop): { routeText: string; detailText: string } {
     if (hop.kind === 'wing') {
-        return {
-            routeText: `Wings → ${mapNodeLabel(hop.to)}`,
-            detailText: 'Warp',
-        };
+        return { routeText: `Wings → ${mapNodeLabel(hop.to)}`, detailText: 'Warp' };
     }
     const step = hop.oobStep;
     if (!step) {
@@ -79,13 +96,10 @@ export function compactHopSummary(hop: RouteHop): { routeText: string; detailTex
     const t = step.trigger;
     const o = step.outcome;
     const dStr = t.delta > 0 ? `+${t.delta}` : String(t.delta);
-    const destShort = o.next.exited
-        ? mapNodeLabel(hop.to)
-        : `#${o.next.cell}${o.keptTemplate ? '*' : ''}`;
-    const modeTag = o.validDoor ? 'Inside bounds' : 'Through wall (OOB)';
+    const destShort = o.next.exited ? mapNodeLabel(hop.to) : `#${o.next.cell}${o.keptTemplate ? '*' : ''}`;
     return {
         routeText: `#${step.from.cell} → ${destShort}`,
-        detailText: `${t.side} (${dStr}) · ${Math.round(o.distPx)} px · ${modeTag}`,
+        detailText: `${t.side} (${dStr}) · ${Math.round(o.distPx)} px`,
     };
 }
 
@@ -132,63 +146,150 @@ function exitNameForCell(maze: Maze, nextCell: number): string {
     return ex.label;
 }
 
-function renderSpecialRoomCard(opts: {
+function renderBoySvg(
+    x: number,
+    y: number,
+    boySprite: BoySpritePicture | null,
+    scale: number,
+    dotR: number,
+): string {
+    const out: string[] = [];
+    if (boySprite && boySprite.w > 0 && boySprite.h > 0) {
+        const w = boySprite.w * scale;
+        const h = boySprite.h * scale;
+        const bx = x - boySprite.ox * scale;
+        const by = y - boySprite.oy * scale;
+        out.push(`<circle class="dfo-oob-boy" cx="${x}" cy="${y}" r="${dotR}"/>`);
+        out.push(
+            `<image class="dfo-boy-img" href="${boySprite.uri}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" ` +
+            `width="${w.toFixed(1)}" height="${h.toFixed(1)}" preserveAspectRatio="none"/>`,
+        );
+    } else {
+        out.push(`<circle class="dfo-oob-boy" cx="${x}" cy="${y}" r="${dotR + 1}"/>`);
+    }
+    return out.join('');
+}
+
+function renderSpecialRoomSvg(opts: {
     room: SpecialRoomId;
-    hop: RouteHop | null;
+    inHop: RouteHop | null;
+    outHop: RouteHop | null;
     maze: Maze;
     roomPictures: RoomPictures | null;
     fullRooms: Record<SpecialRoomId, FullRoomPicture> | null;
+    boySprite: BoySpritePicture | null;
+    activeTrack: StepTrack;
+    routeDisplay: RouteDisplayMode;
 }): string {
-    const { room, hop, maze, roomPictures, fullRooms } = opts;
+    const { room, inHop, outHop, maze, roomPictures, fullRooms, boySprite, activeTrack, routeDisplay } = opts;
     const full = fullRooms ? fullRooms[room] : null;
-    const thumbSlot = room === 'doubles' && hop?.roomPortal === 'bridge' ? 'bridge' : room;
-    const thumb = roomPictures ? roomPictures[thumbSlot] : '';
-    const imgUri = full?.uri || thumb;
-    const w = full?.width || 256;
-    const h = full?.height || 224;
+    const fallbackW = room === 'doubles' ? 400 : room === 'timberdrake' ? 192 : 136;
+    const fallbackH = room === 'doubles' ? 200 : room === 'timberdrake' ? 176 : 152;
+    const w = full?.width || fallbackW;
+    const h = full?.height || fallbackH;
+    const thumbSlot = room === 'doubles' && (outHop?.roomPortal === 'bridge' || inHop?.roomPortal === 'bridge') ? 'bridge' : room;
+    const imgUri = full?.uri || (roomPictures ? roomPictures[thumbSlot] : '');
 
     const enterEx = maze.exits.find((e) => e.label === 'entrance');
     const dblEx = maze.exits.find((e) => e.label === 'doubles');
     const brgEx = maze.exits.find((e) => e.label === 'bridge');
     const bossEx = maze.exits.find((e) => e.label === 'boss');
 
-    let portalNote = '';
-    if (room === 'waterfall') {
-        portalNote = `Save point & forest entrance → Cell #${enterEx?.cell ?? 4} (arrival #${enterEx?.to ?? -6})`;
-    } else if (room === 'doubles') {
-        portalNote = `West trigger (x 2..4) ↔ #${dblEx?.cell ?? 118} · East trigger (x 50..52) ↔ #${brgEx?.cell ?? 170} (736 px cross)`;
-    } else {
-        portalNote = `Boss clearing ↔ Cell #${bossEx?.cell ?? 156} (arrival #${bossEx?.to ?? 146})`;
-    }
+    const sw = Math.max(2.2, Number((w * 0.015).toFixed(2)));
+    const cw = Number((sw * 1.65).toFixed(2));
+    const showLine = routeDisplay !== 'off';
+    const isFoot = activeTrack === 'foot' || routeDisplay === 'foot';
+    const lineCls = isFoot ? 'dfo-room-foot-path is-primary' : 'dfo-oob-path is-active';
+    const arrowUrl = isFoot ? 'url(#dfo-sp-foot-arrow)' : 'url(#dfo-sp-oob-arrow)';
 
     const svg: string[] = [
         `<svg class="dfo-step-mini-svg" id="dfo-step-mini-svg" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">`,
+        '<defs>' +
+        '<marker id="dfo-sp-oob-arrow" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto">' +
+        '<path d="M0,1.2 L9,5 L0,8.8 z" fill="var(--ui-warn)"/></marker>' +
+        '<marker id="dfo-sp-foot-arrow" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto">' +
+        '<path d="M0,1.2 L9,5 L0,8.8 z" fill="var(--ui-err)"/></marker>' +
+        '</defs>',
     ];
+
     if (imgUri) {
         svg.push(`<image href="${imgUri}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`);
     } else {
         svg.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="var(--ui-bg-raised)"/>`);
     }
 
-    // Show in-game portal markers on Doubles (west vs east) and entry/exit direction arrows when on a hop.
-    if (room === 'doubles') {
-        svg.push(`<rect class="dfo-oob-trig-box" x="4" y="${Math.round(h * 0.42)}" width="20" height="${Math.round(h * 0.18)}" rx="2"/>`);
-        svg.push(`<rect class="dfo-oob-trig-box" x="${w - 24}" y="${Math.round(h * 0.36)}" width="20" height="${Math.round(h * 0.22)}" rx="2"/>`);
-        if (hop && hop.from.kind === 'room' && hop.from.room === 'doubles') {
-            const goingEast = hop.roomPortal === 'bridge';
-            const x1 = goingEast ? 26 : w - 26;
-            const x2 = goingEast ? w - 26 : 26;
-            const cy = Math.round(h * 0.5);
-            svg.push('<defs><marker id="dfo-special-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="var(--ui-warn)"/></marker></defs>');
-            svg.push(`<line class="dfo-oob-path is-active" x1="${x1}" y1="${cy}" x2="${x2}" y2="${cy}" marker-end="url(#dfo-special-arrow)"/>`);
+    const drawArrow = (pts: [number, number][]): void => {
+        if (!showLine || pts.length < 2) return;
+        const pAttr = pathPointsAttr(pts);
+        svg.push(`<polyline class="dfo-path-casing" points="${pAttr}" stroke-width="${cw}"/>`);
+        svg.push(`<polyline class="${lineCls}" points="${pAttr}" stroke-width="${sw}" marker-end="${arrowUrl}"/>`);
+    };
+
+    const boyScale = Math.max(0.45, w / 420);
+    const dotR = Math.max(3, Math.round(w * 0.015));
+
+    if (room === 'waterfall') {
+        const tx = Math.round(w * 0.14);
+        const ty = h - 16;
+        const tw = Math.round(w * 0.56);
+        svg.push('<g class="dfo-oob-trig is-door">');
+        svg.push(`<rect class="dfo-oob-trig-box" x="${tx}" y="${ty}" width="${tw}" height="13" rx="2"/>`);
+        svg.push(`<text class="dfo-oob-trig-lbl" x="${tx + tw / 2}" y="${ty + 9}" text-anchor="middle">Forest #${enterEx?.cell ?? 4}</text></g>`);
+
+        const bx = Math.round(w * 0.41);
+        const by = Math.round(h * 0.48);
+        if (outHop && outHop.kind === 'enter') {
+            svg.push(renderBoySvg(bx, by, boySprite, boyScale, dotR));
+            drawArrow([[bx, by], [tx + tw / 2, ty + 2]]);
+        } else if (inHop) {
+            const startY = inHop.kind === 'wing' ? by : h - 18;
+            const startX = inHop.kind === 'wing' ? bx : tx + tw / 2;
+            svg.push(renderBoySvg(startX, startY, boySprite, boyScale, dotR));
+            if (inHop.kind !== 'wing') drawArrow([[startX, startY], [bx, by]]);
+        }
+    } else if (room === 'doubles') {
+        const wy = Math.round(h * 0.52);
+        const wh = Math.round(h * 0.30);
+        const ey = Math.round(h * 0.40);
+        const eh = Math.round(h * 0.42);
+        svg.push('<g class="dfo-oob-trig is-door">');
+        svg.push(`<rect class="dfo-oob-trig-box" x="2" y="${wy}" width="20" height="${wh}" rx="2"/>`);
+        svg.push(`<text class="dfo-oob-trig-lbl" x="26" y="${wy + wh / 2 + 3}" text-anchor="start">← #${dblEx?.cell ?? 118}</text></g>`);
+        svg.push('<g class="dfo-oob-trig is-door">');
+        svg.push(`<rect class="dfo-oob-trig-box" x="${w - 22}" y="${ey}" width="20" height="${eh}" rx="2"/>`);
+        svg.push(`<text class="dfo-oob-trig-lbl" x="${w - 26}" y="${ey + eh / 2 + 3}" text-anchor="end">#${brgEx?.cell ?? 170} →</text></g>`);
+
+        const enterWest = !inHop || inHop.roomPortal !== 'bridge';
+        const exitEast = outHop ? outHop.roomPortal === 'bridge' : enterWest;
+        const sx = inHop?.kind === 'wing' ? Math.round(w * 0.16) : (enterWest ? 26 : w - 26);
+        const sy = enterWest ? Math.round(wy + wh * 0.5) : Math.round(ey + eh * 0.5);
+        const gx = exitEast ? w - 22 : 22;
+        const gy = exitEast ? Math.round(ey + eh * 0.5) : Math.round(wy + wh * 0.5);
+        svg.push(renderBoySvg(sx, sy, boySprite, boyScale, dotR));
+        if (outHop) drawArrow([[sx, sy], [Math.round(w * 0.5), Math.round((sy + gy) * 0.5)], [gx, gy]]);
+    } else {
+        const tx = Math.round(w * 0.34);
+        const tw = Math.round(w * 0.36);
+        const ty = h - 16;
+        svg.push('<g class="dfo-oob-trig is-door">');
+        svg.push(`<rect class="dfo-oob-trig-box" x="${tx}" y="${ty}" width="${tw}" height="13" rx="2"/>`);
+        svg.push(`<text class="dfo-oob-trig-lbl" x="${tx + tw / 2}" y="${ty + 9}" text-anchor="middle">Forest #${bossEx?.cell ?? 156}</text></g>`);
+
+        const cx = Math.round(w * 0.50);
+        const cy = Math.round(h * 0.48);
+        if (outHop && outHop.kind === 'enter') {
+            svg.push(renderBoySvg(cx, cy, boySprite, boyScale, dotR));
+            drawArrow([[cx, cy], [tx + tw / 2, ty + 2]]);
+        } else if (inHop) {
+            const sx = tx + tw / 2;
+            const sy = ty - 2;
+            svg.push(renderBoySvg(sx, sy, boySprite, boyScale, dotR));
+            drawArrow([[sx, sy], [cx, cy]]);
         }
     }
-    svg.push('</svg>');
 
-    return (
-        `<div class="dfo-step-mini-wrap">${svg.join('')}</div>` +
-        `<div class="dfo-hint">${esc(portalNote)}</div>`
-    );
+    svg.push('</svg>');
+    return svg.join('');
 }
 
 export function renderInGameRoomSvg(opts: {
@@ -199,6 +300,7 @@ export function renderInGameRoomSvg(opts: {
     isVoid: boolean;
     pictures: Map<number, MapPicture>;
     areaVariants: Record<string, string> | null;
+    templateCollisions: Record<number, TemplateCollisionGrid> | null;
     oobMap: OobMapPicture | null;
     stepTriggers: readonly StepTrigger[];
     boySprite: BoySpritePicture | null;
@@ -216,6 +318,7 @@ export function renderInGameRoomSvg(opts: {
         isVoid,
         pictures,
         areaVariants,
+        templateCollisions,
         oobMap,
         stepTriggers,
         boySprite,
@@ -234,6 +337,9 @@ export function renderInGameRoomSvg(opts: {
         ? { x: 0, y: 0, w: OOB_W, h: OOB_H }
         : stepViewBox(area, [showFoot ? footHop : null, showOob ? oobHop : null]);
 
+    const sw = Math.max(3.6, Number((vb.w * 0.015).toFixed(2)));
+    const cw = Number((sw * 1.65).toFixed(2));
+
     const kept = new Set(mazeView.extrasKept);
     const hasSign = !isVoid && SIGN_CELLS.has(state.cell) && (isVanilla || kept.has(state.cell));
     const sniffLoot = !isVoid && (isVanilla || kept.has(state.cell)) ? SNIFF_CELLS[state.cell] : undefined;
@@ -244,10 +350,10 @@ export function renderInGameRoomSvg(opts: {
     const svg: string[] = [
         `<svg class="dfo-step-mini-svg" id="dfo-step-mini-svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" xmlns="http://www.w3.org/2000/svg">`,
         '<defs>' +
-        '<marker id="dfo-mini-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
-        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-warn)"/></marker>' +
-        '<marker id="dfo-room-foot-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
-        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-err)"/></marker>' +
+        '<marker id="dfo-mini-arrow" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto">' +
+        '<path d="M0,1.2 L9,5 L0,8.8 z" fill="var(--ui-warn)"/></marker>' +
+        '<marker id="dfo-room-foot-arrow" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto">' +
+        '<path d="M0,1.2 L9,5 L0,8.8 z" fill="var(--ui-err)"/></marker>' +
         '</defs>',
     ];
 
@@ -255,7 +361,6 @@ export function renderInGameRoomSvg(opts: {
         svg.push(`<image href="${oobMap.uri}" x="0" y="0" width="${OOB_W}" height="${OOB_H}" preserveAspectRatio="none"/>`);
     }
 
-    // Overlay the exact template + active extra (sign/sniff) crop over the active area so walls & objects match in-game.
     if (areaRect) {
         const ax = areaRect.x1 * 16;
         const ay = areaRect.y1 * 16;
@@ -287,7 +392,6 @@ export function renderInGameRoomSvg(opts: {
         svg.push(`<text class="dfo-oob-area-lbl${isCam ? ' is-current' : ''}" x="${ax + 8}" y="${ay + 18}">Area ${a}${isCam ? ' · Camera bounds' : ''}</text>`);
     }
 
-    // Exact 256×224 SNES camera screen clamped to active area bounds around Boy's starting position.
     if (areaRect) {
         const ax = areaRect.x1 * 16;
         const ay = areaRect.y1 * 16;
@@ -329,7 +433,6 @@ export function renderInGameRoomSvg(opts: {
         svg.push('</g>');
     }
 
-    // In-game features (Sniff spot, Sign, NPC, Owl).
     const featPin = (fx: number, fy: number, kind: 'sniff' | 'sign' | 'npc' | 'owl', label: string): void => {
         svg.push(`<g class="dfo-feat-marker is-${kind}">`);
         svg.push(`<circle class="dfo-feat-dot" cx="${fx}" cy="${fy}" r="5.5"/>`);
@@ -357,46 +460,55 @@ export function renderInGameRoomSvg(opts: {
         featPin(areaRect.x1 * 16 + 48, areaRect.y1 * 16 + 52, 'owl', 'Owl');
     }
 
-    // Route walk arrows inside the room.
-    if (showFoot && footHop?.oobStep) {
+    // Thick equal-width route walk arrows (Foot follows actual tile collision; OOB follows shortest trigger path).
+    const renderWalkArrow = (pts: [number, number][], cls: string, markerId: string): void => {
+        if (pts.length < 2) return;
+        const attr = pathPointsAttr(pts);
+        svg.push(`<polyline class="dfo-path-casing" points="${attr}" stroke-width="${cw}"/>`);
+        svg.push(`<polyline class="${cls}" points="${attr}" stroke-width="${sw}" marker-end="url(#${markerId})"/>`);
+    };
+
+    const drawFootLayer = (): void => {
+        if (!showFoot || !footHop?.oobStep) return;
         const fo = footHop.oobStep.outcome;
-        const pts: [number, number][] = fo.walkPath.length >= 2
-            ? fo.walkPath
-            : [[footHop.oobStep.from.posX, footHop.oobStep.from.posY], [fo.touchX, fo.touchY]];
+        const grid = templateCollisions?.[state.template];
+        const colPath = grid
+            ? findCollisionWalkPath(grid, footHop.oobStep.from.posX, footHop.oobStep.from.posY, footHop.oobStep.trigger, stepTriggers)
+            : null;
+        const pts: [number, number][] = colPath && colPath.length >= 2
+            ? colPath
+            : fo.walkPath.length >= 2
+                ? fo.walkPath
+                : [[footHop.oobStep.from.posX, footHop.oobStep.from.posY], [fo.touchX, fo.touchY]];
         const cls = activeTrack === 'foot' || !showOob ? 'dfo-room-foot-path is-primary' : 'dfo-room-foot-path is-secondary';
-        svg.push(`<polyline class="${cls}" points="${pathPointsAttr(pts)}" marker-end="url(#dfo-room-foot-arrow)"/>`);
-    }
-    if (showOob && oobHop?.oobStep) {
+        renderWalkArrow(pts, cls, 'dfo-room-foot-arrow');
+    };
+
+    const drawOobLayer = (): void => {
+        if (!showOob || !oobHop?.oobStep) return;
         const oo = oobHop.oobStep.outcome;
         const pts: [number, number][] = oo.walkPath.length >= 2
             ? oo.walkPath
             : [[oobHop.oobStep.from.posX, oobHop.oobStep.from.posY], [oo.touchX, oo.touchY]];
         const wallCls = !oo.validDoor ? ' is-wall-oob' : '';
         const actCls = activeTrack === 'oob' || !showFoot ? ' is-active' : ' is-secondary';
-        svg.push(`<polyline class="dfo-oob-path${wallCls}${actCls}" points="${pathPointsAttr(pts)}" marker-end="url(#dfo-mini-arrow)"/>`);
+        renderWalkArrow(pts, `dfo-oob-path${wallCls}${actCls}`, 'dfo-mini-arrow');
+    };
+
+    if (activeTrack === 'foot') {
+        drawOobLayer();
+        drawFootLayer();
+    } else {
+        drawFootLayer();
+        drawOobLayer();
     }
 
-    // Landing origin -> walk-in starting position indicator.
     if (Math.hypot(state.posX - state.originX, state.posY - state.originY) > 4) {
         svg.push(`<line class="dfo-walkin-line" x1="${state.originX}" y1="${state.originY}" x2="${state.posX}" y2="${state.posY}"/>`);
         svg.push(`<circle class="dfo-walkin-dot" cx="${state.originX}" cy="${state.originY}" r="3"><title>Landing origin before walk-in</title></circle>`);
     }
 
-    // Boy starting position inside the room.
-    if (boySprite && boySprite.w > 0 && boySprite.h > 0) {
-        const scale = 1.15;
-        const w = boySprite.w * scale;
-        const h = boySprite.h * scale;
-        const x = state.posX - boySprite.ox * scale;
-        const y = state.posY - boySprite.oy * scale;
-        svg.push(`<circle class="dfo-oob-boy" cx="${state.posX}" cy="${state.posY}" r="6"/>`);
-        svg.push(
-            `<image class="dfo-boy-img" href="${boySprite.uri}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" ` +
-            `width="${w.toFixed(1)}" height="${h.toFixed(1)}" preserveAspectRatio="none"/>`,
-        );
-    } else {
-        svg.push(`<circle class="dfo-oob-boy" cx="${state.posX}" cy="${state.posY}" r="7"/>`);
-    }
+    svg.push(renderBoySvg(state.posX, state.posY, boySprite, 1.15, 6));
     const boyLblY = state.posY - 14 < vb.y + 12 ? state.posY + 21 : state.posY - 14;
     svg.push(`<text class="dfo-oob-trig-lbl" x="${state.posX}" y="${boyLblY}" text-anchor="middle">Start · #${state.cell}</text>`);
     svg.push('</svg>');
@@ -417,6 +529,7 @@ export function renderRoomInspectorPanel(opts: {
     oobRoute: SolvedMazeRoute | null;
     pictures: Map<number, MapPicture>;
     areaVariants: Record<string, string> | null;
+    templateCollisions: Record<number, TemplateCollisionGrid> | null;
     oobMap: OobMapPicture | null;
     roomPictures: RoomPictures | null;
     fullRooms: Record<SpecialRoomId, FullRoomPicture> | null;
@@ -437,6 +550,7 @@ export function renderRoomInspectorPanel(opts: {
         oobRoute,
         pictures,
         areaVariants,
+        templateCollisions,
         oobMap,
         roomPictures,
         fullRooms,
@@ -446,62 +560,67 @@ export function renderRoomInspectorPanel(opts: {
 
     const showFoot = routeDisplay === 'foot' || routeDisplay === 'both';
     const showOob = routeDisplay === 'oob' || routeDisplay === 'both';
-    const footHops = showFoot ? oobStepHops(footRoute) : [];
-    const oobHops = showOob ? oobStepHops(oobRoute) : [];
+    const footSteps = showFoot ? routeSteps(footRoute) : [];
+    const oobSteps = showOob ? routeSteps(oobRoute) : [];
     const effectiveTrack: StepTrack = routeDisplay === 'foot'
         ? 'foot'
         : routeDisplay === 'oob'
             ? 'oob'
             : stepTrack;
-    const activeHops = effectiveTrack === 'foot' ? footHops : oobHops;
-    const clampedIdx = activeHops.length ? Math.max(0, Math.min(activeHops.length - 1, stepIndex)) : -1;
-    const activeTrackHop = clampedIdx >= 0 ? activeHops[clampedIdx] : null;
+    const activeSteps = effectiveTrack === 'foot' ? footSteps : oobSteps;
+    const clampedIdx = activeSteps.length ? Math.max(0, Math.min(activeSteps.length - 1, stepIndex)) : -1;
+    const activeEntry = clampedIdx >= 0 ? activeSteps[clampedIdx] : null;
 
-    // Match selected cell against visible Foot / OOB routes.
-    const findCellHop = (hops: RouteHop[], cell: number): { hop: RouteHop; index: number } | null => {
-        const idx = hops.findIndex((h) => h.from.kind === 'cell' && h.from.cell === cell);
-        return idx >= 0 ? { hop: hops[idx], index: idx } : null;
+    const matchStepForNode = (steps: RouteStepEntry[], node: MapNode): RouteStepEntry | null => {
+        if (activeEntry && mapNodeEquals(activeEntry.node, node) && steps === activeSteps) {
+            return activeEntry;
+        }
+        return steps.find((s) => mapNodeEquals(s.node, node)) ?? null;
     };
 
     let headerTitle = '';
     let headerSub = '';
     const badges: { cls: string; text: string }[] = [];
-    let bodyHtml = '';
-    let activeSummaryHop: RouteHop | null = activeTrackHop;
+    let previewHtml = '';
     let onActiveRoute = false;
 
     if (selectedNode.kind === 'room') {
+        const footMatch = matchStepForNode(footSteps, selectedNode);
+        const oobMatch = matchStepForNode(oobSteps, selectedNode);
+        const activeMatch = effectiveTrack === 'foot' ? footMatch : oobMatch;
+        onActiveRoute = activeMatch !== null;
+        const primaryMatch = activeMatch ?? oobMatch ?? footMatch;
+
         headerTitle = mapNodeLabel(selectedNode);
         headerSub = selectedNode.room === 'doubles'
-            ? 'Adjacent clearing · two forest portals'
-            : 'Adjacent clearing · outside Room 0x22';
-        const roomHop = activeHops.find((h) =>
-            (h.from.kind === 'room' && h.from.room === selectedNode.room) ||
-            (h.to.kind === 'room' && h.to.room === selectedNode.room),
-        ) ?? activeTrackHop;
-        if (activeTrackHop && ((activeTrackHop.from.kind === 'room' && activeTrackHop.from.room === selectedNode.room) || (activeTrackHop.to.kind === 'room' && activeTrackHop.to.room === selectedNode.room))) {
-            onActiveRoute = true;
-            activeSummaryHop = activeTrackHop;
-        }
-        bodyHtml = renderSpecialRoomCard({
+            ? 'Clearing · two forest portals'
+            : 'Clearing · outside Room 0x22';
+        if (footMatch) badges.push({ cls: 'dfo-badge-foot', text: 'On Foot' });
+        if (oobMatch) badges.push({ cls: 'dfo-badge-oob', text: 'On OOB' });
+
+        previewHtml = renderSpecialRoomSvg({
             room: selectedNode.room,
-            hop: roomHop,
+            inHop: primaryMatch?.inHop ?? null,
+            outHop: primaryMatch?.outHop ?? null,
             maze,
             roomPictures,
             fullRooms,
+            boySprite,
+            activeTrack: effectiveTrack,
+            routeDisplay,
         });
     } else {
         const cell = selectedNode.cell;
-        const footMatch = findCellHop(footHops, cell);
-        const oobMatch = findCellHop(oobHops, cell);
+        const footMatch = matchStepForNode(footSteps, selectedNode);
+        const oobMatch = matchStepForNode(oobSteps, selectedNode);
         const activeMatch = effectiveTrack === 'foot' ? footMatch : oobMatch;
         onActiveRoute = activeMatch !== null;
-        if (activeMatch) activeSummaryHop = activeMatch.hop;
 
         const isVoid = !maze.cells.has(cell);
-        const state: OobState = (activeMatch?.hop.oobStep?.from)
-            ?? (oobMatch?.hop.oobStep?.from)
-            ?? (footMatch?.hop.oobStep?.from)
+        const state: OobState = (activeMatch?.outHop?.oobStep?.from)
+            ?? (activeMatch?.inHop?.oobStep?.outcome.next)
+            ?? (oobMatch?.outHop?.oobStep?.from)
+            ?? (footMatch?.outHop?.oobStep?.from)
             ?? (isVoid
                 ? (() => {
                     const tpl = selectedVoidTemplate ?? 1;
@@ -523,51 +642,43 @@ export function renderRoomInspectorPanel(opts: {
         const exitRec = maze.exits.find((e) => e.cell === cell);
 
         headerTitle = isVoid ? `Room #${cell}* (OOB Void)` : `Room #${cell}`;
-        headerSub = `Template ${state.template} · Area ${info?.area ?? state.area} · Open ${info?.sides ?? '–'}${isVoid ? ' · Kept previous room' : ''}`;
+        headerSub = `Template ${state.template} · Area ${info?.area ?? state.area} · Open ${info?.sides ?? '–'}${isVoid ? ' · Void temp[5]' : ''}`;
 
         if (hasSign) badges.push({ cls: 'dfo-badge-sign', text: 'Sign' });
         if (sniffLoot) badges.push({ cls: 'dfo-badge-sniff', text: `Sniff · ${sniffLoot}` });
         if (npc) badges.push({ cls: 'dfo-badge-npc', text: npc.name });
         if (hasOwl) badges.push({ cls: 'dfo-badge-owl', text: 'Owl' });
         if (exitRec) badges.push({ cls: 'dfo-badge-exit', text: `Exit ${exitRec.side} → ${exitNameForCell(maze, exitRec.to)}` });
-        if (footMatch) badges.push({ cls: 'dfo-badge-foot', text: 'On Foot route' });
-        if (oobMatch) badges.push({ cls: 'dfo-badge-oob', text: 'On OOB route' });
-        if (activeMatch?.hop.kind === 'wing') {
-            badges.push({ cls: 'dfo-badge-wing', text: `Wings → ${mapNodeLabel(activeMatch.hop.to)}` });
+        if (footMatch) badges.push({ cls: 'dfo-badge-foot', text: 'On Foot' });
+        if (oobMatch) badges.push({ cls: 'dfo-badge-oob', text: 'On OOB' });
+        if (activeMatch?.outHop?.kind === 'wing') {
+            badges.push({ cls: 'dfo-badge-wing', text: `Wings → ${mapNodeLabel(activeMatch.outHop.to)}` });
         }
 
-        bodyHtml =
-            `<div class="dfo-step-mini-wrap">${renderInGameRoomSvg({
-                maze,
-                mazeView,
-                isVanilla,
-                state,
-                isVoid,
-                pictures,
-                areaVariants,
-                oobMap,
-                stepTriggers,
-                boySprite,
-                zoomMode: miniZoom,
-                routeDisplay,
-                activeTrack: effectiveTrack,
-                footHop: footMatch?.hop ?? null,
-                oobHop: oobMatch?.hop ?? null,
-            })}</div>` +
-            '<div class="dfo-hint">In-game view: white frame is the 256×224 camera; solid red = Foot inside bounds, dashed amber = OOB through walls.</div>';
+        previewHtml = renderInGameRoomSvg({
+            maze,
+            mazeView,
+            isVanilla,
+            state,
+            isVoid,
+            pictures,
+            areaVariants,
+            templateCollisions,
+            oobMap,
+            stepTriggers,
+            boySprite,
+            zoomMode: miniZoom,
+            routeDisplay,
+            activeTrack: effectiveTrack,
+            footHop: footMatch?.outHop ?? null,
+            oobHop: oobMatch?.outHop ?? null,
+        });
     }
 
-    const badgesHtml = badges.length
-        ? `<div class="dfo-room-badges">${badges.map((b) => `<span class="dfo-badge ${b.cls}">${esc(b.text)}</span>`).join('')}</div>`
-        : '';
+    const badgesHtml = `<div class="dfo-room-badges">${badges.map((b) => `<span class="dfo-badge ${b.cls}">${esc(b.text)}</span>`).join('')}</div>`;
 
-    const summary = activeSummaryHop ? compactHopSummary(activeSummaryHop) : null;
-    const stepDisplayIdx = selectedNode.kind === 'cell'
-        ? activeHops.findIndex((h) => h.from.kind === 'cell' && h.from.cell === selectedNode.cell)
-        : clampedIdx;
-    const curStepNum = stepDisplayIdx >= 0 ? stepDisplayIdx + 1 : clampedIdx + 1;
-
-    const stepCardHtml = routeDisplay !== 'off' && activeHops.length > 0
+    const curStepNum = onActiveRoute && activeEntry ? activeEntry.index + 1 : clampedIdx + 1;
+    const stepCardHtml = routeDisplay !== 'off' && activeSteps.length > 0
         ? (
             '<div class="dfo-stat-card">' +
             '<div class="dfo-solver-row">' +
@@ -581,13 +692,10 @@ export function renderRoomInspectorPanel(opts: {
             '</div>' +
             '<div class="dfo-step-nav">' +
             `<button type="button" class="dfo-btn dfo-btn-sm" id="dfo-step-prev"${clampedIdx <= 0 ? ' disabled' : ''}>◀ Prev</button>` +
-            `<span class="dfo-step-counter">${onActiveRoute ? `Step ${curStepNum} / ${activeHops.length}` : `Off route (${activeHops.length} steps)`}</span>` +
-            `<button type="button" class="dfo-btn dfo-btn-sm dfo-btn-primary" id="dfo-step-next"${onActiveRoute && clampedIdx >= activeHops.length - 1 ? ' disabled' : ''}>${onActiveRoute ? 'Next ▶' : 'Resume ▶'}</button>` +
+            `<span class="dfo-step-counter">${onActiveRoute ? `Step ${curStepNum} / ${activeSteps.length}` : `Off route (${activeSteps.length} steps)`}</span>` +
+            `<button type="button" class="dfo-btn dfo-btn-sm dfo-btn-primary" id="dfo-step-next"${onActiveRoute && clampedIdx >= activeSteps.length - 1 ? ' disabled' : ''}>${onActiveRoute ? 'Next ▶' : 'Resume ▶'}</button>` +
             `<button type="button" class="dfo-btn dfo-btn-sm" id="dfo-step-reset"${onActiveRoute && clampedIdx <= 0 ? ' disabled' : ''}>Reset</button>` +
             '</div>' +
-            (summary && onActiveRoute
-                ? `<div class="dfo-step-summary"><span class="dfo-mono">${esc(summary.routeText)}</span><span class="dfo-dim dfo-mono">${esc(summary.detailText)}</span></div>`
-                : '') +
             '</div>'
         )
         : '';
@@ -597,7 +705,7 @@ export function renderRoomInspectorPanel(opts: {
           `<button type="button" class="dfo-seg-btn${miniZoom === 'step' ? ' is-sel' : ''}" data-dfo-mini-zoom="step">Room</button>` +
           `<button type="button" class="dfo-seg-btn${miniZoom === 'room' ? ' is-sel' : ''}" data-dfo-mini-zoom="room">All 0x22</button>` +
           '</div>'
-        : '';
+        : '<div class="dfo-zoom-spacer" aria-hidden="true"></div>';
 
     return (
         '<div class="dfo-stat-card">' +
@@ -606,7 +714,7 @@ export function renderRoomInspectorPanel(opts: {
         zoomBar +
         '</div>' +
         badgesHtml +
-        bodyHtml +
+        `<div class="dfo-step-mini-wrap">${previewHtml}</div>` +
         '</div>' +
         stepCardHtml
     );

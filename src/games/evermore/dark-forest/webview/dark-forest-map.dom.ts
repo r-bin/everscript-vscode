@@ -1,12 +1,14 @@
 // Ownership: Map mode SVG renderer (In-Game & 1:1 Exact projections, UI overlay toggles,
-// clickable rooms/cells/void tiles, synced step-through highlights) and center-left floating
-// Things-to-Do / Reverse-mode / Wings overlay. Pure browser-safe TS.
+// all-tile OOB void layouts, parallel/backtrack route lanes, clickable rooms/cells/void tiles,
+// synced step-through highlights) and slimmer center-left floating Route Stops / Reverse / Wings overlay.
+// Pure browser-safe TS.
 
+import { neighbour, SIDES } from '../model/maze';
 import type { Maze, Side } from '../model/maze';
 import { KEY_CELLS, SNIFF_CELLS } from '../model/oob';
 import { MAP_CELL_PX, computeProjection } from '../model/projection';
 import type { BoySpritePicture, MazeProjection, ProjectionMode, RoomPictures, RoomPlacement } from '../model/projection';
-import { mapNodeEquals, mapNodeLabel } from '../model/route-solver';
+import { mapNodeEquals, mapNodeKey, mapNodeLabel } from '../model/route-solver';
 import type { MapNode, RouteHop, SolvedMazeRoute } from '../model/route-solver';
 import type { MiniZoomMode } from './dark-forest-oob.dom';
 
@@ -78,17 +80,35 @@ function keyRoomTag(cell: number, kept: Set<number>, isVanilla: boolean): string
     return null;
 }
 
+function undirectedEdgeKey(a: MapNode, b: MapNode): string {
+    const ka = mapNodeKey(a);
+    const kb = mapNodeKey(b);
+    return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+}
+
 function renderRouteHops(
     proj: MazeProjection,
     hops: RouteHop[],
     lineClass: string,
     arrowId: string,
+    dirArrowId: string,
+    baseOffset: [number, number],
 ): string[] {
     const out: string[] = [];
+    const [bx0, by0] = baseOffset;
+
+    // Count undirected edge usages so any backtracked segment splits into offset directional lanes.
+    const edgeCounts = new Map<string, number>();
+    for (const h of hops) {
+        if (h.kind === 'wing') continue;
+        const ek = undirectedEdgeKey(h.from, h.to);
+        edgeCounts.set(ek, (edgeCounts.get(ek) ?? 0) + 1);
+    }
+
     let pts: [number, number][] = [];
-    const flush = (): void => {
+    const flush = (cls: string): void => {
         if (pts.length >= 2) {
-            out.push(`<polyline class="${lineClass}" points="${pts.map((p) => p.join(',')).join(' ')}"/>`);
+            out.push(`<polyline class="${cls}" points="${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/>`);
         }
         pts = [];
     };
@@ -96,9 +116,13 @@ function renderRouteHops(
     for (let i = 0; i < hops.length; i++) {
         const h = hops[i];
         if (h.kind === 'wing') {
-            flush();
-            const [ax, ay] = proj.nodeCenter(h.from, h.roomPortal);
-            const [bx, by] = proj.nodeCenter(h.to, h.roomPortal);
+            flush(lineClass);
+            const [axRaw, ayRaw] = proj.nodeCenter(h.from, h.roomPortal);
+            const [bxRaw, byRaw] = proj.nodeCenter(h.to, h.roomPortal);
+            const ax = axRaw + bx0;
+            const ay = ayRaw + by0;
+            const bx = bxRaw + bx0;
+            const by = byRaw + by0;
             const mx = (ax + bx) / 2;
             const my = (ay + by) / 2;
             const dx = bx - ax;
@@ -125,15 +149,35 @@ function renderRouteHops(
             h.from.room === 'doubles' &&
             prev.roomPortal !== h.roomPortal
         ) {
-            flush();
+            flush(lineClass);
         }
 
-        const p1 = proj.nodeCenter(h.from, h.roomPortal);
-        const p2 = proj.nodeCenter(h.to, h.roomPortal);
+        const [x1, y1] = proj.nodeCenter(h.from, h.roomPortal);
+        const [x2, y2] = proj.nodeCenter(h.to, h.roomPortal);
+        const isBacktrack = (edgeCounts.get(undirectedEdgeKey(h.from, h.to)) ?? 0) >= 2;
+        if (isBacktrack) {
+            flush(lineClass);
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const nx = (-dy / len) * 4.5;
+            const ny = (dx / len) * 4.5;
+            const sx1 = x1 + bx0 + nx;
+            const sy1 = y1 + by0 + ny;
+            const sx2 = x2 + bx0 + nx;
+            const sy2 = y2 + by0 + ny;
+            const mx = (sx1 + sx2) / 2;
+            const my = (sy1 + sy2) / 2;
+            out.push(`<polyline class="${lineClass} is-backtrack" points="${sx1.toFixed(1)},${sy1.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)} ${sx2.toFixed(1)},${sy2.toFixed(1)}" marker-mid="url(#${dirArrowId})"/>`);
+            continue;
+        }
+
+        const p1: [number, number] = [x1 + bx0, y1 + by0];
+        const p2: [number, number] = [x2 + bx0, y2 + by0];
         if (!pts.length) pts.push(p1);
         pts.push(p2);
     }
-    flush();
+    flush(lineClass);
     return out;
 }
 
@@ -203,31 +247,6 @@ export function renderMapSvg(opts: {
     const extraCells = oobNodes.filter((n): n is { kind: 'cell'; cell: number } => n.kind === 'cell').map((n) => n.cell);
     const proj = computeProjection(maze, projectionMode, extraCells);
 
-    // Map each traversed void cell to the template kept by $99:BC6D for dimmed OOB rendering.
-    const oobVoidTemplates = new Map<number, number>();
-    if (showOob && oobRoute && oobRoute.reachable) {
-        for (const h of oobRoute.hops) {
-            if (h.to.kind === 'cell' && !cells.has(h.to.cell)) {
-                const tpl = h.oobStep?.outcome.next.template;
-                if (tpl && !oobVoidTemplates.has(h.to.cell)) oobVoidTemplates.set(h.to.cell, tpl);
-            }
-        }
-    }
-
-    const kept = new Set(mazeView.extrasKept);
-    const changed = new Set(mazeView.changed);
-    const owls = new Set(mazeView.owls);
-
-    const out: string[] = [
-        `<svg class="dfo-grid${toggles.grid ? '' : ' no-grid'}" id="dfo-map-svg" viewBox="0 0 ${proj.width} ${proj.height}" width="${proj.width}" height="${proj.height}" xmlns="http://www.w3.org/2000/svg">`,
-        '<defs>' +
-        '<marker id="dfo-arrow-wing" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
-        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-info)"/></marker>' +
-        '<marker id="dfo-arrow-step" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
-        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-focus)"/></marker>' +
-        '</defs>',
-    ];
-
     const roomOccupies = (sx: number, sy: number): boolean =>
         proj.rooms.some((r) => sx >= r.x && sx < r.x + r.w && sy >= r.y && sy < r.y + r.h);
 
@@ -244,6 +263,99 @@ export function renderMapSvg(opts: {
         list.push({ label: ex.label, roomHex: meta.hex, roomName: meta.name, fromCell: ex.cell, side: ex.side as Side });
         exitTargetsByCell.set(ex.to, list);
     }
+
+    // Build OOB void templates: exact traversed void temp[5] first, then BFS from real cells across all visible empty slots.
+    const oobVoidTemplates = new Map<number, number>();
+    const traversedVoids = new Set<number>();
+    if (showOob && oobRoute && oobRoute.reachable) {
+        for (const h of oobRoute.hops) {
+            if (h.to.kind === 'cell' && !cells.has(h.to.cell)) {
+                traversedVoids.add(h.to.cell);
+                const tpl = h.oobStep?.outcome.next.template;
+                if (tpl && !oobVoidTemplates.has(h.to.cell)) oobVoidTemplates.set(h.to.cell, tpl);
+            }
+        }
+    }
+
+    if (toggles.oobLayouts) {
+        const candidateEmpty = new Set<number>();
+        if (proj.mode === 'exact') {
+            for (const r of proj.rowY.keys()) {
+                for (let col = 0; col < 10; col++) {
+                    const c = r * 10 + col;
+                    if (cells.has(c)) continue;
+                    const p = proj.cellPos(c);
+                    if (roomOccupies(p.x + C / 2, p.y + C / 2)) continue;
+                    if (exitTargetsByCell.has(c)) continue;
+                    candidateEmpty.add(c);
+                }
+            }
+        } else {
+            const p1 = [...cells.keys()].filter((c) => c < 140);
+            const p2 = [...cells.keys()].filter((c) => c >= 140);
+            const addBox = (list: number[], minC: number, maxC: number): void => {
+                if (!list.length) return;
+                const rMin = Math.min(...list.map((c) => Math.floor(c / 10)));
+                const rMax = Math.max(...list.map((c) => Math.floor(c / 10)));
+                const cMin = Math.min(...list.map((c) => c % 10));
+                const cMax = Math.max(...list.map((c) => c % 10));
+                for (let r = rMin; r <= rMax; r++) {
+                    for (let col = cMin; col <= cMax; col++) {
+                        const c = r * 10 + col;
+                        if (c < minC || c > maxC || cells.has(c)) continue;
+                        const p = proj.cellPos(c);
+                        if (roomOccupies(p.x + C / 2, p.y + C / 2)) continue;
+                        if (exitTargetsByCell.has(c)) continue;
+                        candidateEmpty.add(c);
+                    }
+                }
+            };
+            addBox(p1, 0, 139);
+            addBox(p2, 140, 255);
+            for (const c of traversedVoids) candidateEmpty.add(c);
+        }
+
+        // Multi-source BFS outward from all real forest cells (and already-known traversed voids).
+        const queue: number[] = [];
+        const tplAt = new Map<number, number>(cells);
+        for (const [c, tpl] of oobVoidTemplates) tplAt.set(c, tpl);
+        for (const c of tplAt.keys()) queue.push(c);
+        let head = 0;
+        while (head < queue.length) {
+            const cur = queue[head++];
+            const tpl = tplAt.get(cur)!;
+            for (const d of SIDES) {
+                const n = neighbour(cur, d);
+                if (n === null || tplAt.has(n)) continue;
+                if (!candidateEmpty.has(n)) continue;
+                tplAt.set(n, tpl);
+                oobVoidTemplates.set(n, tpl);
+                queue.push(n);
+            }
+        }
+        const fallbackTpl = cells.values().next().value ?? 1;
+        for (const c of candidateEmpty) {
+            if (!oobVoidTemplates.has(c)) oobVoidTemplates.set(c, fallbackTpl);
+        }
+    }
+
+    const kept = new Set(mazeView.extrasKept);
+    const changed = new Set(mazeView.changed);
+    const owls = new Set(mazeView.owls);
+
+    const out: string[] = [
+        `<svg class="dfo-grid${toggles.grid ? '' : ' no-grid'}" id="dfo-map-svg" viewBox="0 0 ${proj.width} ${proj.height}" width="${proj.width}" height="${proj.height}" xmlns="http://www.w3.org/2000/svg">`,
+        '<defs>' +
+        '<marker id="dfo-arrow-wing" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
+        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-info)"/></marker>' +
+        '<marker id="dfo-arrow-step" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
+        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-focus)"/></marker>' +
+        '<marker id="dfo-arrow-foot-dir" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">' +
+        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-err)"/></marker>' +
+        '<marker id="dfo-arrow-oob-dir" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">' +
+        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-warn)"/></marker>' +
+        '</defs>',
+    ];
 
     if (proj.showRuler) {
         const rx = proj.rulerX;
@@ -304,7 +416,7 @@ export function renderMapSvg(opts: {
         }
     }
 
-    // Dimmed room layout shown in void cells traversed during OOB (temp[5] persistence).
+    // Dimmed OOB room layouts shown in void cells (traversed + all empty void cells when toggle is on).
     if (toggles.oobLayouts) {
         for (const [c, tpl] of oobVoidTemplates) {
             const p = proj.cellPos(c);
@@ -312,8 +424,9 @@ export function renderMapSvg(opts: {
             const tag = `${c}*`;
             const tagW = Math.max(20, tag.length * 6 + 6);
             const isSel = selectedNode?.kind === 'cell' && selectedNode.cell === c;
-            out.push(`<g class="dfo-void-cell${isSel ? ' is-sel' : ''}" data-dfo-void-cell="${c}" data-dfo-void-tpl="${tpl}">`);
-            out.push(`<title>OOB void cell #${c} — keeps Template ${tpl}${pic ? ` (Area ${pic.area}, open ${pic.sides})` : ''} — click to inspect in Room</title>`);
+            const isTraversed = traversedVoids.has(c);
+            out.push(`<g class="dfo-void-cell${isTraversed ? ' is-traversed' : ' is-untraversed'}${isSel ? ' is-sel' : ''}" data-dfo-void-cell="${c}" data-dfo-void-tpl="${tpl}">`);
+            out.push(`<title>OOB void room #${c} — Template ${tpl}${pic ? ` (Area ${pic.area}, open ${pic.sides})` : ''} — click to inspect in Room</title>`);
             if (pic) {
                 out.push(`<image class="dfo-void-img" href="${pic.uri}" x="${p.x + 1}" y="${p.y + 1}" width="${C - 2}" height="${C - 2}" preserveAspectRatio="none"/>`);
             }
@@ -408,14 +521,18 @@ export function renderMapSvg(opts: {
         }
     }
 
+    const bothActive = showFoot && showOob && footRoute.reachable && Boolean(oobRoute && oobRoute.reachable);
+    const footOffset: [number, number] = bothActive ? [-3.5, -3.5] : [0, 0];
+    const oobOffset: [number, number] = bothActive ? [3.5, 3.5] : [0, 0];
+
     // Fastest route by foot.
     if (showFoot && footRoute.reachable && footRoute.hops.length > 0) {
-        out.push(...renderRouteHops(proj, footRoute.hops, 'dfo-route', 'dfo-arrow-wing'));
+        out.push(...renderRouteHops(proj, footRoute.hops, 'dfo-route', 'dfo-arrow-wing', 'dfo-arrow-foot-dir', footOffset));
     }
 
     // Fastest route with OOB.
     if (showOob && oobRoute && oobRoute.reachable && oobRoute.hops.length > 0) {
-        out.push(...renderRouteHops(proj, oobRoute.hops, 'dfo-map-oob-line', 'dfo-arrow-wing'));
+        out.push(...renderRouteHops(proj, oobRoute.hops, 'dfo-map-oob-line', 'dfo-arrow-wing', 'dfo-arrow-oob-dir', oobOffset));
     }
 
     // Synced step-through indicator: highlights current `from` location + direction arrow to `to`.
@@ -468,7 +585,6 @@ export interface TodoItemSpec {
     label: string;
     checked: boolean;
     mandatory: boolean;
-    badge: string;
 }
 
 export function buildChronologicalTodo(opts: {
@@ -487,11 +603,11 @@ export function buildChronologicalTodo(opts: {
     const footCrossesParts = (startPart === 1 && goalPart === 2) || (startPart === 2 && goalPart === 1);
 
     const defs: Record<TodoStopId, { label: string; node: MapNode; optChecked: boolean; absent?: boolean }> = {
-        waterfall: { label: 'Waterfall (0x21)', node: { kind: 'room', room: 'waterfall' }, optChecked: solver.visitWaterfall },
-        alchemist: { label: 'Alchemist (#95)', node: { kind: 'cell', cell: KEY_CELLS.alchemist }, optChecked: solver.visitAlchemist, absent: !hasAlch },
-        doubles: { label: 'Doubles (0x1F)', node: { kind: 'room', room: 'doubles' }, optChecked: solver.visitDoubles },
-        oglin: { label: 'Oglin (#155)', node: { kind: 'cell', cell: KEY_CELLS.oglin }, optChecked: solver.visitOglin, absent: !hasOglin },
-        timberdrake: { label: 'Timberdrake (0x20)', node: { kind: 'room', room: 'timberdrake' }, optChecked: solver.visitTimberdrake },
+        waterfall: { label: 'Waterfall', node: { kind: 'room', room: 'waterfall' }, optChecked: solver.visitWaterfall },
+        alchemist: { label: 'Alchemist #95', node: { kind: 'cell', cell: KEY_CELLS.alchemist }, optChecked: solver.visitAlchemist, absent: !hasAlch },
+        doubles: { label: 'Doubles', node: { kind: 'room', room: 'doubles' }, optChecked: solver.visitDoubles },
+        oglin: { label: 'Oglin #155', node: { kind: 'cell', cell: KEY_CELLS.oglin }, optChecked: solver.visitOglin, absent: !hasOglin },
+        timberdrake: { label: 'Timberdrake', node: { kind: 'room', room: 'timberdrake' }, optChecked: solver.visitTimberdrake },
     };
 
     const order: TodoStopId[] = reverseMode
@@ -500,29 +616,20 @@ export function buildChronologicalTodo(opts: {
 
     return order.map((id) => {
         const d = defs[id];
-        if (mapNodeEquals(solver.start, d.node)) {
-            return { id, label: d.label, checked: true, mandatory: true, badge: 'Start' };
-        }
-        if (mapNodeEquals(solver.goal, d.node)) {
-            return { id, label: d.label, checked: true, mandatory: true, badge: 'Goal' };
+        if (mapNodeEquals(solver.start, d.node) || mapNodeEquals(solver.goal, d.node)) {
+            return { id, label: d.label, checked: true, mandatory: true };
         }
         if (d.absent) {
-            return { id, label: d.label, checked: false, mandatory: true, badge: 'Missing' };
+            return { id, label: d.label, checked: false, mandatory: true };
         }
         if (id === 'doubles' && footCrossesParts && routeDisplay === 'foot') {
-            return { id, label: d.label, checked: true, mandatory: true, badge: 'Required' };
+            return { id, label: d.label, checked: true, mandatory: true };
         }
-        return {
-            id,
-            label: d.label,
-            checked: d.optChecked,
-            mandatory: false,
-            badge: id === 'doubles' ? 'OOB skip' : 'Optional',
-        };
+        return { id, label: d.label, checked: d.optChecked, mandatory: false };
     });
 }
 
-/** Floating side overlay inside the center map stage (Animations-style grouped controls). */
+/** Slim floating side overlay inside the center map stage (Animations-style grouped controls). */
 export function renderStageOverlay(opts: {
     maze: Maze;
     solver: SolverUiState;
@@ -532,12 +639,9 @@ export function renderStageOverlay(opts: {
     const { maze, solver, reverseMode, routeDisplay } = opts;
     const todos = buildChronologicalTodo({ maze, solver, reverseMode, routeDisplay });
     const todoHtml = todos.map((t) => (
-        `<label class="dfo-todo-item${t.mandatory ? ' is-mandatory' : ''}" title="${esc(t.label)} (${esc(t.badge)})">` +
-        '<span class="dfo-todo-left">' +
+        `<label class="dfo-todo-item${t.mandatory ? ' is-mandatory' : ''}" title="${esc(t.label)}">` +
         `<input type="checkbox" class="dfo-todo-box" data-dfo-todo="${t.id}"${t.checked ? ' checked' : ''}${t.mandatory ? ' disabled' : ''}>` +
         `<span class="dfo-todo-label">${esc(t.label)}</span>` +
-        '</span>' +
-        `<span class="dfo-todo-badge">${esc(t.badge)}</span>` +
         '</label>'
     )).join('');
 
@@ -548,18 +652,18 @@ export function renderStageOverlay(opts: {
 
     return (
         '<div class="dfo-ov-group">' +
-        `<div class="dfo-ov-title">Things to Do</div>` +
+        '<div class="dfo-ov-title">Route Stops</div>' +
         `<div class="dfo-todo-list">${todoHtml}</div>` +
         '</div>' +
         '<div class="dfo-ov-group">' +
         '<div class="dfo-ov-title">Direction</div>' +
-        '<label class="dfo-switch-row dfo-ov-switch" title="Start at Timberdrake (0x20) and route backward to Waterfall (0x21).">' +
+        '<label class="dfo-switch-row dfo-ov-switch" title="Start at Timberdrake and route backward to Waterfall.">' +
         '<span class="dfo-switch-txt"><span class="dfo-switch-title">Reverse mode</span><span class="dfo-switch-sub">Timberdrake → Waterfall</span></span>' +
         `<input class="dfo-switch" type="checkbox" id="dfo-reverse"${reverseMode ? ' checked' : ''}>` +
         '</label>' +
         '</div>' +
         '<div class="dfo-ov-group">' +
-        '<div class="dfo-ov-title">Wings of Serenity</div>' +
+        '<div class="dfo-ov-title">Wings</div>' +
         `<div class="dfo-seg dfo-seg-7" role="group" aria-label="Wings count">${wingBtns}</div>` +
         '</div>'
     );
