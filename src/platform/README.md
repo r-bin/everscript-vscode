@@ -13,6 +13,7 @@ SNES facts and tools that know no game. Rules: [AGENTS.md](AGENTS.md). Design:
 | `snes/io-registers.ts` | Hardware register names by address (`INIDISP`, `A1T3L`): PPU, APU ports, WRAM port, CPU, DMA |
 | `snes/opcodes-65816.ts` | The 65816 opcode matrix (mnemonic, mode, length, flow) |
 | `crc32.ts`, `png.ts`, `zip.ts` | CRC-32, an RGBA PNG encoder, a small zip reader/writer |
+| `ips.ts` | IPS patches: `ipsDiff` (write), `parseIps` / `applyIps` (read) |
 | `source-dir.ts` | `sourceDir(__dirname)`: a compiled module's folder in `src/` (TS runs from `dist/`; the files it reads beside it stay in `src/`) |
 | `cdl/` | The CDL engine: library, xrefs, disassembly, Asar / Mesen / recomp exports ([README](cdl/README.md)) |
 | `tas/` | The `.evsmv` movie format (`movie.ts`) and replay verification (`verify.ts`) |

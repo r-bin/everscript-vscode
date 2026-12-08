@@ -18,6 +18,8 @@ import { handlesEditorMessage, handleEditorMessage } from './rooms/editor-host';
 import { handlesSpritesMessage, handleSpritesMessage } from './sprites/radar-host';
 import * as romReaders from './rom-readers';
 import * as gameViews from '../../core/game-views';
+import { exportBuiltRom } from '../../core/roms/export';
+import type { ExportTarget } from '../../core/webview/ui/export-button';
 import { readRomCharacters, readRomHitLookup, detectScaleEnemies } from './rom-readers';
 import { renderRadarHtml } from './memory/render-radar';
 import { renderAnimation, dogFormIcon, dogPortrait } from './sprites';
@@ -39,6 +41,14 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
         const dataUrl = 'data:application/octet-stream;base64,' + Buffer.from(rom).toString('base64');
         require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
         return filePath;
+    };
+    /** The Forest and World tabs' Export button: play, or write an IPS patch / ROM beside the user's ROM and open that folder. */
+    const deliverRom = (rom: Uint8Array, name: string, target: ExportTarget): string => {
+        if (target === 'play') return playRom(rom, name);
+        const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+        const base = romReaders.loadRomBuffer(ws, '');
+        if (!base) throw new Error('No Secret of Evermore ROM is set up (Switch ROM).');
+        return exportBuiltRom({ rom, base, basePath: romReaders.resolveRomPath(ws, ''), name, target, storageDir: context.globalStorageUri?.fsPath });
     };
     // Another game's ROM opens that game's view (multi-game.md §6: one command, any game).
     if (gameViews.openSelectedGameView(undefined, 'evermore')) return;
@@ -236,7 +246,7 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                     : vscode.window.showWarningMessage('Not in this install: ' + path.basename(file) + ' (the notes ship with the repository only).'),
             });
         } else if (handlesWorldMessage(msg.command)) {
-            // The World tab (src/games/evermore/world-tab/README.md): Play stages the door randomizer's ROM like the Forest tab.
+            // The World tab (src/games/evermore/world-tab/README.md): its Export button builds the door randomizer's ROM like the Forest tab's.
             const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
             handleWorldMessage(msg, {
                 post: (m) => radar.panel?.webview.postMessage(m),
@@ -248,16 +258,16 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                     vscode.window.showInformationMessage(`Saved ${path.basename(uri.fsPath)}`);
                     return true;
                 },
-                play: playRom,
+                deliver: deliverRom,
             });
         } else if (handlesForestMessage(msg.command)) {
-            // The Dark Forest tab (src/games/evermore/dark-forest/README.md): Play stages the built ROM
-            // next to the extension's storage and opens it in the emulator panel.
+            // The Dark Forest tab (src/games/evermore/dark-forest/README.md): its Export button plays the built
+            // ROM in the emulator panel or writes it (IPS or ROM) into everscript-exports beside the user's ROM.
             const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
             handleForestMessage(msg, {
                 post: (m) => radar.panel?.webview.postMessage(m),
                 loadRom: () => romReaders.loadRomBuffer(_ws, ''),
-                play: playRom,
+                deliver: deliverRom,
                 // The forest made in the game is Everscript: the configured repository's compiler, else a sibling checkout.
                 compiler: () => findCompiler(getExtConfig().repoPath, getExtConfig().pythonPath, _ws ?? undefined),
             });

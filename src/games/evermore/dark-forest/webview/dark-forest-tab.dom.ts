@@ -1,9 +1,12 @@
 // Ownership: the Dark Forest tab's page — the maze (`forestIndex`, `forestMaze`, host.ts) drawn as a
 // grid of its template pictures (or as box-drawing characters), the two routes through it, the
-// algorithm / difficulty / settings / seed bar and Play. State owned: `st` (pictures, the vanilla maze,
+// algorithm / difficulty / settings / seed bar and the Export button (Play, IPS, ROM: core/webview/ui/export-button.dom.ts). State owned: `st` (pictures, the vanilla maze,
 // mazes by difficulty for the algorithm shown, algorithm, difficulty, view, hovered cell, play status).
 // Bundled by tools/bundle-pages.mts as dist/webview/dark-forest-tab.js (global DarkForestTab); the
 // radar page calls DarkForestTab.setupDarkForestTab(post, activeTab) inside its own script.
+
+import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
+import type { ExportTarget } from '../../../../core/webview/ui/export-button.dom';
 
 interface Picture { id: number; area: number; sides: string; uri: string; width: number; height: number }
 interface Exit { cell: number; side: string; to: number; label: string }
@@ -159,7 +162,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         pane.querySelectorAll<HTMLButtonElement>('[data-dfo-level]').forEach((b) => { b.classList.toggle('scr-on', st.algo !== 'vanilla' && b.dataset.dfoLevel === st.level); b.disabled = st.algo === 'vanilla'; });
         pane.querySelectorAll<HTMLElement>('[data-dfo-view]').forEach((b) => b.classList.toggle('scr-on', b.dataset.dfoView === st.view));
         $('dfo-shift-label').style.display = inGame() ? '' : 'none';
-        ($('dfo-play') as HTMLButtonElement).disabled = !current() || st.pending || building !== null;
+        setExportButtonBusy('dfo-play', !current() || st.pending || building !== null);
     }
 
     /** Growing Tree is the host's twisty growth; Origin Shift a setting of the algorithms the game runs. */
@@ -192,7 +195,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
     const forget = (): void => { for (const k of LEVELS) delete st.mazes[k]; };
 
     pane.addEventListener('click', (ev) => {
-        const el = (ev.target as Element).closest<HTMLElement>('[data-dfo-algo],[data-dfo-level],[data-dfo-view],#dfo-generate,#dfo-play');
+        const el = (ev.target as Element).closest<HTMLElement>('[data-dfo-algo],[data-dfo-level],[data-dfo-view],#dfo-generate');
         if (!el || (el as HTMLButtonElement).disabled) return;
         if (el.dataset.dfoAlgo) {
             if (el.dataset.dfoAlgo === st.algo) return;
@@ -209,19 +212,21 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             seedInput().value = String(Math.floor(Math.random() * 100000));
             forget();
             generate();
-        } else if (el.id === 'dfo-play') {
-            const m = current();
-            if (!m) return;
-            const enemies = ($('dfo-enemies') as HTMLInputElement).checked, owls = ($('dfo-owls') as HTMLInputElement).checked;
-            if (inGame()) {
-                startBuilding(); render();
-                post({ command: 'forestPlay', mode: MODE[st.algo as Exclude<Algo, 'vanilla'>], difficulty: st.level, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), shifting: shifting(), enemies, owls, name: `dark-forest-${st.algo}${shifting() ? '-shift' : ''}-${st.level}` });
-                return;
-            }
-            st.play = 'Building the ROM…'; render();
-            const name = st.algo === 'vanilla' ? 'dark-forest-vanilla' : `dark-forest-baked-${st.level}` + (m.seed !== null ? '-' + m.seed : '');
-            post({ command: 'forestPlay', cells: m.cells, exits: m.exits, seed: m.seed ?? 0, enemies, owls, name });
         }
+    });
+    /** Build the shown forest and hand it to `target`: the emulator, an IPS patch or a ROM file. */
+    bindExportButton('dfo-play', (target: ExportTarget) => {
+        const m = current();
+        if (!m || st.pending || building !== null) return;
+        const enemies = ($('dfo-enemies') as HTMLInputElement).checked, owls = ($('dfo-owls') as HTMLInputElement).checked;
+        if (inGame()) {
+            startBuilding(); render();
+            post({ command: 'forestPlay', target, mode: MODE[st.algo as Exclude<Algo, 'vanilla'>], difficulty: st.level, loops: ($('dfo-loops') as HTMLInputElement).checked, twisty: twisty(), shifting: shifting(), enemies, owls, name: `dark-forest-${st.algo}${shifting() ? '-shift' : ''}-${st.level}` });
+            return;
+        }
+        st.play = 'Building the ROM…'; render();
+        const name = st.algo === 'vanilla' ? 'dark-forest-vanilla' : `dark-forest-baked-${st.level}` + (m.seed !== null ? '-' + m.seed : '');
+        post({ command: 'forestPlay', target, cells: m.cells, exits: m.exits, seed: m.seed ?? 0, enemies, owls, name });
     });
     pane.addEventListener('change', (ev) => {
         const id = (ev.target as HTMLElement).id;
@@ -254,15 +259,17 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             render();
         } else if (msg.command === 'forestPlayed') {
             stopBuilding();
-            if (msg.error) st.play = `<span class="scr-warn">Play failed: ${esc(msg.error)}</span>`;
+            const done = exportDoneText(msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play');
+            const where = msg.target === 'ips' || msg.target === 'rom' ? ` to <code>${esc(msg.staged)}</code>` : '';
+            if (msg.error) st.play = `<span class="scr-warn">${msg.target === 'ips' || msg.target === 'rom' ? 'Export' : 'Play'} failed: ${esc(msg.error)}</span>`;
             else if (msg.dynamic) {
                 const d = msg.dynamic;
-                st.play = `Playing ${esc(ALGO_NAMES[st.algo])}: the game makes a new forest on every visit${d.config.shifting ? ', shifting on every step (Origin Shift)' : ''}; ` +
+                st.play = `${done}${where}: ${esc(ALGO_NAMES[st.algo])}, the game makes a new forest on every visit${d.config.shifting ? ', shifting on every step (Origin Shift)' : ''}; ` +
                     `${d.ips.bytes} bytes of Everscript; maze block at $${d.block.at.toString(16).toUpperCase()} (${d.block.bytes} bytes); ` +
                     `${d.hosted.length} sniff spots / NPCs placed as you explore, ${d.signsOff.length} signs off; starts in room 0x21; enemies ${d.enemies ? 'on' : 'off'}.`;
             } else {
                 const r = msg.report;
-                st.play = `Playing: ${r.changed} cells changed, ${r.codeBytes} bytes of script at $${r.codeAt.toString(16).toUpperCase()}; ` +
+                st.play = `${done}${where}: ${r.changed} cells changed, ${r.codeBytes} bytes of script at $${r.codeAt.toString(16).toUpperCase()}; ` +
                     `starts in room 0x21; enemies ${r.enemies ? 'on' : 'off'}; owl in ${r.owls.length} cells; ${r.extrasOff.length} cells' extras off.`;
             }
             render();

@@ -5,7 +5,8 @@ Related skills: `ui-kit`, `webview-dom-safety`, `feature-validation`.
 
 ## Owns
 - Shared host/webview helpers: `html.ts` (`escapeHtml`), `page-bundle.ts` (`dist/webview/*.js`), `page-file.ts`, `editor-page.ts`.
-- Shared UI layer (`ui/` when added; spec in `docs/ui/report.md` §4): design tokens, base reset, components, portal popovers, icons, glossary.
+- Shared UI layer (`ui/`; spec in `docs/ui/report.md` §4): design tokens, base reset, components, portal popovers, icons, glossary.
+  First component: `ui/export-button.*`, the one Play / Export IPS / Export ROM button of every tab that builds a ROM.
 - Legacy shared sheets (`shared.css`, `shared-map-editor.css`, `shared-tabs.css`): frozen while tabs port onto `ui/`; do not add new global element rules or dark-only hexes here.
 
 ## Dependencies

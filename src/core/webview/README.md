@@ -10,5 +10,6 @@ Design audit and shared UI specification: [docs/ui/report.md](../../../docs/ui/r
 | `html.ts` | `escapeHtml` for host-rendered HTML strings |
 | `page-bundle.ts` | Loads/locates esbuild webview bundles from `dist/webview/<name>.js` |
 | `page-file.ts` | Reads HTML/CSS/JS parts from disk (`//@@key` substitution; legacy helper) |
+| `ui/export-button.ts`, `ui/export-button.dom.ts`, `ui/export-button.css` | The shared Export split button (▶ Play in emulator · Export IPS patch · Export ROM) of every tab that builds a ROM; bundled as `export-button` for the map editor's plain JS. Host side: `src/core/roms/export.ts` |
 | `editor-page.ts` | Shared stylesheet list, script bundle order, and HTML template filler for map editor pages |
 | `shared.css`, `shared-map-editor.css`, `shared-tabs.css` | Legacy shared stylesheets being retired into `ui/` (`ui-kit` skill) |

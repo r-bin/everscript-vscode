@@ -1,5 +1,7 @@
 // Ownership: the map editor's draft messages that build a ROM — the draft handed over as JSON, its
-// collision, Export ROM and Play ROM. editor-host.ts dispatches; `ctx` is described there.
+// collision, and the Export button's three targets: Play (mapPlayRom / mapPlayImported) and Export
+// (mapExportRom / mapExportImported with `target` 'rom' or 'ips': written into everscript-exports beside
+// the user's ROM by core/roms/export.ts, that folder opened). editor-host.ts dispatches; `ctx` is described there.
 
 import * as vscode from 'vscode';
 import { errorText } from './editor-host-types';
@@ -12,6 +14,15 @@ import { buildDraftCollision, buildExportRom } from '.';
 import { buildOwnRoomExportRom, verifyOwnRoomExport } from './rendering/rom-export-own';
 import type { EditorContext, EditorMessage } from './editor-host-types';
 import { missingRomText } from '../../../platform/roms/library';
+import { exportBuiltRom } from '../../../core/roms/export';
+
+/** Write an export of `rom` (built from `base`, the user's ROM at `basePath`) and say so in the channel and a toast. */
+function writeExport(ctx: EditorContext, ch: vscode.OutputChannel, msg: EditorMessage, rom: Uint8Array, base: Uint8Array, basePath: string | null, mapName: string): { path: string; target: 'rom' | 'ips' } {
+    const target = msg.target === 'ips' ? 'ips' : 'rom';
+    const file = exportBuiltRom({ rom, base, basePath, name: String(mapName), target, storageDir: ctx.context.globalStorageUri?.fsPath });
+    ch.appendLine(`  [SUCCESS] ${target === 'ips' ? 'IPS patch' : 'ROM'} saved to: ${file}`);
+    return { path: file, target };
+}
 
 const ROM_HANDLERS: Record<string, EditorHandler> = {
     mapEditDraft(msg, ctx) {
@@ -35,10 +46,11 @@ const ROM_HANDLERS: Record<string, EditorHandler> = {
     mapExportRom(msg, ctx) {
         // A playable ROM: the vanilla ROM, extended, with this
         // custom map in Brian's room's slot and the intro jumping
-        // there. Written only where the user picks, never over the
-        // vanilla ROM. See docs/map-format/rom-export.md.
+        // there. Written (as the ROM or an IPS patch) into
+        // everscript-exports beside the vanilla ROM, never over it.
+        // See docs/map-format/rom-export.md.
         (async () => {
-            const reply = { command: 'mapExportRomDone' };
+            const reply = { command: 'mapExportRomDone', target: msg.target === 'ips' ? 'ips' : 'rom' };
             const ch = ctx.exportChannel();
             ch.show(true);
             const draft = msg.draft || {};
@@ -60,30 +72,14 @@ const ROM_HANDLERS: Record<string, EditorHandler> = {
                 ch.appendLine(`  Compiled successfully: ${report.blobBytes} bytes at $${report.blobAddress.toString(16).toUpperCase()}`);
                 ch.appendLine(`  Metatiles: ${report.metatiles}, animated channels: ${report.animated}`);
 
-                const stem = String(mapName).replace(/[^\w.-]+/g, '_');
-                const target = await vscode.window.showSaveDialog({
-                    defaultUri: vscode.Uri.file(path.join(path.dirname(romPath), stem + '.sfc')),
-                    filters: { 'SNES ROM': ['sfc', 'smc'] },
-                    saveLabel: 'Export ROM',
-                });
-                if (!target) {
-                    ch.appendLine('  Export cancelled by user.');
-                    ctx.post({ ...reply, cancelled: true });
-                    return;
-                }
-                if (path.resolve(target.fsPath) === path.resolve(romPath)) {
-                    throw new Error('refusing to overwrite the vanilla ROM the export is built from');
-                }
-                fs.writeFileSync(target.fsPath, rom);
-                ch.appendLine(`  [SUCCESS] ROM saved to: ${target.fsPath}`);
-                ctx.post({ ...reply, path: target.fsPath, report });
-                const pick = await vscode.window.showInformationMessage(
-                    `Exported ${report.widthTiles}×${report.heightTiles} map into Brian's room (0x15) — `
+                const out = writeExport(ctx, ch, msg, rom, romBuf, romPath, mapName);
+                ctx.post({ ...reply, ...out, report });
+                vscode.window.showInformationMessage(
+                    `Exported ${out.target === 'ips' ? 'an IPS patch of ' : ''}a ${report.widthTiles}×${report.heightTiles} map into Brian's room (0x15) — `
                     + `${report.blobBytes} bytes at $${report.blobAddress.toString(16).toUpperCase()}. `
                     + (report.animated ? `${report.animated} animated tile${report.animated === 1 ? '' : 's'}. ` : '')
                     + (report.stillAnimated ? `${report.stillAnimated} more stay still (42 animations is the most a vanilla room runs). ` : '')
-                    + 'The game starts in it.', 'Reveal');
-                if (pick === 'Reveal') vscode.commands.executeCommand('revealFileInOS', target);
+                    + 'The game starts in it.');
             } catch (err) {
                 const error = errorText(err);
                 ch.appendLine(`  [ERROR] ROM export failed: ${error}`);
@@ -202,7 +198,7 @@ const IMPORTED_HANDLERS: Record<string, EditorHandler> = {
     },
     mapExportImported(msg, ctx) {
         (async () => {
-            const reply = { command: 'mapExportRomDone' };
+            const reply = { command: 'mapExportRomDone', target: msg.target === 'ips' ? 'ips' : 'rom' };
             const ch = ctx.exportChannel();
             ch.show(true);
             const mapName = msg.name || 'converted map';
@@ -210,17 +206,10 @@ const IMPORTED_HANDLERS: Record<string, EditorHandler> = {
             try {
                 const built = buildImportedRom(msg, ctx, ch);
                 const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
-                const romPath = romReaders.resolveRomPath(_ws, '');
-                const stem = String(mapName).replace(/[^\w.-]+/g, '_');
-                const target = await vscode.window.showSaveDialog({
-                    defaultUri: vscode.Uri.file(path.join(romPath ? path.dirname(romPath) : os.homedir(), stem + '.sfc')),
-                    filters: { 'SNES ROM': ['sfc', 'smc'] }, saveLabel: 'Export ROM',
-                });
-                if (!target) { ctx.post({ ...reply, cancelled: true }); return; }
-                if (romPath && path.resolve(target.fsPath) === path.resolve(romPath)) throw new Error('refusing to overwrite the vanilla ROM the export is built from');
-                fs.writeFileSync(target.fsPath, built.rom);
-                ch.appendLine(`  [SUCCESS] ROM saved to: ${target.fsPath}`);
-                ctx.post({ ...reply, path: target.fsPath, report: built.report });
+                const base = romReaders.loadRomBuffer(_ws, '');
+                if (!base) throw new Error(missingRomText('evermore'));
+                const out = writeExport(ctx, ch, msg, built.rom, base, romReaders.resolveRomPath(_ws, ''), mapName);
+                ctx.post({ ...reply, ...out, report: built.report });
             } catch (err) {
                 const error = errorText(err);
                 ch.appendLine(`  [ERROR] ROM export failed: ${error}`);

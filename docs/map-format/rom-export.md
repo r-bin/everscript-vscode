@@ -1,12 +1,16 @@
 # Export ROM
 
-The map editor's **Export ROM…** action (⋯ menu, custom maps only) writes a
-playable ROM. It starts from the vanilla ROM, moves the custom map into
-Brian's Test Ground's slot (`0x15`), and makes the game start there.
+The map editor's **Export button** (the room's header, custom maps and converted
+rooms) builds a playable ROM. It starts from the vanilla ROM, moves the custom map
+into Brian's Test Ground's slot (`0x15`), and makes the game start there. The
+button is the one every ROM-building tab shares (`src/core/webview/ui/export-button.*`,
+host side `src/core/roms/export.ts`):
 
-**Play in emulator** builds the same ROM in memory and loads it into the
-embedded emulator panel (`openEmulatorPanel`). That panel uses the same
-snes9x core the export was boot-tested on.
+- **▶ Play in emulator** (the default) loads the ROM into the embedded emulator
+  panel (`openEmulatorPanel`), the same snes9x core the export was boot-tested on.
+- **Export IPS patch** writes `<map>.ips` (the ROM against the user's ROM) and
+- **Export ROM** writes `<map>.sfc`, both into `everscript-exports/` beside the
+  user's ROM (no dialog), and open that folder with the file selected.
 
 Code: `src/games/evermore/maps/encode.ts` (a port of `everscript/tools/encode_room.py`),
 `src/games/evermore/maps/custom-room.ts`, `src/games/evermore/rooms/rendering/rom-export.ts`,

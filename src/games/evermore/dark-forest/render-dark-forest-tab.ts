@@ -1,7 +1,9 @@
 // Ownership: the Dark Forest tab's pane scaffold. Pure; the maze arrives from the host
 // (`forestIndex`, `forestMaze`) and is drawn by webview/dark-forest-tab.dom.ts. The bar: an algorithm, a
 // difficulty, then settings (Origin Shift for the algorithms the game runs; loops, owls, enemies for all), seed,
-// view, Play. The algorithms carry the names they have in the literature (Wandering is our own).
+// view, the Export button (Play in emulator, Export IPS patch, Export ROM: core/webview/ui/export-button.ts). The algorithms carry the names they have in the literature (Wandering is our own).
+
+import { exportButtonHtml } from '../../../core/webview/ui/export-button';
 
 export function buildDarkForestTabHtml(): string {
     return '<div class="tab-pane scr-pane dfo-pane" data-tab="forest" style="display:none">' +
@@ -32,7 +34,7 @@ export function buildDarkForestTabHtml(): string {
         '</div>' +
         '<label class="scr-check"><input type="checkbox" id="dfo-route" checked> Route</label>' +
         '<span class="scr-tools">' +
-        '<button class="scr-btn dfo-play" id="dfo-play" title="Build an extended ROM with this algorithm, difficulty and settings and start it in the save-point room before the forest">▶ Play</button>' +
+        exportButtonHtml('dfo-play', { tip: 'Build an extended ROM with this algorithm, difficulty and settings; it starts in the save-point room before the forest' }) +
         '</span>' +
         '</div>' +
         '<div class="scr-body dfo-body">' +

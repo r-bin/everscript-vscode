@@ -84,7 +84,7 @@ const webview = new Function(`
   ${read('map-editor.js')}
   ${read('map-editor-stamps.js')}
   ${read('map-editor-rom-export.js')}
-  return { editReset, editDraft, romExportPayload, editExportRom, editPlayRom, applyRomExportDone,
+  return { editReset, editDraft, romExportPayload, editExportRom, editPlayRom, editExportTarget, applyRomExportDone,
            sent: sent, setPalette: (p) => { _mtPalette = p; } };`)();
 
 test('the payload resolves painted cells to their words and the rest to the empty stamp', () => {
@@ -107,7 +107,7 @@ test('the payload resolves painted cells to their words and the rest to the empt
     assert.deepStrictEqual(p.families, [0x23]);
 });
 
-test('Play in emulator sends the same draft as Export ROM, under its own command', () => {
+test('Play, Export ROM and Export IPS send the same draft, each with its target', () => {
     const d = webview.editReset(0x34);
     webview.setPalette({ count: 0, entries: [] });
     d.blank = { widthTiles: 2, heightTiles: 2, floor: { layer1: 0xa800, layer2: 0xa800, collision: 0 } };
@@ -116,8 +116,12 @@ test('Play in emulator sends the same draft as Export ROM, under its own command
     webview.applyRomExportDone({ path: '/x.sfc' });
     webview.editPlayRom();
     webview.applyRomExportDone({ played: 'x.sfc' });
-    assert.deepStrictEqual(webview.sent.map((m) => m.command), ['mapExportRom', 'mapPlayRom']);
+    webview.editExportTarget('ips');
+    webview.applyRomExportDone({ path: '/x.ips', target: 'ips' });
+    assert.deepStrictEqual(webview.sent.map((m) => m.command), ['mapExportRom', 'mapPlayRom', 'mapExportRom']);
+    assert.deepStrictEqual(webview.sent.map((m) => m.target), ['rom', 'play', 'ips']);
     assert.deepStrictEqual(webview.sent[0].draft, webview.sent[1].draft);
+    assert.deepStrictEqual(webview.sent[0].draft, webview.sent[2].draft);
 });
 
 test('a ROM room draft is not exportable', () => {

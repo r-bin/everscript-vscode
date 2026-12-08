@@ -6,7 +6,7 @@ emulator. How the game stores the maze: [docs/scripts/dark-forest.md](../../../.
 
 | Part | What |
 |---|---|
-| Bar | An algorithm, named as in the maze literature (Vanilla; Growing Tree (ROM): searched here, baked into the ROM; made by the game on every visit: Binary Tree, one fast pass; Growing Tree, the way first, twisty; Wandering, our own: blocks and a coarse route, each block a random tree), a difficulty (Easy / Medium / Hard / Insane; none for Vanilla), settings (Origin Shift for the three the game runs: the forest shifts as you walk, inside the blocks for Wandering; Loops, off: a perfect maze; Owls, on: the owl on every route cell, as in vanilla; Enemies), the seed, Generate, Tiles / ASCII, Route, ▶ Play |
+| Bar | An algorithm, named as in the maze literature (Vanilla; Growing Tree (ROM): searched here, baked into the ROM; made by the game on every visit: Binary Tree, one fast pass; Growing Tree, the way first, twisty; Wandering, our own: blocks and a coarse route, each block a random tree), a difficulty (Easy / Medium / Hard / Insane; none for Vanilla), settings (Origin Shift for the three the game runs: the forest shifts as you walk, inside the blocks for Wandering; Loops, off: a perfect maze; Owls, on: the owl on every route cell, as in vanilla; Enemies), the seed, Generate, Tiles / ASCII, Route, the Export button (▶ Play in emulator by default; Export IPS patch / Export ROM into `everscript-exports/` beside the user's ROM: `src/core/webview/ui/export-button.*`) |
 | Middle | The maze: each cell drawn as its template (room 0x22's area with its objects set), part 2 to the right of part 1 with its bridge row level with part 1's exit row, the shortest routes, exits named, a green dot on cells that keep a sniff spot / sign / NPC, an owl on the cells the owl shows in. Hover: cell, template, open sides. ASCII: the same maze in box-drawing characters |
 | Right | Counts (routes vs vanilla, loops, dead ends, changed cells, extras kept), the 14 templates, how the game stores it |
 
@@ -20,7 +20,7 @@ Files:
 - `evs/dark-forest.evs` — the generator in Everscript (room 0x22's enter script, steps, room change, canopy, owl). `evs-compile.ts` compiles it with the everscript repository's compiler.
 - `model/forest.asm` — a native 65816 variant, not built (kept for later; still the old binary tree with moves).
 - `render.ts` — the template pictures (`../maps`: object states, composite, cut to the area).
-- `host.ts` — `forestInit` / `forestGenerate` / `forestPlay`; the emulator opener is injected by `radar-open.ts`.
+- `host.ts` — `forestInit` / `forestGenerate` / `forestPlay` (with the Export button's `target`); `deliver` (play / IPS / ROM) is injected by `radar-open.ts`.
 - `render-dark-forest-tab.ts`, `webview/` — the pane and the page.
 
 `tools/dark-forest/walk.mts` plays a built ROM headless (the Boy held invincible) and checks every move against the maze, and the exit it ends at (`--part2`: the second route).

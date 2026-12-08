@@ -171,7 +171,8 @@ on every cell of the new routes. A cell that keeps its vanilla canopy keeps its 
 Otherwise the cell gets the spot vanilla uses most with its canopy (all 12 canopy choices have
 one). Off, it is hidden everywhere.
 
-**Play** builds an extended (4 MB) copy of the user's ROM:
+**Play** builds an extended (4 MB) copy of the user's ROM (the Export button's ▾ writes the same ROM, or an IPS
+patch of it, to `everscript-exports/` beside the user's ROM instead of playing it):
 
 1. A new template chain goes in the extension at `$BC:C000` (`if temp[1] in {…}: temp[5] = k;
    end`, at most 16 cells per test). The vanilla chain's first 7 bytes become

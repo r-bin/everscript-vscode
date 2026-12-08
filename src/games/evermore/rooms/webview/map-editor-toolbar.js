@@ -77,8 +77,6 @@ var EDIT_OVERFLOW_ACTS = [
   ['copy-map', 'Copy map', 'Duplicate this room as a new custom map'],
   ['save-widget', 'Save as widget', 'Save the current selection or stamped object as a widget in the library'],
   ['export', 'Copy draft as JSON', 'Copy the draft as JSON for the encoder'],
-  ['export-rom', 'Export ROM…', 'Build a playable ROM: this custom map in Brian’s room (0x15), entered straight from the intro'],
-  ['play-rom', 'Play in emulator', 'Build the same ROM and run it in the embedded emulator — no file is written'],
   ['export-map', 'Export map…', 'Save this custom map as a .zip: the room blob, the editor file, a sample .evs and its stamps'],
   ['delete-map', 'Delete map…', 'Delete this custom map and its whole edit history (asks first)'],
 ];
@@ -109,7 +107,19 @@ function editHeadActsHtml() {
   // Editing a widget, the bar is the widget's (map-editor-widget-edit.js).
   if (typeof widgetEditing === 'function' && widgetEditing()) return widgetEditActsHtml();
   // Native tooltips here: the styled `data-tip` is the pill's own (map-editor-canvas.css).
-  return (editSidebarTogglesHtml() + buildEditOverflowHtml() + editLockButtonHtml()).replace(/ data-tip="/g, ' title="');
+  return (editSidebarTogglesHtml() + editExportButtonHtml() + buildEditOverflowHtml() + editLockButtonHtml()).replace(/ data-tip="/g, ' title="');
+}
+
+/**
+ * The Export button (core/webview/ui/export-button.dom.ts; picks handled in map-editor-rom-export.js):
+ * Play in emulator by default, or Export IPS patch / Export ROM into everscript-exports beside the ROM.
+ */
+function editExportButtonHtml() {
+  if (typeof exportButtonHtml !== 'function') return '';
+  return exportButtonHtml('rg-export', {
+    tip: 'A playable ROM: this custom map (or converted room) in Brian’s room (0x15), entered straight from the intro',
+    disabled: typeof _romExportBusy !== 'undefined' && _romExportBusy,
+  });
 }
 
 /** Redraw the name line's actions — the lock's icon follows the draft. */
@@ -194,7 +204,7 @@ function buildEditOverflowHtml() {
   }).join('');
   return '<span class="rg-filter-group">'
     + '<button class="rdf rg-edit-tool-icon rg-filter-caret" data-edit-tool-menu="1"'
-    + ' data-tip="More: export or play a ROM, copy the draft, discard it, or start a blank room" aria-label="more actions">'
+    + ' data-tip="More: copy the map or the draft, save a widget, export or delete the map" aria-label="more actions">'
     + '<span class="rg-edit-icon" aria-hidden="true">⋯</span></button>'
     + '<div class="rg-filter-popup rg-filter-popup-down" id="rg-tool-dropdown" hidden>'
     + items + '</div></span>';

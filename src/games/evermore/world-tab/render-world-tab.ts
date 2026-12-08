@@ -2,7 +2,9 @@
 // Shares .scr-pane / .scr-top / .scr-body / .scr-rail / .scr-mid / .scr-side from scripts-tab.css;
 // populated and driven by webview/world-tab.dom.ts; the door randomizer bar by webview/world-seed.dom.ts.
 
-/** The door randomizer bar (webview/world-seed.dom.ts): Vanilla / Chaos, seed, Generate, Play. */
+import { exportButtonHtml } from '../../../core/webview/ui/export-button';
+
+/** The door randomizer bar (webview/world-seed.dom.ts): Vanilla / Chaos, seed, Generate, the Export button (Play, IPS, ROM). */
 function seedBarHtml(): string {
     return '<div class="scr-top wld-seedbar">' +
         '<span class="scr-title wld-seed-title">Door Randomizer</span>' +
@@ -13,7 +15,7 @@ function seedBarHtml(): string {
         '<label class="scr-check" title="Same seed, same wiring">Seed <input class="scr-search wld-seed" id="wld-seed" type="number" min="0" step="1"></label>' +
         '<button class="scr-btn" id="wld-generate" title="A new seed: another chaos wiring, drawn on the map">Generate</button>' +
         '<span class="wld-seed-note" id="wld-seed-note"></span>' +
-        '<span class="scr-tools"><button class="scr-btn wld-play" id="wld-play" title="Build the 4 MB ROM with this wiring (Vanilla: every door through the 4th MB, as in vanilla) and start it in the emulator">▶ Play</button></span>' +
+        '<span class="scr-tools">' + exportButtonHtml('wld-play', { tip: 'Build the 4 MB ROM with this wiring (Vanilla: every door through the 4th MB, as in vanilla)' }) + '</span>' +
         '</div>';
 }
 

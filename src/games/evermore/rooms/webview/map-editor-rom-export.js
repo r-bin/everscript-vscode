@@ -1,7 +1,9 @@
 // TODO port to TS (docs/todo/port-to-ts.md)
-// Ownership: "Export ROM" and "Play in emulator" — handing a custom map to
-// the host as a fully resolved grid, and reporting what came back. Play is
-// the same ROM, loaded into the embedded emulator instead of saved.
+// Ownership: the room's Export button (core/webview/ui/export-button.dom.ts:
+// Play in emulator, Export IPS patch, Export ROM) — handing a custom map to
+// the host as a fully resolved grid, and reporting what came back. All three
+// build the same ROM: played in the embedded emulator, or written by the host
+// into everscript-exports beside the user's ROM (as the ROM or as an IPS).
 //
 // The host (rooms/rendering/rom-export.ts) builds the blob, puts it in
 // Brian's Test Ground's slot, points the intro at it and re-decodes the
@@ -97,10 +99,20 @@ function romExportPayload(why) {
   };
 }
 
-/** The `export-rom` action: ask the host for a ROM file. */
-function editExportRom() { romExportSend('mapExportRom', 'building the ROM…'); }
+/** Export: ask the host for a file — `target` 'rom' (default) or 'ips'. */
+function editExportRom(target) {
+  var t = target === 'ips' ? 'ips' : 'rom';
+  romExportSend('mapExportRom', t === 'ips' ? 'building the ROM for the IPS patch…' : 'building the ROM…', t);
+}
 
-/** The `play-rom` action: the same ROM, run in the embedded emulator. */
+/** The Export button's pick (`rg-export`, map-editor-toolbar.js): play, or export an IPS patch or the ROM. */
+function editExportTarget(target) {
+  if (target === 'ips' || target === 'rom') editExportRom(target);
+  else editPlayRom();
+}
+if (typeof bindExportButton === 'function') bindExportButton('rg-export', editExportTarget);
+
+/** Play: the same ROM, run in the embedded emulator. */
 function editPlayRom() {
   if (typeof collapseSidebarsForEmulator === 'function' && window.innerWidth < 1200) {
     collapseSidebarsForEmulator();
@@ -108,18 +120,24 @@ function editPlayRom() {
   romExportSend('mapPlayRom', 'building the ROM for the emulator…');
 }
 
-function romExportSend(command, busyNote) {
+/** One build at a time: the Export button is off while the host builds. */
+function romExportSetBusy(busy) {
+  _romExportBusy = busy;
+  if (typeof setExportButtonBusy === 'function') setExportButtonBusy('rg-export', busy);
+}
+
+function romExportSend(command, busyNote, target) {
   if (_romExportBusy) return;
-  if (romExportImported(command, busyNote)) return;
+  if (romExportImported(command, busyNote, target)) return;
   var why = { text: '' };
   var draft = romExportPayload(why);
   if (!draft) { editNote(why.text); renderEditChrome(); return; }
   if (typeof vs === 'undefined' || !vs) return;
   var m = typeof customFind === 'function' ? customFind(_customActive) : null;
-  _romExportBusy = true;
+  romExportSetBusy(true);
   editNote(busyNote);
   renderEditChrome();
-  vs.postMessage({ command: command, name: m ? m.name : 'custom map', draft: draft });
+  vs.postMessage({ command: command, target: target || 'play', name: m ? m.name : 'custom map', draft: draft });
 }
 
 /**
@@ -127,26 +145,26 @@ function romExportSend(command, busyNote) {
  * (rendering/rom-export-own.ts), entered at the Boy's marker. Changes made to it in the editor
  * are not in that ROM: the note says so. Returns false for any other room.
  */
-function romExportImported(command, busyNote) {
+function romExportImported(command, busyNote, target) {
   var d = editDraft();
   if (!d || d.blank || d.customKey || !(d.roomId > 0x7e)) return false;
   if (typeof vs === 'undefined' || !vs) return true;
   var room = typeof _editPanelRoom !== 'undefined' && _editPanelRoom ? _editPanelRoom : null;
-  _romExportBusy = true;
+  romExportSetBusy(true);
   editNote(busyNote + (d.undo && d.undo.length ? ' (the converted map as it is: changes made here are not in it)' : ''));
   renderEditChrome();
-  vs.postMessage({ command: command === 'mapPlayRom' ? 'mapPlayImported' : 'mapExportImported', roomId: d.roomId,
+  vs.postMessage({ command: command === 'mapPlayRom' ? 'mapPlayImported' : 'mapExportImported', target: target || 'play', roomId: d.roomId,
     name: room && room.name ? room.name : 'converted map', start: d.start ? { x: d.start.x, y: d.start.y } : null });
   return true;
 }
 
 /** The host's answer (bootstrap.js routes `mapExportRomDone` here). */
 function applyRomExportDone(msg) {
-  _romExportBusy = false;
+  romExportSetBusy(false);
   if (!msg) return;
   if (msg.error) editNote('export failed: ' + msg.error);
   else if (msg.cancelled) editNote('export cancelled');
   else if (msg.played) editNote('running ' + msg.played + (msg.tempPath ? ' [' + msg.tempPath + ']' : '') + ' in the emulator — the game starts in this map');
-  else editNote('exported to ' + msg.path + ' — the game starts in this map');
+  else editNote((msg.target === 'ips' ? 'IPS patch' : 'ROM') + ' exported to ' + msg.path + ' — the game starts in this map; the folder is open');
   renderEditChrome();
 }

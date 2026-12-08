@@ -13,7 +13,7 @@ Kind: **platform** — knows SNES hardware and our machinery, no game (docs/arch
 - `cdl/`: the CDL engine (library, xrefs, disassembly, Asar / Mesen / recomp exports) — JS until cleanup
   5.5; a game's seeds come in as `gameRegions`, the VS Code side is `src/core/emulator/cdl/host.ts`.
 - `tas/`: movie format and verification (`movie.ts`, `verify.ts`); `zip.ts`.
-- `crc32.ts`, `png.ts`: CRC-32 and the RGBA PNG encoder, one copy each.
+- `crc32.ts`, `png.ts`, `ips.ts`: CRC-32, the RGBA PNG encoder and the IPS patch format, one copy each.
 - `snes/hirom.ts`: HiROM bus → file offset and little-endian reads, the one copy (cleanup 5.1).
 - `snes/cpu65816.ts` + `snes/snes-bus.ts`: a 65816 interpreter (native mode, no interrupts, traps) and a
   minimal HiROM bus (WRAM, VRAM/CGRAM ports, DMA, multiply/divide, PPU register shadows) that games run

@@ -13,7 +13,9 @@
 // hosts); enemies off; the game starts in room 0x21.
 
 import * as vm from '../../script-vm';
-import { hiromFileOffset as fileOf } from '../../../../platform';
+import { hiromFileOffset as fileOf, parseIps } from '../../../../platform';
+
+export { parseIps };
 import { TEMPLATES, templateOf } from './maze';
 import { BEFORE_AT, BEFORE_ROOM, EXPANDED_SIZE, FOREST_ROOM, INTRO_FIRST_CODE, OP, SUB, VANILLA_SIZE, fixChecksum, readForest } from './rom';
 import type { ForestScripts } from './rom';
@@ -231,21 +233,6 @@ export function forestEvsSource(rom: Uint8Array, body: string, cfg: DynamicConfi
 }
 
 // ---- the ROM ---------------------------------------------------------------------------------
-
-/** IPS records (offset, bytes; RLE records expanded). */
-export function parseIps(ips: Uint8Array): { at: number; bytes: Uint8Array }[] {
-    const text = (a: number, n: number) => String.fromCharCode(...ips.subarray(a, a + n));
-    if (text(0, 5) !== 'PATCH') throw new Error('not an IPS patch');
-    const out: { at: number; bytes: Uint8Array }[] = [];
-    for (let p = 5; p + 3 <= ips.length;) {
-        if (text(p, 3) === 'EOF') break;
-        const at = (ips[p] << 16) | (ips[p + 1] << 8) | ips[p + 2], n = (ips[p + 3] << 8) | ips[p + 4];
-        p += 5;
-        if (n) { out.push({ at, bytes: ips.slice(p, p + n) }); p += n; }
-        else { const len = (ips[p] << 8) | ips[p + 1]; out.push({ at, bytes: new Uint8Array(len).fill(ips[p + 2]) }); p += 3; }
-    }
-    return out;
-}
 
 export interface DynamicReport {
     block: { at: number; bytes: number };

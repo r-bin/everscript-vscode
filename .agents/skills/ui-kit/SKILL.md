@@ -30,6 +30,7 @@ Reference architecture & catalog: `docs/ui/report.md`, `docs/todo/ui-unification
    - **No unscoped global rules:** Never style bare `table`, `th`, `td`, `h2`, or `button` in shared/tab CSS; opt in with explicit classes. Always pair custom `display` rules on hideable nodes with `[hidden] { display: none !important; }`.
 
 4. **Controls & the 8-state highlight model:**
+   - A tab that builds a ROM never has its own Play button: it uses the shared Export button (`src/core/webview/ui/export-button.*`: ▶ Play in emulator · Export IPS patch · Export ROM; host `src/core/roms/export.ts`).
    - Reserve primary button fill (`--vscode-button-background`) for **one primary CTA per view** — never for small toggles, scale buttons, or direction grids.
    - Filter chips stay outlined when off (never `opacity: 0.3` / `0.35`, which reads as disabled); disabled controls keep a clear cursor and explain *why* in their tooltip.
    - Use real `<button>`, `<a>`, `<input>` (or `tabindex="0"` + `keydown` + ARIA role) and keep `:focus-visible` visible (`2px solid var(--ui-focus)`) on every interactive control.

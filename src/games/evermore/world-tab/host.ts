@@ -1,9 +1,9 @@
 // Ownership: World tab host message handler (worldInit, worldExport, worldRenderMap, worldEdgeScript,
 // worldDoors, worldSeedGenerate, worldSeedPlay). Pure of VS Code: ROM loading, the JSON save dialog and
-// the emulator opener are injected by radar-open.ts.
+// `deliver` (the Export button's target: emulator, IPS patch, ROM file) are injected by radar-open.ts.
 //
 //   page -> worldSeedGenerate { seed, dogOnly, bossRooms }        host -> worldSeed { view } | { error }
-//   page -> worldSeedPlay { chaos, seed, dogOnly, bossRooms, name } host -> worldSeedPlayed { staged, seed? } | { error }
+//   page -> worldSeedPlay { target, chaos, seed, dogOnly, bossRooms, name } host -> worldSeedPlayed { staged, seed?, target } | { error, target }
 //        the door randomizer (../door-randomizer) on the user's ROM; the last run is kept for Play
 
 import { ScriptRom, decodeAt, facts } from '../script-vm';
@@ -15,6 +15,7 @@ import {
 import { identifyEvermoreVariant } from '../variant-resolver';
 import { runDoorRandomizer, seedView, type DoorRandoResult } from '../door-randomizer';
 import { renderWorldMapThumbnail, type RenderedWorldMap } from './map-render';
+import type { ExportTarget } from '../../../core/webview/ui/export-button';
 
 type RawRom = Buffer | Uint8Array;
 type Rom = Uint8Array;
@@ -23,8 +24,8 @@ export interface WorldHostDeps {
     post(message: object): void;
     loadRom(): Buffer | Uint8Array | null;
     saveJson(content: string, defaultName: string): Promise<boolean> | boolean;
-    /** Stage `rom` and open it in the emulator panel; returns where it was staged. */
-    play?(rom: Uint8Array, name: string): string;
+    /** Hand the built `rom` to `target` (the emulator, an IPS patch, a ROM file); returns the file written. */
+    deliver?(rom: Uint8Array, name: string, target: ExportTarget): string;
 }
 
 const COMMANDS = new Set(['worldInit', 'worldExport', 'worldRenderMap', 'worldEdgeScript', 'worldDoors', 'worldSeedGenerate', 'worldSeedPlay']);
@@ -155,21 +156,22 @@ function contractFor(variant: string, graph: WorldGraph, edge: WorldEdge, rom: R
 export function handleWorldMessage(msg: { command: string; [k: string]: unknown }, deps: WorldHostDeps): void {
     if (msg.command === 'worldSeedGenerate' || msg.command === 'worldSeedPlay') {
         const answer = msg.command === 'worldSeedGenerate' ? 'worldSeed' : 'worldSeedPlayed';
+        const target: ExportTarget = msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play';
         const entry = ensureCache(deps);
-        if (!entry) { deps.post({ command: answer, error: 'No Secret of Evermore ROM is set up (Switch ROM).' }); return; }
+        if (!entry) { deps.post({ command: answer, target, error: 'No Secret of Evermore ROM is set up (Switch ROM).' }); return; }
         try {
             if (msg.command === 'worldSeedGenerate') {
                 const view = seedView(randomize(entry.rom, { ...msg, chaos: true }));
                 markExclusions(view.graph, entry.rom);
                 deps.post({ command: answer, view });
             } else {
-                if (!deps.play) throw new Error('No emulator to play in.');
+                if (!deps.deliver) throw new Error('No emulator to play in.');
                 const res = randomize(entry.rom, msg);
-                const staged = deps.play(res.image, String(msg.name || 'evermore-doors').replace(/[^\w.-]+/g, '_'));
-                deps.post({ command: answer, staged, seed: res.chaos ? res.seed : undefined });
+                const staged = deps.deliver(res.image, String(msg.name || 'evermore-doors').replace(/[^\w.-]+/g, '_'), target);
+                deps.post({ command: answer, staged, target, seed: res.chaos ? res.seed : undefined });
             }
         } catch (err) {
-            deps.post({ command: answer, error: String(err instanceof Error ? err.message : err) });
+            deps.post({ command: answer, target, error: String(err instanceof Error ? err.message : err) });
         }
         return;
     }

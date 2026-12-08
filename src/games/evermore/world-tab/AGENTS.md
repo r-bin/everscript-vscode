@@ -3,7 +3,7 @@
 Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [README.md](README.md).
 
 ## Owns
-- The radar panel's **World** tab: interactive Evermore room-connection graph, optional **Map Atlas** mode (ROM-header-sized placeholders with lazy on-screen map renders, step-on/B-trigger overlays, entrance pins, Act highlights, trigger→entrance connections, and branching exits drawn as trunk → decision node → arms), exit/entrance inspector, cutscene-chain highlighter, door-randomizer shuffle-pool filters, **Exit Debug** mode with two lenses — **Doors** (default: each connection's door contract and chaos fix, static + measured + fix test, `world-doors*.dom.ts`) and **Block quality** (Green/Yellow/Red + next-room-prep viewer), JSON export, and the **Door Randomizer bar** (Generate a chaos seed, draw it with each connection's workarounds and proof, ▶ Play it; `world-seed.dom.ts`). **Map Atlas is the default view** (owner, 2026-12-07) (`host.ts`, `map-render.ts`, `render-world-tab.ts`, `webview/`).
+- The radar panel's **World** tab: interactive Evermore room-connection graph, optional **Map Atlas** mode (ROM-header-sized placeholders with lazy on-screen map renders, step-on/B-trigger overlays, entrance pins, Act highlights, trigger→entrance connections, and branching exits drawn as trunk → decision node → arms), exit/entrance inspector, cutscene-chain highlighter, door-randomizer shuffle-pool filters, **Exit Debug** mode with two lenses — **Doors** (default: each connection's door contract and chaos fix, static + measured + fix test, `world-doors*.dom.ts`) and **Block quality** (Green/Yellow/Red + next-room-prep viewer), JSON export, and the **Door Randomizer bar** (Generate a chaos seed, draw it with each connection's workarounds and proof, ▶ Play or export it with the shared Export button; `world-seed.dom.ts`). **Map Atlas is the default view** (owner, 2026-12-07) (`host.ts`, `map-render.ts`, `render-world-tab.ts`, `webview/`).
 - Graph extraction and 1:1 door-pair matching belong in `../script-model/world-graph.ts`, never here.
 
 ## Dependencies
@@ -12,7 +12,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
   opener too (`scrOpenDoor`, looked up at click time).
 - Door verdicts come from `script-model` (`doorVerdicts`, US ROM only); never key them by edge id:
   the pseudo-room graph (Dark Forest parts + `script-model/pseudo-rooms.ts`, the **Pseudo rooms** checkbox, on by default) renumbers and copies edges.
-- No VS Code API in `host.ts` (ROM loader, save dialog and the emulator opener `play` are injected by `radar-open.ts`).
+- No VS Code API in `host.ts` (ROM loader, save dialog and `deliver` — the Export button's play / IPS / ROM — are injected by `radar-open.ts`).
 - A seed's graph is the randomizer's (pseudo rooms split, no Dark Forest parts), rewired: while one is shown, page requests pass `seed: true` and the host answers from `_seedRun.res.graph` (`requestGraph`).
 
 ## State owned

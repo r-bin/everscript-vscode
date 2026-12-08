@@ -2710,7 +2710,8 @@ test('the ⋯ menu has no discard or new room; a custom map renames; Escape lets
     ui.editReset(0x34).on = true;
     const acts = ui.headActs();
     assert.ok(!acts.includes('data-edit-act="clear"') && !acts.includes('data-edit-act="new-room"'), 'both entries are gone');
-    assert.ok(acts.includes('data-edit-act="export-rom"'), 'the rest stay');
+    assert.ok(acts.includes('data-edit-act="export-map"'), 'the rest stay');
+    assert.ok(!acts.includes('data-edit-act="export-rom"') && !acts.includes('data-edit-act="play-rom"'), 'play and export ROM moved to the Export button');
 
     const m = { key: 'custom-t', name: 'Old', borrow: 0x34, w: 16, h: 14 };
     ui.setCustom([m], null);

@@ -5,7 +5,8 @@ Kind: **core** — game-neutral features and UI shells (docs/architecture/multi-
 ## Owns
 - `webview/`: shared webview helpers, legacy shared CSS, and the shared UI layer (`src/core/webview/AGENTS.md`, `ui-kit` skill).
 - `roms/`: the ROM library inside VS Code — status bar item, Everscript: Switch ROM, the ROM panel
-  (`roms/webview/`), asking for a ROM when there is none, `onDidChangeRoms` for everyone else.
+  (`roms/webview/`), asking for a ROM when there is none, `onDidChangeRoms` for everyone else;
+  `roms/export.ts`: the Export button's files (IPS or ROM into `everscript-exports/` beside the user's ROM, folder revealed).
 - `map-editor/`: the editor both games' map pages are built from — `view/` (filter chips, tile
   animation, design tokens), `core/` (undo history, sessions, "not saved" notice, tool keys) and
   `shell/` (frame, rail, canvas column, dock, layout, zoom/pan). Browser-side files loaded by the

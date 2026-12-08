@@ -1,11 +1,12 @@
 // Ownership: the Dark Forest tab's host side — reads the vanilla maze from the user's ROM, renders
-// the 14 templates, generates mazes and builds the Play ROM. No VS Code dependency: the ROM loader
-// and the emulator opener are injected by radar-open.ts.
+// the 14 templates, generates mazes and builds the ROM the Export button asks for (`target`: play in
+// the emulator, an IPS patch or a ROM file). No VS Code dependency: the ROM loader and `deliver` are
+// injected by radar-open.ts.
 //
 //   page -> forestInit                                 host -> forestIndex { templates, vanilla, keep, rom } | { error }
 //   page -> forestGenerate { difficulty, seed, loops, mode, twisty, shifting, algo }   host -> forestMaze { maze, algo } | { error }
-//   page -> forestPlay { cells, exits, seed, enemies, owls, name }     host -> forestPlayed { report } | { error }
-//   page -> forestPlay { mode: 'game' | 'wander', difficulty, loops, twisty, shifting, owls, enemies, name }  host -> forestPlayed { dynamic, cached } | { error }
+//   page -> forestPlay { target, cells, exits, seed, enemies, owls, name }     host -> forestPlayed { report, staged, target } | { error, target }
+//   page -> forestPlay { target, mode: 'game' | 'wander', difficulty, loops, twisty, shifting, owls, enemies, name }  host -> forestPlayed { dynamic, cached, staged, target } | { error, target }
 //        the forest the game generates itself: evs/dark-forest.evs + a header for this ROM, compiled
 //        with the Everscript compiler (`compiler()`), then built (model/dynamic-rom.ts)
 //
@@ -27,13 +28,14 @@ import { buildDynamicForestRom, dynamicInputs, forestEvsSource } from './model/d
 import { compileForestOnce, forestEvsBody } from './evs-compile';
 import type { EvsCompiler } from './evs-compile';
 import type { TemplatePicture } from './render';
+import type { ExportTarget } from '../../../core/webview/ui/export-button';
 
 type Rom = Uint8Array;
 export interface ForestDeps {
     post(message: object): void;
     loadRom(): Buffer | Uint8Array | null;
-    /** Stage `rom` and open it in the emulator panel; returns where it was staged. */
-    play(rom: Uint8Array, name: string): string;
+    /** Hand the built `rom` to `target` (the emulator, an IPS patch, a ROM file); returns the file written. */
+    deliver(rom: Uint8Array, name: string, target: ExportTarget): string;
     /** The Everscript compiler (for the forest the game generates), or null when none is set up. */
     compiler(): EvsCompiler | null;
 }
@@ -80,7 +82,8 @@ function view(maze: Maze, base: ForestScripts, label: string, seed: number | nul
 export function handleForestMessage(msg: { command: string; [k: string]: unknown }, deps: ForestDeps): void {
     const raw = deps.loadRom();
     const rom = raw ? (raw instanceof Uint8Array ? raw : new Uint8Array(raw)) : null;
-    const reply = (command: string, body: object) => deps.post({ command, ...body });
+    const target: ExportTarget = msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play';
+    const reply = (command: string, body: object) => deps.post({ command, ...body, ...(command === 'forestPlayed' ? { target } : {}) });
     if (!rom) { reply(msg.command === 'forestInit' ? 'forestIndex' : msg.command === 'forestPlay' ? 'forestPlayed' : 'forestMaze', { error: 'No Secret of Evermore ROM is set up (Switch ROM).' }); return; }
     try {
         const forest = forestOf(rom);
@@ -113,14 +116,14 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             const source = forestEvsSource(rom, forestEvsBody(), cfg);
             compileForestOnce(source, compiler).then(({ ips, cached }) => {
                 const { rom: built, report } = buildDynamicForestRom(rom, ips, cfg, { enemies: msg.enemies !== false });
-                const where = deps.play(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'));
+                const where = deps.deliver(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'), target);
                 reply('forestPlayed', { dynamic: report, staged: where, cached });
             }).catch((e) => { if (!/a newer Play replaced/.test(errorText(e))) reply('forestPlayed', { error: errorText(e) }); });
         } else if (msg.command === 'forestPlay') {
             const cells = new Map((msg.cells as [number, number][]) ?? []);
             const exits = Array.isArray(msg.exits) ? (msg.exits as Exit[]) : forest.exits;
             const { rom: built, report } = buildForestRom(rom, { cells, exits }, { seed: Number(msg.seed) || 0, enemies: msg.enemies !== false, owls: msg.owls !== false });
-            const where = deps.play(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'));
+            const where = deps.deliver(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'), target);
             reply('forestPlayed', { report, staged: where });
         }
     } catch (e) {

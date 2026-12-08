@@ -1,4 +1,5 @@
-// Ownership: the World tab's door randomizer bar — Vanilla / Chaos, seed, Generate, ▶ Play — and what a
+// Ownership: the World tab's door randomizer bar — Vanilla / Chaos, seed, Generate, the Export button
+// (Play, IPS patch, ROM: core/webview/ui/export-button.dom.ts) — and what a
 // seed shows: the graph as the seed wires it (edge colour = whether the door walk proves the connection),
 // the connection panel (where it led, where it leads now, the workarounds the run added, the proof) and
 // the seed overview. State owned: `sd` (mode, the host's SeedView, play/generate status). The host runs
@@ -7,6 +8,7 @@
 import type { ConnectionProof, SeedConnection, SeedEdge, SeedMode, SeedView } from '../../door-randomizer/seed-types';
 import type { WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
 import { RANDOMISABLE_POOLS, randoExclusions } from './world-layout.dom';
+import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
 
 type RandoMode = 'vanilla' | 'chaos';
 
@@ -113,9 +115,9 @@ export function seedOverviewHtml(g: WorldGraph): string {
 /** The bar's buttons and note. */
 function syncBar(pane: HTMLElement): void {
     pane.querySelectorAll<HTMLElement>('[data-wld-rando]').forEach((b) => b.classList.toggle('scr-on', b.dataset.wldRando === sd.mode));
-    const gen = pane.querySelector<HTMLButtonElement>('#wld-generate'), play = pane.querySelector<HTMLButtonElement>('#wld-play');
+    const gen = pane.querySelector<HTMLButtonElement>('#wld-generate');
     if (gen) gen.disabled = sd.pending;
-    if (play) play.disabled = sd.pending;
+    setExportButtonBusy('wld-play', sd.pending);
     const note = pane.querySelector<HTMLElement>('#wld-seed-note');
     if (note) note.innerHTML = sd.note;
 }
@@ -127,7 +129,7 @@ export interface SeedHooks {
 }
 
 /** Wire the bar once; returns the handler for the host's seed answers. */
-export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { command?: string; view?: SeedView | null; error?: string; staged?: string; seed?: number }) => boolean {
+export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { command?: string; view?: SeedView | null; error?: string; staged?: string; seed?: number; target?: string }) => boolean {
     const seedInput = () => pane.querySelector<HTMLInputElement>('#wld-seed');
     const options = () => ({ dogOnly: randoExclusions.dogOnly, bossRooms: randoExclusions.bossRooms });
     const generate = () => {
@@ -139,7 +141,7 @@ export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { comman
     if (!seedInput()?.value) newSeed();
 
     pane.addEventListener('click', (ev) => {
-        const el = (ev.target as Element | null)?.closest<HTMLElement>('[data-wld-rando],#wld-generate,#wld-play');
+        const el = (ev.target as Element | null)?.closest<HTMLElement>('[data-wld-rando],#wld-generate');
         if (!el) {
             // The exclusion chips change what the seed shuffles: regenerate the shown seed.
             if ((ev.target as Element | null)?.closest('[data-wld-exclude]') && seedActive() && !sd.pending) setTimeout(generate, 0);
@@ -151,12 +153,14 @@ export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { comman
             else { syncBar(pane); hooks.show(seedGraph()); }
         } else if (el.id === 'wld-generate') {
             newSeed(); sd.mode = 'chaos'; generate();
-        } else if (el.id === 'wld-play') {
-            const chaos = sd.mode === 'chaos';
-            const seed = Number(seedInput()?.value) >>> 0;
-            sd.pending = true; sd.note = 'Building the ROM…'; syncBar(pane);
-            hooks.post({ command: 'worldSeedPlay', chaos, seed, ...options(), name: chaos ? `evermore-doors-chaos-${seed}` : 'evermore-doors' });
         }
+    });
+    bindExportButton('wld-play', (target) => {
+        if (sd.pending) return;
+        const chaos = sd.mode === 'chaos';
+        const seed = Number(seedInput()?.value) >>> 0;
+        sd.pending = true; sd.note = 'Building the ROM…'; syncBar(pane);
+        hooks.post({ command: 'worldSeedPlay', target, chaos, seed, ...options(), name: chaos ? `evermore-doors-chaos-${seed}` : 'evermore-doors' });
     });
     seedInput()?.addEventListener('change', () => { sd.mode = 'chaos'; generate(); });
 
@@ -173,8 +177,9 @@ export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { comman
         }
         if (msg.command === 'worldSeedPlayed') {
             sd.pending = false;
-            sd.note = msg.error ? `<span class="scr-warn">Play failed: ${esc(msg.error)}</span>`
-                : `Playing ${msg.seed !== undefined ? `seed ${msg.seed}` : 'vanilla doors (every door through the 4th MB)'} · ${esc(msg.staged ?? '')}`;
+            const exported = msg.target === 'ips' || msg.target === 'rom';
+            sd.note = msg.error ? `<span class="scr-warn">${exported ? 'Export' : 'Play'} failed: ${esc(msg.error)}</span>`
+                : `${exportDoneText(exported ? msg.target as 'ips' | 'rom' : 'play')}: ${msg.seed !== undefined ? `seed ${msg.seed}` : 'vanilla doors (every door through the 4th MB)'} · ${esc(msg.staged ?? '')}`;
             syncBar(pane);
             return true;
         }

@@ -60,14 +60,12 @@ function editAction(act) {
     return;
   }
   if (act === 'export') editCopyDraft();
-  if (act === 'export-rom') editExportRom();
   if (act === 'cut-layer') { editCutToggle(); return; }
   if (act === 'anim-marks') { editAnimMarksToggle(); return; }
   if (act === 'anim-tile-toggle') { if (typeof editAnimTileToggle === 'function') editAnimTileToggle(); return; }
   if (act === 'anim-palette-toggle') { if (typeof editAnimPaletteToggle === 'function') editAnimPaletteToggle(); return; }
   if (act === 'interact-overlay') { editInteractToggle(); return; }
   if (act === 'stepon-overlay') { editStepOnToggle(); return; }
-  if (act === 'play-rom') editPlayRom();
   if (act === 'export-map') customExportMap();
   if (act === 'delete-map') customDeleteMap();
   if (act === 'copy-map') { if (typeof customDuplicateMap === 'function') customDuplicateMap(); return; }
