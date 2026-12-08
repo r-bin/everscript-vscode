@@ -1,6 +1,6 @@
 # world-tab — Evermore World Map & Door Graph Tab
 
-Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming transition (`buildWorldGraph` in `../script-model`) inside the Memory Radar panel (`🌐 World`), and powers the standalone HTML output of `tools/door-graph/dump.mts`.
+Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming transition (`buildWorldGraph` in `../script-model`) inside the Memory Radar panel (`🌐 World`), and powers the standalone HTML output of `tools/door-graph/dump.mts`. How the graph is built and what decides each kind and pool: [world-graph.md](../../../../docs/door-randomizer/world-graph.md).
 
 | File | What |
 |---|---|

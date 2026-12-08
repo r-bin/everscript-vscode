@@ -6,6 +6,7 @@ Status (2026-12-08, v0.527.0): **chaos seeds work end to end (`🟨`)**: 437 tri
 
 | Page | What it covers |
 |---|---|
+| [world-graph.md](world-graph.md) | How the World graph is built: the pipeline from room scripts to edges, entrances, pairs and chains; the rule behind each connection kind, shuffle pool and room role; the pseudo-room splits; who uses the graph and how to change it safely |
 | [world-from-scripts.md](world-from-scripts.md) | The World graph from the scripts (2026-12-08): which facts the graph reads from the game's scripts, which are still hand lists (hubs and selector cells, boss rooms, pseudo-room specs, acts from names, Dark Forest areas), what the scripts say about each, and the work list to replace them |
 | [world-tab-audit.md](world-tab-audit.md) | World tab audit (2026-12-06): door globals fuse departure + arrival, why 193 doors read "review" and 330 triggers "unmatched", Dog-only holes vs Boy-led ducts, intro safety, in-place 5-byte portal opcode |
 | [progress.md](progress.md) | Where we are, what else we need (`D1`–`D7` + Phases 1–4), 127-room block-detection quality & 1:1 pairing evaluation |

@@ -5,7 +5,7 @@ description: Use when working on Secret of Evermore door randomization: world gr
 
 # Door Randomizer Architecture
 
-How Secret of Evermore door randomization works across `src/games/evermore/script-model/` (the rules), `src/games/evermore/door-randomizer/` (the randomizer, a library), `src/games/evermore/world-tab/` and `tools/door-randomizer/` (CLI and walk; its `bytecode/chaos/extract.mts` only re-export the build). Design docs: `docs/door-randomizer/README.md`, `docs/plans/door-randomizer.md`, `docs/door-randomizer/world-tab-audit.md`.
+How Secret of Evermore door randomization works across `src/games/evermore/script-model/` (the rules), `src/games/evermore/door-randomizer/` (the randomizer, a library), `src/games/evermore/world-tab/` and `tools/door-randomizer/` (CLI and walk; its `bytecode/chaos/extract.mts` only re-export the build). Design docs: `docs/door-randomizer/README.md`, `docs/door-randomizer/world-graph.md` (how the graph is built), `docs/plans/door-randomizer.md`, `docs/door-randomizer/world-tab-audit.md`.
 
 ## 1. What Counts as a Randomisable Door
 
