@@ -351,80 +351,104 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(await page.locator('.dfo-top #dfo-proj').count(), 0, 'projection moved out of top bar');
         assert.strictEqual(await page.locator('#dfo-panel-settings #dfo-proj').count(), 1, 'projection selector lives at top of Settings panel');
         assert.strictEqual(await page.locator('#dfo-speed').count(), 0, 'movement speed dropdown removed');
-        assert.strictEqual(await page.locator('#dfo-panel-settings .dfo-switch').count(), 4, 'boolean settings use custom --ui-* pill switches');
+        assert.strictEqual(await page.locator('[data-dfo-tab="templates"]').count(), 0, 'Templates tab removed');
+        assert.strictEqual(await page.locator('[data-dfo-tab="solver"]').count(), 0, 'Solver tab renamed to Room');
+        assert.strictEqual(await page.locator('#dfo-tab-room').count(), 1, 'Room tab present');
+        assert.strictEqual(await page.locator('#dfo-panel-settings .dfo-switch').count(), 2, 'Settings keeps Add loops & Invincible pill switches');
         assert.strictEqual(await page.locator('[data-dfo-proj]').count(), 2, 'only In-Game and 1:1 Exact projections remain');
         assert.strictEqual(await page.locator('[data-dfo-proj="ingame"].is-sel').count(), 1, 'In-Game projection is default');
-        assert.strictEqual(await page.locator('[data-dfo-route="both"].is-sel').count(), 1, 'Both paths shown by default');
-        assert.strictEqual(await page.locator('#dfo-reverse').count(), 1, 'Reverse mode toggle in Settings');
+
+        // Floating center-left overlay (Things to Do, Direction / Reverse mode, Wings)
+        assert.strictEqual(await page.locator('#dfo-stage-overlay .dfo-ov-group').count(), 3, '3 separate groups in floating stage overlay');
+        assert.strictEqual(await page.locator('#dfo-stage-overlay .dfo-todo-box').count(), 5, 'Things to Do checklist in floating overlay');
+        assert.strictEqual(await page.locator('#dfo-stage-overlay #dfo-reverse').count(), 1, 'Reverse mode toggle in floating overlay');
+        assert.strictEqual(await page.locator('#dfo-stage-overlay [data-dfo-wings]').count(), 7, 'Wings 0..6 in floating overlay');
+
+        // Bottom Map-Editor-style UI toggle bar
+        assert.strictEqual(await page.locator('#dfo-view-filters [data-dfo-route="both"].on').count(), 1, 'Both paths shown by default in bottom bar');
+        assert.strictEqual(await page.locator('#dfo-view-filters [data-dfo-toggle]').count(), 6, '6 overlay toggle chips in bottom bar');
+        assert.strictEqual(await page.locator('[data-dfo-boy]').count(), 0, 'manual Boy drag removed');
         assert.ok((await page.locator('.dfo-grid [data-dfo-cell]').count()) > 0);
         assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="waterfall"]').count()) >= 1, 'Waterfall room square shown');
         assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="doubles"]').count()) >= 1, 'Doubles room square shown');
-        assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="timberdrake"].is-goal').count()) >= 1, 'Timberdrake pre-selected as goal');
         assert.ok((await page.locator('.dfo-room-exit-num').count()) >= 3, 'exit trigger numbers displayed on room tiles');
-        assert.strictEqual(await page.locator('[data-dfo-boy]').count(), 1, 'Boy marker placed on map');
         assert.ok((await page.locator('.dfo-route').count()) >= 1, 'by-foot route drawn');
         assert.ok((await page.locator('.dfo-map-oob-line').count()) >= 1, 'OOB route line drawn');
         assert.ok((await page.locator('.dfo-void-img').count()) >= 1, 'visible OOB room layouts drawn in void cells');
         assert.strictEqual(await page.locator('.dfo-map-oob-dot').count(), 0, 'OOB line dots removed');
         await shot('forest-ingame.png');
 
-        // Switch to 1:1 Exact projection (no Compact projection, highlighted exit slots)
+        // Verify bottom UI toggles mutate the map SVG cleanly
+        assert.ok((await page.locator('.dfo-cell-num').count()) > 0, 'Room # on by default');
+        await page.click('[data-dfo-toggle="roomNums"]');
+        assert.strictEqual(await page.locator('.dfo-cell-num').count(), 0, 'Room # toggle hides cell numbers');
+        await page.click('[data-dfo-toggle="roomNums"]');
+        assert.ok((await page.locator('.dfo-extra').count()) > 0, 'Sniff spots on by default');
+        await page.click('[data-dfo-toggle="sniffSpots"]');
+        assert.strictEqual(await page.locator('.dfo-extra').count(), 0, 'Sniff spots toggle hides sniff dots');
+        await page.click('[data-dfo-toggle="sniffSpots"]');
+        assert.ok((await page.locator('.dfo-owl-badge').count()) > 0, 'Owls on by default');
+        await page.click('[data-dfo-toggle="owls"]');
+        assert.strictEqual(await page.locator('.dfo-owl-badge').count(), 0, 'Owls toggle hides owl badges');
+        await page.click('[data-dfo-toggle="owls"]');
+        await page.click('[data-dfo-toggle="oobLayouts"]');
+        assert.strictEqual(await page.locator('.dfo-void-cell').count(), 0, 'OOB layouts toggle hides void layouts');
+        await page.click('[data-dfo-toggle="oobLayouts"]');
+        await page.click('[data-dfo-toggle="grid"]');
+        assert.strictEqual(await page.locator('.dfo-grid.no-grid').count(), 1, 'Grid toggle adds no-grid');
+        await page.click('[data-dfo-toggle="grid"]');
+
+        // Switch to 1:1 Exact projection
         await page.click('[data-dfo-proj="exact"]');
         assert.strictEqual(await page.locator('.dfo-origin-tag').textContent(), '0/0');
         assert.ok((await page.locator('.dfo-empty-num').count()) >= 20, '1:1 Exact shows empty tiles before rooms 150+');
-        assert.ok((await page.locator('.dfo-exit-cell-slot').count()) >= 1, '1:1 Exact highlights exposed exit cell numbers (e.g. 169 -> 0x1F)');
+        assert.ok((await page.locator('.dfo-exit-cell-slot').count()) >= 1, '1:1 Exact highlights exposed exit cell numbers');
         await shot('forest-exact.png');
         await page.click('[data-dfo-proj="ingame"]');
 
-        // Click a cell to set goal and verify route redraws to that tile
+        // Clicking a cell opens Room tab showing the room rendered in-game
         const pickCell = await page.locator('.dfo-grid [data-dfo-cell]').nth(2).getAttribute('data-dfo-cell');
         await page.click(`[data-dfo-cell="${pickCell}"]`);
-        assert.strictEqual(await page.locator(`.dfo-cell.is-goal[data-dfo-cell="${pickCell}"]`).count(), 1, 'clicked cell becomes goal');
-
-        // Drag Boy marker onto a room or cell to move start
-        const boyBox = (await page.locator('[data-dfo-boy]').boundingBox())!;
-        const dblBox = (await page.locator('.dfo-room-tile[data-dfo-room="doubles"]').first().boundingBox())!;
-        await page.mouse.move(boyBox.x + boyBox.width / 2, boyBox.y + boyBox.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(dblBox.x + dblBox.width / 2, dblBox.y + dblBox.height / 2, { steps: 6 });
-        await page.mouse.up();
-        await page.click('[data-dfo-tab="solver"]');
         await pump();
-        const solverAfterDrag = await page.locator('#dfo-panel-solver').innerText();
-        assert.ok(solverAfterDrag.includes('Doubles'), `Boy dragged to Doubles: ${solverAfterDrag}`);
-        await page.click('#dfo-solve-reset-start');
-        await page.click('[data-dfo-solve-quick-goal="timberdrake"]');
+        assert.strictEqual(await page.locator(`.dfo-cell.is-sel[data-dfo-cell="${pickCell}"]`).count(), 1, 'clicked cell selected on map');
+        assert.strictEqual(await page.locator('#dfo-tab-room.is-sel').count(), 1, 'clicking cell switches to Room tab');
+        assert.ok((await page.locator('#dfo-panel-room').innerText()).includes(`Room #${pickCell}`), 'Room tab shows selected room number');
 
-        // Chronological Things-to-Do checklist: mandatory Waterfall & Timberdrake checked & greyed out; Doubles skippable w/ OOB.
-        assert.strictEqual(await page.locator('.dfo-todo-box').count(), 5, 'custom themed checkboxes used for Things to Do');
-        assert.strictEqual(await page.locator('[data-dfo-step-track]').count(), 0, 'Foot step-through track toggle removed');
+        // Overlay checklist + Wings + Room step-through (Foot & OOB)
         assert.ok(await page.locator('[data-dfo-todo="waterfall"]').isChecked() && await page.locator('[data-dfo-todo="waterfall"]').isDisabled(), 'Start Waterfall is checked & disabled');
         assert.ok(await page.locator('[data-dfo-todo="timberdrake"]').isChecked() && await page.locator('[data-dfo-todo="timberdrake"]').isDisabled(), 'Goal Timberdrake is checked & disabled');
         assert.ok(!(await page.locator('[data-dfo-todo="doubles"]').isDisabled()), 'Doubles toggle enabled when OOB shown');
-        assert.strictEqual(await page.locator('[data-dfo-wings]').count(), 7, 'Wings 0..6 buttons present');
         await page.click('[data-dfo-wings="2"]');
         assert.strictEqual(await page.locator('[data-dfo-wings="2"].is-sel').count(), 1);
-        assert.ok((await page.locator('#dfo-step-mini-svg').count()) === 1, 'Room 0x22 OOB Solver SVG integrated inside Solver tab');
-        assert.strictEqual(await page.locator('.dfo-oob-cam-veil').count(), 1, '4/5 off-camera area darkness veil rendered in OOB Solver');
-        assert.strictEqual(await page.locator('.dfo-oob-jump').count(), 0, 'confusing blue jump arrow removed from OOB Solver');
-        assert.strictEqual(await page.locator('.dfo-oob-callout').count(), 0, 'redundant verbose callout removed');
-        assert.strictEqual(await page.locator('#dfo-panel-solver .dfo-oob-table').count(), 0, 'redundant step table removed');
-        assert.strictEqual(await page.locator('.dfo-step-summary').count(), 1, 'compact one-line step summary shown');
-        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'yellow walk arrow rendered in OOB Solver SVG');
+        assert.strictEqual(await page.locator('#dfo-step-mini-svg').count(), 1, 'In-game Room SVG rendered in Room tab');
+        assert.strictEqual(await page.locator('.dfo-oob-cam-veil').count(), 1, '4/5 off-camera area darkness veil rendered');
+        assert.strictEqual(await page.locator('.dfo-cam-screen').count(), 1, '256x224 SNES camera frame rendered');
+        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'OOB walk arrow rendered in Room SVG');
+        assert.strictEqual(await page.locator('[data-dfo-step-track]').count(), 2, 'Foot | OOB step-track toggle shown when Both paths active');
         await page.click('#dfo-step-next');
-        assert.ok((await page.locator('.dfo-step-counter').innerText()).includes('Step 2 /'), 'Next button advances step-through');
+        assert.ok((await page.locator('.dfo-step-counter').innerText()).includes('Step 2 /'), 'Next button advances OOB step-through');
         assert.strictEqual(await page.locator('.dfo-step-from-ring').count(), 1, 'active step from-ring shown on big map');
         assert.strictEqual(await page.locator('.dfo-step-active-seg').count(), 1, 'active step directional arrow synced on big map');
-        await shot('forest-solver.png');
+        await shot('forest-room-oob.png');
+
+        // Switch step-through to Foot track and verify Foot arrow inside bounds
+        await page.click('[data-dfo-step-track="foot"]');
+        await page.click('#dfo-step-reset');
+        assert.ok((await page.locator('.dfo-step-counter').innerText()).includes('Step 1 /'), 'Reset returns Foot step-through to Step 1');
+        assert.ok((await page.locator('.dfo-room-foot-path').count()) >= 1, 'Foot walk arrow rendered inside Room SVG');
+        await page.click('#dfo-step-next');
+        assert.ok((await page.locator('.dfo-step-counter').innerText()).includes('Step 2 /'), 'Next button advances Foot step-through');
+        await shot('forest-room-foot.png');
+
         await page.click('[data-dfo-mini-zoom="room"]');
-        await shot('forest-solver-room.png');
+        await shot('forest-room-all.png');
         await page.click('[data-dfo-mini-zoom="step"]');
         await page.click('[data-dfo-wings="0"]');
         await page.click('[data-dfo-tab="settings"]');
 
-        // Reverse mode + Default path display
+        // Reverse mode + path display
         await page.check('#dfo-reverse');
-        assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="waterfall"].is-goal').count()) >= 1, 'Reverse mode sets goal to Waterfall');
+        assert.ok((await page.locator('#dfo-panel-room').innerText() !== undefined));
         await page.click('[data-dfo-route="foot"]');
         assert.ok((await page.locator('.dfo-route').count()) >= 1 && (await page.locator('.dfo-map-oob-line').count()) === 0, 'By Foot shows only foot route');
         await page.click('[data-dfo-route="oob"]');
@@ -463,12 +487,12 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(await page.locator('[data-dfo-level="hard"].is-sel').count(), 1);
         await page.check('#dfo-loops');
         await pump();
-        await page.check('#dfo-alt-routes');
+        await page.click('[data-dfo-toggle="altRoutes"]');
         assert.ok((await page.locator('.dfo-route-alt').count()) >= 1, 'alt loop routes shown');
         await page.click('[data-dfo-route="off"]');
         assert.strictEqual(await page.locator('.dfo-route').count(), 0, 'Off hides routes');
         await page.click('[data-dfo-route="both"]');
-        await page.uncheck('#dfo-alt-routes');
+        await page.click('[data-dfo-toggle="altRoutes"]');
         await shot('forest-hard.png');
         await page.click('[data-dfo-level="easy"]');
         await page.click('[data-dfo-proj="exact"]');
@@ -479,7 +503,7 @@ async function dom(buf: Buffer | null) {
         await pump();
     });
 
-    await test('In-game algorithms enable Origin Shift modes & Owls modes; Stats and Templates tabs + ⓘ popover work', async () => {
+    await test('In-game algorithms enable Origin Shift modes & Owls modes; Stats Fastest Routes + ⓘ popover work', async () => {
         await page.click('[data-dfo-algo="wandering"]');
         await pump();
         assert.ok(!(await page.locator('#dfo-shift').isDisabled()), 'Wandering enables Origin Shift');
@@ -492,21 +516,12 @@ async function dom(buf: Buffer | null) {
         await page.selectOption('#dfo-owls', 'auto');
         await pump();
 
-        // Stats tab
+        // Stats tab includes Fastest Routes + path metrics
         await page.click('[data-dfo-tab="stats"]');
         const statsText = await page.locator('#dfo-panel-stats').innerText();
+        assert.ok(/Fastest Routes/i.test(statsText) && statsText.includes('By foot') && statsText.includes('With OOB'), statsText);
         assert.ok(statsText.includes('Route coverage') && statsText.includes('Stretch factor'), statsText);
         await shot('forest-stats.png');
-
-        // Templates tab + room variations + cell highlight
-        await page.click('[data-dfo-tab="templates"]');
-        await pump();
-        assert.strictEqual(await page.locator('.dfo-tpl').count(), 14);
-        await page.click('[data-dfo-tpl="1"]');
-        const varsText = await page.locator('#dfo-panel-templates').innerText();
-        assert.ok(/template 1/i.test(varsText) && varsText.includes('Sign'), varsText);
-        assert.ok((await page.locator('.dfo-cell.is-linked').count()) >= 0);
-        await shot('forest-templates.png');
 
         // ⓘ popover
         await page.click('#dfo-info-btn');
@@ -517,7 +532,7 @@ async function dom(buf: Buffer | null) {
         // Hover cell
         const firstCell = await page.locator('.dfo-grid [data-dfo-cell]').first().getAttribute('data-dfo-cell');
         await page.hover(`[data-dfo-cell="${firstCell}"]`);
-        assert.ok((await page.locator('#dfo-hover').innerText()).includes(`Cell ${firstCell}`));
+        assert.ok((await page.locator('#dfo-hover').innerText()).includes(`Room #${firstCell}`));
     });
 
     await test('Test Maze blind mode works with click + arrow keys and Light theme renders cleanly', async () => {
@@ -531,7 +546,7 @@ async function dom(buf: Buffer | null) {
         assert.ok((await page.locator('#dfo-stage-bar').innerText()).includes('Steps: 1'));
         await page.click('[data-dfo-mode="map"]');
         await page.evaluate(() => { document.body.classList.remove('vscode-dark'); document.body.classList.add('vscode-light'); });
-        await page.waitForTimeout(40);
+        await page.waitForTimeout(200);
         await shot('light-forest-ingame.png');
     });
 

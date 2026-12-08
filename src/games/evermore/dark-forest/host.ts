@@ -23,13 +23,13 @@ import type { Difficulty, Exit, Maze, OwlMode, ResolvedOwlMode } from './model/m
 import { buildForestRom, extraCells, owlCells, readForest, readStepTriggers } from './model/rom';
 import type { ForestScripts } from './model/rom';
 import type { StepTrigger } from './model/oob';
-import { boySpritePicture, oobMapPicture, roomPictures, templatePictures, templateVariations } from './render';
+import { areaExtraPictures, boySpritePicture, fullRoomPictures, oobMapPicture, roomPictures, templatePictures, templateVariations } from './render';
 import { dynamicConfig, previewMaze } from './model/shifting';
 import type { ShiftMode } from './model/shifting';
 import { buildDynamicForestRom, dynamicInputs, forestEvsSource } from './model/dynamic-rom';
 import { compileForestOnce, forestEvsBody } from './evs-compile';
 import type { EvsCompiler } from './evs-compile';
-import type { BoySpritePicture, OobMapPicture, RoomPictures, TemplatePicture, TemplateVariation } from './render';
+import type { BoySpritePicture, FullRoomPicture, OobMapPicture, RoomPictures, TemplatePicture, TemplateVariation } from './render';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
 
 type Rom = Uint8Array;
@@ -92,17 +92,22 @@ let _cache: {
     forest: ForestScripts | null;
     pictures: TemplatePicture[] | null;
     variations: Record<number, TemplateVariation[]> | null;
+    areaVariants: Record<string, string> | null;
     stepTriggers: StepTrigger[] | null;
     oobMap: OobMapPicture | null;
     roomPictures: RoomPictures | null;
+    fullRooms: Record<'waterfall' | 'doubles' | 'timberdrake', FullRoomPicture> | null;
     boySprite: BoySpritePicture | null | undefined;
-} = { rom: null, forest: null, pictures: null, variations: null, stepTriggers: null, oobMap: null, roomPictures: null, boySprite: undefined };
+} = {
+    rom: null, forest: null, pictures: null, variations: null, areaVariants: null,
+    stepTriggers: null, oobMap: null, roomPictures: null, fullRooms: null, boySprite: undefined,
+};
 
 function forestOf(rom: Rom): ForestScripts {
     if (_cache.rom !== rom) {
         _cache = {
-            rom, forest: null, pictures: null, variations: null, stepTriggers: null,
-            oobMap: null, roomPictures: null, boySprite: undefined,
+            rom, forest: null, pictures: null, variations: null, areaVariants: null,
+            stepTriggers: null, oobMap: null, roomPictures: null, fullRooms: null, boySprite: undefined,
         };
     }
     if (!_cache.forest) _cache.forest = readForest(rom);
@@ -110,6 +115,32 @@ function forestOf(rom: Rom): ForestScripts {
 }
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Owl perch pixel coordinates inside room 0x22 for each cell in `owls`. */
+function owlSpotsFor(maze: Maze, base: ForestScripts, owls: number[], seed: number | null): [number, number, number][] {
+    const owl = base.owl;
+    if (!owl || !owls.length) return [];
+    const wide = (t: number | undefined) => (t !== undefined && t <= 2) || t === 6 || t === 7 || t === 8 || t === 9;
+    const pool = (w: boolean) => [...new Set([...base.canopyOf].filter(([c]) => wide(base.cells.get(c)) === w).map(([, k]) => k))].sort((a, b) => a - b);
+    const out: [number, number, number][] = [];
+    for (const c of owls) {
+        const t = maze.cells.get(c);
+        const ownCanopy = base.canopyOf.get(c);
+        let idx: number | undefined;
+        if (seed === null && owl.spotOf.has(c)) {
+            idx = owl.spotOf.get(c);
+        } else if (ownCanopy !== undefined && wide(base.cells.get(c)) === wide(t) && owl.spotOf.has(c)) {
+            idx = owl.spotOf.get(c);
+        } else {
+            const p = pool(wide(t));
+            const k = p.length ? p[(c * 7 + (seed ?? 0)) % p.length] : undefined;
+            if (k !== undefined) idx = owl.spotOfCanopy.get(k);
+        }
+        const spot = idx !== undefined ? owl.spots[idx] : undefined;
+        if (spot) out.push([c, spot.x, spot.y]);
+    }
+    return out;
+}
 
 /** A maze as the page draws it. */
 function view(maze: Maze, base: ForestScripts, label: string, seed: number | null, owls: number[], owlMode: ResolvedOwlMode, totalRouteCells: number) {
@@ -119,9 +150,10 @@ function view(maze: Maze, base: ForestScripts, label: string, seed: number | nul
     const metrics = mazeMetrics(maze);
     const changed = [...maze.cells].filter(([c, t]) => base.cells.get(c) !== t).map(([c]) => c);
     const keep = extraCells(base);
+    const owlSpots = owlSpotsFor(maze, base, owls, seed);
     return {
         label, seed, cells: [...maze.cells], exits: maze.exits, stats: s, ascii: ascii(maze),
-        routes: r, altRoutes, metrics, changed, owls, owlMode, totalRouteCells,
+        routes: r, altRoutes, metrics, changed, owls, owlSpots, owlMode, totalRouteCells,
         // A cell left out of a new footprint loses its extra like a changed one.
         extrasKept: keep.filter((c) => maze.cells.get(c) === base.cells.get(c)), extrasLost: keep.filter((c) => maze.cells.get(c) !== base.cells.get(c)),
     };
@@ -164,7 +196,14 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
         } else if (msg.command === 'forestOobMap') {
             if (!_cache.oobMap) _cache.oobMap = oobMapPicture(rom);
             if (!_cache.stepTriggers) _cache.stepTriggers = readStepTriggers(rom);
-            reply('forestOobMapData', { map: _cache.oobMap, stepTriggers: _cache.stepTriggers });
+            if (!_cache.areaVariants) _cache.areaVariants = areaExtraPictures(rom);
+            if (!_cache.fullRooms) _cache.fullRooms = fullRoomPictures(rom);
+            reply('forestOobMapData', {
+                map: _cache.oobMap,
+                stepTriggers: _cache.stepTriggers,
+                areaVariants: _cache.areaVariants,
+                fullRooms: _cache.fullRooms,
+            });
         } else if (msg.command === 'forestVariations') {
             if (!_cache.variations) _cache.variations = templateVariations(rom);
             reply('forestVariationsData', { variations: _cache.variations });

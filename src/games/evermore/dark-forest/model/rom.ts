@@ -73,8 +73,8 @@ export interface ForestScripts {
 
 /** A constant term in a script: its value, address and size (with its sub-op byte). */
 interface ConstSite { value: number; at: number; size: number }
-/** One spot the owl is put at: the whole `teleport_tile` instruction. */
-interface OwlSpot { bytes: number[] }
+/** One spot the owl is put at: the whole `teleport_tile` instruction and its 8px-tile -> pixel coordinates. */
+interface OwlSpot { bytes: number[]; x: number; y: number }
 interface Owl {
     /** Where the chain starts (or our redirect), the instruction that hides the owl, and where a match goes on (the enemies). */
     start: number; hide: number[]; hideAt: number; after: number;
@@ -312,8 +312,12 @@ function readOwl(sr: vm.ScriptRom, rom: Uint8Array, sub6: number, canopyOf: Map<
     const spots: OwlSpot[] = [], spotOf = new Map<number, number>();
     for (const b of list) {
         const off = fileOf(b.action.address), bytes = [...rom.subarray(off, off + b.action.size)];
-        let k = spots.findIndex((x) => x.bytes.join() === bytes.join());
-        if (k < 0) k = spots.push({ bytes }) - 1;
+        const opX = b.action.operands[1];
+        const opY = b.action.operands[2];
+        const x = (opX && 'value' in opX ? Number(opX.value) : 0) * 8;
+        const y = (opY && 'value' in opY ? Number(opY.value) : 0) * 8;
+        let k = spots.findIndex((s) => s.bytes.join() === bytes.join());
+        if (k < 0) k = spots.push({ bytes, x, y }) - 1;
         for (const c of b.cells) if (!spotOf.has(c)) spotOf.set(c, k);
     }
     const count = new Map<string, number>();

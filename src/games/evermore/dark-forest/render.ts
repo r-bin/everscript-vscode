@@ -228,6 +228,12 @@ function squareDownsample(pb: PixelBuffer, focusXFrac: number, size = SQUARE_SIZ
     return { width: size, height: size, data: out };
 }
 
+export interface FullRoomPicture {
+    uri: string;
+    width: number;
+    height: number;
+}
+
 /** Render 64x64 square previews for the three forest-adjacent rooms (0x21, 0x1F west/east, 0x20). */
 export function roomPictures(rom: Uint8Array): RoomPictures {
     const renderRoomThumb = (roomId: number, focusXFrac: number): string => {
@@ -239,6 +245,19 @@ export function roomPictures(rom: Uint8Array): RoomPictures {
         doubles: renderRoomThumb(0x1f, 0.25),
         bridge: renderRoomThumb(0x1f, 0.9),
         timberdrake: renderRoomThumb(0x20, 0.5),
+    };
+}
+
+/** Render full-aspect half-res previews of the adjacent forest rooms (0x21, 0x1F, 0x20). */
+export function fullRoomPictures(rom: Uint8Array): Record<'waterfall' | 'doubles' | 'timberdrake', FullRoomPicture> {
+    const renderFull = (roomId: number): FullRoomPicture => {
+        const pic = half(renderRoomComposite(rom, decodeRoom(rom, roomId)));
+        return { uri: encodePngDataUri(pic), width: pic.width, height: pic.height };
+    };
+    return {
+        waterfall: renderFull(0x21),
+        doubles: renderFull(0x1f),
+        timberdrake: renderFull(0x20),
     };
 }
 
@@ -291,6 +310,24 @@ export function templatePictures(rom: Uint8Array): TemplatePicture[] {
             badges,
         };
     });
+}
+
+/** Render per-(templateId:kind) area PNGs with sign or sniff objects active for the in-game Room inspector. */
+export function areaExtraPictures(rom: Uint8Array): Record<string, string> {
+    const room = decodeRoom(rom, FOREST_ROOM);
+    const out: Record<string, string> = {};
+    for (const t of TEMPLATES) {
+        const a = AREAS[t.area];
+        const baseStates = OBJECT_STATES[t.id];
+        for (const v of TEMPLATE_VARIATIONS[t.id] ?? []) {
+            if (!v.objects) continue;
+            const key = `${t.id}:${v.kind}`;
+            if (out[key]) continue;
+            const pb = renderRoomComposite(rom, applyObjectStates(rom, room, { ...baseStates, ...v.objects }));
+            out[key] = encodePngDataUri(half(crop(pb, a.x1 * 16, a.y1 * 16, (a.x2 - a.x1 + 1) * 16, (a.y2 - a.y1 + 1) * 16)));
+        }
+    }
+    return out;
 }
 
 /** Render full-aspect ROM room variations (base, signs, sniff spots, NPC notes) per template. */

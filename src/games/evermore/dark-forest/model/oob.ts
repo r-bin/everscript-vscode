@@ -19,6 +19,29 @@ export const KEY_CELLS = {
     oglin: 155,
 } as const;
 
+/** Cells with readable wooden sign posts in Room 0x22 (`$99:C1E4`). */
+export const SIGN_CELLS: ReadonlySet<number> = new Set([15, 20, 42, 46, 64, 66, 106, 124, 153, 176]);
+
+/** In-game pixel coordinates (inside Room 0x22) of sniff-spot objects (obj 20–23) per area. */
+export const SNIFF_AREA_POS: Readonly<Record<number, { x: number; y: number }>> = {
+    1: { x: 216, y: 104 },
+    2: { x: 712, y: 232 },
+    3: { x: 232, y: 632 },
+    5: { x: 856, y: 520 },
+};
+
+/** In-game pixel coordinates (inside Room 0x22) of wooden sign posts per area (obj 18 / obj 2). */
+export const SIGN_AREA_POS: Readonly<Record<number, { x: number; y: number }>> = {
+    1: { x: 152, y: 72 },
+    2: { x: 536, y: 176 },
+};
+
+/** In-game pixel coordinates (8px tile * 8) of NPC spawns in sub 6 (`$99:B7DF`). */
+export const NPC_CELL_POS: Readonly<Record<number, { name: string; x: number; y: number }>> = {
+    95: { name: 'Alchemy Vendor', x: 616, y: 184 },
+    155: { name: 'Oglin', x: 312, y: 152 },
+};
+
 /** Exact sniff-spot cells and loot ranges from Room 0x22 B-trigger `$99:BB9D`. */
 export const SNIFF_CELLS: Readonly<Record<number, string>> = {
     12: 'Mushroom (1–4)',

@@ -1,8 +1,7 @@
 // Ownership: the Dark Forest tab's pane scaffold. Pure; the maze arrives from the host
-// (`forestIndex`, `forestMaze`, `forestVariationsData`) and is drawn by webview/dark-forest-tab.dom.ts.
-// 3-column layout: left algorithm sidebar, center pan/zoom maze stage, right 4-tab inspector
-// (Settings with Map Projection on top, Solver with checklist & integrated Room 0x22 step-through,
-// Stats, Templates). Uses --ui-* tokens.
+// (`forestIndex`, `forestMaze`) and is drawn by webview/dark-forest-tab.dom.ts.
+// 3-column layout: left algorithm sidebar, center pan/zoom maze stage with floating left checklist/
+// direction/wings overlay and bottom map toggle bar, right 3-tab inspector (Settings, Room, Stats). Uses --ui-* tokens.
 
 import { exportButtonHtml } from '../../../core/webview/ui/export-button';
 import { uiIconSvg } from '../../../core/webview/ui/icons';
@@ -134,12 +133,16 @@ function switchRow(id: string, title: string, sub: string, opts?: { checked?: bo
     );
 }
 
+function filterChipHtml(key: string, label: string, tip: string, on: boolean): string {
+    return `<button type="button" class="dfo-filter-chip${on ? ' on' : ''}" data-dfo-toggle="${key}" aria-pressed="${on ? 'true' : 'false'}" title="${tip}">${label}</button>`;
+}
+
 export function buildDarkForestTabHtml(): string {
     return (
         '<div class="tab-pane dfo-pane" data-tab="forest" style="display:none">' +
         '<header class="dfo-top">' +
         '<div class="dfo-seg" role="group" id="dfo-modes" aria-label="View mode">' +
-        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-mode="map" title="Overview grid with connected rooms, Boy start, and route solver">Map</button>' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-mode="map" title="Overview grid with connected rooms, routes, and Room inspector">Map</button>' +
         '<button type="button" class="dfo-seg-btn" data-dfo-mode="test" title="Play through the maze blind with arrow keys or trigger clicks">Test Maze</button>' +
         '</div>' +
         '<div class="dfo-top-actions">' +
@@ -154,6 +157,7 @@ export function buildDarkForestTabHtml(): string {
         '<div class="dfo-stage-bar" id="dfo-stage-bar" hidden></div>' +
         '<div class="dfo-viewport" id="dfo-viewport">' +
         '<div class="dfo-canvas" id="dfo-canvas"><div class="dfo-empty">Open the tab to read the forest from the ROM…</div></div>' +
+        '<div class="dfo-stage-overlay" id="dfo-stage-overlay" hidden></div>' +
         '<div class="dfo-zoom-pill" id="dfo-zoom-pill">' +
         '<button type="button" class="dfo-zoom-btn" id="dfo-zout" title="Zoom out">−</button>' +
         '<span class="dfo-zoom-lvl" id="dfo-zoom-lvl">100%</span>' +
@@ -161,15 +165,28 @@ export function buildDarkForestTabHtml(): string {
         '<button type="button" class="dfo-zoom-btn dfo-zoom-fit" id="dfo-zfit" title="Fit to viewport">Fit</button>' +
         '</div>' +
         '</div>' +
+        '<div class="dfo-view-filters" id="dfo-view-filters" role="toolbar" aria-label="Map overlays" hidden>' +
+        '<span class="dfo-filter-seg" role="group" id="dfo-routes" aria-label="Route paths">' +
+        '<button type="button" class="dfo-filter-chip on" data-dfo-route="both" title="Show By Foot and OOB paths together">Both</button>' +
+        '<button type="button" class="dfo-filter-chip" data-dfo-route="foot" title="Fastest route by foot"><span class="dfo-dot is-foot"></span>Foot</button>' +
+        '<button type="button" class="dfo-filter-chip" data-dfo-route="oob" title="Fastest route using OOB jumps"><span class="dfo-dot is-oob"></span>OOB</button>' +
+        '<button type="button" class="dfo-filter-chip" data-dfo-route="off" title="Hide route lines">Off</button>' +
+        '</span>' +
+        filterChipHtml('altRoutes', 'Alt paths', 'Overlay longer alternate paths formed by loop passages', false) +
+        filterChipHtml('roomNums', 'Room #', 'Show room / cell numbers on tiles', true) +
+        filterChipHtml('sniffSpots', 'Sniff spots', 'Highlight sniff spots and kept extras on cells', true) +
+        filterChipHtml('owls', 'Owls', 'Show guide owl canopy badges on route cells', true) +
+        filterChipHtml('oobLayouts', 'OOB layouts', 'Show dimmed room layouts in traversed OOB void cells', true) +
+        filterChipHtml('grid', 'Grid', 'Show cell borders and grid outlines', true) +
+        '</div>' +
         '<div class="dfo-status-bar" id="dfo-hover"></div>' +
         '</main>' +
         '<div class="dfo-split" data-dfo-split="right" role="separator" aria-orientation="vertical" aria-label="Resize inspector panel" tabindex="0" title="Drag to resize · double-click to reset"></div>' +
         '<aside class="dfo-inspector" aria-label="Forest inspector">' +
         '<div class="dfo-side-tabs" role="tablist" aria-label="Inspector views">' +
         `<button type="button" role="tab" class="dfo-side-tab is-sel" data-dfo-tab="settings" aria-selected="true">${uiIconSvg('sliders')}<span>Settings</span></button>` +
-        `<button type="button" role="tab" class="dfo-side-tab" id="dfo-tab-solver" data-dfo-tab="solver" aria-selected="false">${uiIconSvg('routes')}<span>Solver</span></button>` +
+        `<button type="button" role="tab" class="dfo-side-tab" id="dfo-tab-room" data-dfo-tab="room" aria-selected="false">${uiIconSvg('map')}<span>Room</span></button>` +
         `<button type="button" role="tab" class="dfo-side-tab" data-dfo-tab="stats" aria-selected="false">${uiIconSvg('stats')}<span>Stats</span></button>` +
-        `<button type="button" role="tab" class="dfo-side-tab" data-dfo-tab="templates" aria-selected="false">${uiIconSvg('templates')}<span>Templates</span></button>` +
         `<button type="button" role="tab" class="dfo-side-tab" id="dfo-tab-play" data-dfo-tab="play" aria-selected="false" hidden>${uiIconSvg('routes')}<span>Run Log</span></button>` +
         '</div>' +
         '<div class="dfo-side-panels">' +
@@ -178,33 +195,11 @@ export function buildDarkForestTabHtml(): string {
         '<div class="dfo-stat-h">Map View</div>' +
         '<div class="dfo-field">' +
         '<span class="dfo-label">Projection</span>' +
-        '<div class="dfo-seg dfo-seg-full" role="group" id="dfo-proj" aria-label="Map projection">' +
+        '<div class="dfo-seg dfo-seg-2" role="group" id="dfo-proj" aria-label="Map projection">' +
         '<button type="button" class="dfo-seg-btn is-sel" data-dfo-proj="ingame" title="Connects Part 1 and Part 2 directly through Doubles">In-Game</button>' +
         '<button type="button" class="dfo-seg-btn" data-dfo-proj="exact" title="Uncompressed 1:1 grid showing every empty row before 150+">1:1 Exact</button>' +
         '</div>' +
         '<div class="dfo-hint" id="dfo-proj-hint"></div>' +
-        '</div>' +
-        '<div class="dfo-field">' +
-        '<span class="dfo-label">Default paths</span>' +
-        '<div class="dfo-seg dfo-seg-4" role="group" id="dfo-routes" aria-label="Default paths">' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-route="off" title="Hide route lines">Off</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-route="foot" title="Fastest route by foot">By Foot</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-route="oob" title="Fastest route using OOB jumps + dimmed void rooms">OOB</button>' +
-        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-route="both" title="Show By Foot and OOB paths together">Both</button>' +
-        '</div>' +
-        '<div class="dfo-path-legend">' +
-        '<span class="dfo-leg-item"><span class="dfo-swatch is-foot"></span><span>By Foot</span></span>' +
-        '<span class="dfo-leg-item"><span class="dfo-swatch is-oob"></span><span>With OOB</span></span>' +
-        '<span class="dfo-leg-item"><span class="dfo-swatch is-wing"></span><span>Wings</span></span>' +
-        '</div>' +
-        '</div>' +
-        '<div class="dfo-switch-list">' +
-        switchRow('dfo-reverse', 'Reverse mode', 'Timberdrake → Waterfall', {
-            tip: 'Start at Timberdrake (0x20) and route backward to Waterfall (0x21) in reverse chronological order.',
-        }) +
-        switchRow('dfo-alt-routes', 'Alternate loop paths', 'Highlight longer branches', {
-            tip: 'Overlay longer alternate paths formed by loop passages.',
-        }) +
         '</div>' +
         '</div>' +
 
@@ -262,9 +257,8 @@ export function buildDarkForestTabHtml(): string {
         '</div>' +
         '<div class="dfo-note" id="dfo-play-note" hidden></div>' +
         '</section>' +
-        '<section class="dfo-panel" id="dfo-panel-solver" role="tabpanel" hidden></section>' +
+        '<section class="dfo-panel" id="dfo-panel-room" role="tabpanel" hidden></section>' +
         '<section class="dfo-panel" id="dfo-panel-stats" role="tabpanel" hidden></section>' +
-        '<section class="dfo-panel" id="dfo-panel-templates" role="tabpanel" hidden></section>' +
         '<section class="dfo-panel" id="dfo-panel-play" role="tabpanel" hidden></section>' +
         '</div>' +
         '</aside>' +
