@@ -121,12 +121,12 @@ WRAM, ROM or save RAM; the manifest flags it (`db_gate`) and the recomp asks it 
 and `sub_9099CE` (a ring buffer `[$2E, $30)` below `$2000`). The checksum loop is register-exact with `SOE_AT_LOOP` at
 `$B481` (one verify was 439,374 clocks). G1 and walk-check give the C 64x the ROM's instructions on a fuzzed state (a
 long byte loop with exact flags ran out of the fixed 4M). Coverage: **298 of 302** rows run as C on 01, 02, 05, 06, 07.
-Left: `sub_80B151` and the 3 rows no replay enters.
+`sub_80B151` (strcpy's copy loop, entered at `$B151` by the ROM's `BNE`) followed in v0.536.0: register-exact with
+`SOE_AT_LOOP` at `$B150`, bound 200 a character; it runs on 07. **299 of 302**; left: the 3 rows no replay enters.
 
 ## Next
 
-1. `sub_80B151`: always returns non-paired (its RTL is not its host caller's).
-2. The 75 rows that hand over at a call: they run in C up to their first ROM call. Finishing in C needs the callee
+1. The 75 rows that hand over at a call: they run in C up to their first ROM call. Finishing in C needs the callee
    to run past a DRAM refresh stop, which only the frame driver may decide.
-3. A replay that reaches the 3 never-entered rows (`sub_90D342`, `sub_8E9B16`, `anim_select_attack_tier3`).
-4. `bindings-proof.mts mutate` on 01 and 02 for every row that runs.
+2. A replay that reaches the 3 never-entered rows (`sub_90D342`, `sub_8E9B16`, `anim_select_attack_tier3`).
+3. `bindings-proof.mts mutate` on 01 and 02 for every row that runs.
