@@ -1,0 +1,132 @@
+/* Ownership: shared .ui-tabs tab strip (tokens.css required first). */
+
+.ui-tabs {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  position: relative;
+  min-width: 0;
+  border-bottom: 1px solid var(--ui-line);
+  margin-bottom: var(--ui-s-3);
+  font-family: var(--ui-font);
+}
+
+.ui-tabs-track {
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+}
+
+.ui-tabs-track::-webkit-scrollbar {
+  display: none;
+}
+
+.ui-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--ui-r-sm) var(--ui-r-sm) 0 0;
+  background: transparent;
+  color: var(--ui-fg-dim);
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-md);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--ui-t-fast) var(--ui-ease), background-color var(--ui-t-fast) var(--ui-ease);
+}
+
+.ui-tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+  border-radius: 2px 2px 0 0;
+  transition: background-color var(--ui-t-fast) var(--ui-ease);
+}
+
+.ui-tab:hover {
+  color: var(--ui-fg);
+  background: var(--ui-bg-hover);
+}
+
+.ui-tab.is-sel {
+  color: var(--ui-fg);
+}
+
+.ui-tab.is-sel::after {
+  background: var(--ui-accent);
+}
+
+.ui-tab:focus-visible,
+.ui-tabs-scroll:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+
+.ui-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.78;
+  transition: opacity var(--ui-t-fast) var(--ui-ease);
+}
+
+.ui-tab:hover .ui-tab-icon,
+.ui-tab.is-sel .ui-tab-icon {
+  opacity: 1;
+}
+
+.ui-tabs-scroll {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  background: var(--ui-bg);
+  color: var(--ui-fg-dim);
+  cursor: pointer;
+  transition: color var(--ui-t-fast) var(--ui-ease), background-color var(--ui-t-fast) var(--ui-ease);
+}
+
+.ui-tabs-scroll[hidden] {
+  display: none !important;
+}
+
+.ui-tabs-prev {
+  border-right: 1px solid var(--ui-line);
+}
+
+.ui-tabs-next {
+  border-left: 1px solid var(--ui-line);
+}
+
+.ui-tabs-scroll:hover {
+  color: var(--ui-fg);
+  background: var(--ui-bg-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tabs-track {
+    scroll-behavior: auto;
+  }
+}

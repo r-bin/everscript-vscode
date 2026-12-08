@@ -264,6 +264,7 @@ recomputeRows();
 __ROOMS_DATA__
 __SCALING_DATA__
 __SPRITES_DATA__
+__TAB_STRIP_JS__
 __ROOMS_JS__
 __SCALING_JS__
 __SPRITES_JS__
@@ -280,12 +281,19 @@ __CODE_JS__
 // Init active tab and selected map highlight. The old ROM tab is the Memory tab's ROM view now.
 (function(){
   var t=ACTIVE_TAB==='rom'?'radar':(ACTIVE_TAB||'radar');
-  document.querySelectorAll('.tab').forEach(function(b){b.classList.remove('tab-active');});
-  var at=document.querySelector('.tab[data-tab="'+t+'"]');
-  if(at)at.classList.add('tab-active');
-  document.querySelectorAll('.tab-pane').forEach(function(p){
-    p.style.display=p.dataset.tab===t?'flex':'none';
-  });
+  if (typeof UiTabStrip !== 'undefined' && UiTabStrip.mountTabStrip) {
+    UiTabStrip.mountTabStrip(document.getElementById('radar-tabs'), {
+      active: t,
+      onChange: function (tab) { if (vs) vs.postMessage({ command: 'tabChange', tab: tab }); },
+    });
+  } else {
+    document.querySelectorAll('.tab').forEach(function(b){b.classList.remove('is-sel','tab-active');});
+    var at=document.querySelector('.tab[data-tab="'+t+'"]');
+    if(at)at.classList.add('is-sel','tab-active');
+    document.querySelectorAll('.tab-pane').forEach(function(p){
+      p.style.display=p.dataset.tab===t?'flex':'none';
+    });
+  }
   if(SELECTED_MAP){
     var li=document.querySelector('.rn-map[data-map="'+SELECTED_MAP+'"]');
     if(li){

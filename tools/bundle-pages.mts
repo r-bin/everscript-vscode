@@ -13,6 +13,7 @@ const PAGES: Record<string, [string, string, boolean?]> = {
     'evermore-rom': ['src/games/evermore/emulator/page-rom.ts', 'EvsRom'],
     'shell-frame': ['src/core/map-editor/shell/frame.ts', 'ShellFrame', true],
     'export-button': ['src/core/webview/ui/export-button.dom.ts', 'UiExportButton', true],
+    'tab-strip': ['src/core/webview/ui/tab-strip.dom.ts', 'UiTabStrip', true],
     'music-view': ['src/games/evermore/music/webview/music-view.ts', 'MusicView', true],
     'music-engine': ['src/games/evermore/music/webview/music-engine.ts', 'MusicEngine', true],
     'terra-maps': ['src/games/terra/maps/webview/page.dom.ts', 'TerraMaps'],

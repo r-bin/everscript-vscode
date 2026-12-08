@@ -52,17 +52,18 @@ function inject(text: string, placeholder: string, content: string) {
 
 /** The page script's parts, each already read; `spritesData`, `romJs`, `musicJs`, `scriptsJs`, `dataJs` and `wramJs` may be absent. */
 interface MainJsParts {
-  jsData: string; roomsData: string; scalingData: string; spritesData?: string; roomsJs: string; scalingJs: string; spritesJs?: string;
+  jsData: string; roomsData: string; scalingData: string; spritesData?: string; tabStripJs?: string; roomsJs: string; scalingJs: string; spritesJs?: string;
   docsJs: string; rngJs: string; romJs?: string; musicJs?: string; scriptsJs?: string; dataJs?: string; routesJs?: string; worldJs?: string; forestJs?: string; codeJs?: string; wramJs?: string;
 }
 
-function buildMainJs({ jsData, roomsData, scalingData, spritesData, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs, musicJs, scriptsJs, dataJs, routesJs, worldJs, forestJs, codeJs, wramJs }: MainJsParts) {
+function buildMainJs({ jsData, roomsData, scalingData, spritesData, tabStripJs, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs, musicJs, scriptsJs, dataJs, routesJs, worldJs, forestJs, codeJs, wramJs }: MainJsParts) {
   let out = loadFile(path.join(HERE, 'shared.js'));
   for (const [placeholder, content] of [
     ['__JS_DATA__', jsData],
     ['__ROOMS_DATA__', roomsData],
     ['__SCALING_DATA__', scalingData],
     ['__SPRITES_DATA__', spritesData || ''],
+    ['__TAB_STRIP_JS__', tabStripJs || ''],
     ['__ROOMS_JS__', roomsJs],
     ['__SCALING_JS__', scalingJs],
     ['__SPRITES_JS__', spritesJs || ''],
@@ -178,7 +179,6 @@ const ROOMS_JS_FILES = [
   'rom-overlay.js',      // ROM view top bar (_currentLayer/_currentOverlay)
   'detail-renderer.js',  // renderRoomDetail (orchestrator)
   'rooms-rail.js',       // the left rail: groups, area collapse, search, selection, + New Map
-  'tab-init.js',         // the top-level tab strip
 ];
 
 // Map-view pieces shared with the Secret of Mana Maps panel (src/core/map-editor/view/).
@@ -209,9 +209,11 @@ function loadRoomsJs() {
     .join('\n');
 }
 
-export const css = loadFile(path.join(coreWebviewDir, 'shared.css')) + '\n'
+export const css = loadFile(path.join(coreWebviewDir, 'ui', 'tokens.css')) + '\n'
+    + loadFile(path.join(coreWebviewDir, 'shared.css')) + '\n'
     + loadFile(path.join(coreWebviewDir, 'shared-map-editor.css')) + '\n'
     + loadFile(path.join(coreWebviewDir, 'shared-tabs.css')) + '\n'
+    + loadFile(path.join(coreWebviewDir, 'ui', 'tab-strip.css')) + '\n'
     + loadFile(path.join(coreWebviewDir, 'ui', 'export-button.css')) + '\n'
     + loadFile(path.join(roomsDir, 'map-editor-theme.css')) + '\n'
     + loadFile(path.join(EDITOR_SHELL_DIR, 'shell-tabs.css')) + '\n'
@@ -235,6 +237,7 @@ export const css = loadFile(path.join(coreWebviewDir, 'shared.css')) + '\n'
     + loadFile(path.join(forestDir, 'dark-forest-tab.css')) + '\n'
     + loadFile(path.join(codeDir, 'code-tab.css')) + '\n'
     + loadFile(path.join(HERE, 'ppu-views.css'));
+export const tabStripJs = pageBundle('tab-strip');
 export function scalingJs() { return loadScalingJs(); }
 export function roomsJs() { return loadRoomsJs(); }
 export function spritesJs() { return loadFile(path.join(spritesDir, 'sprites-lazy.js')) + '\n' + loadFile(path.join(spritesDir, 'sprites-script.js')) + '\n' + loadFile(path.join(spritesDir, 'sprites-motion.js')) + '\n' + spritesViewJs(); }

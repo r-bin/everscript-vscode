@@ -18,6 +18,23 @@ import { buildDarkForestTabHtml } from '../dark-forest';
 import { buildCodeTabHtml } from '../code-tab';
 import * as radarWebview from './webview';
 import { shellFrameHtml } from '../../../core/map-editor/shell/frame';
+import { tabStripHtml, type TabItem } from '../../../core/webview/ui/tab-strip';
+
+export const RADAR_TABS: readonly TabItem[] = [
+    { id: 'radar', label: 'Memory', icon: 'memory', tooltip: 'Memory map: CPU bus, WRAM, ROM banks, VRAM, OAM, and CGRAM' },
+    { id: 'rooms', label: 'Maps', icon: 'map', tooltip: 'Room maps, tiles, triggers, objects, and map editor' },
+    { id: 'sprites', label: 'Characters', icon: 'characters', tooltip: 'Characters, enemies, animations, palettes, and stats' },
+    { id: 'scaling', label: 'Scaling', icon: 'scaling', tooltip: 'Physical and alchemy damage scaling curves' },
+    { id: 'docs', label: 'Docs', icon: 'docs', tooltip: 'Evermore formulas and game mechanics reference' },
+    { id: 'rng', label: 'RNG', icon: 'rng', tooltip: 'PRNG state inspector and drop/hit odds simulator' },
+    { id: 'music', label: 'Music', icon: 'music', tooltip: 'SPC music sequences, instruments, and voice timeline' },
+    { id: 'scripts', label: 'Scripts', icon: 'scripts', tooltip: 'Event scripts by room, animation, and music sequence' },
+    { id: 'data', label: 'Data', icon: 'data', tooltip: 'ROM data tables, palettes, and structured records' },
+    { id: 'routes', label: 'Routes', icon: 'routes', tooltip: 'Playthrough routes, progression steps, and item checks' },
+    { id: 'world', label: 'World', icon: 'world', tooltip: 'World room connections, exits, entrances, cutscene chains, and door-randomizer graph' },
+    { id: 'forest', label: 'Forest', icon: 'forest', tooltip: 'The Dark Forest maze: its cells drawn as their templates, generated mazes, Play' },
+    { id: 'code', label: 'Code', icon: 'code', tooltip: 'Every known routine: asm with comments, callers and calls, its C' },
+];
 
 type MemoryArgs = Parameters<typeof buildMemoryTabHtml>;
 type RoomTree = Parameters<typeof buildRoomsJson>[0];
@@ -117,7 +134,7 @@ function renderRadarHtml(
         '\nvar SPRITES_ANIMATIONS=' + JSON.stringify(spritesBundle?.animations || []).replace(/<\/script>/gi, '<\\/script>') + ';' +
         '\nvar SPRITES_STAT_NAMES=' + JSON.stringify(spritesBundle?.statNames || {}).replace(/<\/script>/gi, '<\\/script>') + ';';
 
-    const js = radarWebview.buildMainJs({ jsData, roomsData, scalingData, spritesData, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs: radarWebview.romJs, musicJs: radarWebview.musicJs, scriptsJs: radarWebview.scriptsJs, dataJs: radarWebview.dataJs, routesJs: radarWebview.routesJs, worldJs: radarWebview.worldJs, forestJs: radarWebview.forestJs, codeJs: radarWebview.codeJs, wramJs: radarWebview.wramJs });
+    const js = radarWebview.buildMainJs({ jsData, roomsData, scalingData, spritesData, tabStripJs: radarWebview.tabStripJs, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs: radarWebview.romJs, musicJs: radarWebview.musicJs, scriptsJs: radarWebview.scriptsJs, dataJs: radarWebview.dataJs, routesJs: radarWebview.routesJs, worldJs: radarWebview.worldJs, forestJs: radarWebview.forestJs, codeJs: radarWebview.codeJs, wramJs: radarWebview.wramJs });
 
     // ── Rooms tab HTML ──────────────────────────────────────────────────────
     const roomsTabHtml =
@@ -149,24 +166,12 @@ function renderRadarHtml(
         '</div>' +
         '</div>';
 
+    const initialTab = activeTab === 'rom' ? 'radar' : (activeTab || 'radar');
+
     // ── Assemble full page ──────────────────────────────────────────────────
     return '<!doctype html><html><head><meta charset="utf-8"><style>' + css + '</style></head>' +
         '<body class="hrest">' +
-        '<div class="tabs">' +
-        '<button class="tab tab-active" data-tab="radar">\u26a1 Memory</button>' +
-        '<button class="tab" data-tab="rooms">\ud83d\uddfa Maps</button>' +
-        '<button class="tab" data-tab="sprites">\ud83d\udc7e Characters</button>' +
-        '<button class="tab" data-tab="scaling">\u2694\ufe0f Scaling</button>' +
-        '<button class="tab" data-tab="docs">\ud83d\udcda Docs</button>' +
-        '<button class="tab" data-tab="rng">\ud83c\udfb2 RNG</button>' +
-        '<button class="tab" data-tab="music">\ud83c\udfb5 Music</button>' +
-        '<button class="tab" data-tab="scripts">\ud83d\udcdc Scripts</button>' +
-        '<button class="tab" data-tab="data">\ud83d\uddc3 Data</button>' +
-        '<button class="tab" data-tab="routes">\ud83e\udded Routes</button>' +
-        '<button class="tab" data-tab="world" title="World room connections, exits, entrances, cutscene chains, and door-randomizer graph">\ud83c\udf10 World</button>' +
-        '<button class="tab" data-tab="forest" title="The Dark Forest maze: its cells drawn as their templates, generated mazes, Play">\ud83c\udf32 Forest</button>' +
-        '<button class="tab" data-tab="code" title="Every known routine: asm with comments, callers and calls, its C">\ud83e\udde9 Code</button>' +
-        '</div>' +
+        tabStripHtml(RADAR_TABS, { id: 'radar-tabs', active: initialTab, ariaLabel: 'Evermore tools' }) +
         // Memory: one tab, six address spaces under its own bar (memory/webview/wram-view.dom.ts).
         '<div class="tab-pane mem-pane" data-tab="radar">' +
         '<div class="mem-subbar" role="group">' +

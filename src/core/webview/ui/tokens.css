@@ -1,0 +1,88 @@
+/* Ownership: shared --ui-* design tokens derived from VS Code theme CSS variables (ui-kit skill).
+   Dark, Light, and High-Contrast themes adapt automatically without per-tab overrides. */
+
+:root,
+body {
+  /* Surfaces */
+  --ui-bg: var(--vscode-editor-background);
+  --ui-bg-raised: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --ui-bg-float: var(--vscode-editorWidget-background, var(--ui-bg-raised));
+  --ui-bg-hover: var(--vscode-list-hoverBackground);
+  --ui-bg-sel: var(--vscode-list-activeSelectionBackground);
+  --ui-bg-sel-quiet: var(--vscode-list-inactiveSelectionBackground);
+
+  /* Borders & focus */
+  --ui-line: var(--vscode-panel-border, var(--vscode-widget-border));
+  --ui-line-strong: var(--vscode-widget-border, var(--ui-line));
+  --ui-focus: var(--vscode-focusBorder);
+
+  /* Text */
+  --ui-fg: var(--vscode-editor-foreground);
+  --ui-fg-sel: var(--vscode-list-activeSelectionForeground, var(--ui-fg));
+  --ui-fg-dim: var(--vscode-descriptionForeground, var(--ui-fg));
+  --ui-fg-faint: var(--vscode-disabledForeground, var(--ui-fg-dim));
+  --ui-link: var(--vscode-textLink-foreground, var(--ui-focus));
+
+  /* Accent & status */
+  --ui-accent: var(--vscode-focusBorder);
+  --ui-accent-soft: color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  --ui-btn-bg: var(--vscode-button-background);
+  --ui-btn-fg: var(--vscode-button-foreground);
+  --ui-btn-hover: var(--vscode-button-hoverBackground, var(--ui-btn-bg));
+  --ui-btn2-bg: var(--vscode-button-secondaryBackground);
+  --ui-btn2-fg: var(--vscode-button-secondaryForeground);
+  --ui-ok: var(--vscode-testing-iconPassed);
+  --ui-warn: var(--vscode-editorWarning-foreground);
+  --ui-err: var(--vscode-errorForeground);
+  --ui-info: var(--vscode-editorInfo-foreground, var(--ui-link));
+
+  /* Typography */
+  --ui-font: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
+  --ui-mono: var(--vscode-editor-font-family, "SF Mono", "Cascadia Code", ui-monospace, Menlo, monospace);
+  --ui-fs-xs: 10px;
+  --ui-fs-sm: 11px;
+  --ui-fs-md: 12px;
+  --ui-fs-lg: 14px;
+  --ui-fs-xl: 16px;
+
+  /* Radii & spacing */
+  --ui-r-sm: 3px;
+  --ui-r-md: 6px;
+  --ui-r-pill: 999px;
+  --ui-s-1: 2px;
+  --ui-s-2: 4px;
+  --ui-s-3: 6px;
+  --ui-s-4: 8px;
+  --ui-s-5: 12px;
+  --ui-s-6: 16px;
+
+  /* Z-index ladder */
+  --ui-z-sticky: 10;
+  --ui-z-canvas: 20;
+  --ui-z-backdrop: 25;
+  --ui-z-drawer: 30;
+  --ui-z-popover: 40;
+  --ui-z-tooltip: 50;
+  --ui-z-toast: 60;
+
+  /* Motion */
+  --ui-t-fast: 120ms;
+  --ui-t-med: 200ms;
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+  --ui-line: var(--vscode-contrastBorder, var(--vscode-panel-border));
+  --ui-line-strong: var(--vscode-contrastBorder, var(--ui-line));
+  --ui-focus: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+  --ui-accent: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+body {
+    --ui-t-fast: 0ms;
+    --ui-t-med: 0ms;
+  }
+}

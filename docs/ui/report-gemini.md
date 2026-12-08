@@ -89,7 +89,7 @@ Scanned across all **42 hand-written `.css` files** (excluding vendored `snes9x2
    - [scripts-tab.css](../../src/games/evermore/scripts-tab/webview/scripts-tab.css#L233) defines `@media (max-width:900px){.scr-body{grid-template-columns:200px 1fr}.scr-side{grid-column:1 / -1}}`. Because `.wld-pane .scr-body`, `.rte-pane .scr-body`, `.code-pane .scr-body`, and `.dfo-pane .scr-body.dfo-body` have higher CSS specificity `(0,2,0)`/`(0,3,0)`, they **keep their 3-column tracks** while `.scr-side` still drops to row 2 — leaving an empty column and clipping inside `.tab-pane { overflow: hidden }`.
 6. **Top tab strip overflow & cross-domain tab ownership:**
    - `.tabs` (`shared.css:86`) renders 13 emoji+text buttons in a single non-wrapping, non-scrolling flex row inside a `ViewColumn.Beside` panel.
-   - Top-level tab switching lives inside [rooms/webview/tab-init.js](../../src/games/evermore/rooms/webview/tab-init.js#L10-L20) instead of a shared shell primitive; tabs don't receive lifecycle notifications when hidden, so Sprites, Scripts Animations, and Scripts Music keep running **60 FPS `requestAnimationFrame` loops** (and Music/Scripts Music rewrite `innerHTML` every frame) while invisible!
+   - Top-level tab switching lives inside `rooms/webview/tab-init.js` *(removed in `tab-strip.*` port)* instead of a shared shell primitive; tabs don't receive lifecycle notifications when hidden, so Sprites, Scripts Animations, and Scripts Music keep running **60 FPS `requestAnimationFrame` loops** (and Music/Scripts Music rewrite `innerHTML` every frame) while invisible!
 
 ### 2.2 Color Scheme & Light-Theme Breakage
 
@@ -166,7 +166,7 @@ Scanned across all **42 hand-written `.css` files** (excluding vendored `snes9x2
   1. Missing `<meta http-equiv="Content-Security-Policy">` & nonce ([render-radar.ts](../../src/games/evermore/memory/render-radar.ts#L153)).
   2. Full webview HTML tear-down on every `.evs` cursor scope change ([radar-panel.ts](../../src/games/evermore/radar-panel.ts#L227), [radar-open.ts](../../src/games/evermore/radar-open.ts#L107)).
   3. Unscoped `body`, `h2`, `table`/`th`/`td`, `.rdf` rules in [shared.css](../../src/core/webview/shared.css#L1-L57) bleeding into downstream tabs.
-  4. Tab switching owned by [rooms/webview/tab-init.js](../../src/games/evermore/rooms/webview/tab-init.js#L10-L20) with no tab-hide event for background `rAF` loops.
+  4. Tab switching owned by `rooms/webview/tab-init.js` *(removed in `tab-strip.*` port)* with no tab-hide event for background `rAF` loops.
 
 ### 3.2 Memory Tab: WRAM, PPU (CGRAM/OAM/VRAM) & ROM/Bus
 - **WRAM ([render-memory-tab.ts](../../src/games/evermore/memory/render-memory-tab.ts), [shared.js](../../src/games/evermore/memory/webview/shared.js), [wram-view.dom.ts](../../src/games/evermore/memory/webview/wram-view.dom.ts)):**

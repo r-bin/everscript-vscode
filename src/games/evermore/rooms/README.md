@@ -361,8 +361,6 @@ script by `memory/webview/index.ts` (`ROOMS_JS_FILES` fixes the order):
   warn = yellow) on every `renderEditChrome` (`railMarkOpenRoom`), so a vanilla edit or a custom map
   that breaks a ceiling turns red at once; a custom map not opened since the page was built is not
   coloured (its budget needs its donor's dictionary)
-- `tab-init.js` — the radar panel's top-level tab strip, and nothing else
-  since Phase 7b moved the rail out
 - `map-editor-theme.css` — the map editor's design tokens (oklch palette
   ported from `docs/map-editor-redesign-plan.md`'s design mock) plus the
   chrome for everything that is *not* the canvas column: the panel column's
