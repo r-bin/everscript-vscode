@@ -5,7 +5,7 @@ running, or as close as the engine allows. The recomp repository's `docs/c-port.
 admission, interrupts and owner questions Q1-Q5. This page is the plan of attack written after the binding machinery was
 finished. It covers what is left, in what order, and how fast. The C is written here, so this page is here too.
 
-Written 2026-12-08 (v0.539.0). The numbers come from `node tools/c-to-rom/census.mts`. Run it again before acting on
+Written 2026-12-08 (v0.539.0), census numbers of v0.541.0. The numbers come from `node tools/c-to-rom/census.mts`. Run it again before acting on
 them.
 
 ---
@@ -17,31 +17,37 @@ Three numbers, kept apart (c-port §8):
 | | Metric | Today | Target |
 |---|---|---|---|
 | **M1** | routines bound and run as C on a replay in sync / the 1,448 recorded | 323 bound, 299 of the 302 generated rows run (22 %) | **100 %** of the routines a replay or a headless script reaches; the rest listed with a reason (§6) |
-| **M2** | recorded cycles in bound routines, the two NMI waits excluded | **40.4 %** (census, all recordings) | **≥ 95 %**; then 100 % less the §6 exceptions |
+| **M2** | recorded cycles in bound routines and the pieces their C runs, the two NMI waits excluded | **73.2 %** (census, all recordings, 2026-12-08 v0.541.0; 40.4 % counted bound entries only) | **≥ 95 %**; then 100 % less the §6 exceptions |
 | **M4** | C → ROM call sites left (rows that hand over at a call) | ~75 of 302 | 0 at the end of wave 5 |
 
 "Close to it" is M1 at 100 % of the reachable routines and M2 at 95 % or more. Whatever is left is a short, named list of
 routines that need a framework change (interrupt delivery inside C, c-port §4.5), never one that just has no C yet.
 
-## 2. Where we are (census, 2026-12-08)
+## 2. Where we are (census, 2026-12-08, v0.541.0)
 
 | C | Routines | Instructions | Recorded cycles | Without the NMI waits |
 |---|---:|---:|---:|---:|
-| bound (manifest rows + the recomp's helpers) | 323 | 7,792 | 55.4 % | 40.4 % |
-| sketch (a file names it, no `SOE_BIND`) | 314 | 11,743 | 13.6 % | 18.2 % |
-| none | 811 | 30,258 | 31.0 % | 41.4 % |
+| bound (manifest rows + the recomp's helpers) | 325 | 7,806 | 55.6 % | 40.8 % |
+| inside (a piece a bound C runs: a mark in its span, or it follows a C piece) | 76 | 1,672 | 24.3 % | 32.4 % |
+| sketch (a file names it, no `SOE_BIND`) | 301 | 11,308 | 9.0 % | 12.0 % |
+| none | 746 | 29,007 | 11.1 % | 14.9 % |
+
+**Inside.** The CDL library splits a routine at every return address and jump-table target, and the knowledge base
+names the pieces, so one routine can be many census rows. A piece is C when the bound C runs it: a literal `SOE_AT`
+of a bound file lies in its span (a mark right before `return 0x<it>` is a hand-over and does not count), or the piece
+before it is C and falls or returns into it. Until v0.541.0 the census counted entries only, so 40.4 % hid the
+raycast's 56 direction handlers (bound since the stepped raycast) and it named them the biggest target. They were
+not: the census rows below are what is left.
 
 - **Heat is concentrated.** 12 routines hold 50 % of the recorded cycles, 104 hold 90 % and 289 hold 99 %.
-  591 unbound routines are cold (under 1 ppm of the cycles each).
-- **What is bound is small.** The bound routines average 24 instructions and the open ones 37. Not bound, by size:
-  348 under 10 instructions, 399 with 10-29, 246 with 30-79, 100 with 80-199, 32 with 200 or more.
-- **Bottom-up is already open.** Layer 1 (every named callee bound, or no calls) holds 676 open routines, 29.7 % of the
-  cycles. Layer 2 holds 200 (12.0 %), and layers 3-7 hold 206 (1.8 %). 43 routines sit in call cycles (1.2 %).
-- **Shapes that need more than C:** 238 loops, 88 with I/O operands, 54 with indirect jumps (6.1 % of the cycles), 13
-  with stack tricks (`TCS`/`TSC`/`PER`/`PEI`). 235 are still unnamed `sub_` (13.2 %).
-- **The biggest single target is one cluster.** `sub_8F9F43` (`LDA $03,S; TAX; JMP ($A3D8,X)`) is the companion
-  raycast's per-cell dispatch, where the bound raycast helper hands over to the ROM. Its 56 unbound case pieces between
-  `$8F:9F43` and `$8F:A47E` hold **9.6 %** of the cycles.
+  About 590 open routines are cold (under 1 ppm of the cycles each).
+- **Not bound, by size:** 321 under 10 instructions, 365 with 10-29, 233 with 30-79, 96 with 80-199, 32 with 200 or more.
+- **Bottom-up is open.** Layer 1 (every named callee C, or no calls) holds 639 open routines, 14.9 % of the cycles.
+  Layer 2 holds 173 (2.6 %), layers 3-6 hold 193 (1.5 %). 42 routines sit in call cycles (1.2 %).
+- **Shapes that need more than C:** 226 loops, 86 with I/O operands, 52 with indirect jumps, 13 with stack tricks
+  (`TCS`/`TSC`/`PER`/`PEI`). 183 are still unnamed `sub_`.
+- **Done in v0.541.0:** the sprite assembler `$80:9033-$9478` (`direct_sprite_draw_oam` and
+  `oam_meta_sprite_assembler_with_clipping`, one C for both entries and their 6 pieces): about 10.4 % of the cycles.
 
 The census is static: it counts all recordings in the CDL library, not one replay. Only the recomp's
 `run-stats.mts --stats` on a replay that stays in sync counts as proof (c-port §2.1). The census decides the order. The
@@ -66,14 +72,15 @@ So the strategy has three parts: write C in the cheapest order (§4), make each 
 Each wave's exit is measured with the census (M2) and the recomp's stats (M1). Waves overlap: wave 4's recordings can
 start on day one.
 
-### Wave 1: the hot frontier (target M2 ≥ 70 %)
+### Wave 1: the hot frontier (target M2 ≥ 70 %: 73.2 % in v0.541.0; next ≥ 80 %)
 
 Layer-1 and layer-2 routines in heat order (`census.mts --ready 50`), plus the clusters that a single file closes:
 
 | Target | Routines | Cycles | How |
 |---|---:|---:|---|
-| Raycast continuation `$8F:9F43-$A47E` | 56 | 9.6 % | name the cases first (re-curator); one C file with a `switch` on the table the ROM holds at `$A3D8` (read at run time, c-port §4.3); a `SOE_AT_LOOP` per cell; the raycast helper's hand-over at `$9F43` moves into C |
-| Sprite emit and OAM (`oam_sprite_composite_blit_and_clip`, `sprite_slice_*`, `oam_chunk_attribute`, `oam_meta_sprite_assembler_continue`) | ~8 | ~10 % | loops with `SOE_AT_LOOP`; `PLB` DBs through `SOE_DB_GATE` where they leave `$7E` |
+| ~~Raycast continuation `$8F:9F43-$A47E`~~ | 56 | 9.6 % | already C: `raycast_step` (census artefact, §2) |
+| ~~Sprite emit and OAM~~ (`$80:9033-$9478`) | 8 | 10.4 % | done v0.541.0: one file, two `SOE_BIND`s, `SOE_AT_LOOP` per chunk, `SOE_LOAD` for the tile cache's 8-bit index |
+| `companion_breadcrumb_advance_step`, `dog_foraging_ingredient_node_spawn_dice_roll`, `entity_gravity_and_ground_contact_tick` | 3 | 2.8 % | the hottest layer-1 routines left (`census.mts --ready 50`) |
 | Physics, gravity, stamina (`entity_gravity_and_ground_contact_tick`, `gravity`, `entity_physics_and_gravity_tick`, `recharge_entity_stamina`, `hud_stamina_meter_recharge_step`) | ~6 | ~2.3 % | sketches exist: rewrite from the asm (§5.2) |
 | APU streaming (`spc700_stream_block_bytes`, `spc700_ipl_bootloader_handshake_block`) | 2 | 2.4 % | like `spc700_ipl_stream_uploader`: `SOE_AT_LOOP` at each port wait; G1-UNTESTABLE, the replays are the proof |
 | `nmi_sprite_tile_dma_upload` | 1 | 1.6 % | 56 I/O operands through `soe_io_*`; it runs inside the NMI, so check admission there first (its helper must not stretch the NMI) |

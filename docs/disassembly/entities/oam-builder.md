@@ -70,6 +70,6 @@ flowchart TD
 ## 3. Clean C Decompilation
 
 > **Reconstructed C Decompilation**:
-> Source moved to [`reconstructed-c/80/80919E_oam_builder.c`](../../../reconstructed-c/80/80919E_oam_builder.c).
+> Source moved to [`reconstructed-c/80/809033_direct_sprite_draw_oam.c`](../../../reconstructed-c/80/809033_direct_sprite_draw_oam.c).
 > [View in VFS: soe://rom/code/80919E](soe://rom/code/80919E?c=1&asm=0)
 

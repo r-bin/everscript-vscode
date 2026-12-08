@@ -4,7 +4,10 @@
 //   - size: instructions of its exploded asm, bytes of its span;
 //   - heat: master cycles the CDL library recorded on its span (all recordings summed, rom-cycles.bin);
 //   - C: bound (the manifest binds its entry, or a recomp `hle` line inside its span names reconstructed C: the
-//     hand-written helpers at loop heads), sketch (reconstructed-c/ names its address, no binding) or none;
+//     hand-written helpers at loop heads), inside (a bound file's SOE_AT mark lies in its span, or the piece before
+//     it is C and falls or returns into it: the bound C runs it as a piece of its own routine, like the raycast's
+//     direction handlers behind `JMP ($A3D8,x)` or the sprite assembler's emitters), sketch
+//     (reconstructed-c/ names its address, no binding) or none;
 //   - shape: named callees, indirect jumps, stack tricks (TCS/TSC/PER/PEI), I/O operands, backward branches (loops);
 //   - layer: 1 when every named callee is bound (or it calls none), n when its callees are in layers below n.
 //
@@ -58,15 +61,21 @@ if (!cycles.some(c => c > 0)) console.error(`no rom-cycles.bin in ${lib}: heat i
 /** HiROM: $8x and $Cx are the same code; the key is the file offset. */
 const key = (bus: number) => bus & 0x3FFFFF;
 
-interface Binding { name: string; entry: string }
+interface Binding { name: string; entry: string; file: string; c_deps?: string[]; c_calls_rom?: number }
 const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')).bindings as Binding[];
 const boundEntries = new Set(manifest.map(b => key(parseInt(b.entry, 16))));
+// Rows whose C hands over to the ROM code at a call: what follows the call in the span may run as ROM code.
+const handsOver = new Set(manifest.filter(b => (b.c_calls_rom ?? 0) > 0).map(b => key(parseInt(b.entry, 16))));
 const helperPcs: number[] = [];
+const boundFiles = new Set(manifest.flatMap(b => [b.file, ...(b.c_deps ?? [])]));
+const helperRefs: { prefix: string; name: string }[] = [];
 const excl = join(RECOMP, 'recomp/seed-exclusions.txt');
 if (existsSync(excl)) {
     for (const l of readFileSync(excl, 'utf8').split('\n')) {
-        const m = l.match(/^hle ([0-9A-Fa-f]{6}) \S+ .*reconstructed-c\//);
-        if (m && !/not run as C/.test(l)) helperPcs.push(key(parseInt(m[1], 16)));
+        const m = l.match(/^hle ([0-9A-Fa-f]{6}) \S+ (?:body=\S+ )?(\w+)?.*?(reconstructed-c\/[^ ;,)]+)/);
+        if (!m || /not run as C/.test(l)) continue;
+        helperPcs.push(key(parseInt(m[1], 16)));
+        helperRefs.push({ prefix: m[3], name: m[2] ?? '' });
     }
 } else console.error(`no ${excl}: hand-written helpers not counted (--recomp <dir>)`);
 
@@ -74,6 +83,34 @@ const cFiles: string[] = [];
 (function walk(d: string) {
     for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.c')) cFiles.push(p); }
 })(join(ROOT, 'reconstructed-c'));
+// A helper line names a file or only its address prefix (`reconstructed-c/8F/8F9F05`): the file of that name, else all.
+for (const { prefix, name } of helperRefs) {
+    const hits = cFiles.map(f => f.slice(ROOT.length + 1)).filter(f => f.startsWith(prefix));
+    const named = hits.filter(f => f.endsWith(`_${name}.c`));
+    for (const f of named.length ? named : hits) boundFiles.add(f);
+}
+// Marks of bound files (and the local headers they include): the ROM addresses their C is known to pass through.
+const insideMarks = new Set<number>(), looseMarks = new Set<number>();
+for (const rel of boundFiles) {
+    const f = join(ROOT, rel), bank = basename(dirname(f));
+    if (!existsSync(f) || !/^[0-9A-Fa-f]{2}$/.test(bank)) continue;
+    const text = readFileSync(f, 'utf8');
+    // A mark right before `return 0x<it>` is a hand-over: the ROM code runs that piece, not the C.
+    for (const m of text.matchAll(/SOE_AT(?:_LOOP)?\(\s*0x([0-9A-Fa-f]{4})\b[^;]*;(\s*return\s+0x([0-9A-Fa-f]{4})\b)?/g)) {
+        if (m[3]?.toLowerCase() !== m[1].toLowerCase()) insideMarks.add(key(parseInt(bank + m[1], 16)));
+    }
+    // A mark the C computes (`SOE_AT(b)`, the raycast's handlers) has its base as a literal: a ROM address of the bank.
+    // Only a literal passed as an argument counts: a `return 0x...` is a hand-over, an enum or #define value may be a task the
+    // C only starts.
+    if (/SOE_AT\(\s*\(?[a-z_]/.test(text)) for (const m of text.matchAll(/(?<!SOE_AT(?:_LOOP)?)[(,]\s*0x([89A-Fa-f][0-9A-Fa-f]{3})\b(?![0-9A-Fa-fUuLl])/g)) looseMarks.add(key(parseInt(bank + m[1], 16)));
+}
+const sortedMarks = [...insideMarks].sort((a, b) => a - b);
+/** A literal mark of a bound file inside [start, end]: the bound C runs (part of) that span. */
+function markIn(start: number, end: number): boolean {
+    let lo = 0, hi = sortedMarks.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (sortedMarks[mid] < start) lo = mid + 1; else hi = mid; }
+    return lo < sortedMarks.length && sortedMarks[lo] <= end;
+}
 const cAddr = new Set<number>();
 for (const f of cFiles) {
     const m = basename(f).match(/^([0-9A-Fa-f]{6})_/);
@@ -81,10 +118,11 @@ for (const f of cFiles) {
     for (const a of readFileSync(f, 'utf8').matchAll(/\$([89A-Fa-f][0-9A-Fa-f]):([0-9A-Fa-f]{4})/g)) cAddr.add(key(parseInt(a[1] + a[2], 16)));
 }
 
-type CState = 'bound' | 'sketch' | 'none';
+type CState = 'bound' | 'inside' | 'sketch' | 'none';
 interface Routine {
     name: string; start: number; end: number; bytes: number; insns: number; cycles: number; c: CState;
     calls: string[]; indirect: number; stackTricks: string[]; io: number; loop: boolean; layer: number;
+    fallsOn: boolean;   // its last instruction is a call or no transfer: the code goes on in the next span
 }
 const STACK_TRICKS = new Set(['tcs', 'tsc', 'per', 'pei']);
 const routines: Routine[] = [];
@@ -107,18 +145,28 @@ for (const f of readdirSync(CODE_DIR)) {
     const bound = boundEntries.has(start) || helperPcs.some(pc => pc >= start && pc <= end);
     routines.push({
         name: f.replace(/\.asm$/, ''), start, end, bytes: +h[5], insns: ins.length, cycles: cyc,
-        c: bound ? 'bound' : cAddr.has(start) ? 'sketch' : 'none',
+        c: bound ? 'bound' : markIn(start, end) || looseMarks.has(start) ? 'inside' : cAddr.has(start) ? 'sketch' : 'none',
         calls: [...new Set(ins.map(l => l.match(/^\s+js[lr](?:\.[bwl])?\s+([A-Za-z_]\w*)\s*$/)?.[1]).filter((x): x is string => !!x))],
         indirect: ins.filter(l => /^\s+(jmp|jsr|jml)(\.[bwl])?\s+[[(]/.test(l)).length,
         stackTricks: [...new Set(ins.map(mnem).filter(m => STACK_TRICKS.has(m)))],
         io: ins.filter(l => /\$(21|42|43)[0-9A-F]{2}\b/.test(l)).length,
         loop, layer: 0,
+        fallsOn: !/^(rts|rtl|rti|jmp|jml|bra|brl|stp|wai)$/.test(mnem(ins[ins.length - 1] ?? 'rts')),
     });
+}
+
+// The CDL splits a routine at each return address, so the piece after a C piece's JSL is C too (the raycast's handlers).
+routines.sort((a, b) => a.start - b.start);
+for (let i = 1; i < routines.length; i++) {
+    const p = routines[i - 1], r = routines[i];
+    if (r.c === 'bound' || r.c === 'inside' || p.end + 1 !== r.start || !p.fallsOn) continue;
+    if (p.c === 'inside' || (p.c === 'bound' && boundEntries.has(p.start) && !handsOver.has(p.start))) r.c = 'inside';
 }
 
 // Layers bottom-up over named calls; what never resolves calls itself through a cycle (recursion, mutual calls).
 const known = new Set(routines.map(r => r.name));
-const done = new Set(routines.filter(r => r.c === 'bound').map(r => r.name));
+const isC = (r: Routine) => r.c === 'bound' || r.c === 'inside';
+const done = new Set(routines.filter(isC).map(r => r.name));
 for (let layer = 1; ; layer++) {
     const now = routines.filter(r => !done.has(r.name) && r.calls.every(c => done.has(c) || !known.has(c)));
     if (!now.length) break;
@@ -132,11 +180,11 @@ const waits = routines.filter(r => NMI_WAITS.has(r.name)).reduce((s, r) => s + r
 const pct = (x: number, of = total) => (100 * x / of).toFixed(2) + ' %';
 const sum = (rs: Routine[], f: (r: Routine) => number) => rs.reduce((s, r) => s + f(r), 0);
 const by = (c: CState) => routines.filter(r => r.c === c);
-const open = routines.filter(r => r.c !== 'bound');
+const open = routines.filter(r => !isC(r));
 
 console.log(`C census: ${routines.length} routines, ${sum(routines, r => r.insns)} instructions (CDL library ${basename(lib).slice(0, 8)})`);
 console.log('\n| C | Routines | Instructions | Recorded cycles | Cycles without the NMI waits |\n|---|---:|---:|---:|---:|');
-for (const c of ['bound', 'sketch', 'none'] as CState[]) {
+for (const c of ['bound', 'inside', 'sketch', 'none'] as CState[]) {
     const rs = by(c);
     console.log(`| ${c} | ${rs.length} | ${sum(rs, r => r.insns)} | ${pct(sum(rs, r => r.cycles))} | ${pct(sum(rs.filter(r => !NMI_WAITS.has(r.name)), r => r.cycles), total - waits)} |`);
 }

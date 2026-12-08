@@ -5,31 +5,21 @@ size: 171
 kind: code
 category: 🧠
 name: oam_meta_sprite_assembler_continue
-title: Secondary iteration loop for packing subsequent sub-cels in multi-cel OAM meta-sprite descriptors
-confidence: likely
-tags: [unverified, rea-partial-read, widescreen, widescreen.oam, widescreen.cull]
-evidence: ["disasm: only the first ~20 instructions plus caller/callee names of the REA dossier were read (v0.387.7-12 batch); the purpose is inferred from those, not verified"]
+title: Sprite assembler, box test: whether a frame is off screen, fully on screen, or drawn chunk by chunk
+confidence: confirmed
+tags: [sprite, oam, culling, widescreen, widescreen.oam, widescreen.cull]
+evidence: ["disasm: whole body read 2026-11-09 and 2026-12-08: LDX #$7E; PHX; PLB; CMP #$03 on the chunk count, then the box at [$26]+2..5 against the screen", "C: part of reconstructed-c/80/809033_direct_sprite_draw_oam.c (G1 and the recomp walk check, 2026-12-08)"]
+see: [routines/direct_sprite_draw_oam.md, routines/oam_sprite_composite_blit_and_clip.md, routines/sprite_slice_clip_and_emit.md]
 ---
-Low confidence — Secondary iteration loop for packing subsequent sub-cels in multi-cel OAM meta-sprite descriptors.
+Not a routine of its own: the part of the sprite assembler (`direct_sprite_draw_oam`, `$80:9033`) after the entry,
+reached by falling in from `$80:904C` (PHB). It sets DB to `$7E` and decides how the frame is drawn:
 
-> Inferred from a partial read of the routine; names, purposes and variable roles below are hypotheses until the whole body is traced or tested.
+- fewer than 3 chunks: no box, every chunk is tested on its own (`$80:90F8`);
+- otherwise the box at `[$26]` + 2..5 (x, y signed from the position `$02` / `$04`; width, height) is tested against the
+  screen, X in [0, 256), Y in [0, 224), signed 16-bit: fully outside returns (`$90F2`: PLB, RTL), fully inside goes to
+  the unclipped emitter (`$80:92EB`, chunk positions added in 8 bits), anything else to the per-chunk tests (`$90F6`).
 
-Serves as the internal continuation loop for `$80:9040`.
-After initial bank setup and header decoding, this entrypoint iterates through the remaining sub-cels defined in a multi-part sprite descriptor.
-
-It unpacks relative X/Y offsets, cel dimension flags, and base tile indices, applying mirroring transformations and assembling OAM attribute words into WRAM buffer memory.
-
-## Callers
-- Internal branch from `$80:9040` (`oam_meta_sprite_assembler_with_clipping`)
-
-## Callees
-- `$80:96FE` (`obj_16x16_tile_allocate`)
-- `$80:A4B5` (`obj_tile_allocate`)
-
-## Variables and memory (hypotheses)
-- `$26` (Pointer to current sub-cel record in sprite definition)
-- `$AB00..$AC00` (OAM low table staging area)
-- `$9726..$9727` (OAM high table staging area)
+`$12` and `$14` keep the box's left and top edges.
 
 ## Widescreen notes
 

@@ -62,7 +62,7 @@ The low-level sprite rendering engine in Bank `$80` (`direct_sprite_draw_oam`) c
 ## 3. Clean C Reconstructed Implementation
 
 > **Reconstructed C Decompilation**:
-> Source moved to [`reconstructed-c/80/809033_sprite_clip_cull.c`](../../../reconstructed-c/80/809033_sprite_clip_cull.c).
+> Source moved to [`reconstructed-c/80/809033_direct_sprite_draw_oam.c`](../../../reconstructed-c/80/809033_direct_sprite_draw_oam.c).
 > [View in VFS: soe://rom/code/809033](soe://rom/code/809033?c=1&asm=0)
 
 

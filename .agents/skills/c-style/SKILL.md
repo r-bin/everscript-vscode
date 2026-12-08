@@ -78,7 +78,8 @@ before/after (script opcode 0x6E): `docs/reverse-engineering/c-readability.md`.
 The recomp runs this C on the host and charges it by walking the ROM's bytes between marks
 (the SecretOfEvermoreRecomp repository: soe_cost.c, and game-rtl.md §4b of its docs). G1 runs the ROM build, where all of
 this is a no-op, so a mistake here shows only as a replay desync:
-- **Marks.** `SOE_AT` at the entry, at every branch target the C takes (a loop head on every pass), and on the
+- **Marks.** Literal only: `SOE_AT(0x9101)`, never `SOE_AT(target)` or `SOE_AT(c ? a : b)` (the manifest and
+  check-marks read the source; write `if (big) SOE_AT(0x927A); else SOE_AT(0x919B);`). `SOE_AT` at the entry, at every branch target the C takes (a loop head on every pass), and on the
   fall-through of a branch when a later branch has the same target. An unmarked taken branch is walked as
   not taken; a mark the not-taken path also reaches (by falling in) makes the walk take the branch: put it on
   the taken path only. No mark after a path's RTL/RTS: the walk takes the code past it as the code it returns to. The last mark stays wanted: after a loop whose back branch targets it, mark the exit block before
@@ -95,6 +96,9 @@ this is a no-op, so a mistake here shows only as a replay desync:
   objdump); anything else (I/O, restructuring) needs G1. Ratings: `rate-files.mts --update <one name>`.
 - **Pushes.** The walk writes what PHA/PHX/PHY/PHP leave below S (the replays hash it) when it knows the
   value; for a register the asm loaded or computed, say it: `SOE_PUSH(0xD57B, a)` before the next mark.
+  **Loads.** An 8-bit index loaded from memory stops the walk at its next indexed read (the page cross needs the
+  value): name it with `SOE_LOAD(0x916C, r->y)`, the load's PC and what it read, before the next mark
+  (`80/809033_direct_sprite_draw_oam.c`, the tile cache's `LDY $7D51,x; SEP #$30; LDX $96A5,y`).
 - **Long loops.** A loop that can outlast a frame (a wait on the APU, a DMA a row, a checksum over a save slot):
   `SOE_AT_LOOP(0xPC, r)` at its head, with A (both bytes), X, Y and P exactly the asm's there; the recomp may hand
   the loop to the ROM at that head. **DB gates.** A row the manifest gates on DB (`wdb`) may declare
