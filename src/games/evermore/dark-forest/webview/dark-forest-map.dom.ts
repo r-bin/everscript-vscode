@@ -1,12 +1,16 @@
-// Ownership: Map mode SVG renderer (3 projections, connected room squares, draggable Boy,
-// goal reticle, normal + Wings route, OOB jump overlay) and Map Solver inspector panel.
+// Ownership: Map mode SVG renderer (3 projections, visible empty slots in 1:1 Exact,
+// connected room squares, draggable Boy, goal reticle, fastest foot + OOB + Wings routes
+// without clutter dots) and integrated Map Solver + Room 0x22 Step-Through inspector panel.
 
 import type { Maze } from '../model/maze';
 import { KEY_CELLS } from '../model/oob';
+import type { MovementSpeedProfile, StepTrigger } from '../model/oob';
 import { MAP_CELL_PX, computeProjection } from '../model/projection';
 import type { BoySpritePicture, MazeProjection, ProjectionMode, RoomPictures, RoomPlacement } from '../model/projection';
 import { mapNodeEquals, mapNodeLabel } from '../model/route-solver';
-import type { MapNode, RouteHop, SolvedMazeRoute } from '../model/route-solver';
+import type { MapNode, PortalLabel, RouteHop, SolvedMazeRoute, SpecialRoomId } from '../model/route-solver';
+import { describeRouteHop, renderOobStepMiniSvg } from './dark-forest-oob.dom';
+import type { MiniZoomMode, OobMapPicture } from './dark-forest-oob.dom';
 
 export interface MapPicture {
     id: number;
@@ -24,16 +28,22 @@ export interface MapMazeView {
     extrasKept: number[];
 }
 
+export type TodoStopId = 'waterfall' | 'alchemist' | 'doubles' | 'oglin' | 'timberdrake';
+export type RouteDisplayMode = 'off' | 'foot' | 'oob' | 'both';
+
 export interface SolverUiState {
     start: MapNode;
     goal: MapNode;
+    visitWaterfall: boolean;
     visitAlchemist: boolean;
+    visitDoubles: boolean;
     visitOglin: boolean;
+    visitTimberdrake: boolean;
     wings: number;
-    showOob: boolean;
+    stepTrack: 'oob' | 'foot';
+    stepIndex: number;
+    miniZoom: MiniZoomMode;
 }
-
-export type RouteOverlayMode = 'off' | 'shortest' | 'all';
 
 const esc = (s: unknown): string =>
     String(s == null ? '' : s).replace(
@@ -151,11 +161,13 @@ export function renderMapSvg(opts: {
     roomPictures: RoomPictures | null;
     boySprite: BoySpritePicture | null;
     projectionMode: ProjectionMode;
-    routeOverlay: RouteOverlayMode;
+    routeDisplay: RouteDisplayMode;
+    showAltRoutes: boolean;
     selectedTemplate: number | null;
     solver: SolverUiState;
-    normalRoute: SolvedMazeRoute;
+    footRoute: SolvedMazeRoute;
     oobRoute: SolvedMazeRoute | null;
+    activeStep?: RouteHop | null;
 }): { html: string; projection: MazeProjection } {
     const {
         maze,
@@ -165,16 +177,20 @@ export function renderMapSvg(opts: {
         roomPictures,
         boySprite,
         projectionMode,
-        routeOverlay,
+        routeDisplay,
+        showAltRoutes,
         selectedTemplate,
         solver,
-        normalRoute,
+        footRoute,
         oobRoute,
+        activeStep,
     } = opts;
 
     const C = MAP_CELL_PX;
     const cells = new Map(mazeView.cells);
-    const oobNodes = solver.showOob && oobRoute && oobRoute.reachable ? oobRoute.nodes : [];
+    const showFoot = routeDisplay === 'foot' || routeDisplay === 'both';
+    const showOob = routeDisplay === 'oob' || routeDisplay === 'both';
+    const oobNodes = showOob && oobRoute && oobRoute.reachable ? oobRoute.nodes : [];
     const extraCells = oobNodes.filter((n): n is { kind: 'cell'; cell: number } => n.kind === 'cell').map((n) => n.cell);
     const proj = computeProjection(maze, projectionMode, extraCells);
 
@@ -189,6 +205,9 @@ export function renderMapSvg(opts: {
         '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-info)"/></marker>' +
         '</defs>',
     ];
+
+    const roomOccupies = (sx: number, sy: number): boolean =>
+        proj.rooms.some((r) => sx >= r.x && sx < r.x + r.w && sy >= r.y && sy < r.y + r.h);
 
     if (proj.showRuler) {
         const rx = proj.rulerX;
@@ -213,13 +232,18 @@ export function renderMapSvg(opts: {
             out.push(`<rect class="dfo-ruler-bg" x="${rx}" y="${y}" width="36" height="${C}"/>`);
             out.push(`<text class="dfo-ruler-text" x="${gx - 6}" y="${y + C / 2 + 4}" text-anchor="end">${lbl}</text>`);
         }
+        const exactCls = proj.mode === 'exact' ? ' is-exact' : '';
         for (const r of proj.emptyGridRows) {
             const y = proj.rowY.get(r);
             if (y === undefined) continue;
             for (let col = 0; col < 10; col++) {
                 const c = r * 10 + col;
                 if (!cells.has(c)) {
-                    out.push(`<rect class="dfo-empty-slot" x="${gx + col * C + 2}" y="${y + 2}" width="${C - 4}" height="${C - 4}" rx="2"/>`);
+                    const ex = gx + col * C;
+                    out.push(`<rect class="dfo-empty-slot${exactCls}" x="${ex + 2}" y="${y + 2}" width="${C - 4}" height="${C - 4}" rx="2"/>`);
+                    if (proj.mode === 'exact' && !roomOccupies(ex + C / 2, y + C / 2)) {
+                        out.push(`<text class="dfo-empty-num" x="${ex + 6}" y="${y + C - 6}">${c}</text>`);
+                    }
                 }
             }
         }
@@ -234,8 +258,8 @@ export function renderMapSvg(opts: {
         }
     }
 
-    // Highlight OOB void cells visited on the map.
-    if (solver.showOob && oobRoute && oobRoute.reachable) {
+    // Subtle outlines for void cells traversed by the OOB route.
+    if (showOob && oobRoute && oobRoute.reachable) {
         const voidSeen = new Set<number>();
         for (const c of extraCells) {
             if (cells.has(c) || voidSeen.has(c)) continue;
@@ -304,7 +328,7 @@ export function renderMapSvg(opts: {
     for (const r of proj.rooms) drawRoomTile(r);
 
     // Alternate longer paths through loops.
-    if (routeOverlay === 'all' && mazeView.altRoutes) {
+    if (showAltRoutes && routeDisplay !== 'off' && mazeView.altRoutes) {
         for (const r of mazeView.altRoutes) {
             if (r.length < 2) continue;
             const pts = r.map((c) => {
@@ -315,35 +339,28 @@ export function renderMapSvg(opts: {
         }
     }
 
-    // Active fastest normal route.
-    if (routeOverlay !== 'off' && normalRoute.reachable && normalRoute.hops.length > 0) {
-        out.push(...renderRouteHops(proj, normalRoute.hops, 'dfo-route', 'dfo-arrow-wing'));
+    // Fastest route by foot.
+    if (showFoot && footRoute.reachable && footRoute.hops.length > 0) {
+        out.push(...renderRouteHops(proj, footRoute.hops, 'dfo-route', 'dfo-arrow-wing'));
     }
 
-    // OOB jump route overlay (lines + visited room/void dots).
-    if (solver.showOob && oobRoute && oobRoute.reachable) {
-        if (oobRoute.hops.length > 0) {
-            out.push(...renderRouteHops(proj, oobRoute.hops, 'dfo-map-oob-line', 'dfo-arrow-wing'));
-        }
-        const visitOrder = new Map<string, { node: MapNode; steps: number[]; isVoid: boolean; portal?: string }>();
-        oobRoute.nodes.forEach((n, idx) => {
-            const portal = idx > 0 ? oobRoute.hops[idx - 1].roomPortal : oobRoute.hops[0]?.roomPortal;
-            const k = `${mapNodeEquals(n, { kind: 'room', room: 'doubles' }) && proj.mode !== 'ingame' ? `${n.kind}:doubles:${portal ?? 'doubles'}` : `${n.kind}:${n.kind === 'room' ? n.room : n.cell}`}`;
-            const cur = visitOrder.get(k);
-            const isVoid = n.kind === 'cell' && !cells.has(n.cell);
-            if (cur) cur.steps.push(idx);
-            else visitOrder.set(k, { node: n, steps: [idx], isVoid, portal });
-        });
-        for (const v of visitOrder.values()) {
-            const [cx, cy] = proj.nodeCenter(v.node, v.portal as RouteHop['roomPortal']);
-            const r = v.isVoid ? 6.5 : 5;
-            const lbl = `${mapNodeLabel(v.node)}${v.isVoid ? ' (void)' : ''} · step ${v.steps.join(', ')}`;
-            out.push(`<circle class="dfo-map-oob-dot${v.isVoid ? ' is-void' : ''}" cx="${cx}" cy="${cy}" r="${r}"><title>${esc(lbl)}</title></circle>`);
-            if (v.isVoid && v.node.kind === 'cell') {
-                const tag = `#${v.node.cell}*`;
-                const tw = tag.length * 6 + 8;
-                out.push(`<rect class="dfo-map-oob-tag-bg" x="${cx - tw / 2}" y="${cy + 9}" width="${tw}" height="14" rx="2"/>`);
-                out.push(`<text class="dfo-map-oob-tag" x="${cx}" y="${cy + 19}" text-anchor="middle">${esc(tag)}</text>`);
+    // Fastest route with OOB (clean polyline without per-step dots).
+    if (showOob && oobRoute && oobRoute.reachable && oobRoute.hops.length > 0) {
+        out.push(...renderRouteHops(proj, oobRoute.hops, 'dfo-map-oob-line', 'dfo-arrow-wing'));
+    }
+
+    // Sync highlight for focused Solver step-through target node on main maze map.
+    if (activeStep) {
+        const tgt = activeStep.to;
+        if (tgt.kind === 'cell') {
+            const p = proj.cellPos(tgt.cell);
+            out.push(`<rect class="dfo-step-focus-ring" x="${p.x + 2}" y="${p.y + 2}" width="${C - 4}" height="${C - 4}" rx="4"/>`);
+        } else {
+            const rm = (tgt.room === 'doubles' && proj.mode !== 'ingame' && activeStep.roomPortal === 'bridge'
+                ? proj.rooms.find((r) => r.slot === 'bridge')
+                : proj.rooms.find((r) => r.id === tgt.room)) ?? proj.rooms[0];
+            if (rm) {
+                out.push(`<rect class="dfo-step-focus-ring" x="${rm.x - 1}" y="${rm.y - 1}" width="${rm.w + 2}" height="${rm.h + 2}" rx="4"/>`);
             }
         }
     }
@@ -356,7 +373,8 @@ export function renderMapSvg(opts: {
     }
 
     // Goal reticle (frames the target room or cell square cleanly without obscuring labels).
-    const goalPortal = normalRoute.hops.length ? normalRoute.hops[normalRoute.hops.length - 1].roomPortal : undefined;
+    const activeGoalRoute = showFoot && footRoute.reachable ? footRoute : (oobRoute && oobRoute.reachable ? oobRoute : footRoute);
+    const goalPortal = activeGoalRoute.hops.length ? activeGoalRoute.hops[activeGoalRoute.hops.length - 1].roomPortal : undefined;
     if (solver.goal.kind === 'room') {
         const goalRoomId = solver.goal.room;
         const goalRoom = (goalRoomId === 'doubles' && proj.mode !== 'ingame' && goalPortal === 'bridge'
@@ -374,9 +392,9 @@ export function renderMapSvg(opts: {
     out.push('<circle class="dfo-drop-ring" id="dfo-boy-drop-ring" cx="0" cy="0" r="22" hidden/>');
 
     // Draggable Boy marker at solver.start.
-    const startPortal = normalRoute.hops.length ? normalRoute.hops[0].roomPortal : undefined;
+    const startPortal = activeGoalRoute.hops.length ? activeGoalRoute.hops[0].roomPortal : undefined;
     const [bx, by] = proj.nodeCenter(solver.start, startPortal);
-    out.push(`<g class="dfo-boy-marker" id="dfo-boy-marker" data-dfo-boy="1">`);
+    out.push('<g class="dfo-boy-marker" id="dfo-boy-marker" data-dfo-boy="1">');
     out.push(`<title>Boy start: ${esc(mapNodeLabel(solver.start))} — drag &amp; drop onto any cell or room</title>`);
     out.push(renderBoyMarkerContent(bx, by, boySprite));
     out.push('</g>');
@@ -385,17 +403,109 @@ export function renderMapSvg(opts: {
     return { html: out.join(''), projection: proj };
 }
 
+export interface TodoItemSpec {
+    id: TodoStopId;
+    label: string;
+    checked: boolean;
+    mandatory: boolean;
+    badge: string;
+}
+
+export function buildChronologicalTodo(opts: {
+    maze: Maze;
+    solver: SolverUiState;
+    reverseMode: boolean;
+    routeDisplay: RouteDisplayMode;
+}): TodoItemSpec[] {
+    const { maze, solver, reverseMode, routeDisplay } = opts;
+    const hasAlch = maze.cells.has(KEY_CELLS.alchemist);
+    const hasOglin = maze.cells.has(KEY_CELLS.oglin);
+    const startRoom = solver.start.kind === 'room' ? solver.start.room : null;
+    const goalRoom = solver.goal.kind === 'room' ? solver.goal.room : null;
+    const startPart = solver.start.kind === 'cell' ? (solver.start.cell < 140 ? 1 : 2) : (startRoom === 'waterfall' ? 1 : startRoom === 'timberdrake' ? 2 : 0);
+    const goalPart = solver.goal.kind === 'cell' ? (solver.goal.cell < 140 ? 1 : 2) : (goalRoom === 'waterfall' ? 1 : goalRoom === 'timberdrake' ? 2 : 0);
+    const footCrossesParts = (startPart === 1 && goalPart === 2) || (startPart === 2 && goalPart === 1);
+
+    const defs: Record<TodoStopId, { label: string; node: MapNode; optChecked: boolean; absent?: boolean }> = {
+        waterfall: { label: 'Waterfall (0x21)', node: { kind: 'room', room: 'waterfall' }, optChecked: solver.visitWaterfall },
+        alchemist: { label: 'Alchemist (#95)', node: { kind: 'cell', cell: KEY_CELLS.alchemist }, optChecked: solver.visitAlchemist, absent: !hasAlch },
+        doubles: { label: 'Doubles (0x1F)', node: { kind: 'room', room: 'doubles' }, optChecked: solver.visitDoubles },
+        oglin: { label: 'Oglin (#155)', node: { kind: 'cell', cell: KEY_CELLS.oglin }, optChecked: solver.visitOglin, absent: !hasOglin },
+        timberdrake: { label: 'Timberdrake (0x20)', node: { kind: 'room', room: 'timberdrake' }, optChecked: solver.visitTimberdrake },
+    };
+
+    const order: TodoStopId[] = reverseMode
+        ? ['timberdrake', 'oglin', 'doubles', 'alchemist', 'waterfall']
+        : ['waterfall', 'alchemist', 'doubles', 'oglin', 'timberdrake'];
+
+    return order.map((id) => {
+        const d = defs[id];
+        if (mapNodeEquals(solver.start, d.node)) {
+            return { id, label: d.label, checked: true, mandatory: true, badge: 'Start' };
+        }
+        if (mapNodeEquals(solver.goal, d.node)) {
+            return { id, label: d.label, checked: true, mandatory: true, badge: 'Goal' };
+        }
+        if (d.absent) {
+            return { id, label: d.label, checked: false, mandatory: true, badge: 'Not in maze' };
+        }
+        if (id === 'doubles' && footCrossesParts && routeDisplay === 'foot') {
+            return { id, label: d.label, checked: true, mandatory: true, badge: 'Required on foot' };
+        }
+        return {
+            id,
+            label: d.label,
+            checked: d.optChecked,
+            mandatory: false,
+            badge: id === 'doubles' ? 'Skip w/ OOB' : 'Optional',
+        };
+    });
+}
+
+export function resolveStepRoute(
+    solver: SolverUiState,
+    routeDisplay: RouteDisplayMode,
+    footRoute: SolvedMazeRoute,
+    oobRoute: SolvedMazeRoute | null,
+): { track: 'oob' | 'foot'; route: SolvedMazeRoute } {
+    if (solver.stepTrack === 'foot' && footRoute.reachable) return { track: 'foot', route: footRoute };
+    if (solver.stepTrack === 'oob' && oobRoute && oobRoute.reachable) return { track: 'oob', route: oobRoute };
+    if (routeDisplay === 'foot' && footRoute.reachable) return { track: 'foot', route: footRoute };
+    if (oobRoute && oobRoute.reachable) return { track: 'oob', route: oobRoute };
+    return { track: 'foot', route: footRoute };
+}
+
 export function renderMapSolverPanel(opts: {
     maze: Maze;
     projectionMode: ProjectionMode;
+    reverseMode: boolean;
+    routeDisplay: RouteDisplayMode;
+    speed: MovementSpeedProfile;
     solver: SolverUiState;
-    normalRoute: SolvedMazeRoute;
+    footRoute: SolvedMazeRoute;
     oobRoute: SolvedMazeRoute | null;
+    oobMap: OobMapPicture | null;
+    stepTriggers: readonly StepTrigger[];
+    boySprite: BoySpritePicture | null;
 }): string {
-    const { maze, projectionMode, solver, normalRoute, oobRoute } = opts;
-    const hasAlch = maze.cells.has(KEY_CELLS.alchemist);
-    const hasOglin = maze.cells.has(KEY_CELLS.oglin);
-    const isDefaultStart = solver.start.kind === 'room' && solver.start.room === 'waterfall';
+    const {
+        maze,
+        projectionMode,
+        reverseMode,
+        routeDisplay,
+        speed,
+        solver,
+        footRoute,
+        oobRoute,
+        oobMap,
+        stepTriggers,
+        boySprite,
+    } = opts;
+
+    const defaultStartRoom: SpecialRoomId = reverseMode ? 'timberdrake' : 'waterfall';
+    const isDefaultStart = solver.start.kind === 'room' && solver.start.room === defaultStartRoom;
+    const resetLabel = reverseMode ? 'Reset to Timberdrake' : 'Reset to Waterfall';
+
     const quickBtn = (room: 'timberdrake' | 'doubles' | 'waterfall', label: string) => {
         const sel = solver.goal.kind === 'room' && solver.goal.room === room ? ' is-sel' : '';
         return `<button type="button" class="dfo-seg-btn${sel}" data-dfo-solve-quick-goal="${room}">${label}</button>`;
@@ -405,67 +515,111 @@ export function renderMapSolverPanel(opts: {
         return `<button type="button" class="dfo-seg-btn${sel}" data-dfo-wings="${w}">${w}</button>`;
     }).join('');
 
-    const visitedCellsSeq = oobRoute && oobRoute.reachable
-        ? oobRoute.nodes
-            .map((n) => (n.kind === 'room' ? n.room : `#${n.cell}${maze.cells.has(n.cell) ? '' : '*'}`))
-            .join(' → ')
-        : '';
+    const todos = buildChronologicalTodo({ maze, solver, reverseMode, routeDisplay });
+    const todoHtml = todos.map((t) => (
+        `<label class="dfo-check dfo-todo-item${t.mandatory ? ' is-mandatory is-disabled' : ''}">` +
+        `<span class="dfo-leg-item"><input type="checkbox" data-dfo-todo="${t.id}"${t.checked ? ' checked' : ''}${t.mandatory ? ' disabled' : ''}><span>${esc(t.label)}</span></span>` +
+        `<span class="dfo-todo-badge">${esc(t.badge)}</span>` +
+        '</label>'
+    )).join('');
 
-    const saved = oobRoute && oobRoute.reachable && normalRoute.reachable
-        ? Math.max(0, normalRoute.totalSec - oobRoute.totalSec)
+    const saved = oobRoute && oobRoute.reachable && footRoute.reachable
+        ? Math.max(0, footRoute.totalSec - oobRoute.totalSec)
         : 0;
+
+    const resolved = resolveStepRoute(solver, routeDisplay, footRoute, oobRoute);
+    const stepRoute = resolved.route;
+    const hops = stepRoute.reachable ? stepRoute.hops : [];
+    const stepIdx = hops.length ? Math.max(0, Math.min(hops.length - 1, solver.stepIndex)) : -1;
+    const activeHop = stepIdx >= 0 ? hops[stepIdx] : null;
+    const nextHop = stepIdx >= 0 && stepIdx + 1 < hops.length ? hops[stepIdx + 1] : null;
+
+    const stepRows = hops.map((h, i) => {
+        const cls = `dfo-oob-row${i === stepIdx ? ' is-focus' : ''}${h.kind === 'oob' ? ' is-opt' : ''}`;
+        const act = h.kind === 'wing'
+            ? 'Wings warp'
+            : h.kind === 'enter'
+                ? `Enter (${h.roomPortal ?? 'room'})`
+                : `#${h.triggerIndex ?? '?'} ${h.oobStep ? (h.oobStep.trigger.delta > 0 ? `+${h.oobStep.trigger.delta}` : h.oobStep.trigger.delta) : ''}${h.kind === 'oob' ? ' OOB' : ''}`;
+        const toTxt = h.to.kind === 'room' ? h.to.room : `#${h.to.cell}${h.isVoid ? '*' : ''}`;
+        const pxTxt = h.distPx && h.distPx > 0 ? `${Math.round(h.distPx)}px · ` : '';
+        return (
+            `<tr class="${cls}" data-dfo-step-idx="${i}">` +
+            `<td class="dfo-mono">${i + 1}</td>` +
+            `<td class="dfo-mono">${esc(act)}</td>` +
+            `<td class="dfo-mono">${esc(toTxt)}</td>` +
+            `<td class="dfo-mono">${pxTxt}${h.sec.toFixed(1)}s</td>` +
+            '</tr>'
+        );
+    }).join('');
 
     return (
         '<div class="dfo-stat-card">' +
         '<div class="dfo-solver-row">' +
-        '<span class="dfo-stat-h">Start (Boy)</span>' +
-        `<button type="button" class="dfo-btn dfo-btn-sm" id="dfo-solve-reset-start"${isDefaultStart ? ' disabled' : ''}>Reset to Waterfall</button>` +
+        `<span class="dfo-stat-h">Start &amp; Goal${reverseMode ? ' · Reverse' : ''}</span>` +
+        `<button type="button" class="dfo-btn dfo-btn-sm" id="dfo-solve-reset-start"${isDefaultStart ? ' disabled' : ''}>${esc(resetLabel)}</button>` +
         '</div>' +
-        `<div class="dfo-kv"><span class="dfo-kv-k">Location</span><span class="dfo-kv-v">${esc(mapNodeLabel(solver.start))}</span></div>` +
-        '<div class="dfo-hint">Drag the Boy on the map to any cell or room square.</div>' +
+        '<div class="dfo-kv">' +
+        `<span class="dfo-kv-k">Start (drag Boy)</span><span class="dfo-kv-v">${esc(mapNodeLabel(solver.start))}</span>` +
+        `<span class="dfo-kv-k">Goal (click tile)</span><span class="dfo-kv-v">${esc(mapNodeLabel(solver.goal))}</span>` +
         '</div>' +
-
-        '<div class="dfo-stat-card">' +
-        '<div class="dfo-stat-h">Goal (Click Any Tile)</div>' +
-        `<div class="dfo-kv"><span class="dfo-kv-k">Target</span><span class="dfo-kv-v">${esc(mapNodeLabel(solver.goal))}</span></div>` +
         '<div class="dfo-seg dfo-seg-full" role="group" aria-label="Quick goal">' +
         quickBtn('timberdrake', 'Timberdrake') +
         quickBtn('doubles', 'Doubles') +
         quickBtn('waterfall', 'Waterfall') +
         '</div>' +
-        '<div class="dfo-hint">Click any cell or room square on the map to navigate to it.</div>' +
         '</div>' +
 
         '<div class="dfo-stat-card">' +
-        '<div class="dfo-stat-h">Wings &amp; Waypoints</div>' +
+        `<div class="dfo-stat-h">Things to Do (${reverseMode ? 'Reverse Order' : 'Chronological'})</div>` +
+        `<div class="dfo-todo-list">${todoHtml}</div>` +
         '<div class="dfo-field">' +
-        '<span class="dfo-label">Wings (0…6)</span>' +
+        '<span class="dfo-label">Wings of Serenity (0…6)</span>' +
         `<div class="dfo-seg dfo-seg-7" role="group" aria-label="Wings count">${wingBtns}</div>` +
-        '<div class="dfo-hint">Part 1 entry Wings → Waterfall (0x21) · Part 2 entry Wings → Doubles (0x1F).</div>' +
+        '<div class="dfo-hint">Part 1 entry → Waterfall; Part 2 → Doubles W; rooms clear Wings; OOB keeps anchor.</div>' +
         '</div>' +
-        '<div class="dfo-checks">' +
-        `<label class="dfo-check${hasAlch ? '' : ' is-disabled'}" title="Route via Alchemy Vendor (#95)"><input type="checkbox" id="dfo-solve-alchemist"${solver.visitAlchemist ? ' checked' : ''}${hasAlch ? '' : ' disabled'}><span>Alchemist (#95)${hasAlch ? '' : ' (not in maze)'}</span></label>` +
-        `<label class="dfo-check${hasOglin ? '' : ' is-disabled'}" title="Route via Oglin (#155)"><input type="checkbox" id="dfo-solve-oglin"${solver.visitOglin ? ' checked' : ''}${hasOglin ? '' : ' disabled'}><span>Oglin (#155)${hasOglin ? '' : ' (not in maze)'}</span></label>` +
-        `<label class="dfo-check" title="Overlay the fastest out-of-bounds jump sequence (lines &amp; dots) on the map"><input type="checkbox" id="dfo-solve-oob"${solver.showOob ? ' checked' : ''}><span>Show OOB jumps on map</span></label>` +
         '</div>' +
-        (solver.showOob && projectionMode !== 'exact'
-            ? '<div class="dfo-solver-row"><span class="dfo-hint">OOB jumps cross void rows best seen in 1:1 Exact.</span><button type="button" class="dfo-btn dfo-btn-sm" id="dfo-solve-use-exact">1:1 Exact</button></div>'
+
+        '<div class="dfo-stat-card">' +
+        `<div class="dfo-stat-h">Fastest Routes · ${esc(speed.label)}</div>` +
+        '<div class="dfo-kv">' +
+        `<span class="dfo-kv-k"><span class="dfo-leg-item"><span class="dfo-swatch is-foot"></span><span>By foot</span></span></span>` +
+        `<span class="dfo-kv-v">${footRoute.reachable ? `${footRoute.totalSec.toFixed(1)} s (${Math.round(footRoute.totalDistPx)} px · ${footRoute.totalSteps} hops)` : 'Unreachable'}</span>` +
+        (oobRoute
+            ? `<span class="dfo-kv-k"><span class="dfo-leg-item"><span class="dfo-swatch is-oob"></span><span>With OOB</span></span></span>` +
+              `<span class="dfo-kv-v">${oobRoute.reachable ? `${oobRoute.totalSec.toFixed(1)} s (${Math.round(oobRoute.totalDistPx)} px · ${oobRoute.totalSteps} hops)` : 'Unreachable'}</span>`
+            : '') +
+        (saved > 0 ? `<span class="dfo-kv-k">OOB time saved</span><span class="dfo-kv-v">−${saved.toFixed(1)} s</span>` : '') +
+        `<span class="dfo-kv-k">Wings used</span><span class="dfo-kv-v">${stepRoute.wingsUsed} / ${solver.wings}</span>` +
+        '</div>' +
+        (oobRoute && oobRoute.reachable && projectionMode !== 'exact'
+            ? '<div class="dfo-solver-row"><span class="dfo-hint">See empty tiles &amp; OOB void jumps in 1:1 Exact.</span><button type="button" class="dfo-btn dfo-btn-sm" id="dfo-solve-use-exact">1:1 Exact</button></div>'
             : '') +
         '</div>' +
 
         '<div class="dfo-stat-card">' +
-        '<div class="dfo-stat-h">Fastest Route</div>' +
-        '<div class="dfo-kv">' +
-        `<span class="dfo-kv-k">Normal route</span><span class="dfo-kv-v">${normalRoute.reachable ? `${normalRoute.totalSec.toFixed(1)} s (${normalRoute.totalSteps} hops)` : 'Unreachable'}</span>` +
-        `<span class="dfo-kv-k">Wings used</span><span class="dfo-kv-v">${normalRoute.wingsUsed} / ${solver.wings}</span>` +
-        (solver.showOob && oobRoute
-            ? `<span class="dfo-kv-k">OOB route</span><span class="dfo-kv-v">${oobRoute.reachable ? `${oobRoute.totalSec.toFixed(1)} s (${oobRoute.totalSteps} hops)` : 'Unreachable'}</span>`
-            : '') +
-        (saved > 0 ? `<span class="dfo-kv-k">OOB saved</span><span class="dfo-kv-v">−${saved.toFixed(1)} s</span>` : '') +
+        '<div class="dfo-solver-row">' +
+        '<span class="dfo-stat-h">Where to Run</span>' +
+        '<div class="dfo-seg" role="group" aria-label="Step route track">' +
+        `<button type="button" class="dfo-btn dfo-btn-sm${resolved.track === 'oob' ? ' dfo-btn-primary' : ''}" data-dfo-step-track="oob"${oobRoute && oobRoute.reachable ? '' : ' disabled'}>OOB</button>` +
+        `<button type="button" class="dfo-btn dfo-btn-sm${resolved.track === 'foot' ? ' dfo-btn-primary' : ''}" data-dfo-step-track="foot"${footRoute.reachable ? '' : ' disabled'}>Foot</button>` +
         '</div>' +
-        (visitedCellsSeq
-            ? `<div class="dfo-note"><span class="dfo-dim">OOB path (* void):</span> <span class="dfo-mono">${esc(visitedCellsSeq)}</span></div>`
-            : '') +
+        '<div class="dfo-seg" role="group" aria-label="Room 0x22 zoom">' +
+        `<button type="button" class="dfo-btn dfo-btn-sm${solver.miniZoom === 'step' ? ' dfo-btn-primary' : ''}" data-dfo-mini-zoom="step">Step</button>` +
+        `<button type="button" class="dfo-btn dfo-btn-sm${solver.miniZoom === 'room' ? ' dfo-btn-primary' : ''}" data-dfo-mini-zoom="room">Room</button>` +
+        '</div>' +
+        '</div>' +
+        '<div class="dfo-step-nav">' +
+        `<button type="button" class="dfo-btn dfo-btn-sm" id="dfo-step-prev"${stepIdx <= 0 ? ' disabled' : ''}>◀ Prev</button>` +
+        `<span class="dfo-step-counter">${hops.length ? `Step ${stepIdx + 1} / ${hops.length}` : '0 / 0'}</span>` +
+        `<button type="button" class="dfo-btn dfo-btn-sm dfo-btn-primary" id="dfo-step-next"${stepIdx < 0 || stepIdx >= hops.length - 1 ? ' disabled' : ''}>Next ▶</button>` +
+        `<button type="button" class="dfo-btn dfo-btn-sm" id="dfo-step-reset"${stepIdx <= 0 ? ' disabled' : ''}>Reset</button>` +
+        '</div>' +
+        (activeHop ? `<div class="dfo-oob-callout"><div class="dfo-oob-callout-txt">${esc(describeRouteHop(activeHop, stepIdx, hops.length, speed))}</div></div>` : '') +
+        `<div class="dfo-step-mini-wrap">${renderOobStepMiniSvg({ maze, hop: activeHop, nextHop, oobMap, stepTriggers, boySprite, zoomMode: solver.miniZoom })}</div>` +
+        (stepRows
+            ? `<div class="dfo-step-table-wrap"><table class="dfo-oob-table"><thead><tr><th>#</th><th>Step</th><th>To</th><th>Cost</th></tr></thead><tbody>${stepRows}</tbody></table></div>`
+            : '<div class="dfo-dim">No route steps available for these endpoints.</div>') +
         '</div>'
     );
 }

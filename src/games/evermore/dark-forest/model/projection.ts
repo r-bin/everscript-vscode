@@ -355,9 +355,10 @@ function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells
         });
     }
 
-    // Place the inter-forest gap band where it never overlaps the Timberdrake square.
+    // In 1:1 Exact, show every empty tile before rooms 150+ with no covering gap band.
+    // Place the inter-forest gap band in 1:1 Compact where it never overlaps Timberdrake.
     let gapBand: GapBand | null = null;
-    if (hasGap) {
+    if (hasGap && mode === 'compact') {
         const spanTxt = summary.emptyRows === 1
             ? `Row ${gapStart * 10}–${gapStart * 10 + 9}`
             : `Rows ${gapStart * 10}–${gapEnd * 10 + 9}`;
@@ -366,24 +367,18 @@ function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells
             : '';
         const label = `Forest Gap · ${spanTxt}${distTxt}`;
 
-        if (mode === 'exact' && summary.emptyRows > 1) {
-            const gy = (rowY.get(gapStart) ?? gridY) + 4;
-            const gh = Math.max(24, (summary.emptyRows - 1) * C - 8);
-            gapBand = { x: gridX, y: gy, w: 10 * C, h: gh, label };
-        } else {
-            const bandY = (collapsedGapY >= 0 ? collapsedGapY : (rowY.get(gapStart) ?? gridY)) + 4;
-            const bandH = C - 8;
-            if (timberCol >= 0 && Math.abs(bandY - 4 - timberY) < C) {
-                const leftCols = Math.max(0, timberCol);
-                const rightCols = Math.max(0, 9 - timberCol);
-                if (leftCols >= rightCols && leftCols > 0) {
-                    gapBand = { x: gridX, y: bandY, w: leftCols * C - 4, h: bandH, label };
-                } else if (rightCols > 0) {
-                    gapBand = { x: gridX + (timberCol + 1) * C + 4, y: bandY, w: rightCols * C - 4, h: bandH, label };
-                }
-            } else {
-                gapBand = { x: gridX, y: bandY, w: 10 * C, h: bandH, label };
+        const bandY = (collapsedGapY >= 0 ? collapsedGapY : (rowY.get(gapStart) ?? gridY)) + 4;
+        const bandH = C - 8;
+        if (timberCol >= 0 && Math.abs(bandY - 4 - timberY) < C) {
+            const leftCols = Math.max(0, timberCol);
+            const rightCols = Math.max(0, 9 - timberCol);
+            if (leftCols >= rightCols && leftCols > 0) {
+                gapBand = { x: gridX, y: bandY, w: leftCols * C - 4, h: bandH, label };
+            } else if (rightCols > 0) {
+                gapBand = { x: gridX + (timberCol + 1) * C + 4, y: bandY, w: rightCols * C - 4, h: bandH, label };
             }
+        } else {
+            gapBand = { x: gridX, y: bandY, w: 10 * C, h: bandH, label };
         }
     }
 

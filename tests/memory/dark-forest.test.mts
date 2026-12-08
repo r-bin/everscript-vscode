@@ -328,10 +328,11 @@ async function dom(buf: Buffer | null) {
         const railText = await page.locator('.dfo-rail').innerText();
         assert.ok(railText.includes('Jamis Buck') && railText.includes('Binary Tree') && railText.includes('Wandering'), railText);
         assert.strictEqual(await page.locator('[data-dfo-algo]').count(), 6);
-        assert.strictEqual(await page.locator('[data-dfo-mode]').count(), 3);
+        assert.strictEqual(await page.locator('[data-dfo-mode]').count(), 2, 'Map & Test Maze modes only (OOB Solver integrated into Solver)');
         if (!buf) {
             // Verify No-ROM empty state + Switch ROM button, then inject synthetic ROM data for full UI tests.
             assert.ok(await page.locator('#dfo-switch-rom').isVisible(), 'Switch ROM button visible when no ROM');
+            await shot('forest-no-rom.png');
             await page.click('#dfo-switch-rom');
             const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string }> }).__posted.splice(0));
             assert.ok(asked.some((m) => m.command === 'switchRom'), 'Switch ROM button posts switchRom');
@@ -347,14 +348,20 @@ async function dom(buf: Buffer | null) {
         }
         assert.strictEqual(await page.locator('.dfo-top #dfo-levels').count(), 0, 'difficulty moved out of top bar');
         assert.strictEqual(await page.locator('#dfo-panel-settings #dfo-levels').count(), 1, 'difficulty lives in right Settings panel');
-        assert.strictEqual(await page.locator('#dfo-panel-settings #dfo-proj').count(), 1, 'projection selector lives in right Settings panel');
+        assert.strictEqual(await page.locator('.dfo-top #dfo-proj').count(), 1, 'projection selector lives on top header');
+        assert.strictEqual(await page.locator('#dfo-panel-settings #dfo-proj').count(), 0, 'projection removed from Settings panel');
         assert.strictEqual(await page.locator('[data-dfo-proj="ingame"].is-sel').count(), 1, 'In-Game projection is default');
+        assert.strictEqual(await page.locator('[data-dfo-route="both"].is-sel').count(), 1, 'Both paths shown by default');
+        assert.strictEqual(await page.locator('#dfo-speed').count(), 1, 'movement speed selector in Settings');
+        assert.strictEqual(await page.locator('#dfo-reverse').count(), 1, 'Reverse mode checkbox in Settings');
         assert.ok((await page.locator('.dfo-grid [data-dfo-cell]').count()) > 0);
         assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="waterfall"]').count()) >= 1, 'Waterfall room square shown');
         assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="doubles"]').count()) >= 1, 'Doubles room square shown');
         assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="timberdrake"].is-goal').count()) >= 1, 'Timberdrake pre-selected as goal');
         assert.strictEqual(await page.locator('[data-dfo-boy]').count(), 1, 'Boy marker placed on map');
-        assert.ok((await page.locator('.dfo-route').count()) >= 1, 'default orange route to Timberdrake drawn');
+        assert.ok((await page.locator('.dfo-route').count()) >= 1, 'by-foot route drawn');
+        assert.ok((await page.locator('.dfo-map-oob-line').count()) >= 1, 'OOB route line drawn');
+        assert.strictEqual(await page.locator('.dfo-map-oob-dot').count(), 0, 'OOB line dots removed');
         await shot('forest-ingame.png');
 
         // Switch through 1:1 Compact and 1:1 Exact projections
@@ -364,6 +371,8 @@ async function dom(buf: Buffer | null) {
         assert.ok((await page.locator('.dfo-cell-num').count()) > 0, 'room numbers shown in grid');
         await page.click('[data-dfo-proj="exact"]');
         assert.strictEqual(await page.locator('.dfo-origin-tag').textContent(), '0/0');
+        assert.strictEqual(await page.locator('.dfo-gap-band').count(), 0, '1:1 Exact does not cover empty rows with a gap band');
+        assert.ok((await page.locator('.dfo-empty-num').count()) > 0, '1:1 Exact shows empty tiles before rooms 150+');
         await shot('forest-exact.png');
         await page.click('[data-dfo-proj="ingame"]');
 
@@ -380,28 +389,38 @@ async function dom(buf: Buffer | null) {
         await page.mouse.move(dblBox.x + dblBox.width / 2, dblBox.y + dblBox.height / 2, { steps: 6 });
         await page.mouse.up();
         await page.click('[data-dfo-tab="solver"]');
+        await pump();
         const solverAfterDrag = await page.locator('#dfo-panel-solver').innerText();
         assert.ok(solverAfterDrag.includes('Doubles'), `Boy dragged to Doubles: ${solverAfterDrag}`);
         await page.click('#dfo-solve-reset-start');
         await page.click('[data-dfo-solve-quick-goal="timberdrake"]');
 
-        // Solver tab controls: Wings 0..6, Alchemist, Oglin, Show OOB jumps on map
+        // Chronological Things-to-Do checklist: mandatory Waterfall & Timberdrake checked & greyed out; Doubles skippable w/ OOB.
+        assert.ok(await page.locator('[data-dfo-todo="waterfall"]').isChecked() && await page.locator('[data-dfo-todo="waterfall"]').isDisabled(), 'Start Waterfall is checked & disabled');
+        assert.ok(await page.locator('[data-dfo-todo="timberdrake"]').isChecked() && await page.locator('[data-dfo-todo="timberdrake"]').isDisabled(), 'Goal Timberdrake is checked & disabled');
+        assert.ok(!(await page.locator('[data-dfo-todo="doubles"]').isDisabled()), 'Doubles toggle enabled when OOB shown');
         assert.strictEqual(await page.locator('[data-dfo-wings]').count(), 7, 'Wings 0..6 buttons present');
         await page.click('[data-dfo-wings="2"]');
         assert.strictEqual(await page.locator('[data-dfo-wings="2"].is-sel').count(), 1);
-        const alchChk = page.locator('#dfo-solve-alchemist');
-        if (!(await alchChk.isDisabled())) await alchChk.check();
-        const oglinChk = page.locator('#dfo-solve-oglin');
-        if (!(await oglinChk.isDisabled())) await oglinChk.check();
-        await page.check('#dfo-solve-oob');
-        assert.ok((await page.locator('.dfo-map-oob-line').count()) >= 1, 'OOB jump lines drawn on map');
-        assert.ok((await page.locator('.dfo-map-oob-dot').count()) >= 2, 'OOB visited dots drawn on map');
+        assert.ok((await page.locator('#dfo-step-mini-svg').count()) === 1, 'Room 0x22 Where-to-Run step SVG integrated inside Solver tab');
+        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'Where-to-Run path rendered in Solver mini SVG');
+        await page.click('#dfo-step-next');
+        assert.ok((await page.locator('.dfo-step-counter').innerText()).includes('Step 2 /'), 'Next button advances step-through');
         await shot('forest-solver.png');
-        await page.uncheck('#dfo-solve-oob');
-        if (!(await alchChk.isDisabled())) await alchChk.uncheck();
-        if (!(await oglinChk.isDisabled())) await oglinChk.uncheck();
         await page.click('[data-dfo-wings="0"]');
         await page.click('[data-dfo-tab="settings"]');
+
+        // Reverse mode + Default path display + Movement speed
+        await page.check('#dfo-reverse');
+        assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="waterfall"].is-goal').count()) >= 1, 'Reverse mode sets goal to Waterfall');
+        await page.selectOption('#dfo-speed', 'boy-spear-walk');
+        await page.click('[data-dfo-route="foot"]');
+        assert.ok((await page.locator('.dfo-route').count()) >= 1 && (await page.locator('.dfo-map-oob-line').count()) === 0, 'By Foot shows only foot route');
+        await page.click('[data-dfo-route="oob"]');
+        assert.ok((await page.locator('.dfo-route').count()) === 0 && (await page.locator('.dfo-map-oob-line').count()) >= 1, 'OOB shows only OOB route');
+        await page.click('[data-dfo-route="both"]');
+        await page.uncheck('#dfo-reverse');
+        await page.selectOption('#dfo-speed', 'boy-spear-run');
 
         // Resizable side panels via splitter drag + keyboard.
         const splitLeft = page.locator('[data-dfo-split="left"]');
@@ -419,7 +438,7 @@ async function dom(buf: Buffer | null) {
         await shot('forest-vanilla.png');
     });
 
-    await test('Vanilla disables difficulty/seed/shift; Growing Tree enables difficulty, Seed + Enter, Random, Route overlay', async () => {
+    await test('Vanilla disables difficulty/seed/shift; Growing Tree enables difficulty, Seed + Enter, Default paths + alt', async () => {
         assert.ok(await page.locator('[data-dfo-level="hard"]').isDisabled(), 'Vanilla disables difficulty');
         assert.ok(await page.locator('#dfo-seed').isDisabled(), 'Vanilla disables seed');
         assert.ok(await page.locator('#dfo-shift').isDisabled(), 'Vanilla disables Origin Shift');
@@ -434,11 +453,12 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(await page.locator('[data-dfo-level="hard"].is-sel').count(), 1);
         await page.check('#dfo-loops');
         await pump();
-        await page.click('[data-dfo-route="all"]');
-        assert.ok((await page.locator('.dfo-route-alt').count()) >= 1, '+ Longer shows alternate route');
+        await page.check('#dfo-alt-routes');
+        assert.ok((await page.locator('.dfo-route-alt').count()) >= 1, 'alt loop routes shown');
         await page.click('[data-dfo-route="off"]');
-        assert.strictEqual(await page.locator('.dfo-route').count(), 0, 'None hides routes');
-        await page.click('[data-dfo-route="shortest"]');
+        assert.strictEqual(await page.locator('.dfo-route').count(), 0, 'Off hides routes');
+        await page.click('[data-dfo-route="both"]');
+        await page.uncheck('#dfo-alt-routes');
         await shot('forest-hard.png');
     });
 
@@ -483,29 +503,15 @@ async function dom(buf: Buffer | null) {
         assert.ok((await page.locator('#dfo-hover').innerText()).includes(`Cell ${firstCell}`));
     });
 
-    await test('Test Maze blind mode and OOB Solver mode work with click + arrow keys', async () => {
+    await test('Test Maze blind mode works with click + arrow keys and Light theme renders cleanly', async () => {
         await page.click('[data-dfo-mode="test"]');
         await pump();
+        assert.ok(await page.locator('#dfo-proj').isHidden(), 'projection control hidden during Test Maze');
         assert.ok(await page.locator('.dfo-test-room').isVisible(), 'single room stage shown in Test Maze mode');
         assert.ok((await page.locator('.dfo-test-door').count()) >= 1, 'exit triggers rendered on open sides');
         await shot('forest-test.png');
         await page.locator('.dfo-test-door').first().click();
         assert.ok((await page.locator('#dfo-stage-bar').innerText()).includes('Steps: 1'));
-
-        await page.click('[data-dfo-mode="oob"]');
-        await pump();
-        assert.strictEqual(await page.locator('[data-dfo-oob-trig]').count(), 17, 'all 17 room 0x22 triggers rendered in OOB mode');
-        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'optimal OOB path drawn');
-        assert.strictEqual(await page.locator('[data-dfo-oob-view="next"].is-sel').count(), 1, 'Next Step mode default in OOB Solver');
-        await shot('forest-oob-next.png');
-        await page.click('[data-dfo-oob-view="all"]');
-        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'All Steps shows full OOB path');
-        await shot('forest-oob-all.png');
-        assert.ok(await page.locator('#dfo-oob-undo').isDisabled());
-        await page.click('#dfo-oob-step-opt');
-        assert.ok(!(await page.locator('#dfo-oob-undo').isDisabled()), 'Step Optimal records history');
-        await page.click('#dfo-oob-undo');
-        assert.ok(await page.locator('#dfo-oob-undo').isDisabled(), 'Undo restores previous state');
         await page.click('[data-dfo-mode="map"]');
         await page.evaluate(() => { document.body.classList.remove('vscode-dark'); document.body.classList.add('vscode-light'); });
         await page.waitForTimeout(40);

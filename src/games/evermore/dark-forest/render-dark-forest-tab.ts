@@ -129,7 +129,11 @@ export function buildDarkForestTabHtml(): string {
         '<div class="dfo-seg" role="group" id="dfo-modes" aria-label="View mode">' +
         '<button type="button" class="dfo-seg-btn is-sel" data-dfo-mode="map" title="Overview grid with connected rooms, Boy start, and route solver">Map</button>' +
         '<button type="button" class="dfo-seg-btn" data-dfo-mode="test" title="Play through the maze blind with arrow keys or trigger clicks">Test Maze</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-mode="oob" title="Out-of-bounds speedrun solver over the full room 0x22 map and all 17 triggers">OOB Solver</button>' +
+        '</div>' +
+        '<div class="dfo-seg" role="group" id="dfo-proj" aria-label="Map projection">' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-proj="ingame" title="Connects Part 1 and Part 2 directly through Doubles (easiest to follow)">In-Game</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-proj="compact" title="True 10-wide room-number grid with empty gap rows collapsed">1:1 Compact</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-proj="exact" title="Uncompressed 1:1 room-number grid showing all empty tiles (best for OOB jumps)">1:1 Exact</button>' +
         '</div>' +
         '<div class="dfo-top-actions">' +
         `<button type="button" class="dfo-icon-btn" id="dfo-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="How this algorithm and room 0x22 work" title="How this algorithm and room 0x22 work">${uiIconSvg('info')}</button>` +
@@ -174,15 +178,6 @@ export function buildDarkForestTabHtml(): string {
         '<div class="dfo-hint" id="dfo-level-hint"></div>' +
         '</div>' +
         '<div class="dfo-field">' +
-        '<span class="dfo-label">Projection</span>' +
-        '<div class="dfo-seg dfo-seg-full" role="group" id="dfo-proj" aria-label="Map projection">' +
-        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-proj="ingame" title="Connects Part 1 and Part 2 directly through Doubles (easiest to follow)">In-Game</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-proj="compact" title="True 10-wide room-number grid with empty gap rows collapsed">1:1 Compact</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-proj="exact" title="Uncompressed 1:1 room-number grid showing all void rows (best for OOB jumps)">1:1 Exact</button>' +
-        '</div>' +
-        '<div class="dfo-hint" id="dfo-proj-hint"></div>' +
-        '</div>' +
-        '<div class="dfo-field">' +
         '<label class="dfo-label" for="dfo-seed">Seed</label>' +
         '<div class="dfo-seed-row">' +
         '<input class="dfo-input dfo-seed" id="dfo-seed" type="number" min="0" step="1" title="Type a seed and press Enter or leave the field">' +
@@ -213,14 +208,31 @@ export function buildDarkForestTabHtml(): string {
         '<div class="dfo-hint" id="dfo-owls-hint"></div>' +
         '</div>' +
         '<div class="dfo-field">' +
-        '<span class="dfo-label">Route overlay</span>' +
-        '<div class="dfo-seg dfo-seg-full" role="group" aria-label="Route overlay">' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-route="off" title="Hide route lines">None</button>' +
-        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-route="shortest" title="Show shortest route through each part">Shortest</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-route="all" title="Show shortest route and longer alternate paths through loops">+ Longer</button>' +
+        '<label class="dfo-label" for="dfo-speed">Movement speed</label>' +
+        '<select class="dfo-select" id="dfo-speed" title="Character movement speed used to compute internal walk times &amp; fastest OOB/foot routes">' +
+        '<option value="boy-spear-run" selected>Boy · Spear / Bazooka (Run · 3.00 px/f)</option>' +
+        '<option value="boy-sword-run">Boy · Sword / Axe / Bone (Run · 2.75 px/f)</option>' +
+        '<option value="boy-spear-walk">Boy · Spear (Walk · 2.00 px/f)</option>' +
+        '<option value="dog-act3-run">Dog · Act 3 Poodle (Run · 3.25 S / 2.50 px/f)</option>' +
+        '</select>' +
+        '</div>' +
+        '<div class="dfo-field">' +
+        '<span class="dfo-label">Default paths</span>' +
+        '<div class="dfo-seg dfo-seg-4" role="group" id="dfo-routes" aria-label="Default paths">' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-route="off" title="Hide default route overlays">Off</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-route="foot" title="Show fastest path walking by foot">By Foot</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-route="oob" title="Show fastest path using OOB trigger jumps">OOB</button>' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-route="both" title="Compare fastest by-foot and OOB paths in distinct colors">Both</button>' +
+        '</div>' +
+        '<div class="dfo-path-legend">' +
+        '<span class="dfo-leg-item"><span class="dfo-swatch is-foot"></span><span>By Foot</span></span>' +
+        '<span class="dfo-leg-item"><span class="dfo-swatch is-oob"></span><span>With OOB</span></span>' +
+        '<span class="dfo-leg-item"><span class="dfo-swatch is-wing"></span><span>Wings</span></span>' +
         '</div>' +
         '</div>' +
         '<div class="dfo-checks">' +
+        '<label class="dfo-check" title="Start at Timberdrake (0x20) and navigate backward to Waterfall (0x21) in reverse chronological order."><input type="checkbox" id="dfo-reverse"><span>Reverse mode (Timberdrake → Waterfall)</span></label>' +
+        '<label class="dfo-check" title="Overlay longer alternate paths through loop corridors."><input type="checkbox" id="dfo-alt-routes"><span>Show longer alternate loop paths</span></label>' +
         '<label class="dfo-check" title="Add extra passages creating loops and alternate longer routes. Off: a perfect maze (one path between any two cells)."><input type="checkbox" id="dfo-loops"><span>Add loops (alternate paths)</span></label>' +
         '<label class="dfo-check" title="Enemies always stay active in the forest. Keep Boy and Dog invincible so a fresh save survives them."><input type="checkbox" id="dfo-invincible" checked><span>Boy &amp; Dog invincible (enemies stay on)</span></label>' +
         '</div>' +

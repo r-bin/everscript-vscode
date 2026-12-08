@@ -246,17 +246,44 @@ test('trigger-nav avoids blocking triggers, blocks walking out of a trigger, and
             }
         }
     }
+
+    // Changing movement speed profile changes real internal walk duration and picks Dog's faster South vs North.
+    const boyRun = O.movementSpeedOf('boy-spear-run');
+    const boyWalk = O.movementSpeedOf('boy-spear-walk');
+    const dogPoodle = O.movementSpeedOf('dog-act3-run');
+    assert.ok(O.segmentTravelSec(0, 0, 100, 100, boyRun) < O.segmentTravelSec(0, 0, 100, 100, boyWalk), 'Boy run faster than walk');
+    assert.ok(O.segmentTravelSec(0, 0, 0, 100, boyRun) > O.segmentTravelSec(0, 0, 100, 0, boyRun), 'Boy runs faster E/W than N/S');
+    assert.ok(O.segmentTravelSec(0, 0, 0, 100, dogPoodle) < O.segmentTravelSec(0, 100, 0, 0, dogPoodle), 'Dog Act 3 Poodle runs faster South than North');
+    // Diagonal boost: traveling 100px N + 100px E equals 100px E time (~100/180 s), strictly less than 100/180 + 100/165.
+    const diagSec = O.segmentTravelSec(0, 100, 100, 0, boyRun);
+    assert.ok(Math.abs(diagSec - 100 / boyRun.diagAxisPxPerSec) < 1e-6);
+
+    const meshFast = N.navMeshFor(O.DEFAULT_ROOM22_TRIGGERS, boyRun);
+    const meshSlow = N.navMeshFor(O.DEFAULT_ROOM22_TRIGGERS, boyWalk);
+    assert.ok(meshFast.pathTo(128, 360, 11).walkSec < meshSlow.pathTo(128, 360, 11).walkSec);
 });
 
-test('solveMazeRoute handles rooms, arbitrary cells, Alchemist/Oglin stops, Wings (0..6), and OOB jumps', () => {
+test('solveMazeRoute uses internal walk speeds, 5-stop checklist, Doubles OOB skip, and Wings room-hook rules', () => {
     const maze = sampleMaze();
 
-    // Default Waterfall -> Timberdrake matches Part 1 + Part 2 shortest paths.
+    // Default Waterfall -> Timberdrake uses real internal walk distances & speed profile.
+    const boyRun = O.movementSpeedOf('boy-spear-run');
+    const boyWalk = O.movementSpeedOf('boy-spear-walk');
     const baseRoute = S.solveMazeRoute(maze, {
         start: { kind: 'room', room: 'waterfall' },
         goal: { kind: 'room', room: 'timberdrake' },
+        speed: boyRun,
+    });
+    const slowRoute = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'room', room: 'timberdrake' },
+        speed: boyWalk,
     });
     assert.equal(baseRoute.reachable, true);
+    assert.ok(baseRoute.totalDistPx > 0, 'normal foot route tracks internal pixel distance');
+    assert.ok(baseRoute.totalSec < slowRoute.totalSec, `run (${baseRoute.totalSec.toFixed(1)}s) < walk (${slowRoute.totalSec.toFixed(1)}s)`);
+    assert.ok(baseRoute.visitedDoubles, 'normal walk crosses Doubles clearing');
+    assert.ok(baseRoute.hops.filter((h: { kind: string }) => h.kind === 'walk' || h.kind === 'exit').every((h: { oobStep?: unknown }) => Boolean(h.oobStep)), 'in-forest foot hops carry oobStep for Step-Through');
     const baseCells = baseRoute.nodes.filter((n: { kind: string }) => n.kind === 'cell').map((n: { cell: number }) => n.cell);
     const p1 = M.path(maze, 4, 118);
     const p2 = M.path(maze, 170, 156);
@@ -270,15 +297,17 @@ test('solveMazeRoute handles rooms, arbitrary cells, Alchemist/Oglin stops, Wing
     assert.equal(toCell155.reachable, true);
     assert.deepEqual(toCell155.goal, { kind: 'cell', cell: 155 });
 
-    // Mandatory stops: Alchemist + Oglin both visited.
+    // Chronological stops: Alchemist + Oglin + Doubles all visited.
     const withStops = S.solveMazeRoute(maze, {
         start: { kind: 'room', room: 'waterfall' },
         goal: { kind: 'room', room: 'timberdrake' },
         visitAlchemist: true,
+        visitDoubles: true,
         visitOglin: true,
     });
     assert.equal(withStops.reachable, true);
     assert.equal(withStops.visitedAlchemist, true);
+    assert.equal(withStops.visitedDoubles, true);
     assert.equal(withStops.visitedOglin, true);
     const stopCells = new Set(withStops.nodes.filter((n: { kind: string }) => n.kind === 'cell').map((n: { cell: number }) => n.cell));
     assert.ok(stopCells.has(95) && stopCells.has(155));
@@ -301,7 +330,7 @@ test('solveMazeRoute handles rooms, arbitrary cells, Alchemist/Oglin stops, Wing
     assert.ok(roundTripWing.hops.some((h: { kind: string }) => h.kind === 'wing'));
     assert.ok(roundTripWing.totalSec < roundTripWalk.totalSec);
 
-    // Part 2 Wings anchor: entering from Timberdrake into Part 2 and using Wings returns to Doubles (0x1F).
+    // Entering Part 2 (or boss exit into 0x22) sets Wings -> Doubles; entering 0x20/0x1F clears Wings ($90:8F30).
     const part2Wing = S.solveMazeRoute(maze, {
         start: { kind: 'room', room: 'timberdrake' },
         goal: { kind: 'room', room: 'doubles' },
@@ -309,19 +338,41 @@ test('solveMazeRoute handles rooms, arbitrary cells, Alchemist/Oglin stops, Wing
     });
     assert.equal(part2Wing.reachable, true);
     assert.equal(part2Wing.wingsUsed, 1);
+    const wingHop = part2Wing.hops.find((h: { kind: string }) => h.kind === 'wing');
+    assert.equal(wingHop.wingsAnchorAfter, 'none', 'using Wings clears anchor upon room load');
 
-    // OOB overlay route finds faster path with void cells.
-    const oobRoute = S.solveMazeRoute(maze, {
+    // Reverse mode with OOB + optional Doubles skip: starting from Timberdrake -> Waterfall can skip Doubles when visitDoubles=false.
+    const oobSkipDoubles = S.solveMazeRoute(maze, {
         start: { kind: 'room', room: 'waterfall' },
         goal: { kind: 'room', room: 'timberdrake' },
+        visitDoubles: false,
         oob: true,
+        speed: boyRun,
     });
-    assert.equal(oobRoute.reachable, true);
-    assert.ok(oobRoute.totalSec < baseRoute.totalSec, `OOB (${oobRoute.totalSec.toFixed(1)}s) < normal (${baseRoute.totalSec.toFixed(1)}s)`);
-    assert.ok(oobRoute.hops.some((h: { isVoid?: boolean }) => h.isVoid));
+    assert.equal(oobSkipDoubles.reachable, true);
+    assert.ok(oobSkipDoubles.totalSec < baseRoute.totalSec, `OOB (${oobSkipDoubles.totalSec.toFixed(1)}s) < normal (${baseRoute.totalSec.toFixed(1)}s)`);
+    assert.ok(oobSkipDoubles.hops.some((h: { isVoid?: boolean }) => h.isVoid));
+
+    // Requiring Doubles in OOB mode forces visiting room 0x1F while still using faster OOB steps inside 0x22.
+    const oobViaDoubles = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'room', room: 'timberdrake' },
+        visitDoubles: true,
+        oob: true,
+        speed: boyRun,
+    });
+    assert.equal(oobViaDoubles.reachable, true);
+    assert.equal(oobViaDoubles.visitedDoubles, true);
+    assert.ok(oobViaDoubles.totalSec <= baseRoute.totalSec + 1e-6);
+
+    // Entering room 0x22 sets Wings anchor, OOB jumps preserve anchor across void cells.
+    const enterHop = oobSkipDoubles.hops.find((h: { kind: string }) => h.kind === 'enter');
+    assert.equal(enterHop.wingsAnchorAfter, 'waterfall');
+    const firstOobHop = oobSkipDoubles.hops.find((h: { isVoid?: boolean }) => h.isVoid);
+    assert.equal(firstOobHop.wingsAnchorAfter, 'waterfall', 'OOB jumps inside room 0x22 preserve entry Wings anchor');
 });
 
-test('computeProjection builds ingame, compact, and exact projections without room/gap overlap', () => {
+test('computeProjection builds ingame, compact, and exact projections; 1:1 Exact exposes empty slots before 150+', () => {
     const maze = sampleMaze();
     const ingame = P.computeProjection(maze, 'ingame');
     const doublesRoom = ingame.rooms.find((r: { id: string }) => r.id === 'doubles');
@@ -333,15 +384,22 @@ test('computeProjection builds ingame, compact, and exact projections without ro
     assert.equal(doublesRoom.x, c118.x + P.MAP_CELL_PX);
     assert.equal(c170.x, doublesRoom.x + doublesRoom.w);
 
-    for (const mode of ['compact', 'exact'] as const) {
-        const proj = P.computeProjection(maze, mode);
-        assert.equal(proj.showRuler, true);
+    const compact = P.computeProjection(maze, 'compact');
+    assert.equal(compact.showRuler, true);
+    assert.ok(compact.gapBand !== null, '1:1 Compact renders collapsed gap band');
+
+    const exact = P.computeProjection(maze, 'exact');
+    assert.equal(exact.showRuler, true);
+    assert.equal(exact.gapBand, null, '1:1 Exact removes covering gap band so empty slots before 150+ stay visible');
+    assert.ok(exact.emptyGridRows.includes(12) && exact.emptyGridRows.includes(13) && exact.emptyGridRows.includes(14), 'all empty rows before 150+ present');
+
+    for (const proj of [compact, exact]) {
         const timber = proj.rooms.find((r: { id: string }) => r.id === 'timberdrake')!;
-        assert.ok(timber, `${mode}: timberdrake room placed`);
+        assert.ok(timber, `${proj.mode}: timberdrake room placed`);
         if (proj.gapBand) {
             const overlapsX = proj.gapBand.x < timber.x + timber.w && proj.gapBand.x + proj.gapBand.w > timber.x;
             const overlapsY = proj.gapBand.y < timber.y + timber.h && proj.gapBand.y + proj.gapBand.h > timber.y;
-            assert.equal(overlapsX && overlapsY, false, `${mode}: gapBand must not overlap Timberdrake square`);
+            assert.equal(overlapsX && overlapsY, false, `${proj.mode}: gapBand must not overlap Timberdrake square`);
         }
         const hitBoss = proj.hitTest(timber.x + 10, timber.y + 10);
         assert.deepEqual(hitBoss, { kind: 'room', room: 'timberdrake' });

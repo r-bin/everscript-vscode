@@ -1,22 +1,25 @@
 // Ownership: unified Dark Forest route solver across rooms (Waterfall 0x21, Doubles 0x1F,
-// Timberdrake 0x20), normal corridors or trigger-avoiding OOB jumps, mandatory stops
-// (Alchemist #95, Oglin #155), and Wings of Serenity (0..6) using the room 0x22 enter-script
-// Wings anchor rule ($99:C38A: entry < 140 -> 0x21 Waterfall, else -> 0x1F Doubles west).
+// Timberdrake 0x20), normal corridors or trigger-avoiding OOB jumps, chronological checklist
+// stops (Waterfall, Alchemist #95, Doubles, Oglin #155, Timberdrake), SNES movement speeds,
+// and Wings of Serenity (0..6) using `$99:C38A` & `$90:8F30` room-hook rules.
 // Pure TypeScript: zero ROM/VS Code/DOM dependencies.
 
-import { links } from './maze';
 import type { Maze } from './maze';
 import {
     DEFAULT_ROOM22_TRIGGERS,
+    DOUBLES_CROSS_PX,
     KEY_CELLS,
     initialOobState,
     initialOobStateAtCell,
+    isValidDoorTrigger,
+    movementSpeedOf,
     stepOob,
 } from './oob';
-import type { OobState, StepTrigger } from './oob';
+import type { MovementSpeedProfile, OobState, OobStep, StepTrigger } from './oob';
 
 export type SpecialRoomId = 'waterfall' | 'doubles' | 'timberdrake';
 export type PortalLabel = 'entrance' | 'doubles' | 'bridge' | 'boss';
+export type WingsAnchor = 'waterfall' | 'doubles' | 'none';
 
 export type MapNode =
     | { kind: 'room'; room: SpecialRoomId }
@@ -29,19 +32,28 @@ export interface RouteHop {
     to: MapNode;
     kind: RouteEdgeKind;
     sec: number;
+    distPx?: number;
+    walkSec?: number;
     isVoid?: boolean;
     triggerIndex?: number;
     roomPortal?: PortalLabel;
+    oobStep?: OobStep;
+    wingsAnchorAfter?: WingsAnchor;
 }
 
 export interface RouteSolverOptions {
     start: MapNode;
     goal: MapNode;
+    visitWaterfall?: boolean;
     visitAlchemist?: boolean;
+    visitDoubles?: boolean;
     visitOglin?: boolean;
+    visitTimberdrake?: boolean;
     wings?: number;
     oob?: boolean;
     triggers?: readonly StepTrigger[];
+    speed?: MovementSpeedProfile;
+    maxStates?: number;
 }
 
 export interface SolvedMazeRoute {
@@ -51,17 +63,20 @@ export interface SolvedMazeRoute {
     hops: RouteHop[];
     nodes: MapNode[];
     totalSec: number;
+    totalDistPx: number;
     totalSteps: number;
     wingsUsed: number;
+    visitedWaterfall: boolean;
     visitedAlchemist: boolean;
+    visitedDoubles: boolean;
     visitedOglin: boolean;
+    visitedTimberdrake: boolean;
+    visitedRooms: SpecialRoomId[];
 }
 
-const NORMAL_CELL_SEC = 2.8;
 const ROOM_ENTER_SEC = 1.6;
-const DOUBLES_CROSS_SEC = 4.0;
 const WING_SEC = 5.5;
-const MAX_SOLVE_STATES = 60_000;
+const DEFAULT_MAX_SOLVE_STATES = 150_000;
 
 export function mapNodeKey(n: MapNode): string {
     return n.kind === 'room' ? `room:${n.room}` : `cell:${n.cell}`;
@@ -79,7 +94,6 @@ export function mapNodeLabel(n: MapNode): string {
     return 'Timberdrake (0x20)';
 }
 
-type WingsAnchor = 'waterfall' | 'doubles' | 'none';
 type DoublesSide = 'west' | 'east' | 'any';
 
 interface SolverState {
@@ -137,10 +151,22 @@ function exitRoomOf(label: string): { room: SpecialRoomId; doublesSide: DoublesS
     return { room: 'timberdrake', doublesSide: 'any', portal: 'boss' };
 }
 
-function maskForCell(cell: number, needMask: number): number {
+const BIT_WATERFALL = 1;
+const BIT_ALCHEMIST = 2;
+const BIT_DOUBLES = 4;
+const BIT_OGLIN = 8;
+const BIT_TIMBERDRAKE = 16;
+
+function maskForNode(node: MapNode, needMask: number): number {
     let m = 0;
-    if ((needMask & 1) && cell === KEY_CELLS.alchemist) m |= 1;
-    if ((needMask & 2) && cell === KEY_CELLS.oglin) m |= 2;
+    if (node.kind === 'room') {
+        if ((needMask & BIT_WATERFALL) && node.room === 'waterfall') m |= BIT_WATERFALL;
+        if ((needMask & BIT_DOUBLES) && node.room === 'doubles') m |= BIT_DOUBLES;
+        if ((needMask & BIT_TIMBERDRAKE) && node.room === 'timberdrake') m |= BIT_TIMBERDRAKE;
+    } else {
+        if ((needMask & BIT_ALCHEMIST) && node.cell === KEY_CELLS.alchemist) m |= BIT_ALCHEMIST;
+        if ((needMask & BIT_OGLIN) && node.cell === KEY_CELLS.oglin) m |= BIT_OGLIN;
+    }
     return m;
 }
 
@@ -158,11 +184,16 @@ function baseStateKey(s: SolverState): string {
 export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMazeRoute {
     const oob = opts.oob === true;
     const triggers = opts.triggers ?? DEFAULT_ROOM22_TRIGGERS;
+    const speed = opts.speed ?? movementSpeedOf();
+    const maxStates = opts.maxStates ?? DEFAULT_MAX_SOLVE_STATES;
     const maxWings = Math.max(0, Math.min(6, Math.floor(opts.wings ?? 0)));
 
     let needMask = 0;
-    if (opts.visitAlchemist && maze.cells.has(KEY_CELLS.alchemist)) needMask |= 1;
-    if (opts.visitOglin && maze.cells.has(KEY_CELLS.oglin)) needMask |= 2;
+    if (opts.visitWaterfall) needMask |= BIT_WATERFALL;
+    if (opts.visitAlchemist && maze.cells.has(KEY_CELLS.alchemist)) needMask |= BIT_ALCHEMIST;
+    if (opts.visitDoubles) needMask |= BIT_DOUBLES;
+    if (opts.visitOglin && maze.cells.has(KEY_CELLS.oglin)) needMask |= BIT_OGLIN;
+    if (opts.visitTimberdrake) needMask |= BIT_TIMBERDRAKE;
 
     const allCells = [...maze.cells.keys(), ...maze.exits.map((e) => e.to)];
     if (opts.start.kind === 'cell') allCells.push(opts.start.cell);
@@ -170,8 +201,8 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
     const minCell = allCells.length ? Math.min(...allCells) - 25 : -30;
     const maxCell = allCells.length ? Math.max(...allCells) + 25 : 260;
 
-    const startMask = opts.start.kind === 'cell' ? maskForCell(opts.start.cell, needMask) : 0;
-    const startOob: OobState | null = oob && opts.start.kind === 'cell'
+    const startMask = maskForNode(opts.start, needMask);
+    const startOob: OobState | null = opts.start.kind === 'cell'
         ? initialOobStateAtCell(maze, opts.start.cell)
         : null;
     const startAnchor: WingsAnchor = opts.start.kind === 'cell'
@@ -231,13 +262,12 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
     let goalCost = Infinity;
     let expanded = 0;
 
-    while (heap.size > 0 && expanded < MAX_SOLVE_STATES) {
+    while (heap.size > 0 && expanded < maxStates) {
         const top = heap.pop()!;
         const st = states[top.stateId];
         const k = baseStateKey(st);
         const arr = bestAtBase.get(k);
         if (!arr || top.cost > arr[st.wingsLeft] + 1e-6) continue;
-        // Also prune if a state with strictly more wings now has <= cost.
         let sup = false;
         for (let w = st.wingsLeft + 1; w <= maxWings; w++) {
             if (arr[w] <= top.cost + 1e-6) { sup = true; break; }
@@ -253,22 +283,24 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
 
         if (st.node.kind === 'room') {
             const room = st.node.room;
-            const portals: { label: PortalLabel; extraCost: number }[] = [];
-            if (room === 'waterfall') portals.push({ label: 'entrance', extraCost: 0 });
-            else if (room === 'timberdrake') portals.push({ label: 'boss', extraCost: 0 });
+            const portals: { label: PortalLabel; extraDist: number }[] = [];
+            if (room === 'waterfall') portals.push({ label: 'entrance', extraDist: 0 });
+            else if (room === 'timberdrake') portals.push({ label: 'boss', extraDist: 0 });
             else {
-                portals.push({ label: 'doubles', extraCost: st.doublesSide === 'east' ? DOUBLES_CROSS_SEC : 0 });
-                portals.push({ label: 'bridge', extraCost: st.doublesSide === 'west' ? DOUBLES_CROSS_SEC : 0 });
+                portals.push({ label: 'doubles', extraDist: st.doublesSide === 'east' ? DOUBLES_CROSS_PX : 0 });
+                portals.push({ label: 'bridge', extraDist: st.doublesSide === 'west' ? DOUBLES_CROSS_PX : 0 });
             }
 
             for (const p of portals) {
                 const ex = maze.exits.find((e) => e.label === p.label);
                 if (!ex) continue;
                 const entryCell = ex.cell;
+                // Entering room 0x22 executes $99:C38A: temp[1] < 0x8c sets Wings -> Waterfall (0x21), else -> Doubles W (0x1F).
                 const nextAnchor: WingsAnchor = entryCell < 140 ? 'waterfall' : 'doubles';
-                const nextMask = st.mask | maskForCell(entryCell, needMask);
-                const nextOob = oob ? initialOobState(maze, p.label) : null;
                 const toNode: MapNode = { kind: 'cell', cell: entryCell };
+                const nextMask = st.mask | maskForNode(toNode, needMask);
+                const nextOob = initialOobState(maze, p.label);
+                const walkSec = p.extraDist > 0 ? p.extraDist / speed.ewPxPerSec : 0;
                 pushState(
                     top.stateId,
                     top.cost,
@@ -284,8 +316,11 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                         from: st.node,
                         to: toNode,
                         kind: 'enter',
-                        sec: ROOM_ENTER_SEC + p.extraCost,
+                        sec: ROOM_ENTER_SEC + walkSec,
+                        distPx: p.extraDist,
+                        walkSec,
                         roomPortal: p.label,
+                        wingsAnchorAfter: nextAnchor,
                     },
                 );
             }
@@ -295,7 +330,7 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
         // Currently at a cell inside room 0x22.
         const cell = st.node.cell;
 
-        // Wings escape to the entry room set when entering room 0x22.
+        // Wings escape to the entry room set when entering room 0x22 (preserved across OOB transitions in 0x22).
         if (st.wingsLeft > 0 && (st.anchor === 'waterfall' || st.anchor === 'doubles')) {
             const wingRoom: SpecialRoomId = st.anchor === 'waterfall' ? 'waterfall' : 'doubles';
             const wingNode: MapNode = { kind: 'room', room: wingRoom };
@@ -307,7 +342,7 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                     oobState: null,
                     doublesSide: wingRoom === 'doubles' ? 'west' : 'any',
                     anchor: 'none',
-                    mask: st.mask,
+                    mask: st.mask | maskForNode(wingNode, needMask),
                     wingsLeft: st.wingsLeft - 1,
                 },
                 {
@@ -315,59 +350,23 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                     to: wingNode,
                     kind: 'wing',
                     sec: WING_SEC,
+                    distPx: 0,
+                    walkSec: 0,
                     roomPortal: wingRoom === 'waterfall' ? 'entrance' : 'doubles',
+                    wingsAnchorAfter: 'none',
                 },
             );
         }
 
-        if (!oob) {
-            for (const n of links(maze, cell)) {
-                const toNode: MapNode = { kind: 'cell', cell: n };
-                pushState(
-                    top.stateId,
-                    top.cost,
-                    {
-                        node: toNode,
-                        oobState: null,
-                        doublesSide: 'any',
-                        anchor: st.anchor,
-                        mask: st.mask | maskForCell(n, needMask),
-                        wingsLeft: st.wingsLeft,
-                    },
-                    { from: st.node, to: toNode, kind: 'walk', sec: NORMAL_CELL_SEC },
-                );
-            }
-            for (const ex of maze.exits) {
-                if (ex.cell !== cell) continue;
-                const dest = exitRoomOf(ex.label);
-                const toNode: MapNode = { kind: 'room', room: dest.room };
-                pushState(
-                    top.stateId,
-                    top.cost,
-                    {
-                        node: toNode,
-                        oobState: null,
-                        doublesSide: dest.doublesSide,
-                        anchor: 'none',
-                        mask: st.mask,
-                        wingsLeft: st.wingsLeft,
-                    },
-                    {
-                        from: st.node,
-                        to: toNode,
-                        kind: 'exit',
-                        sec: ROOM_ENTER_SEC,
-                        roomPortal: dest.portal,
-                    },
-                );
-            }
-        } else if (st.oobState) {
+        if (st.oobState) {
             for (const trig of triggers) {
-                const out = stepOob(maze, st.oobState, trig, triggers);
+                if (!oob && !isValidDoorTrigger(st.oobState.template, st.oobState.area, trig)) continue;
+                const out = stepOob(maze, st.oobState, trig, triggers, speed);
                 if (!out.reachable) continue;
                 if (out.next.exited) {
                     const dest = exitRoomOf(out.next.exited.label);
                     const toNode: MapNode = { kind: 'room', room: dest.room };
+                    // $90:8F30 clears WINGS_HOOK ($0EB4 = $FFFF) upon loading room 0x21, 0x1F, or 0x20.
                     pushState(
                         top.stateId,
                         top.cost,
@@ -376,7 +375,7 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                             oobState: null,
                             doublesSide: dest.doublesSide,
                             anchor: 'none',
-                            mask: st.mask,
+                            mask: st.mask | maskForNode(toNode, needMask),
                             wingsLeft: st.wingsLeft,
                         },
                         {
@@ -384,12 +383,17 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                             to: toNode,
                             kind: 'exit',
                             sec: out.totalSec,
+                            distPx: out.distPx,
+                            walkSec: out.walkSec,
                             triggerIndex: trig.index,
                             roomPortal: dest.portal,
+                            oobStep: { from: st.oobState, trigger: trig, outcome: out },
+                            wingsAnchorAfter: 'none',
                         },
                     );
                 } else {
                     const nc = out.next.cell;
+                    if (!oob && !maze.cells.has(nc)) continue;
                     if (nc < minCell || nc > maxCell) continue;
                     const toNode: MapNode = { kind: 'cell', cell: nc };
                     pushState(
@@ -400,7 +404,7 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                             oobState: out.next,
                             doublesSide: 'any',
                             anchor: st.anchor,
-                            mask: st.mask | maskForCell(nc, needMask),
+                            mask: st.mask | maskForNode(toNode, needMask),
                             wingsLeft: st.wingsLeft,
                         },
                         {
@@ -408,8 +412,12 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                             to: toNode,
                             kind: out.validDoor ? 'walk' : 'oob',
                             sec: out.totalSec,
+                            distPx: out.distPx,
+                            walkSec: out.walkSec,
                             isVoid: !maze.cells.has(nc),
                             triggerIndex: trig.index,
+                            oobStep: { from: st.oobState, trigger: trig, outcome: out },
+                            wingsAnchorAfter: st.anchor,
                         },
                     );
                 }
@@ -425,10 +433,15 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
             hops: [],
             nodes: [opts.start],
             totalSec: Infinity,
+            totalDistPx: 0,
             totalSteps: 0,
             wingsUsed: 0,
-            visitedAlchemist: (startMask & 1) !== 0,
-            visitedOglin: (startMask & 2) !== 0,
+            visitedWaterfall: opts.start.kind === 'room' && opts.start.room === 'waterfall',
+            visitedAlchemist: opts.start.kind === 'cell' && opts.start.cell === KEY_CELLS.alchemist,
+            visitedDoubles: opts.start.kind === 'room' && opts.start.room === 'doubles',
+            visitedOglin: opts.start.kind === 'cell' && opts.start.cell === KEY_CELLS.oglin,
+            visitedTimberdrake: opts.start.kind === 'room' && opts.start.room === 'timberdrake',
+            visitedRooms: opts.start.kind === 'room' ? [opts.start.room] : [],
         };
     }
 
@@ -443,6 +456,15 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
     const nodes: MapNode[] = [opts.start];
     for (const h of hops) nodes.push(h.to);
     const finalState = states[goalId];
+    let totalDistPx = 0;
+    const roomSet = new Set<SpecialRoomId>();
+    const cellSet = new Set<number>();
+    for (const h of hops) totalDistPx += h.distPx ?? 0;
+    for (const n of nodes) {
+        if (n.kind === 'room') roomSet.add(n.room);
+        else cellSet.add(n.cell);
+    }
+
     return {
         reachable: true,
         start: opts.start,
@@ -450,9 +472,14 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
         hops,
         nodes,
         totalSec: goalCost,
+        totalDistPx,
         totalSteps: hops.length,
         wingsUsed: maxWings - finalState.wingsLeft,
-        visitedAlchemist: (finalState.mask & 1) !== 0 || (opts.start.kind === 'cell' && opts.start.cell === KEY_CELLS.alchemist),
-        visitedOglin: (finalState.mask & 2) !== 0 || (opts.start.kind === 'cell' && opts.start.cell === KEY_CELLS.oglin),
+        visitedWaterfall: roomSet.has('waterfall'),
+        visitedAlchemist: cellSet.has(KEY_CELLS.alchemist),
+        visitedDoubles: roomSet.has('doubles'),
+        visitedOglin: cellSet.has(KEY_CELLS.oglin),
+        visitedTimberdrake: roomSet.has('timberdrake'),
+        visitedRooms: [...roomSet],
     };
 }

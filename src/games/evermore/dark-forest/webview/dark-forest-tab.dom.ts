@@ -1,6 +1,6 @@
-// Ownership: the Dark Forest tab's browser controller — algorithm sidebar, settings/solver/stats/
-// templates inspector, pan & pinch-to-zoom viewport, interactive map projections & Boy drag/drop,
-// Test Maze blind navigation, OOB Solver over room 0x22's 17 triggers, and ⓘ popover.
+// Ownership: the Dark Forest tab's browser controller — algorithm sidebar, top projection switcher,
+// settings/solver/stats/templates inspector, pan & pinch-to-zoom viewport, interactive map
+// projections & Boy drag/drop, integrated Room 0x22 step-through, Test Maze, and ⓘ popover.
 // Bundled by tools/bundle-pages.mts as dist/webview/dark-forest-tab.js (global DarkForestTab).
 
 import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
@@ -11,17 +11,20 @@ import {
     evaluateTriggers,
     initialOobState,
     interForestSummary,
-    solveFastestOob,
-    stepOob,
+    movementSpeedOf,
 } from '../model/oob';
-import type { OobRoute, OobState, OobTarget, StepTrigger, TriggerOutcome } from '../model/oob';
+import type { MovementSpeedId, OobState, StepTrigger } from '../model/oob';
 import type { BoySpritePicture, MazeProjection, ProjectionMode, RoomPictures } from '../model/projection';
-import { mapNodeEquals, mapNodeLabel, solveMazeRoute } from '../model/route-solver';
+import { mapNodeLabel, solveMazeRoute } from '../model/route-solver';
 import type { MapNode, SolvedMazeRoute, SpecialRoomId } from '../model/route-solver';
-import { renderBoyMarkerContent, renderMapSolverPanel, renderMapSvg } from './dark-forest-map.dom';
-import type { MapMazeView, MapPicture, RouteOverlayMode, SolverUiState } from './dark-forest-map.dom';
-import { OOB_H, OOB_W, pathPointsAttr, renderOobSolverPanel, renderOobStageHtml } from './dark-forest-oob.dom';
-import type { OobMapPicture, OobViewMode } from './dark-forest-oob.dom';
+import {
+    renderBoyMarkerContent,
+    renderMapSolverPanel,
+    renderMapSvg,
+    resolveStepRoute,
+} from './dark-forest-map.dom';
+import type { MapMazeView, MapPicture, RouteDisplayMode, SolverUiState, TodoStopId } from './dark-forest-map.dom';
+import type { MiniZoomMode, OobMapPicture } from './dark-forest-oob.dom';
 
 type VariationKind = 'sign' | 'sniff' | 'npc';
 interface Picture extends MapPicture {
@@ -57,7 +60,7 @@ interface MazeView extends MapMazeView {
     stats: { cells: number; links: number; loops: number; deadEnds: number; junctions: number; route: number[]; reachable: boolean };
 }
 
-type StageMode = 'map' | 'test' | 'oob';
+type StageMode = 'map' | 'test';
 type Level = 'easy' | 'medium' | 'hard' | 'insane';
 type Algo = 'vanilla' | 'baked' | 'baked-same' | 'binary' | 'growing' | 'wandering';
 type ShiftMode = 'off' | 'enter' | 'transition' | 'timer';
@@ -65,7 +68,6 @@ type OwlMode = 'auto' | 'all' | 'junctions' | '75' | '50' | '25' | 'off';
 type ResolvedOwlMode = Exclude<OwlMode, 'auto'>;
 type InspectorTab = 'settings' | 'solver' | 'stats' | 'templates' | 'play';
 type StartExitKey = 'entrance' | 'doubles' | 'bridge' | 'boss';
-type OobTargetKey = 'doubles' | 'boss' | 'alchemist' | 'oglin' | 'entrance' | 'bridge' | 'custom';
 
 const LEVELS: readonly Level[] = ['easy', 'medium', 'hard', 'insane'];
 const MODE: Record<Exclude<Algo, 'vanilla'>, 'rom' | 'game' | 'wander'> = {
@@ -123,12 +125,6 @@ const SHIFT_HINT: Record<ShiftMode, string> = {
     timer: 'Shifts passages automatically every ~2 seconds.',
 };
 
-const PROJ_HINT: Record<ProjectionMode, string> = {
-    ingame: 'Connects Part 1 and Part 2 directly through Doubles (easiest to read).',
-    compact: 'True 10-wide room-number grid with empty gap rows collapsed.',
-    exact: 'Uncompressed 1:1 room-number grid showing all void rows (best for OOB).',
-};
-
 const esc = (s: unknown): string =>
     String(s == null ? '' : s).replace(
         /[&<>"']/g,
@@ -176,7 +172,10 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         algo: 'vanilla' as Algo,
         level: 'medium' as Level,
         projection: 'ingame' as ProjectionMode,
-        routeOverlay: 'shortest' as RouteOverlayMode,
+        routeDisplay: 'both' as RouteDisplayMode,
+        showAltRoutes: false,
+        reverseMode: false,
+        speedId: 'boy-spear-run' as MovementSpeedId,
         inspectorTab: 'settings' as InspectorTab,
         lastNonTestTab: 'settings' as InspectorTab,
         selectedTemplate: null as number | null,
@@ -190,10 +189,15 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         solver: {
             start: { kind: 'room', room: 'waterfall' },
             goal: { kind: 'room', room: 'timberdrake' },
+            visitWaterfall: false,
             visitAlchemist: false,
+            visitDoubles: false,
             visitOglin: false,
+            visitTimberdrake: false,
             wings: 0,
-            showOob: false,
+            stepTrack: 'oob',
+            stepIndex: 0,
+            miniZoom: 'step',
         } as SolverUiState,
         test: {
             startExit: 'entrance' as StartExitKey,
@@ -203,16 +207,6 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             visited: new Set<number>(),
             revealRoom: false,
             notice: '',
-        },
-        oob: {
-            startExit: 'entrance' as StartExitKey,
-            targetKey: 'doubles' as OobTargetKey,
-            customCell: 118,
-            state: null as OobState | null,
-            history: [] as { prev: OobState; trigger: StepTrigger; outcome: TriggerOutcome }[],
-            hoverTrigger: -1,
-            viewMode: 'next' as OobViewMode,
-            focusStep: 0,
         },
         view: {
             scale: 1,
@@ -228,6 +222,9 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
     const seedInput = () => $('dfo-seed') as HTMLInputElement;
     const shiftSelect = () => $('dfo-shift') as HTMLSelectElement;
     const owlSelect = () => $('dfo-owls') as HTMLSelectElement;
+    const speedSelect = () => $('dfo-speed') as HTMLSelectElement;
+    const reverseCheck = () => $('dfo-reverse') as HTMLInputElement;
+    const altRoutesCheck = () => $('dfo-alt-routes') as HTMLInputElement;
     const loopsCheck = () => $('dfo-loops') as HTMLInputElement;
     const invincibleCheck = () => $('dfo-invincible') as HTMLInputElement;
     const viewportEl = () => $('dfo-viewport');
@@ -323,57 +320,56 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         post({ command: 'forestOobMap' });
     }
 
-    // ── Solver / Test / OOB state lifecycle ────────────────────────────────────────────────────
+    // ── Solver & Test lifecycle ────────────────────────────────────────────────────────────────
     function clampSolverEndpoints(m: MazeView | undefined): void {
         if (!m) return;
         const cellSet = new Set(m.cells.map(([c]) => c));
         if (st.solver.start.kind === 'cell' && !cellSet.has(st.solver.start.cell)) {
-            st.solver.start = { kind: 'room', room: 'waterfall' };
+            st.solver.start = { kind: 'room', room: st.reverseMode ? 'timberdrake' : 'waterfall' };
         }
         if (st.solver.goal.kind === 'cell' && !cellSet.has(st.solver.goal.cell)) {
-            st.solver.goal = { kind: 'room', room: 'timberdrake' };
+            st.solver.goal = { kind: 'room', room: st.reverseMode ? 'waterfall' : 'timberdrake' };
         }
     }
 
-    let mapRouteCache: { key: string; normalRoute: SolvedMazeRoute; oobRoute: SolvedMazeRoute | null } | null = null;
-    function mapSolverContext(m: MazeView): { maze: Maze; normalRoute: SolvedMazeRoute; oobRoute: SolvedMazeRoute | null } {
+    let mapRouteCache: { key: string; footRoute: SolvedMazeRoute; oobRoute: SolvedMazeRoute } | null = null;
+    function mapSolverContext(m: MazeView): { maze: Maze; footRoute: SolvedMazeRoute; oobRoute: SolvedMazeRoute } {
         const maze = toMaze(m);
+        const speed = movementSpeedOf(st.speedId);
         const key = [
             m.label,
             m.seed,
             m.cells.length,
             st.solver.start.kind === 'room' ? `r:${st.solver.start.room}` : `c:${st.solver.start.cell}`,
             st.solver.goal.kind === 'room' ? `r:${st.solver.goal.room}` : `c:${st.solver.goal.cell}`,
+            st.solver.visitWaterfall ? 'F1' : 'F0',
             st.solver.visitAlchemist ? 'A1' : 'A0',
+            st.solver.visitDoubles ? 'D1' : 'D0',
             st.solver.visitOglin ? 'O1' : 'O0',
+            st.solver.visitTimberdrake ? 'T1' : 'T0',
             `W${st.solver.wings}`,
-            st.solver.showOob ? 'X1' : 'X0',
+            `S:${speed.id}`,
             st.stepTriggers.length,
         ].join('|');
         if (mapRouteCache && mapRouteCache.key === key) {
-            return { maze, normalRoute: mapRouteCache.normalRoute, oobRoute: mapRouteCache.oobRoute };
+            return { maze, footRoute: mapRouteCache.footRoute, oobRoute: mapRouteCache.oobRoute };
         }
-        const normalRoute = solveMazeRoute(maze, {
+        const common = {
             start: st.solver.start,
             goal: st.solver.goal,
+            visitWaterfall: st.solver.visitWaterfall,
             visitAlchemist: st.solver.visitAlchemist,
+            visitDoubles: st.solver.visitDoubles,
             visitOglin: st.solver.visitOglin,
+            visitTimberdrake: st.solver.visitTimberdrake,
             wings: st.solver.wings,
-            oob: false,
-        });
-        const oobRoute = st.solver.showOob
-            ? solveMazeRoute(maze, {
-                start: st.solver.start,
-                goal: st.solver.goal,
-                visitAlchemist: st.solver.visitAlchemist,
-                visitOglin: st.solver.visitOglin,
-                wings: st.solver.wings,
-                oob: true,
-                triggers: st.stepTriggers,
-            })
-            : null;
-        mapRouteCache = { key, normalRoute, oobRoute };
-        return { maze, normalRoute, oobRoute };
+            triggers: st.stepTriggers,
+            speed,
+        };
+        const footRoute = solveMazeRoute(maze, { ...common, oob: false });
+        const oobRoute = solveMazeRoute(maze, { ...common, oob: true });
+        mapRouteCache = { key, footRoute, oobRoute };
+        return { maze, footRoute, oobRoute };
     }
 
     function resetTestState(startExit: StartExitKey = st.test.startExit): void {
@@ -388,33 +384,17 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         st.test.visited = new Set([init.cell]);
     }
 
-    function resetOobState(startExit: StartExitKey = st.oob.startExit): void {
-        const m = current();
-        st.oob.startExit = startExit;
-        st.oob.history = [];
-        st.oob.hoverTrigger = -1;
-        st.oob.focusStep = 0;
-        st.oob.state = m ? initialOobState(toMaze(m), startExit) : null;
-    }
-
-    function currentOobTarget(m: MazeView): OobTarget {
-        const k = st.oob.targetKey;
-        const exitOf = (label: string, fallbackTo: number): OobTarget => {
-            const foundExit = m.exits.find((e) => e.label === label);
-            return { kind: 'exit', label, to: foundExit ? foundExit.to : fallbackTo };
-        };
-        if (k === 'doubles') return exitOf('doubles', 119);
-        if (k === 'boss') return exitOf('boss', 146);
-        if (k === 'entrance') return exitOf('entrance', -6);
-        if (k === 'bridge') return exitOf('bridge', 169);
-        if (k === 'alchemist') return { kind: 'cell', cell: 95, label: 'Alchemy Vendor (95)' };
-        if (k === 'oglin') return { kind: 'cell', cell: 155, label: 'Oglin (155)' };
-        return { kind: 'cell', cell: Number(st.oob.customCell) || 0, label: `Cell ${Number(st.oob.customCell) || 0}` };
-    }
-
     // ── Stage modes ────────────────────────────────────────────────────────────────────────────
     function mapStageHtml(m: MazeView): string {
-        const { maze, normalRoute, oobRoute } = mapSolverContext(m);
+        const { maze, footRoute, oobRoute } = mapSolverContext(m);
+        let activeStep = null;
+        if (st.inspectorTab === 'solver') {
+            const resolved = resolveStepRoute(st.solver, st.routeDisplay, footRoute, oobRoute);
+            if (resolved.route.reachable && resolved.route.hops.length > 0) {
+                const idx = Math.max(0, Math.min(resolved.route.hops.length - 1, st.solver.stepIndex));
+                activeStep = resolved.route.hops[idx] ?? null;
+            }
+        }
         const { html, projection } = renderMapSvg({
             maze,
             mazeView: m,
@@ -423,11 +403,13 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             roomPictures: st.roomPictures,
             boySprite: st.boySprite,
             projectionMode: st.projection,
-            routeOverlay: st.routeOverlay,
+            routeDisplay: st.routeDisplay,
+            showAltRoutes: st.showAltRoutes,
             selectedTemplate: st.selectedTemplate,
             solver: st.solver,
-            normalRoute,
+            footRoute,
             oobRoute,
+            activeStep,
         });
         st.currentProjection = projection;
         st.view.contentW = projection.width;
@@ -470,35 +452,6 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         );
     }
 
-    function oobContext(m: MazeView): { state: OobState; target: OobTarget; outcomes: TriggerOutcome[]; oobRoute: OobRoute; normalRoute: OobRoute } {
-        if (!st.oob.state) resetOobState();
-        const state = st.oob.state!;
-        const maze = toMaze(m);
-        const target = currentOobTarget(m);
-        const outcomes = evaluateTriggers(maze, st.stepTriggers, state);
-        const oobRoute = solveFastestOob(maze, st.stepTriggers, state, target, { oob: true });
-        const normalRoute = solveFastestOob(maze, st.stepTriggers, state, target, { oob: false });
-        return { state, target, outcomes, oobRoute, normalRoute };
-    }
-
-    function oobStageHtml(m: MazeView): string {
-        st.view.contentW = OOB_W;
-        st.view.contentH = OOB_H;
-        const { state, outcomes, oobRoute } = oobContext(m);
-        return renderOobStageHtml({
-            state,
-            outcomes,
-            oobRoute,
-            oobMap: st.oobMap,
-            stepTriggers: st.stepTriggers,
-            boySprite: st.boySprite,
-            hoverTrigger: st.oob.hoverTrigger,
-            viewMode: st.oob.viewMode,
-            focusStep: st.oob.focusStep,
-        });
-    }
-
-    // ── Stage bar, Hover status bar, Canvas wrappers ───────────────────────────────────────────
     function renderStageBar(m: MazeView | undefined): void {
         const bar = $('dfo-stage-bar');
         if (!m || st.noRom || st.error || st.stageMode === 'map') {
@@ -507,45 +460,15 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             return;
         }
         bar.hidden = false;
-        if (st.stageMode === 'test') {
-            if (!st.test.state) resetTestState();
-            bar.innerHTML =
-                '<label>Start <select class="dfo-select" id="dfo-test-start">' +
-                `<option value="entrance"${st.test.startExit === 'entrance' ? ' selected' : ''}>Waterfall (0x21)</option>` +
-                `<option value="bridge"${st.test.startExit === 'bridge' ? ' selected' : ''}>Bridge (0x1F)</option>` +
-                '</select></label>' +
-                '<button type="button" class="dfo-btn" id="dfo-test-reset">Reset</button>' +
-                `<label class="dfo-check"><input type="checkbox" id="dfo-test-reveal"${st.test.revealRoom ? ' checked' : ''}><span>Reveal cell #</span></label>` +
-                `<span class="dfo-dim">Steps: <span class="dfo-mono">${st.test.history.length}</span> · Est: <span class="dfo-mono">${st.test.elapsedSec.toFixed(1)} s</span> · Seen: <span class="dfo-mono">${st.test.visited.size}</span></span>`;
-            return;
-        }
-
-        if (!st.oob.state) resetOobState();
-        const { oobRoute } = oobContext(m);
+        if (!st.test.state) resetTestState();
         bar.innerHTML =
-            '<label>From <select class="dfo-select" id="dfo-oob-start">' +
-            `<option value="entrance"${st.oob.startExit === 'entrance' ? ' selected' : ''}>Waterfall (0x21)</option>` +
-            `<option value="doubles"${st.oob.startExit === 'doubles' ? ' selected' : ''}>Doubles W (0x1F)</option>` +
-            `<option value="bridge"${st.oob.startExit === 'bridge' ? ' selected' : ''}>Bridge E (0x1F)</option>` +
-            `<option value="boss"${st.oob.startExit === 'boss' ? ' selected' : ''}>Timberdrake (0x20)</option>` +
+            '<label>Start <select class="dfo-select" id="dfo-test-start">' +
+            `<option value="entrance"${st.test.startExit === 'entrance' ? ' selected' : ''}>Waterfall (0x21)</option>` +
+            `<option value="bridge"${st.test.startExit === 'bridge' ? ' selected' : ''}>Bridge (0x1F)</option>` +
             '</select></label>' +
-            '<label>Target <select class="dfo-select" id="dfo-oob-target">' +
-            `<option value="doubles"${st.oob.targetKey === 'doubles' ? ' selected' : ''}>Doubles · 0x1F</option>` +
-            `<option value="boss"${st.oob.targetKey === 'boss' ? ' selected' : ''}>Timberdrake · 0x20</option>` +
-            `<option value="alchemist"${st.oob.targetKey === 'alchemist' ? ' selected' : ''}>Alchemy Vendor (95)</option>` +
-            `<option value="oglin"${st.oob.targetKey === 'oglin' ? ' selected' : ''}>Oglin (155)</option>` +
-            `<option value="entrance"${st.oob.targetKey === 'entrance' ? ' selected' : ''}>Waterfall · 0x21</option>` +
-            `<option value="bridge"${st.oob.targetKey === 'bridge' ? ' selected' : ''}>Bridge · 0x1F</option>` +
-            `<option value="custom"${st.oob.targetKey === 'custom' ? ' selected' : ''}>Custom cell…</option>` +
-            '</select></label>' +
-            (st.oob.targetKey === 'custom' ? `<input class="dfo-input dfo-input-sm" id="dfo-oob-custom" type="number" value="${st.oob.customCell}">` : '') +
-            '<div class="dfo-seg" role="group" aria-label="OOB path display">' +
-            `<button type="button" class="dfo-seg-btn${st.oob.viewMode === 'next' ? ' is-sel' : ''}" data-dfo-oob-view="next" title="Show only the focused step cleanly">Next Step</button>` +
-            `<button type="button" class="dfo-seg-btn${st.oob.viewMode === 'all' ? ' is-sel' : ''}" data-dfo-oob-view="all" title="Show all OOB steps numbered">All Steps</button>` +
-            '</div>' +
-            `<button type="button" class="dfo-btn dfo-btn-primary" id="dfo-oob-step-opt"${oobRoute.steps.length === 0 ? ' disabled' : ''}>Step Optimal</button>` +
-            `<button type="button" class="dfo-btn" id="dfo-oob-undo"${st.oob.history.length === 0 ? ' disabled' : ''}>Undo</button>` +
-            '<button type="button" class="dfo-btn" id="dfo-oob-reset">Reset</button>';
+            '<button type="button" class="dfo-btn" id="dfo-test-reset">Reset</button>' +
+            `<label class="dfo-check"><input type="checkbox" id="dfo-test-reveal"${st.test.revealRoom ? ' checked' : ''}><span>Reveal cell #</span></label>` +
+            `<span class="dfo-dim">Steps: <span class="dfo-mono">${st.test.history.length}</span> · Est: <span class="dfo-mono">${st.test.elapsedSec.toFixed(1)} s</span> · Seen: <span class="dfo-mono">${st.test.visited.size}</span></span>`;
     }
 
     function hoverHtml(m: MazeView): string {
@@ -556,24 +479,6 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             if (s.exited) return `Exited to ${esc(EXIT_NAMES[s.exited.label] ?? s.exited.label)} in ${st.test.history.length} steps (${st.test.elapsedSec.toFixed(1)} s).`;
             const sides = (st.pictures.get(s.template)?.sides ?? '').split('').map((x) => SIDE_NAMES[x]).join(', ');
             return (st.test.revealRoom ? `Cell <span class="dfo-mono">${s.cell}</span> · Template <span class="dfo-mono">${s.template}</span> · ` : 'Blind run · ') + `open ${esc(sides)} · use ↑ → ↓ ← or click an exit`;
-        }
-        if (st.stageMode === 'oob') {
-            const s = st.oob.state;
-            if (!s) return '';
-            if (st.oob.hoverTrigger >= 0) {
-                const trig = st.stepTriggers.find((t) => t.index === st.oob.hoverTrigger);
-                if (trig) {
-                    const out = stepOob(toMaze(m), s, trig, st.stepTriggers);
-                    if (!out.reachable) {
-                        return `Trigger #${trig.index} (${esc(trig.label)}) — blocked (standing inside another trigger)`;
-                    }
-                    const dest = out.next.exited ? `EXIT → ${EXIT_NAMES[out.next.exited.label] ?? out.next.exited.label}` : `cell ${out.next.cell} (Tpl ${out.next.template}, Area ${out.next.area})`;
-                    const quirks = [out.keptTemplate ? 'kept template (void cell)' : '', out.keptOrigin ? 'kept origin (invalid side)' : '', out.validDoor ? 'in-bounds door' : 'OOB trigger'].filter(Boolean).join(', ');
-                    return `Trigger #${trig.index} (${esc(trig.label)}) · <span class="dfo-mono">${Math.round(out.distPx)} px</span> (<span class="dfo-mono">${out.totalSec.toFixed(2)} s</span>) → ${esc(dest)} [${esc(quirks)}]`;
-                }
-            }
-            if (s.exited) return `Exited via ${esc(EXIT_NAMES[s.exited.label] ?? s.exited.label)} (virtual cell ${s.exited.to}). Click Undo or Reset to continue.`;
-            return `At cell <span class="dfo-mono">${s.cell}</span> (Template <span class="dfo-mono">${s.template}</span>, Area ${s.area}, px <span class="dfo-mono">${s.posX},${s.posY}</span>) — triggers cannot be crossed; hover or click a reachable trigger`;
         }
 
         if (st.hoverRoom) {
@@ -607,7 +512,6 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         const m = current();
         if (!m) return `<div class="dfo-empty">${st.pending ? 'Generating forest…' : 'Reading the forest from the ROM…'}</div>`;
         if (st.stageMode === 'test') return testStageHtml(m);
-        if (st.stageMode === 'oob') return oobStageHtml(m);
         return mapStageHtml(m);
     }
 
@@ -619,25 +523,19 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             panel.innerHTML = `<div class="dfo-note">${st.noRom ? 'Load a ROM to use the Solver.' : 'Waiting for maze…'}</div>`;
             return;
         }
-        if (st.stageMode === 'oob') {
-            const { state, target, outcomes, oobRoute, normalRoute } = oobContext(m);
-            panel.innerHTML = renderOobSolverPanel({
-                state,
-                target,
-                outcomes,
-                oobRoute,
-                normalRoute,
-                focusStep: st.oob.focusStep,
-            });
-            return;
-        }
-        const { maze, normalRoute, oobRoute } = mapSolverContext(m);
+        const { maze, footRoute, oobRoute } = mapSolverContext(m);
         panel.innerHTML = renderMapSolverPanel({
             maze,
             projectionMode: st.projection,
+            reverseMode: st.reverseMode,
+            routeDisplay: st.routeDisplay,
+            speed: movementSpeedOf(st.speedId),
             solver: st.solver,
-            normalRoute,
+            footRoute,
             oobRoute,
+            oobMap: st.oobMap,
+            stepTriggers: st.stepTriggers,
+            boySprite: st.boySprite,
         });
     }
 
@@ -800,6 +698,8 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         const isGame = inGame();
         const isTest = st.stageMode === 'test';
 
+        $('dfo-proj').hidden = isTest;
+
         pane.querySelectorAll<HTMLButtonElement>('[data-dfo-mode]').forEach((b) => {
             const on = b.dataset.dfoMode === st.stageMode;
             b.classList.toggle('is-sel', on);
@@ -818,11 +718,16 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             b.classList.toggle('is-sel', b.dataset.dfoProj === st.projection);
         });
         pane.querySelectorAll<HTMLButtonElement>('[data-dfo-route]').forEach((b) => {
-            b.classList.toggle('is-sel', b.dataset.dfoRoute === st.routeOverlay);
+            b.classList.toggle('is-sel', b.dataset.dfoRoute === st.routeDisplay);
         });
 
         $('dfo-level-hint').textContent = isVanilla ? 'Select a generated algorithm on the left to unlock difficulty.' : '';
-        $('dfo-proj-hint').textContent = PROJ_HINT[st.projection];
+
+        speedSelect().value = st.speedId;
+        reverseCheck().checked = st.reverseMode;
+        altRoutesCheck().checked = st.showAltRoutes;
+        altRoutesCheck().disabled = st.routeDisplay === 'off';
+        altRoutesCheck().closest('.dfo-check')?.classList.toggle('is-disabled', st.routeDisplay === 'off');
 
         const solverTab = $('dfo-tab-solver');
         solverTab.hidden = isTest;
@@ -877,17 +782,24 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         $('dfo-hover').innerHTML = m ? hoverHtml(m) : '';
         syncControls();
         if (opts.preserveView) applyTransform(); else fitViewport();
-        if (st.inspectorTab === 'solver') renderSolverPanel();
-        else if (st.inspectorTab === 'stats') renderStats();
-        else if (st.inspectorTab === 'templates') renderTemplates();
-        else if (st.inspectorTab === 'play') renderPlayInspector();
+        if (st.inspectorTab === 'solver') {
+            requestOobMap();
+            renderSolverPanel();
+        } else if (st.inspectorTab === 'stats') {
+            renderStats();
+        } else if (st.inspectorTab === 'templates') {
+            renderTemplates();
+        } else if (st.inspectorTab === 'play') {
+            renderPlayInspector();
+        }
     }
 
     function stepTestDirection(dir: Side): void {
         const m = current();
         if (!m || !st.test.state || st.test.state.exited) return;
         const maze = toMaze(m);
-        const valid = evaluateTriggers(maze, st.stepTriggers, st.test.state).find((o) => o.validDoor && o.trigger.side === dir);
+        const valid = evaluateTriggers(maze, st.stepTriggers, st.test.state, movementSpeedOf(st.speedId))
+            .find((o) => o.validDoor && o.trigger.side === dir);
         if (!valid) {
             st.test.notice = `Blocked: no opening on ${SIDE_NAMES[dir]} side.`;
             const box = document.getElementById('dfo-hover');
@@ -900,20 +812,6 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         st.test.state = valid.next;
         if (!valid.next.exited) st.test.visited.add(valid.next.cell);
         render();
-    }
-
-    function stepOobTriggerIndex(trigIndex: number): void {
-        const m = current();
-        if (!m || !st.oob.state || st.oob.state.exited) return;
-        const trig = st.stepTriggers.find((t) => t.index === trigIndex);
-        if (!trig) return;
-        const out = stepOob(toMaze(m), st.oob.state, trig, st.stepTriggers);
-        if (!out.reachable) return;
-        st.oob.history.push({ prev: st.oob.state, trigger: trig, outcome: out });
-        st.oob.state = out.next;
-        st.oob.hoverTrigger = -1;
-        st.oob.focusStep = 0;
-        render({ preserveView: true });
     }
 
     // ── Portal ⓘ popover on document.body ───────────────────────────────────────────────────────
@@ -937,9 +835,9 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         popoverEl.innerHTML =
             `<div class="dfo-popover-h">${esc(meta.title)} · ${esc(meta.sub)}</div>` +
             `<p>${esc(meta.blurb)}</p>` +
-            '<div class="dfo-popover-h">How room 0x22 &amp; OOB work</div>' +
-            '<p>Room 0x22 holds five forest areas in one map. Touching any of the 17 step-on triggers adds ±1 or ±10 to the cell index and leaves the room immediately — you cannot walk through one trigger to reach another behind it.</p>' +
-            '<p>When walking OOB into a trigger outside your area, void cells keep the previous template and invalid arrival sides keep the previous landing coordinates. Wings return to Waterfall (0x21) if you entered Part 1 (&lt;140) or Doubles (0x1F) if you entered Part 2.</p>';
+            '<div class="dfo-popover-h">How room 0x22, Wings, and OOB work</div>' +
+            '<p>Room 0x22 holds five forest areas in one map. Touching any of the 17 step-on triggers adds ±1 or ±10 to the cell index and leaves the room immediately — obstacle avoidance routes around triggers.</p>' +
+            '<p>Entering Part 1 (&lt;140) sets Wings → Waterfall (0x21); entering Part 2 sets Wings → Doubles W (0x1F). Entering Waterfall, Doubles, or Timberdrake clears Wings ($FFFF). OOB jumps inside room 0x22 preserve the last entry\'s Wings anchor.</p>';
         const btn = $('dfo-info-btn');
         const r = btn.getBoundingClientRect();
         popoverEl.hidden = false;
@@ -972,17 +870,16 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
     function stopBuilding(): void { if (building) clearInterval(building.timer); building = null; }
 
     function generate(): void {
+        st.solver.stepIndex = 0;
         if (st.algo === 'vanilla') {
             clampSolverEndpoints(st.vanilla);
             resetTestState();
-            resetOobState();
             render();
             return;
         }
         st.pending = true;
         st.mazes[st.level] = undefined;
         st.test.state = null;
-        st.oob.state = null;
         render();
         post({
             command: 'forestGenerate',
@@ -1008,13 +905,13 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         const body = $('dfo-body');
         const total = body.clientWidth || 1200;
         if (side === 'left') {
-            const curRight = parseInt(getComputedStyle(pane).getPropertyValue('--dfo-insp-w') || '300', 10) || 300;
+            const curRight = parseInt(getComputedStyle(pane).getPropertyValue('--dfo-insp-w') || '340', 10) || 340;
             const maxL = Math.max(160, Math.min(380, total - curRight - 290));
             pane.style.setProperty('--dfo-rail-w', `${Math.max(160, Math.min(maxL, Math.round(px)))}px`);
         } else {
             const curLeft = parseInt(getComputedStyle(pane).getPropertyValue('--dfo-rail-w') || '224', 10) || 224;
-            const maxR = Math.max(220, Math.min(520, total - curLeft - 290));
-            pane.style.setProperty('--dfo-insp-w', `${Math.max(220, Math.min(maxR, Math.round(px)))}px`);
+            const maxR = Math.max(240, Math.min(580, total - curLeft - 290));
+            pane.style.setProperty('--dfo-insp-w', `${Math.max(240, Math.min(maxR, Math.round(px)))}px`);
         }
         if (st.view.isFit) fitViewport(); else applyTransform();
     };
@@ -1023,14 +920,14 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         sp.addEventListener('pointerdown', (ev) => {
             const side = sp.dataset.dfoSplit as 'left' | 'right';
             const sibling = side === 'left' ? pane.querySelector<HTMLElement>('.dfo-rail') : pane.querySelector<HTMLElement>('.dfo-inspector');
-            const startW = sibling ? sibling.getBoundingClientRect().width : (side === 'left' ? 224 : 300);
+            const startW = sibling ? sibling.getBoundingClientRect().width : (side === 'left' ? 224 : 340);
             dragSplit = { side, startX: ev.clientX, startW };
             sp.classList.add('is-dragging');
             ev.preventDefault();
         });
         sp.addEventListener('dblclick', () => {
             const side = sp.dataset.dfoSplit as 'left' | 'right';
-            pane.style.setProperty(side === 'left' ? '--dfo-rail-w' : '--dfo-insp-w', side === 'left' ? '224px' : '300px');
+            pane.style.setProperty(side === 'left' ? '--dfo-rail-w' : '--dfo-insp-w', side === 'left' ? '224px' : '340px');
             if (st.view.isFit) fitViewport(); else applyTransform();
         });
         sp.addEventListener('keydown', (ev) => {
@@ -1038,7 +935,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             ev.preventDefault();
             const side = sp.dataset.dfoSplit as 'left' | 'right';
             const sibling = side === 'left' ? pane.querySelector<HTMLElement>('.dfo-rail') : pane.querySelector<HTMLElement>('.dfo-inspector');
-            const cur = sibling ? sibling.getBoundingClientRect().width : (side === 'left' ? 224 : 300);
+            const cur = sibling ? sibling.getBoundingClientRect().width : (side === 'left' ? 224 : 340);
             const delta = (ev.key === 'ArrowRight' ? 16 : -16) * (side === 'right' ? -1 : 1);
             applyWidth(side, cur + delta);
         });
@@ -1061,7 +958,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
                 ev.preventDefault();
                 return;
             }
-            if (tgt.closest('[data-dfo-oob-trig], button, select, input, a')) return;
+            if (tgt.closest('button, select, input, a')) return;
             panDrag = { startX: ev.clientX, startY: ev.clientY, baseX: st.view.panX, baseY: st.view.panY, moved: false };
             suppressClick = false;
         });
@@ -1146,7 +1043,10 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             boyDrag = null;
             document.getElementById('dfo-boy-marker')?.classList.remove('is-dragging');
             document.getElementById('dfo-boy-drop-ring')?.setAttribute('hidden', '');
-            if (moved && dropped) st.solver.start = dropped;
+            if (moved && dropped) {
+                st.solver.start = dropped;
+                st.solver.stepIndex = 0;
+            }
             if (suppressClick) setTimeout(() => { suppressClick = false; }, 0);
             render({ preserveView: true });
         }
@@ -1165,12 +1065,12 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         const el = rawTarget.closest<HTMLElement>(
             '[data-dfo-mode],[data-dfo-algo],[data-dfo-level],[data-dfo-proj],[data-dfo-route],' +
             '[data-dfo-tab],[data-dfo-tpl],[data-dfo-cell],[data-dfo-room],[data-dfo-wings],' +
-            '[data-dfo-solve-quick-goal],[data-dfo-test-dir],[data-dfo-oob-trig],[data-dfo-oob-row],' +
-            '[data-dfo-oob-view],[data-dfo-oob-focus],' +
+            '[data-dfo-solve-quick-goal],[data-dfo-step-track],[data-dfo-mini-zoom],[data-dfo-step-idx],' +
+            '[data-dfo-test-dir],' +
             '#dfo-random,#dfo-info-btn,#dfo-switch-rom,#dfo-zin,#dfo-zout,#dfo-zfit,' +
             '#dfo-solve-reset-start,#dfo-solve-use-exact,' +
-            '#dfo-test-reset,#dfo-test-again,#dfo-test-part2,' +
-            '#dfo-oob-step-opt,#dfo-oob-step-opt-side,#dfo-oob-undo,#dfo-oob-reset',
+            '#dfo-step-prev,#dfo-step-next,#dfo-step-reset,' +
+            '#dfo-test-reset,#dfo-test-again,#dfo-test-part2',
         );
         if (!el || (el as HTMLButtonElement).disabled) return;
         if (el.id === 'dfo-switch-rom') { post({ command: 'switchRom' }); return; }
@@ -1194,13 +1094,9 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             st.stageMode = next;
             if (next === 'map') {
                 if (st.inspectorTab === 'play') st.inspectorTab = st.lastNonTestTab;
-            } else if (next === 'test') {
+            } else {
                 st.inspectorTab = 'play';
                 resetTestState();
-            } else {
-                st.inspectorTab = 'solver';
-                resetOobState();
-                requestOobMap();
             }
             render();
         } else if (el.dataset.dfoAlgo) {
@@ -1213,10 +1109,10 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             generate();
         } else if (el.dataset.dfoLevel) {
             st.level = el.dataset.dfoLevel as Level;
+            st.solver.stepIndex = 0;
             if (st.mazes[st.level]) {
                 clampSolverEndpoints(st.mazes[st.level]);
                 resetTestState();
-                resetOobState();
                 render();
             } else {
                 generate();
@@ -1227,11 +1123,15 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             st.projection = next;
             render();
         } else if (el.dataset.dfoRoute) {
-            st.routeOverlay = el.dataset.dfoRoute as RouteOverlayMode;
+            st.routeDisplay = el.dataset.dfoRoute as RouteDisplayMode;
+            if (st.routeDisplay === 'foot') st.solver.stepTrack = 'foot';
+            else if (st.routeDisplay === 'oob') st.solver.stepTrack = 'oob';
+            st.solver.stepIndex = 0;
             render({ preserveView: true });
         } else if (el.dataset.dfoTab) {
             st.inspectorTab = el.dataset.dfoTab as InspectorTab;
             if (st.inspectorTab === 'templates') requestVariations();
+            if (st.inspectorTab === 'solver') requestOobMap();
             render({ preserveView: true });
         } else if (el.dataset.dfoTpl) {
             st.selectedTemplate = Number(el.dataset.dfoTpl);
@@ -1240,23 +1140,52 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             const c = Number(el.dataset.dfoCell);
             if (!Number.isNaN(c)) {
                 st.solver.goal = { kind: 'cell', cell: c };
+                st.solver.stepIndex = 0;
                 render({ preserveView: true });
             }
         } else if (el.dataset.dfoRoom && st.stageMode === 'map') {
             st.solver.goal = { kind: 'room', room: el.dataset.dfoRoom as SpecialRoomId };
+            st.solver.stepIndex = 0;
             render({ preserveView: true });
         } else if (el.dataset.dfoWings !== undefined) {
             st.solver.wings = Number(el.dataset.dfoWings);
+            st.solver.stepIndex = 0;
             render({ preserveView: true });
         } else if (el.dataset.dfoSolveQuickGoal) {
             st.solver.goal = { kind: 'room', room: el.dataset.dfoSolveQuickGoal as SpecialRoomId };
+            st.solver.stepIndex = 0;
             render({ preserveView: true });
         } else if (el.id === 'dfo-solve-reset-start') {
-            st.solver.start = { kind: 'room', room: 'waterfall' };
+            st.solver.start = { kind: 'room', room: st.reverseMode ? 'timberdrake' : 'waterfall' };
+            st.solver.stepIndex = 0;
             render({ preserveView: true });
         } else if (el.id === 'dfo-solve-use-exact') {
             st.projection = 'exact';
             render();
+        } else if (el.dataset.dfoStepTrack) {
+            st.solver.stepTrack = el.dataset.dfoStepTrack as 'oob' | 'foot';
+            st.solver.stepIndex = 0;
+            render({ preserveView: true });
+        } else if (el.dataset.dfoMiniZoom) {
+            st.solver.miniZoom = el.dataset.dfoMiniZoom as MiniZoomMode;
+            renderSolverPanel();
+        } else if (el.id === 'dfo-step-prev') {
+            st.solver.stepIndex = Math.max(0, st.solver.stepIndex - 1);
+            render({ preserveView: true });
+        } else if (el.id === 'dfo-step-next') {
+            const m = current();
+            if (m) {
+                const { footRoute, oobRoute } = mapSolverContext(m);
+                const resolved = resolveStepRoute(st.solver, st.routeDisplay, footRoute, oobRoute);
+                st.solver.stepIndex = Math.min(Math.max(0, resolved.route.hops.length - 1), st.solver.stepIndex + 1);
+            }
+            render({ preserveView: true });
+        } else if (el.id === 'dfo-step-reset') {
+            st.solver.stepIndex = 0;
+            render({ preserveView: true });
+        } else if (el.dataset.dfoStepIdx !== undefined) {
+            st.solver.stepIndex = Number(el.dataset.dfoStepIdx);
+            render({ preserveView: true });
         } else if (el.id === 'dfo-random') {
             if (st.algo === 'vanilla') st.algo = 'baked';
             seedInput().value = String(Math.floor(Math.random() * 100000));
@@ -1270,31 +1199,6 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         } else if (el.id === 'dfo-test-part2') {
             resetTestState('bridge');
             render();
-        } else if (el.dataset.dfoOobView) {
-            st.oob.viewMode = el.dataset.dfoOobView as OobViewMode;
-            render({ preserveView: true });
-        } else if (el.dataset.dfoOobFocus !== undefined) {
-            st.oob.focusStep = Number(el.dataset.dfoOobFocus);
-            render({ preserveView: true });
-        } else if (el.dataset.dfoOobTrig) {
-            stepOobTriggerIndex(Number(el.dataset.dfoOobTrig));
-        } else if (el.dataset.dfoOobRow) {
-            stepOobTriggerIndex(Number(el.dataset.dfoOobRow));
-        } else if (el.id === 'dfo-oob-step-opt' || el.id === 'dfo-oob-step-opt-side') {
-            const m = current();
-            if (!m) return;
-            const { oobRoute } = oobContext(m);
-            if (oobRoute.steps.length) stepOobTriggerIndex(oobRoute.steps[0].trigger.index);
-        } else if (el.id === 'dfo-oob-undo') {
-            const last = st.oob.history.pop();
-            if (last) {
-                st.oob.state = last.prev;
-                st.oob.focusStep = 0;
-                render({ preserveView: true });
-            }
-        } else if (el.id === 'dfo-oob-reset') {
-            resetOobState();
-            render({ preserveView: true });
         }
     });
 
@@ -1349,14 +1253,39 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             if (st.algo !== 'vanilla') generate(); else syncControls();
             return;
         }
-        if (id === 'dfo-solve-alchemist') { st.solver.visitAlchemist = (tgt as HTMLInputElement).checked; render({ preserveView: true }); return; }
-        if (id === 'dfo-solve-oglin') { st.solver.visitOglin = (tgt as HTMLInputElement).checked; render({ preserveView: true }); return; }
-        if (id === 'dfo-solve-oob') { st.solver.showOob = (tgt as HTMLInputElement).checked; render(); return; }
+        if (id === 'dfo-speed') {
+            st.speedId = tgt.value as MovementSpeedId;
+            st.solver.stepIndex = 0;
+            render({ preserveView: true });
+            return;
+        }
+        if (id === 'dfo-alt-routes') {
+            st.showAltRoutes = (tgt as HTMLInputElement).checked;
+            render({ preserveView: true });
+            return;
+        }
+        if (id === 'dfo-reverse') {
+            st.reverseMode = (tgt as HTMLInputElement).checked;
+            st.solver.start = { kind: 'room', room: st.reverseMode ? 'timberdrake' : 'waterfall' };
+            st.solver.goal = { kind: 'room', room: st.reverseMode ? 'waterfall' : 'timberdrake' };
+            st.solver.stepIndex = 0;
+            render({ preserveView: true });
+            return;
+        }
+        const todo = tgt.dataset.dfoTodo as TodoStopId | undefined;
+        if (todo) {
+            const on = (tgt as HTMLInputElement).checked;
+            if (todo === 'waterfall') st.solver.visitWaterfall = on;
+            else if (todo === 'alchemist') st.solver.visitAlchemist = on;
+            else if (todo === 'doubles') st.solver.visitDoubles = on;
+            else if (todo === 'oglin') st.solver.visitOglin = on;
+            else if (todo === 'timberdrake') st.solver.visitTimberdrake = on;
+            st.solver.stepIndex = 0;
+            render({ preserveView: true });
+            return;
+        }
         if (id === 'dfo-test-start') { resetTestState(tgt.value as StartExitKey); render(); return; }
-        if (id === 'dfo-test-reveal') { st.test.revealRoom = (tgt as HTMLInputElement).checked; render(); return; }
-        if (id === 'dfo-oob-start') { resetOobState(tgt.value as StartExitKey); render({ preserveView: true }); return; }
-        if (id === 'dfo-oob-target') { st.oob.targetKey = tgt.value as OobTargetKey; st.oob.focusStep = 0; render({ preserveView: true }); return; }
-        if (id === 'dfo-oob-custom') { st.oob.customCell = Number(tgt.value) || 0; st.oob.focusStep = 0; render({ preserveView: true }); }
+        if (id === 'dfo-test-reveal') { st.test.revealRoom = (tgt as HTMLInputElement).checked; render(); }
     });
 
     pane.addEventListener('keydown', (ev) => {
@@ -1365,53 +1294,21 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             ev.preventDefault();
             forget();
             if (st.algo !== 'vanilla') generate();
-        } else if (tgt.id === 'dfo-oob-custom' && ev.key === 'Enter') {
-            ev.preventDefault();
-            st.oob.customCell = Number((tgt as HTMLInputElement).value) || 0;
-            st.oob.focusStep = 0;
-            render({ preserveView: true });
         }
     });
 
     pane.addEventListener('mouseover', (ev) => {
         const m = current();
-        if (!m) return;
-        if (st.stageMode === 'map') {
-            const roomEl = (ev.target as Element).closest<SVGGElement>('[data-dfo-room]');
-            const rId = (roomEl ? roomEl.getAttribute('data-dfo-room') || '' : '') as '' | SpecialRoomId;
-            const g = (ev.target as Element).closest<SVGGElement>('[data-dfo-cell]');
-            const c = g ? Number(g.getAttribute('data-dfo-cell')) : -1;
-            if (c === st.hover && rId === st.hoverRoom) return;
-            st.hover = c;
-            st.hoverRoom = rId;
-            const box = document.getElementById('dfo-hover');
-            if (box) box.innerHTML = hoverHtml(m);
-            return;
-        }
-        if (st.stageMode === 'oob') {
-            const el = (ev.target as Element).closest<Element>('[data-dfo-oob-trig], [data-dfo-oob-row]');
-            const idx = el ? Number(el.getAttribute('data-dfo-oob-trig') ?? el.getAttribute('data-dfo-oob-row')) : -1;
-            if (idx === st.oob.hoverTrigger) return;
-            st.oob.hoverTrigger = idx;
-            const box = document.getElementById('dfo-hover');
-            if (box) box.innerHTML = hoverHtml(m);
-            const hl = document.getElementById('dfo-oob-hover-line');
-            const s = st.oob.state;
-            if (hl && s) {
-                const trig = idx >= 0 ? st.stepTriggers.find((t) => t.index === idx) : undefined;
-                if (trig) {
-                    const out = stepOob(toMaze(m), s, trig, st.stepTriggers);
-                    if (out.reachable && out.walkPath.length >= 2) {
-                        hl.setAttribute('points', pathPointsAttr(out.walkPath));
-                        hl.removeAttribute('hidden');
-                    } else {
-                        hl.setAttribute('hidden', '');
-                    }
-                } else {
-                    hl.setAttribute('hidden', '');
-                }
-            }
-        }
+        if (!m || st.stageMode !== 'map') return;
+        const roomEl = (ev.target as Element).closest<SVGGElement>('[data-dfo-room]');
+        const rId = (roomEl ? roomEl.getAttribute('data-dfo-room') || '' : '') as '' | SpecialRoomId;
+        const g = (ev.target as Element).closest<SVGGElement>('[data-dfo-cell]');
+        const c = g ? Number(g.getAttribute('data-dfo-cell')) : -1;
+        if (c === st.hover && rId === st.hoverRoom) return;
+        st.hover = c;
+        st.hoverRoom = rId;
+        const box = document.getElementById('dfo-hover');
+        if (box) box.innerHTML = hoverHtml(m);
     });
 
     document.addEventListener('click', (ev) => {
@@ -1449,7 +1346,6 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             st.vanilla = msg.vanilla;
             clampSolverEndpoints(st.vanilla);
             resetTestState();
-            resetOobState();
             render();
         } else if (msg.command === 'forestVariationsData') {
             if (!msg.error && msg.variations) {
@@ -1460,7 +1356,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             if (!msg.error && msg.map) {
                 st.oobMap = msg.map;
                 if (Array.isArray(msg.stepTriggers) && msg.stepTriggers.length) st.stepTriggers = msg.stepTriggers;
-                if (st.stageMode === 'oob') render({ preserveView: true });
+                if (st.inspectorTab === 'solver') renderSolverPanel();
             }
         } else if (msg.command === 'forestMaze') {
             if (!msg.error && (st.algo === 'vanilla' || msg.algo !== st.algo)) return;
@@ -1469,7 +1365,6 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             st.mazes[msg.difficulty as Level] = msg.maze;
             clampSolverEndpoints(msg.maze);
             resetTestState();
-            resetOobState();
             render();
         } else if (msg.command === 'forestPlayed') {
             stopBuilding();
