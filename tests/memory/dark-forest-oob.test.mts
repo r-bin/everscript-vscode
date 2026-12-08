@@ -278,7 +278,7 @@ test('solveMazeRoute uses internal walk pixel distances, 5-stop checklist, Doubl
     assert.equal(toCell155.reachable, true);
     assert.deepEqual(toCell155.goal, { kind: 'cell', cell: 155 });
 
-    // Chronological stops: Alchemist + Oglin + Doubles all visited.
+    // Chronological stops: Alchemist + Oglin + Doubles all visited, and each NPC hop walks to its spawn point.
     const withStops = S.solveMazeRoute(maze, {
         start: { kind: 'room', room: 'waterfall' },
         goal: { kind: 'room', room: 'timberdrake' },
@@ -292,6 +292,14 @@ test('solveMazeRoute uses internal walk pixel distances, 5-stop checklist, Doubl
     assert.equal(withStops.visitedOglin, true);
     const stopCells = new Set(withStops.nodes.filter((n: { kind: string }) => n.kind === 'cell').map((n: { cell: number }) => n.cell));
     assert.ok(stopCells.has(95) && stopCells.has(155));
+    const alchHop = withStops.hops.find((h: { from: { kind: string; cell?: number }; npcVisit?: unknown }) => h.from.kind === 'cell' && h.from.cell === 95 && h.npcVisit);
+    const oglinHop = withStops.hops.find((h: { from: { kind: string; cell?: number }; npcVisit?: unknown }) => h.from.kind === 'cell' && h.from.cell === 155 && h.npcVisit);
+    assert.ok(alchHop && oglinHop, 'Alchemist & Oglin hops carry npcVisit walk to spawn point');
+    assert.equal(alchHop.npcVisit.x, O.NPC_CELL_POS[95].x);
+    assert.equal(alchHop.npcVisit.y, O.NPC_CELL_POS[95].y);
+    assert.equal(alchHop.oobStep.from.posX, O.NPC_CELL_POS[95].x);
+    assert.equal(oglinHop.npcVisit.x, O.NPC_CELL_POS[155].x);
+    assert.equal(oglinHop.oobStep.from.posX, O.NPC_CELL_POS[155].x);
 
     // Wings: starting at Waterfall, visiting Alchemist (#95) and returning to Waterfall uses a Wing when wings >= 1.
     const roundTripWalk = S.solveMazeRoute(maze, {
@@ -381,9 +389,15 @@ test('findCollisionWalkPath routes around solid obstacles instead of cutting cor
     // Start below wall at (48, 120), target above wall at (48, 32).
     const path = N.findCollisionWalkPath(grid, 48, 120, trig, [trig]);
     assert.ok(path && path.length >= 3, `detour path found (len=${path?.length})`);
-    // Every intermediate waypoint must detour around col >= 16 (x >= 128) rather than cutting through solid cols 2..15!
+    // Every intermediate waypoint must detour around col >= 16 (x >= 128) rather than cutting through solid cols 0..15!
     const maxX = Math.max(...path!.map((p: [number, number]) => p[0]));
     assert.ok(maxX >= 128, `detour goes right past obstacle wall (maxX=${maxX})`);
+
+    // findCollisionWalkPathToPoint detours to exact point coordinate without crossing wall.
+    const ptPath = N.findCollisionWalkPathToPoint(grid, 48, 120, 48, 32, []);
+    assert.ok(ptPath && ptPath.length >= 3, 'point collision walk detours around wall');
+    assert.deepEqual(ptPath![ptPath!.length - 1], [48, 32]);
+    assert.ok(Math.max(...ptPath!.map((p: [number, number]) => p[0])) >= 128);
 });
 
 test('SNIFF_CELLS lists all 15 vanilla sniff cells from $99:BB9D', () => {

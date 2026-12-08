@@ -261,7 +261,7 @@ async function dom(buf: Buffer | null) {
     const { encodePngDataUri } = require('../../dist/games/evermore/maps');
     const TINY_PNG: string = encodePngDataUri({ width: 1, height: 1, data: new Uint8Array(4) });
     const synthMaze = (label: string, seed: number | null, loopsOn: boolean, owlsCount: number) => {
-        const footCells = [1, 2, 3, 10, 11, 12, 13, 21, 22, 23, 151, 152, 160, 161, 162];
+        const footCells = [1, 2, 3, 10, 11, 12, 13, 21, 22, 23, 151, 152, 153, 160, 161, 162];
         const exits = [
             { cell: 1, side: 'N', to: -9, label: 'entrance' },
             { cell: 23, side: 'E', to: 24, label: 'doubles' },
@@ -359,15 +359,17 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(await page.locator('[data-dfo-proj]').count(), 2, 'only In-Game and 1:1 Exact projections remain');
         assert.strictEqual(await page.locator('[data-dfo-proj="ingame"].on').count(), 1, 'In-Game projection is default');
 
-        // Floating center-left overlay (Route Stops, Direction / Reverse mode, Wings) — slim & clean labels
+        // Floating center-left overlay (Route Stops with special tile #s, compact Reverse mode, Wings −/+)
         assert.strictEqual(await page.locator('#dfo-stage-overlay .dfo-ov-group').count(), 3, '3 separate groups in floating stage overlay');
         assert.strictEqual(await page.locator('#dfo-stage-overlay .dfo-todo-box').count(), 5, 'Route Stops checklist in floating overlay');
         assert.strictEqual(await page.locator('#dfo-stage-overlay #dfo-reverse').count(), 1, 'Reverse mode toggle in floating overlay');
-        assert.strictEqual(await page.locator('#dfo-stage-overlay [data-dfo-wings]').count(), 7, 'Wings 0..6 in floating overlay');
+        assert.strictEqual(await page.locator('#dfo-stage-overlay [data-dfo-wings-delta]').count(), 2, 'Compact Wings -/+ stepper in floating overlay');
+        assert.strictEqual(await page.locator('#dfo-wings-val').textContent(), '0', 'Wings starts at 0');
         const ovBox = (await page.locator('#dfo-stage-overlay').boundingBox())!;
-        assert.ok(ovBox.width <= 180, `floating overlay is slim (${ovBox.width}px <= 180px)`);
+        assert.ok(ovBox.width <= 190, `floating overlay is slim (${ovBox.width}px <= 190px)`);
         const ovText = await page.locator('#dfo-stage-overlay').innerText();
-        assert.ok(ovText.includes('ROUTE STOPS') && ovText.includes('WINGS') && !ovText.includes('WINGS OF SERENITY') && !ovText.includes('THINGS TO DO'), `clean overlay titles: ${ovText}`);
+        assert.ok(ovText.includes('ROUTE STOPS') && ovText.includes('WINGS') && !ovText.includes('DIRECTION') && !ovText.includes('Timberdrake → Waterfall'), `compact overlay titles: ${ovText}`);
+        assert.ok(ovText.includes('Waterfall #-9') && ovText.includes('Doubles #24/#159') && ovText.includes('Timberdrake #142'), `Route Stops shows exit tile #s: ${ovText}`);
         assert.ok(!/Optional|OOB skip|Start|Goal|\(0x21\)|\(0x1F\)|\(0x20\)/i.test(ovText), `overlay omits redundant badges and hex room IDs: ${ovText}`);
 
         // Bottom Map-Editor-style UI toggle bar
@@ -383,9 +385,51 @@ async function dom(buf: Buffer | null) {
         assert.ok((await page.locator('.dfo-void-img').count()) >= 1, 'visible OOB room layouts drawn in void cells');
         assert.ok((await page.locator('.dfo-void-cell.is-untraversed').count()) >= 1, 'OOB layouts also shown dimmed for untraversed empty tiles');
         assert.strictEqual(await page.locator('.dfo-map-oob-dot').count(), 0, 'OOB line dots removed');
+        assert.strictEqual(await page.locator('.dfo-cell-num.is-sniff').count(), 0, 'no green room numbers');
+        const oobTagTxt = await page.locator('.dfo-map-oob-tag').first().textContent();
+        assert.ok(oobTagTxt && !oobTagTxt.includes('*'), `OOB tile numbers omit asterisk: ${oobTagTxt}`);
+        // Tile 4-corner layout check (#12 sniff bottom-left, #153 sign bottom-right, owl top-right, #12 num top-left)
+        const cornerCheck = await page.evaluate(() => {
+            const c12 = document.querySelector('.dfo-cell[data-dfo-cell="12"]')!;
+            const num = c12.querySelector('.dfo-cell-num-bg')!;
+            const sniff = c12.querySelector('.dfo-extra')!;
+            const owl = document.querySelector('.dfo-owl-badge')!;
+            const c153 = document.querySelector('.dfo-cell[data-dfo-cell="153"]')!;
+            const sign = c153?.querySelector('.dfo-sign-badge');
+            const c12Img = c12.querySelector('image')!;
+            const rx = Number(c12Img.getAttribute('x'));
+            const ry = Number(c12Img.getAttribute('y'));
+            const owlM = /translate\(([^,]+),([^)]+)\)/.exec(owl.getAttribute('transform') || '')!;
+            const ox = Number(owlM[1]);
+            const oy = Number(owlM[2]);
+            const cellBoxes = [...document.querySelectorAll('.dfo-cell image')].map((im) => ({
+                x: Number(im.getAttribute('x')),
+                y: Number(im.getAttribute('y')),
+            }));
+            const owlTopRight = cellBoxes.some((b) => Math.abs((ox - b.x) - 35) < 1 && Math.abs((oy - b.y) - 3) < 1);
+            const signM = sign ? /translate\(([^,]+),([^)]+)\)/.exec(sign.getAttribute('transform') || '') : null;
+            const c153Img = c153?.querySelector('image');
+            const signBottomRight = Boolean(
+                signM && c153Img &&
+                Math.abs((Number(signM[1]) - Number(c153Img.getAttribute('x'))) - 36) < 1 &&
+                Math.abs((Number(signM[2]) - Number(c153Img.getAttribute('y'))) - 36) < 1,
+            );
+            return {
+                numRelX: Number(num.getAttribute('x')) - rx,
+                numRelY: Number(num.getAttribute('y')) - ry,
+                sniffRelX: Number(sniff.getAttribute('cx')) - rx,
+                sniffRelY: Number(sniff.getAttribute('cy')) - ry,
+                owlTopRight,
+                signBottomRight,
+            };
+        });
+        assert.ok(cornerCheck.numRelX < 10 && cornerCheck.numRelY < 10, `room # at top-left: ${JSON.stringify(cornerCheck)}`);
+        assert.ok(cornerCheck.sniffRelX < 20 && cornerCheck.sniffRelY > 30, `loot at bottom-left: ${JSON.stringify(cornerCheck)}`);
+        assert.ok(cornerCheck.owlTopRight, `owl at top-right: ${JSON.stringify(cornerCheck)}`);
+        assert.ok(cornerCheck.signBottomRight, `wooden sign at bottom-right on #153: ${JSON.stringify(cornerCheck)}`);
         await shot('forest-ingame.png');
 
-        // Verify bottom UI toggles mutate the map SVG cleanly
+        // Verify bottom UI toggles mutate the map SVG cleanly (and void tiles remain clickable even with OOB layouts OFF)
         assert.ok((await page.locator('.dfo-cell-num').count()) > 0, 'Room # on by default');
         await page.click('[data-dfo-toggle="roomNums"]');
         assert.strictEqual(await page.locator('.dfo-cell-num').count(), 0, 'Room # toggle hides cell numbers');
@@ -399,7 +443,14 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(await page.locator('.dfo-owl-badge').count(), 0, 'Owls toggle hides owl badges');
         await page.click('[data-dfo-toggle="owls"]');
         await page.click('[data-dfo-toggle="oobLayouts"]');
-        assert.strictEqual(await page.locator('.dfo-void-cell').count(), 0, 'OOB layouts toggle hides void layouts');
+        assert.strictEqual(await page.locator('.dfo-void-img').count(), 0, 'OOB layouts toggle hides void preview images');
+        assert.ok((await page.locator('.dfo-void-cell').count()) >= 1, 'empty void tiles stay clickable even when OOB layouts hidden');
+        const emptyVoidCell = await page.locator('.dfo-void-cell').first().getAttribute('data-dfo-void-cell');
+        await page.click(`.dfo-void-cell[data-dfo-void-cell="${emptyVoidCell}"]`, { force: true });
+        await pump();
+        assert.strictEqual(await page.locator('#dfo-tab-room.is-sel').count(), 1, 'clicking empty void tile opens Room tab');
+        assert.ok((await page.locator('#dfo-panel-room').innerText()).includes(`Room #${emptyVoidCell} (OOB Void)`), 'void Room header omits asterisk');
+        await page.click('[data-dfo-tab="settings"]');
         await page.click('[data-dfo-toggle="oobLayouts"]');
         await page.click('[data-dfo-toggle="grid"]');
         assert.strictEqual(await page.locator('.dfo-grid.no-grid').count(), 1, 'Grid toggle adds no-grid');
@@ -427,12 +478,13 @@ async function dom(buf: Buffer | null) {
         assert.ok(await page.locator('[data-dfo-todo="waterfall"]').isChecked() && await page.locator('[data-dfo-todo="waterfall"]').isDisabled(), 'Start Waterfall is checked & disabled');
         assert.ok(await page.locator('[data-dfo-todo="timberdrake"]').isChecked() && await page.locator('[data-dfo-todo="timberdrake"]').isDisabled(), 'Goal Timberdrake is checked & disabled');
         assert.ok(!(await page.locator('[data-dfo-todo="doubles"]').isDisabled()), 'Doubles toggle enabled');
-        // Wings reset lands at Step 1 (Waterfall), Next moves into first maze cell, Reset returns to Step 1; preview height stays fixed
-        await page.click('[data-dfo-wings="2"]');
-        assert.strictEqual(await page.locator('[data-dfo-wings="2"].is-sel').count(), 1);
+        // Wings stepper lands at Step 1 (Waterfall), Next moves into first maze cell, Reset returns to Step 1; preview height stays fixed
+        await page.click('[data-dfo-wings-delta="1"]');
+        await page.click('[data-dfo-wings-delta="1"]');
+        assert.strictEqual(await page.locator('#dfo-wings-val').textContent(), '2');
         assert.strictEqual(await page.locator('.dfo-step-summary').count(), 0, 'redundant step summary removed');
         assert.ok((await page.locator('.dfo-step-counter').innerText()).includes('Step 1 /'), 'Starts at Step 1 (Waterfall)');
-        assert.ok((await page.locator('#dfo-panel-room').innerText()).includes('Waterfall'), 'Step 1 shows Waterfall room');
+        assert.ok((await page.locator('#dfo-panel-room').innerText()).includes('Waterfall') && (await page.locator('#dfo-panel-room').innerText()).includes('Tile #-9'), 'Step 1 shows Waterfall room with tile #');
         assert.ok(await page.locator('#dfo-step-reset').isDisabled(), 'Reset disabled when already at Step 1');
         const hSpecial = (await page.locator('.dfo-step-mini-wrap').boundingBox())!.height;
         await page.click('#dfo-step-next');
@@ -471,7 +523,9 @@ async function dom(buf: Buffer | null) {
         const hAll = (await page.locator('.dfo-step-mini-wrap').boundingBox())!.height;
         assert.ok(Math.abs(hMazeFoot - hAll) <= 1, `Room preview height fixed in All 0x22 zoom (${hMazeFoot} vs ${hAll})`);
         await page.click('[data-dfo-mini-zoom="step"]');
-        await page.click('[data-dfo-wings="0"]');
+        await page.click('[data-dfo-wings-delta="-1"]');
+        await page.click('[data-dfo-wings-delta="-1"]');
+        assert.strictEqual(await page.locator('#dfo-wings-val').textContent(), '0');
 
         // Unchecking Doubles avoids Doubles in OOB route; checking Doubles includes it
         await page.click('.dfo-room-tile[data-dfo-room="doubles"]');
@@ -485,9 +539,11 @@ async function dom(buf: Buffer | null) {
         await page.click('[data-dfo-tab="settings"]');
         await page.click('[data-dfo-route="foot"]');
         assert.ok((await page.locator('.dfo-route').count()) >= 1 && (await page.locator('.dfo-map-oob-line').count()) === 0, 'By Foot shows only foot route');
+        assert.ok(!(await page.locator('[data-dfo-toggle="altRoutes"]').isDisabled()), 'Alt paths enabled on By Foot');
         assert.ok((await page.locator('.dfo-void-img').count()) >= 1, 'OOB layouts toggle works even on By Foot route mode');
         await page.click('[data-dfo-route="oob"]');
         assert.ok((await page.locator('.dfo-route').count()) === 0 && (await page.locator('.dfo-map-oob-line').count()) >= 1, 'OOB shows only OOB route');
+        assert.ok(await page.locator('[data-dfo-toggle="altRoutes"]').isDisabled(), 'Alt paths greyed out on OOB-only');
         await page.click('[data-dfo-route="both"]');
 
         // Reverse mode + path display
@@ -524,8 +580,11 @@ async function dom(buf: Buffer | null) {
         await page.click('[data-dfo-level="hard"]');
         await pump();
         assert.strictEqual(await page.locator('[data-dfo-level="hard"].is-sel').count(), 1);
+        const footBeforeLoops = await page.locator('.dfo-route').evaluateAll((els) => els.map((e) => e.getAttribute('points')).join(';'));
         await page.check('#dfo-loops');
         await pump();
+        const footAfterLoops = await page.locator('.dfo-route').evaluateAll((els) => els.map((e) => e.getAttribute('points')).join(';'));
+        assert.notStrictEqual(footBeforeLoops, footAfterLoops, 'Add loops invalidates route cache and redraws orange path');
         await page.click('[data-dfo-toggle="altRoutes"]');
         assert.ok((await page.locator('.dfo-route-alt').count()) >= 1, 'alt loop routes shown');
         await page.click('[data-dfo-route="off"]');

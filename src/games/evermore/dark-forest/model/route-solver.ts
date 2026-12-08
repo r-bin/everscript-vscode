@@ -9,6 +9,7 @@ import {
     DEFAULT_ROOM22_TRIGGERS,
     DOUBLES_CROSS_PX,
     KEY_CELLS,
+    NPC_CELL_POS,
     RUN_PX_PER_SEC,
     initialOobState,
     initialOobStateAtCell,
@@ -16,6 +17,7 @@ import {
     stepOob,
 } from './oob';
 import type { OobState, OobStep, StepTrigger } from './oob';
+import { navMeshFor } from './trigger-nav';
 
 export type SpecialRoomId = 'waterfall' | 'doubles' | 'timberdrake';
 export type PortalLabel = 'entrance' | 'doubles' | 'bridge' | 'boss';
@@ -25,7 +27,17 @@ export type MapNode =
     | { kind: 'room'; room: SpecialRoomId }
     | { kind: 'cell'; cell: number };
 
-export type RouteEdgeKind = 'walk' | 'oob' | 'enter' | 'exit' | 'wing';
+export type RouteEdgeKind = 'walk' | 'oob' | 'enter' | 'exit' | 'wing' | 'talk';
+
+export interface NpcVisitInfo {
+    name: string;
+    x: number;
+    y: number;
+    entryX: number;
+    entryY: number;
+    toNpcPath: [number, number][];
+    distPx: number;
+}
 
 export interface RouteHop {
     from: MapNode;
@@ -38,6 +50,7 @@ export interface RouteHop {
     triggerIndex?: number;
     roomPortal?: PortalLabel;
     oobStep?: OobStep;
+    npcVisit?: NpcVisitInfo;
     wingsAnchorAfter?: WingsAnchor;
 }
 
@@ -163,9 +176,6 @@ function maskForNode(node: MapNode, needMask: number): number {
         if ((needMask & BIT_WATERFALL) && node.room === 'waterfall') m |= BIT_WATERFALL;
         if ((needMask & BIT_DOUBLES) && node.room === 'doubles') m |= BIT_DOUBLES;
         if ((needMask & BIT_TIMBERDRAKE) && node.room === 'timberdrake') m |= BIT_TIMBERDRAKE;
-    } else {
-        if ((needMask & BIT_ALCHEMIST) && node.cell === KEY_CELLS.alchemist) m |= BIT_ALCHEMIST;
-        if ((needMask & BIT_OGLIN) && node.cell === KEY_CELLS.oglin) m |= BIT_OGLIN;
     }
     return m;
 }
@@ -335,6 +345,46 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
         // Currently at a cell inside room 0x22.
         const cell = st.node.cell;
 
+        // Walk to required NPC spawn point inside #95 (Alchemist) or #155 (Oglin) before continuing.
+        const npcBit = cell === KEY_CELLS.alchemist ? BIT_ALCHEMIST : cell === KEY_CELLS.oglin ? BIT_OGLIN : 0;
+        const npcInfo = npcBit ? NPC_CELL_POS[cell] : undefined;
+        if (npcBit && npcInfo && (needMask & npcBit) && !(st.mask & npcBit) && st.oobState) {
+            const walk = navMeshFor(triggers).pathToPoint(st.oobState.posX, st.oobState.posY, npcInfo.x, npcInfo.y);
+            if (walk.reachable) {
+                const walkSec = walk.distPx / RUN_PX_PER_SEC;
+                pushState(
+                    top.stateId,
+                    top.cost,
+                    {
+                        node: st.node,
+                        oobState: { ...st.oobState, posX: npcInfo.x, posY: npcInfo.y },
+                        doublesSide: 'any',
+                        anchor: st.anchor,
+                        mask: st.mask | npcBit,
+                        wingsLeft: st.wingsLeft,
+                    },
+                    {
+                        from: st.node,
+                        to: st.node,
+                        kind: 'talk',
+                        sec: walkSec,
+                        distPx: walk.distPx,
+                        walkSec,
+                        npcVisit: {
+                            name: npcInfo.name,
+                            x: npcInfo.x,
+                            y: npcInfo.y,
+                            entryX: st.oobState.posX,
+                            entryY: st.oobState.posY,
+                            toNpcPath: walk.path,
+                            distPx: walk.distPx,
+                        },
+                        wingsAnchorAfter: st.anchor,
+                    },
+                );
+            }
+        }
+
         // Wings escape to the entry room set when entering room 0x22 (preserved across OOB transitions in 0x22).
         if (st.wingsLeft > 0 && (st.anchor === 'waterfall' || st.anchor === 'doubles')) {
             const wingRoom: SpecialRoomId = st.anchor === 'waterfall' ? 'waterfall' : 'doubles';
@@ -453,13 +503,30 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
         };
     }
 
-    const hops: RouteHop[] = [];
+    const rawHops: RouteHop[] = [];
     let cur = goalId;
     while (cur > 0) {
         const p = parents[cur];
         if (!p) break;
-        hops.unshift(p.hop);
+        rawHops.unshift(p.hop);
         cur = p.prevId;
+    }
+    const hops: RouteHop[] = [];
+    for (let i = 0; i < rawHops.length; i++) {
+        const h = rawHops[i];
+        if (h.kind === 'talk' && i + 1 < rawHops.length && mapNodeEquals(rawHops[i + 1].from, h.to)) {
+            const next = rawHops[i + 1];
+            hops.push({
+                ...next,
+                sec: next.sec + h.sec,
+                distPx: (next.distPx ?? 0) + (h.distPx ?? 0),
+                walkSec: (next.walkSec ?? 0) + (h.walkSec ?? 0),
+                npcVisit: h.npcVisit,
+            });
+            i++;
+        } else {
+            hops.push(h);
+        }
     }
     const nodes: MapNode[] = [opts.start];
     for (const h of hops) nodes.push(h.to);

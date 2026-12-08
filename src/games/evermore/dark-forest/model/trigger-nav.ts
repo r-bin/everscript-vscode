@@ -150,37 +150,7 @@ export class TriggerNavMesh {
         return mask;
     }
 
-    private computeFrom(startX: number, startY: number): Map<number, TriggerPath> {
-        const result = new Map<number, TriggerPath>();
-        const inside: StepTrigger[] = [];
-        for (const t of this.triggers) {
-            if (pointInRect(startX, startY, t.px1, t.py1, t.px2, t.py2)) inside.push(t);
-        }
-        if (inside.length > 0) {
-            const insideSet = new Set(inside.map((t) => t.index));
-            for (const t of this.triggers) {
-                if (insideSet.has(t.index)) {
-                    result.set(t.index, {
-                        reachable: true,
-                        distPx: 0,
-                        touchX: startX,
-                        touchY: startY,
-                        walkPath: [[startX, startY]],
-                    });
-                } else {
-                    result.set(t.index, {
-                        reachable: false,
-                        distPx: Infinity,
-                        touchX: startX,
-                        touchY: startY,
-                        walkPath: [],
-                    });
-                }
-            }
-            return result;
-        }
-
-        // Dijkstra from start (node = n) over corners (0..n-1) minimizing Euclidean walk distance.
+    private dijkstraFrom(startX: number, startY: number): { dist: Float64Array; prev: Int32Array } {
         const n = this.corners.length;
         const dist = new Float64Array(n + 1).fill(Infinity);
         const prev = new Int32Array(n + 1).fill(-1);
@@ -215,20 +185,56 @@ export class TriggerNavMesh {
                 }
             }
         }
+        return { dist, prev };
+    }
 
-        const buildPath = (u: number, tx: number, ty: number): [number, number][] => {
-            const pts: [number, number][] = [];
-            let cur = u;
-            while (cur >= 0 && cur < n) {
-                pts.push(this.corners[cur]);
-                cur = prev[cur];
+    private buildPathFrom(startX: number, startY: number, prev: Int32Array, u: number, tx: number, ty: number): [number, number][] {
+        const n = this.corners.length;
+        const pts: [number, number][] = [];
+        let cur = u;
+        while (cur >= 0 && cur < n) {
+            pts.push(this.corners[cur]);
+            cur = prev[cur];
+        }
+        pts.push([startX, startY]);
+        pts.reverse();
+        const last = pts[pts.length - 1];
+        if (Math.hypot(tx - last[0], ty - last[1]) > 0.25) pts.push([tx, ty]);
+        return pts;
+    }
+
+    private computeFrom(startX: number, startY: number): Map<number, TriggerPath> {
+        const result = new Map<number, TriggerPath>();
+        const inside: StepTrigger[] = [];
+        for (const t of this.triggers) {
+            if (pointInRect(startX, startY, t.px1, t.py1, t.px2, t.py2)) inside.push(t);
+        }
+        if (inside.length > 0) {
+            const insideSet = new Set(inside.map((t) => t.index));
+            for (const t of this.triggers) {
+                if (insideSet.has(t.index)) {
+                    result.set(t.index, {
+                        reachable: true,
+                        distPx: 0,
+                        touchX: startX,
+                        touchY: startY,
+                        walkPath: [[startX, startY]],
+                    });
+                } else {
+                    result.set(t.index, {
+                        reachable: false,
+                        distPx: Infinity,
+                        touchX: startX,
+                        touchY: startY,
+                        walkPath: [],
+                    });
+                }
             }
-            pts.push([startX, startY]);
-            pts.reverse();
-            const last = pts[pts.length - 1];
-            if (Math.hypot(tx - last[0], ty - last[1]) > 0.25) pts.push([tx, ty]);
-            return pts;
-        };
+            return result;
+        }
+
+        const n = this.corners.length;
+        const { dist, prev } = this.dijkstraFrom(startX, startY);
 
         for (let k = 0; k < this.triggers.length; k++) {
             const t = this.triggers[k];
@@ -258,7 +264,7 @@ export class TriggerNavMesh {
                     distPx: bestDist,
                     touchX: bestTouch[0],
                     touchY: bestTouch[1],
-                    walkPath: buildPath(bestNode, bestTouch[0], bestTouch[1]),
+                    walkPath: this.buildPathFrom(startX, startY, prev, bestNode, bestTouch[0], bestTouch[1]),
                 });
             } else {
                 result.set(t.index, {
@@ -272,6 +278,51 @@ export class TriggerNavMesh {
         }
 
         return result;
+    }
+
+    /** Shortest trigger-avoiding walk from `(startX, startY)` to an in-room target coordinate. */
+    pathToPoint(startX: number, startY: number, targetX: number, targetY: number): {
+        reachable: boolean;
+        distPx: number;
+        path: [number, number][];
+    } {
+        if (Math.hypot(targetX - startX, targetY - startY) < 0.25) {
+            return { reachable: true, distPx: 0, path: [[startX, startY]] };
+        }
+        if (this.hitsAny(startX, startY, targetX, targetY, -1) === 0) {
+            return {
+                reachable: true,
+                distPx: Math.hypot(targetX - startX, targetY - startY),
+                path: [[startX, startY], [targetX, targetY]],
+            };
+        }
+        for (const t of this.triggers) {
+            if (pointInRect(startX, startY, t.px1, t.py1, t.px2, t.py2)) {
+                return { reachable: false, distPx: Infinity, path: [] };
+            }
+        }
+        const n = this.corners.length;
+        const { dist, prev } = this.dijkstraFrom(startX, startY);
+        let bestDist = Infinity;
+        let bestNode = -1;
+        for (let u = 0; u <= n; u++) {
+            const baseDist = dist[u];
+            if (!Number.isFinite(baseDist)) continue;
+            const [ux, uy] = u === n ? [startX, startY] : this.corners[u];
+            const total = baseDist + Math.hypot(targetX - ux, targetY - uy);
+            if (total < bestDist && this.hitsAny(ux, uy, targetX, targetY, -1) === 0) {
+                bestDist = total;
+                bestNode = u;
+            }
+        }
+        if (bestNode < 0 || !Number.isFinite(bestDist)) {
+            return { reachable: false, distPx: Infinity, path: [] };
+        }
+        return {
+            reachable: true,
+            distPx: bestDist,
+            path: this.buildPathFrom(startX, startY, prev, bestNode, targetX, targetY),
+        };
     }
 
     pathTo(startX: number, startY: number, triggerIndex: number): TriggerPath {
@@ -488,4 +539,34 @@ export function findCollisionWalkPath(
         anchor = next;
     }
     return smooth;
+}
+
+/** Collision-aware A* walk path from `(startX, startY)` to an in-room target coordinate (avoiding all step triggers). */
+export function findCollisionWalkPathToPoint(
+    grid: TemplateCollisionGrid,
+    startX: number,
+    startY: number,
+    targetX: number,
+    targetY: number,
+    allTriggers: readonly StepTrigger[],
+): [number, number][] | null {
+    const syntheticTarget: StepTrigger = {
+        index: -1,
+        side: 'N',
+        delta: 0,
+        x1: Math.floor(targetX / 16),
+        y1: Math.floor(targetY / 16),
+        x2: Math.floor(targetX / 16),
+        y2: Math.floor(targetY / 16),
+        px1: targetX - 8,
+        py1: targetY - 8,
+        px2: targetX + 8,
+        py2: targetY + 8,
+        area: 1,
+        label: 'Target',
+    };
+    const path = findCollisionWalkPath(grid, startX, startY, syntheticTarget, allTriggers);
+    if (!path || !path.length) return null;
+    path[path.length - 1] = [targetX, targetY];
+    return path;
 }

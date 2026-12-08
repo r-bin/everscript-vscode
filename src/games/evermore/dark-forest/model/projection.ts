@@ -72,7 +72,7 @@ const STEP_XY: Record<Side, [number, number]> = {
 
 function computeInGameProjection(maze: Maze, extraCells: number[]): MazeProjection {
     const C = MAP_CELL_PX;
-    const PAD = 44;
+    const PAD = 12;
 
     const p1Cells = [...maze.cells.keys()].filter((c) => c < 140);
     const p2Cells = [...maze.cells.keys()].filter((c) => c >= 140);
@@ -218,14 +218,14 @@ function computeInGameProjection(maze: Maze, extraCells: number[]): MazeProjecti
 
 function computeExactProjection(maze: Maze, extraCells: number[]): MazeProjection {
     const C = MAP_CELL_PX;
-    const RULER_W = 36;
-    const TOP_RULER = 26;
-    const LEFT_PAD = 20;
-    const BRIDGE_GAP = 14;
-    const TOP_PAD = 18;
-    const WATERFALL_GAP = 8;
-    const RIGHT_PAD = 120;
-    const BOT_PAD = 28;
+    const RULER_W = 34;
+    const TOP_RULER = 24;
+    const LEFT_PAD = 8;
+    const BRIDGE_GAP = 8;
+    const TOP_PAD = 8;
+    const WATERFALL_GAP = 4;
+    const RIGHT_PAD = 64;
+    const BOT_PAD = 10;
 
     const gridX = LEFT_PAD + C + BRIDGE_GAP + RULER_W;
     const rulerX = gridX - RULER_W;

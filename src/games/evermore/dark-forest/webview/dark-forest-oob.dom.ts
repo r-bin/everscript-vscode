@@ -21,7 +21,7 @@ import type { OobState, StepTrigger } from '../model/oob';
 import type { BoySpritePicture, RoomPictures } from '../model/projection';
 import { mapNodeEquals, mapNodeLabel } from '../model/route-solver';
 import type { MapNode, RouteHop, SolvedMazeRoute, SpecialRoomId } from '../model/route-solver';
-import { findCollisionWalkPath } from '../model/trigger-nav';
+import { findCollisionWalkPath, findCollisionWalkPathToPoint } from '../model/trigger-nav';
 import type { TemplateCollisionGrid } from '../model/trigger-nav';
 import type { MapMazeView, MapPicture, RouteDisplayMode } from './dark-forest-map.dom';
 
@@ -96,7 +96,7 @@ export function compactHopSummary(hop: RouteHop): { routeText: string; detailTex
     const t = step.trigger;
     const o = step.outcome;
     const dStr = t.delta > 0 ? `+${t.delta}` : String(t.delta);
-    const destShort = o.next.exited ? mapNodeLabel(hop.to) : `#${o.next.cell}${o.keptTemplate ? '*' : ''}`;
+    const destShort = o.next.exited ? mapNodeLabel(hop.to) : `#${o.next.cell}`;
     return {
         routeText: `#${step.from.cell} → ${destShort}`,
         detailText: `${t.side} (${dStr}) · ${Math.round(o.distPx)} px`,
@@ -106,6 +106,7 @@ export function compactHopSummary(hop: RouteHop): { routeText: string; detailTex
 function stepViewBox(
     area: number,
     hops: (RouteHop | null)[],
+    npcPos?: { x: number; y: number } | null,
 ): { x: number; y: number; w: number; h: number } {
     const r = ROOM22_AREAS[area];
     let minX = r ? r.x1 * 16 : 0;
@@ -120,7 +121,11 @@ function stepViewBox(
         maxY = Math.max(maxY, y2);
     };
 
+    if (npcPos) addRect(npcPos.x - 24, npcPos.y - 24, npcPos.x + 24, npcPos.y + 24);
     for (const hop of hops) {
+        if (hop?.npcVisit) {
+            for (const [px, py] of hop.npcVisit.toNpcPath) addRect(px - 14, py - 14, px + 14, py + 14);
+        }
         const step = hop?.oobStep;
         if (!step) continue;
         const t = step.trigger;
@@ -331,21 +336,29 @@ export function renderInGameRoomSvg(opts: {
 
     const area = templateOf(state.template)?.area ?? state.area;
     const areaRect = ROOM22_AREAS[area];
-    const showFoot = (routeDisplay === 'foot' || routeDisplay === 'both') && Boolean(footHop?.oobStep);
-    const showOob = (routeDisplay === 'oob' || routeDisplay === 'both') && Boolean(oobHop?.oobStep);
-    const vb = zoomMode === 'room'
-        ? { x: 0, y: 0, w: OOB_W, h: OOB_H }
-        : stepViewBox(area, [showFoot ? footHop : null, showOob ? oobHop : null]);
-
-    const sw = Math.max(3.6, Number((vb.w * 0.015).toFixed(2)));
-    const cw = Number((sw * 1.65).toFixed(2));
-
     const kept = new Set(mazeView.extrasKept);
     const hasSign = !isVoid && SIGN_CELLS.has(state.cell) && (isVanilla || kept.has(state.cell));
     const sniffLoot = !isVoid && (isVanilla || kept.has(state.cell)) ? SNIFF_CELLS[state.cell] : undefined;
     const npcInfo = !isVoid && (isVanilla || kept.has(state.cell)) ? NPC_CELL_POS[state.cell] : undefined;
+    const npcInArea = Boolean(
+        npcInfo && areaRect &&
+        npcInfo.x >= areaRect.x1 * 16 && npcInfo.x <= (areaRect.x2 + 1) * 16 &&
+        npcInfo.y >= areaRect.y1 * 16 && npcInfo.y <= (areaRect.y2 + 1) * 16,
+    );
     const owlSpot = !isVoid ? mazeView.owlSpots?.find(([c]) => c === state.cell) : undefined;
     const hasOwl = !isVoid && (owlSpot !== undefined || mazeView.owls.includes(state.cell));
+
+    const showFoot = (routeDisplay === 'foot' || routeDisplay === 'both') && Boolean(footHop?.oobStep || footHop?.npcVisit);
+    const showOob = (routeDisplay === 'oob' || routeDisplay === 'both') && Boolean(oobHop?.oobStep || oobHop?.npcVisit);
+    const activeNpcVisit = (activeTrack === 'foot' ? footHop?.npcVisit : oobHop?.npcVisit) ?? footHop?.npcVisit ?? oobHop?.npcVisit ?? null;
+    const boyStartX = activeNpcVisit ? activeNpcVisit.entryX : state.posX;
+    const boyStartY = activeNpcVisit ? activeNpcVisit.entryY : state.posY;
+    const vb = zoomMode === 'room'
+        ? { x: 0, y: 0, w: OOB_W, h: OOB_H }
+        : stepViewBox(area, [showFoot ? footHop : null, showOob ? oobHop : null], npcInfo);
+
+    const sw = Math.max(3.6, Number((vb.w * 0.015).toFixed(2)));
+    const cw = Number((sw * 1.65).toFixed(2));
 
     const svg: string[] = [
         `<svg class="dfo-step-mini-svg" id="dfo-step-mini-svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" xmlns="http://www.w3.org/2000/svg">`,
@@ -397,8 +410,10 @@ export function renderInGameRoomSvg(opts: {
         const ay = areaRect.y1 * 16;
         const aw = (areaRect.x2 - areaRect.x1 + 1) * 16;
         const ah = (areaRect.y2 - areaRect.y1 + 1) * 16;
-        const camX = Math.max(ax, Math.min(ax + aw - CAM_W, Math.round(state.posX - CAM_W / 2)));
-        const camY = Math.max(ay, Math.min(ay + ah - CAM_H, Math.round(state.posY - CAM_H / 2)));
+        const focusX = npcInArea && npcInfo ? npcInfo.x : boyStartX;
+        const focusY = npcInArea && npcInfo ? npcInfo.y : boyStartY;
+        const camX = Math.max(ax, Math.min(ax + aw - CAM_W, Math.round(focusX - CAM_W / 2)));
+        const camY = Math.max(ay, Math.min(ay + ah - CAM_H, Math.round(focusY - CAM_H / 2)));
         svg.push(`<rect class="dfo-cam-screen" x="${camX}" y="${camY}" width="${CAM_W}" height="${CAM_H}" rx="2"/>`);
         svg.push(`<text class="dfo-cam-lbl" x="${camX + CAM_W - 6}" y="${camY + 13}" text-anchor="end">Camera 256×224</text>`);
     }
@@ -413,9 +428,10 @@ export function renderInGameRoomSvg(opts: {
         const validDoor = isValidDoorTrigger(state.template, area, trig);
         const isOobTarget = trig.index === oobTargetTrigIdx;
         const isFootTarget = trig.index === footTargetTrigIdx;
+        const nearNpc = Boolean(npcInfo && trig.area === area);
 
         if (!validDoor && !isOobTarget) {
-            if (zoomMode !== 'room' && !showOob) continue;
+            if (zoomMode !== 'room' && !showOob && !nearNpc) continue;
             svg.push(`<g class="dfo-oob-trig is-bg"><title>Trigger #${trig.index} (Area ${trig.area} ${trig.side} ${dStr})</title>`);
             svg.push(`<rect class="dfo-oob-trig-box" x="${trig.px1}" y="${trig.py1}" width="${w}" height="${h}" rx="3"/></g>`);
             continue;
@@ -468,31 +484,43 @@ export function renderInGameRoomSvg(opts: {
         svg.push(`<polyline class="${cls}" points="${attr}" stroke-width="${sw}" marker-end="url(#${markerId})"/>`);
     };
 
-    const drawFootLayer = (): void => {
-        if (!showFoot || !footHop?.oobStep) return;
-        const fo = footHop.oobStep.outcome;
+    const drawHopLegs = (hop: RouteHop | null, isFootLayer: boolean, cls: string, markerId: string): void => {
+        if (!hop || (!hop.oobStep && !hop.npcVisit)) return;
+        const v = hop.npcVisit;
         const grid = templateCollisions?.[state.template];
-        const colPath = grid
-            ? findCollisionWalkPath(grid, footHop.oobStep.from.posX, footHop.oobStep.from.posY, footHop.oobStep.trigger, stepTriggers)
-            : null;
-        const pts: [number, number][] = colPath && colPath.length >= 2
-            ? colPath
-            : fo.walkPath.length >= 2
-                ? fo.walkPath
-                : [[footHop.oobStep.from.posX, footHop.oobStep.from.posY], [fo.touchX, fo.touchY]];
+        if (v) {
+            const npcPts = isFootLayer && grid
+                ? findCollisionWalkPathToPoint(grid, v.entryX, v.entryY, v.x, v.y, stepTriggers)
+                : null;
+            renderWalkArrow(npcPts && npcPts.length >= 2 ? npcPts : v.toNpcPath, cls, markerId);
+        }
+        if (hop.oobStep) {
+            const step = hop.oobStep;
+            const startX = v ? v.x : step.from.posX;
+            const startY = v ? v.y : step.from.posY;
+            const walkPts = isFootLayer && grid
+                ? findCollisionWalkPath(grid, startX, startY, step.trigger, stepTriggers)
+                : null;
+            const pts: [number, number][] = walkPts && walkPts.length >= 2
+                ? walkPts
+                : step.outcome.walkPath.length >= 2
+                    ? step.outcome.walkPath
+                    : [[startX, startY], [step.outcome.touchX, step.outcome.touchY]];
+            renderWalkArrow(pts, cls, markerId);
+        }
+    };
+
+    const drawFootLayer = (): void => {
+        if (!showFoot) return;
         const cls = activeTrack === 'foot' || !showOob ? 'dfo-room-foot-path is-primary' : 'dfo-room-foot-path is-secondary';
-        renderWalkArrow(pts, cls, 'dfo-room-foot-arrow');
+        drawHopLegs(footHop, true, cls, 'dfo-room-foot-arrow');
     };
 
     const drawOobLayer = (): void => {
-        if (!showOob || !oobHop?.oobStep) return;
-        const oo = oobHop.oobStep.outcome;
-        const pts: [number, number][] = oo.walkPath.length >= 2
-            ? oo.walkPath
-            : [[oobHop.oobStep.from.posX, oobHop.oobStep.from.posY], [oo.touchX, oo.touchY]];
-        const wallCls = !oo.validDoor ? ' is-wall-oob' : '';
+        if (!showOob) return;
+        const wallCls = oobHop?.oobStep && !oobHop.oobStep.outcome.validDoor ? ' is-wall-oob' : '';
         const actCls = activeTrack === 'oob' || !showFoot ? ' is-active' : ' is-secondary';
-        renderWalkArrow(pts, `dfo-oob-path${wallCls}${actCls}`, 'dfo-mini-arrow');
+        drawHopLegs(oobHop, false, `dfo-oob-path${wallCls}${actCls}`, 'dfo-mini-arrow');
     };
 
     if (activeTrack === 'foot') {
@@ -503,14 +531,14 @@ export function renderInGameRoomSvg(opts: {
         drawOobLayer();
     }
 
-    if (Math.hypot(state.posX - state.originX, state.posY - state.originY) > 4) {
-        svg.push(`<line class="dfo-walkin-line" x1="${state.originX}" y1="${state.originY}" x2="${state.posX}" y2="${state.posY}"/>`);
+    if (Math.hypot(boyStartX - state.originX, boyStartY - state.originY) > 4) {
+        svg.push(`<line class="dfo-walkin-line" x1="${state.originX}" y1="${state.originY}" x2="${boyStartX}" y2="${boyStartY}"/>`);
         svg.push(`<circle class="dfo-walkin-dot" cx="${state.originX}" cy="${state.originY}" r="3"><title>Landing origin before walk-in</title></circle>`);
     }
 
-    svg.push(renderBoySvg(state.posX, state.posY, boySprite, 1.15, 6));
-    const boyLblY = state.posY - 14 < vb.y + 12 ? state.posY + 21 : state.posY - 14;
-    svg.push(`<text class="dfo-oob-trig-lbl" x="${state.posX}" y="${boyLblY}" text-anchor="middle">Start · #${state.cell}</text>`);
+    svg.push(renderBoySvg(boyStartX, boyStartY, boySprite, 1.15, 6));
+    const boyLblY = boyStartY - 14 < vb.y + 12 ? boyStartY + 21 : boyStartY - 14;
+    svg.push(`<text class="dfo-oob-trig-lbl" x="${boyStartX}" y="${boyLblY}" text-anchor="middle">Start · #${state.cell}</text>`);
     svg.push('</svg>');
     return svg.join('');
 }
@@ -592,9 +620,15 @@ export function renderRoomInspectorPanel(opts: {
         const primaryMatch = activeMatch ?? oobMatch ?? footMatch;
 
         headerTitle = mapNodeLabel(selectedNode);
-        headerSub = selectedNode.room === 'doubles'
-            ? 'Clearing · two forest portals'
-            : 'Clearing · outside Room 0x22';
+        if (selectedNode.room === 'doubles') {
+            const dblEx = maze.exits.find((e) => e.label === 'doubles');
+            const brgEx = maze.exits.find((e) => e.label === 'bridge');
+            const tiles = dblEx && brgEx ? `Tiles #${dblEx.to} / #${brgEx.to}` : dblEx ? `Tile #${dblEx.to}` : 'Two portals';
+            headerSub = `${tiles} · outside Room 0x22`;
+        } else {
+            const ex = maze.exits.find((e) => e.label === (selectedNode.room === 'waterfall' ? 'entrance' : 'boss'));
+            headerSub = ex ? `Tile #${ex.to} · outside Room 0x22` : 'Clearing · outside Room 0x22';
+        }
         if (footMatch) badges.push({ cls: 'dfo-badge-foot', text: 'On Foot' });
         if (oobMatch) badges.push({ cls: 'dfo-badge-oob', text: 'On OOB' });
 
@@ -641,7 +675,7 @@ export function renderRoomInspectorPanel(opts: {
         const hasOwl = !isVoid && mazeView.owls.includes(cell);
         const exitRec = maze.exits.find((e) => e.cell === cell);
 
-        headerTitle = isVoid ? `Room #${cell}* (OOB Void)` : `Room #${cell}`;
+        headerTitle = isVoid ? `Room #${cell} (OOB Void)` : `Room #${cell}`;
         headerSub = `Template ${state.template} · Area ${info?.area ?? state.area} · Open ${info?.sides ?? '–'}${isVoid ? ' · Void temp[5]' : ''}`;
 
         if (hasSign) badges.push({ cls: 'dfo-badge-sign', text: 'Sign' });

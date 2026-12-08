@@ -5,11 +5,11 @@
 
 import { neighbour, SIDES } from '../model/maze';
 import type { Maze, Side } from '../model/maze';
-import { KEY_CELLS, SNIFF_CELLS } from '../model/oob';
+import { KEY_CELLS, SIGN_CELLS, SNIFF_CELLS } from '../model/oob';
 import { MAP_CELL_PX, computeProjection } from '../model/projection';
 import type { BoySpritePicture, MazeProjection, ProjectionMode, RoomPictures, RoomPlacement } from '../model/projection';
 import { mapNodeEquals, mapNodeKey, mapNodeLabel } from '../model/route-solver';
-import type { MapNode, RouteHop, SolvedMazeRoute } from '../model/route-solver';
+import type { MapNode, RouteHop, SolvedMazeRoute, SpecialRoomId } from '../model/route-solver';
 import type { MiniZoomMode } from './dark-forest-oob.dom';
 
 export interface MapPicture {
@@ -63,13 +63,24 @@ const esc = (s: unknown): string =>
 
 function owlBadgeSvg(x: number, y: number): string {
     return (
-        `<g class="dfo-owl-badge" transform="translate(${x + 3},${y + 3})">` +
+        `<g class="dfo-owl-badge" transform="translate(${x + MAP_CELL_PX - 17},${y + 3})">` +
         '<title>Guide owl perches in this cell\'s canopy</title>' +
         '<rect class="dfo-owl-bg" x="0" y="0" width="14" height="14" rx="3"/>' +
         '<path class="dfo-owl-icon" d="M4 4.5L3 2.5l2.2 1h3.6L11 2.5l-1 2v5c0 1.4-1.3 2.2-3 2.2s-3-.8-3-2.2z"/>' +
         '<circle class="dfo-owl-eye" cx="5.5" cy="6.2" r="0.8"/>' +
         '<circle class="dfo-owl-eye" cx="8.5" cy="6.2" r="0.8"/>' +
         '<path class="dfo-owl-icon" d="M6.4 7.7L7 8.5l.6-.8"/>' +
+        '</g>'
+    );
+}
+
+function signBadgeSvg(x: number, y: number, cell: number): string {
+    return (
+        `<g class="dfo-sign-badge" transform="translate(${x + MAP_CELL_PX - 16},${y + MAP_CELL_PX - 16})">` +
+        `<title>Wooden sign post (#${cell})</title>` +
+        '<rect class="dfo-sign-bg" x="0" y="0" width="13" height="13" rx="2.5"/>' +
+        '<rect class="dfo-sign-icon" x="2.2" y="2.5" width="8.6" height="4.5" rx="0.8"/>' +
+        '<rect class="dfo-sign-icon" x="5.6" y="7" width="1.8" height="4"/>' +
         '</g>'
     );
 }
@@ -250,21 +261,21 @@ export function renderMapSvg(opts: {
     const roomOccupies = (sx: number, sy: number): boolean =>
         proj.rooms.some((r) => sx >= r.x && sx < r.x + r.w && sy >= r.y && sy < r.y + r.h);
 
-    const exitTargetsByCell = new Map<number, { label: string; roomHex: string; roomName: string; fromCell: number; side: Side }[]>();
-    const exitRoomMeta: Record<string, { hex: string; name: string }> = {
-        entrance: { hex: '0x21', name: 'Waterfall' },
-        doubles: { hex: '0x1F', name: 'Doubles W' },
-        bridge: { hex: '0x1F', name: 'Doubles E (Bridge)' },
-        boss: { hex: '0x20', name: 'Timberdrake' },
+    const exitTargetsByCell = new Map<number, { label: string; roomId: SpecialRoomId; roomHex: string; roomName: string; fromCell: number; side: Side }[]>();
+    const exitRoomMeta: Record<string, { roomId: SpecialRoomId; hex: string; name: string }> = {
+        entrance: { roomId: 'waterfall', hex: '0x21', name: 'Waterfall' },
+        doubles: { roomId: 'doubles', hex: '0x1F', name: 'Doubles W' },
+        bridge: { roomId: 'doubles', hex: '0x1F', name: 'Doubles E (Bridge)' },
+        boss: { roomId: 'timberdrake', hex: '0x20', name: 'Timberdrake' },
     };
     for (const ex of mazeView.exits) {
-        const meta = exitRoomMeta[ex.label] ?? { hex: ex.label, name: ex.label };
+        const meta = exitRoomMeta[ex.label] ?? { roomId: 'waterfall', hex: ex.label, name: ex.label };
         const list = exitTargetsByCell.get(ex.to) ?? [];
-        list.push({ label: ex.label, roomHex: meta.hex, roomName: meta.name, fromCell: ex.cell, side: ex.side as Side });
+        list.push({ label: ex.label, roomId: meta.roomId, roomHex: meta.hex, roomName: meta.name, fromCell: ex.cell, side: ex.side as Side });
         exitTargetsByCell.set(ex.to, list);
     }
 
-    // Build OOB void templates: exact traversed void temp[5] first, then BFS from real cells across all visible empty slots.
+    // Build OOB void templates for ALL empty slots (clickable even when OOB layout previews are hidden).
     const oobVoidTemplates = new Map<number, number>();
     const traversedVoids = new Set<number>();
     if (showOob && oobRoute && oobRoute.reachable) {
@@ -277,7 +288,7 @@ export function renderMapSvg(opts: {
         }
     }
 
-    if (toggles.oobLayouts) {
+    {
         const candidateEmpty = new Set<number>();
         if (proj.mode === 'exact') {
             for (const r of proj.rowY.keys()) {
@@ -361,12 +372,14 @@ export function renderMapSvg(opts: {
         const rx = proj.rulerX;
         const ry = proj.rulerY;
         const gx = proj.gridX;
-        out.push(`<rect class="dfo-ruler-bg" x="${rx}" y="${ry}" width="36" height="26"/>`);
-        out.push(`<text class="dfo-origin-tag" x="${rx + 18}" y="${ry + 17}" text-anchor="middle">0/0</text>`);
+        const rulerW = Math.max(24, gx - rx);
+        const rulerH = Math.max(20, proj.gridY - ry);
+        out.push(`<rect class="dfo-ruler-bg" x="${rx}" y="${ry}" width="${rulerW}" height="${rulerH}"/>`);
+        out.push(`<text class="dfo-origin-tag" x="${rx + rulerW / 2}" y="${ry + rulerH - 7}" text-anchor="middle">0/0</text>`);
         for (let col = 0; col < 10; col++) {
             const x = gx + col * C;
-            out.push(`<rect class="dfo-ruler-bg" x="${x}" y="${ry}" width="${C}" height="26"/>`);
-            out.push(`<text class="dfo-ruler-text" x="${x + C / 2}" y="${ry + 17}" text-anchor="middle">+${col}</text>`);
+            out.push(`<rect class="dfo-ruler-bg" x="${x}" y="${ry}" width="${C}" height="${rulerH}"/>`);
+            out.push(`<text class="dfo-ruler-text" x="${x + C / 2}" y="${ry + rulerH - 7}" text-anchor="middle">+${col}</text>`);
         }
 
         const seenY = new Map<number, number[]>();
@@ -377,7 +390,7 @@ export function renderMapSvg(opts: {
         }
         for (const [y, rows] of seenY) {
             const lbl = rows.length > 1 ? `${rows[0] * 10}–` : String(rows[0] * 10);
-            out.push(`<rect class="dfo-ruler-bg" x="${rx}" y="${y}" width="36" height="${C}"/>`);
+            out.push(`<rect class="dfo-ruler-bg" x="${rx}" y="${y}" width="${rulerW}" height="${C}"/>`);
             out.push(`<text class="dfo-ruler-text" x="${gx - 6}" y="${y + C / 2 + 4}" text-anchor="end">${lbl}</text>`);
         }
         const exactCls = proj.mode === 'exact' ? ' is-exact' : '';
@@ -386,57 +399,62 @@ export function renderMapSvg(opts: {
             if (y === undefined) continue;
             for (let col = 0; col < 10; col++) {
                 const c = r * 10 + col;
-                if (!cells.has(c) && !(toggles.oobLayouts && oobVoidTemplates.has(c))) {
-                    const ex = gx + col * C;
-                    const hitsExit = exitTargetsByCell.get(c);
-                    if (hitsExit && !roomOccupies(ex + C / 2, y + C / 2)) {
-                        const first = hitsExit[0];
-                        out.push(`<g class="dfo-exit-cell">`);
-                        out.push(`<title>Exit trigger cell #${c} — stepping ${first.side} from #${first.fromCell} loads ${esc(first.roomName)} (${first.roomHex})</title>`);
-                        out.push(`<rect class="dfo-exit-cell-slot" x="${ex + 1.5}" y="${y + 1.5}" width="${C - 3}" height="${C - 3}" rx="2"/>`);
-                        const rTag = `→ ${first.roomHex}`;
-                        const rW = Math.max(36, rTag.length * 6 + 6);
-                        out.push(`<rect class="dfo-exit-cell-room-bg" x="${ex + (C - rW) / 2}" y="${y + 3}" width="${rW}" height="13" rx="2"/>`);
-                        out.push(`<text class="dfo-exit-cell-room" x="${ex + C / 2}" y="${y + 12}" text-anchor="middle">${esc(rTag)}</text>`);
-                        if (toggles.roomNums) {
-                            const nStr = String(c);
-                            const nW = Math.max(20, nStr.length * 6 + 8);
-                            out.push(`<rect class="dfo-exit-cell-tag-bg" x="${ex + 2}" y="${y + C - 15}" width="${nW}" height="13" rx="2"/>`);
-                            out.push(`<text class="dfo-exit-cell-tag" x="${ex + 5}" y="${y + C - 5}">${nStr}</text>`);
-                        }
-                        out.push('</g>');
-                    } else {
-                        out.push(`<rect class="dfo-empty-slot${exactCls}" x="${ex + 2}" y="${y + 2}" width="${C - 4}" height="${C - 4}" rx="2"/>`);
-                        if (toggles.roomNums && proj.mode === 'exact' && !roomOccupies(ex + C / 2, y + C / 2)) {
-                            out.push(`<text class="dfo-empty-num" x="${ex + 6}" y="${y + C - 6}">${c}</text>`);
-                        }
+                if (cells.has(c) || oobVoidTemplates.has(c)) continue;
+                const ex = gx + col * C;
+                const hitsExit = exitTargetsByCell.get(c);
+                if (hitsExit && !roomOccupies(ex + C / 2, y + C / 2)) {
+                    const first = hitsExit[0];
+                    out.push(`<g class="dfo-exit-cell" data-dfo-room="${first.roomId}">`);
+                    out.push(`<title>Exit trigger #${c} — stepping ${first.side} from #${first.fromCell} loads ${esc(first.roomName)} (${first.roomHex}) — click to inspect</title>`);
+                    out.push(`<rect class="dfo-exit-cell-slot" x="${ex + 1.5}" y="${y + 1.5}" width="${C - 3}" height="${C - 3}" rx="2"/>`);
+                    const rTag = `→ ${first.roomHex}`;
+                    const rW = Math.max(36, rTag.length * 6 + 6);
+                    out.push(`<rect class="dfo-exit-cell-room-bg" x="${ex + (C - rW) / 2}" y="${y + C - 16}" width="${rW}" height="13" rx="2"/>`);
+                    out.push(`<text class="dfo-exit-cell-room" x="${ex + C / 2}" y="${y + C - 7}" text-anchor="middle">${esc(rTag)}</text>`);
+                    if (toggles.roomNums) {
+                        const nStr = String(c);
+                        const nW = Math.max(16, nStr.length * 6 + 6);
+                        out.push(`<rect class="dfo-exit-cell-tag-bg" x="${ex + 2}" y="${y + 2}" width="${nW}" height="13" rx="2"/>`);
+                        out.push(`<text class="dfo-exit-cell-tag" x="${ex + 5}" y="${y + 12}">${nStr}</text>`);
+                    }
+                    out.push('</g>');
+                } else {
+                    out.push(`<rect class="dfo-empty-slot${exactCls}" x="${ex + 2}" y="${y + 2}" width="${C - 4}" height="${C - 4}" rx="2"/>`);
+                    if (toggles.roomNums && proj.mode === 'exact' && !roomOccupies(ex + C / 2, y + C / 2)) {
+                        out.push(`<text class="dfo-empty-num" x="${ex + 5}" y="${y + 12}">${c}</text>`);
                     }
                 }
             }
         }
     }
 
-    // Dimmed OOB room layouts shown in void cells (traversed + all empty void cells when toggle is on).
-    if (toggles.oobLayouts) {
-        for (const [c, tpl] of oobVoidTemplates) {
-            const p = proj.cellPos(c);
-            const pic = pictures.get(tpl);
-            const tag = `${c}*`;
-            const tagW = Math.max(20, tag.length * 6 + 6);
-            const isSel = selectedNode?.kind === 'cell' && selectedNode.cell === c;
-            const isTraversed = traversedVoids.has(c);
-            out.push(`<g class="dfo-void-cell${isTraversed ? ' is-traversed' : ' is-untraversed'}${isSel ? ' is-sel' : ''}" data-dfo-void-cell="${c}" data-dfo-void-tpl="${tpl}">`);
-            out.push(`<title>OOB void room #${c} — Template ${tpl}${pic ? ` (Area ${pic.area}, open ${pic.sides})` : ''} — click to inspect in Room</title>`);
-            if (pic) {
-                out.push(`<image class="dfo-void-img" href="${pic.uri}" x="${p.x + 1}" y="${p.y + 1}" width="${C - 2}" height="${C - 2}" preserveAspectRatio="none"/>`);
-            }
-            out.push(`<rect class="dfo-void-slot" x="${p.x + 1.5}" y="${p.y + 1.5}" width="${C - 3}" height="${C - 3}" rx="2"/>`);
-            if (toggles.roomNums) {
-                out.push(`<rect class="dfo-map-oob-tag-bg" x="${p.x + 2}" y="${p.y + C - 15}" width="${tagW}" height="13" rx="2"/>`);
-                out.push(`<text class="dfo-map-oob-tag" x="${p.x + 5}" y="${p.y + C - 5}">${esc(tag)}</text>`);
-            }
-            out.push('</g>');
+    // Empty & OOB void tiles (all clickable; image + outline when OOB layouts on, clean outline when off).
+    for (const [c, tpl] of oobVoidTemplates) {
+        const p = proj.cellPos(c);
+        const pic = pictures.get(tpl);
+        const tag = String(c);
+        const tagW = Math.max(16, tag.length * 6 + 6);
+        const isSel = selectedNode?.kind === 'cell' && selectedNode.cell === c;
+        const isTraversed = traversedVoids.has(c);
+        const showLayout = toggles.oobLayouts;
+        const cls = [
+            'dfo-void-cell',
+            isTraversed ? 'is-traversed' : 'is-untraversed',
+            showLayout ? '' : 'is-empty-only',
+            proj.mode === 'exact' ? 'is-exact' : '',
+            isSel ? 'is-sel' : '',
+        ].filter(Boolean).join(' ');
+        out.push(`<g class="${cls}" data-dfo-void-cell="${c}" data-dfo-void-tpl="${tpl}">`);
+        out.push(`<title>OOB void room #${c} — Template ${tpl}${pic ? ` (Area ${pic.area}, open ${pic.sides})` : ''} — click to inspect in Room</title>`);
+        if (showLayout && pic) {
+            out.push(`<image class="dfo-void-img" href="${pic.uri}" x="${p.x + 1}" y="${p.y + 1}" width="${C - 2}" height="${C - 2}" preserveAspectRatio="none"/>`);
         }
+        out.push(`<rect class="dfo-void-slot" x="${p.x + 1.5}" y="${p.y + 1.5}" width="${C - 3}" height="${C - 3}" rx="2"/>`);
+        if (toggles.roomNums && (showLayout || isTraversed || proj.mode === 'exact')) {
+            out.push(`<rect class="dfo-map-oob-tag-bg" x="${p.x + 2}" y="${p.y + 2}" width="${tagW}" height="13" rx="2"/>`);
+            out.push(`<text class="dfo-map-oob-tag" x="${p.x + 5}" y="${p.y + 12}">${esc(tag)}</text>`);
+        }
+        out.push('</g>');
     }
 
     // Maze cells.
@@ -452,25 +470,31 @@ export function renderMapSvg(opts: {
 
         const keyLbl = keyRoomTag(c, kept, isVanilla);
         const sniffLoot = toggles.sniffSpots && (isVanilla || kept.has(c)) ? SNIFF_CELLS[c] : undefined;
+        const hasSign = toggles.sniffSpots && SIGN_CELLS.has(c) && (isVanilla || kept.has(c));
+
+        // Top-left: room number (no green tint on sniff cells).
         if (toggles.roomNums) {
             const numStr = String(c);
             const numW = Math.max(16, numStr.length * 6 + 6);
-            const numRole = keyLbl ? ' is-npc' : sniffLoot ? ' is-sniff' : '';
-            out.push(`<rect class="dfo-cell-num-bg${numRole}" x="${p.x + 2}" y="${p.y + C - 15}" width="${numW}" height="13" rx="2"/>`);
-            out.push(`<text class="dfo-cell-num${numRole}" x="${p.x + 5}" y="${p.y + C - 5}">${numStr}</text>`);
+            const numRole = keyLbl ? ' is-npc' : '';
+            out.push(`<rect class="dfo-cell-num-bg${numRole}" x="${p.x + 2}" y="${p.y + 2}" width="${numW}" height="13" rx="2"/>`);
+            out.push(`<text class="dfo-cell-num${numRole}" x="${p.x + 5}" y="${p.y + 12}">${numStr}</text>`);
         }
 
         if (keyLbl) {
             out.push(`<rect class="dfo-key-ring" x="${p.x + 2}" y="${p.y + 2}" width="${C - 4}" height="${C - 4}" rx="3"/>`);
             const tagW = keyLbl.length * 6 + 10;
-            out.push(`<rect class="dfo-key-tag-bg" x="${p.x + (C - tagW) / 2}" y="${p.y + 3}" width="${tagW}" height="14" rx="3"/>`);
-            out.push(`<text class="dfo-key-tag" x="${p.x + C / 2}" y="${p.y + 13}" text-anchor="middle">${esc(keyLbl)}</text>`);
+            out.push(`<rect class="dfo-key-tag-bg" x="${p.x + (C - tagW) / 2}" y="${p.y + C - 16}" width="${tagW}" height="13" rx="3"/>`);
+            out.push(`<text class="dfo-key-tag" x="${p.x + C / 2}" y="${p.y + C - 6}" text-anchor="middle">${esc(keyLbl)}</text>`);
         }
 
+        // Bottom-left: loot dot.
         if (sniffLoot) {
-            out.push(`<circle class="dfo-extra" cx="${p.x + C - 7}" cy="${p.y + 7}" r="4"><title>Sniff spot #${c}: ${esc(sniffLoot)}</title></circle>`);
-        } else if (toggles.sniffSpots && kept.has(c)) {
-            out.push(`<circle class="dfo-extra" cx="${p.x + C - 7}" cy="${p.y + 7}" r="4"><title>Sign or NPC kept</title></circle>`);
+            out.push(`<circle class="dfo-extra" cx="${p.x + 8}" cy="${p.y + C - 8}" r="4"><title>Sniff spot #${c}: ${esc(sniffLoot)}</title></circle>`);
+        }
+        // Bottom-right: sign badge.
+        if (hasSign) {
+            out.push(signBadgeSvg(p.x, p.y, c));
         }
         out.push('</g>');
     }
@@ -509,8 +533,8 @@ export function renderMapSvg(opts: {
     };
     for (const r of proj.rooms) drawRoomTile(r);
 
-    // Alternate longer paths through loops.
-    if (toggles.altRoutes && routeDisplay !== 'off' && mazeView.altRoutes) {
+    // Alternate longer paths through loops (Foot mode only; nonsensical in OOB-only mode).
+    if (toggles.altRoutes && showFoot && mazeView.altRoutes) {
         for (const r of mazeView.altRoutes) {
             if (r.length < 2) continue;
             const pts = r.map((c) => {
@@ -602,12 +626,21 @@ export function buildChronologicalTodo(opts: {
     const goalPart = solver.goal.kind === 'cell' ? (solver.goal.cell < 140 ? 1 : 2) : (goalRoom === 'waterfall' ? 1 : goalRoom === 'timberdrake' ? 2 : 0);
     const footCrossesParts = (startPart === 1 && goalPart === 2) || (startPart === 2 && goalPart === 1);
 
+    const enterEx = maze.exits.find((e) => e.label === 'entrance');
+    const dblEx = maze.exits.find((e) => e.label === 'doubles');
+    const brgEx = maze.exits.find((e) => e.label === 'bridge');
+    const bossEx = maze.exits.find((e) => e.label === 'boss');
+
+    const wfLbl = enterEx ? `Waterfall #${enterEx.to}` : 'Waterfall';
+    const dblLbl = dblEx && brgEx ? `Doubles #${dblEx.to}/#${brgEx.to}` : dblEx ? `Doubles #${dblEx.to}` : 'Doubles';
+    const bossLbl = bossEx ? `Timberdrake #${bossEx.to}` : 'Timberdrake';
+
     const defs: Record<TodoStopId, { label: string; node: MapNode; optChecked: boolean; absent?: boolean }> = {
-        waterfall: { label: 'Waterfall', node: { kind: 'room', room: 'waterfall' }, optChecked: solver.visitWaterfall },
+        waterfall: { label: wfLbl, node: { kind: 'room', room: 'waterfall' }, optChecked: solver.visitWaterfall },
         alchemist: { label: 'Alchemist #95', node: { kind: 'cell', cell: KEY_CELLS.alchemist }, optChecked: solver.visitAlchemist, absent: !hasAlch },
-        doubles: { label: 'Doubles', node: { kind: 'room', room: 'doubles' }, optChecked: solver.visitDoubles },
+        doubles: { label: dblLbl, node: { kind: 'room', room: 'doubles' }, optChecked: solver.visitDoubles },
         oglin: { label: 'Oglin #155', node: { kind: 'cell', cell: KEY_CELLS.oglin }, optChecked: solver.visitOglin, absent: !hasOglin },
-        timberdrake: { label: 'Timberdrake', node: { kind: 'room', room: 'timberdrake' }, optChecked: solver.visitTimberdrake },
+        timberdrake: { label: bossLbl, node: { kind: 'room', room: 'timberdrake' }, optChecked: solver.visitTimberdrake },
     };
 
     const order: TodoStopId[] = reverseMode
@@ -645,26 +678,26 @@ export function renderStageOverlay(opts: {
         '</label>'
     )).join('');
 
-    const wingBtns = [0, 1, 2, 3, 4, 5, 6].map((w) => {
-        const sel = solver.wings === w ? ' is-sel' : '';
-        return `<button type="button" class="dfo-seg-btn${sel}" data-dfo-wings="${w}">${w}</button>`;
-    }).join('');
-
     return (
         '<div class="dfo-ov-group">' +
         '<div class="dfo-ov-title">Route Stops</div>' +
         `<div class="dfo-todo-list">${todoHtml}</div>` +
         '</div>' +
         '<div class="dfo-ov-group">' +
-        '<div class="dfo-ov-title">Direction</div>' +
         '<label class="dfo-switch-row dfo-ov-switch" title="Start at Timberdrake and route backward to Waterfall.">' +
-        '<span class="dfo-switch-txt"><span class="dfo-switch-title">Reverse mode</span><span class="dfo-switch-sub">Timberdrake → Waterfall</span></span>' +
+        '<span class="dfo-switch-txt"><span class="dfo-switch-title">Reverse mode</span></span>' +
         `<input class="dfo-switch" type="checkbox" id="dfo-reverse"${reverseMode ? ' checked' : ''}>` +
         '</label>' +
         '</div>' +
         '<div class="dfo-ov-group">' +
-        '<div class="dfo-ov-title">Wings</div>' +
-        `<div class="dfo-seg dfo-seg-7" role="group" aria-label="Wings count">${wingBtns}</div>` +
+        '<div class="dfo-ov-wings-row">' +
+        '<span class="dfo-ov-title">Wings</span>' +
+        '<div class="dfo-stepper" role="group" aria-label="Wings count">' +
+        `<button type="button" class="dfo-step-btn" data-dfo-wings-delta="-1"${solver.wings <= 0 ? ' disabled' : ''} aria-label="Decrease wings">−</button>` +
+        `<span class="dfo-step-val" id="dfo-wings-val">${solver.wings}</span>` +
+        `<button type="button" class="dfo-step-btn" data-dfo-wings-delta="1"${solver.wings >= 6 ? ' disabled' : ''} aria-label="Increase wings">+</button>` +
+        '</div>' +
+        '</div>' +
         '</div>'
     );
 }
