@@ -42,7 +42,7 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
         require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
         return filePath;
     };
-    /** The Forest and World tabs' Export button: play, or write an IPS patch / ROM beside the user's ROM and open that folder. */
+    /** The Forest and World tabs' Export button: play, or write an IPS patch / ROM into the extension's exports folder and open it. */
     const deliverRom = (rom: Uint8Array, name: string, target: ExportTarget): string => {
         if (target === 'play') return playRom(rom, name);
         const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
@@ -262,7 +262,7 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
             });
         } else if (handlesForestMessage(msg.command)) {
             // The Dark Forest tab (src/games/evermore/dark-forest/README.md): its Export button plays the built
-            // ROM in the emulator panel or writes it (IPS or ROM) into everscript-exports beside the user's ROM.
+            // ROM in the emulator panel or writes it (IPS or ROM) into the extension's exports folder.
             const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
             handleForestMessage(msg, {
                 post: (m) => radar.panel?.webview.postMessage(m),

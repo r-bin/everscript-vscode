@@ -112,7 +112,7 @@ function editHeadActsHtml() {
 
 /**
  * The Export button (core/webview/ui/export-button.dom.ts; picks handled in map-editor-rom-export.js):
- * Play in emulator by default, or Export IPS patch / Export ROM into everscript-exports beside the ROM.
+ * Play in emulator by default, or Export IPS patch / Export ROM into the extension's exports folder.
  */
 function editExportButtonHtml() {
   if (typeof exportButtonHtml !== 'function') return '';

@@ -13,7 +13,7 @@ same bytes as before (checked against seed 42 and the vanilla extraction).
 | **Vanilla** / **Chaos** | Vanilla: the graph as the ROM wires it. Chaos: the shown seed (generated on first click). |
 | **Seed** | Same seed, same wiring. Changing it generates that seed. |
 | **Generate** | A new random seed, drawn at once (~3-5 s on the host). |
-| **▶ Play ▾** | Builds the 4 MB ROM for what is shown and opens it in the emulator. Vanilla builds the vanilla extraction (every door through the 4th MB, wired as in vanilla). The ▾ menu exports it instead: an IPS patch against the user's ROM or the ROM itself, written to `everscript-exports/` beside the user's ROM, that folder opened (the shared Export button, `src/core/webview/ui/export-button.*`). |
+| **▶ Play ▾** | Builds the 4 MB ROM for what is shown and opens it in the emulator. Vanilla builds the vanilla extraction (every door through the 4th MB, wired as in vanilla). The ▾ menu exports it instead: an IPS patch against the user's ROM or the ROM itself, written to `exports/` in the extension's global storage, that folder opened (the shared Export button, `src/core/webview/ui/export-button.*`). |
 
 The rail's *Exclude Dog-only doors* / *Exclude boss rooms* chips are the CLI's `--shuffle-dog-doors` /
 `--shuffle-boss-rooms`; they show while a seed is shown, and changing one generates the seed again.

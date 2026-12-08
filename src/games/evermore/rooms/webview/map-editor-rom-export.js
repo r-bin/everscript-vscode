@@ -3,7 +3,7 @@
 // Play in emulator, Export IPS patch, Export ROM) — handing a custom map to
 // the host as a fully resolved grid, and reporting what came back. All three
 // build the same ROM: played in the embedded emulator, or written by the host
-// into everscript-exports beside the user's ROM (as the ROM or as an IPS).
+// into the extension's exports folder (as the ROM or as an IPS).
 //
 // The host (rooms/rendering/rom-export.ts) builds the blob, puts it in
 // Brian's Test Ground's slot, points the intro at it and re-decodes the

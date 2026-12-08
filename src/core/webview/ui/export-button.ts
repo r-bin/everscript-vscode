@@ -6,8 +6,8 @@ export type ExportTarget = 'play' | 'ips' | 'rom';
 export const EXPORT_LABEL: Record<ExportTarget, string> = { play: '▶ Play', ips: 'Export IPS', rom: 'Export ROM' };
 export const EXPORT_ITEMS: [ExportTarget, string, string][] = [
     ['play', '▶ Play in emulator', 'Build the ROM and start it in the emulator panel'],
-    ['ips', 'Export IPS patch', 'Build the ROM, save an IPS patch against your ROM in everscript-exports beside it, and open that folder'],
-    ['rom', 'Export ROM', 'Build the ROM, save it in everscript-exports beside your ROM, and open that folder'],
+    ['ips', 'Export IPS patch', 'Build the ROM, save an IPS patch against your ROM in the Everscript exports folder, and open it'],
+    ['rom', 'Export ROM', 'Build the ROM, save it in the Everscript exports folder, and open it'],
 ];
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);

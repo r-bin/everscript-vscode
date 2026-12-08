@@ -10,20 +10,20 @@ import * as os from 'os';
 import * as path from 'path';
 import { ipsDiff } from '../../platform';
 
-/** The folder exports go to: beside the ROM they are built from, else the extension's storage. */
-const EXPORT_FOLDER = 'everscript-exports';
+/** The folder exports go to, inside the extension's storage (or the temp folder). */
+const EXPORT_FOLDER = 'exports';
 
 export interface RomExport {
     /** The built ROM. */
     rom: Uint8Array;
     /** The user's ROM it was built from: the IPS is made against it. */
     base: Uint8Array;
-    /** The user's ROM file (its folder holds the export folder), or null. */
+    /** The user's ROM file, or null: never written over. */
     basePath: string | null;
     /** The file name without extension. */
     name: string;
     target: 'rom' | 'ips';
-    /** Used when there is no `basePath` (or its folder is read-only). */
+    /** The extension's global storage folder. */
     storageDir?: string;
 }
 
@@ -32,8 +32,7 @@ export function exportBuiltRom(x: RomExport): string {
     const stem = x.name.replace(/[^\w.-]+/g, '_') || 'export';
     const bytes = x.target === 'ips' ? ipsDiff(x.base, x.rom) : x.rom;
     const file = stem + (x.target === 'ips' ? '.ips' : '.sfc');
-    const dirs = [x.basePath ? path.join(path.dirname(x.basePath), EXPORT_FOLDER) : null,
-        x.storageDir ? path.join(x.storageDir, EXPORT_FOLDER) : null, path.join(os.tmpdir(), EXPORT_FOLDER)];
+    const dirs = [x.storageDir ? path.join(x.storageDir, EXPORT_FOLDER) : null, path.join(os.tmpdir(), 'everscript-' + EXPORT_FOLDER)];
     let lastError: unknown = null;
     for (const dir of dirs) {
         if (!dir) continue;

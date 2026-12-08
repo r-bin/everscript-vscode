@@ -1,7 +1,7 @@
 // Ownership: the map editor's draft messages that build a ROM — the draft handed over as JSON, its
 // collision, and the Export button's three targets: Play (mapPlayRom / mapPlayImported) and Export
-// (mapExportRom / mapExportImported with `target` 'rom' or 'ips': written into everscript-exports beside
-// the user's ROM by core/roms/export.ts, that folder opened). editor-host.ts dispatches; `ctx` is described there.
+// (mapExportRom / mapExportImported with `target` 'rom' or 'ips': written into the extension's exports
+// folder by core/roms/export.ts, that folder opened). editor-host.ts dispatches; `ctx` is described there.
 
 import * as vscode from 'vscode';
 import { errorText } from './editor-host-types';
@@ -46,8 +46,8 @@ const ROM_HANDLERS: Record<string, EditorHandler> = {
     mapExportRom(msg, ctx) {
         // A playable ROM: the vanilla ROM, extended, with this
         // custom map in Brian's room's slot and the intro jumping
-        // there. Written (as the ROM or an IPS patch) into
-        // everscript-exports beside the vanilla ROM, never over it.
+        // there. Written (as the ROM or an IPS patch) into the
+        // extension's exports folder, never over the vanilla ROM.
         // See docs/map-format/rom-export.md.
         (async () => {
             const reply = { command: 'mapExportRomDone', target: msg.target === 'ips' ? 'ips' : 'rom' };
