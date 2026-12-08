@@ -124,6 +124,28 @@ long byte loop with exact flags ran out of the fixed 4M). Coverage: **298 of 302
 `sub_80B151` (strcpy's copy loop, entered at `$B151` by the ROM's `BNE`) followed in v0.536.0: register-exact with
 `SOE_AT_LOOP` at `$B150`, bound 200 a character; it runs on 07. **299 of 302**; left: the 3 rows no replay enters.
 
+## The entity pass and the follower (2026-12-08, v0.544.0)
+
+Five routines from the asm, all G1 (real and fuzzed states) and walk-check: `companion_breadcrumb_advance_step`
+(`$8F:9967-$9AC5`, `SOE_AT_LOOP` per pass), `companion_follow_step_task` (`$8F:9AC6-$9C14`, was `sub_8F9AC6`),
+`entity_gravity_and_ground_contact_tick` (`$8F:CC1E-$CD4C`: the tick front, its AI dispatch a tail through
+`JMP ($CBE0,x)`), `entity_physics_and_gravity_tick` (`$8F:AFAE-$B08F`, the field's entity pass, `SOE_AT_LOOP` per
+entity) and `dog_foraging_ingredient_node_spawn_dice_roll` (`$8F:DDBB`, the respawner). Census M2 73.2 % → 82.5 %.
+
+| Found | Fix |
+|---|---|
+| The recomp's walk had no `JMP (abs,x)` tail (`soe_cost_call`: "call not reached") | recomp `src/soe_cost.c`: as `JSR (abs,x)`, the C names the entry; `SOE_LOAD` for the index's load |
+| `$8F:9E49` pushes Y (`PHY`); a Y the caller loaded is unknown to the walk ("UNKNOWN PUSH") | `SOE_LOAD(0x9979, a)` in the caller, whose `TAY` makes it known |
+| A pass with node deletes took 47,686 clocks | `SOE_AT_LOOP` at the loop head: 4,556 a pass |
+| The respawner `$8F:DDBB` is the recomp's widescreen hook (`HleSpawner`) | not in `bindings.txt`; the entity pass calls it through the ROM (`soe_call_rtl`), so the hook still runs |
+| G1's marks image no longer fitted in banks `$F8-$FB` | `build.mts`: banks `$F8-$FF` |
+| G1 fuzz: a junk behaviour sent the ROM through an `RTI` | G1 and walk-check skip fuzzed runs that execute an `RTI` (no interrupts in the harness) |
+| G1's mutation picked code the routine tails into (`$8F:9AC6` → `$9937`) | mutations take the routine's own code (from the entry on) first |
+
+Recomp: 01 and 02 in sync, C share on 01 59.77 % → 61.90 %; mutations caught for the breadcrumb and the tick (key
+420); the entity pass hands over at a ROM call on every run (no whole-run proof). `anim_vm_tick` bound 400 → 660 (434 on
+01). `companion_follow_step_task` is bound C here, not yet listed in the recomp (needs a regen).
+
 ## Next
 
 The 302 rows are the start; the way to all 1,448 recorded routines: [../recomp/c-strategy.md](../recomp/c-strategy.md)

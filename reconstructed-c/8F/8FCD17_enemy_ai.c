@@ -79,15 +79,7 @@ static Behaviour *const behaviour_table[15] = {
     stationary_diagonal,                 /* $1C $8F:D708 */
 };
 
-/* $8F:CCFA: every tick, after the charge (§ +$2E) */
-void ai_tick(Entity *e) {
-    if (!(e->anim_flags6C & 0x8000)) return;            /* $8F:CD35: the animation carries on */
-    if (e->flags10 & 0x0021) { idle_animation(e); return; }
-    if (e < (Entity *)0x4E89 && (e->state14 & 0xF000)) { /* $8F:D2DA: scripted movement */ return; }
-    int cmd = *e->anim_resume;                           /* $8F:CD29: lda [$5D] & $FF */
-    /* $8F:CD1A: the record is read every time, so changing TYPE (+$60) changes the behaviour */
-    behaviour_table[e->record->behaviour / 2](e, cmd);   /* jmp ($CBE0,x) */
-}
+/* $8F:CCFA-$8F:CD2E, the dispatch through behaviour_table: exact to the ROM in 8FCC1E_entity_gravity_and_ground_contact_tick.c */
 
 /* $8F:D8D2: keep a target only if it may be targeted */
 static Entity *accept(Entity *e, Entity *t) {

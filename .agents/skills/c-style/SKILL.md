@@ -22,7 +22,7 @@ follows the asm instruction by instruction (`AGENTS.md` rule 11).
   in WRAM is a struct or named `*_OFF` fields, not `base + 0x12`. An enum does not check anything:
   if a value can be out of range, say what happens then.
 - **Readable names.** Name a function for what it does, a variable for what it holds. `a`, `x`, `tmp`
-  only where they really are the registers. A `sub_8F9AC6` gets a name once you can say what it does.
+  only where they really are the registers. A `sub_8F9B98` gets a name once you can say what it does.
 - **Readable parameters.** `frame_at_entry`, not `f`, `v` or `arg1`; an out parameter says so.
 - **Comments and javadoc.** Each function gets a `/** @brief */` block with `@param` and `@return`:
   what it means in the game, its inputs and outputs, and what each return value tells the caller. Say
@@ -112,4 +112,7 @@ this is a no-op, so a mistake here shows only as a replay desync:
 - **Calls.** `soe_call_rtl/rts` with `r` as the asm's registers at the JSL/JSR (A, N Z C, DB too: the RNG rolls C
   in; a routine that sets DB with PLB sets `r->db`), and the C must have done exactly what the asm did before it: the ROM code may finish the routine from behind the call. A tail (JMP,
   BRA, JML or falling into the target) works too: the ROM code then finishes the routine, so nothing may follow
-  the call in the C. When the target has bound C, calling its `<name>_bind(r)` is the alternative.
+  the call in the C. When the target has bound C, calling its `<name>_bind(r)` is the alternative. A `JMP ($abs,x)`
+  tail: call the table's target, `soe_call_rtl(0x8F0000u | LONG16(0x8F0000u | (table + x)), r)`, with the index
+  load named by `SOE_LOAD` (`8F/8FCC1E_entity_gravity_and_ground_contact_tick.c`). A register the callee pushes
+  (PHY of a loaded Y) needs a `SOE_LOAD` of its load too, or the replay reports an unknown push.

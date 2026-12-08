@@ -6229,7 +6229,7 @@ Secret of Evermore is mapped as a **3 MB (24 Mbit) HiROM** cartridge across fast
 | `$8F:9A8F` | [`sub_8F9A8F`](knowledge/routines/sub_8F9A8F.md) | `code` | 31 B | code, subroutine, cdl | CDL subroutine ($8F:9A8F): CDL-identified subroutine entry point in ROM at $8F:9A8F. |
 | `$8F:9AAE` | [`sub_8F9AAE`](knowledge/routines/sub_8F9AAE.md) | `code` | 13 B | code, subroutine, cdl | CDL subroutine ($8F:9AAE): CDL-identified subroutine entry point in ROM at $8F:9AAE. |
 | `$8F:9ABB` | [`sub_8F9ABB`](knowledge/routines/sub_8F9ABB.md) | `code` | 11 B | code, subroutine, cdl | CDL subroutine ($8F:9ABB): CDL-identified subroutine entry point in ROM at $8F:9ABB. |
-| `$8F:9AC6` | [`sub_8F9AC6`](knowledge/routines/sub_8F9AC6.md) | `code` | 22 B | code, subroutine, cdl | CDL subroutine ($8F:9AC6): CDL-identified subroutine entry point in ROM at $8F:9AC6. |
+| `$8F:9AC6` | [`companion_follow_step_task`](knowledge/routines/companion_follow_step_task.md) | `code` | 22 B | companion, dog, navigation, breadcrumbs, task | The follower's step task: moves its targets along the breadcrumb trail ($8F:9AC6; the whole routine runs to $9C14 over the CDL pieces below) |
 | `$8F:9ADC` | [`sub_8F9ADC`](knowledge/routines/sub_8F9ADC.md) | `code` | 2 B | code, subroutine, cdl | CDL subroutine ($8F:9ADC): CDL-identified subroutine entry point in ROM at $8F:9ADC. |
 | `$8F:9ADE` | [`sub_8F9ADE`](knowledge/routines/sub_8F9ADE.md) | `code` | 3 B | code, subroutine, cdl | CDL subroutine ($8F:9ADE): CDL-identified subroutine entry point in ROM at $8F:9ADE. |
 | `$8F:9AE1` | [`sub_8F9AE1`](knowledge/routines/sub_8F9AE1.md) | `code` | 20 B | code, subroutine, cdl | CDL subroutine ($8F:9AE1): CDL-identified subroutine entry point in ROM at $8F:9AE1. |

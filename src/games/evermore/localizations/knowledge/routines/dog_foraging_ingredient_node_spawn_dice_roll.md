@@ -6,28 +6,23 @@ kind: code
 category: 🧠
 name: dog_foraging_ingredient_node_spawn_dice_roll
 title: Spawner: create enemies from spawn records just outside the screen
-confidence: likely
-tags: [unverified, rea-partial-read, widescreen, widescreen.spawn, rng]
-evidence: ["disasm: only the first ~20 instructions plus caller/callee names of the REA dossier were read (v0.387.7-12 batch); the purpose is inferred from those, not verified"]
+confidence: confirmed
+tags: [spawn, entities, rng, widescreen, widescreen.spawn]
+evidence: ["disasm: the whole routine $8F:DDBB-$8F:DE97 traced for the bound C (v0.543.0): 10 points a pass, CMP #$6183 is the end of the point records, timer = ((rand & $7F) x +$0A via $211B/$211C, $2135) x 4 + +$0A >> 1", "g1: reconstructed-c/8F/8FDDBB_dog_foraging_ingredient_node_spawn_dice_roll.c equals the ROM on 34 real and 544 fuzzed states"]
 ---
-Runs every field frame (from `$8F:AFBC`). Visits 10 of the 60 spawn records (`$7E:5DC3`, 16 bytes each, cursor `$0EBE`), counts frames into `$6183`/`$6185` for the respawn timers, and spawns from a record whose count `+$0C` is non-zero and whose timer `+$08` ran out, when the awake count `$1070` is below the budget `$1076`, `$1074` is below `$2435`, and the record's point lies 16..48 px outside the screen (inside [−48, 304), not inside [−16, 272), relative to `$59`/`$5B`). The new entity is made by `$90:D39A`-style projectile_spawn_master with the record in `+$8C`. The timer is re-rolled from the hardware multiplier with an RNG byte. Previously believed: dog foraging dice (asm read whole 2026-11-09).
+Runs every field frame (from `$8F:AFBC`, `entity_physics_and_gravity_tick`). The name is old: the routine has nothing
+to do with the Dog. It is the room's respawner.
 
-> Inferred from a partial read of the routine; names, purposes and variable roles below are hypotheses until the whole body is traced or tested.
+Visits 10 of the spawn points a frame: 16-byte records from `$5DC3` up to `$6183`, cursor `$0EBE`. `$6185` counts the
+frames of a lap; when the cursor wraps, the lap's frame count moves to `$6183` and is taken off each point's timer as
+the point is reached. A point spawns when its spawns left `+$0C` are not 0, its timer `+$08` has run out, the awake
+count `$1070` is below the budget `$1076`, the spawn count `$1074` is below `$2435`, and the point lies near the screen
+but not on it: within −$30..$12F of the camera (`$59`, `$5B`) on both axes and outside −$10..$10F on one (the asm's
+N tests of CMP, not signed compares). At most one point spawns a frame: the pass ends there.
 
-Manages the dog companion\'s ambient sniffing behavior and hidden ingredient node detection.
-The routine increments foraging cycle counter `$6185` and checks proximity to hidden alchemy ingredient discovery points (starting at `$5DC3`).
+The spawn: spawns left − 1; the new timer is `((rand & $7F) × base) >> 8`, × 4, + base (+ the ASL's carry), halved,
+with base = `+$0A` and the product from the mode-7 multiplier (`$211C`, `$211B` twice, `$2135`); `$8F:B094` creates the
+entity from DP `$02` = `+$00`, `$08` = `+$06` without bit 8, `$46`/`$48` = `+$02`/`+$04`; the entity gets `+$8C` = the
+point and `+$40` = the point's `+$0E`.
 
-It invokes the pseudo-random number generator (`$80:859B`) to compare against the ingredient node\'s spawn probability. When successful, it triggers the dog\'s alert bark and points towards the discovery location.
-
-## Callers
-- `$8F:AFAE` (`FUN_8fafae`)
-
-## Callees
-- `$80:859B` (`FUN_80859b`)
-- `$8F:B094` (`FUN_8fb094`)
-
-## Variables and memory (hypotheses)
-- `$6185` (Dog foraging inspection cycle counter)
-- `$6183` (Foraging interval trigger threshold)
-- `$5DC3` (Room hidden ingredient node table pointer in WRAM)
-- `$0EBE` (Active target discovery node index)
+C: `reconstructed-c/8F/8FDDBB_dog_foraging_ingredient_node_spawn_dice_roll.c` (bound in the recomp).

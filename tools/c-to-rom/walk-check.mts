@@ -42,13 +42,13 @@ function length(op: number, p: number): number {
 }
 
 /** The vanilla path: every instruction, its length and S before it, the first I/O address it touched. */
-function vanillaPath(image: Uint8Array, s: Sample, other?: Uint8Array, own = -1): { path: Step[]; error?: string; stackWrite?: boolean } {
+function vanillaPath(image: Uint8Array, s: Sample, other?: Uint8Array, own = -1): { path: Step[]; error?: string; stackWrite?: boolean; wild?: boolean } {
     const path: Step[] = [];
     const r = run(image, s, other ? 200_000 : 400_000, undefined, other, own, {   // a fuzzed state: G1's limit
         step(pc, op, sp, cpu) { path.push({ pc, op, len: length(op, cpu.p), s: sp, io: -1 }); },
         io(off) { const last = path[path.length - 1]; if (last && last.io < 0) last.io = off; },
     });
-    return { path, error: r.error, stackWrite: r.stackWrite };
+    return { path, error: r.error, stackWrite: r.stackWrite, wild: r.wild };
 }
 
 /** The C's events: marks, I/O from the C code, calls into ROM code, STP, block moves. */
@@ -201,7 +201,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         for (const [n, s] of ss.entries()) {
             const v = n < real.length ? vanillaPath(vanilla, s) : vanillaPath(vanilla, s, built.image, b.addr);
             if (v.error) { ok++; continue; }                     // no return from this state in the vanilla run: nothing to walk
-            if (n >= real.length && v.stackWrite) { ok++; continue; }   // a fuzzed state G1 skips too (stack below S, other code)
+            if (n >= real.length && (v.stackWrite || v.wild)) { ok++; continue; }   // a fuzzed state G1 skips too (stack below S, other code, an RTI)
             const c = cEvents(built.image, s, built.symbols, Math.max(4_000_000, v.path.length * 64));   // as G1: the C may run 50x the ROM
             // a fuzzed index that lands a table access in the I/O window ($2000-$7FFF with DB a system bank: open bus, an
             // APU port mirror): I/O no real state does, which the recomp's soe_bus stops at and the game never does

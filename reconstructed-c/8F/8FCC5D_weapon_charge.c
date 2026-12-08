@@ -15,23 +15,7 @@
 
 #define FLAG_NAME_PROFANITY_BIT 0x0020  /* $7E:22E9 bit 5 */
 
-/**
- * Recharges entity stamina during frame tick ($8F:CC5D).
- *
- * @param current_stamina Current stamina points (0..1024+).
- * @param charge_speed    Stamina recharge points added this frame.
- * @return Updated stamina points clamped to 100% (or current charge level).
- */
-uint16_t recharge_entity_stamina(uint16_t current_stamina, uint16_t charge_speed) {
-    if (current_stamina >= STAMINA_100_PCT) {
-        return current_stamina; // Natural regen stops at 100%
-    }
-    uint32_t next = (uint32_t)current_stamina + (uint32_t)charge_speed;
-    if (next > STAMINA_100_PCT) {
-        next = STAMINA_100_PCT;
-    }
-    return (uint16_t)next;
-}
+/* recharge_entity_stamina ($8F:CC5D, a piece of $8F:CC1E): exact to the ROM in 8FCC1E_entity_gravity_and_ground_contact_tick.c */
 
 /**
  * Picks attack animation level based on current stamina gauge ($90:82D8).

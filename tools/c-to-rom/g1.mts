@@ -37,7 +37,7 @@ const CAPTURE_BATCH = 24;      // routines per capture run, leaving breakpoints 
 
 export interface Regs { a: number; x: number; y: number; s: number; d: number; db: number; p: number; pb: number; pc: number }
 export interface Sample { frame: number; regs: Regs; wram: Uint8Array; after?: { regs: Regs; wram: Uint8Array } }
-interface Run { regs: Regs; wram: Uint8Array; io: string[]; minS: number; steps: number; error?: string; stackWrite?: boolean /* loads or stores below S, or loads from the C code banks */ }
+interface Run { regs: Regs; wram: Uint8Array; io: string[]; minS: number; steps: number; error?: string; stackWrite?: boolean /* loads or stores below S, or loads from the C code banks */; wild?: boolean /* ran an RTI: this harness takes no interrupts, so the run jumped through junk */ }
 
 // ---------- capture ----------
 
@@ -195,7 +195,7 @@ export function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: str
         (bus as any).mulA = s.wram[(s.regs.d + 0x12) & 0x1FFFF];
     }
     const io: string[] = [];
-    let stackWrite = false;
+    let stackWrite = false, wild = false;
     const origBusWrite = bus.write.bind(bus);
     bus.write = (a: number, v: number) => {
         const bank = a >> 16, off = a & 0xFFFF;
@@ -210,7 +210,7 @@ export function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: str
             const w = (bank & 0x40) === 0 || bank === 0x7E ? off : -1;
             if (w >= 0 && w < cpu.s && w > s.regs.s - 0x200) stackWrite = true;
             // the 4th MB holds the C code in one image and mirror bytes in the other, and bound entry points hold JML hooks
-            if ((bank & 0x3F) >= 0x38 && (bank & 0x3F) <= 0x3B && (bank >= 0xC0 || (bank >= 0x80 && off >= 0x8000))) stackWrite = true;
+            if ((bank & 0x3F) >= 0x38 && (bank >= 0xC0 || (bank >= 0x80 && off >= 0x8000))) stackWrite = true;
             if (otherRom && (a < ownAddr || a >= ownAddr + 5) && ((bank & 0x40) !== 0 || off >= 0x8000) && image[a & 0x3FFFFF] !== otherRom[a & 0x3FFFFF]) stackWrite = true;
             if (hook && (bank & 0x40) === 0 && off >= 0x2000 && off < 0x8000) hook.io(off, false, 0);
             if ((bank & 0x40) === 0 && off === 0x2142) return bus.wram[(s.regs.d + 0x9F) & 0x1FFFF];
@@ -244,15 +244,16 @@ export function run(image: Uint8Array, s: Sample, limit = 3_000_000, trace?: str
             if (cpu.s < minS) minS = cpu.s;
             if (op === 0x20 || op === 0xFC || op === 0x22) callS.push({ s: cpu.s, prevS });
             else if (op === 0x60 || op === 0x6B || op === 0x40) {
+                if (op === 0x40) wild = true;
                 const top = callS.pop();
                 if (top && top.prevS >= 0 && cpu.s !== top.prevS) stackWrite = true;
             } else if (callS.length > 0 && cpu.s > callS[callS.length - 1].s) stackWrite = true;
             if (cpu.s > entryS) break;
         }
     } catch (e: any) {
-        return { regs: snap(cpu), wram: bus.wram, io, minS, steps: cpu.steps, error: e.message, stackWrite };
+        return { regs: snap(cpu), wram: bus.wram, io, minS, steps: cpu.steps, error: e.message, stackWrite, wild };
     }
-    return { regs: snap(cpu), wram: bus.wram, io, minS, steps: cpu.steps, stackWrite };
+    return { regs: snap(cpu), wram: bus.wram, io, minS, steps: cpu.steps, stackWrite, wild };
 }
 
 const snap = (c: any): Regs => ({ a: c.a, x: c.x, y: c.y, s: c.s, d: c.d, db: c.db, p: c.p, pb: c.pb, pc: c.pc });
@@ -275,7 +276,9 @@ function diff(x: { regs: Regs; wram: Uint8Array; io?: string[] }, y: { regs: Reg
 /** Copies of `image`, each with one operand bit of one of the routine's first instructions flipped. */
 function mutations(image: Uint8Array, b: Binding, cdl: Uint8Array | null, max = 8): { image: Uint8Array; what: string }[] {
     const out: { image: Uint8Array; what: string }[] = [];
-    const body = walk(image, b.addr, cdl);
+    // the routine's own code first: a walk also lists the code it tails into, which may sit below the entry
+    // ($8F:9AC6 jumps to $8F:9937 and $8F:9967) and which its states seldom run
+    const body = walk(image, b.addr, cdl).sort((x, y) => Number(x.pc < b.addr) - Number(y.pc < b.addr));
     for (const l of body) {
         if (out.length >= max) break;
         if (l.bytes.length < 2 || /^(B..|BRL|REP|SEP|JSL|JSR|JML|JMP|PEA)/.test(l.text)) continue;
@@ -401,7 +404,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             for (const [k, s] of fuzz(s0, fuzzN, b.addr ^ i).entries()) {
                 if (only && (s.regs.a & only.mask) !== only.value) continue;
                 const v = run(vanilla, s, 200_000, undefined, built.image, b.addr);
-                if (v.error || v.stackWrite) continue;     // no return from this state, or it uses the stack below S
+                // no return from this state, it uses the stack below S, or it left through an RTI (a junk pointer: a fuzzed
+                // record's behaviour sent $8F:CC1E's JMP ($CBE0,x) to one)
+                if (v.error || v.stackWrite || v.wild) continue;
                 fzN++;
                 // the C may run 50x the ROM's instructions (a byte loop with exact flags): a long fuzzed loop needs more than 4M
                 const c = run(built.image, s, Math.max(4_000_000, v.steps * 64));

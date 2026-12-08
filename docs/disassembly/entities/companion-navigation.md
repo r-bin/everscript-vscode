@@ -83,7 +83,7 @@ If both dimensions are within 2 pixels, bits 4 and 5 of `$7E:3C12,x` are raised 
 ## 3. Reconstructed Clean C Implementation
 
 > **Reconstructed C Decompilation**:
-> Source moved to [`reconstructed-c/8F/8F9937_companion_navigation.c`](../../../reconstructed-c/8F/8F9937_companion_navigation.c).
+> Source moved to [`reconstructed-c/8F/8F9967_companion_breadcrumb_advance_step.c`](../../../reconstructed-c/8F/8F9967_companion_breadcrumb_advance_step.c).
 > [View in VFS: soe://rom/code/8F9937](soe://rom/code/8F9937?c=1&asm=0)
 
 
