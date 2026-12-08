@@ -354,23 +354,54 @@
   pointer-events: none;
 }
 
-.dfo-gap-band {
-  fill: var(--ui-bg-raised);
-  fill-opacity: 0.85;
-  stroke: var(--ui-line-strong);
-  stroke-dasharray: 4 3;
+.dfo-exit-cell-slot {
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 2;
+  pointer-events: none;
 }
 
-.dfo-gap-label {
-  fill: var(--ui-fg);
-  font-family: var(--ui-font);
-  font-size: 11px;
-  font-weight: 600;
+.dfo-exit-cell-room-bg {
+  fill: var(--ui-bg-float);
+  stroke: var(--ui-accent);
+  stroke-width: 0.9;
+}
+
+.dfo-exit-cell-room {
+  fill: var(--ui-accent);
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.dfo-exit-cell-tag-bg {
+  fill: var(--ui-accent);
+}
+
+.dfo-exit-cell-tag {
+  fill: var(--ui-fg-sel);
+  font-family: var(--ui-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
 }
 
 .dfo-cell-num-bg {
   fill: var(--ui-bg);
   fill-opacity: 0.82;
+}
+
+.dfo-cell-num-bg.is-npc {
+  fill: var(--ui-info);
+  fill-opacity: 0.92;
+}
+
+.dfo-cell-num-bg.is-sniff {
+  stroke: var(--ui-ok);
+  stroke-width: 1;
 }
 
 .dfo-cell-num {
@@ -380,6 +411,16 @@
   font-size: 10px;
   font-weight: 600;
   pointer-events: none;
+}
+
+.dfo-cell-num.is-npc {
+  fill: var(--ui-fg-sel);
+  font-weight: 700;
+}
+
+.dfo-cell-num.is-sniff {
+  fill: var(--ui-ok);
+  font-weight: 700;
 }
 
 .dfo-key-ring {
@@ -489,6 +530,20 @@
   pointer-events: none;
 }
 
+.dfo-room-exit-bg {
+  fill: var(--ui-accent);
+  fill-opacity: 0.92;
+}
+
+.dfo-room-exit-num {
+  fill: var(--ui-fg-sel);
+  font-family: var(--ui-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
 .dfo-goal-ring {
   fill: none;
   stroke: var(--ui-err);
@@ -587,7 +642,8 @@
 }
 
 .dfo-void-img {
-  opacity: 0.42;
+  opacity: 0.78;
+  filter: saturate(0.65) brightness(0.95);
   pointer-events: none;
 }
 
@@ -607,11 +663,11 @@
 }
 
 .dfo-void-slot {
-  fill: var(--ui-bg-raised);
-  fill-opacity: 0.45;
+  fill: none;
   stroke: var(--ui-warn);
-  stroke-opacity: 0.65;
-  stroke-dasharray: 3 2;
+  stroke-opacity: 0.9;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 2;
 }
 
 .dfo-extra {
@@ -779,6 +835,12 @@
   stroke-dasharray: 5 4;
 }
 
+.dfo-oob-cam-veil {
+  fill: var(--ui-bg);
+  fill-opacity: 0.78;
+  pointer-events: none;
+}
+
 .dfo-oob-area.is-current {
   stroke: var(--ui-accent);
   stroke-dasharray: none;
@@ -786,13 +848,17 @@
 }
 
 .dfo-oob-area-lbl {
-  fill: var(--ui-fg-dim);
+  fill: var(--ui-fg-faint);
   font-family: var(--ui-font);
   font-size: 12px;
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--ui-bg);
   stroke-width: 3px;
+}
+
+.dfo-oob-area-lbl.is-current {
+  fill: var(--ui-accent);
 }
 
 .dfo-oob-trig {
@@ -804,6 +870,12 @@
   fill-opacity: 0.14;
   stroke: var(--ui-role-trigger, var(--ui-err));
   stroke-width: 1.4;
+}
+
+.dfo-oob-trig.is-bg .dfo-oob-trig-box {
+  fill-opacity: 0.08;
+  stroke-opacity: 0.35;
+  stroke-width: 1;
 }
 
 .dfo-oob-trig.is-area .dfo-oob-trig-box {
@@ -885,26 +957,46 @@
   stroke-width: 3.6;
 }
 
-.dfo-oob-jump {
-  fill: none;
-  stroke: var(--ui-info);
-  stroke-width: 1.8;
-  stroke-dasharray: 5 4;
-  stroke-opacity: 0.8;
-  pointer-events: none;
+.dfo-step-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-s-2);
+  padding: var(--ui-s-2) var(--ui-s-3);
+  border-radius: var(--ui-r-sm);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-bg);
+  font-size: var(--ui-fs-sm);
 }
 
-.dfo-oob-jump.is-dim {
-  stroke-opacity: 0.22;
+.dfo-room-transfer {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-s-3);
+  padding: var(--ui-s-3);
+  border-radius: var(--ui-r-sm);
+  border: 1px solid var(--ui-info);
+  background: var(--ui-bg);
 }
 
-.dfo-oob-land-ghost {
-  fill: var(--ui-info);
-  fill-opacity: 0.22;
-  stroke: var(--ui-info);
-  stroke-width: 2;
-  stroke-dasharray: 3 2;
-  pointer-events: none;
+.dfo-room-transfer-img {
+  width: 52px;
+  height: 52px;
+  image-rendering: pixelated;
+  border-radius: var(--ui-r-sm);
+  border: 1px solid var(--ui-line);
+}
+
+.dfo-room-transfer-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dfo-room-transfer-title {
+  font-size: var(--ui-fs-md);
+  font-weight: 600;
+  color: var(--ui-fg);
 }
 
 .dfo-oob-step-pill {
@@ -937,22 +1029,6 @@
   stroke: var(--ui-bg);
   stroke-width: 2.5;
   pointer-events: none;
-}
-
-.dfo-oob-callout {
-  border: 1px solid var(--ui-warn);
-  border-radius: var(--ui-r-md);
-  background: var(--ui-bg-raised);
-  padding: var(--ui-s-3) var(--ui-s-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ui-s-2);
-}
-
-.dfo-oob-callout-txt {
-  font-size: var(--ui-fs-sm);
-  color: var(--ui-fg);
-  line-height: 1.45;
 }
 
 .dfo-oob-row.is-focus {

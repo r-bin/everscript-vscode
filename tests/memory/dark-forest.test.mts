@@ -352,6 +352,7 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(await page.locator('#dfo-panel-settings #dfo-proj').count(), 1, 'projection selector lives at top of Settings panel');
         assert.strictEqual(await page.locator('#dfo-speed').count(), 0, 'movement speed dropdown removed');
         assert.strictEqual(await page.locator('#dfo-panel-settings .dfo-switch').count(), 4, 'boolean settings use custom --ui-* pill switches');
+        assert.strictEqual(await page.locator('[data-dfo-proj]').count(), 2, 'only In-Game and 1:1 Exact projections remain');
         assert.strictEqual(await page.locator('[data-dfo-proj="ingame"].is-sel').count(), 1, 'In-Game projection is default');
         assert.strictEqual(await page.locator('[data-dfo-route="both"].is-sel').count(), 1, 'Both paths shown by default');
         assert.strictEqual(await page.locator('#dfo-reverse').count(), 1, 'Reverse mode toggle in Settings');
@@ -359,22 +360,19 @@ async function dom(buf: Buffer | null) {
         assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="waterfall"]').count()) >= 1, 'Waterfall room square shown');
         assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="doubles"]').count()) >= 1, 'Doubles room square shown');
         assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="timberdrake"].is-goal').count()) >= 1, 'Timberdrake pre-selected as goal');
+        assert.ok((await page.locator('.dfo-room-exit-num').count()) >= 3, 'exit trigger numbers displayed on room tiles');
         assert.strictEqual(await page.locator('[data-dfo-boy]').count(), 1, 'Boy marker placed on map');
         assert.ok((await page.locator('.dfo-route').count()) >= 1, 'by-foot route drawn');
         assert.ok((await page.locator('.dfo-map-oob-line').count()) >= 1, 'OOB route line drawn');
-        assert.ok((await page.locator('.dfo-void-img').count()) >= 1, 'dimmed OOB room layouts drawn in void cells');
+        assert.ok((await page.locator('.dfo-void-img').count()) >= 1, 'visible OOB room layouts drawn in void cells');
         assert.strictEqual(await page.locator('.dfo-map-oob-dot').count(), 0, 'OOB line dots removed');
         await shot('forest-ingame.png');
 
-        // Switch through 1:1 Compact and 1:1 Exact projections
-        await page.click('[data-dfo-proj="compact"]');
-        assert.strictEqual(await page.locator('.dfo-origin-tag').textContent(), '0/0');
-        assert.strictEqual(await page.locator('.dfo-gap-band').count(), 1, 'inter-forest distance gap shown in 1:1 Compact');
-        assert.ok((await page.locator('.dfo-cell-num').count()) > 0, 'room numbers shown in grid');
+        // Switch to 1:1 Exact projection (no Compact projection, highlighted exit slots)
         await page.click('[data-dfo-proj="exact"]');
         assert.strictEqual(await page.locator('.dfo-origin-tag').textContent(), '0/0');
-        assert.strictEqual(await page.locator('.dfo-gap-band').count(), 0, '1:1 Exact does not cover empty rows with a gap band');
         assert.ok((await page.locator('.dfo-empty-num').count()) >= 20, '1:1 Exact shows empty tiles before rooms 150+');
+        assert.ok((await page.locator('.dfo-exit-cell-slot').count()) >= 1, '1:1 Exact highlights exposed exit cell numbers (e.g. 169 -> 0x1F)');
         await shot('forest-exact.png');
         await page.click('[data-dfo-proj="ingame"]');
 
@@ -406,13 +404,21 @@ async function dom(buf: Buffer | null) {
         assert.strictEqual(await page.locator('[data-dfo-wings]').count(), 7, 'Wings 0..6 buttons present');
         await page.click('[data-dfo-wings="2"]');
         assert.strictEqual(await page.locator('[data-dfo-wings="2"].is-sel').count(), 1);
-        assert.ok((await page.locator('#dfo-step-mini-svg').count()) === 1, 'Room 0x22 Where-to-Run step SVG integrated inside Solver tab');
-        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'Where-to-Run path rendered in Solver mini SVG');
+        assert.ok((await page.locator('#dfo-step-mini-svg').count()) === 1, 'Room 0x22 OOB Solver SVG integrated inside Solver tab');
+        assert.strictEqual(await page.locator('.dfo-oob-cam-veil').count(), 1, '4/5 off-camera area darkness veil rendered in OOB Solver');
+        assert.strictEqual(await page.locator('.dfo-oob-jump').count(), 0, 'confusing blue jump arrow removed from OOB Solver');
+        assert.strictEqual(await page.locator('.dfo-oob-callout').count(), 0, 'redundant verbose callout removed');
+        assert.strictEqual(await page.locator('#dfo-panel-solver .dfo-oob-table').count(), 0, 'redundant step table removed');
+        assert.strictEqual(await page.locator('.dfo-step-summary').count(), 1, 'compact one-line step summary shown');
+        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'yellow walk arrow rendered in OOB Solver SVG');
         await page.click('#dfo-step-next');
         assert.ok((await page.locator('.dfo-step-counter').innerText()).includes('Step 2 /'), 'Next button advances step-through');
         assert.strictEqual(await page.locator('.dfo-step-from-ring').count(), 1, 'active step from-ring shown on big map');
         assert.strictEqual(await page.locator('.dfo-step-active-seg').count(), 1, 'active step directional arrow synced on big map');
         await shot('forest-solver.png');
+        await page.click('[data-dfo-mini-zoom="room"]');
+        await shot('forest-solver-room.png');
+        await page.click('[data-dfo-mini-zoom="step"]');
         await page.click('[data-dfo-wings="0"]');
         await page.click('[data-dfo-tab="settings"]');
 
@@ -467,7 +473,6 @@ async function dom(buf: Buffer | null) {
         await page.click('[data-dfo-level="easy"]');
         await page.click('[data-dfo-proj="exact"]');
         await pump();
-        assert.strictEqual(await page.locator('.dfo-gap-band').count(), 0, 'Easy 1:1 Exact has zero Forest Gap');
         await shot('forest-easy-exact.png');
         await page.click('[data-dfo-proj="ingame"]');
         await page.click('[data-dfo-level="hard"]');

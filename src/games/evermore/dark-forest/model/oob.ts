@@ -19,6 +19,25 @@ export const KEY_CELLS = {
     oglin: 155,
 } as const;
 
+/** Exact sniff-spot cells and loot ranges from Room 0x22 B-trigger `$99:BB9D`. */
+export const SNIFF_CELLS: Readonly<Record<number, string>> = {
+    12: 'Mushroom (1–4)',
+    18: 'Iron (1–2)',
+    47: 'Brimstone (1–2)',
+    52: 'Roots (1–2)',
+    61: 'Feather (1–2)',
+    75: 'Roots (1–3)',
+    78: 'Brimstone (1–4)',
+    92: 'Mushroom (1–3)',
+    101: 'Iron (1–4)',
+    107: 'Ash (1–4)',
+    131: 'Feather (1–2)',
+    136: 'Acorns (1–5)',
+    152: 'Roots (1–3)',
+    175: 'Mushroom (1–5)',
+    188: 'Feather (1–4)',
+};
+
 export const ROOM22_AREAS: Readonly<Record<number, { x1: number; y1: number; x2: number; y2: number }>> = {
     1: { x1: 0, y1: 0, x2: 26, y2: 15 },
     2: { x1: 28, y1: 0, x2: 55, y2: 15 },

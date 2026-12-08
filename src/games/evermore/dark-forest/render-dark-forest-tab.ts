@@ -180,7 +180,6 @@ export function buildDarkForestTabHtml(): string {
         '<span class="dfo-label">Projection</span>' +
         '<div class="dfo-seg dfo-seg-full" role="group" id="dfo-proj" aria-label="Map projection">' +
         '<button type="button" class="dfo-seg-btn is-sel" data-dfo-proj="ingame" title="Connects Part 1 and Part 2 directly through Doubles">In-Game</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-proj="compact" title="True 10-wide grid with empty gap rows collapsed">1:1 Compact</button>' +
         '<button type="button" class="dfo-seg-btn" data-dfo-proj="exact" title="Uncompressed 1:1 grid showing every empty row before 150+">1:1 Exact</button>' +
         '</div>' +
         '<div class="dfo-hint" id="dfo-proj-hint"></div>' +

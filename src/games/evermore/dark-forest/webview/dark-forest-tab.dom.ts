@@ -22,6 +22,7 @@ import {
     renderMapSvg,
 } from './dark-forest-map.dom';
 import type { MapMazeView, MapPicture, RouteDisplayMode, SolverUiState, TodoStopId } from './dark-forest-map.dom';
+import { oobStepHops } from './dark-forest-oob.dom';
 import type { MiniZoomMode, OobMapPicture } from './dark-forest-oob.dom';
 
 type VariationKind = 'sign' | 'sniff' | 'npc';
@@ -125,8 +126,7 @@ const SHIFT_HINT: Record<ShiftMode, string> = {
 
 const PROJ_HINT: Record<ProjectionMode, string> = {
     ingame: 'Doubles connects Part 1 (top) and Part 2 (bottom) directly.',
-    compact: 'Raw 10-column grid with empty gap rows compressed to 1 band.',
-    exact: 'Literal 1:1 grid including all empty rows before 150+ and OOB void slots.',
+    exact: 'Literal 1:1 grid including all empty rows before 150+, highlighted exit targets, and OOB void slots.',
 };
 
 const esc = (s: unknown): string =>
@@ -385,12 +385,13 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
     // ── Stage modes ────────────────────────────────────────────────────────────────────────────
     function mapStageHtml(m: MazeView): string {
         const { maze, footRoute, oobRoute } = mapSolverContext(m);
+        const hops = oobStepHops(oobRoute);
         let activeStep = null;
         let activeStepPortalFrom = undefined;
-        if (st.inspectorTab === 'solver' && oobRoute.reachable && oobRoute.hops.length > 0) {
-            const idx = Math.max(0, Math.min(oobRoute.hops.length - 1, st.solver.stepIndex));
-            activeStep = oobRoute.hops[idx] ?? null;
-            activeStepPortalFrom = idx > 0 ? oobRoute.hops[idx - 1].roomPortal : undefined;
+        if (st.inspectorTab === 'solver' && hops.length > 0) {
+            const idx = Math.max(0, Math.min(hops.length - 1, st.solver.stepIndex));
+            activeStep = hops[idx] ?? null;
+            activeStepPortalFrom = idx > 0 ? hops[idx - 1].roomPortal : undefined;
         }
         const { html, projection } = renderMapSvg({
             maze,
@@ -531,6 +532,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             footRoute,
             oobRoute,
             oobMap: st.oobMap,
+            roomPictures: st.roomPictures,
             stepTriggers: st.stepTriggers,
             boySprite: st.boySprite,
         });
@@ -1060,7 +1062,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         const el = rawTarget.closest<HTMLElement>(
             '[data-dfo-mode],[data-dfo-algo],[data-dfo-level],[data-dfo-proj],[data-dfo-route],' +
             '[data-dfo-tab],[data-dfo-tpl],[data-dfo-cell],[data-dfo-room],[data-dfo-wings],' +
-            '[data-dfo-solve-quick-goal],[data-dfo-mini-zoom],[data-dfo-step-idx],' +
+            '[data-dfo-solve-quick-goal],[data-dfo-mini-zoom],' +
             '[data-dfo-test-dir],' +
             '#dfo-random,#dfo-info-btn,#dfo-switch-rom,#dfo-zin,#dfo-zout,#dfo-zfit,' +
             '#dfo-solve-reset-start,#dfo-solve-use-exact,' +
@@ -1164,14 +1166,12 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             const m = current();
             if (m) {
                 const { oobRoute } = mapSolverContext(m);
-                st.solver.stepIndex = Math.min(Math.max(0, oobRoute.hops.length - 1), st.solver.stepIndex + 1);
+                const hops = oobStepHops(oobRoute);
+                st.solver.stepIndex = Math.min(Math.max(0, hops.length - 1), st.solver.stepIndex + 1);
             }
             render({ preserveView: true });
         } else if (el.id === 'dfo-step-reset') {
             st.solver.stepIndex = 0;
-            render({ preserveView: true });
-        } else if (el.dataset.dfoStepIdx !== undefined) {
-            st.solver.stepIndex = Number(el.dataset.dfoStepIdx);
             render({ preserveView: true });
         } else if (el.id === 'dfo-random') {
             if (st.algo === 'vanilla') st.algo = 'baked';

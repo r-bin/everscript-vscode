@@ -351,7 +351,12 @@ test('solveMazeRoute uses internal walk pixel distances, 5-stop checklist, Doubl
     assert.equal(firstOobHop.wingsAnchorAfter, 'waterfall', 'OOB jumps inside room 0x22 preserve entry Wings anchor');
 });
 
-test('computeProjection builds ingame, compact, and exact projections; 1:1 Exact exposes empty slots before 150+', () => {
+test('SNIFF_CELLS lists all 15 vanilla sniff cells from $99:BB9D', () => {
+    const keys = Object.keys(O.SNIFF_CELLS).map(Number).sort((a, b) => a - b);
+    assert.deepEqual(keys, [12, 18, 47, 52, 61, 75, 78, 92, 101, 107, 131, 136, 152, 175, 188]);
+});
+
+test('computeProjection builds ingame and exact projections; 1:1 Exact exposes empty slots and exitTo numbers', () => {
     const maze = sampleMaze();
     const ingame = P.computeProjection(maze, 'ingame');
     const doublesRoom = ingame.rooms.find((r: { id: string }) => r.id === 'doubles');
@@ -363,34 +368,28 @@ test('computeProjection builds ingame, compact, and exact projections; 1:1 Exact
     assert.equal(doublesRoom.x, c118.x + P.MAP_CELL_PX);
     assert.equal(c170.x, doublesRoom.x + doublesRoom.w);
 
-    const compact = P.computeProjection(maze, 'compact');
-    assert.equal(compact.showRuler, true);
-    assert.ok(compact.gapBand !== null, '1:1 Compact renders collapsed gap band');
-
     const exact = P.computeProjection(maze, 'exact');
     assert.equal(exact.showRuler, true);
-    assert.equal(exact.gapBand, null, '1:1 Exact removes covering gap band so empty slots before 150+ stay visible');
     assert.ok(exact.emptyGridRows.includes(12) && exact.emptyGridRows.includes(13) && exact.emptyGridRows.includes(14), 'all empty rows before 150+ present');
 
     // Easy-like maze leaving ~10 empty rows before 150+: 1:1 Exact shows ALL empty rows with zero Forest Gap.
     const easyMaze = M.generate(maze, 'easy', 7, [], { loops: false });
     const easyExact = P.computeProjection(easyMaze, 'exact');
-    assert.equal(easyExact.gapBand, null, 'Easy 1:1 Exact has zero Forest Gap');
     for (let r = 5; r <= 14; r++) {
         assert.ok(easyExact.emptyGridRows.includes(r), `Easy 1:1 Exact includes empty row ${r}`);
     }
 
-    for (const proj of [compact, exact]) {
-        const timber = proj.rooms.find((r: { id: string }) => r.id === 'timberdrake')!;
-        assert.ok(timber, `${proj.mode}: timberdrake room placed`);
-        if (proj.gapBand) {
-            const overlapsX = proj.gapBand.x < timber.x + timber.w && proj.gapBand.x + proj.gapBand.w > timber.x;
-            const overlapsY = proj.gapBand.y < timber.y + timber.h && proj.gapBand.y + proj.gapBand.h > timber.y;
-            assert.equal(overlapsX && overlapsY, false, `${proj.mode}: gapBand must not overlap Timberdrake square`);
-        }
-        const hitBoss = proj.hitTest(timber.x + 10, timber.y + 10);
-        assert.deepEqual(hitBoss, { kind: 'room', room: 'timberdrake' });
-        const hit118 = proj.hitTest(proj.cells.get(118)!.x + 10, proj.cells.get(118)!.y + 10);
-        assert.deepEqual(hit118, { kind: 'cell', cell: 118 });
-    }
+    const wf = exact.rooms.find((r: { slot: string }) => r.slot === 'waterfall')!;
+    const db = exact.rooms.find((r: { slot: string }) => r.slot === 'doubles')!;
+    const br = exact.rooms.find((r: { slot: string }) => r.slot === 'bridge')!;
+    const timber = exact.rooms.find((r: { id: string }) => r.id === 'timberdrake')!;
+    assert.equal(wf.exitTo, -6);
+    assert.equal(db.exitTo, 119);
+    assert.equal(br.exitTo, 169);
+    assert.equal(timber.exitTo, 146);
+
+    const hitBoss = exact.hitTest(timber.x + 10, timber.y + 10);
+    assert.deepEqual(hitBoss, { kind: 'room', room: 'timberdrake' });
+    const hit118 = exact.hitTest(exact.cells.get(118)!.x + 10, exact.cells.get(118)!.y + 10);
+    assert.deepEqual(hit118, { kind: 'cell', cell: 118 });
 });

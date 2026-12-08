@@ -1,15 +1,15 @@
-// Ownership: Map mode SVG renderer (3 projections, visible empty slots in 1:1 Exact, dimmed OOB
-// void room layouts, connected room squares, draggable Boy, goal reticle, fastest foot + OOB + Wings
-// routes, synced step-through highlights) and integrated Map Solver + Room 0x22 OOB Step-Through panel.
+// Ownership: Map mode SVG renderer (In-Game & 1:1 Exact projections, visible empty slots,
+// highlighted exit/NPC/sniff cell numbers, brighter OOB void layouts, connected room squares,
+// draggable Boy, synced step-through highlights) and integrated Map Solver panel.
 
-import type { Maze } from '../model/maze';
-import { KEY_CELLS } from '../model/oob';
+import type { Maze, Side } from '../model/maze';
+import { KEY_CELLS, SNIFF_CELLS } from '../model/oob';
 import type { StepTrigger } from '../model/oob';
 import { MAP_CELL_PX, computeProjection } from '../model/projection';
 import type { BoySpritePicture, MazeProjection, ProjectionMode, RoomPictures, RoomPlacement } from '../model/projection';
 import { mapNodeEquals, mapNodeLabel } from '../model/route-solver';
 import type { MapNode, RouteHop, SolvedMazeRoute } from '../model/route-solver';
-import { describeRouteHop, renderOobStepMiniSvg } from './dark-forest-oob.dom';
+import { compactHopSummary, oobStepHops, renderOobStepMiniSvg } from './dark-forest-oob.dom';
 import type { MiniZoomMode, OobMapPicture } from './dark-forest-oob.dom';
 
 export interface MapPicture {
@@ -223,6 +223,20 @@ export function renderMapSvg(opts: {
     const roomOccupies = (sx: number, sy: number): boolean =>
         proj.rooms.some((r) => sx >= r.x && sx < r.x + r.w && sy >= r.y && sy < r.y + r.h);
 
+    const exitTargetsByCell = new Map<number, { label: string; roomHex: string; roomName: string; fromCell: number; side: Side }[]>();
+    const exitRoomMeta: Record<string, { hex: string; name: string }> = {
+        entrance: { hex: '0x21', name: 'Waterfall' },
+        doubles: { hex: '0x1F', name: 'Doubles W' },
+        bridge: { hex: '0x1F', name: 'Doubles E (Bridge)' },
+        boss: { hex: '0x20', name: 'Timberdrake' },
+    };
+    for (const ex of mazeView.exits) {
+        const meta = exitRoomMeta[ex.label] ?? { hex: ex.label, name: ex.label };
+        const list = exitTargetsByCell.get(ex.to) ?? [];
+        list.push({ label: ex.label, roomHex: meta.hex, roomName: meta.name, fromCell: ex.cell, side: ex.side as Side });
+        exitTargetsByCell.set(ex.to, list);
+    }
+
     if (proj.showRuler) {
         const rx = proj.rulerX;
         const ry = proj.rulerY;
@@ -254,21 +268,29 @@ export function renderMapSvg(opts: {
                 const c = r * 10 + col;
                 if (!cells.has(c) && !oobVoidTemplates.has(c)) {
                     const ex = gx + col * C;
-                    out.push(`<rect class="dfo-empty-slot${exactCls}" x="${ex + 2}" y="${y + 2}" width="${C - 4}" height="${C - 4}" rx="2"/>`);
-                    if (proj.mode === 'exact' && !roomOccupies(ex + C / 2, y + C / 2)) {
-                        out.push(`<text class="dfo-empty-num" x="${ex + 6}" y="${y + C - 6}">${c}</text>`);
+                    const hitsExit = exitTargetsByCell.get(c);
+                    if (hitsExit && !roomOccupies(ex + C / 2, y + C / 2)) {
+                        const first = hitsExit[0];
+                        out.push(`<g class="dfo-exit-cell">`);
+                        out.push(`<title>Exit trigger cell #${c} — stepping ${first.side} from #${first.fromCell} loads ${esc(first.roomName)} (${first.roomHex})</title>`);
+                        out.push(`<rect class="dfo-exit-cell-slot" x="${ex + 1.5}" y="${y + 1.5}" width="${C - 3}" height="${C - 3}" rx="2"/>`);
+                        const rTag = `→ ${first.roomHex}`;
+                        const rW = Math.max(36, rTag.length * 6 + 6);
+                        out.push(`<rect class="dfo-exit-cell-room-bg" x="${ex + (C - rW) / 2}" y="${y + 3}" width="${rW}" height="13" rx="2"/>`);
+                        out.push(`<text class="dfo-exit-cell-room" x="${ex + C / 2}" y="${y + 12}" text-anchor="middle">${esc(rTag)}</text>`);
+                        const nStr = String(c);
+                        const nW = Math.max(20, nStr.length * 6 + 8);
+                        out.push(`<rect class="dfo-exit-cell-tag-bg" x="${ex + 2}" y="${y + C - 15}" width="${nW}" height="13" rx="2"/>`);
+                        out.push(`<text class="dfo-exit-cell-tag" x="${ex + 5}" y="${y + C - 5}">${nStr}</text>`);
+                        out.push('</g>');
+                    } else {
+                        out.push(`<rect class="dfo-empty-slot${exactCls}" x="${ex + 2}" y="${y + 2}" width="${C - 4}" height="${C - 4}" rx="2"/>`);
+                        if (proj.mode === 'exact' && !roomOccupies(ex + C / 2, y + C / 2)) {
+                            out.push(`<text class="dfo-empty-num" x="${ex + 6}" y="${y + C - 6}">${c}</text>`);
+                        }
                     }
                 }
             }
-        }
-    }
-
-    if (proj.gapBand) {
-        const g = proj.gapBand;
-        out.push(`<rect class="dfo-gap-band" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="4"/>`);
-        if (g.w >= 140) {
-            const txt = g.w < 260 ? g.label.split(' · ')[0] : g.label;
-            out.push(`<text class="dfo-gap-label" x="${g.x + g.w / 2}" y="${g.y + g.h / 2 + 4}" text-anchor="middle">${esc(txt)}</text>`);
         }
     }
 
@@ -303,10 +325,12 @@ export function renderMapSvg(opts: {
 
         const numStr = String(c);
         const numW = Math.max(16, numStr.length * 6 + 6);
-        out.push(`<rect class="dfo-cell-num-bg" x="${p.x + 2}" y="${p.y + C - 15}" width="${numW}" height="13" rx="2"/>`);
-        out.push(`<text class="dfo-cell-num" x="${p.x + 5}" y="${p.y + C - 5}">${numStr}</text>`);
-
         const keyLbl = keyRoomTag(c, kept, isVanilla);
+        const sniffLoot = (isVanilla || kept.has(c)) ? SNIFF_CELLS[c] : undefined;
+        const numRole = keyLbl ? ' is-npc' : sniffLoot ? ' is-sniff' : '';
+        out.push(`<rect class="dfo-cell-num-bg${numRole}" x="${p.x + 2}" y="${p.y + C - 15}" width="${numW}" height="13" rx="2"/>`);
+        out.push(`<text class="dfo-cell-num${numRole}" x="${p.x + 5}" y="${p.y + C - 5}">${numStr}</text>`);
+
         if (keyLbl) {
             out.push(`<rect class="dfo-key-ring" x="${p.x + 2}" y="${p.y + 2}" width="${C - 4}" height="${C - 4}" rx="3"/>`);
             const tagW = keyLbl.length * 6 + 10;
@@ -314,7 +338,10 @@ export function renderMapSvg(opts: {
             out.push(`<text class="dfo-key-tag" x="${p.x + C / 2}" y="${p.y + 13}" text-anchor="middle">${esc(keyLbl)}</text>`);
         }
 
-        if (kept.has(c)) out.push(`<circle class="dfo-extra" cx="${p.x + C - 7}" cy="${p.y + 7}" r="4"><title>Sniff spot, sign, or NPC kept</title></circle>`);
+        if (sniffLoot || kept.has(c)) {
+            const dotTip = sniffLoot ? `Sniff spot #${c}: ${sniffLoot}` : 'Sign or NPC kept';
+            out.push(`<circle class="dfo-extra" cx="${p.x + C - 7}" cy="${p.y + 7}" r="4"><title>${esc(dotTip)}</title></circle>`);
+        }
         out.push('</g>');
     }
 
@@ -329,7 +356,7 @@ export function renderMapSvg(opts: {
         const isGoal = solver.goal.kind === 'room' && solver.goal.room === r.id;
         const imgUri = roomPictures ? roomPictures[r.slot] : '';
         out.push(`<g class="dfo-room-tile${isGoal ? ' is-goal' : ''}" data-dfo-room="${r.id}" data-dfo-room-slot="${r.slot}">`);
-        out.push(`<title>${esc(r.label)} (Room ${r.sublabel}) — click to set goal, drag Boy here to set start</title>`);
+        out.push(`<title>${esc(r.label)} (Room ${r.sublabel}, exit #${r.exitTo}) — click to set goal, drag Boy here to set start</title>`);
         out.push(`<rect class="dfo-room-bg" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3"/>`);
         if (imgUri) {
             out.push(`<image href="${imgUri}" x="${r.x + 1}" y="${r.y + 1}" width="${r.w - 2}" height="${r.h - 2}" preserveAspectRatio="xMidYMid slice"/>`);
@@ -340,9 +367,12 @@ export function renderMapSvg(opts: {
         const lblY = r.y + r.h - 17;
         out.push(`<rect class="dfo-room-label-bg" x="${lblX}" y="${lblY}" width="${lblW}" height="15" rx="2"/>`);
         out.push(`<text class="dfo-room-label" x="${r.x + r.w / 2}" y="${lblY + 11}" text-anchor="middle">${esc(r.label)}</text>`);
-        const subW = 34;
-        out.push(`<rect class="dfo-room-label-bg" x="${r.x + 3}" y="${r.y + 3}" width="${subW}" height="13" rx="2"/>`);
-        out.push(`<text class="dfo-room-sub" x="${r.x + 20}" y="${r.y + 13}" text-anchor="middle">${r.sublabel}</text>`);
+        out.push(`<rect class="dfo-room-label-bg" x="${r.x + 1}" y="${r.y + 2}" width="28" height="13" rx="2"/>`);
+        out.push(`<text class="dfo-room-sub" x="${r.x + 15}" y="${r.y + 12}" text-anchor="middle">${r.sublabel}</text>`);
+        const exNum = String(r.exitTo);
+        const exW = Math.max(15, exNum.length * 6 + 2);
+        out.push(`<rect class="dfo-room-exit-bg" x="${r.x + r.w - exW - 1}" y="${r.y + 2}" width="${exW}" height="13" rx="2"/>`);
+        out.push(`<text class="dfo-room-exit-num" x="${r.x + r.w - 1 - exW / 2}" y="${r.y + 12}" text-anchor="middle">${exNum}</text>`);
         out.push('</g>');
     };
     for (const r of proj.rooms) drawRoomTile(r);
@@ -498,6 +528,7 @@ export function renderMapSolverPanel(opts: {
     footRoute: SolvedMazeRoute;
     oobRoute: SolvedMazeRoute | null;
     oobMap: OobMapPicture | null;
+    roomPictures: RoomPictures | null;
     stepTriggers: readonly StepTrigger[];
     boySprite: BoySpritePicture | null;
 }): string {
@@ -510,6 +541,7 @@ export function renderMapSolverPanel(opts: {
         footRoute,
         oobRoute,
         oobMap,
+        roomPictures,
         stepTriggers,
         boySprite,
     } = opts;
@@ -541,29 +573,10 @@ export function renderMapSolverPanel(opts: {
         ? Math.max(0, footRoute.totalSec - oobRoute.totalSec)
         : 0;
 
-    const hops = oobRoute && oobRoute.reachable ? oobRoute.hops : [];
+    const hops = oobStepHops(oobRoute);
     const stepIdx = hops.length ? Math.max(0, Math.min(hops.length - 1, solver.stepIndex)) : -1;
     const activeHop = stepIdx >= 0 ? hops[stepIdx] : null;
-    const nextHop = stepIdx >= 0 && stepIdx + 1 < hops.length ? hops[stepIdx + 1] : null;
-
-    const stepRows = hops.map((h, i) => {
-        const cls = `dfo-oob-row${i === stepIdx ? ' is-focus' : ''}${h.kind === 'oob' ? ' is-opt' : ''}`;
-        const act = h.kind === 'wing'
-            ? 'Wings warp'
-            : h.kind === 'enter'
-                ? `Enter (${h.roomPortal ?? 'room'})`
-                : `#${h.triggerIndex ?? '?'} ${h.oobStep ? (h.oobStep.trigger.delta > 0 ? `+${h.oobStep.trigger.delta}` : h.oobStep.trigger.delta) : ''}${h.kind === 'oob' ? ' OOB' : ''}`;
-        const toTxt = h.to.kind === 'room' ? h.to.room : `#${h.to.cell}${h.isVoid ? '*' : ''}`;
-        const pxTxt = h.distPx && h.distPx > 0 ? `${Math.round(h.distPx)}px · ` : '';
-        return (
-            `<tr class="${cls}" data-dfo-step-idx="${i}">` +
-            `<td class="dfo-mono">${i + 1}</td>` +
-            `<td class="dfo-mono">${esc(act)}</td>` +
-            `<td class="dfo-mono">${esc(toTxt)}</td>` +
-            `<td class="dfo-mono">${pxTxt}${h.sec.toFixed(1)}s</td>` +
-            '</tr>'
-        );
-    }).join('');
+    const summary = activeHop ? compactHopSummary(activeHop) : null;
 
     return (
         '<div class="dfo-stat-card">' +
@@ -611,7 +624,7 @@ export function renderMapSolverPanel(opts: {
 
         '<div class="dfo-stat-card">' +
         '<div class="dfo-solver-row">' +
-        '<span class="dfo-stat-h">OOB Solver · Where to Run</span>' +
+        '<span class="dfo-stat-h">OOB Solver</span>' +
         '<div class="dfo-seg" role="group" aria-label="Room 0x22 zoom">' +
         `<button type="button" class="dfo-btn dfo-btn-sm${solver.miniZoom === 'step' ? ' dfo-btn-primary' : ''}" data-dfo-mini-zoom="step">Step</button>` +
         `<button type="button" class="dfo-btn dfo-btn-sm${solver.miniZoom === 'room' ? ' dfo-btn-primary' : ''}" data-dfo-mini-zoom="room">Room</button>` +
@@ -623,11 +636,11 @@ export function renderMapSolverPanel(opts: {
         `<button type="button" class="dfo-btn dfo-btn-sm dfo-btn-primary" id="dfo-step-next"${stepIdx < 0 || stepIdx >= hops.length - 1 ? ' disabled' : ''}>Next ▶</button>` +
         `<button type="button" class="dfo-btn dfo-btn-sm" id="dfo-step-reset"${stepIdx <= 0 ? ' disabled' : ''}>Reset</button>` +
         '</div>' +
-        (activeHop ? `<div class="dfo-oob-callout"><div class="dfo-oob-callout-txt">${esc(describeRouteHop(activeHop, stepIdx, hops.length))}</div></div>` : '') +
-        `<div class="dfo-step-mini-wrap">${renderOobStepMiniSvg({ maze, hop: activeHop, nextHop, oobMap, stepTriggers, boySprite, zoomMode: solver.miniZoom })}</div>` +
-        (stepRows
-            ? `<div class="dfo-step-table-wrap"><table class="dfo-oob-table"><thead><tr><th>#</th><th>Step</th><th>To</th><th>Cost</th></tr></thead><tbody>${stepRows}</tbody></table></div>`
-            : '<div class="dfo-dim">No OOB route available for these endpoints.</div>') +
+        (summary
+            ? `<div class="dfo-step-summary"><span class="dfo-mono">${esc(summary.routeText)}</span><span class="dfo-dim dfo-mono">${esc(summary.detailText)}</span></div>`
+            : '') +
+        `<div class="dfo-step-mini-wrap">${renderOobStepMiniSvg({ hop: activeHop, oobMap, roomPictures, stepTriggers, boySprite, zoomMode: solver.miniZoom })}</div>` +
+        '<div class="dfo-hint">Follow the yellow arrow. Dark areas are off-camera in-game.</div>' +
         '</div>'
     );
 }

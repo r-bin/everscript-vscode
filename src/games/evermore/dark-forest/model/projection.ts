@@ -1,12 +1,11 @@
-// Ownership: Dark Forest map projections (In-Game connected, 1:1 Compact, 1:1 Exact)
+// Ownership: Dark Forest map projections (In-Game connected and 1:1 Exact)
 // and placement of connected room squares (Waterfall 0x21, Doubles 0x1F, Timberdrake 0x20).
 // Pure TypeScript: zero ROM/VS Code/DOM dependencies.
 
 import type { Maze, Side } from './maze';
-import { interForestSummary } from './oob';
 import type { MapNode, PortalLabel, SpecialRoomId } from './route-solver';
 
-export type ProjectionMode = 'ingame' | 'compact' | 'exact';
+export type ProjectionMode = 'ingame' | 'exact';
 export type RoomSlot = 'waterfall' | 'doubles' | 'bridge' | 'timberdrake';
 
 export interface RoomPictures {
@@ -36,15 +35,8 @@ export interface RoomPlacement {
     w: number;
     h: number;
     exitCell: number;
+    exitTo: number;
     exitSide: Side;
-}
-
-export interface GapBand {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-    label: string;
 }
 
 export interface MazeProjection {
@@ -61,7 +53,6 @@ export interface MazeProjection {
     maxRow: number;
     rowY: Map<number, number>;
     emptyGridRows: number[];
-    gapBand: GapBand | null;
     cells: Map<number, { x: number; y: number }>;
     rooms: RoomPlacement[];
     cellPos(cell: number): { x: number; y: number };
@@ -124,6 +115,7 @@ function computeInGameProjection(maze: Maze, extraCells: number[]): MazeProjecti
             w: C,
             h: C,
             exitCell: enter.cell,
+            exitTo: enter.to,
             exitSide: enter.side,
         });
     }
@@ -140,6 +132,7 @@ function computeInGameProjection(maze: Maze, extraCells: number[]): MazeProjecti
             w: spanW,
             h: C,
             exitCell: doubles.cell,
+            exitTo: doubles.to,
             exitSide: doubles.side,
         });
     }
@@ -156,6 +149,7 @@ function computeInGameProjection(maze: Maze, extraCells: number[]): MazeProjecti
             w: C,
             h: C,
             exitCell: boss.cell,
+            exitTo: boss.to,
             exitSide: boss.side,
         });
     }
@@ -214,7 +208,6 @@ function computeInGameProjection(maze: Maze, extraCells: number[]): MazeProjecti
         maxRow: p2Cells.length ? Math.max(...p2Cells.map(rowOf)) : 18,
         rowY: new Map(),
         emptyGridRows: [],
-        gapBand: null,
         cells,
         rooms,
         cellPos,
@@ -223,7 +216,7 @@ function computeInGameProjection(maze: Maze, extraCells: number[]): MazeProjecti
     };
 }
 
-function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells: number[]): MazeProjection {
+function computeExactProjection(maze: Maze, extraCells: number[]): MazeProjection {
     const C = MAP_CELL_PX;
     const RULER_W = 36;
     const TOP_RULER = 26;
@@ -239,35 +232,19 @@ function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells
     const rulerY = TOP_PAD + C + WATERFALL_GAP;
     const gridY = rulerY + TOP_RULER;
 
-    const summary = interForestSummary(maze);
     const mazeRows = [...maze.cells.keys()].map(rowOf);
     const allRows = [...mazeRows, ...extraCells.map(rowOf)];
     const minRow = Math.min(0, ...allRows);
     const maxRow = Math.max(0, ...allRows);
 
-    const hasGap = summary.emptyRows > 0;
-    const gapStart = summary.emptyStartRow;
-    const gapEnd = summary.emptyEndRow;
-
     const rowY = new Map<number, number>();
     const emptyGridRows: number[] = [];
     let curY = gridY;
-    let collapsedGapY = -1;
 
     for (let r = minRow; r <= maxRow; r++) {
-        if (mode === 'compact' && hasGap && r >= gapStart && r <= gapEnd) {
-            if (r === gapStart) {
-                collapsedGapY = curY;
-                curY += C;
-            }
-            rowY.set(r, collapsedGapY);
-        } else {
-            rowY.set(r, curY);
-            if (!hasGap || r < gapStart || r > gapEnd || mode === 'exact') {
-                emptyGridRows.push(r);
-            }
-            curY += C;
-        }
+        rowY.set(r, curY);
+        emptyGridRows.push(r);
+        curY += C;
     }
 
     const cellPos = (cell: number): { x: number; y: number } => {
@@ -298,6 +275,7 @@ function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells
             w: C,
             h: C,
             exitCell: enter.cell,
+            exitTo: enter.to,
             exitSide: enter.side,
         });
     }
@@ -313,6 +291,7 @@ function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells
             w: C,
             h: C,
             exitCell: doubles.cell,
+            exitTo: doubles.to,
             exitSide: doubles.side,
         });
     }
@@ -328,19 +307,15 @@ function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells
             w: C,
             h: C,
             exitCell: bridge.cell,
+            exitTo: bridge.to,
             exitSide: bridge.side,
         });
     }
 
-    let timberCol = -1;
-    let timberY = -1;
     if (boss) {
         const bPos = cellPos(boss.cell);
         const bossRow = rowOf(boss.cell);
-        timberCol = colOf(boss.cell);
-        timberY = mode === 'compact' && collapsedGapY >= 0
-            ? collapsedGapY
-            : (rowY.get(bossRow - 1) ?? (bPos.y - C));
+        const timberY = rowY.get(bossRow - 1) ?? (bPos.y - C);
         rooms.push({
             id: 'timberdrake',
             slot: 'timberdrake',
@@ -351,42 +326,16 @@ function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells
             w: C,
             h: C,
             exitCell: boss.cell,
+            exitTo: boss.to,
             exitSide: boss.side,
         });
-    }
-
-    // In 1:1 Exact, show every empty tile before rooms 150+ with no covering gap band.
-    // Place the inter-forest gap band in 1:1 Compact where it never overlaps Timberdrake.
-    let gapBand: GapBand | null = null;
-    if (hasGap && mode === 'compact') {
-        const spanTxt = summary.emptyRows === 1
-            ? `Row ${gapStart * 10}–${gapStart * 10 + 9}`
-            : `Rows ${gapStart * 10}–${gapEnd * 10 + 9}`;
-        const distTxt = summary.doublesToBridgeCells !== null
-            ? ` · Δ+${summary.doublesToBridgeCells} (${summary.doublesToBridgeRows} rows, M ${summary.doublesToBridgeManhattan})`
-            : '';
-        const label = `Forest Gap · ${spanTxt}${distTxt}`;
-
-        const bandY = (collapsedGapY >= 0 ? collapsedGapY : (rowY.get(gapStart) ?? gridY)) + 4;
-        const bandH = C - 8;
-        if (timberCol >= 0 && Math.abs(bandY - 4 - timberY) < C) {
-            const leftCols = Math.max(0, timberCol);
-            const rightCols = Math.max(0, 9 - timberCol);
-            if (leftCols >= rightCols && leftCols > 0) {
-                gapBand = { x: gridX, y: bandY, w: leftCols * C - 4, h: bandH, label };
-            } else if (rightCols > 0) {
-                gapBand = { x: gridX + (timberCol + 1) * C + 4, y: bandY, w: rightCols * C - 4, h: bandH, label };
-            }
-        } else {
-            gapBand = { x: gridX, y: bandY, w: 10 * C, h: bandH, label };
-        }
     }
 
     const width = gridX + 10 * C + RIGHT_PAD;
     const height = curY + BOT_PAD;
 
     return {
-        mode,
+        mode: 'exact',
         cellSize: C,
         width,
         height,
@@ -399,7 +348,6 @@ function computeGridProjection(maze: Maze, mode: 'compact' | 'exact', extraCells
         maxRow,
         rowY,
         emptyGridRows,
-        gapBand,
         cells,
         rooms,
         cellPos,
@@ -456,5 +404,5 @@ export function computeProjection(
     extraCells: number[] = [],
 ): MazeProjection {
     if (mode === 'ingame') return computeInGameProjection(maze, extraCells);
-    return computeGridProjection(maze, mode, extraCells);
+    return computeExactProjection(maze, extraCells);
 }
