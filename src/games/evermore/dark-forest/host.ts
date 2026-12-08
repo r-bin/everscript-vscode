@@ -20,15 +20,16 @@
 
 import { DIFFICULTIES, alternateRoutes, ascii, generate, mazeMetrics, owlKeepCell, resolveOwlMode, routes, selectOwlCells, stats } from './model/maze';
 import type { Difficulty, Exit, Maze, OwlMode, ResolvedOwlMode } from './model/maze';
-import { buildForestRom, extraCells, owlCells, readForest } from './model/rom';
+import { buildForestRom, extraCells, owlCells, readForest, readStepTriggers } from './model/rom';
 import type { ForestScripts } from './model/rom';
-import { templatePictures, templateVariations } from './render';
+import type { StepTrigger } from './model/oob';
+import { oobMapPicture, templatePictures, templateVariations } from './render';
 import { dynamicConfig, previewMaze } from './model/shifting';
 import type { ShiftMode } from './model/shifting';
 import { buildDynamicForestRom, dynamicInputs, forestEvsSource } from './model/dynamic-rom';
 import { compileForestOnce, forestEvsBody } from './evs-compile';
 import type { EvsCompiler } from './evs-compile';
-import type { TemplatePicture, TemplateVariation } from './render';
+import type { OobMapPicture, TemplatePicture, TemplateVariation } from './render';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
 
 type Rom = Uint8Array;
@@ -83,7 +84,7 @@ const configOf = (mode: Mode, difficulty: Difficulty, msg: { [k: string]: unknow
     invincible: msg.invincible !== false,
 });
 
-const COMMANDS = new Set(['forestInit', 'forestGenerate', 'forestPlay', 'forestVariations']);
+const COMMANDS = new Set(['forestInit', 'forestGenerate', 'forestPlay', 'forestVariations', 'forestOobMap']);
 export const handlesForestMessage = (command: unknown): boolean => COMMANDS.has(String(command));
 
 let _cache: {
@@ -91,10 +92,12 @@ let _cache: {
     forest: ForestScripts | null;
     pictures: TemplatePicture[] | null;
     variations: Record<number, TemplateVariation[]> | null;
-} = { rom: null, forest: null, pictures: null, variations: null };
+    stepTriggers: StepTrigger[] | null;
+    oobMap: OobMapPicture | null;
+} = { rom: null, forest: null, pictures: null, variations: null, stepTriggers: null, oobMap: null };
 
 function forestOf(rom: Rom): ForestScripts {
-    if (_cache.rom !== rom) _cache = { rom, forest: null, pictures: null, variations: null };
+    if (_cache.rom !== rom) _cache = { rom, forest: null, pictures: null, variations: null, stepTriggers: null, oobMap: null };
     if (!_cache.forest) _cache.forest = readForest(rom);
     return _cache.forest;
 }
@@ -127,7 +130,9 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             ? 'forestPlayed'
             : msg.command === 'forestVariations'
                 ? 'forestVariationsData'
-                : 'forestMaze';
+                : msg.command === 'forestOobMap'
+                    ? 'forestOobMapData'
+                    : 'forestMaze';
     const reply = (command: string, body: object) => deps.post({ command, ...body, ...(command === 'forestPlayed' ? { target } : {}) });
     if (!rom) { reply(replyCmd, { error: 'No Secret of Evermore ROM is loaded.', noRom: true }); return; }
     try {
@@ -135,14 +140,20 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
         const vanilla: Maze = { cells: forest.cells, exits: forest.exits };
         if (msg.command === 'forestInit') {
             if (!_cache.pictures) _cache.pictures = templatePictures(rom);
+            if (!_cache.stepTriggers) _cache.stepTriggers = readStepTriggers(rom);
             const vOwls = owlCells(forest);
             const vRouteTotal = new Set(routes(vanilla).flatMap((x) => x.cells)).size;
             reply('forestIndex', {
                 templates: _cache.pictures,
+                stepTriggers: _cache.stepTriggers,
                 vanilla: view(vanilla, forest, 'Vanilla', null, vOwls, 'all', vRouteTotal),
                 keep: extraCells(forest),
                 rom: true,
             });
+        } else if (msg.command === 'forestOobMap') {
+            if (!_cache.oobMap) _cache.oobMap = oobMapPicture(rom);
+            if (!_cache.stepTriggers) _cache.stepTriggers = readStepTriggers(rom);
+            reply('forestOobMapData', { map: _cache.oobMap, stepTriggers: _cache.stepTriggers });
         } else if (msg.command === 'forestVariations') {
             if (!_cache.variations) _cache.variations = templateVariations(rom);
             reply('forestVariationsData', { variations: _cache.variations });

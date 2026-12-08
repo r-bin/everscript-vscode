@@ -27,6 +27,7 @@ Reference architecture & catalog: `docs/ui/report.md`, `docs/todo/ui-unification
 3. **Layout & responsive grid:**
    - **One header row max:** `title · view segmented control · search · spacer · Filters ▾ / ⋯ overflow · at most 1 primary button`. Never stack 2–3 filter/toolbar bars.
    - **Standard pane structure:** 2- or 3-column grid (`rail · detail · preview/inspector`) with `min-width: 0` on flex/grid children (`webview-dom-safety` §7) and a responsive narrow collapse (`@media (max-width: 900px)`). Never let tab-specific selectors beat the collapse selector in specificity.
+   - **Size-adjustable side panels:** Left rails and right inspectors/docks should generally be resizable via `role="separator"` drag splitters updating CSS custom properties (`min`/`max` clamped to protect center width, double-click reset, `ArrowLeft`/`ArrowRight` step, hidden under narrow collapse).
    - **No unscoped global rules:** Never style bare `table`, `th`, `td`, `h2`, or `button` in shared/tab CSS; opt in with explicit classes. Always pair custom `display` rules on hideable nodes with `[hidden] { display: none !important; }`.
 
 4. **Controls & the 8-state highlight model:**

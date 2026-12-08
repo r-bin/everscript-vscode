@@ -16,6 +16,8 @@ import type { Instruction, Term } from '../../script-vm';
 import { hiromFileOffset as fileOf } from '../../../../platform';
 import { layoutProblems, neighbour, problems, routes, selectOwlCells, templateOf } from './maze';
 import type { Difficulty, Exit, Maze, OwlMode, Side } from './maze';
+import { makeStepTrigger } from './oob';
+import type { StepTrigger } from './oob';
 
 export const FOREST_ROOM = 0x22;
 /** Gothica — the Dark Forest's entrance with the save point, where Play starts. */
@@ -553,6 +555,36 @@ export function fixChecksum(rom: Uint8Array) {
 
 /** Cells the owl shows in. */
 export const owlCells = (f: ForestScripts): number[] => [...(f.owl?.spotOf.keys() ?? [])].sort((a, b) => a - b);
+
+/** Decode room 0x22's 17 step-on triggers and their ±1 / ±10 cell deltas straight from the ROM. */
+export function readStepTriggers(rom: Uint8Array): StepTrigger[] {
+    const sr = new vm.ScriptRom(rom);
+    const room = vm.roomScripts(sr, FOREST_ROOM);
+    const out: StepTrigger[] = [];
+    let index = 0;
+    for (const t of room.triggers) {
+        if (t.kind !== 'step') continue;
+        let side: Side | null = null;
+        for (const ins of vm.scriptInstructions(sr, t.script)) {
+            if (ins.opcode !== OP.WRITE_TEMP_WORD || ins.operands[0].k !== 'u16' || ins.operands[0].value !== 1) continue;
+            const e = exprOf(ins);
+            if (!e || e.terms.length < 4) continue;
+            if (e.terms[0].subOp !== SUB.TEMP_WORD_SIGNED || e.terms[0].value !== 1 || e.terms[1].subOp !== SUB.PUSH) continue;
+            const val = constOf(e.terms[2]);
+            const op = e.terms[3].subOp;
+            if (val === null || (op !== 0x1a && op !== 0x1b)) continue;
+            const delta = op === 0x1a ? val : -val;
+            if (delta === -10) side = 'N';
+            else if (delta === 10) side = 'S';
+            else if (delta === -1) side = 'W';
+            else if (delta === 1) side = 'E';
+            if (side) break;
+        }
+        if (side) out.push(makeStepTrigger(index, side, t.x1, t.y1, t.x2, t.y2, room.originX, room.originY));
+        index++;
+    }
+    return out;
+}
 
 /** Cells whose extras (sniff spot, sign, NPC; not the owl) are worth keeping when a maze is generated. */
 export function extraCells(f: ForestScripts): number[] {

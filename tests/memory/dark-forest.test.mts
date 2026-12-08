@@ -42,6 +42,11 @@ async function romTests(buf: Buffer) {
         // The exits: read from the room-change script's tests and the load_map after each.
         assert.deepStrictEqual(forest.exitSites.map((x: { label: string; value: number }) => `${x.label}:${x.value}`), ['entrance:-6', 'doubles:119', 'bridge:169', 'boss:146']);
         assert.strictEqual(forest.arrivalSites.length, 5, 'enter script: temp[1] = -6 twice, 119, 169, 146');
+        // The canopy, exits and triggers: all read dynamically from room 0x22.
+        const triggers = R.readStepTriggers(bytes);
+        assert.strictEqual(triggers.length, 17, 'room 0x22 has 17 step-on triggers');
+        assert.deepStrictEqual(new Set(triggers.map((t: { area: number }) => t.area)), new Set([1, 2, 3, 4, 5]));
+        assert.deepStrictEqual(new Set(triggers.map((t: { side: string }) => t.side)), new Set(['N', 'E', 'S', 'W']));
         // The owl: 11 spots, on every one of vanilla's 47 route cells, each spot going with a canopy choice.
         const onRoute = new Set(M.routes(vanilla).flatMap((r: { cells: number[] }) => r.cells));
         assert.strictEqual(forest.owl.spots.length, 11);
@@ -229,6 +234,21 @@ async function dom(buf: Buffer | null) {
         --vscode-textLink-foreground: #3794ff; --vscode-testing-iconPassed: #73c991;
         --vscode-editorWarning-foreground: #cca700; --vscode-errorForeground: #f48771;
       }
+      body.vscode-light {
+        --vscode-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        --vscode-editor-font-family: "SF Mono", "Cascadia Code", ui-monospace, Menlo, monospace;
+        --vscode-editor-background: #ffffff; --vscode-editor-foreground: #3b3b3b;
+        --vscode-sideBar-background: #f3f3f3; --vscode-editorWidget-background: #f3f3f3;
+        --vscode-panel-border: #e5e5e5; --vscode-widget-border: #d4d4d4;
+        --vscode-descriptionForeground: #717171; --vscode-disabledForeground: #a6a6a6;
+        --vscode-focusBorder: #005fb8; --vscode-list-hoverBackground: #e8e8e8;
+        --vscode-list-activeSelectionBackground: #0060c0; --vscode-list-activeSelectionForeground: #ffffff;
+        --vscode-button-background: #005fb8; --vscode-button-foreground: #ffffff;
+        --vscode-button-secondaryBackground: #e5e5e5; --vscode-button-secondaryForeground: #3b3b3b;
+        --vscode-input-background: #ffffff; --vscode-input-border: #cecece;
+        --vscode-textLink-foreground: #006ab1; --vscode-testing-iconPassed: #388a34;
+        --vscode-editorWarning-foreground: #bf8803; --vscode-errorForeground: #e51400;
+      }
     </style>`;
     const stub = themeCss + '<script>window.__posted=[];window.acquireVsCodeApi=function(){return{postMessage:function(m){window.__posted.push(m)},getState:function(){return null},setState:function(){}}};<\/script>';
     const html = renderRadarHtml({ kind: 'function', name: 'f', startLine: 0, endLine: 1 }, new Map(), [], new Map(), new Map(), [], 'radar', null);
@@ -279,6 +299,8 @@ async function dom(buf: Buffer | null) {
                 out.push({ command: 'forestMaze', difficulty: msg.difficulty, algo: msg.algo, maze: synthMaze(`${msg.algo} · ${msg.difficulty}`, Number(msg.seed) || 1, Boolean(msg.loops), msg.owlMode === 'off' ? 0 : 3) });
             } else if (msg.command === 'forestVariations') {
                 out.push({ command: 'forestVariationsData', variations: { 1: [{ kind: 'base', label: 'Standard', detail: 'Area 1', cells: [], uri: TINY_PNG }, { kind: 'sign', label: 'Sign', detail: 'Wooden sign post', cells: [15, 106, 153], uri: TINY_PNG }] } });
+            } else if (msg.command === 'forestOobMap') {
+                out.push({ command: 'forestOobMapData', map: { uri: TINY_PNG, width: 464, height: 368, fullWidth: 928, fullHeight: 736 } });
             }
         }
     };
@@ -294,16 +316,19 @@ async function dom(buf: Buffer | null) {
     };
     const shot = async (name: string) => { if (process.env.DARK_FOREST_SHOT) await page.screenshot({ path: join(process.env.DARK_FOREST_SHOT, name) }); };
 
-    await test('no redundant Dark Forest title, no ASCII toggle, credited algorithm sidebar, 3 inspector tabs', async () => {
+    await test('no redundant titles/hints, 0/0 origin grid, resizable splitters, pan/zoom', async () => {
         await page.click('.ui-tab[data-tab="forest"]');
         await pump();
+        assert.strictEqual(await page.locator('#dfo-active-title').count(), 0, 'redundant title removed');
+        assert.strictEqual(await page.locator('#dfo-active-sub').count(), 0, 'redundant subtitle pill removed');
+        assert.strictEqual(await page.locator('#dfo-route-hint').count(), 0, 'redundant route hint removed');
         assert.strictEqual(await page.locator('[data-dfo-view]').count(), 0, 'ASCII toggle removed');
         assert.strictEqual(await page.locator('#dfo-enemies').count(), 0, 'Enemies checkbox removed');
         assert.ok(await page.locator('#dfo-invincible').isChecked(), 'Boy & Dog invincible checked by default');
         const railText = await page.locator('.dfo-rail').innerText();
         assert.ok(railText.includes('Jamis Buck') && railText.includes('Binary Tree') && railText.includes('Wandering'), railText);
         assert.strictEqual(await page.locator('[data-dfo-algo]').count(), 6);
-        assert.strictEqual(await page.locator('[data-dfo-tab]').count(), 3);
+        assert.strictEqual(await page.locator('[data-dfo-mode]').count(), 3);
         if (!buf) {
             // Verify No-ROM empty state + Switch ROM button, then inject synthetic ROM data for full UI tests.
             assert.ok(await page.locator('#dfo-switch-rom').isVisible(), 'Switch ROM button visible when no ROM');
@@ -321,6 +346,23 @@ async function dom(buf: Buffer | null) {
             await page.waitForTimeout(40);
         }
         assert.ok((await page.locator('.dfo-grid [data-dfo-cell]').count()) > 0);
+        assert.strictEqual(await page.locator('.dfo-origin-tag').textContent(), '0/0');
+        assert.ok((await page.locator('.dfo-cell-num').count()) > 0, 'room numbers shown in grid');
+        assert.strictEqual(await page.locator('.dfo-gap-band').count(), 1, 'inter-forest distance gap shown');
+
+        // Resizable side panels via splitter drag + keyboard.
+        const splitLeft = page.locator('[data-dfo-split="left"]');
+        const box = (await splitLeft.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 48, box.y + box.height / 2);
+        await page.mouse.up();
+        const railW = await page.evaluate(() => getComputedStyle(document.querySelector('.dfo-pane')!).getPropertyValue('--dfo-rail-w').trim());
+        assert.ok(parseInt(railW, 10) >= 240, `rail resized to ${railW}`);
+        await page.click('#dfo-zin');
+        const zoomTxt = await page.locator('#dfo-zoom-lvl').innerText();
+        assert.ok(/%$/.test(zoomTxt));
+        await page.click('#dfo-zfit');
         await shot('forest-vanilla.png');
     });
 
@@ -386,6 +428,31 @@ async function dom(buf: Buffer | null) {
         const firstCell = await page.locator('.dfo-grid [data-dfo-cell]').first().getAttribute('data-dfo-cell');
         await page.hover(`[data-dfo-cell="${firstCell}"]`);
         assert.ok((await page.locator('#dfo-hover').innerText()).includes(`Cell ${firstCell}`));
+    });
+
+    await test('Test Maze blind mode and OOB Solver mode work with click + arrow keys', async () => {
+        await page.click('[data-dfo-mode="test"]');
+        await pump();
+        assert.ok(await page.locator('.dfo-test-room').isVisible(), 'single room stage shown in Test Maze mode');
+        assert.ok((await page.locator('.dfo-test-door').count()) >= 1, 'exit triggers rendered on open sides');
+        await shot('forest-test.png');
+        await page.locator('.dfo-test-door').first().click();
+        assert.ok((await page.locator('#dfo-stage-bar').innerText()).includes('Steps: 1'));
+
+        await page.click('[data-dfo-mode="oob"]');
+        await pump();
+        assert.strictEqual(await page.locator('[data-dfo-oob-trig]').count(), 17, 'all 17 room 0x22 triggers rendered in OOB mode');
+        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'optimal OOB path drawn');
+        await shot('forest-oob.png');
+        assert.ok(await page.locator('#dfo-oob-undo').isDisabled());
+        await page.click('#dfo-oob-step-opt');
+        assert.ok(!(await page.locator('#dfo-oob-undo').isDisabled()), 'Step Optimal records history');
+        await page.click('#dfo-oob-undo');
+        assert.ok(await page.locator('#dfo-oob-undo').isDisabled(), 'Undo restores previous state');
+        await page.click('[data-dfo-mode="map"]');
+        await page.evaluate(() => { document.body.classList.remove('vscode-dark'); document.body.classList.add('vscode-light'); });
+        await page.waitForTimeout(40);
+        await shot('light-forest-vanilla.png');
     });
 
     assert.deepStrictEqual(errors, [], 'no page errors');

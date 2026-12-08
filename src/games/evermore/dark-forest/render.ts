@@ -5,12 +5,10 @@ import { applyObjectStates, decodeRoom, encodePngDataUri, renderRoomComposite } 
 import type { PixelBuffer } from '../maps';
 import { FOREST_ROOM } from './model/rom';
 import { TEMPLATES } from './model/maze';
+import { ROOM22_AREAS, ROOM22_OOB_CROP } from './model/oob';
 
 /** The five areas of room 0x22 (16px tiles, inclusive): the camera bounds sub 4 (`$99:AF97`) sets per template. */
-const AREAS: Record<number, { x1: number; y1: number; x2: number; y2: number }> = {
-    1: { x1: 0, y1: 0, x2: 26, y2: 15 }, 2: { x1: 28, y1: 0, x2: 55, y2: 15 },
-    3: { x1: 0, y1: 18, x2: 17, y2: 42 }, 4: { x1: 19, y1: 18, x2: 36, y2: 42 }, 5: { x1: 38, y1: 18, x2: 55, y2: 42 },
-};
+const AREAS = ROOM22_AREAS;
 
 /**
  * The object states each template leaves (object index -> state), as sub 5 (`$99:B3BF`) sets them
@@ -82,28 +80,30 @@ const TEMPLATE_VARIATIONS: Record<number, VariationDef[]> = {
 };
 
 /**
- * Tile-space (16px tile) path center (cx, cy) inside each template's cropped area.
- * Anchored from room 0x22's render and step-trigger door bounds so every adjacent square tile aligns its cobble path.
+ * Per-edge tile-space (16px tile) cobble path centers inside each template's cropped area,
+ * derived directly from `$99:B0BB`'s landing coordinates (and T8 `SW` Area 2's right-hand south exit).
+ * Interpolated across the square tile so adjacent cells align seamlessly on every N/E/S/W doorway.
  */
-const PATH_CENTER_TILES: Record<number, { cx: number; cy: number }> = {
-    1: { cx: 13.5, cy: 10.5 },
-    6: { cx: 12.0, cy: 10.5 },
-    7: { cx: 14.5, cy: 10.5 },
-    2: { cx: 7.5, cy: 11.0 },
-    8: { cx: 7.5, cy: 11.0 },
-    9: { cx: 15.0, cy: 11.0 },
-    3: { cx: 9.0, cy: 9.5 },
-    10: { cx: 9.0, cy: 9.5 },
-    11: { cx: 9.0, cy: 9.5 },
-    4: { cx: 9.5, cy: 19.5 },
-    12: { cx: 9.5, cy: 19.5 },
-    5: { cx: 9.5, cy: 19.5 },
-    13: { cx: 7.5, cy: 16.0 },
-    14: { cx: 9.5, cy: 16.0 },
+const EDGE_CENTERS: Record<number, { topCx: number; botCx: number; leftCy: number; rightCy: number }> = {
+    1:  { topCx: 12.5, botCx: 12.5, leftCy: 10.5, rightCy: 11.5 },
+    6:  { topCx: 12.5, botCx: 12.5, leftCy: 10.5, rightCy: 11.5 },
+    7:  { topCx: 14.0, botCx: 14.0, leftCy: 10.5, rightCy: 10.5 },
+    2:  { topCx: 7.5,  botCx: 7.5,  leftCy: 11.5, rightCy: 11.5 },
+    8:  { topCx: 22.5, botCx: 22.5, leftCy: 12.0, rightCy: 12.0 },
+    9:  { topCx: 15.0, botCx: 15.0, leftCy: 11.5, rightCy: 11.5 },
+    3:  { topCx: 8.0,  botCx: 9.0,  leftCy: 10.0, rightCy: 10.0 },
+    10: { topCx: 8.0,  botCx: 9.0,  leftCy: 10.0, rightCy: 10.0 },
+    11: { topCx: 8.0,  botCx: 9.0,  leftCy: 10.0, rightCy: 10.0 },
+    4:  { topCx: 9.5,  botCx: 9.5,  leftCy: 19.5, rightCy: 19.5 },
+    12: { topCx: 9.5,  botCx: 9.5,  leftCy: 21.0, rightCy: 19.5 },
+    5:  { topCx: 9.0,  botCx: 9.0,  leftCy: 19.5, rightCy: 19.5 },
+    13: { topCx: 7.0,  botCx: 7.0,  leftCy: 16.0, rightCy: 16.0 },
+    14: { topCx: 9.0,  botCx: 9.0,  leftCy: 16.0, rightCy: 16.0 },
 };
 
 const SQUARE_SIZE = 64;
-const HALF_PATH_PX = 32; // 2 tiles = 32px half-width -> 64px cobble path band
+const HALF_PATH_X = 24; // 1.5 tiles = 24px half-width -> uniform 48px cobble path band
+const HALF_PATH_Y = 24;
 
 function crop(pb: PixelBuffer, x: number, y: number, w: number, h: number): PixelBuffer {
     const out = new Uint8Array(w * h * 4);
@@ -146,10 +146,9 @@ function sampleBilinear(pb: PixelBuffer, sx: number, sy: number, ch: number): nu
     return (p00 * (1 - fx) + p10 * fx) * (1 - fy) + (p01 * (1 - fx) + p11 * fx) * fy;
 }
 
-/** Resample an area crop into a centered 64x64 square tile so paths meet across cell borders. */
-function squareTile(pb: PixelBuffer, centerTiles: { cx: number; cy: number }): PixelBuffer {
+/** Resample an area crop into a centered 64x64 square tile so paths meet seamlessly across every border. */
+function squareTile(pb: PixelBuffer, edges: { topCx: number; botCx: number; leftCy: number; rightCy: number }): PixelBuffer {
     const out = new Uint8Array(SQUARE_SIZE * SQUARE_SIZE * 4);
-    const cx = centerTiles.cx * 16, cy = centerTiles.cy * 16;
     for (let y = 0; y < SQUARE_SIZE; y++) {
         for (let x = 0; x < SQUARE_SIZE; x++) {
             const dst = (y * SQUARE_SIZE + x) * 4;
@@ -157,10 +156,12 @@ function squareTile(pb: PixelBuffer, centerTiles: { cx: number; cy: number }): P
                 let acc = 0;
                 for (let sy = 0; sy < 2; sy++) {
                     const v = (y + (sy + 0.5) * 0.5) / SQUARE_SIZE;
-                    const py = mapAxis(v, cy, HALF_PATH_PX, pb.height);
                     for (let sx = 0; sx < 2; sx++) {
                         const u = (x + (sx + 0.5) * 0.5) / SQUARE_SIZE;
-                        const px = mapAxis(u, cx, HALF_PATH_PX, pb.width);
+                        const cx = (edges.topCx * (1 - v) + edges.botCx * v) * 16;
+                        const cy = (edges.leftCy * (1 - u) + edges.rightCy * u) * 16;
+                        const px = mapAxis(u, cx, HALF_PATH_X, pb.width);
+                        const py = mapAxis(v, cy, HALF_PATH_Y, pb.height);
                         acc += sampleBilinear(pb, px, py, k);
                     }
                 }
@@ -171,13 +172,39 @@ function squareTile(pb: PixelBuffer, centerTiles: { cx: number; cy: number }): P
     return { width: SQUARE_SIZE, height: SQUARE_SIZE, data: out };
 }
 
+export interface OobMapPicture {
+    uri: string;
+    width: number;
+    height: number;
+    fullWidth: number;
+    fullHeight: number;
+}
+
+/** Render the full five-area OOB view of room 0x22 from the user's ROM (cropped to areas 1–5 + triggers). */
+export function oobMapPicture(rom: Uint8Array): OobMapPicture {
+    const room = decodeRoom(rom, FOREST_ROOM);
+    const pb = renderRoomComposite(rom, room);
+    const xPx = ROOM22_OOB_CROP.x1 * 16;
+    const yPx = ROOM22_OOB_CROP.y1 * 16;
+    const wPx = (ROOM22_OOB_CROP.x2 - ROOM22_OOB_CROP.x1 + 1) * 16;
+    const hPx = (ROOM22_OOB_CROP.y2 - ROOM22_OOB_CROP.y1 + 1) * 16;
+    const pic = half(crop(pb, xPx, yPx, Math.min(wPx, pb.width - xPx), Math.min(hPx, pb.height - yPx)));
+    return {
+        uri: encodePngDataUri(pic),
+        width: pic.width,
+        height: pic.height,
+        fullWidth: Math.min(wPx, pb.width - xPx),
+        fullHeight: Math.min(hPx, pb.height - yPx),
+    };
+}
+
 export function templatePictures(rom: Uint8Array): TemplatePicture[] {
     const room = decodeRoom(rom, FOREST_ROOM);
     return TEMPLATES.map((t) => {
         const a = AREAS[t.area];
         const pb = renderRoomComposite(rom, applyObjectStates(rom, room, OBJECT_STATES[t.id]));
         const cropped = crop(pb, a.x1 * 16, a.y1 * 16, (a.x2 - a.x1 + 1) * 16, (a.y2 - a.y1 + 1) * 16);
-        const sq = squareTile(cropped, PATH_CENTER_TILES[t.id]);
+        const sq = squareTile(cropped, EDGE_CENTERS[t.id]);
         const roomPic = half(cropped);
         const badges = [...new Set((TEMPLATE_VARIATIONS[t.id] ?? []).map((v) => v.kind))];
         return {

@@ -11,8 +11,8 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - The emulator panel arrives as `play(rom, name)` from `radar-open.ts`.
 
 ## State owned
-- `host.ts`: `_cache` (the forest read from one ROM buffer, the template pictures).
-- `webview/dark-forest-tab.dom.ts`: `st` (pictures, variations, mazes by difficulty, algo, level, routeOverlay, inspectorTab, selectedTemplate, hover, play status, infoOpen). Keep `#dfo-panel-settings` controls static in `render-dark-forest-tab.ts` and sync via `syncControls()` so focus is never lost.
+- `host.ts`: `_cache` (the forest read from one ROM buffer, template pictures, step triggers, OOB room 0x22 picture).
+- `webview/dark-forest-tab.dom.ts`: `st` (pictures, variations, stepTriggers, oobMap, mazes, `stageMode` `map|test|oob`, resizable splitters, pan/pinch-zoom view, Test & OOB run states). Keep `#dfo-panel-settings` controls static in `render-dark-forest-tab.ts` and sync via `syncControls()`.
 
 ## Invariants
 - The maze, the script sites and the canopy choices are read from the ROM (`readForest`), found through the room's step triggers; never addresses typed here. What is typed (template sides, areas, object states) is our own description with its evidence in docs/scripts/dark-forest.md.
@@ -32,7 +32,8 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - Growth changes are judged by the model's means (turns and junctions on the way rise with difficulty: `dark-forest-shifting.test.mts`) and by time in the game (`walk.mts --dynamic` prints frames until done; docs/scripts/dark-forest.md §6 Cost).
 
 ## Tests
-- `tests/memory/dark-forest.test.mts` — unit (generator, ASCII, problems), ROM (vanilla maze, inference, round trip, pictures), DOM (Playwright; skips without it). `DARK_FOREST_SHOT=<dir>` saves screenshots.
+- `tests/memory/dark-forest.test.mts` — unit, ROM (vanilla, inference, `readStepTriggers`, Play ROM, pictures), DOM (Playwright; skips without it). `DARK_FOREST_SHOT=<dir>` saves screenshots.
+- `tests/memory/dark-forest-oob.test.mts` — unit: OOB physics (`$99:BC6D`/`$99:B0BB`/`$99:B36E`), void/impossible-side persistence, Dijkstra OOB solver, inter-forest distance summary.
 - In the game, on demand: `node tools/dark-forest/walk.mts <rom> <maze.json> [--part2] [--shot <dir>]`: the Boy held invincible, route 1 or 2 and out through its exit (emulator tier: `tests/memory/dark-forest-walk.test.mts`, both routes).
 - `tests/memory/dark-forest-shifting.test.mts` — unit: the in-game model (playable, frozen cells, re-root, extras, block layout).
 - In-game forest in the game: `walk.mts <rom> --dynamic <{cfg, extras}.json> [--part2]` compares the WRAM block with the model at every cell; the emulator test compiles three builds when the everscript compiler is next to this repository.

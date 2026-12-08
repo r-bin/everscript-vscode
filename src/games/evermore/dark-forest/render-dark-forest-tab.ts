@@ -126,10 +126,10 @@ export function buildDarkForestTabHtml(): string {
     return (
         '<div class="tab-pane dfo-pane" data-tab="forest" style="display:none">' +
         '<header class="dfo-top">' +
-        '<div class="dfo-top-id">' +
-        '<span class="dfo-active-title" id="dfo-active-title">Vanilla</span>' +
-        '<span class="dfo-active-sub" id="dfo-active-sub">Original ROM</span>' +
-        `<button type="button" class="dfo-icon-btn" id="dfo-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="How this algorithm and room 0x22 work" title="How this algorithm and room 0x22 work">${uiIconSvg('info')}</button>` +
+        '<div class="dfo-seg" role="group" id="dfo-modes" aria-label="View mode">' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-mode="map" title="Overview grid with true room numbers and routes">Map</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-mode="test" title="Play through the maze blind with arrow keys or trigger clicks">Test Maze</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-mode="oob" title="Out-of-bounds speedrun solver over the full room 0x22 map and all 17 triggers">OOB Solver</button>' +
         '</div>' +
         '<div class="dfo-seg" role="group" id="dfo-levels" aria-label="Difficulty">' +
         '<button type="button" class="dfo-seg-btn" data-dfo-level="easy" title="Smaller forest, shorter path">Easy</button>' +
@@ -138,20 +138,33 @@ export function buildDarkForestTabHtml(): string {
         '<button type="button" class="dfo-seg-btn" data-dfo-level="insane" title="Maximum grid size, longest path">Insane</button>' +
         '</div>' +
         '<div class="dfo-top-actions">' +
+        `<button type="button" class="dfo-icon-btn" id="dfo-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="How this algorithm and room 0x22 work" title="How this algorithm and room 0x22 work">${uiIconSvg('info')}</button>` +
         exportButtonHtml('dfo-play', { tip: 'Build an extended ROM with these settings; starts in the save-point room before the forest' }) +
         '</div>' +
         '</header>' +
-        '<div class="dfo-body">' +
+        '<div class="dfo-body" id="dfo-body">' +
         renderAlgoSidebar() +
+        '<div class="dfo-split" data-dfo-split="left" role="separator" aria-orientation="vertical" aria-label="Resize algorithm sidebar" tabindex="0" title="Drag to resize · double-click to reset"></div>' +
         '<main class="dfo-stage">' +
-        '<div class="dfo-mid" id="dfo-mid"><div class="dfo-empty">Open the tab to read the forest from the ROM…</div></div>' +
-        '<div class="dfo-hover" id="dfo-hover"></div>' +
+        '<div class="dfo-stage-bar" id="dfo-stage-bar" hidden></div>' +
+        '<div class="dfo-viewport" id="dfo-viewport">' +
+        '<div class="dfo-canvas" id="dfo-canvas"><div class="dfo-empty">Open the tab to read the forest from the ROM…</div></div>' +
+        '<div class="dfo-zoom-pill" id="dfo-zoom-pill">' +
+        '<button type="button" class="dfo-zoom-btn" id="dfo-zout" title="Zoom out">−</button>' +
+        '<span class="dfo-zoom-lvl" id="dfo-zoom-lvl">100%</span>' +
+        '<button type="button" class="dfo-zoom-btn" id="dfo-zin" title="Zoom in">+</button>' +
+        '<button type="button" class="dfo-zoom-btn dfo-zoom-fit" id="dfo-zfit" title="Fit to viewport">Fit</button>' +
+        '</div>' +
+        '</div>' +
+        '<div class="dfo-status-bar" id="dfo-hover"></div>' +
         '</main>' +
+        '<div class="dfo-split" data-dfo-split="right" role="separator" aria-orientation="vertical" aria-label="Resize inspector panel" tabindex="0" title="Drag to resize · double-click to reset"></div>' +
         '<aside class="dfo-inspector" aria-label="Forest inspector">' +
         '<div class="dfo-side-tabs" role="tablist" aria-label="Inspector views">' +
         `<button type="button" role="tab" class="dfo-side-tab is-sel" data-dfo-tab="settings" aria-selected="true">${uiIconSvg('sliders')}<span>Settings</span></button>` +
         `<button type="button" role="tab" class="dfo-side-tab" data-dfo-tab="stats" aria-selected="false">${uiIconSvg('stats')}<span>Stats</span></button>` +
         `<button type="button" role="tab" class="dfo-side-tab" data-dfo-tab="templates" aria-selected="false">${uiIconSvg('templates')}<span>Templates</span></button>` +
+        `<button type="button" role="tab" class="dfo-side-tab" id="dfo-tab-play" data-dfo-tab="play" aria-selected="false" hidden>${uiIconSvg('routes')}<span>Route</span></button>` +
         '</div>' +
         '<div class="dfo-side-panels">' +
         '<section class="dfo-panel" id="dfo-panel-settings" role="tabpanel">' +
@@ -192,7 +205,6 @@ export function buildDarkForestTabHtml(): string {
         '<button type="button" class="dfo-seg-btn is-sel" data-dfo-route="shortest" title="Show shortest route through each part">Shortest</button>' +
         '<button type="button" class="dfo-seg-btn" data-dfo-route="all" title="Show shortest route and longer alternate paths through loops">+ Longer</button>' +
         '</div>' +
-        '<div class="dfo-hint" id="dfo-route-hint"></div>' +
         '</div>' +
         '<div class="dfo-checks">' +
         '<label class="dfo-check" title="Add extra passages creating loops and alternate longer routes. Off: a perfect maze (one path between any two cells)."><input type="checkbox" id="dfo-loops"><span>Add loops (alternate paths)</span></label>' +
@@ -202,6 +214,7 @@ export function buildDarkForestTabHtml(): string {
         '</section>' +
         '<section class="dfo-panel" id="dfo-panel-stats" role="tabpanel" hidden></section>' +
         '<section class="dfo-panel" id="dfo-panel-templates" role="tabpanel" hidden></section>' +
+        '<section class="dfo-panel" id="dfo-panel-play" role="tabpanel" hidden></section>' +
         '</div>' +
         '</aside>' +
         '</div>' +

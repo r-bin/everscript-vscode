@@ -2,7 +2,7 @@
 
 > Domain: every webview page (`src/core/webview/`, the radar tabs under `src/games/evermore/*/webview/`,
 > `src/core/map-editor/`, `src/core/emulator/webview/`, Mana and Terranigma Maps).
-> Why and evidence: [docs/ui/report.md](../ui/report.md) (combined audit 2026-12-08, v0.526.0–v0.528.0, synthesizing [report-opus.md](../ui/report-opus.md) and [report-gemini.md](../ui/report-gemini.md)).
+> Why and evidence: [docs/ui/report.md](../ui/report.md) (combined audit 2026-12-08, v0.526.0–v0.528.0, synthesizing [report-opus.md](../ui/report-opus.md) and [report-gemini.md](../ui/report-gemini.md)) · **Progress tracker:** [docs/ui/progress.md](../ui/progress.md).
 > Related: [overlay-and-ui-parity.md](overlay-and-ui-parity.md) (overlay colours across editor,
 > emulator, recomp, Lua): its token manifest comes from the same roles.
 > Status key: 🔴 bug · 🟡 to do · 🟢 designed, not built · ❓ needs the owner's decision
