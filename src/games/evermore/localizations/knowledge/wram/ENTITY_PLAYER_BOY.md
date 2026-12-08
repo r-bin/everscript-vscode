@@ -7,8 +7,8 @@ title: Main player entity record (Boy)
 lifetime: session
 confidence: confirmed
 tags: [entity, player, party]
-evidence: ["evs: the everscript compiler's ATTRIBUTE enum (in/core/.../03_sprites.evs) gives _BOY = $4E89, _DOG = $4F37 ($AE apart) and the field offsets below (soe://tags/boy)", "disasm: CAMERA_FOLLOW_ENTITY ($7E:0F42) defaults to $7E:4E89; entity offsets +$1A (x) and +$1C (y) hold player world coordinates", "src/games/evermore/emulator/bottom-bar-views.ts: reads $7E4EA3/$7E4EA5 for player coordinates and manipulates flags at $7E4E99/$7E4E9A"]
-see: [knowledge/wram/CAMERA_TARGET_ACTOR_PTR.md, knowledge/wram/ACTIVE_ENTITY_HEAD.md]
+evidence: ["evs: the everscript compiler's ATTRIBUTE enum (in/core/.../03_sprites.evs) gives _BOY = $4E89, _DOG = $4F37 ($AE apart) and the field offsets below (soe://tags/boy)", "disasm: CONTROLLED_CHARACTER_PTR ($7E:0F42) defaults to $7E:4E89; entity offsets +$1A (x) and +$1C (y) hold player world coordinates", "src/games/evermore/emulator/bottom-bar-views.ts: reads $7E4EA3/$7E4EA5 for player coordinates and manipulates flags at $7E4E99/$7E4E9A"]
+see: [knowledge/wram/CONTROLLED_CHARACTER_PTR.md, knowledge/wram/ACTIVE_ENTITY_HEAD.md]
 ---
 Active entity instance record for the controlled player (the Boy).
 
@@ -17,9 +17,7 @@ Active entity instance record for the controlled player (the Boy).
 |---|---|---|---|
 | +$06 | 2 | SPRITE_ADDR | Sprite graphic definition address |
 | +$08 | 1 | SPRITE_BANK | Sprite ROM bank ($C0..$DF) |
-| +$10 | 2 | ENTITY_FLAGS | Entity type flags (bit 1: NPC flag) |
-| +$10 ($7E:4E99) | 1 | CHEAT_FLAGS | Invincibility flag in bit 0x02 |
-| +$11 ($7E:4E9A) | 1 | NOCLIP_FLAGS | No-clip / Phasing collision bypass in bit 0x04 |
+| +$10 ($7E:4E99) | 2 | STATE_FLAGS | Entity state and control flags (see `## Bits` below) |
 | +$1A ($7E:4EA3) | 2 | POS_X | World X coordinate in pixels |
 | +$1C ($7E:4EA5) | 2 | POS_Y | World Y coordinate in pixels |
 | +$1E ($7E:4EA7) | 2 | POS_Z | Elevation / Z coordinate in pixels |
@@ -31,7 +29,6 @@ Active entity instance record for the controlled player (the Boy).
 | offset | size | name | meaning |
 |---|---|---|---|
 | +$0C ($7E:4E95) | 2 | PALETTE | Palette in use |
-| +$0F ($7E:4E98) | 2 | MAX_HP | Maximum HP (copy of the stats block's) |
 | +$14 ($7E:4E9D) | 1 | FLAGS_5 | Protection bits: $01 aura, $02 force field, $04 barrier, $08 atlas-glitch invincibility, $10 reflect, $20 mute (compiler ATTRIBUTE_FLAGS; the practice ROM's fake_atlas() sets $08, the emulator's Atlas cheat too) |
 | +$18 ($7E:4EA1) | 2 | Z_LEVEL | Elevation plane |
 | +$20 ($7E:4EA9) | 2 | VELOCITY | Movement speed |
@@ -41,4 +38,12 @@ Active entity instance record for the controlled player (the Boy).
 | +$46 ($7E:4ECF) | 2 | STATUS_ID_1 | First status effect |
 | +$76 ($7E:4EFF) | 2 | LAST_DAMAGE | Last damage taken |
 | +$94 ($7E:4F1D) | 2 | XP_REQUIRED | Experience needed for the next level |
+| +$9A ($7E:4F23) | 2 | STATUS_GLOW_BITS | Active status effect outline glow bits |
 | +$A0–$A6 ($7E:4F29–4F2F) | 2 each | BOOST_ATTACK / DEFEND / EVADE / HIT | Temporary stat boosts |
+
+## Bits (`+$10` `STATE_FLAGS`)
+| Mask | Name | Meaning |
+|---|---|---|
+| `$0002` | `INVINCIBLE` | Character takes no damage (script attribute command and invincibility cheat) |
+| `$0020` | `SCRIPT_CONTROLLED` | Set while a script drives the character (`walk`, `control(NONE)`, freeze); Select will not switch and enemy strikes pass over |
+| `$0400` | `NO_CLIP` | No-clip / phasing collision bypass (`+$11` bit `$04`) |

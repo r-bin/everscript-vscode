@@ -1,5 +1,5 @@
 // Ownership: Dark Forest (room 0x22) detection & pseudo-room splitting for WorldGraph (pure; zero VS Code/DOM).
-// Room 0x22 encodes a 10-wide maze in temp[1] ($7E:2835) / CUTSCENE_TRIGGER_INDEX_F7 ($7E:24F7):
+// Room 0x22 encodes a 10-wide maze in temp[1] ($7E:2835) / DARK_FOREST_ARRIVAL_CELL ($7E:24F7):
 //   Part 1: cells < 140 (rows 0-13), between room 0x21 (entrance) and room 0x1F west (Doubles).
 //   Part 2: cells >= 140 (rows 15-18), between room 0x1F east (Bridge) and room 0x20 (Timberdrake).
 
@@ -294,7 +294,7 @@ export function splitDarkForestGraph(graph: WorldGraph, forest: DarkForestLayout
     const boundsOf = (part: 1 | 2) => (part === 1 ? forest.part1 : forest.part2);
     const pseudoIdOf = (part: 1 | 2) => (part === 1 ? DARK_FOREST_PART1_ID : DARK_FOREST_PART2_ID);
 
-    // 1. Keep non-0x22 edges, retargeting incoming edges to 0x22 -> Part 1 or Part 2 by CUTSCENE_TRIGGER_INDEX_F7.
+    // 1. Keep non-0x22 edges, retargeting incoming edges to 0x22 -> Part 1 or Part 2 by DARK_FOREST_ARRIVAL_CELL.
     const edges: WorldEdge[] = [];
     const oldToNewId = new Map<number, number>();
 
@@ -426,7 +426,7 @@ export function splitDarkForestGraph(graph: WorldGraph, forest: DarkForestLayout
             originY: 0,
             widthTiles: b.widthTiles,
             heightTiles: b.heightTiles,
-            selectorsRead: ['CUTSCENE_TRIGGER_INDEX_F7'],
+            selectorsRead: ['DARK_FOREST_ARRIVAL_CELL'],
             selectorCellsRead: orig22.selectorCellsRead,
             cellsRead: orig22.cellsRead,
             startsMusic: orig22.startsMusic,

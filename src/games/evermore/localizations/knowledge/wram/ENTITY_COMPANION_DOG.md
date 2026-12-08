@@ -17,9 +17,7 @@ Active entity instance record for the player's canine companion (the Dog).
 |---|---|---|---|
 | +$06 | 2 | SPRITE_ADDR | Sprite graphic definition address |
 | +$08 | 1 | SPRITE_BANK | Sprite ROM bank ($C0..$DF) |
-| +$10 | 2 | ENTITY_FLAGS | Entity type flags |
-| +$10 ($7E:4F47) | 1 | CHEAT_FLAGS | Invincibility flag in bit 0x02 |
-| +$11 ($7E:4F48) | 1 | NOCLIP_FLAGS | No-clip / Phasing collision bypass in bit 0x04 |
+| +$10 ($7E:4F47) | 2 | STATE_FLAGS | Entity state and control flags (same bits as `ENTITY_PLAYER_BOY`: `$0002 INVINCIBLE`, `$0020 SCRIPT_CONTROLLED`, `$0400 NO_CLIP`) |
 | +$1A ($7E:4F51) | 2 | POS_X | World X coordinate in pixels |
 | +$1C ($7E:4F53) | 2 | POS_Y | World Y coordinate in pixels |
 | +$1E ($7E:4F55) | 2 | POS_Z | Elevation / Z coordinate in pixels |

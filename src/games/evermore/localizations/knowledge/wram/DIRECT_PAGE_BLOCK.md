@@ -38,6 +38,15 @@ Internal functional partitions:
 - `$E0`/`$E1` are OAM assembler counters; nothing uses `$E2`/`$E4` as a camera (a recomp note
   once claimed so). Behaviour outside the screen: `docs/entities/off-screen-behaviour.md`.
 
+## Script & Audio Fields
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| `+$7E` (`$7E:007E`) | 2 | `SCRIPT_VM_CURRENT_SLOT_PTR` | Address of the running thread's slot in `VM_SCRIPT_SLOTS` (`$28FC + n*$4F`); thread locals/args sit at `slot + $0F` |
+| `+$82` (`$7E:0082`) | 3 | `SCRIPT_VM_PC` | 24-bit address of the next script bytecode byte (`$82..$84`) |
+| `+$9A` (`$7E:009A`) | 1 | `MUSIC_VOLUME` | Current master music volume (`$FF` = full, `0` = silent), stepped by fades and sent to the sound driver with cmd `$28` |
+| `+$9B` (`$7E:009B`) | 1 | `MUSIC_FADE_STEP` | Signed per-tick change of `MUSIC_VOLUME` while a music fade runs (`+` fade in, `-` fade out, `0` = no fade) |
+
 Immediately followed at `$7E:0100` by the PPU Shadow Register mirror block.
 
 ## Long pointers into the room blob (measured 2026-11-19)
@@ -52,7 +61,7 @@ pointing to the same room and offset in both (`docs/open-evermore/progress.md`, 
 | `$8B..$8D` | a position inside the blob; so `$8B` is not (only) the audio handshake the partition list above says *(to verify which routine writes it)* |
 | `$A7..$A9`, `$B0..$B2` | a position inside the blob, kept after the load |
 | `$AA..$AC` | **one past the end** of the blob (room `$31`: `$AC:DE7C`, where the next blob starts) |
-| `$7E:1064`, `$7E:1069` | the trigger table pointers (ROOM_METATILE_TRIGGER_TABLE_PTR, ROOM_STEP_TRIGGER_TABLE_PTR) |
+| `$7E:1064`, `$7E:1069` | the trigger table pointers (`STEP_ON_TABLE_PTR`, `B_TRIGGER_TABLE_PTR`) |
 
 Nothing else in WRAM, the screen or the PC changed, so the engine keeps no fixed blob address: rooms can move
 anywhere their placement rule allows (upper half, no bank crossing, ≤ 32 KiB). Which routine fills each slot is

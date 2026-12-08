@@ -365,7 +365,7 @@
 | `$7E:0F3C` | [`CGRAM_DMA_LOCK`](knowledge/wram/CGRAM_DMA_LOCK.md) | `u16` | graphics, system | Active transfer counter and lock word for deferred CGRAM DMA queue ($7E:0F3C..$7E:0F3D; $80:8A40, $8C:D172). |
 | `$7E:0F3E` | [`ENTITY_PTR_BOY`](knowledge/wram/ENTITY_PTR_BOY.md) | `u16` | boy, entity, script | Pointer to the Boy's entity record ($7E:4E89), set at new game ($8F:80B9); the script expression sub-op `$50` (`boy()`). |
 | `$7E:0F40` | [`ENTITY_PTR_DOG`](knowledge/wram/ENTITY_PTR_DOG.md) | `u16` | dog, entity | Entity Subsystem: Address pointer to Companion (Dog) entity slot in WRAM (defaults to $4F37; initialized in $8F:8144) |
-| `$7E:0F42` | [`CAMERA_TARGET_ACTOR_PTR`](knowledge/wram/CAMERA_TARGET_ACTOR_PTR.md) | `entity` | boy, map | Pointer to primary actor entity record tracked by camera (points to Boy at $7E:4E89). |
+| `$7E:0F42` | [`CONTROLLED_CHARACTER_PTR`](knowledge/wram/CONTROLLED_CHARACTER_PTR.md) | `entity` | boy, dog, entity | Pointer to the entity record the player is currently steering (Boy `$7E:4E89` or Dog `$7E:4F37`). |
 | `$7E:0F44` | [`VIEWPORT_SCROLL_Y`](knowledge/wram/VIEWPORT_SCROLL_Y.md) | `u16` | map | Vertical world coordinate of top-left camera viewport boundary. |
 | `$7E:0F46` | [`ROOM_TILE_WIDTH`](knowledge/wram/ROOM_TILE_WIDTH.md) | `u16` | map | Room map collision/terrain grid width in 8x8 character tiles (row pitch stride = metatile width * 2; $90:8EE2, $8F:B8E3). |
 | `$7E:0F48` | [`VIEWPORT_CULL_MIN_X`](knowledge/wram/VIEWPORT_CULL_MIN_X.md) | `u16` | map, entity | Room-edge inset box for movement probes (14/7 px inside the room), set once per room by $90:8F80; not the camera. |
@@ -427,10 +427,10 @@
 | `$7E:0FD2` | [`GRASS_SWAP_QUEUE`](knowledge/wram/GRASS_SWAP_QUEUE.md) | `u16[24]` | map, graphics | Coordinate swap queue holding 24 tile indices converted from standing to cut grass ($7E:0FD2..$7E:1001, 24 words). |
 | `$7E:1002` | [`GRASS_SWAP_TILEMAP_OFFSETS`](knowledge/wram/GRASS_SWAP_TILEMAP_OFFSETS.md) | `u16[24]` | graphics, map | VRAM/metatile tilemap buffer byte offsets for 24 cuttable grass swap animation slots ($7E:1002..$7E:1031; $90:A6D2, $90:A6F7). |
 | `$7E:1032` | [`GRASS_SWAP_PACKED_COORDS`](knowledge/wram/GRASS_SWAP_PACKED_COORDS.md) | `u16[24]` | map, graphics | Packed grid coordinates (X or Y << 8) for 24 cuttable grass swap animation slots ($7E:1032..$7E:1061; $90:A6D2, $90:A6F7). |
-| `$7E:1062` | [`ROOM_METATILE_TRIGGER_COUNT`](knowledge/wram/ROOM_METATILE_TRIGGER_COUNT.md) | `u16` | map, script | Byte length of the room's step-on trigger table, 6 bytes per record (measured 2026-11-10; $90:8EE2, $8F:B0B3). |
-| `$7E:1064` | [`ROOM_METATILE_TRIGGER_TABLE_PTR`](knowledge/wram/ROOM_METATILE_TRIGGER_TABLE_PTR.md) | `u24` | map, script | 24-bit pointer to the room's step-on trigger table in ROM ($7E:1064..$7E:1066; $90:8EE2). |
-| `$7E:1067` | [`ROOM_STEP_TRIGGER_COUNT`](knowledge/wram/ROOM_STEP_TRIGGER_COUNT.md) | `u16` | map, script | Byte length of the room's B-trigger table, 6 bytes per record (measured 2026-11-10). |
-| `$7E:1069` | [`ROOM_STEP_TRIGGER_TABLE_PTR`](knowledge/wram/ROOM_STEP_TRIGGER_TABLE_PTR.md) | `u24` | map, script | 24-bit pointer to the room's B-trigger table in ROM (measured 2026-11-10). |
+| `$7E:1062` | [`STEP_ON_TABLE_SIZE`](knowledge/wram/STEP_ON_TABLE_SIZE.md) | `u16` | map, script | Byte length of the room's step-on trigger table, 6 bytes per record (`$90:8EE2`, `$8F:B0B3`). |
+| `$7E:1064` | [`STEP_ON_TABLE_PTR`](knowledge/wram/STEP_ON_TABLE_PTR.md) | `u24` | map, script | 24-bit pointer to the room's step-on trigger table in ROM (`$7E:1064..$7E:1066`; `$90:8EE2`). |
+| `$7E:1067` | [`B_TRIGGER_TABLE_SIZE`](knowledge/wram/B_TRIGGER_TABLE_SIZE.md) | `u16` | map, script | Byte length of the room's B-trigger table, 6 bytes per record. |
+| `$7E:1069` | [`B_TRIGGER_TABLE_PTR`](knowledge/wram/B_TRIGGER_TABLE_PTR.md) | `u24` | map, script | 24-bit pointer to the room's B-trigger table in ROM. |
 | `$7E:106C` | [`ACTIVE_ANIM_CHANNELS`](knowledge/wram/ACTIVE_ANIM_CHANNELS.md) | `u16` | map | Count of actively cycling animated tile channels on current map. |
 | `$7E:106E` | [`ANIM_TILE_VRAM_BASE`](knowledge/wram/ANIM_TILE_VRAM_BASE.md) | `u16` | graphics | Destination base address in VRAM where animated tiles are DMA-streamed. |
 | `$7E:1070` | [`ENTITY_BATCH_TARGET_CAPACITY`](knowledge/wram/ENTITY_BATCH_TARGET_CAPACITY.md) | `u16` | entity | Number of awake entities, Boy and Dog included (2 at room setup; +1 wake, -1 sleep). |
@@ -640,7 +640,8 @@
 | `$7E:2285` | [`STORY_CHEST_FLAGS_2285`](knowledge/wram/STORY_CHEST_FLAGS_2285.md) | `u8` | item, script | Save RAM flags next to `OMNITOPIA_CHESTS_A`; bits not traced. |
 | `$7E:2286` | [`STORY_CHEST_FLAGS_2286`](knowledge/wram/STORY_CHEST_FLAGS_2286.md) | `u8[5]` | item, script | Save RAM Subsystem: Persistent story progression, chest opened, and item pickup claimed bitmask flags array (5 bytes, $7E:2286..$7E:228A). |
 | `$7E:228B` | [`DOG_NAMED_FLAG`](knowledge/wram/DOG_NAMED_FLAG.md) | `u8` | dog | Companion dog custom name initialization flag (bit 0 prevents default ROM name overwrite at boot; $8E:E124). |
-| `$7E:228C` | [`STORY_PROGRESSION_FLAGS_228C`](knowledge/wram/STORY_PROGRESSION_FLAGS_228C.md) | `u8[78]` | dialogue, script | Save RAM Subsystem: Master persistent quest, NPC dialogue progression, and world event bitmask flags array (78 bytes, $7E:228C..$7E:22D9). |
+| `$7E:228C` | [`SNIFF_SPOT_FLAGS`](knowledge/wram/SNIFF_SPOT_FLAGS.md) | `u8[76]` | dog, script | Save RAM bitmask array (`$7E:228C..$7E:22D7`) storing per-room dog sniff-spot claimed bits and embedded room exceptions. |
+| `$7E:22D8` | [`GOURD_AND_QUEST_FLAGS`](knowledge/wram/GOURD_AND_QUEST_FLAGS.md) | `u8[2]` | dialogue, script | Save RAM bitmask bytes (`$7E:22D8..$7E:22D9`) for Antiqua gourds and Diamond Eye / Horace / Aegis quest progression. |
 | `$7E:22DA` | [`WEAPONS_OWNED_FLAGS_0`](knowledge/wram/WEAPONS_OWNED_FLAGS_0.md) | `u8` | weapon, combat | Combat Subsystem: Weapon unlocked bitmask byte 0 (bits 1..7: Bone Club, Spider Claw, Horn Spear, Gladiator Sword, Bronze Axe, Bronze Spear, Crusader Sword). |
 | `$7E:22DB` | [`WEAPONS_OWNED_FLAGS_1`](knowledge/wram/WEAPONS_OWNED_FLAGS_1.md) | `u8` | weapon, combat | Combat Subsystem: Weapon unlocked bitmask byte 1 (bits 0..5: Knight Basher, Lance, Neutron Blade, Atom Smasher, Laser Lance, Bazooka). |
 | `$7E:22DC` | [`STORY_ROOM_FLAGS_22DC`](knowledge/wram/STORY_ROOM_FLAGS_22DC.md) | `u8[13]` | map, script | Save RAM Subsystem: Persistent room selector, dungeon puzzle, and scene progression flags array (13 bytes, $7E:22DC..$7E:22E8). |
@@ -729,7 +730,7 @@
 | `$7E:2345` | [`AMMO_THUNDER_BALL`](knowledge/wram/AMMO_THUNDER_BALL.md) | `u8` | weapon | Owned Thunder Ball ammo count |
 | `$7E:2346` | [`AMMO_PARTICLE_BOMB`](knowledge/wram/AMMO_PARTICLE_BOMB.md) | `u8` | weapon | Owned Particle Bomb ammo count |
 | `$7E:2347` | [`AMMO_CRYO_BLAST`](knowledge/wram/AMMO_CRYO_BLAST.md) | `u8` | weapon | Owned Cryo-Blast ammo count |
-| `$7E:2348` | [`AMMO_RESERVED_2348`](knowledge/wram/AMMO_RESERVED_2348.md) | `u8` | weapon | Reserved ammo slot byte |
+| `$7E:2348` | [`CURRENT_CURRENCY`](knowledge/wram/CURRENT_CURRENCY.md) | `u8` | currency, system | Active act currency index (`0` = Talons, `3` = Jewels, `6` = Gold, `9` = Credits). |
 | `$7E:2349` | [`AMMO_SELECTED_TYPE`](knowledge/wram/AMMO_SELECTED_TYPE.md) | `u8` | weapon | Currently selected Bazooka ammunition type index |
 | `$7E:234A` | [`CALL_BEADS_CAPACITY`](knowledge/wram/CALL_BEADS_CAPACITY.md) | `u8` | item | Inventory Mechanics: Maximum Call Beads inventory capacity limit. |
 | `$7E:234B` | [`HUT_HOUSE_TO_ENTER`](knowledge/wram/HUT_HOUSE_TO_ENTER.md) | `u16` | map, script | Game script variable: Hut/house to enter |
@@ -825,20 +826,20 @@
 | `$7E:2423` | [`ENGINE_CONTEXT_SCRATCH_23`](knowledge/wram/ENGINE_CONTEXT_SCRATCH_23.md) | `u16` | dialogue, scratch_candidate | Transient engine context register; candidate for 2834++ scratch |
 | `$7E:2425` | [`TRIGGER_INTERACTION_FACING`](knowledge/wram/TRIGGER_INTERACTION_FACING.md) | `u16` | map, entity | Actor facing direction index (0..3) recorded at moment of trigger interaction ($8F:ABED). |
 | `$7E:2427` | [`TRIGGER_INTERACTION_FLAGS`](knowledge/wram/TRIGGER_INTERACTION_FLAGS.md) | `u16` | entity, script | Actor interaction status flags recorded at moment of trigger interaction ($8F:ABED). |
-| `$7E:2429` | [`TRIGGER_SCRIPT_LOCK`](knowledge/wram/TRIGGER_SCRIPT_LOCK.md) | `u16` | script | Execution lock held while a step-on coordinate trigger script is running. |
+| `$7E:2429` | [`STEP_ON_BOX_CURRENT`](knowledge/wram/STEP_ON_BOX_CURRENT.md) | `u16` | script | Currently latched step-on trigger box ID (`$FFFF` when none); prevents re-triggering while standing in the box. |
 | `$7E:242B` | [`CAMERA_SCRIPTED_TARGET_X`](knowledge/wram/CAMERA_SCRIPTED_TARGET_X.md) | `u16` | map, script | Forced scripted camera focus target X coordinate (-1 = follow player). |
 | `$7E:242D` | [`CAMERA_SCRIPTED_TARGET_Y`](knowledge/wram/CAMERA_SCRIPTED_TARGET_Y.md) | `u16` | map, script | Forced scripted camera focus target Y coordinate (-1 = follow player). |
 | `$7E:242F` | [`CAMERA_PAN_VELOCITY`](knowledge/wram/CAMERA_PAN_VELOCITY.md) | `u16` | map, script | Transition panning speed between scripted camera targets. |
 | `$7E:2431` | [`SPAWN_RESPAWN_RATE_DEFAULT`](knowledge/wram/SPAWN_RESPAWN_RATE_DEFAULT.md) | `u16` | entity | Default entity respawn interval countdown ticks (initialized to $0258 = 600 frames in func_8FDF14). |
 | `$7E:2433` | [`SPAWN_SYSTEM_ENABLE`](knowledge/wram/SPAWN_SYSTEM_ENABLE.md) | `u16` | entity, system | Entity spawn system global enable gate (1 = active, 0 = disabled; initialized in func_8FDF14). |
 | `$7E:2435` | [`ROOM_AMBIENT_LIGHT_LEVEL`](knowledge/wram/ROOM_AMBIENT_LIGHT_LEVEL.md) | `u16` | graphics, map | Ambient light/shade color tint parameter applied to room palette (default $15). |
-| `$7E:2437` | [`MAP_PALETTE_INDEX`](knowledge/wram/MAP_PALETTE_INDEX.md) | `u16` | graphics, map | Active map color palette family identifier index. |
+| `$7E:2437` | [`MAP_PALETTE_SET`](knowledge/wram/MAP_PALETTE_SET.md) | `u16` | graphics, map | Active map palette set starting index (`0` = first set, `7` = second set). |
 | `$7E:2439` | [`ENDING_CREDITS_SCENE_INDEX`](knowledge/wram/ENDING_CREDITS_SCENE_INDEX.md) | `u16` | currency, dialogue | Ending credits cutscene location sequence index (0..5: Thraxx, Nobilia, Chessboard, Ebon Keep, Omnitopia, Fin). |
 | `$7E:243B` | [`PENDING_SOUND_COMMAND`](knowledge/wram/PENDING_SOUND_COMMAND.md) | `u16` | audio, script | Queued sound effect / audio driver mailbox flushed by Script VM opcodes 0x30..0x32 ($8C:D6A7). |
 | `$7E:243D` | [`EQUIPMENT_GRANT_COMMAND`](knowledge/wram/EQUIPMENT_GRANT_COMMAND.md) | `u16` | armor | Pending equipment item grant ID |
 | `$7E:243F` | [`EQUIPMENT_TAKE_COMMAND`](knowledge/wram/EQUIPMENT_TAKE_COMMAND.md) | `u16` | armor | Pending equipment item revoke/take ID |
 | `$7E:2441` | [`ROOM_TILESET_GRAPHIC_BANK`](knowledge/wram/ROOM_TILESET_GRAPHIC_BANK.md) | `u16` | boy, weapon | ROM graphic bank containing compressed 16x16 metatile graphics for current room. |
-| `$7E:2443` | [`ROOM_METATILE_DESCRIPTOR_PTR`](knowledge/wram/ROOM_METATILE_DESCRIPTOR_PTR.md) | `u16` | dog, map | Pointer to room metatile layout descriptor table in ROM. |
+| `$7E:2443` | [`DOG_FORM_REQUEST`](knowledge/wram/DOG_FORM_REQUEST.md) | `u16` | dog, map | Dog form byte index requested by the room's enter script (`2` wolf .. `$0C` toaster; applied and cleared by `$8F:946B`). |
 | `$7E:2445` | [`PRESELECT_ALCHEMY`](knowledge/wram/PRESELECT_ALCHEMY.md) | `u16` | alchemy, script | Game script variable: PRESELECT ALCHEMY |
 | `$7E:2447` | [`TRANSACTION_COST`](knowledge/wram/TRANSACTION_COST.md) | `u16` | currency, dialogue | Market / Vendor: Scripted transaction price / cost staging word ($95:E8A8; Nobilia Atlas Medallion 100 Jewels). |
 | `$7E:2449` | [`SAVE_SPOT`](knowledge/wram/SAVE_SPOT.md) | `u16` | script | Game script variable: SAVE SPOT |
@@ -855,7 +856,7 @@
 | `$7E:245D` | [`FALL_ANIMATION_DELAY`](knowledge/wram/FALL_ANIMATION_DELAY.md) | `u16` | script, system | Script Subsystem: Falling / swirling exit animation duration parameter word ($93:E515). |
 | `$7E:245F` | [`ROOM_ARRIVAL_DIALOGUE_TRIGGERED`](knowledge/wram/ROOM_ARRIVAL_DIALOGUE_TRIGGERED.md) | `u16` | map, dialogue | Room Script Subsystem: One-shot room arrival dialogue executed flag word ($94:D033). |
 | `$7E:2461` | [`LOOT_AMOUNT`](knowledge/wram/LOOT_AMOUNT.md) | `u16` | item, script | Loot bonus — amount minus one for the next pickup. The loot script adds `1 + $2461`. Pickups that give more than one write `amount − 1` here before calling the |
-| `$7E:2463` | [`DIALOGUE_TEMP_ARG_0`](knowledge/wram/DIALOGUE_TEMP_ARG_0.md) | `u16` | dialogue, scratch_candidate | Transient dialogue parameter mailbox register; candidate for 2834++ scratch |
+| `$7E:2463` | [`MARKET_ITEM_ID`](knowledge/wram/MARKET_ITEM_ID.md) | `u16` | dialogue | Market commodity index (`0..0x21`) passed to market vendor dialogue routines. |
 | `$7E:2465` | [`PATH_VECTOR_ORIGIN_X`](knowledge/wram/PATH_VECTOR_ORIGIN_X.md) | `u16` | map, script | Script Subsystem: Interpolated movement path origin horizontal coordinate word ($97:A52F). |
 | `$7E:2467` | [`PATH_VECTOR_ORIGIN_Y`](knowledge/wram/PATH_VECTOR_ORIGIN_Y.md) | `u16` | map, script | Script Subsystem: Interpolated movement path origin vertical coordinate word ($97:A52F). |
 | `$7E:2469` | [`PUZZLE_STEP_COUNTER`](knowledge/wram/PUZZLE_STEP_COUNTER.md) | `u16` | map, script | Dungeon Script Subsystem: Room puzzle / sequence step iteration counter word ($9A:B910). |
@@ -927,7 +928,7 @@
 | `$7E:24F1` | [`TOWER_LIFT_WAYPOINT_Y_0`](knowledge/wram/TOWER_LIFT_WAYPOINT_Y_0.md) | `u16` | map, script | Script Subsystem: Gomi's tower lift primary vertical destination coordinate word ($99:9C7D). |
 | `$7E:24F3` | [`TOWER_LIFT_WAYPOINT_X_1`](knowledge/wram/TOWER_LIFT_WAYPOINT_X_1.md) | `u16` | map, script | Script Subsystem: Gomi's tower lift secondary horizontal destination coordinate word ($99:9C84). |
 | `$7E:24F5` | [`TOWER_LIFT_WAYPOINT_Y_1`](knowledge/wram/TOWER_LIFT_WAYPOINT_Y_1.md) | `u16` | map, script | Script Subsystem: Gomi's tower lift secondary vertical destination coordinate word ($99:9C84). |
-| `$7E:24F7` | [`CUTSCENE_TRIGGER_INDEX_F7`](knowledge/wram/CUTSCENE_TRIGGER_INDEX_F7.md) | `u16` | script, system | Dark Forest arrival cell: the room left writes the forest cell (`-6`, `119`, `169`, `146`) room 0x22's enter script starts at. |
+| `$7E:24F7` | [`DARK_FOREST_ARRIVAL_CELL`](knowledge/wram/DARK_FOREST_ARRIVAL_CELL.md) | `u16` | script, system | Dark Forest arrival cell: the room left writes the forest cell (`-6`, `119`, `169`, `146`) room 0x22's enter script starts at. |
 | `$7E:24F9` | [`ROOM_OBJECT_INDEX_A`](knowledge/wram/ROOM_OBJECT_INDEX_A.md) | `u16` | map, scratch_candidate | Transient room-local object index; candidate for 2834++ scratch |
 | `$7E:24FB` | [`ROOM_OBJECT_INDEX_B`](knowledge/wram/ROOM_OBJECT_INDEX_B.md) | `u16` | map, scratch_candidate | Transient room-local object index; candidate for 2834++ scratch |
 | `$7E:24FD` | [`INTER_ROOM_HANDSHAKE`](knowledge/wram/INTER_ROOM_HANDSHAKE.md) | `u16` | map, scratch_candidate | Transient room transition handshake flag; candidate for 2834++ scratch |
@@ -972,7 +973,11 @@
 | `$7E:2553` | [`EVENT_DISPATCH_FLAG`](knowledge/wram/EVENT_DISPATCH_FLAG.md) | `u16` | script, system | Script Subsystem: Global event sequence dispatch flag word ($92:C7C0). |
 | `$7E:2555` | [`PARTICLE_EFFECT_STEP`](knowledge/wram/PARTICLE_EFFECT_STEP.md) | `u16` | script, system | Script Subsystem: Explosion / particle effect animation step counter ($92:D5BD). |
 | `$7E:2557` | [`PUZZLE_STATE_2557`](knowledge/wram/PUZZLE_STATE_2557.md) | `u16` | map, script | Script Subsystem: Puzzle / minigame progress register word ($9A:BB9A). |
-| `$7E:2559` | [`COMPILER_ARENA_PRE_BUFFER`](knowledge/wram/COMPILER_ARENA_PRE_BUFFER.md) | `u8[731]` | system, unused | 731-byte unreferenced memory buffer ($7E:2559..$7E:2833) preceding compiler scratch arena (unused to our knowledge). |
+| `$7E:2559` | [`COMPILER_ARENA_PRE_BUFFER`](knowledge/wram/COMPILER_ARENA_PRE_BUFFER.md) | `u8[161]` | system, unused | 161-byte unreferenced memory buffer (`$7E:2559..$7E:25F9`). |
+| `$7E:25FA` | [`DOOR_WALK_SITE`](knowledge/wram/DOOR_WALK_SITE.md) | `u16` | script, system | Tool-reserved door-walk harness trigger site word. |
+| `$7E:25FC` | [`DOOR_WALK_MARK`](knowledge/wram/DOOR_WALK_MARK.md) | `u16` | script, system | Tool-reserved door-walk harness handshake mark (`$A5A5` / `$5A5A`). |
+| `$7E:25FE` | [`DOOR_WALK_ARRIVAL`](knowledge/wram/DOOR_WALK_ARRIVAL.md) | `u16` | script, system | Tool-reserved door-walk harness arrival script index. |
+| `$7E:2600` | [`COMPILER_ARENA_PRE_BUFFER_TAIL`](knowledge/wram/COMPILER_ARENA_PRE_BUFFER_TAIL.md) | `u8[564]` | system, unused | 564-byte unreferenced memory buffer (`$7E:2600..$7E:2833`) preceding compiler scratch arena. |
 | `$7E:2834` | [`TEMP_COMPILER_ARENA`](knowledge/wram/TEMP_COMPILER_ARENA.md) | `u8[0xC8]` | map, script | Everscript compiler room scratch; wiped automatically on room load |
 | `$7E:28FC` | [`VM_SCRIPT_SLOTS`](knowledge/wram/VM_SCRIPT_SLOTS.md) | `ScriptSlot[20]` | script | Active Script VM thread execution queue (20 slots × 79 bytes) |
 | `$7E:2F28` | [`SCRIPT_SLOT_QUEUE_TAIL`](knowledge/wram/SCRIPT_SLOT_QUEUE_TAIL.md) | `u16[21]` | script | Script VM: Active thread run list, slots in run order, zero-terminated ($7E:2F28..$7E:2F51). |
