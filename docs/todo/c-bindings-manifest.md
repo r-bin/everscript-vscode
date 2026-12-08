@@ -112,12 +112,21 @@ map no longer split it into a padding block at `$AF81` and CDL subroutines at `$
 Neither the uploader nor the window routine can run in G1 (APU, NMI): the replays are their proof.
 `manifest.mts` and `walk-check.mts` read `SOE_AT_LOOP` as a mark. Coverage: 294 of 302 rows run as C.
 
+## DB gates in the C (2026-12-08, v0.534.0)
+
+`SOE_DB_GATE(name) { ... }` (soe.h) is a row's own proof that a DB outside `$7E/$7F` keeps its DB-relative accesses in
+WRAM, ROM or save RAM; the manifest flags it (`db_gate`) and the recomp asks it at the entry before declining on DB
+(its `soe_bus` now serves save RAM, `$20-$3F/$A0-$BF:$6000-$7FFF`). Four rows use it: `sram_compute_checksum` and
+`sub_8DB481` (X .. X + Y in WRAM or save RAM), `sram_verify_all_save_slots` (its reads run under the DB `$30` it sets)
+and `sub_9099CE` (a ring buffer `[$2E, $30)` below `$2000`). The checksum loop is register-exact with `SOE_AT_LOOP` at
+`$B481` (one verify was 439,374 clocks). G1 and walk-check give the C 64x the ROM's instructions on a fuzzed state (a
+long byte loop with exact flags ran out of the fixed 4M). Coverage: **298 of 302** rows run as C on 01, 02, 05, 06, 07.
+Left: `sub_80B151` and the 3 rows no replay enters.
+
 ## Next
 
 1. `sub_80B151`: always returns non-paired (its RTL is not its host caller's).
-2. The 4 DB-gated rows: SRAM in the recomp's `soe_bus` (banks `$30-$3F`, `$6000-$7FFF`) and a gate for it; `sub_9099CE`
-   needs Y + 2 × `$12` below `$2000`.
-3. The 75 rows that hand over at a call: they run in C up to their first ROM call. Finishing in C needs the callee
+2. The 75 rows that hand over at a call: they run in C up to their first ROM call. Finishing in C needs the callee
    to run past a DRAM refresh stop, which only the frame driver may decide.
-4. A replay that reaches the 3 never-entered rows (`sub_90D342`, `sub_8E9B16`, `anim_select_attack_tier3`).
-5. `bindings-proof.mts mutate` on 01 and 02 for every row that runs.
+3. A replay that reaches the 3 never-entered rows (`sub_90D342`, `sub_8E9B16`, `anim_select_attack_tier3`).
+4. `bindings-proof.mts mutate` on 01 and 02 for every row that runs.

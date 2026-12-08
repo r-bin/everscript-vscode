@@ -52,12 +52,12 @@ function vanillaPath(image: Uint8Array, s: Sample, other?: Uint8Array, own = -1)
 }
 
 /** The C's events: marks, I/O from the C code, calls into ROM code, STP, block moves. */
-function cEvents(image: Uint8Array, s: Sample, sym: Record<string, number>): { events: Event[]; error?: string } {
+function cEvents(image: Uint8Array, s: Sample, sym: Record<string, number>, limit = 4_000_000): { events: Event[]; error?: string } {
     const events: Event[] = [];
     let inC = false, ioThisStep = false, markLo = -1, callS = -1;   // callS: S in a call into ROM code (its own marks are not ours)
     const calls = new Set([sym.soe_call_rtl, sym.soe_call_rts].filter(x => x !== undefined));
     const moves = new Set([sym.soe_mvn_7e, sym.soe_mvp_7e].filter(x => x !== undefined));
-    const r = run(image, s, 4_000_000, undefined, undefined, -1, {
+    const r = run(image, s, limit, undefined, undefined, -1, {
         step(pc, _op, sp, cpu) {
             if (callS >= 0 && sp > callS) callS = -1;              // back from soe_call_rtl/rts
             inC = CODE_BANKS.has(pc >> 16) && callS < 0; ioThisStep = false;
@@ -202,7 +202,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             const v = n < real.length ? vanillaPath(vanilla, s) : vanillaPath(vanilla, s, built.image, b.addr);
             if (v.error) { ok++; continue; }                     // no return from this state in the vanilla run: nothing to walk
             if (n >= real.length && v.stackWrite) { ok++; continue; }   // a fuzzed state G1 skips too (stack below S, other code)
-            const c = cEvents(built.image, s, built.symbols);
+            const c = cEvents(built.image, s, built.symbols, Math.max(4_000_000, v.path.length * 64));   // as G1: the C may run 50x the ROM
             // a fuzzed index that lands a table access in the I/O window ($2000-$7FFF with DB a system bank: open bus, an
             // APU port mirror): I/O no real state does, which the recomp's soe_bus stops at and the game never does
             if (n < real.length) for (const e of c.events) { if (e.k === 'io') realIo.add(e.addr & 0xFFFF); }

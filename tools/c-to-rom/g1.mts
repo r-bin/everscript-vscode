@@ -403,7 +403,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 const v = run(vanilla, s, 200_000, undefined, built.image, b.addr);
                 if (v.error || v.stackWrite) continue;     // no return from this state, or it uses the stack below S
                 fzN++;
-                const c = run(built.image, s, 4_000_000);
+                // the C may run 50x the ROM's instructions (a byte loop with exact flags): a long fuzzed loop needs more than 4M
+                const c = run(built.image, s, Math.max(4_000_000, v.steps * 64));
                 const d = c.error ? `C: ${c.error}` : diff(v, c, s.regs.s, Math.min(v.minS, c.minS));
                 if (!d) fz++; else if (!fuzzFail) fuzzFail = `fuzzed state ${b.name}:${i}:${k} (frame ${s.frame}), entry ${JSON.stringify(s.regs)}: ${d}`;
                 // the real states may never take the mutated path: then a fuzzed one must show it

@@ -154,6 +154,8 @@ export interface ManifestRow {
      * runs only with DB in a system bank, where those operands are I/O (with DB $7E they are WRAM). It overrides wdb:
      * the C's other DB-relative accesses go through soe_bus, which stops the run loudly if one lands in $2000-$7FFF. */
     sdb: boolean;
+    /** The C declares SOE_DB_GATE(name): its own check, at the entry, that a DB outside $7E/$7F is safe for it. */
+    db_gate: boolean;
     insns: number;
     /** A backward branch or jump inside the routine: no static bound on its path. */
     loop: boolean;
@@ -313,6 +315,7 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
     const row: ManifestRow = {
         name: b.name, file: b.file, source_sha1: createHash('sha1').update(text).digest('hex').slice(0, 16),
         entry: hex6(b.addr), body: hex6(body), ret: b.ret, m8, x8, wdb, db_risky: closure.risky, y_ptr_span: asRomAll.size ? 0 : closure.ySpan, sdb,
+        db_gate: new RegExp(`\\bSOE_DB_GATE\\(\\s*${b.name}\\s*\\)`).test(text),
         insns: lines.length, loop, bound: loop || closure.loop ? null : closure.insns * 80,
         closure_insns: closure.insns, closure_loop: closure.loop,
         branches, entry_marked: marks.has(b.addr & 0xFFFF), unmarked_targets: unmarked,

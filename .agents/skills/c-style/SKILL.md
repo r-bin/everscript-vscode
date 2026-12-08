@@ -95,6 +95,11 @@ this is a no-op, so a mistake here shows only as a replay desync:
   objdump); anything else (I/O, restructuring) needs G1. Ratings: `rate-files.mts --update <one name>`.
 - **Pushes.** The walk writes what PHA/PHX/PHY/PHP leave below S (the replays hash it) when it knows the
   value; for a register the asm loaded or computed, say it: `SOE_PUSH(0xD57B, a)` before the next mark.
+- **Long loops.** A loop that can outlast a frame (a wait on the APU, a DMA a row, a checksum over a save slot):
+  `SOE_AT_LOOP(0xPC, r)` at its head, with A (both bytes), X, Y and P exactly the asm's there; the recomp may hand
+  the loop to the ROM at that head. **DB gates.** A row the manifest gates on DB (`wdb`) may declare
+  `SOE_DB_GATE(name) { ... }`: from the entry registers, whether every DB-relative access stays in WRAM, ROM or
+  save RAM (`sram_compute_checksum` under DB `$30`, `sub_9099CE`'s ring under DB `$8E`). It only reads.
 - **I/O.** `soe_io_read8/16` and `soe_io_write8/16`, not `IO8`/`IO16` or `ABS16(r, 0x4202)` (an lvalue cannot
   tell a read from a write on the host; the recomp times each at the asm's instruction), in the asm's order. A C
   using them for a DB-relative register (`STA $2116`) runs only with DB in a system bank (manifest `sdb`).
