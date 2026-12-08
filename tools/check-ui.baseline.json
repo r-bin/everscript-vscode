@@ -102,10 +102,7 @@
    "hex": 12
   },
   "src/games/evermore/dark-forest/render-dark-forest-tab.ts": {
-   "inlineStyle": 2
-  },
-  "src/games/evermore/dark-forest/webview/dark-forest-tab.css": {
-   "hex": 6
+   "inlineStyle": 1
   },
   "src/games/evermore/data-tab/render-data-tab.ts": {
    "inlineStyle": 1

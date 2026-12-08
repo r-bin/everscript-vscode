@@ -323,5 +323,29 @@ test('xorshift16: the model\'s random numbers (never 0 from a non-zero seed)', (
     for (let i = 0; i < 70000; i++) { x = S.next(x); assert.ok(x > 0 && x <= 0xffff); }
 });
 
+test('shiftMode enter/transition/timer, owlMode, and invincible config options', () => {
+    for (const shiftMode of ['off', 'enter', 'transition', 'timer'] as const) {
+        const cfg = S.dynamicConfig('medium', { shiftMode, owlMode: 'auto', invincible: true });
+        assert.strictEqual(cfg.shiftMode, shiftMode);
+        assert.strictEqual(cfg.shifting, shiftMode === 'transition');
+        assert.strictEqual(cfg.owlMode, '75');
+        assert.strictEqual(cfg.invincible, true);
+        const f = S.generate(cfg, extras, 1, 17);
+        playable(f, 0);
+        assert.strictEqual(f.origin, f.exit);
+    }
+    const tables = { wide: [0], narrow: [0], owlSpot: [1] };
+    const cfgAll = S.dynamicConfig('hard', { owlMode: 'all' });
+    const cfgJunc = S.dynamicConfig('hard', { owlMode: 'junctions' });
+    const cfgOff = S.dynamicConfig('hard', { owlMode: 'off' });
+    const f = S.generate(cfgAll, extras, 1, 31);
+    const way = f.route();
+    const someWayCell = way[0];
+    assert.strictEqual(S.owlOf(f, cfgAll, tables, 1, someWayCell), 1);
+    assert.strictEqual(S.owlOf(f, cfgOff, tables, 1, someWayCell), 0);
+    assert.strictEqual(S.owlOf(f, cfgJunc, tables, 1, someWayCell), 0);
+    assert.strictEqual(S.owlOf(f, cfgJunc, tables, 10, someWayCell), 1);
+});
+
 console.log(failed ? `${failed} failed, ${passed} passed` : `all ${passed} passed`);
 process.exit(failed ? 1 : 0);

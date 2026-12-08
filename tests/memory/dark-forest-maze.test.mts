@@ -110,5 +110,50 @@ test('ascii draws one glyph per cell, joins east-west with ═, names the exits'
     assert.ok(withExit.includes('▲ entrance') && withExit.includes('► doubles'), withExit);
 });
 
+test('alternateRoutes finds longer simple paths when loops exist, and none on a perfect maze', () => {
+    const perfect = M.generate(footprint, 'medium', 7, [], { loops: false });
+    assert.deepStrictEqual(M.alternateRoutes(perfect), []);
+    const looped = M.generate(footprint, 'medium', 7, [], { loops: true });
+    const shortest = M.routes(looped)[0]?.cells ?? [];
+    const alts = M.alternateRoutes(looped);
+    assert.ok(alts.length > 0, 'looped maze has alternate routes');
+    for (const alt of alts) {
+        assert.strictEqual(alt[0], shortest[0]);
+        assert.strictEqual(alt[alt.length - 1], shortest[shortest.length - 1]);
+        assert.strictEqual(new Set(alt).size, alt.length, 'simple path (no repeated cells)');
+        assert.ok(alt.length >= shortest.length, 'at least as long as shortest');
+    }
+});
+
+test('owlKeepCell & resolveOwlMode: adaptive difficulty mapping and deterministic cell filtering', () => {
+    assert.strictEqual(M.resolveOwlMode('auto', 'easy'), 'all');
+    assert.strictEqual(M.resolveOwlMode('auto', 'medium'), '75');
+    assert.strictEqual(M.resolveOwlMode('auto', 'hard'), '50');
+    assert.strictEqual(M.resolveOwlMode('auto', 'insane'), '25');
+    assert.strictEqual(M.resolveOwlMode('junctions', 'insane'), 'junctions');
+
+    assert.strictEqual(M.owlKeepCell(4, 3, 123, 'all'), true);
+    assert.strictEqual(M.owlKeepCell(4, 3, 123, 'off'), false);
+    assert.strictEqual(M.owlKeepCell(4, 3, 123, 'junctions'), false);
+    assert.strictEqual(M.owlKeepCell(4, 10, 123, 'junctions'), true);
+
+    const route = Array.from({ length: 40 }, (_, i) => i);
+    const m = { cells: new Map(route.map((c) => [c, 1])), exits: [] };
+    const c75 = M.selectOwlCells(m, route, 99, '75', 'medium').length;
+    const c50 = M.selectOwlCells(m, route, 99, '50', 'hard').length;
+    const c25 = M.selectOwlCells(m, route, 99, '25', 'insane').length;
+    assert.ok(c75 > c50 && c50 > c25 && c25 > 0, `counts ${c75} > ${c50} > ${c25}`);
+});
+
+test('mazeMetrics computes cover, reach, stretch, avgRun, turns, and longestRoute', () => {
+    const m = M.generate(footprint, 'medium', 12, [], { loops: true });
+    const met = M.mazeMetrics(m);
+    assert.ok(met.cover > 0 && met.cover <= 1);
+    assert.ok(met.reach >= met.cover && met.reach <= 1);
+    assert.ok(met.stretch >= 1);
+    assert.ok(met.avgRun >= 1);
+    assert.ok(met.longestRoute[0] >= M.stats(m).route[0]);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

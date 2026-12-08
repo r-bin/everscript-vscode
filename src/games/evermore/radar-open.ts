@@ -260,6 +260,8 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                 },
                 deliver: deliverRom,
             });
+        } else if (msg.command === 'switchRom') {
+            vscode.commands.executeCommand('everscript.switchRom');
         } else if (handlesForestMessage(msg.command)) {
             // The Dark Forest tab (src/games/evermore/dark-forest/README.md): its Export button plays the built
             // ROM in the emulator panel or writes it (IPS or ROM) into the extension's exports folder.

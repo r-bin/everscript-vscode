@@ -14,13 +14,13 @@
 // the exit stays reachable however often it moves. Cells are local numbers `row * 10 + column`; the game's cell
 // (`temp[1]`) is `BASE + local`, BASE 0 for the first part and 150 for the second, as in vanilla.
 
-import { TEMPLATES, templateOf } from './maze';
+import { TEMPLATES, owlKeepCell, resolveOwlMode, templateOf } from './maze';
 import { STEP, growFast, growTree } from './grow';
 import { BLOCK_BRANCH, BLOCK_JOIN, MAX_BLOCKS, ROUTES, blockMap, growWander, wanderPlan } from './wander';
 import type { WanderPlan } from './wander';
 import type { Shape } from './grow';
 export type { Shape } from './grow';
-import type { Difficulty, Exit, Maze, Side } from './maze';
+import type { Difficulty, Exit, Maze, OwlMode, ResolvedOwlMode, Side } from './maze';
 
 /** Directions as the matrix stores them (two bits): 0 north, 1 east, 2 south, 3 west. Side bits: 1 << direction. */
 const DIRS: readonly Side[] = ['N', 'E', 'S', 'W'];
@@ -63,6 +63,8 @@ const MAX_LOOPS = 4, NONE = 0, NO_HOST = 0xff, NO_EXTRA = 0xfffe;
 /** No frozen cell. */
 const FREE = -1;
 
+export type ShiftMode = 'off' | 'enter' | 'transition' | 'timer';
+
 export interface PartConfig { w: number; h: number; loops: number; shiftMoves: number }
 export interface DynamicConfig {
     parts: [PartConfig, PartConfig];
@@ -82,10 +84,16 @@ export interface DynamicConfig {
     budget?: number;
     /** The same while a room change waits (dynamic-rom.ts VM_HURRY when left out). */
     hurry?: number;
-    /** The owl perches on every cell of the way from the part's entrance to its exit. */
+    /** The owl perches on cells of the way from the part's entrance to its exit (filtered by owlMode). */
     owls: boolean;
+    /** Complex owl rule: all route cells, junctions only, percentage (75/50/25), or off. */
+    owlMode: ResolvedOwlMode;
     /** Shift on every room change (off: the maze stays as it was made until you leave). */
     shifting: boolean;
+    /** When Origin Shift runs: off, on enter, on room transition, or on a periodic timer. */
+    shiftMode: ShiftMode;
+    /** Set Boy & Dog INVINCIBLE attribute on room lookup so enemies can stay active. */
+    invincible: boolean;
     /** A fixed seed (tests); 0: the frame counter when you walk in. */
     seed: number;
 }
@@ -109,14 +117,16 @@ const SIZES: Record<Difficulty, { p1: [number, number]; p2: [number, number]; sh
 /** At most this many shift moves a room change: each costs the script VM ~1.5 frames of black screen (Hard's 27 took ~40). */
 const SHIFT_MOVES = 8;
 
-export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; owls?: boolean; shifting?: boolean; twisty?: boolean; wander?: boolean; seed?: number } = {}): DynamicConfig {
+export function dynamicConfig(difficulty: Difficulty, opts: { loops?: boolean; owls?: boolean; owlMode?: OwlMode; shifting?: boolean; shiftMode?: ShiftMode; twisty?: boolean; wander?: boolean; invincible?: boolean; seed?: number } = {}): DynamicConfig {
     const s = SIZES[difficulty];
     const part = ([w, h]: [number, number]): PartConfig => ({ w, h, loops: opts.loops ? s.loops : 0, shiftMoves: Math.min(SHIFT_MOVES, (w * h) >> 2) });
     const wander = opts.wander === true;
+    const shiftMode: ShiftMode = opts.shiftMode ?? (opts.shifting ? 'transition' : 'off');
+    const owlMode: ResolvedOwlMode = resolveOwlMode(opts.owlMode ?? (opts.owls === false ? 'off' : 'all'), difficulty);
     return {
         parts: [part(s.p1), part(s.p2)], shape: { ...s.shape }, twisty: !wander && opts.twisty === true,
         wander: wander ? wanderPlan([s.p1, s.p2], difficulty) : null, blockBranch: BLOCK_BRANCH[difficulty], blockJoin: BLOCK_JOIN[difficulty],
-        owls: opts.owls !== false, shifting: opts.shifting === true, seed: (opts.seed ?? 0) & 0xffff,
+        owls: owlMode !== 'off', owlMode, shifting: shiftMode === 'transition', shiftMode, invincible: opts.invincible !== false, seed: (opts.seed ?? 0) & 0xffff,
     };
 }
 
@@ -285,6 +295,12 @@ export function generate(cfg: DynamicConfig, _extras: Extra[], part: 1 | 2, seed
         f.loops[added++] = (c + 1) | (d << 8);
     }
     f.reroot(f.exit);
+    if (cfg.shiftMode === 'enter') {
+        const blocks = cfg.wander ? blockMap(cfg.wander[part - 1]) : null;
+        if (blocks) f.reroot(f.below(f.h) * 10 + f.below(f.w));
+        for (let i = 0; i < pc.shiftMoves * 2; i++) f.move(arrival, blocks);
+        f.reroot(f.exit);
+    }
     f.phase |= PHASE.DONE;
     return f;
 }
@@ -329,9 +345,9 @@ export function canopyOf(f: Forest, tables: CanopyTables, t: number, cell: numbe
     return pool[v - Math.floor(v / pool.length) * pool.length];
 }
 
-/** The owl's spot in game cell `cell` (0: hidden, else spot + 1): on the way from the entrance to the exit, at the spot that goes with the canopy. */
+/** The owl's spot in game cell `cell` (0: hidden, else spot + 1): on the way from the entrance to the exit, filtered by `owlMode`, at the spot that goes with the canopy. */
 export function owlOf(f: Forest, cfg: DynamicConfig, tables: CanopyTables, t: number, cell: number): number {
-    return cfg.owls && f.route().includes(cell - f.base) ? tables.owlSpot[canopyOf(f, tables, t, cell)] : 0;
+    return cfg.owls && f.route().includes(cell - f.base) && owlKeepCell(cell, t, f.seed, cfg.owlMode) ? tables.owlSpot[canopyOf(f, tables, t, cell)] : 0;
 }
 
 /** The part's maze as the tab draws it: game cell -> template, its two exits named as vanilla's. */

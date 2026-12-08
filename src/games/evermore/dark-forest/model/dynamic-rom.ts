@@ -17,10 +17,11 @@ import { hiromFileOffset as fileOf, parseIps } from '../../../../platform';
 
 export { parseIps };
 import { TEMPLATES, templateOf } from './maze';
+import type { ResolvedOwlMode } from './maze';
 import { BEFORE_AT, BEFORE_ROOM, EXPANDED_SIZE, FOREST_ROOM, INTRO_FIRST_CODE, OP, SUB, VANILLA_SIZE, fixChecksum, readForest } from './rom';
 import type { ForestScripts } from './rom';
 import { BLOCK, MAX_HOSTS, MAZE_AT, MAZE_TEMP, SIDES_OF, configProblems } from './shifting';
-import type { CanopyTables, DynamicConfig, Extra } from './shifting';
+import type { CanopyTables, DynamicConfig, Extra, ShiftMode } from './shifting';
 import type { WanderPart } from './wander';
 
 /** What the generator and the model need from the vanilla forest. */
@@ -132,6 +133,9 @@ function chain(v: string, cases: [number, string][], otherwise = ''): string {
     return '    ' + cases.map(([k, body]) => `if(${v} == ${dec(k)}) { ${body} }`).join(' else ') + (otherwise ? ` else { ${otherwise} }` : '') + '\n';
 }
 
+const SHIFT_CODE: Record<ShiftMode, number> = { off: 0, transition: 1, enter: 2, timer: 3 };
+const OWL_CODE: Record<ResolvedOwlMode, number> = { off: 0, all: 1, junctions: 2, '75': 3, '50': 4, '25': 5 };
+
 /**
  * The header that completes evs/dark-forest.evs for this ROM: where the compiler may place code, the
  * config (enum FCFG), the hook sites (enum FSITE), and macros for data read from the ROM (the canopy
@@ -145,7 +149,7 @@ export function forestEvsHeader(rom: Uint8Array, cfg: DynamicConfig): string {
         ['W1', p1.w], ['H1', p1.h], ['L1', p1.loops], ['S1', p1.shiftMoves],
         ['W2', p2.w], ['H2', p2.h], ['L2', p2.loops], ['S2', p2.shiftMoves],
         ['TWISTY', cfg.twisty ? 1 : 0], ['BUDGET', cfg.budget ?? VM_BUDGET], ['HURRY', cfg.hurry ?? VM_HURRY], ['STRAIGHT', cfg.shape.straight], ['TOWARD', cfg.shape.toward], ['BRANCH', cfg.shape.branch],
-        ['LOOPS', p1.loops + p2.loops], ['OWLS', cfg.owls ? 1 : 0], ['SHIFT', cfg.shifting ? 1 : 0], ['SEED', cfg.seed],
+        ['LOOPS', p1.loops + p2.loops], ['OWLS', OWL_CODE[cfg.owlMode]], ['SHIFT', SHIFT_CODE[cfg.shiftMode]], ['INVINCIBLE', cfg.invincible ? 1 : 0], ['SEED', cfg.seed],
         ['V_ENTRANCE', inp.vexit[0]], ['V_DOUBLES', inp.vexit[1]], ['V_BRIDGE', inp.vexit[2]], ['V_BOSS', inp.vexit[3]],
         ['NEXTRA', inp.extras.length],
         ['WANDER', cfg.wander ? 1 : 0], ['NR1', cfg.wander?.[0].routes.length ?? 1], ['NR2', cfg.wander?.[1].routes.length ?? 1],
@@ -239,7 +243,7 @@ export interface DynamicReport {
     hosted: number[]; signsOff: number[];
     /** IPS records and bytes the compiler wrote. */
     ips: { records: number; bytes: number };
-    config: DynamicConfig; enemies: boolean;
+    config: DynamicConfig; enemies: boolean; invincible: boolean;
     start: { room: number; x: number; y: number };
 }
 
@@ -295,7 +299,7 @@ export function buildDynamicForestRom(vanilla: ArrayLike<number>, ips: Uint8Arra
             block: { at: MAZE_AT, bytes: BLOCK.SIZE },
             hosted: inp.extras.map((x) => x.cell), signsOff: inp.signs,
             ips: { records: recs.length, bytes: recs.reduce((n, r) => n + r.bytes.length, 0) },
-            config: cfg, enemies: opts.enemies !== false, start: { room: BEFORE_ROOM, ...BEFORE_AT },
+            config: cfg, enemies: opts.enemies !== false, invincible: cfg.invincible, start: { room: BEFORE_ROOM, ...BEFORE_AT },
         },
     };
 }

@@ -1397,7 +1397,57 @@ fun forest_generate() {
     }
 
     reroot_paced(MAZE.EXIT, arg[0x02], arg[0x04], arg[0x1e], arg[0x2e], arg[0x10], arg[0x12]);
+    if(FCFG.SHIFT == 0d2) {
+        if(MAZE.STATE == 0d1) {
+            arg[0x2a] = (FCFG.S1 * 0d2);
+        } else {
+            arg[0x2a] = (FCFG.S2 * 0d2);
+        }
+        if(FCFG.WANDER != 0d0) {
+            arg[0x12] = MAZE.H;
+            rnd_below(arg[0x02], arg[0x12]);
+            arg[0x12] = MAZE.W;
+            rnd_below(arg[0x00], arg[0x12]);
+            arg[0x08] = ((arg[0x02] * 0d10) + arg[0x00]);
+            reroot_paced(arg[0x08], arg[0x02], arg[0x04], arg[0x1e], arg[0x2e], arg[0x10], arg[0x12]);
+        }
+        arg[0x30] = 0d0;
+        while(arg[0x30] < arg[0x2a]) {
+            do_move(arg[0x24], arg[0x18], arg[0x04], arg[0x06], arg[0x08], arg[0x1a], arg[0x00], arg[0x16], arg[0x0e], arg[0x10], arg[0x12], arg[0x14], arg[0x2e]);
+            arg[0x30]++;
+            if((arg[0x30] & 0d3) == 0d0) {
+                pause();
+            }
+        }
+        reroot_paced(MAZE.EXIT, arg[0x02], arg[0x04], arg[0x1e], arg[0x2e], arg[0x10], arg[0x12]);
+    }
     MAZE.PHASE = (MAZE.PHASE | 0d2); // PHASE.DONE: every cell can be looked up
+}
+
+@install()
+@async()
+fun forest_shifter() {
+    while(MAZE.STATE != 0d0) {
+        sleep(0d60);
+        if(MAZE.STATE == 0d0) {
+            return;
+        }
+        if((MAZE.PHASE & 0d10) == 0d10) {
+            arg[0x1c] = (<0x2835> - MAZE.BASE);
+            if(((signed arg[0x1c]) >= 0d0) && (arg[0x1c] < (MAZE.H * 0d10))) {
+                if(FCFG.WANDER != 0d0) {
+                    arg[0x12] = MAZE.H;
+                    rnd_below(arg[0x02], arg[0x12]);
+                    arg[0x12] = MAZE.W;
+                    rnd_below(arg[0x00], arg[0x12]);
+                    arg[0x08] = ((arg[0x02] * 0d10) + arg[0x00]);
+                    reroot(arg[0x08], arg[0x02], arg[0x04], arg[0x1e], arg[0x2e], arg[0x10], arg[0x12]);
+                }
+                do_move(arg[0x1c], arg[0x18], arg[0x04], arg[0x06], arg[0x08], arg[0x1a], arg[0x00], arg[0x16], arg[0x0e], arg[0x10], arg[0x12], arg[0x14], arg[0x2e]);
+                reroot(MAZE.EXIT, arg[0x02], arg[0x04], arg[0x1e], arg[0x2e], arg[0x10], arg[0x12]);
+            }
+        }
+    }
 }
 
 // ---- the enter script: generate on the first call of a visit ---------------------------------
@@ -1518,6 +1568,9 @@ fun forest_enter() {
             MAZE.PHASE = 0d4;
         }
         forest_generate(); // its own thread: the first cell can be shown once the tree is there
+        if(FCFG.SHIFT == 0d3) {
+            forest_shifter();
+        }
     }
 
     // The arrival: vanilla's number for the side you came from becomes this part's exit number.
@@ -1609,7 +1662,7 @@ fun forest_lookup() {
         }
         MAZE.PHASE = (MAZE.PHASE & 0xbf);
     }
-    if(FCFG.SHIFT && ((MAZE.PHASE & 0d10) == 0d10)) { // done, and not the first room change
+    if((FCFG.SHIFT == 0d1) && ((MAZE.PHASE & 0d10) == 0d10)) { // done, and not the first room change
         if(MAZE.STATE == 0d1) {
             arg[0x2a] = FCFG.S1;
         } else {
@@ -1673,6 +1726,9 @@ fun forest_lookup() {
         }
     }
     MAZE.PHASE = (MAZE.PHASE | 0d8); // PHASE.SEEN
+    if(FCFG.INVINCIBLE != 0d0) {
+        eval("a9 d0 e4 a9 d1 e4");
+    }
     call(FSITE.SUBS);
 }
 
@@ -1690,9 +1746,27 @@ fun forest_canopy() {
 fun forest_owl() {
 
     arg[0x3a] = 0d0;
-    if(FCFG.OWLS) {
+    if(FCFG.OWLS != 0d0) {
         arg[0x1c] = (<0x2835> - MAZE.BASE);
         on_route(arg[0x16], arg[0x1c], arg[0x02], arg[0x04], arg[0x2c], arg[0x10]);
+        if(arg[0x16]) {
+            if(FCFG.OWLS == 0d2) {
+                if(((<0x2839> != 0d6) && (<0x2839> != 0d10)) && ((<0x2839> != 0d11) && (<0x2839> != 0d12))) {
+                    arg[0x16] = 0d0;
+                }
+            } else if(FCFG.OWLS >= 0d3) {
+                arg[0x10] = (((((<0x2835> * 0d37) + MAZE.SEED) >> 0d2) & 0d3));
+                if((FCFG.OWLS == 0d3) && (arg[0x10] == 0d0)) {
+                    arg[0x16] = 0d0;
+                }
+                if((FCFG.OWLS == 0d4) && (arg[0x10] < 0d2)) {
+                    arg[0x16] = 0d0;
+                }
+                if((FCFG.OWLS == 0d5) && (arg[0x10] < 0d3)) {
+                    arg[0x16] = 0d0;
+                }
+            }
+        }
         if(arg[0x16]) {
             canopy_pick(arg[0x0a], <0x2839>, <0x2835>, arg[0x38]);
             owl_spot(arg[0x3a], arg[0x0a]);

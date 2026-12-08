@@ -18,16 +18,17 @@
 //
 // State owned: `_cache` (the vanilla forest and the template pictures, for one ROM buffer).
 
-import { DIFFICULTIES, ascii, generate, routes, stats } from './model/maze';
-import type { Difficulty, Exit, Maze } from './model/maze';
+import { DIFFICULTIES, alternateRoutes, ascii, generate, mazeMetrics, owlKeepCell, resolveOwlMode, routes, selectOwlCells, stats } from './model/maze';
+import type { Difficulty, Exit, Maze, OwlMode, ResolvedOwlMode } from './model/maze';
 import { buildForestRom, extraCells, owlCells, readForest } from './model/rom';
 import type { ForestScripts } from './model/rom';
-import { templatePictures } from './render';
+import { templatePictures, templateVariations } from './render';
 import { dynamicConfig, previewMaze } from './model/shifting';
+import type { ShiftMode } from './model/shifting';
 import { buildDynamicForestRom, dynamicInputs, forestEvsSource } from './model/dynamic-rom';
 import { compileForestOnce, forestEvsBody } from './evs-compile';
 import type { EvsCompiler } from './evs-compile';
-import type { TemplatePicture } from './render';
+import type { TemplatePicture, TemplateVariation } from './render';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
 
 type Rom = Uint8Array;
@@ -41,24 +42,59 @@ export interface ForestDeps {
 }
 type Mode = 'rom' | 'game' | 'wander';
 const modeOf = (v: unknown): Mode => (v === 'game' || v === 'wander' ? v : 'rom');
-/** The algorithm's name (as the page shows it), with Origin Shift when it is on. */
+const shiftModeOf = (msg: { [k: string]: unknown }): ShiftMode => {
+    if (msg.shiftMode === 'enter' || msg.shiftMode === 'transition' || msg.shiftMode === 'timer' || msg.shiftMode === 'off') return msg.shiftMode;
+    return msg.shifting === true ? 'transition' : 'off';
+};
+const owlModeOf = (msg: { [k: string]: unknown }): OwlMode => {
+    if (msg.owlMode === 'auto' || msg.owlMode === 'all' || msg.owlMode === 'junctions' || msg.owlMode === '75' || msg.owlMode === '50' || msg.owlMode === '25' || msg.owlMode === 'off') {
+        return msg.owlMode;
+    }
+    return msg.owls === false ? 'off' : 'all';
+};
+
+const SHIFT_TAG: Record<ShiftMode, string> = {
+    off: '',
+    enter: ' + Origin Shift (on enter)',
+    transition: ' + Origin Shift (on transition)',
+    timer: ' + Origin Shift (timed)',
+};
+
+/** The algorithm's name (credited where known, as the page shows it), with Origin Shift when it is on. */
 function algoName(mode: Mode, msg: { [k: string]: unknown }): string {
-    const name = mode === 'rom' ? 'Growing Tree (ROM)' : mode === 'wander' ? 'Wandering' : msg.twisty === true ? 'Growing Tree' : 'Binary Tree';
-    return mode !== 'rom' && msg.shifting === true ? `${name} + Origin Shift` : name;
+    const base = mode === 'rom'
+        ? (msg.algo === 'baked-same' || msg.footprint === 'same' ? "Jamis Buck's Growing Tree (Vanilla shape)" : "Jamis Buck's Growing Tree (ROM)")
+        : mode === 'wander'
+            ? 'Wandering (Block Hunt-and-Kill)'
+            : msg.twisty === true
+                ? "Jamis Buck's Growing Tree"
+                : 'Binary Tree';
+    const sm = shiftModeOf(msg);
+    return mode !== 'rom' && sm !== 'off' ? `${base}${SHIFT_TAG[sm]}` : base;
 }
+
 /** The model's config for a forest the game makes (mode 'game' or 'wander'). */
 const configOf = (mode: Mode, difficulty: Difficulty, msg: { [k: string]: unknown }) => dynamicConfig(difficulty, {
-    loops: msg.loops === true, owls: msg.owls !== false, twisty: mode === 'game' && msg.twisty === true,
-    shifting: msg.shifting === true, wander: mode === 'wander',
+    loops: msg.loops === true,
+    owlMode: owlModeOf(msg),
+    twisty: mode === 'game' && msg.twisty === true,
+    shiftMode: shiftModeOf(msg),
+    wander: mode === 'wander',
+    invincible: msg.invincible !== false,
 });
 
-const COMMANDS = new Set(['forestInit', 'forestGenerate', 'forestPlay']);
+const COMMANDS = new Set(['forestInit', 'forestGenerate', 'forestPlay', 'forestVariations']);
 export const handlesForestMessage = (command: unknown): boolean => COMMANDS.has(String(command));
 
-let _cache: { rom: Rom | null; forest: ForestScripts | null; pictures: TemplatePicture[] | null } = { rom: null, forest: null, pictures: null };
+let _cache: {
+    rom: Rom | null;
+    forest: ForestScripts | null;
+    pictures: TemplatePicture[] | null;
+    variations: Record<number, TemplateVariation[]> | null;
+} = { rom: null, forest: null, pictures: null, variations: null };
 
 function forestOf(rom: Rom): ForestScripts {
-    if (_cache.rom !== rom) _cache = { rom, forest: null, pictures: null };
+    if (_cache.rom !== rom) _cache = { rom, forest: null, pictures: null, variations: null };
     if (!_cache.forest) _cache.forest = readForest(rom);
     return _cache.forest;
 }
@@ -66,14 +102,16 @@ function forestOf(rom: Rom): ForestScripts {
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** A maze as the page draws it. */
-function view(maze: Maze, base: ForestScripts, label: string, seed: number | null, owls: number[]) {
+function view(maze: Maze, base: ForestScripts, label: string, seed: number | null, owls: number[], owlMode: ResolvedOwlMode, totalRouteCells: number) {
     const s = stats(maze);
     const r = routes(maze).map((x) => x.cells);
+    const altRoutes = alternateRoutes(maze);
+    const metrics = mazeMetrics(maze);
     const changed = [...maze.cells].filter(([c, t]) => base.cells.get(c) !== t).map(([c]) => c);
     const keep = extraCells(base);
     return {
         label, seed, cells: [...maze.cells], exits: maze.exits, stats: s, ascii: ascii(maze),
-        routes: r, changed, owls,
+        routes: r, altRoutes, metrics, changed, owls, owlMode, totalRouteCells,
         // A cell left out of a new footprint loses its extra like a changed one.
         extrasKept: keep.filter((c) => maze.cells.get(c) === base.cells.get(c)), extrasLost: keep.filter((c) => maze.cells.get(c) !== base.cells.get(c)),
     };
@@ -83,31 +121,59 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
     const raw = deps.loadRom();
     const rom = raw ? (raw instanceof Uint8Array ? raw : new Uint8Array(raw)) : null;
     const target: ExportTarget = msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play';
+    const replyCmd = msg.command === 'forestInit'
+        ? 'forestIndex'
+        : msg.command === 'forestPlay'
+            ? 'forestPlayed'
+            : msg.command === 'forestVariations'
+                ? 'forestVariationsData'
+                : 'forestMaze';
     const reply = (command: string, body: object) => deps.post({ command, ...body, ...(command === 'forestPlayed' ? { target } : {}) });
-    if (!rom) { reply(msg.command === 'forestInit' ? 'forestIndex' : msg.command === 'forestPlay' ? 'forestPlayed' : 'forestMaze', { error: 'No Secret of Evermore ROM is set up (Switch ROM).' }); return; }
+    if (!rom) { reply(replyCmd, { error: 'No Secret of Evermore ROM is loaded.', noRom: true }); return; }
     try {
         const forest = forestOf(rom);
         const vanilla: Maze = { cells: forest.cells, exits: forest.exits };
         if (msg.command === 'forestInit') {
             if (!_cache.pictures) _cache.pictures = templatePictures(rom);
-            reply('forestIndex', { templates: _cache.pictures, vanilla: view(vanilla, forest, 'Vanilla', null, owlCells(forest)), keep: extraCells(forest), rom: true });
+            const vOwls = owlCells(forest);
+            const vRouteTotal = new Set(routes(vanilla).flatMap((x) => x.cells)).size;
+            reply('forestIndex', {
+                templates: _cache.pictures,
+                vanilla: view(vanilla, forest, 'Vanilla', null, vOwls, 'all', vRouteTotal),
+                keep: extraCells(forest),
+                rom: true,
+            });
+        } else if (msg.command === 'forestVariations') {
+            if (!_cache.variations) _cache.variations = templateVariations(rom);
+            reply('forestVariationsData', { variations: _cache.variations });
         } else if (msg.command === 'forestGenerate') {
             const difficulty = ((DIFFICULTIES as readonly string[]).includes(String(msg.difficulty)) ? msg.difficulty : 'medium') as Difficulty;
             const seed = Number(msg.seed) >>> 0;
             const mode = modeOf(msg.mode);
             const title = difficulty[0].toUpperCase() + difficulty.slice(1);
+            const owlMode = owlModeOf(msg);
+            const resolvedOwl = resolveOwlMode(owlMode, difficulty);
             if (mode !== 'rom') {
                 // One forest the game could make: the model, from this seed (the game seeds from its frame counter).
                 const cfg = configOf(mode, difficulty, msg);
                 const { maze, parts } = previewMaze(cfg, dynamicInputs(rom, forest).extras, seed);
-                const owls = parts.flatMap((f) => f.route().map((c) => f.base + c)).sort((a, b) => a - b);
-                reply('forestMaze', { maze: view(maze, forest, `${algoName(mode, msg)} · ${title}`, seed, owls), difficulty, loops: msg.loops === true, mode, algo: msg.algo });
+                const routeCells = parts.flatMap((f) => f.route().map((c) => f.base + c));
+                const uniqRoute = [...new Set(routeCells)].sort((a, b) => a - b);
+                const owls = uniqRoute.filter((c) => owlKeepCell(c, maze.cells.get(c) ?? 0, parts[c < 140 ? 0 : 1].seed, cfg.owlMode));
+                reply('forestMaze', {
+                    maze: view(maze, forest, `${algoName(mode, msg)} · ${title}`, seed, owls, cfg.owlMode, uniqRoute.length),
+                    difficulty, loops: msg.loops === true, mode, algo: msg.algo,
+                });
                 return;
             }
-            const maze = generate(vanilla, difficulty, seed, extraCells(forest), { loops: msg.loops === true });
-            // Owls: every route cell (what Play writes with owls on).
-            const owls = [...new Set(routes(maze).flatMap((x) => x.cells))].sort((a, b) => a - b);
-            reply('forestMaze', { maze: view(maze, forest, `${algoName(mode, msg)} · ${title}`, seed, owls), difficulty, loops: msg.loops === true, mode, algo: msg.algo });
+            const footprint = msg.algo === 'baked-same' || msg.footprint === 'same' ? 'same' : 'random';
+            const maze = generate(vanilla, difficulty, seed, extraCells(forest), { loops: msg.loops === true, footprint });
+            const routeCells = [...new Set(routes(maze).flatMap((x) => x.cells))].sort((a, b) => a - b);
+            const owls = selectOwlCells(maze, routeCells, seed, owlMode, difficulty);
+            reply('forestMaze', {
+                maze: view(maze, forest, `${algoName(mode, msg)} · ${title}`, seed, owls, resolvedOwl, routeCells.length),
+                difficulty, loops: msg.loops === true, mode, algo: msg.algo,
+            });
         } else if (msg.command === 'forestPlay' && modeOf(msg.mode) !== 'rom') {
             const compiler = deps.compiler();
             if (!compiler) throw new Error('The forest made in the game is Everscript: set everscript.repoPath to the Everscript repository (its compiler builds it).');
@@ -120,13 +186,21 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
                 reply('forestPlayed', { dynamic: report, staged: where, cached });
             }).catch((e) => { if (!/a newer Play replaced/.test(errorText(e))) reply('forestPlayed', { error: errorText(e) }); });
         } else if (msg.command === 'forestPlay') {
+            const difficulty = ((DIFFICULTIES as readonly string[]).includes(String(msg.difficulty)) ? msg.difficulty : 'medium') as Difficulty;
             const cells = new Map((msg.cells as [number, number][]) ?? []);
             const exits = Array.isArray(msg.exits) ? (msg.exits as Exit[]) : forest.exits;
-            const { rom: built, report } = buildForestRom(rom, { cells, exits }, { seed: Number(msg.seed) || 0, enemies: msg.enemies !== false, owls: msg.owls !== false });
+            const owls = owlModeOf(msg);
+            const { rom: built, report } = buildForestRom(rom, { cells, exits }, {
+                seed: Number(msg.seed) || 0,
+                enemies: msg.enemies !== false,
+                invincible: msg.invincible !== false,
+                owls,
+                difficulty,
+            });
             const where = deps.deliver(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'), target);
             reply('forestPlayed', { report, staged: where });
         }
     } catch (e) {
-        reply(msg.command === 'forestInit' ? 'forestIndex' : msg.command === 'forestPlay' ? 'forestPlayed' : 'forestMaze', { error: errorText(e) });
+        reply(replyCmd, { error: errorText(e) });
     }
 }

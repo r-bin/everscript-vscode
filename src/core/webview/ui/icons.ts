@@ -16,7 +16,12 @@ export type UiIconName =
     | 'forest'
     | 'code'
     | 'chevron-left'
-    | 'chevron-right';
+    | 'chevron-right'
+    | 'info'
+    | 'shuffle'
+    | 'sliders'
+    | 'stats'
+    | 'templates';
 
 const ICON_PATHS: Record<UiIconName, string> = {
     // IC chip
@@ -81,6 +86,30 @@ const ICON_PATHS: Record<UiIconName, string> = {
     // Scroll chevrons
     'chevron-left': '<path d="M10 3.5L5.5 8l4.5 4.5"/>',
     'chevron-right': '<path d="M6 3.5L10.5 8l-4.5 4.5"/>',
+    // Info circle (ⓘ)
+    info:
+        '<circle cx="8" cy="8" r="6"/>' +
+        '<path d="M8 7.25v4"/>' +
+        '<circle cx="8" cy="4.75" r="0.75" fill="currentColor" stroke="none"/>',
+    // Shuffle / random seed
+    shuffle:
+        '<path d="M2.5 5h3l5 6h3M11.5 3.5L13.5 5l-2 1.5M2.5 11h3l1.5-1.8M9 6.8L10.5 5h3M11.5 9.5L13.5 11l-2 1.5"/>',
+    // Sliders / settings
+    sliders:
+        '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>' +
+        '<circle cx="5.5" cy="4.5" r="1.4" fill="currentColor"/>' +
+        '<circle cx="10.5" cy="8" r="1.4" fill="currentColor"/>' +
+        '<circle cx="6.5" cy="11.5" r="1.4" fill="currentColor"/>',
+    // Bar chart / stats
+    stats:
+        '<path d="M2.5 13.5h11"/>' +
+        '<path d="M4.5 13.5V9M8 13.5V4.5M11.5 13.5V7"/>',
+    // 2x2 grid / templates
+    templates:
+        '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="0.75"/>' +
+        '<rect x="9" y="2.5" width="4.5" height="4.5" rx="0.75"/>' +
+        '<rect x="2.5" y="9" width="4.5" height="4.5" rx="0.75"/>' +
+        '<rect x="9" y="9" width="4.5" height="4.5" rx="0.75"/>',
 };
 
 /** Render a monochrome 14x14 Codicon-style SVG icon (`stroke="currentColor"`). */

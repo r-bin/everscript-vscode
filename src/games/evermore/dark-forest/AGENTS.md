@@ -12,7 +12,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 
 ## State owned
 - `host.ts`: `_cache` (the forest read from one ROM buffer, the template pictures).
-- `webview/dark-forest-tab.dom.ts`: `st` (pictures, mazes by difficulty, pick, view, hover, play status).
+- `webview/dark-forest-tab.dom.ts`: `st` (pictures, variations, mazes by difficulty, algo, level, routeOverlay, inspectorTab, selectedTemplate, hover, play status, infoOpen). Keep `#dfo-panel-settings` controls static in `render-dark-forest-tab.ts` and sync via `syncControls()` so focus is never lost.
 
 ## Invariants
 - The maze, the script sites and the canopy choices are read from the ROM (`readForest`), found through the room's step triggers; never addresses typed here. What is typed (template sides, areas, object states) is our own description with its evidence in docs/scripts/dark-forest.md.

@@ -1,45 +1,210 @@
 // Ownership: the Dark Forest tab's pane scaffold. Pure; the maze arrives from the host
-// (`forestIndex`, `forestMaze`) and is drawn by webview/dark-forest-tab.dom.ts. The bar: an algorithm, a
-// difficulty, then settings (Origin Shift for the algorithms the game runs; loops, owls, enemies for all), seed,
-// view, the Export button (Play in emulator, Export IPS patch, Export ROM: core/webview/ui/export-button.ts). The algorithms carry the names they have in the literature (Wandering is our own).
+// (`forestIndex`, `forestMaze`, `forestVariationsData`) and is drawn by webview/dark-forest-tab.dom.ts.
+// 3-column layout: left algorithm sidebar (algorithms + credited sub-variants), center aligned-tile
+// maze stage, right 3-tab inspector (Settings, Stats, Templates & room variations). Uses --ui-* tokens.
 
 import { exportButtonHtml } from '../../../core/webview/ui/export-button';
+import { uiIconSvg } from '../../../core/webview/ui/icons';
+
+function glyphSvg(paths: string): string {
+    return (
+        '<svg class="dfo-algo-glyph" width="16" height="16" viewBox="0 0 16 16" fill="none" ' +
+        'stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" ' +
+        `aria-hidden="true" focusable="false">${paths}</svg>`
+    );
+}
+
+interface AlgoVariantSpec {
+    id: string;
+    label: string;
+    desc: string;
+    tip: string;
+    glyph: string;
+}
+
+interface AlgoGroupSpec {
+    title: string;
+    credit: string;
+    summary: string;
+    variants: AlgoVariantSpec[];
+}
+
+const ALGO_GROUPS: readonly AlgoGroupSpec[] = [
+    {
+        title: 'Vanilla',
+        credit: 'Square USA, 1995',
+        summary: 'Original ROM layout',
+        variants: [
+            {
+                id: 'vanilla',
+                label: 'Original ROM',
+                desc: 'Hand-built 140-cell maze',
+                tip: 'The original two-part forest layout stored in room 0x22.',
+                glyph: glyphSvg('<path d="M2 3h12v10H2z"/><path d="M5 3v6h4v4M9 7h5"/>'),
+            },
+        ],
+    },
+    {
+        title: 'Growing Tree',
+        credit: 'Jamis Buck',
+        summary: 'Winding corridors & branches',
+        variants: [
+            {
+                id: 'baked',
+                label: 'Pre-baked · Custom shape',
+                desc: 'New footprint & exits',
+                tip: 'Jamis Buck\'s Growing Tree: searches many candidates here and bakes the best into the ROM with new footprint and exit positions.',
+                glyph: glyphSvg('<path d="M3 2v4h4v3H4v5M7 6h5v4H9v4"/>'),
+            },
+            {
+                id: 'baked-same',
+                label: 'Pre-baked · Vanilla shape',
+                desc: 'Original 140 cells, new walls',
+                tip: 'Jamis Buck\'s Growing Tree: re-carves walls while keeping the original 140-cell footprint and exit locations.',
+                glyph: glyphSvg('<path d="M2 3h12v10H2z"/><path d="M5 3v4h5v3H6v3"/>'),
+            },
+            {
+                id: 'growing',
+                label: 'In-Game · Way-first',
+                desc: 'Live SNES, path carved first',
+                tip: 'Jamis Buck\'s Growing Tree in Everscript: carves a winding path from arrival to exit first, then grows side branches in the background.',
+                glyph: glyphSvg('<path d="M3 2v3h3v3h3v3h4v3M6 8v5M9 5h4"/>'),
+            },
+        ],
+    },
+    {
+        title: 'Binary Tree',
+        credit: 'Classic',
+        summary: 'Fast 1-pass L-corridors',
+        variants: [
+            {
+                id: 'binary',
+                label: 'In-Game · Fast',
+                desc: 'Instant single pass',
+                tip: 'Classic Binary Tree in Everscript: every cell points south or toward one corner in one pass, forming long border corridors.',
+                glyph: glyphSvg('<path d="M3 3h10M3 6h7M3 9h4M3 3v10h10"/>'),
+            },
+        ],
+    },
+    {
+        title: 'Wandering',
+        credit: 'Block Hunt-and-Kill',
+        summary: '3×3 blocks, serpentine path',
+        variants: [
+            {
+                id: 'wandering',
+                label: 'In-Game · Blocks',
+                desc: 'High reach & U-turns',
+                tip: 'Divides each part into 3×3 blocks with a pre-planned serpentine coarse route; each block grows a random hunt-and-kill tree.',
+                glyph: glyphSvg('<rect x="2" y="2" width="5" height="5" rx="0.5"/><rect x="9" y="2" width="5" height="5" rx="0.5"/><rect x="2" y="9" width="5" height="5" rx="0.5"/><rect x="9" y="9" width="5" height="5" rx="0.5"/><path d="M4.5 4.5h7v7h-7"/>'),
+            },
+        ],
+    },
+];
+
+function renderAlgoSidebar(): string {
+    return (
+        '<nav class="dfo-rail" aria-label="Maze algorithms">' +
+        ALGO_GROUPS.map((g) => (
+            '<div class="dfo-algo-group">' +
+            `<div class="dfo-algo-head"><span class="dfo-algo-title">${g.title}</span><span class="dfo-algo-credit">${g.credit}</span></div>` +
+            `<div class="dfo-algo-summary">${g.summary}</div>` +
+            '<div class="dfo-algo-list">' +
+            g.variants.map((v) => (
+                `<button type="button" class="dfo-algo-btn${v.id === 'vanilla' ? ' is-sel' : ''}" data-dfo-algo="${v.id}" title="${v.tip}">` +
+                v.glyph +
+                `<span class="dfo-algo-text"><span class="dfo-algo-name">${v.label}</span><span class="dfo-algo-desc">${v.desc}</span></span>` +
+                '</button>'
+            )).join('') +
+            '</div></div>'
+        )).join('') +
+        '</nav>'
+    );
+}
 
 export function buildDarkForestTabHtml(): string {
-    return '<div class="tab-pane scr-pane dfo-pane" data-tab="forest" style="display:none">' +
-        '<div class="scr-top">' +
-        '<span class="scr-title">Dark Forest</span>' +
-        '<div class="scr-seg" role="group" title="Algorithm: how the forest is made">' +
-        '<button class="scr-seg-btn scr-on" data-dfo-algo="vanilla" title="The original maze, as the ROM has it">Vanilla</button>' +
-        '<button class="scr-seg-btn" data-dfo-algo="baked" title="Growing Tree, searched here: many candidates carved from the entrance, the best written into the ROM. The same forest on every visit">Growing Tree (ROM)</button>' +
-        '<button class="scr-seg-btn" data-dfo-algo="binary" title="Binary Tree, made by the game on every visit (Everscript): one fast pass, every cell joined south or toward one corner. The way is an L">Binary Tree</button>' +
-        '<button class="scr-seg-btn" data-dfo-algo="growing" title="Growing Tree, made by the game on every visit (Everscript): the way first, a depth-first walk that turns often (more the harder), then side passages and the rest grown from it. Grows in the background, the cells near you first (a room change into a cell not grown yet waits a moment)">Growing Tree</button>' +
-        '<button class="scr-seg-btn" data-dfo-algo="wandering" title="Wandering (our own), made by the game on every visit: the forest cut into blocks of 2-3 cells, a long way that wanders through them (side blocks are dead ends), each block a random tree (hunt and kill). With Origin Shift it shifts inside the blocks only, so the way keeps its shape">Wandering</button>' +
+    return (
+        '<div class="tab-pane dfo-pane" data-tab="forest" style="display:none">' +
+        '<header class="dfo-top">' +
+        '<div class="dfo-top-id">' +
+        '<span class="dfo-active-title" id="dfo-active-title">Vanilla</span>' +
+        '<span class="dfo-active-sub" id="dfo-active-sub">Original ROM</span>' +
+        `<button type="button" class="dfo-icon-btn" id="dfo-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="How this algorithm and room 0x22 work" title="How this algorithm and room 0x22 work">${uiIconSvg('info')}</button>` +
         '</div>' +
-        '<div class="scr-seg" role="group" id="dfo-levels" title="Difficulty: the forest\'s size and how long the way is">' +
-        '<button class="scr-seg-btn" data-dfo-level="easy" title="A smaller forest, a short way">Easy</button>' +
-        '<button class="scr-seg-btn scr-on" data-dfo-level="medium" title="About the original\'s size">Medium</button>' +
-        '<button class="scr-seg-btn" data-dfo-level="hard" title="Larger (the second part most), a longer way">Hard</button>' +
-        '<button class="scr-seg-btn" data-dfo-level="insane" title="As large as the rows allow, the longest way">Insane</button>' +
+        '<div class="dfo-seg" role="group" id="dfo-levels" aria-label="Difficulty">' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-level="easy" title="Smaller forest, shorter path">Easy</button>' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-level="medium" title="About the original forest\'s size">Medium</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-level="hard" title="Larger forest, longer path">Hard</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-level="insane" title="Maximum grid size, longest path">Insane</button>' +
         '</div>' +
-        '<label class="scr-check" id="dfo-shift-label" style="display:none" title="Origin Shift (CaptainLuma, 2023): the forest shifts on every step you take: the origin moves to a neighbour, a passage closes and another opens; the cell you walk into stays as it is, and there is always a way out. For the algorithms the game runs."><input type="checkbox" id="dfo-shift"> Origin Shift</label>' +
-        '<label class="scr-check" title="Paths that join again (more than one way through). Off: one way between any two cells. Regenerates."><input type="checkbox" id="dfo-loops"> Loops</label>' +
-        '<label class="scr-check" title="The owl perches in the canopy of every cell on the way, as in the original. Off: no owl."><input type="checkbox" id="dfo-owls" checked> Owls</label>' +
-        '<label class="scr-check" title="Off: no enemies appear in the forest. A Boy fresh from the intro does not survive them."><input type="checkbox" id="dfo-enemies"> Enemies</label>' +
-        '<label class="scr-check" title="Same seed, same maze">Seed <input class="scr-search dfo-seed" id="dfo-seed" type="number" min="0" step="1"></label>' +
-        '<button class="scr-btn" id="dfo-generate" title="A new seed: another forest of this algorithm and difficulty">Generate</button>' +
-        '<div class="scr-seg" role="group">' +
-        '<button class="scr-seg-btn scr-on" data-dfo-view="tiles" title="Each cell drawn as its template">Tiles</button>' +
-        '<button class="scr-seg-btn" data-dfo-view="ascii" title="Box-drawing characters">ASCII</button>' +
+        '<div class="dfo-top-actions">' +
+        exportButtonHtml('dfo-play', { tip: 'Build an extended ROM with these settings; starts in the save-point room before the forest' }) +
         '</div>' +
-        '<label class="scr-check"><input type="checkbox" id="dfo-route" checked> Route</label>' +
-        '<span class="scr-tools">' +
-        exportButtonHtml('dfo-play', { tip: 'Build an extended ROM with this algorithm, difficulty and settings; it starts in the save-point room before the forest' }) +
-        '</span>' +
+        '</header>' +
+        '<div class="dfo-body">' +
+        renderAlgoSidebar() +
+        '<main class="dfo-stage">' +
+        '<div class="dfo-mid" id="dfo-mid"><div class="dfo-empty">Open the tab to read the forest from the ROM…</div></div>' +
+        '<div class="dfo-hover" id="dfo-hover"></div>' +
+        '</main>' +
+        '<aside class="dfo-inspector" aria-label="Forest inspector">' +
+        '<div class="dfo-side-tabs" role="tablist" aria-label="Inspector views">' +
+        `<button type="button" role="tab" class="dfo-side-tab is-sel" data-dfo-tab="settings" aria-selected="true">${uiIconSvg('sliders')}<span>Settings</span></button>` +
+        `<button type="button" role="tab" class="dfo-side-tab" data-dfo-tab="stats" aria-selected="false">${uiIconSvg('stats')}<span>Stats</span></button>` +
+        `<button type="button" role="tab" class="dfo-side-tab" data-dfo-tab="templates" aria-selected="false">${uiIconSvg('templates')}<span>Templates</span></button>` +
         '</div>' +
-        '<div class="scr-body dfo-body">' +
-        '<div class="scr-mid dfo-mid" id="dfo-mid"><div class="scr-empty">Open the tab to read the forest from the ROM…</div></div>' +
-        '<div class="scr-side dfo-side" id="dfo-side"></div>' +
+        '<div class="dfo-side-panels">' +
+        '<section class="dfo-panel" id="dfo-panel-settings" role="tabpanel">' +
+        '<div class="dfo-field">' +
+        '<label class="dfo-label" for="dfo-seed">Seed</label>' +
+        '<div class="dfo-seed-row">' +
+        '<input class="dfo-input dfo-seed" id="dfo-seed" type="number" min="0" step="1" title="Type a seed and press Enter or leave the field">' +
+        `<button type="button" class="dfo-btn" id="dfo-random" title="Roll a new random seed">${uiIconSvg('shuffle')}<span>Random</span></button>` +
         '</div>' +
-        '</div>';
+        '</div>' +
+        '<div class="dfo-field">' +
+        '<label class="dfo-label" for="dfo-shift">Origin Shift <span class="dfo-credit-tag">CaptainLuma, 2023</span></label>' +
+        '<select class="dfo-select" id="dfo-shift" title="When the maze shifts while keeping every exit reachable (in-game algorithms only)">' +
+        '<option value="off">Never (static visit)</option>' +
+        '<option value="enter">On enter (pre-stirred)</option>' +
+        '<option value="transition">On room transition</option>' +
+        '<option value="timer">After time (periodic)</option>' +
+        '</select>' +
+        '<div class="dfo-hint" id="dfo-shift-hint"></div>' +
+        '</div>' +
+        '<div class="dfo-field">' +
+        '<label class="dfo-label" for="dfo-owls">Owls</label>' +
+        '<select class="dfo-select" id="dfo-owls" title="How often the guide owl appears on the route">' +
+        '<option value="auto">By difficulty (adaptive)</option>' +
+        '<option value="all">All route cells (100%)</option>' +
+        '<option value="junctions">Junctions only (3-way)</option>' +
+        '<option value="75">Most route cells (75%)</option>' +
+        '<option value="50">Sparse (50%)</option>' +
+        '<option value="25">Rare (25%)</option>' +
+        '<option value="off">Off</option>' +
+        '</select>' +
+        '<div class="dfo-hint" id="dfo-owls-hint"></div>' +
+        '</div>' +
+        '<div class="dfo-field">' +
+        '<span class="dfo-label">Route overlay</span>' +
+        '<div class="dfo-seg dfo-seg-full" role="group" aria-label="Route overlay">' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-route="off" title="Hide route lines">None</button>' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-route="shortest" title="Show shortest route through each part">Shortest</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-route="all" title="Show shortest route and longer alternate paths through loops">+ Longer</button>' +
+        '</div>' +
+        '<div class="dfo-hint" id="dfo-route-hint"></div>' +
+        '</div>' +
+        '<div class="dfo-checks">' +
+        '<label class="dfo-check" title="Add extra passages creating loops and alternate longer routes. Off: a perfect maze (one path between any two cells)."><input type="checkbox" id="dfo-loops"><span>Add loops (alternate paths)</span></label>' +
+        '<label class="dfo-check" title="Enemies always stay active in the forest. Keep Boy and Dog invincible so a fresh save survives them."><input type="checkbox" id="dfo-invincible" checked><span>Boy &amp; Dog invincible (enemies stay on)</span></label>' +
+        '</div>' +
+        '<div class="dfo-note" id="dfo-play-note" hidden></div>' +
+        '</section>' +
+        '<section class="dfo-panel" id="dfo-panel-stats" role="tabpanel" hidden></section>' +
+        '<section class="dfo-panel" id="dfo-panel-templates" role="tabpanel" hidden></section>' +
+        '</div>' +
+        '</aside>' +
+        '</div>' +
+        '</div>'
+    );
 }

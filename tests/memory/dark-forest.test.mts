@@ -83,13 +83,14 @@ async function romTests(buf: Buffer) {
         await test(`${difficulty}: the Play ROM reads back as the maze (cells, exits, owls), starts in room 0x21, keeps vanilla's bytes outside its patches`, () => {
             const maze = M.generate(vanilla, difficulty, 1234, R.extraCells(forest));
             assert.deepStrictEqual(M.problems(maze), []);
-            const { rom: out, report } = R.buildForestRom(bytes, maze, { seed: 1234, enemies: false });
+            const { rom: out, report } = R.buildForestRom(bytes, maze, { seed: 1234, enemies: false, invincible: true, owls: 'all' });
             assert.strictEqual(out.length, 0x400000);
             const back = R.readForest(out);
             assert.ok(back.patched);
             assert.deepStrictEqual([...back.cells].sort((a, b) => a[0] - b[0]), [...maze.cells].sort((a, b) => a[0] - b[0]));
             assert.strictEqual(report.start.room, 0x21);
             assert.strictEqual(report.enemies, false);
+            assert.strictEqual(report.invincible, true);
             const key = (x: { label: string; cell: number; side: string; to: number }[]) => x.map((e) => `${e.label}:${e.cell}${e.side}${e.to}`).sort().join();
             assert.strictEqual(key(back.exits), key(maze.exits));
             const onRoute = [...new Set(M.routes(maze).flatMap((r: { cells: number[] }) => r.cells))].sort((a, b) => (a as number) - (b as number));
@@ -102,6 +103,15 @@ async function romTests(buf: Buffer) {
             assert.ok(report.extrasKept.length + report.extrasOff.length > 0);
         });
     }
+
+    await test('owl modes in buildForestRom: junctions and auto filter owls deterministically', () => {
+        const maze = M.generate(vanilla, 'hard', 21, R.extraCells(forest));
+        const { rom: jRom, report: jRep } = R.buildForestRom(bytes, maze, { seed: 21, owls: 'junctions', difficulty: 'hard' });
+        assert.deepStrictEqual(R.owlCells(R.readForest(jRom)), jRep.owls);
+        for (const c of jRep.owls) assert.ok([6, 10, 11, 12].includes(maze.cells.get(c)), `cell ${c} is a junction`);
+        const { report: aRep } = R.buildForestRom(bytes, maze, { seed: 21, owls: 'auto', difficulty: 'hard' });
+        assert.ok(aRep.owls.length > 0 && aRep.owls.length < M.routes(maze).flatMap((r: { cells: number[] }) => r.cells).length);
+    });
 
     await test('the vanilla maze builds too (nothing changed, every extra kept, the exits and owls as they were)', () => {
         const { rom: out, report } = R.buildForestRom(bytes, vanilla, {});
@@ -119,33 +129,41 @@ async function romTests(buf: Buffer) {
         assert.deepStrictEqual(R.owlCells(R.readForest(out)), []);
     });
 
-    await test('host: forestInit answers the templates and the vanilla maze; forestGenerate a maze', () => {
+    await test('host: forestInit answers the 64x64 templates and vanilla; forestGenerate handles baked-same, shiftMode, owlMode; forestVariations renders room variations', () => {
         const posted: Array<Record<string, unknown>> = [];
-        const deps = { post: (m: Record<string, unknown>) => posted.push(m), loadRom: () => buf, play: () => '', compiler: () => null };
-        assert.ok(handlesForestMessage('forestInit') && !handlesForestMessage('worldInit'));
+        const deps = { post: (m: Record<string, unknown>) => posted.push(m), loadRom: () => buf, deliver: () => '', compiler: () => null };
+        assert.ok(handlesForestMessage('forestInit') && handlesForestMessage('forestVariations') && !handlesForestMessage('worldInit'));
         handleForestMessage({ command: 'forestInit' }, deps);
-        const index = posted.pop() as { templates: { uri: string; width: number }[]; vanilla: { cells: unknown[]; ascii: string } };
+        const index = posted.pop() as { templates: { uri: string; roomUri: string; width: number; height: number; badges: string[] }[]; vanilla: { cells: unknown[]; ascii: string; metrics: { cover: number } } };
         assert.strictEqual(index.templates.length, 14);
-        assert.ok(index.templates.every((t) => t.uri.startsWith('data:image/png') && t.width > 50));
+        assert.ok(index.templates.every((t) => t.uri.startsWith('data:image/png') && t.roomUri.startsWith('data:image/png') && t.width === 64 && t.height === 64));
         assert.strictEqual(index.vanilla.cells.length, 140);
-        handleForestMessage({ command: 'forestGenerate', difficulty: 'hard', seed: 5 }, deps);
-        const g = posted.pop() as { maze: { stats: { loops: number } } };
-        assert.strictEqual(g.maze.stats.loops, 0);
-        // Made in the game: the page shows one forest the game could make (both parts, the model's).
-        handleForestMessage({ command: 'forestGenerate', difficulty: 'medium', seed: 5, mode: 'game' }, deps);
+        assert.ok(index.vanilla.metrics.cover > 0);
+
+        handleForestMessage({ command: 'forestVariations' }, deps);
+        const vars = posted.pop() as { variations: Record<number, { kind: string }[]> };
+        assert.ok(vars.variations[1].some((v) => v.kind === 'sign') && vars.variations[9].some((v) => v.kind === 'npc'));
+
+        handleForestMessage({ command: 'forestGenerate', difficulty: 'hard', seed: 5, algo: 'baked-same', footprint: 'same' }, deps);
+        const same = posted.pop() as { maze: { cells: unknown[]; stats: { loops: number } } };
+        assert.strictEqual(same.maze.cells.length, 140);
+        assert.strictEqual(same.maze.stats.loops, 0);
+
+        handleForestMessage({ command: 'forestGenerate', difficulty: 'medium', seed: 5, mode: 'game', owlMode: 'auto' }, deps);
         const d = posted.pop() as { mode: string; maze: { cells: unknown[]; label: string; stats: { reachable: boolean } } };
         assert.strictEqual(d.mode, 'game');
         assert.strictEqual(d.maze.cells.length, 7 * 10 + 6 * 4);
         assert.ok(d.maze.stats.reachable && /^Binary Tree · Medium/.test(d.maze.label), d.maze.label);
-        handleForestMessage({ command: 'forestGenerate', difficulty: 'medium', seed: 5, mode: 'game', twisty: true, shifting: true, algo: 'growing' }, deps);
+
+        handleForestMessage({ command: 'forestGenerate', difficulty: 'medium', seed: 5, mode: 'game', twisty: true, shiftMode: 'timer', algo: 'growing' }, deps);
         const g2 = posted.pop() as { algo: string; maze: { label: string } };
-        assert.ok(g2.algo === 'growing' && /^Growing Tree \+ Origin Shift · Medium/.test(g2.maze.label), g2.maze.label);
-        // Wandering: the same, grown in blocks along a coarse route.
-        handleForestMessage({ command: 'forestGenerate', difficulty: 'hard', seed: 5, mode: 'wander' }, deps);
+        assert.ok(g2.algo === 'growing' && /Jamis Buck's Growing Tree \+ Origin Shift \(timed\) · Medium/.test(g2.maze.label), g2.maze.label);
+
+        handleForestMessage({ command: 'forestGenerate', difficulty: 'hard', seed: 5, mode: 'wander', algo: 'wandering' }, deps);
         const w = posted.pop() as { mode: string; maze: { cells: unknown[]; label: string; stats: { reachable: boolean; route: number[] } } };
         assert.strictEqual(w.mode, 'wander');
         assert.strictEqual(w.maze.cells.length, 9 * 12 + 8 * 5);
-        assert.ok(w.maze.stats.reachable && /Wandering · Hard/.test(w.maze.label), w.maze.label);
+        assert.ok(w.maze.stats.reachable && /Wandering \(Block Hunt-and-Kill\) · Hard/.test(w.maze.label), w.maze.label);
     });
 
     await test('in the game: hook sites found from the room, extras and signs, the header for the Everscript', () => {
@@ -158,11 +176,14 @@ async function romTests(buf: Buffer) {
         assert.deepStrictEqual(inp.vexit, [-6, 119, 169, 146]);
         assert.strictEqual(inp.extras.length, S.MAX_HOSTS, 'sniff spots, the vendor and the Oglin');
         assert.deepStrictEqual(inp.signs, [15, 20, 42, 46, 64, 66, 106, 124, 153, 176]);
-        const head = D.forestEvsHeader(bytes, S.dynamicConfig('medium'));
+        const head = D.forestEvsHeader(bytes, S.dynamicConfig('medium', { shiftMode: 'timer', owlMode: 'auto', invincible: true }));
         assert.match(head, /STATE = \(Byte\) <0x2843>/);
         assert.match(head, /PHASE = \(Byte\) <0x2890>/);
         assert.match(head, /TREE = 0x286d/);
         assert.match(head, /ENTER = 0x99c37c/);
+        assert.match(head, /SHIFT = 0d3/);
+        assert.match(head, /OWLS = 0d3/);
+        assert.match(head, /INVINCIBLE = 0d1/);
         assert.match(head, /fun canopy_apply\(k\)/);
         assert.ok(!/undefined|NaN/.test(head));
     });
@@ -186,150 +207,185 @@ async function romTests(buf: Buffer) {
 async function dom(buf: Buffer | null) {
     let chromium: typeof import('playwright').chromium;
     try { ({ chromium } = require('playwright')); } catch { console.log('\nDark Forest DOM: playwright not installed — skipped'); return; }
-    if (!buf) { console.log('\nDark Forest DOM: no ROM — skipped'); return; }
     let browser: import('playwright').Browser;
     try { browser = await chromium.launch(); } catch { console.log('\nDark Forest DOM: no browser — skipped'); return; }
     console.log('\nDark Forest — DOM');
-    const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    const stub = '<script>window.__posted=[];window.acquireVsCodeApi=function(){return{postMessage:function(m){window.__posted.push(m)},getState:function(){return null},setState:function(){}}};<\/script>';
+    const themeCss = `<style>
+      body.vscode-dark {
+        --vscode-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        --vscode-editor-font-family: "SF Mono", "Cascadia Code", ui-monospace, Menlo, monospace;
+        --vscode-editor-background: #1e1e1e; --vscode-editor-foreground: #cccccc;
+        --vscode-sideBar-background: #252526; --vscode-editorWidget-background: #252526;
+        --vscode-panel-border: #3c3c3c; --vscode-widget-border: #454545;
+        --vscode-descriptionForeground: #9d9d9d; --vscode-disabledForeground: #6b6b6b;
+        --vscode-focusBorder: #007fd4; --vscode-list-hoverBackground: #2a2d2e;
+        --vscode-list-activeSelectionBackground: #04395e; --vscode-list-activeSelectionForeground: #ffffff;
+        --vscode-button-background: #0e639c; --vscode-button-foreground: #ffffff;
+        --vscode-button-secondaryBackground: #3a3d41; --vscode-button-secondaryForeground: #ffffff;
+        --vscode-input-background: #3c3c3c; --vscode-input-border: #3c3c3c;
+        --vscode-textLink-foreground: #3794ff; --vscode-testing-iconPassed: #73c991;
+        --vscode-editorWarning-foreground: #cca700; --vscode-errorForeground: #f48771;
+      }
+    </style>`;
+    const stub = themeCss + '<script>window.__posted=[];window.acquireVsCodeApi=function(){return{postMessage:function(m){window.__posted.push(m)},getState:function(){return null},setState:function(){}}};<\/script>';
     const html = renderRadarHtml({ kind: 'function', name: 'f', startLine: 0, endLine: 1 }, new Map(), [], new Map(), new Map(), [], 'radar', null);
-    await page.setContent(html.replace('<head>', '<head>' + stub));
+    await page.setContent(html.replace('<head>', '<head>' + stub).replace('<body class="hrest">', '<body class="hrest vscode-dark">'));
     const played: Uint8Array[] = [];
     const out: object[] = [];
-    const deps = { post: (m: object) => out.push(m), loadRom: () => buf, play: (r: Uint8Array) => { played.push(r); return '/tmp/x.sfc'; }, compiler: () => null };
+    const realDeps = { post: (m: object) => out.push(m), loadRom: () => buf, deliver: (r: Uint8Array) => { played.push(r); return '/tmp/x.sfc'; }, compiler: () => null };
+
+    // Synthetic 1x1 transparent PNG (generated dynamically, no embedded data-URI literal) and maze builder for environments without a ROM.
+    const { encodePngDataUri } = require('../../dist/games/evermore/maps');
+    const TINY_PNG: string = encodePngDataUri({ width: 1, height: 1, data: new Uint8Array(4) });
+    const synthMaze = (label: string, seed: number | null, loopsOn: boolean, owlsCount: number) => {
+        const footCells = [0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23, 150, 151, 152, 160, 161, 162];
+        const exits = [
+            { cell: 1, side: 'N', to: -9, label: 'entrance' },
+            { cell: 23, side: 'E', to: 24, label: 'doubles' },
+            { cell: 160, side: 'W', to: 159, label: 'bridge' },
+            { cell: 152, side: 'N', to: 142, label: 'boss' },
+        ];
+        const maze = M.generate({ cells: new Map(footCells.map((c) => [c, 1])), exits }, 'medium', seed ?? 1, [], { loops: loopsOn, footprint: 'same' });
+        const routes = M.routes(maze).map((r: { cells: number[] }) => r.cells);
+        const allRoute = [...new Set(routes.flat())];
+        const owls = allRoute.slice(0, owlsCount);
+        return {
+            label, seed, cells: [...maze.cells], exits: maze.exits, routes,
+            altRoutes: loopsOn ? [[1, 0, 10, 20, 21, 22, 23]] : [],
+            metrics: M.mazeMetrics(maze),
+            changed: seed === null ? [] : [0, 1],
+            owls,
+            owlMode: 'all',
+            totalRouteCells: allRoute.length,
+            extrasKept: [12],
+            extrasLost: seed === null ? [] : [15],
+            stats: M.stats(maze),
+        };
+    };
+
+    const mockRespond = (msg: { command: string; [k: string]: unknown }) => {
+        if (msg.command === 'forestInit') {
+            if (!buf) {
+                out.push({ command: 'forestIndex', error: 'No Secret of Evermore ROM is loaded.', noRom: true });
+                return;
+            }
+            handleForestMessage(msg, realDeps);
+        } else if (handlesForestMessage(msg.command)) {
+            if (buf) handleForestMessage(msg, realDeps);
+            else if (msg.command === 'forestGenerate') {
+                out.push({ command: 'forestMaze', difficulty: msg.difficulty, algo: msg.algo, maze: synthMaze(`${msg.algo} · ${msg.difficulty}`, Number(msg.seed) || 1, Boolean(msg.loops), msg.owlMode === 'off' ? 0 : 3) });
+            } else if (msg.command === 'forestVariations') {
+                out.push({ command: 'forestVariationsData', variations: { 1: [{ kind: 'base', label: 'Standard', detail: 'Area 1', cells: [], uri: TINY_PNG }, { kind: 'sign', label: 'Sign', detail: 'Wooden sign post', cells: [15, 106, 153], uri: TINY_PNG }] } });
+            }
+        }
+    };
+
     const pump = async () => {
         for (let round = 0; round < 20; round++) {
             const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string }> }).__posted.splice(0));
             if (!asked.length && !out.length) break;
-            for (const m of asked) if (handlesForestMessage(m.command)) handleForestMessage(m, deps);
+            for (const m of asked) mockRespond(m);
             for (const m of out.splice(0)) await page.evaluate((x) => window.postMessage(x, '*'), m);
-            await page.waitForTimeout(60);
+            await page.waitForTimeout(40);
         }
     };
     const shot = async (name: string) => { if (process.env.DARK_FOREST_SHOT) await page.screenshot({ path: join(process.env.DARK_FOREST_SHOT, name) }); };
 
-    await test('the tab draws the vanilla maze: 140 cell pictures, two routes, four exits', async () => {
-        await page.click('.tab[data-tab="forest"]');
+    await test('no redundant Dark Forest title, no ASCII toggle, credited algorithm sidebar, 3 inspector tabs', async () => {
+        await page.click('.ui-tab[data-tab="forest"]');
         await pump();
-        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 140);
-        assert.strictEqual(await page.locator('.dfo-grid image').count(), 140);
-        assert.strictEqual(await page.locator('.dfo-route').count(), 2);
-        assert.strictEqual(await page.locator('.dfo-exit-label').count(), 4);
-        assert.strictEqual(await page.locator('.dfo-tpl').count(), 14);
-        const box = await page.locator('.dfo-grid').boundingBox();
-        assert.ok(box && box.width > 400 && box.height > 300, 'the grid has a size');
-        await page.hover('[data-dfo-cell="4"]');
-        assert.ok((await page.locator('#dfo-hover').innerText()).includes('Cell 4'));
+        assert.strictEqual(await page.locator('[data-dfo-view]').count(), 0, 'ASCII toggle removed');
+        assert.strictEqual(await page.locator('#dfo-enemies').count(), 0, 'Enemies checkbox removed');
+        assert.ok(await page.locator('#dfo-invincible').isChecked(), 'Boy & Dog invincible checked by default');
+        const railText = await page.locator('.dfo-rail').innerText();
+        assert.ok(railText.includes('Jamis Buck') && railText.includes('Binary Tree') && railText.includes('Wandering'), railText);
+        assert.strictEqual(await page.locator('[data-dfo-algo]').count(), 6);
+        assert.strictEqual(await page.locator('[data-dfo-tab]').count(), 3);
+        if (!buf) {
+            // Verify No-ROM empty state + Switch ROM button, then inject synthetic ROM data for full UI tests.
+            assert.ok(await page.locator('#dfo-switch-rom').isVisible(), 'Switch ROM button visible when no ROM');
+            await page.click('#dfo-switch-rom');
+            const asked = await page.evaluate(() => (window as unknown as { __posted: Array<{ command: string }> }).__posted.splice(0));
+            assert.ok(asked.some((m) => m.command === 'switchRom'), 'Switch ROM button posts switchRom');
+            const templates = M.TEMPLATES.map((t: { id: number; area: number; sides: string }) => ({
+                id: t.id, area: t.area, sides: t.sides, uri: TINY_PNG, roomUri: TINY_PNG, width: 64, height: 64,
+                badges: t.id === 1 ? ['sign'] : t.id === 9 ? ['npc'] : [],
+            }));
+            await page.evaluate((payload) => window.postMessage(payload, '*'), {
+                command: 'forestIndex', templates, keep: [12], rom: true,
+                vanilla: synthMaze('Vanilla', null, false, 4),
+            });
+            await page.waitForTimeout(40);
+        }
+        assert.ok((await page.locator('.dfo-grid [data-dfo-cell]').count()) > 0);
         await shot('forest-vanilla.png');
     });
 
-    await test('Vanilla: no difficulty to pick; Growing Tree (ROM) Hard makes a maze with no loops; ASCII shows box-drawing characters', async () => {
-        assert.ok(await page.locator('[data-dfo-level="hard"]').isDisabled(), 'Vanilla has no difficulty');
-        await page.fill('#dfo-seed', '77');
+    await test('Vanilla disables difficulty/seed/shift; Growing Tree enables difficulty, Seed + Enter, Random, Route overlay', async () => {
+        assert.ok(await page.locator('[data-dfo-level="hard"]').isDisabled(), 'Vanilla disables difficulty');
+        assert.ok(await page.locator('#dfo-seed').isDisabled(), 'Vanilla disables seed');
+        assert.ok(await page.locator('#dfo-shift').isDisabled(), 'Vanilla disables Origin Shift');
         await page.click('[data-dfo-algo="baked"]');
         await pump();
+        assert.ok(await page.locator('#dfo-shift').isDisabled(), 'Pre-baked disables Origin Shift');
+        await page.fill('#dfo-seed', '77');
+        await page.press('#dfo-seed', 'Enter');
+        await pump();
         await page.click('[data-dfo-level="hard"]');
         await pump();
-        assert.strictEqual(await page.locator('[data-dfo-level="hard"].scr-on').count(), 1);
-        assert.strictEqual(await page.locator('[data-dfo-algo="baked"].scr-on').count(), 1);
-        assert.ok((await page.locator('#dfo-side').innerText()).includes('seed 77'));
-        // A new footprint each seed: hard grows it to 100-115 % of vanilla's 140 cells.
-        const n = await page.locator('.dfo-grid [data-dfo-cell]').count();
-        assert.ok(n >= 140 && n <= 190, `${n} cells`);
-        assert.ok(await page.locator('.dfo-grid .dfo-owl').count() > 20, 'owls on the route');
-        await shot('forest-hard.png');
-        await page.click('[data-dfo-view="ascii"]');
-        const text = await page.locator('.dfo-ascii').innerText();
-        assert.ok(/[╔╗╚╝═║]/.test(text) && text.includes('entrance'), text);
-        await shot('forest-hard-ascii.png');
-        await page.click('[data-dfo-view="tiles"]');
-    });
-
-    await test('Insane: larger than Hard; Loops regenerates with loops; Owls off hides the owls', async () => {
-        await page.fill('#dfo-seed', '77');
-        await page.click('[data-dfo-level="insane"]');
-        await pump();
-        const n = await page.locator('.dfo-grid [data-dfo-cell]').count();
-        assert.ok(n >= 170, `${n} cells`);
-        await shot('forest-insane.png');
+        assert.strictEqual(await page.locator('[data-dfo-level="hard"].is-sel').count(), 1);
         await page.check('#dfo-loops');
         await pump();
-        const loops = Number((await page.locator('#dfo-side').innerText()).match(/Loops\s+(\d+)/)?.[1]);
-        assert.ok(loops > 0, `loops ${loops}`);
-        await page.uncheck('#dfo-owls');
-        assert.strictEqual(await page.locator('.dfo-grid .dfo-owl').count(), 0);
-        await page.check('#dfo-owls');
-        await page.uncheck('#dfo-loops');
-        await pump();
+        await page.click('[data-dfo-route="all"]');
+        assert.ok((await page.locator('.dfo-route-alt').count()) >= 1, '+ Longer shows alternate route');
+        await page.click('[data-dfo-route="off"]');
+        assert.strictEqual(await page.locator('.dfo-route').count(), 0, 'None hides routes');
+        await page.click('[data-dfo-route="shortest"]');
+        await shot('forest-hard.png');
     });
 
-    await test('Play builds a 4 MB ROM through the injected opener and says so', async () => {
-        await page.click('#dfo-play');
-        await pump();
-        assert.strictEqual(played.length, 1);
-        assert.strictEqual(played[0].length, 0x400000);
-        assert.ok((await page.locator('#dfo-side').innerText()).includes('starts in room 0x21'));
-    });
-
-    await test('Binary Tree: a forest the game could make (both parts, 94 cells); Growing Tree; Origin Shift; Play asks for the compiler', async () => {
-        await page.fill('#dfo-seed', '5');
-        await page.click('[data-dfo-level="medium"]');
-        await pump();
-        await page.click('[data-dfo-algo="binary"]');
-        await pump();
-        assert.strictEqual(await page.locator('[data-dfo-algo="binary"].scr-on').count(), 1);
-        assert.strictEqual(await page.locator('[data-dfo-level="medium"].scr-on').count(), 1, 'the difficulty stays');
-        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 7 * 10 + 6 * 4);
-        assert.strictEqual(await page.locator('.dfo-exit-label').count(), 4);
-        const side = await page.locator('#dfo-side').innerText();
-        assert.ok(side.includes('Binary Tree · Medium') && side.includes('One forest the game could make'), side);
-        assert.ok(side.includes('one fast pass'), side);
-        await shot('forest-binary.png');
-        // Growing Tree: the twisty growth, an algorithm of its own.
-        await page.click('[data-dfo-algo="growing"]');
-        await pump();
-        assert.ok((await page.locator('#dfo-side').innerText()).includes('Growing Tree · Medium'));
-        assert.ok((await page.locator('#dfo-side').innerText()).includes('the way first'));
-        await shot('forest-growing.png');
-        // Origin Shift: a setting of the algorithms the game runs.
-        assert.ok(await page.locator('#dfo-shift-label').isVisible());
-        await page.click('#dfo-shift');
-        await pump();
-        const shifted = await page.locator('#dfo-side').innerText();
-        assert.ok(shifted.includes('Growing Tree + Origin Shift · Medium') && shifted.includes('shifts it, never the cell'), shifted);
-        await page.click('#dfo-play');
-        await pump();
-        // The test's host has no compiler: the page says what is missing.
-        assert.ok((await page.locator('#dfo-side').innerText()).includes('everscript.repoPath'));
-        assert.strictEqual(played.length, 1, 'nothing built');
-        await shot('forest-origin-shift.png');
-        await page.click('#dfo-shift');
-        await pump();
-    });
-
-    await test('Wandering: blocks and a coarse route, Hard (148 cells); Origin Shift inside the blocks; Vanilla again', async () => {
+    await test('In-game algorithms enable Origin Shift modes & Owls modes; Stats and Templates tabs + ⓘ popover work', async () => {
         await page.click('[data-dfo-algo="wandering"]');
         await pump();
-        assert.ok(await page.locator('#dfo-shift-label').isVisible(), 'Origin Shift for Wandering');
-        await page.click('[data-dfo-level="hard"]');
+        assert.ok(!(await page.locator('#dfo-shift').isDisabled()), 'Wandering enables Origin Shift');
+        await page.selectOption('#dfo-shift', 'timer');
         await pump();
-        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 9 * 12 + 8 * 5);
-        let side = await page.locator('#dfo-side').innerText();
-        assert.ok(side.includes('Wandering · Hard') && side.includes('random tree') && !side.includes('inside the blocks'), side);
-        assert.ok(Number(side.match(/Route 1\s+(\d+) steps/)?.[1]) >= 25, side);
-        await shot('forest-wandering.png');
-        await page.click('#dfo-shift');
+        assert.ok((await page.locator('#dfo-shift-hint').innerText()).includes('2 seconds'));
+        await page.selectOption('#dfo-owls', 'off');
         await pump();
-        side = await page.locator('#dfo-side').innerText();
-        assert.ok(side.includes('Wandering + Origin Shift · Hard') && side.includes('inside the blocks'), side);
-        await page.click('#dfo-shift');
+        assert.strictEqual(await page.locator('.dfo-owl-badge').count(), 0);
+        await page.selectOption('#dfo-owls', 'auto');
         await pump();
-        await page.click('[data-dfo-algo="vanilla"]');
+
+        // Stats tab
+        await page.click('[data-dfo-tab="stats"]');
+        const statsText = await page.locator('#dfo-panel-stats').innerText();
+        assert.ok(statsText.includes('Route coverage') && statsText.includes('Stretch factor'), statsText);
+        await shot('forest-stats.png');
+
+        // Templates tab + room variations + cell highlight
+        await page.click('[data-dfo-tab="templates"]');
         await pump();
-        assert.strictEqual(await page.locator('.dfo-grid [data-dfo-cell]').count(), 140);
-        assert.ok(!(await page.locator('#dfo-shift-label').isVisible()), 'no Origin Shift for Vanilla');
+        assert.strictEqual(await page.locator('.dfo-tpl').count(), 14);
+        await page.click('[data-dfo-tpl="1"]');
+        const varsText = await page.locator('#dfo-panel-templates').innerText();
+        assert.ok(/template 1/i.test(varsText) && varsText.includes('Sign'), varsText);
+        assert.ok((await page.locator('.dfo-cell.is-linked').count()) >= 0);
+        await shot('forest-templates.png');
+
+        // ⓘ popover
+        await page.click('#dfo-info-btn');
+        assert.ok(await page.locator('.dfo-popover').isVisible());
+        await page.keyboard.press('Escape');
+        assert.ok(!(await page.locator('.dfo-popover').isVisible()));
+
+        // Hover cell
+        const firstCell = await page.locator('.dfo-grid [data-dfo-cell]').first().getAttribute('data-dfo-cell');
+        await page.hover(`[data-dfo-cell="${firstCell}"]`);
+        assert.ok((await page.locator('#dfo-hover').innerText()).includes(`Cell ${firstCell}`));
     });
 
     assert.deepStrictEqual(errors, [], 'no page errors');

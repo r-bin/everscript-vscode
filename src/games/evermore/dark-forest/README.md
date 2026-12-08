@@ -1,26 +1,27 @@
 # dark-forest/ — Dark Forest tab
 
-The radar panel's **🌲 Forest** tab: Gothica's Dark Forest maze (room 0x22) read from the user's
-ROM, drawn as a grid of its cell pictures, regenerated at four difficulties (new footprint and exit positions) and played in the
-emulator. How the game stores the maze: [docs/scripts/dark-forest.md](../../../../docs/scripts/dark-forest.md).
+The radar panel's **Forest** tab: Gothica's Dark Forest maze (room 0x22) read from the user's
+ROM, drawn as aligned 64×64 square tiles, regenerated at four difficulties across multiple algorithms
+and variants, and played in the emulator. How the game stores the maze: [docs/scripts/dark-forest.md](../../../../docs/scripts/dark-forest.md).
 
 | Part | What |
 |---|---|
-| Bar | An algorithm, named as in the maze literature (Vanilla; Growing Tree (ROM): searched here, baked into the ROM; made by the game on every visit: Binary Tree, one fast pass; Growing Tree, the way first, twisty; Wandering, our own: blocks and a coarse route, each block a random tree), a difficulty (Easy / Medium / Hard / Insane; none for Vanilla), settings (Origin Shift for the three the game runs: the forest shifts as you walk, inside the blocks for Wandering; Loops, off: a perfect maze; Owls, on: the owl on every route cell, as in vanilla; Enemies), the seed, Generate, Tiles / ASCII, Route, the Export button (▶ Play in emulator by default; Export IPS patch / Export ROM into `exports/` in the extension's global storage: `src/core/webview/ui/export-button.*`) |
-| Middle | The maze: each cell drawn as its template (room 0x22's area with its objects set), part 2 to the right of part 1 with its bridge row level with part 1's exit row, the shortest routes, exits named, a green dot on cells that keep a sniff spot / sign / NPC, an owl on the cells the owl shows in. Hover: cell, template, open sides. ASCII: the same maze in box-drawing characters |
-| Right | Counts (routes vs vanilla, loops, dead ends, changed cells, extras kept), the 14 templates, how the game stores it |
+| Header | Active algorithm + variant pill, `ⓘ` algorithm & room 0x22 storage popover, Difficulty (`Easy` / `Medium` / `Hard` / `Insane`), Export split button (`▶ Play`, `Export IPS`, `Export ROM`: `src/core/webview/ui/export-button.*`) |
+| Left rail | Credited algorithms and selectable variants with schematic glyphs: **Vanilla** (Square USA, 1995 — Original ROM), **Growing Tree** (Jamis Buck — Pre-baked custom shape, Pre-baked vanilla shape, In-Game way-first), **Binary Tree** (Classic — In-Game fast), **Wandering** (Block Hunt-and-Kill — In-Game blocks) |
+| Middle | Aligned 64×64 square-tile maze SVG (with optional shortest and alternate longer routes, owl badges, kept-extra dots, and template highlight rings) + hover cell inspector, or shared No-ROM empty state with `Switch ROM…` |
+| Right tabs | **Settings** (Seed + Random, Origin Shift timing: Never / On enter / On room transition / After time, Owls complexity: By difficulty / 100% / Junctions / 75% / 50% / 25% / Off, Route overlay: None / Shortest / + Longer, Loops, Boy & Dog invincible with enemies on), **Stats** (grid counts, route comparison, longest/alternate routes, shape metrics), **Templates** (14 templates with Sign/Sniff/NPC badges, click to highlight matching cells and inspect full-aspect room variations) |
 
 Files:
-- `model/maze.ts` — templates, a maze (cell → template), paths, stats, the ASCII picture, the generator. Pure.
-- `model/rom.ts` — `readForest` (the maze and the script sites, found from the room's triggers) and `buildForestRom` (the Play ROM, read back before it is returned). Pure.
-- `model/shifting.ts` — the forest the game generates: the reference model (block layout, way-first growth, Origin Shift shifting, lookup, preview). Pure.
-- `model/grow.ts` — growing that tree: fast (one pass toward a corner, the default) or twisty (way first: the way, side passages, the rest; the shape chances by difficulty). Pure.
-- `model/wander.ts` — Wandering: the blocks and coarse-route table the tab writes into the header (`wanderPart`), and the per-block random trees the game grows (`growWander`, `growBlock`; the staircase as fallback) (`growWander`). Pure.
-- `model/dynamic-rom.ts` — its hook sites, the per-ROM Everscript header, the Play ROM from the compiler's IPS. Pure.
-- `evs/dark-forest.evs` — the generator in Everscript (room 0x22's enter script, steps, room change, canopy, owl). `evs-compile.ts` compiles it with the everscript repository's compiler.
-- `model/forest.asm` — a native 65816 variant, not built (kept for later; still the old binary tree with moves).
-- `render.ts` — the template pictures (`../maps`: object states, composite, cut to the area).
-- `host.ts` — `forestInit` / `forestGenerate` / `forestPlay` (with the Export button's `target`); `deliver` (play / IPS / ROM) is injected by `radar-open.ts`.
-- `render-dark-forest-tab.ts`, `webview/` — the pane and the page.
+- `model/maze.ts` — templates, a maze (cell → template), paths, `alternateRoutes`, `mazeMetrics`, `OwlMode` filtering, stats, the ASCII picture, the generator. Pure.
+- `model/rom.ts` — `readForest` and `buildForestRom` (invincibility attribute injection, owl mode filtering, read back before returning). Pure.
+- `model/shifting.ts` — the forest the game generates: the reference model (`ShiftMode`: off / enter / transition / timer, `OwlMode`, `invincible`, lookup, preview). Pure.
+- `model/grow.ts` — growing that tree: fast (one pass toward a corner) or twisty (way first). Pure.
+- `model/wander.ts` — Wandering: blocks and coarse-route table (`wanderPart`), per-block random trees (`growWander`, `growBlock`). Pure.
+- `model/dynamic-rom.ts` — hook sites, per-ROM Everscript header (`SHIFT`, `OWLS`, `INVINCIBLE`), Play ROM from compiler IPS. Pure.
+- `evs/dark-forest.evs` — the generator in Everscript (enter, `forest_shifter` timer thread, steps, room change, canopy, owl, invincibility).
+- `model/forest.asm` — a native 65816 variant, not built (kept for later).
+- `render.ts` — centered 64×64 square-tile pictures (`templatePictures`) + unwarped `roomUri` and `templateVariations` (Sign/Sniff/NPC per template).
+- `host.ts` — `forestInit` / `forestGenerate` / `forestPlay` / `forestVariations`; `deliver` is injected by `radar-open.ts`.
+- `render-dark-forest-tab.ts`, `webview/` — `--ui-*` themed 3-column pane and DOM controller (`dark-forest-tab.dom.ts`).
 
-`tools/dark-forest/walk.mts` plays a built ROM headless (the Boy held invincible) and checks every move against the maze, and the exit it ends at (`--part2`: the second route).
+`tools/dark-forest/walk.mts` plays a built ROM headless and checks every move against the maze and exit (`--part2`: the second route).

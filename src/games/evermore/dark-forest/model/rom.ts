@@ -14,8 +14,8 @@
 import * as vm from '../../script-vm';
 import type { Instruction, Term } from '../../script-vm';
 import { hiromFileOffset as fileOf } from '../../../../platform';
-import { layoutProblems, neighbour, problems, routes, templateOf } from './maze';
-import type { Exit, Maze, Side } from './maze';
+import { layoutProblems, neighbour, problems, routes, selectOwlCells, templateOf } from './maze';
+import type { Difficulty, Exit, Maze, OwlMode, Side } from './maze';
 
 export const FOREST_ROOM = 0x22;
 /** Gothica — the Dark Forest's entrance with the save point, where Play starts. */
@@ -396,7 +396,8 @@ export interface PatchReport {
     /** Per-cell extras turned off because their cell changed template. */
     extrasOff: number[]; extrasKept: number[];
     enemies: boolean;
-    /** Cells the owl shows in (the routes, when owls are on). */
+    invincible: boolean;
+    /** Cells the owl shows in (the routes, filtered by owl mode). */
     owls: number[];
     /** The exits' numbers (`temp[1]` beyond the grid) as written. */
     exits: { label: string; to: number }[];
@@ -408,8 +409,12 @@ export interface BuildOptions {
     seed?: number;
     /** Default on; off: sub 6's roll is 0, no cell spawns any. */
     enemies?: boolean;
-    /** Default on: the owl perches in the canopy of every cell on the routes, as in vanilla; off: no owl. */
-    owls?: boolean;
+    /** Set Boy & Dog INVINCIBLE attribute when entering a cell so enemies stay active without killing a fresh Boy. */
+    invincible?: boolean;
+    /** Default on: the owl perches in the canopy of cells on the routes; or an explicit OwlMode. */
+    owls?: boolean | OwlMode;
+    /** Difficulty used when `owls` is `'auto'`. */
+    difficulty?: Difficulty;
 }
 
 /**
@@ -431,7 +436,8 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: Bui
     // 1. The template chain, as a call into the extension.
     const byTemplate = new Map<number, number[]>();
     for (const [c, t] of maze.cells) byTemplate.set(t, [...(byTemplate.get(t) ?? []), c]);
-    const templateCode = chainCode([...byTemplate].sort((a, b) => a[0] - b[0]).map(([t, cells]) => ({ cells, action: [OP.WRITE_TEMP_WORD, 0x05, 0x00, ...constBytes(t, true)] })));
+    const invBytes = opts.invincible ? [0xa9, 0xd0, 0xe4, 0xa9, 0xd1, 0xe4] : [];
+    const templateCode = chainCode([...byTemplate].sort((a, b) => a[0] - b[0]).map(([t, cells]) => ({ cells, action: [OP.WRITE_TEMP_WORD, 0x05, 0x00, ...constBytes(t, true), ...invBytes] })));
 
     // 2. The canopy: a cell keeps its own while its area keeps its width (areas 1-2 wide, 3-5 narrow), else one its kind uses.
     const wide = (t: number | undefined) => (templateOf(t ?? 0)?.area ?? 0) <= 2;
@@ -454,7 +460,9 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: Bui
     //    A cell that keeps its vanilla canopy keeps its vanilla spot.
     const spotOf = (c: number): number | undefined =>
         canopyOf.get(c) === forest.canopyOf.get(c) && owl.spotOf.has(c) ? owl.spotOf.get(c) : owl.spotOfCanopy.get(canopyOf.get(c)!);
-    const owlCells = opts.owls === false ? [] : [...new Set(routes(maze).flatMap((r) => r.cells))].filter((c) => spotOf(c) !== undefined);
+    const owlMode: OwlMode = typeof opts.owls === 'string' ? opts.owls : opts.owls === false ? 'off' : 'all';
+    const routeCells = routes(maze).flatMap((r) => r.cells);
+    const owlCells = selectOwlCells(maze, routeCells, seed, owlMode, opts.difficulty ?? 'medium').filter((c) => spotOf(c) !== undefined);
     const bySpot = new Map<number, number[]>();
     for (const c of owlCells) { const k = spotOf(c)!; bySpot.set(k, [...(bySpot.get(k) ?? []), c]); }
     const owlCode = chainCode([...bySpot].sort((a, b) => a[0] - b[0]).map(([k, cells]) => ({ cells, action: owl.spots[k].bytes })), owl.hide);
@@ -527,6 +535,7 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: Bui
             cells: maze.cells.size, changed: changed.size, codeAt: busOf(codeFile), codeBytes: templateCode.length + canopyCode.length + owlCode.length,
             extrasOff: [...off].sort((a, b) => a - b), extrasKept: [...kept].sort((a, b) => a - b),
             enemies: opts.enemies !== false,
+            invincible: Boolean(opts.invincible),
             owls: [...owlCells].sort((a, b) => a - b), exits: exitWritten,
             start: { room: BEFORE_ROOM, ...BEFORE_AT },
         },

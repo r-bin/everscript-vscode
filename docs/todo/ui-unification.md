@@ -44,7 +44,7 @@
 ## 3. Tabs onto the shared layer (report §1.2, §7)
 
 - 🟡 Native panels (`ROMs`, `Replay Editor`, `soe:// Check`) + `ui/` foundation first
-- 🟡 S2 baseline: Code, Data, Scripts, then Routes, Forest, Music, World (header in one row + `Filters ▾`; fix `scripts-tab.css:233` 900px collapse)
+- 🟡 S2 baseline: Code, Data, Scripts, then Routes, Music, World (header in one row + `Filters ▾`; fix `scripts-tab.css:233` 900px collapse); ✅ Forest (3-column `--ui-*` layout, credited sidebar, Settings/Stats/Templates tabs, `ⓘ` popover)
 - 🟡 S0 restructure: Scaling, Docs, RNG, Memory (WRAM, Bus, PPU) + Characters
 - 🟡 S1 Map editor and Mana/Terranigma Maps: `--rg-*` → `--ui-*`, light theme, drop `shared-tabs.css` & `hrest hideargs`, align Terra dock order & Evermore BG1/BG2
 - 🟡 S3 Emulator: drop `//@@` splicing, fix hidden Tab 0 `VIEW` & dead `#screen-overlay-bar`, group 14 menu tabs into 5, dynamic keycaps, `confirmAction` + toasts, theme ROM picker & bottom bar
@@ -55,7 +55,7 @@
 - 🔴 **Docs (`docs-tab.js`):** `.replace(/.$/,'')` percentage truncation (`:17`); synchronous 65k loop per slider drag; stale prose; cross-feature `escH` import
 - 🔴 **Memory WRAM & PPU (`shared.js`, `render-memory-tab.ts`, `render-ppu-tabs.ts`):** `rest` pill double-bound; `mkLinks` joins line links without spaces; arg cells click `NaN`; CDL vs `group` border clash; static mock PPU data shown as real; CGRAM `#673900` bug; OAM `1.5x` clip & hover scroll hijack; dead VRAM controls
 - 🔴 **Map Editor & Games (`shell-layout.css`, `rooms/webview/`, `terra/maps/`):** `overflow-x:auto` clips ALL toolbar `[data-tip]` tooltips & filter popups; `.rs-note`/`.rs-error`/`.forced` unstyled; stale lock hint; `z-index:90` timeline over `z-index:60` compact drawers; swapped BG1/BG2 labels
-- 🔴 **World & Dark Forest (`world-tab.dom.ts`, `dark-forest-tab.dom.ts`):** nested room links shadowed by `data-wld-edge`; invalid `font:12px inherit`; hidden `Esc` leak; `#dfo-seed` has no handler & `Generate` overwrites it; Vanilla toggles left enabled
+- 🔴 **World (`world-tab.dom.ts`):** nested room links shadowed by `data-wld-edge`; invalid `font:12px inherit`; hidden `Esc` leak (✅ Forest bugs fixed in Forest `ui-kit` port)
 - 🔴 **Scripts, Data, Routes & Sprites:** `.scr-pal-link` dead + `scrArrive` shadowed; hidden 60 FPS `rAF` loops (Sprites, Scripts Anim/Music) & 60 FPS `innerHTML` thrash (Music); Data capture `mouseleave` tip flicker & stuck `…` palette error; Routes empty row missing `colspan="4"` & global arrow hijack; Sprites mutable read-only stats & colliding `title` + `.evs-rich-tooltip`
 - 🔴 **Emulator (`01-screen.css`, `01-menu.css`, `menu-sound.js`):** dead `#screen-overlay-bar` / unreachable FPS; hidden Tab 0 `VIEW`; broken IDs (`screen-wrapper`, `menu-row-8-1`, `#mon-boy-*`, `#ss-*`); unconfirmed `Reset` / `Delete Character`; `menu-sound.js` ignores `emuMuted`
 - 🔴 **VS Code Chrome & ROMs (`package.json`, `rom-panel.js`):** `openMemoryRadar` missing `category`, `openSettings` double prefix, `table.features` horizontal overflow, `dragleave` flicker

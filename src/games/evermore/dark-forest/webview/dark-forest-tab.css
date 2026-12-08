@@ -1,25 +1,826 @@
-/* Dark Forest tab (src/games/evermore/dark-forest). The pane is also .scr-pane, so it shares the
-   Scripts tab's tool bar and columns; only what this tab adds is here (dfo- prefix). */
-.dfo-pane .scr-body.dfo-body{grid-template-columns:minmax(420px,1.6fr) minmax(280px,1fr)}
-.dfo-seed{width:90px;padding:2px 6px}
-.dfo-play{font-weight:600}
-.dfo-grid-wrap{overflow:auto;max-width:100%}
-.dfo-grid{display:block;max-width:100%;height:auto;background:#000;border-radius:4px}
-.dfo-grid image{image-rendering:pixelated}
-.dfo-frame{fill:none;stroke:rgba(255,255,255,.12);stroke-width:1}
-.dfo-cell{cursor:default}
-.dfo-cell:hover .dfo-frame{stroke:var(--vscode-focusBorder,#007acc);stroke-width:2}
-.dfo-changed .dfo-frame{stroke:rgba(255,205,60,.28)}
-.dfo-extra{fill:rgb(80,200,120);stroke:#000;stroke-width:1}
-.dfo-route{fill:none;stroke:rgba(255,110,80,.85);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.dfo-exit{stroke:rgba(255,110,80,.85);stroke-width:4;stroke-linecap:round}
-.dfo-exit-label{fill:#eee;font:11px var(--vscode-font-family,sans-serif);paint-order:stroke;stroke:#000;stroke-width:3px}
-.dfo-hover{margin-top:8px;font-size:12.5px;min-height:1.4em}
-.dfo-ascii{font:15px/1.15 var(--scr-mono,monospace);margin:0;padding:10px 12px;background:rgba(128,128,128,.08);border:1px solid var(--scr-line);border-radius:4px;user-select:text;white-space:pre;overflow:auto}
-.dfo-stats{display:grid;grid-template-columns:90px 1fr;gap:3px 10px;font-size:12.5px;margin:4px 0 10px}
-.dfo-stats>span:nth-child(odd){color:var(--scr-dim)}
-.dfo-h{margin-top:12px}
-.dfo-legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin:6px 0}
-.dfo-tpl{display:flex;flex-direction:column;align-items:center;gap:2px;font:11px var(--scr-mono,monospace);color:var(--scr-dim)}
-.dfo-tpl img{width:56px;height:56px;object-fit:fill;image-rendering:pixelated;border:1px solid var(--scr-line);border-radius:2px}
-.dfo-owl{font-size:13px;pointer-events:none;paint-order:stroke;stroke:#000;stroke-width:2px}
+/* Dark Forest tab (src/games/evermore/dark-forest). Built on shared --ui-* tokens
+   from src/core/webview/ui/tokens.css so Dark, Light, and High-Contrast themes work cleanly. */
+
+.dfo-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-md);
+  line-height: 1.4;
+  color: var(--ui-fg);
+  background: var(--ui-bg);
+}
+
+/* ── Single header row ─────────────────────────────────────────────────────────────────────────── */
+.dfo-top {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-s-5);
+  padding: var(--ui-s-3) var(--ui-s-4);
+  border-bottom: 1px solid var(--ui-line);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.dfo-top-id {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-3);
+  min-width: 0;
+}
+
+.dfo-active-title {
+  font-size: var(--ui-fs-lg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dfo-active-sub {
+  font-size: var(--ui-fs-sm);
+  color: var(--ui-fg-dim);
+  padding: 1px var(--ui-s-3);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-pill);
+  background: var(--ui-bg-raised);
+  white-space: nowrap;
+}
+
+.dfo-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-3);
+  margin-left: auto;
+}
+
+.dfo-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-r-sm);
+  background: transparent;
+  color: var(--ui-fg-dim);
+  cursor: pointer;
+}
+
+.dfo-icon-btn:hover {
+  color: var(--ui-fg);
+  background: var(--ui-bg-hover);
+}
+
+.dfo-icon-btn.is-sel {
+  color: var(--ui-fg);
+  background: var(--ui-accent-soft);
+  border-color: var(--ui-focus);
+}
+
+/* ── 3-column body ─────────────────────────────────────────────────────────────────────────────── */
+.dfo-body {
+  display: grid;
+  grid-template-columns: minmax(210px, 240px) minmax(320px, 1fr) minmax(270px, 320px);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ── Left algorithm sidebar ────────────────────────────────────────────────────────────────────── */
+.dfo-rail {
+  border-right: 1px solid var(--ui-line);
+  background: var(--ui-bg-raised);
+  overflow-y: auto;
+  padding: var(--ui-s-3) var(--ui-s-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-4);
+  min-width: 0;
+}
+
+.dfo-algo-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-1);
+}
+
+.dfo-algo-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ui-s-2);
+  padding: 0 var(--ui-s-3);
+}
+
+.dfo-algo-title {
+  font-size: var(--ui-fs-sm);
+  font-weight: 600;
+  color: var(--ui-fg);
+}
+
+.dfo-algo-credit {
+  font-size: var(--ui-fs-xs);
+  color: var(--ui-fg-dim);
+  white-space: nowrap;
+}
+
+.dfo-algo-summary {
+  padding: 0 var(--ui-s-3) var(--ui-s-1);
+  font-size: var(--ui-fs-xs);
+  color: var(--ui-fg-dim);
+}
+
+.dfo-algo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dfo-algo-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-s-3);
+  width: 100%;
+  text-align: left;
+  padding: var(--ui-s-2) var(--ui-s-3);
+  border: 1px solid transparent;
+  border-radius: var(--ui-r-sm);
+  background: transparent;
+  color: var(--ui-fg);
+  font-family: var(--ui-font);
+  cursor: pointer;
+  transition: background-color var(--ui-t-fast) var(--ui-ease), border-color var(--ui-t-fast) var(--ui-ease);
+}
+
+.dfo-algo-btn:hover {
+  background: var(--ui-bg-hover);
+}
+
+.dfo-algo-btn.is-sel {
+  background: var(--ui-bg-sel);
+  color: var(--ui-fg-sel);
+  border-color: var(--ui-focus);
+}
+
+.dfo-algo-glyph {
+  flex-shrink: 0;
+  color: var(--ui-fg-dim);
+}
+
+.dfo-algo-btn.is-sel .dfo-algo-glyph {
+  color: var(--ui-fg-sel);
+}
+
+.dfo-algo-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dfo-algo-name {
+  font-size: var(--ui-fs-md);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dfo-algo-desc {
+  font-size: var(--ui-fs-xs);
+  color: var(--ui-fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dfo-algo-btn.is-sel .dfo-algo-desc {
+  color: var(--ui-fg-sel);
+  opacity: 0.85;
+}
+
+/* ── Center stage ──────────────────────────────────────────────────────────────────────────────── */
+.dfo-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--ui-line);
+  padding: var(--ui-s-4) var(--ui-s-5);
+  overflow: auto;
+}
+
+.dfo-mid {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dfo-grid-wrap {
+  overflow: auto;
+  max-width: 100%;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-raised);
+  padding: var(--ui-s-2);
+}
+
+.dfo-grid {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg);
+}
+
+.dfo-grid image {
+  image-rendering: pixelated;
+}
+
+.dfo-frame {
+  fill: none;
+  stroke: var(--ui-line);
+  stroke-opacity: 0.35;
+  stroke-width: 0.8;
+}
+
+.dfo-cell {
+  cursor: default;
+}
+
+.dfo-cell:hover .dfo-frame {
+  stroke: var(--ui-focus);
+  stroke-opacity: 1;
+  stroke-width: 1.8;
+}
+
+.dfo-cell.is-linked .dfo-frame {
+  stroke: var(--ui-accent);
+  stroke-opacity: 1;
+  stroke-width: 2.2;
+}
+
+.dfo-changed .dfo-frame {
+  stroke: var(--ui-warn);
+  stroke-opacity: 0.45;
+}
+
+.dfo-extra {
+  fill: var(--ui-ok);
+  stroke: var(--ui-bg);
+  stroke-width: 1.2;
+}
+
+.dfo-route {
+  fill: none;
+  stroke: var(--ui-err);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dfo-route-alt {
+  fill: none;
+  stroke: var(--ui-info);
+  stroke-width: 2.4;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dfo-exit {
+  stroke: var(--ui-err);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.dfo-exit-label {
+  fill: var(--ui-fg);
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-sm);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--ui-bg);
+  stroke-width: 3px;
+}
+
+.dfo-owl-badge {
+  pointer-events: none;
+}
+
+.dfo-owl-bg {
+  fill: var(--ui-bg);
+  fill-opacity: 0.82;
+  stroke: var(--ui-warn);
+  stroke-width: 1;
+}
+
+.dfo-owl-icon {
+  fill: none;
+  stroke: var(--ui-warn);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dfo-owl-eye {
+  fill: var(--ui-warn);
+  stroke: none;
+}
+
+.dfo-hover {
+  margin-top: var(--ui-s-3);
+  font-size: var(--ui-fs-md);
+  min-height: 1.4em;
+  color: var(--ui-fg);
+}
+
+.dfo-dim {
+  color: var(--ui-fg-dim);
+  font-weight: 400;
+}
+
+.dfo-mono {
+  font-family: var(--ui-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Empty / No-ROM state ──────────────────────────────────────────────────────────────────────── */
+.dfo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-s-4);
+  padding: var(--ui-s-6);
+  text-align: center;
+  color: var(--ui-fg-dim);
+  border: 1px dashed var(--ui-line);
+  border-radius: var(--ui-r-md);
+  min-height: 220px;
+}
+
+.dfo-empty.is-warn {
+  color: var(--ui-warn);
+  border-color: var(--ui-warn);
+}
+
+/* ── Right tabbed inspector ────────────────────────────────────────────────────────────────────── */
+.dfo-inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ui-bg);
+}
+
+.dfo-side-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-bg-raised);
+  flex-shrink: 0;
+}
+
+.dfo-side-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-s-2);
+  padding: var(--ui-s-3) var(--ui-s-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ui-fg-dim);
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-md);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfo-side-tab:hover {
+  color: var(--ui-fg);
+  background: var(--ui-bg-hover);
+}
+
+.dfo-side-tab.is-sel {
+  color: var(--ui-fg);
+  border-bottom-color: var(--ui-accent);
+  background: var(--ui-bg);
+}
+
+.dfo-side-panels {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--ui-s-4);
+}
+
+.dfo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-4);
+}
+
+/* ── Shared controls (buttons, segments, inputs, selects, checks) ──────────────────────────────── */
+.dfo-seg {
+  display: inline-flex;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-sm);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.dfo-seg-full {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+}
+
+.dfo-seg-btn {
+  background: transparent;
+  color: var(--ui-fg-dim);
+  border: 0;
+  padding: var(--ui-s-2) var(--ui-s-4);
+  cursor: pointer;
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-md);
+  white-space: nowrap;
+}
+
+.dfo-seg-btn:hover:not(:disabled) {
+  color: var(--ui-fg);
+  background: var(--ui-bg-hover);
+}
+
+.dfo-seg-btn.is-sel {
+  background: var(--ui-btn2-bg);
+  color: var(--ui-btn2-fg);
+  font-weight: 500;
+}
+
+.dfo-seg-btn:disabled {
+  color: var(--ui-fg-faint);
+  cursor: not-allowed;
+}
+
+.dfo-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-1);
+}
+
+.dfo-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--ui-fs-sm);
+  font-weight: 600;
+  color: var(--ui-fg);
+}
+
+.dfo-credit-tag {
+  font-size: var(--ui-fs-xs);
+  font-weight: 400;
+  color: var(--ui-fg-dim);
+}
+
+.dfo-seed-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-s-2);
+}
+
+.dfo-input,
+.dfo-select {
+  background: var(--vscode-input-background, var(--ui-bg-raised));
+  color: var(--vscode-input-foreground, var(--ui-fg));
+  border: 1px solid var(--vscode-input-border, var(--ui-line-strong));
+  border-radius: var(--ui-r-sm);
+  padding: var(--ui-s-2) var(--ui-s-3);
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-md);
+  min-height: 26px;
+}
+
+.dfo-seed {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--ui-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.dfo-input:disabled,
+.dfo-select:disabled {
+  color: var(--ui-fg-faint);
+  cursor: not-allowed;
+}
+
+.dfo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-2);
+  padding: var(--ui-s-2) var(--ui-s-4);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-btn2-bg);
+  color: var(--ui-btn2-fg);
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-md);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfo-btn:hover:not(:disabled) {
+  background: var(--ui-bg-hover);
+}
+
+.dfo-btn:disabled {
+  color: var(--ui-fg-faint);
+  cursor: not-allowed;
+}
+
+.dfo-btn-primary {
+  background: var(--ui-btn-bg);
+  color: var(--ui-btn-fg);
+  border-color: transparent;
+}
+
+.dfo-btn-primary:hover:not(:disabled) {
+  background: var(--ui-btn-hover);
+}
+
+.dfo-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-2);
+  padding-top: var(--ui-s-1);
+}
+
+.dfo-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-3);
+  color: var(--ui-fg);
+  cursor: pointer;
+  font-size: var(--ui-fs-md);
+}
+
+.dfo-check.is-disabled {
+  color: var(--ui-fg-faint);
+  cursor: not-allowed;
+}
+
+.dfo-hint {
+  font-size: var(--ui-fs-xs);
+  color: var(--ui-fg-dim);
+  min-height: 1.2em;
+}
+
+.dfo-note {
+  font-size: var(--ui-fs-sm);
+  color: var(--ui-fg-dim);
+  background: var(--ui-bg-raised);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-sm);
+  padding: var(--ui-s-3);
+}
+
+.dfo-note.is-warn {
+  color: var(--ui-warn);
+  border-color: var(--ui-warn);
+}
+
+.dfo-pane code {
+  font-family: var(--ui-mono);
+  font-size: var(--ui-fs-sm);
+}
+
+/* ── Stats tab ─────────────────────────────────────────────────────────────────────────────────── */
+.dfo-stat-card {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-raised);
+  padding: var(--ui-s-3) var(--ui-s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-2);
+}
+
+.dfo-stat-h {
+  font-size: var(--ui-fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ui-fg-dim);
+}
+
+.dfo-kv {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--ui-s-1) var(--ui-s-4);
+  font-size: var(--ui-fs-md);
+}
+
+.dfo-kv-k {
+  color: var(--ui-fg-dim);
+}
+
+.dfo-kv-v {
+  font-family: var(--ui-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ui-fg);
+}
+
+/* ── Templates & room variations tab ───────────────────────────────────────────────────────────── */
+.dfo-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--ui-s-2);
+}
+
+.dfo-tpl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-s-1);
+  padding: var(--ui-s-2);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg-raised);
+  color: var(--ui-fg);
+  cursor: pointer;
+  font-family: var(--ui-mono);
+  font-size: var(--ui-fs-xs);
+}
+
+.dfo-tpl:hover {
+  border-color: var(--ui-focus);
+  background: var(--ui-bg-hover);
+}
+
+.dfo-tpl.is-sel {
+  border-color: var(--ui-accent);
+  background: var(--ui-bg-sel);
+  color: var(--ui-fg-sel);
+}
+
+.dfo-tpl img {
+  width: 52px;
+  height: 52px;
+  image-rendering: pixelated;
+  border-radius: 2px;
+}
+
+.dfo-tpl-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  min-height: 15px;
+}
+
+.dfo-badge {
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-xs);
+  padding: 0 var(--ui-s-1);
+  border-radius: 2px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-bg);
+  color: var(--ui-fg-dim);
+}
+
+.dfo-badge-sign {
+  color: var(--ui-warn);
+  border-color: var(--ui-warn);
+}
+
+.dfo-badge-sniff {
+  color: var(--ui-ok);
+  border-color: var(--ui-ok);
+}
+
+.dfo-badge-npc {
+  color: var(--ui-info);
+  border-color: var(--ui-info);
+}
+
+.dfo-vars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-3);
+  border-top: 1px solid var(--ui-line);
+  padding-top: var(--ui-s-3);
+}
+
+.dfo-var-card {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg-raised);
+  padding: var(--ui-s-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-2);
+}
+
+.dfo-var-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-s-2);
+  font-size: var(--ui-fs-md);
+  font-weight: 600;
+}
+
+.dfo-var-detail {
+  font-size: var(--ui-fs-sm);
+  color: var(--ui-fg-dim);
+}
+
+.dfo-var-img {
+  display: block;
+  align-self: flex-start;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px solid var(--ui-line);
+  border-radius: 2px;
+}
+
+/* ── Portal info popover (mounted on document.body) ────────────────────────────────────────────── */
+.dfo-popover {
+  position: fixed;
+  z-index: var(--ui-z-popover);
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(440px, calc(100vh - 24px));
+  overflow-y: auto;
+  background: var(--ui-bg-float);
+  color: var(--ui-fg);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-md);
+  padding: var(--ui-s-4) var(--ui-s-5);
+  box-shadow: 0 6px 20px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-md);
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-3);
+}
+
+.dfo-popover-h {
+  font-size: var(--ui-fs-md);
+  font-weight: 600;
+}
+
+.dfo-popover p {
+  margin: 0;
+  color: var(--ui-fg-dim);
+}
+
+/* ── Focus rings & [hidden] safety ─────────────────────────────────────────────────────────────── */
+.dfo-pane button:focus-visible,
+.dfo-pane input:focus-visible,
+.dfo-pane select:focus-visible,
+.dfo-popover button:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+
+.dfo-panel[hidden],
+.dfo-note[hidden],
+.dfo-popover[hidden] {
+  display: none;
+}
+
+/* ── Responsive collapse ───────────────────────────────────────────────────────────────────────── */
+@media (max-width: 1050px) {
+  .dfo-body {
+    grid-template-columns: minmax(190px, 220px) minmax(260px, 1fr);
+  }
+  .dfo-inspector {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--ui-line);
+  }
+}
+
+@media (max-width: 780px) {
+  .dfo-body {
+    grid-template-columns: 1fr;
+  }
+  .dfo-rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .dfo-stage {
+    border-right: 0;
+  }
+}

@@ -166,8 +166,9 @@ it is always one of the 14 templates.
 then teleports it (`teleport_tile(temp[13], (x, y))`) to one of 11 spots when the cell is in that
 spot's list. Otherwise it hides it (`animate(temp[13], $10, 4)` at `$99:BA57`). In vanilla the
 lists hold exactly the 47 cells of the two routes, and each spot goes with a canopy choice: the
-owl perches in the branches hanging over the screen. With **Owls** on (the default), Play puts it
-on every cell of the new routes. A cell that keeps its vanilla canopy keeps its vanilla spot.
+owl perches in the branches hanging over the screen. With **Owls** enabled (default **By difficulty**:
+Easy 100%, Medium 75%, Hard 50%, Insane 25%; or explicit 100%, Junctions only, 75%, 50%, 25%, Off),
+Play puts it on the matching route cells. A cell that keeps its vanilla canopy keeps its vanilla spot.
 Otherwise the cell gets the spot vanilla uses most with its canopy (all 12 canopy choices have
 one). Off, it is hidden everywhere.
 
@@ -195,8 +196,10 @@ patch of it, to `exports/` in the extension's global storage instead of playing 
    them for cells 0 and 3. Once a maze changed cell 0 (only a new footprint has one), the
    "no enemies" test became `arg[0] == -1`, so with enemies off every cell spawned them, and the
    walk test died at a random cell.
-6. Enemies off (the default): sub 6's `random() & 3` becomes `0`, so no cell spawns any. A Boy
-   fresh from the intro dies to the forest's drakes in a few cells.
+6. Enemies & invincibility: by default the tab leaves enemies active and injects
+   `attribute_bit(boy(), 0x14); attribute_bit(dog(), 0x14);` (`INVINCIBLE`, `+$10` bit `$0002`) into
+   the template lookup so a Boy fresh from the intro survives without disabling enemy spawns.
+   Direct `buildForestRom(..., { enemies: false })` still supports writing sub 6's `random() & 3` as `0`.
 7. The intro's first script code (`$92:E0CA`) becomes `load_map(14, 33, 0x21); end`: the game
    starts in front of the way into the forest.
 
@@ -206,12 +209,12 @@ A maze the game generates itself on every visit (no maze in the ROM, optional sh
 
 ## 6. The forest the game generates
 
-The tab's bar is an **algorithm**, a **difficulty** and **settings** (v0.513.0; names v0.514.0). The
-algorithms carry the names they have in the maze literature: Vanilla is the ROM's maze; **Growing Tree
-(ROM)** is §5's (searched in the tab, baked into the ROM). With **Binary Tree** (Fast below), **Growing
-Tree** (Twisty below) or **Wandering** (our own, below), Play writes no maze. **Origin Shift** (CaptainLuma,
-2023; *Shifting* below) is a setting of those three, not an algorithm: off, the forest stays as it was
-made until you leave (until v0.514.0 Drifting was Fast plus shifting, and Wandering always shifted). Room 0x22's enter
+The tab's left sidebar lists the algorithms with credits and sub-variants: Vanilla (`Square USA, 1995`),
+**Growing Tree** (`Jamis Buck`: Pre-baked custom shape §5, Pre-baked vanilla shape, In-Game way-first),
+**Binary Tree** (`Classic`: In-Game fast), and **Wandering** (`Block Hunt-and-Kill`: In-Game blocks).
+**Origin Shift** (`CaptainLuma, 2023`; *Shifting* below) is a timing setting for the three in-game
+algorithms: Never, On enter (pre-stirred after generation), On room transition (every step), or
+After time (periodic `forest_shifter` async thread). Room 0x22's enter
 script generates one on every visit, in **Everscript**
 (`src/games/evermore/dark-forest/evs/dark-forest.evs`), into a block of the temp area. The room
 change looks every cell up in that block. Leaving loads another room, and the room load clears the

@@ -117,6 +117,199 @@ export function routes(maze: Maze): { from: Exit; to: Exit; cells: number[] }[] 
 
 export interface MazeStats { cells: number; links: number; loops: number; deadEnds: number; junctions: number; route: number[]; reachable: boolean }
 
+export type OwlMode = 'auto' | 'all' | 'junctions' | '75' | '50' | '25' | 'off';
+export type ResolvedOwlMode = Exclude<OwlMode, 'auto'>;
+
+const AUTO_OWL_BY_DIFFICULTY: Record<Difficulty, ResolvedOwlMode> = {
+    easy: 'all',
+    medium: '75',
+    hard: '50',
+    insane: '25',
+};
+
+export function resolveOwlMode(mode: OwlMode, difficulty: Difficulty): ResolvedOwlMode {
+    return mode === 'auto' ? AUTO_OWL_BY_DIFFICULTY[difficulty] : mode;
+}
+
+/** Deterministic per-cell owl visibility matching the SNES VM formula (`((cell * 37 + seed) >> 2) & 3`). */
+export function owlKeepCell(cell: number, templateId: number, seed: number, resolved: ResolvedOwlMode): boolean {
+    if (resolved === 'off') return false;
+    if (resolved === 'all') return true;
+    if (resolved === 'junctions') return templateId === 6 || templateId === 10 || templateId === 11 || templateId === 12;
+    const h = ((((cell * 37 + (seed & 0xffff)) & 0xffff) >> 2) & 3);
+    if (resolved === '75') return h !== 0;
+    if (resolved === '50') return h >= 2;
+    return h === 3;
+}
+
+export function selectOwlCells(maze: Maze, routeCells: number[], seed: number, mode: OwlMode, difficulty: Difficulty): number[] {
+    const resolved = resolveOwlMode(mode, difficulty);
+    if (resolved === 'off') return [];
+    const uniq = [...new Set(routeCells)].sort((a, b) => a - b);
+    return uniq.filter((c) => owlKeepCell(c, maze.cells.get(c) ?? 0, seed, resolved));
+}
+
+/**
+ * Alternate longer simple routes through each part of `maze` (only present when the part has loops).
+ * Prunes dead-end trees and contracts degree-2 chains so DFS stays fast even on large grids with loops.
+ */
+export function alternateRoutes(maze: Maze, maxPerPart = 3): number[][] {
+    const out: number[][] = [];
+    for (const r of routes(maze)) {
+        if (r.cells.length < 2) continue;
+        const from = r.from.cell, to = r.to.cell;
+        const comp = [...distances(maze, from).keys()];
+        const adj = new Map<number, Set<number>>();
+        let degSum = 0;
+        for (const c of comp) {
+            const ns = new Set(links(maze, c));
+            adj.set(c, ns);
+            degSum += ns.size;
+        }
+        const partLoops = (degSum / 2) - comp.length + 1;
+        if (partLoops <= 0) continue;
+
+        // Prune degree-1 vertices (except endpoints).
+        const queue = comp.filter((c) => c !== from && c !== to && (adj.get(c)?.size ?? 0) <= 1);
+        while (queue.length) {
+            const c = queue.pop()!;
+            const ns = adj.get(c);
+            if (!ns) continue;
+            for (const n of ns) {
+                const nSet = adj.get(n);
+                if (!nSet) continue;
+                nSet.delete(c);
+                if (n !== from && n !== to && nSet.size === 1) queue.push(n);
+            }
+            adj.delete(c);
+        }
+
+        // Contract degree-2 vertices (except endpoints) into multiedges storing intermediate cells.
+        interface CEdge { to: number; via: number[] }
+        const cAdj = new Map<number, CEdge[]>();
+        for (const [c, ns] of adj) cAdj.set(c, [...ns].map((n) => ({ to: n, via: [] })));
+        for (const c of [...cAdj.keys()]) {
+            if (c === from || c === to) continue;
+            const edges = cAdj.get(c);
+            if (!edges || edges.length !== 2) continue;
+            const [e0, e1] = edges;
+            if (e0.to === e1.to) continue; // Keep at least one intermediate node on a self-cycle to preserve simple paths.
+            const merged01: CEdge = { to: e1.to, via: [...e0.via.slice().reverse(), c, ...e1.via] };
+            const merged10: CEdge = { to: e0.to, via: [...e1.via.slice().reverse(), c, ...e0.via] };
+            const list0 = cAdj.get(e0.to);
+            if (list0) {
+                const idx = list0.findIndex((x) => x.to === c && x.via.length === e0.via.length);
+                if (idx >= 0) list0.splice(idx, 1, merged01);
+            }
+            const list1 = cAdj.get(e1.to);
+            if (list1) {
+                const idx = list1.findIndex((x) => x.to === c && x.via.length === e1.via.length);
+                if (idx >= 0) list1.splice(idx, 1, merged10);
+            }
+            cAdj.delete(c);
+        }
+
+        const shortestKey = r.cells.join(',');
+        const found: number[][] = [];
+        const visitedNodes = new Set<number>([from]);
+        const curCells: number[] = [from];
+        let dfsSteps = 0;
+
+        const dfs = (u: number): void => {
+            if (found.length >= 128 || ++dfsSteps > 10_000) return;
+            if (u === to) {
+                if (curCells.join(',') !== shortestKey) found.push([...curCells]);
+                return;
+            }
+            const edges = [...(cAdj.get(u) ?? [])].sort((a, b) => b.via.length - a.via.length);
+            for (const e of edges) {
+                if (visitedNodes.has(e.to)) continue;
+                // Avoid revisiting any intermediate cell in contracted edges.
+                if (e.via.some((v) => visitedNodes.has(v))) continue;
+                visitedNodes.add(e.to);
+                for (const v of e.via) visitedNodes.add(v);
+                const prevLen = curCells.length;
+                curCells.push(...e.via, e.to);
+                dfs(e.to);
+                curCells.length = prevLen;
+                for (const v of e.via) visitedNodes.delete(v);
+                visitedNodes.delete(e.to);
+            }
+        };
+        dfs(from);
+
+        found.sort((a, b) => b.length - a.length);
+        const seenSets = new Set<string>();
+        let kept = 0;
+        for (const p of found) {
+            const setKey = [...p].sort((a, b) => a - b).join(',');
+            if (seenSets.has(setKey)) continue;
+            seenSets.add(setKey);
+            out.push(p);
+            if (++kept >= maxPerPart) break;
+        }
+    }
+    return out;
+}
+
+export interface MazeMetrics {
+    cover: number;
+    reach: number;
+    stretch: number;
+    avgRun: number;
+    turns: number;
+    longestRoute: number[];
+    altRouteCount: number;
+}
+
+/** Shape and exploration metrics computed from the maze's shortest and alternate routes. */
+export function mazeMetrics(maze: Maze): MazeMetrics {
+    const r = routes(maze);
+    const routeSet = new Set(r.flatMap((x) => x.cells));
+    const total = Math.max(1, maze.cells.size);
+    const cover = routeSet.size / total;
+
+    let near = 0;
+    for (const c of maze.cells.keys()) {
+        const cr = Math.floor(c / 10), cc = c % 10;
+        let hit = false;
+        for (const rc of routeSet) {
+            if (Math.abs(Math.floor(rc / 10) - cr) <= 1 && Math.abs((rc % 10) - cc) <= 1) { hit = true; break; }
+        }
+        if (hit) near++;
+    }
+    const reach = near / total;
+
+    let totalSteps = 0, totalManhattan = 0, turns = 0, segments = 0;
+    for (const part of r) {
+        const cells = part.cells;
+        if (cells.length >= 2) {
+            totalSteps += cells.length - 1;
+            const a = cells[0], b = cells[cells.length - 1];
+            totalManhattan += Math.abs(Math.floor(a / 10) - Math.floor(b / 10)) + Math.abs((a % 10) - (b % 10));
+            segments++;
+            for (let i = 2; i < cells.length; i++) {
+                if (cells[i] - cells[i - 1] !== cells[i - 1] - cells[i - 2]) { turns++; segments++; }
+            }
+        }
+    }
+    const stretch = totalManhattan > 0 ? totalSteps / totalManhattan : 0;
+    const avgRun = segments > 0 ? totalSteps / segments : 0;
+
+    const alts = alternateRoutes(maze, 8);
+    const longestRoute = r.map((part) => {
+        let best = Math.max(0, part.cells.length - 1);
+        for (const alt of alts) {
+            if (alt[0] === part.from.cell && alt[alt.length - 1] === part.to.cell) {
+                best = Math.max(best, alt.length - 1);
+            }
+        }
+        return best;
+    });
+
+    return { cover, reach, stretch, avgRun, turns, longestRoute, altRouteCount: alts.length };
+}
+
 export function stats(maze: Maze): MazeStats {
     let degreeSum = 0, deadEnds = 0, junctions = 0;
     for (const c of maze.cells.keys()) {
