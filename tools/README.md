@@ -9,6 +9,8 @@ Node 26 runs the `.mts` files directly. Tools find a ROM through the ROM library
 | `check-legal.mts` | No game data, other projects' code or home paths (tree, staged, history) | `npm run check:legal` |
 | `check-knowledge.mts` | Every address in code has a knowledge entry; coverage of the CDL | `npm run check:knowledge` |
 | `check-ai-context.mts` | AI files within budget; no broken links in any Markdown | `npm run check:ai-context` |
+| `check-ui.mts` | UI debt ratchet (raw hex, `!important`, `<10px` fonts, inline `style=`, command lint) | `npm run check:ui` |
+| `ui/shoot.mts` | Captures Dark, Light, and No-ROM webview screenshots outside the repo ([README](ui/README.md)) | `node tools/ui/shoot.mts --out <dir>` |
 | `*.baseline.json`, `*.allow.json` | Known findings of the checks; they only shrink | `--baseline` on each check |
 | `roms.js`, `rom.js` | The ROM library from the command line; how tools find a ROM | `npm run roms` |
 | `heat/` | Read the SoC temperature without sudo; run a command held at a die temperature (pause/resume its process group) ([README](heat/README.md)) | `npm run heat`, `npm run govern -- <cmd>` |

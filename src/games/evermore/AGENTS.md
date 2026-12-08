@@ -1,7 +1,7 @@
 # src/games/evermore — agent rules
 
 Kind: **game** (`docs/architecture/multi-game.md` §2). What is where: [README.md](README.md).
-Related skills: `architecture`, `game-knowledge`, `map-format`, `memory-map`.
+Related skills: `architecture`, `game-knowledge`, `map-format`, `memory-map`, `ui-kit`.
 
 ## Owns
 - Everything about Secret of Evermore; each folder's `AGENTS.md` says what it owns.
@@ -18,3 +18,4 @@ Related skills: `architecture`, `game-knowledge`, `map-format`, `memory-map`.
 - Facts come from the game itself and are written down (root AGENTS.md §0.1, §0.2): addresses in
   `localizations/knowledge/`, formats in `docs/map-format/`, `docs/entities/`.
 - Address facts are for the base variant (`us`); other releases go through `variants.json`.
+- New or ported webview tabs follow the `ui-kit` skill (`src/core/webview/`), keeping only layout and Evermore domain tokens locally.

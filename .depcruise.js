@@ -51,6 +51,20 @@ module.exports = {
       to: { path: '^(src|dist)/games/' },
     },
     {
+      name: 'webview-is-game-neutral',
+      comment: 'core/webview/ is game-neutral: it imports only itself and platform/ helpers.',
+      severity: 'error',
+      from: { path: '^src/core/webview/' },
+      to: { path: '^(src|dist)/(?!core/webview/|platform/)' },
+    },
+    {
+      name: 'no-webview-to-vscode',
+      comment: 'core/webview/ stays host/browser pure without direct vscode API imports.',
+      severity: 'error',
+      from: { path: '^src/core/webview/' },
+      to: { path: '^vscode$' },
+    },
+    {
       name: 'games-stay-apart',
       comment: 'A game never imports another game (the only bridge is games/<game>/imports/<other>/).',
       severity: 'error',
@@ -126,10 +140,10 @@ module.exports = {
 
     {
       name: 'code-tab-no-imports',
-      comment: 'The Code tab reads soe://rom/code/ only, through the read and open extension.js injects; it imports nothing in src/.',
+      comment: 'The Code tab reads soe://rom/code/ only, through the read and open extension.js injects; it imports only itself and core/webview/.',
       severity: 'error',
       from: { path: '^src/games/evermore/code-tab/' },
-      to: { path: '^src/', pathNot: '^src/games/evermore/code-tab/' },
+      to: { path: '^src/', pathNot: ['^src/games/evermore/code-tab/', '^src/core/webview/'] },
     },
 
     {
@@ -240,10 +254,10 @@ module.exports = {
 
     {
       name: 'map-editor-shell-is-game-neutral',
-      comment: 'The shared editor shell (frame, rail, layout, zoom/pan, pill, status bar, dock) knows no game: it imports nothing from src/ outside itself.',
+      comment: 'The shared editor shell (frame, rail, layout, zoom/pan, pill, status bar, dock) knows no game: it imports only itself and core/webview/.',
       severity: 'error',
       from: { path: '^src/core/map-editor/shell/' },
-      to: { path: '^src/(?!core/map-editor/shell/)' },
+      to: { path: '^src/(?!core/(map-editor/shell|webview)/)' },
     },
 
     {

@@ -22,12 +22,11 @@
 
 > Budget note (`check:ai-context` allowlist is empty): `map-editor-rules` is at 194/200, `webview-dom-safety` at 195/200, `src/core/emulator/AGENTS.md` at 69/70 — trim slightly before adding cross-links.
 
-- 🟡 Skill `ui-kit`: tokens, components, 8-state highlight model, portal popover rule, glossary, how to add a tab, how to check it
-- 🟡 `src/core/webview/AGENTS.md` (missing today)
-- 🟡 `feature-validation` §2 and `webview-dom-safety`: point to `ui-kit`; dark + light + no-ROM screenshots count as "checked"
-- 🟡 `AGENTS.md` §0.7 and §3, `src/games/evermore/AGENTS.md`, each tab's AGENTS.md: "layout and domain tokens only"
-- 🟡 `npm run check:ui`: ratchet on hex literals, `!important`, inline colour `style=`, off-scale font sizes, unscoped element selectors, `package.json` command lint (baseline may only fall)
-- 🟡 `tools/ui/shoot.mts`: every tab in dark, light and without a ROM, into a folder outside the repo
+- ✅ Skill `ui-kit`: tokens, components, 8-state highlight model, portal popover rule, glossary, how to add/port a tab, how to check it (`.agents/skills/ui-kit/SKILL.md`)
+- ✅ `src/core/webview/AGENTS.md` + `README.md` + `.depcruise.js` game-neutrality rules
+- ✅ `feature-validation` §2, `webview-dom-safety` §9, `release-ritual`, `AGENTS.md`, `AI_ARCHITECTURE_GUIDE.md`, and game `AGENTS.md`s updated to enforce `ui-kit`
+- ✅ `npm run check:ui` (`tools/check-ui.mts` + `tools/check-ui.baseline.json`): ratchet on hex literals, `!important`, inline `style=`, `<10px` fonts, command lint
+- ✅ `tools/ui/shoot.mts`: captures every tab in dark, light, and without a ROM into a folder outside the repo
 
 ## 2. Shared code (`src/core/webview/ui/`; report §4)
 

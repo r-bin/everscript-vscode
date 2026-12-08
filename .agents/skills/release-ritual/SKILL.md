@@ -34,6 +34,7 @@ workflow.
    npm run check:dup                   # no clone of 30+ lines (jscpd)
    npm run check:knowledge             # no new WRAM/ROM address in code without a knowledge entry (Terranigma code: named in docs/terra/)
    npm run check:ai-context            # AI files within budget, their links resolve
+   npm run check:ui                    # UI tokens/hex/inline-style/!important ratchet (never raise baseline)
    ```
    All of these must pass before proceeding (`check:deps` warnings are reported, errors fail).
    The legal, knowledge and AI-context checks keep a baseline / allow list of known findings in

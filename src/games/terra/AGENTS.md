@@ -1,6 +1,6 @@
 # src/games/terra — agent rules
 
-Kind: **game** module (see `AI_ARCHITECTURE_GUIDE.md` §2, `docs/architecture/multi-game.md` §3). What it holds: [README.md](README.md).
+Kind: **game** module (see `AI_ARCHITECTURE_GUIDE.md` §2, `docs/architecture/multi-game.md` §3). What it holds: [README.md](README.md). Related skills: `supported-games`, `ui-kit`.
 
 ## Owns
 - Everything Terranigma: the descriptor, the decoder, `terra://`, the Maps panel. Facts live in `docs/terra/README.md`
@@ -27,7 +27,7 @@ Kind: **game** module (see `AI_ARCHITECTURE_GUIDE.md` §2, `docs/architecture/mu
 - A room that keeps parts from before is drawn after the closest earlier rooms that load them, and the page says so
   (it is a guess: the game has whatever room the player came from). Never invent a map for a room without one.
 - A map is only "working" when it renders in the shared editor (`maps/`) as in the game (`feature-validation` skill;
-  `tools/terra/check-room.mts`).
+  `tools/terra/check-room.mts`). New or ported webviews follow `ui-kit` (`src/core/webview/`), keeping only layout and Terranigma domain tokens locally.
 
 ## Tests
 - `tests/terra/terra-maps-model.test.mts` (unit), `terra-rom.test.mts` (rom: also every `code.ts` listing decodes to its

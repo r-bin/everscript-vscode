@@ -1,0 +1,14 @@
+# src/core/webview/ — Shared Webview Helpers & UI Layer
+
+Contract and dependency rules: [AGENTS.md](AGENTS.md).
+Design audit and shared UI specification: [docs/ui/report.md](../../../docs/ui/report.md) · Work list: [docs/todo/ui-unification.md](../../../docs/todo/ui-unification.md).
+
+## Files
+
+| File | Role |
+|---|---|
+| `html.ts` | `escapeHtml` for host-rendered HTML strings |
+| `page-bundle.ts` | Loads/locates esbuild webview bundles from `dist/webview/<name>.js` |
+| `page-file.ts` | Reads HTML/CSS/JS parts from disk (`//@@key` substitution; legacy helper) |
+| `editor-page.ts` | Shared stylesheet list, script bundle order, and HTML template filler for map editor pages |
+| `shared.css`, `shared-map-editor.css`, `shared-tabs.css` | Legacy shared stylesheets being retired into `ui/` (`ui-kit` skill) |

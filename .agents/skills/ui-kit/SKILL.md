@@ -1,0 +1,65 @@
+---
+name: ui-kit
+description: Use when creating a webview/tab or porting a tab to the new layout: shared --ui-* tokens, components, 8-state highlights, ⓘ popovers, glossary names, light/dark parity, and check:ui.
+applyTo: "src/**/webview/**,src/core/webview/**,src/games/**"
+---
+
+# Skill: UI Kit & "New Layout" Standard
+
+Apply this skill whenever creating a new webview, tab, or panel, or when asked to **port an existing tab to the "new layout"**.
+Reference architecture & catalog: `docs/ui/report.md`, `docs/todo/ui-unification.md`, and `docs/todo/overlay-and-ui-parity.md`.
+
+---
+
+## 1. Design Laws (What Every "New Layout" Page Must Satisfy)
+
+1. **Theme-following tokens (`--ui-*`):**
+   - Derive all colours, surfaces, borders, text, and status accents from `--vscode-*` variables in `src/core/webview/ui/` (`tokens.css`) so Dark, Light, and High-Contrast themes work automatically.
+   - **Never** hardcode theme hexes (`#101010`, `#1c1c1c`, `#fff`, …) or inline `style="color:..."` / `background:...` in tab CSS or TS/JS.
+   - Per-game semantic colours (step-on trigger, B-trigger, exit, object, enemy) belong in `src/games/<game>/webview/` (`tokens.css`) as `--ui-role-*` (synced with `overlay-tokens.json`), never ad-hoc per tab.
+   - `<canvas>` and `<svg>` code reads computed `--ui-*` values at runtime and re-renders on `body` theme class changes (`readUiTokens()`).
+
+2. **Typography & contrast:**
+   - Use `--ui-font` (`--vscode-font-family`) for all chrome, headings, prose, buttons, and rail rows.
+   - Use `--ui-mono` (`--vscode-editor-font-family`, with `tabular-nums`) **strictly for data**: addresses, hex bytes, coordinates, disassembly, `.evs` code, and aligned numeric columns.
+   - Type scale: `10 / 11 / 12 / 14 / 16 px` (`10 px` minimum floor for HTML chrome). Establish hierarchy by size, weight, and `--ui-fg-dim`, **never** by `opacity < 0.6`.
+
+3. **Layout & responsive grid:**
+   - **One header row max:** `title · view segmented control · search · spacer · Filters ▾ / ⋯ overflow · at most 1 primary button`. Never stack 2–3 filter/toolbar bars.
+   - **Standard pane structure:** 2- or 3-column grid (`rail · detail · preview/inspector`) with `min-width: 0` on flex/grid children (`webview-dom-safety` §7) and a responsive narrow collapse (`@media (max-width: 900px)`). Never let tab-specific selectors beat the collapse selector in specificity.
+   - **No unscoped global rules:** Never style bare `table`, `th`, `td`, `h2`, or `button` in shared/tab CSS; opt in with explicit classes. Always pair custom `display` rules on hideable nodes with `[hidden] { display: none !important; }`.
+
+4. **Controls & the 8-state highlight model:**
+   - Reserve primary button fill (`--vscode-button-background`) for **one primary CTA per view** — never for small toggles, scale buttons, or direction grids.
+   - Filter chips stay outlined when off (never `opacity: 0.3` / `0.35`, which reads as disabled); disabled controls keep a clear cursor and explain *why* in their tooltip.
+   - Use real `<button>`, `<a>`, `<input>` (or `tabindex="0"` + `keydown` + ARIA role) and keep `:focus-visible` visible (`2px solid var(--ui-focus)`) on every interactive control.
+   - Use the shared highlight grammar instead of inventing `.on`/`.sel`/`.active` variants:
+     `is-hover` · `is-sel` (always pair `--ui-bg-sel` with `--ui-fg-sel`) · `is-linked` (row ↔ map hover) · `is-current` · `is-changed` · `is-err` / `is-warn` / `is-guess` · `ui-flash` (jump target).
+
+5. **Low barrier & progressive disclosure (`ⓘ` popovers):**
+   - **Surface:** Plain-English labels, current state, and primary controls only. Move raw WRAM/ROM offsets, formulas, methodologies, and colour legends out of permanent `.rs-note` / `.sc-note` paragraphs.
+   - **Fast 1-line tooltip (`data-tip`):** Plain text explanation of a control.
+   - **Rich `ⓘ` / term / address popover:** Portal-mounted on `document.body` (never inside `overflow: auto` / `overflow-x: auto` bars that clip popups), closes on `Escape` and outside click, reachable by keyboard, and never paired with a colliding native `title=` attribute. Carries formulas, hex evidence, previews, and `soe://` links (`vfs-and-knowledge`).
+
+6. **Honest states, confirmations & motion:**
+   - Use one standard empty / loading / no-ROM component with a plain sentence and a direct action button (`Switch ROM…`, `Open Emulator…`). Never invent fake placeholder data when no ROM is loaded.
+   - Gate destructive actions (`Reset`, `Delete`, `Clear`) behind a two-step inline confirmation; show non-blocking toasts for one-shot actions; check `emuMuted` before playing UI audio.
+   - Keep motion purposeful and lightweight (`120ms` pane/popover fade, `200ms` selection ease, `ui-flash`), zero under `prefers-reduced-motion: reduce`, and pause `requestAnimationFrame` loops when a tab is hidden.
+
+7. **Naming, chrome & security:**
+   - **Title Case** for tabs and primary buttons; **Sentence case** for labels, checkboxes, and empty states; **American English** (`Favorites`, `Color`); **monochrome Codicons / SVGs** instead of raw emojis or `[B]`/`[X]`. Never repeat top-level tab names inside sub-views.
+   - Commands in `package.json` set `"category": "Everscript"`, never repeat `"Everscript"` in `"title"`, and end prompt-opening titles with `…`. Notifications prefix `Everscript: `.
+   - Webviews must set a strict CSP + nonce, load assets via `asWebviewUri` or `tools/bundle-pages.mts` (`*.dom.ts` in `tsconfig.webview.json`), and update scope/data via `postMessage` rather than rebuilding `webview.html`.
+
+---
+
+## 2. Porting an Existing Tab to the "New Layout" (Checklist)
+
+1. **Audit first:** Read the tab's section in `docs/ui/report.md` §3 and `docs/todo/ui-unification.md` §4; fix every listed DOM/CSS/event bug as part of the port.
+2. **Adopt shared CSS/UI & domain tokens:** Load `src/core/webview/ui/` (`tokens.css`, `base.css`, `components.css`) when ready; strip per-tab `--scr`/`--mu`/`--rom`/`--ppu`/`--rg` aliases, raw hexes, `!important`s, and `< 10px` fonts; keep game-specific colours in `src/games/<game>/webview/` (`tokens.css`).
+3. **Declutter layout & prose:** Collapse multi-row headers to 1 row + `Filters ▾` / `⋯`; move inline manuals/legends into `ⓘ` popovers; align labels with the glossary and `src/core/roms/webview/rom-panel.js`.
+4. **Unify states & accessibility:** Switch to `is-*` classes, add `:focus-visible` and keyboard navigation, wire the shared empty/no-ROM state, and stop hidden `rAF` / DOM loops on tab hide.
+5. **Validate empirically (`feature-validation` §2):**
+   - Run `npm run check:ui` (lower `tools/check-ui.baseline.json` via `node tools/check-ui.mts --baseline`).
+   - Run `npm run typecheck`, `npm run check:deps`, and `npm run test:dom`.
+   - Capture Dark, Light, and No-ROM screenshots outside the repo with `node tools/ui/shoot.mts --out <dir-outside-repo> --tabs <id>` and inspect them visually. Never commit screenshots.

@@ -1,0 +1,366 @@
+{
+ "//": "UI debt baseline (docs/ui/report.md §5). Only shrinks: node tools/check-ui.mts --baseline",
+ "files": {
+  "package.json": {
+   "cmdLint": 2
+  },
+  "src/core/emulator/webview/cdl-float.css": {
+   "hex": 7
+  },
+  "src/core/emulator/webview/cdl.css": {
+   "hex": 16,
+   "offScaleFont": 1
+  },
+  "src/core/emulator/webview/emulator-panels.css": {
+   "hex": 10,
+   "offScaleFont": 2
+  },
+  "src/core/emulator/webview/emulator-profile.css": {
+   "important": 1
+  },
+  "src/core/emulator/webview/fps.css": {
+   "hex": 2
+  },
+  "src/core/emulator/webview/menu-style/01-menu.css": {
+   "hex": 26,
+   "important": 14
+  },
+  "src/core/emulator/webview/menu-style/02-controls.css": {
+   "hex": 52,
+   "offScaleFont": 3
+  },
+  "src/core/emulator/webview/page-style/01-screen.css": {
+   "hex": 34,
+   "important": 8
+  },
+  "src/core/emulator/webview/page-style/02-rom-picker.css": {
+   "hex": 87,
+   "important": 4,
+   "offScaleFont": 3
+  },
+  "src/core/emulator/webview/page-style/03-bottom-panel.css": {
+   "hex": 70,
+   "important": 2
+  },
+  "src/core/emulator/webview/page-style/04-alert.css": {
+   "hex": 3
+  },
+  "src/core/emulator/webview/page.html": {
+   "inlineStyle": 4
+  },
+  "src/core/emulator/webview/tas.css": {
+   "hex": 27,
+   "important": 3,
+   "offScaleFont": 1
+  },
+  "src/core/map-editor/core/map-editor-core.css": {
+   "hex": 1
+  },
+  "src/core/map-editor/shell/shell-canvas.css": {
+   "hex": 1,
+   "offScaleFont": 1
+  },
+  "src/core/map-editor/shell/shell-layout.css": {
+   "hex": 10,
+   "important": 61,
+   "offScaleFont": 2
+  },
+  "src/core/map-editor/shell/shell-rail.css": {
+   "important": 1,
+   "offScaleFont": 3
+  },
+  "src/core/map-editor/shell/shell-tabs.css": {
+   "hex": 3,
+   "important": 5,
+   "offScaleFont": 2
+  },
+  "src/core/map-editor/view/map-view.css": {
+   "important": 2
+  },
+  "src/core/roms/webview/rom-panel.css": {
+   "hex": 1
+  },
+  "src/core/webview/shared-map-editor.css": {
+   "hex": 61,
+   "important": 2,
+   "offScaleFont": 5
+  },
+  "src/core/webview/shared-tabs.css": {
+   "hex": 86,
+   "important": 2,
+   "offScaleFont": 33
+  },
+  "src/core/webview/shared.css": {
+   "hex": 184,
+   "important": 36,
+   "offScaleFont": 34
+  },
+  "src/games/evermore/code-tab/render-code-tab.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/code-tab/webview/code-tab.css": {
+   "hex": 12
+  },
+  "src/games/evermore/dark-forest/render-dark-forest-tab.ts": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/dark-forest/webview/dark-forest-tab.css": {
+   "hex": 6
+  },
+  "src/games/evermore/data-tab/render-data-tab.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/data-tab/webview/data-tab.css": {
+   "hex": 4,
+   "important": 1
+  },
+  "src/games/evermore/data-tab/webview/data-tab.dom.ts": {
+   "inlineStyle": 3
+  },
+  "src/games/evermore/docs-tab/render-docs-tab.ts": {
+   "inlineStyle": 12
+  },
+  "src/games/evermore/emulator/webview/bottom-bar-views.html": {
+   "inlineStyle": 26
+  },
+  "src/games/evermore/emulator/webview/bottom-bar.css": {
+   "hex": 54,
+   "offScaleFont": 3
+  },
+  "src/games/evermore/emulator/webview/menu-tabs.css": {
+   "hex": 12
+  },
+  "src/games/evermore/emulator/webview/menu-tabs/02-update-object-row-display.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/emulator/webview/overlays/03-render-inspect-selection.js": {
+   "inlineStyle": 3
+  },
+  "src/games/evermore/emulator/webview/stack/02-read-script-stack-region.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/memory/render-memory-tab.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/memory/render-ppu-tabs.ts": {
+   "inlineStyle": 10
+  },
+  "src/games/evermore/memory/render-radar.ts": {
+   "inlineStyle": 9
+  },
+  "src/games/evermore/memory/webview/ppu-views.css": {
+   "hex": 26,
+   "offScaleFont": 1
+  },
+  "src/games/evermore/music/render-music-tab.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/music/webview/music-init.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/music/webview/music-lists.js": {
+   "inlineStyle": 5
+  },
+  "src/games/evermore/music/webview/music-tab.css": {
+   "hex": 49,
+   "offScaleFont": 3
+  },
+  "src/games/evermore/rom/render-rom-tab.ts": {
+   "inlineStyle": 3
+  },
+  "src/games/evermore/rom/webview/rom-bus-map.js": {
+   "inlineStyle": 6
+  },
+  "src/games/evermore/rom/webview/rom-bus-view.js": {
+   "inlineStyle": 7
+  },
+  "src/games/evermore/rom/webview/rom-compare.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rom/webview/rom-tab.css": {
+   "hex": 21
+  },
+  "src/games/evermore/rom/webview/rom-tab.js": {
+   "inlineStyle": 9
+  },
+  "src/games/evermore/rooms/webview/map-editor-anim-map.js": {
+   "inlineStyle": 4
+  },
+  "src/games/evermore/rooms/webview/map-editor-anim-palette.js": {
+   "inlineStyle": 3
+  },
+  "src/games/evermore/rooms/webview/map-editor-canvas.css": {
+   "hex": 2,
+   "offScaleFont": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-chips.js": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/rooms/webview/map-editor-deco.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-family-sets.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-info.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-neighbours.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-paint.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-placed-list.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-preview.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-special.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-start.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-theme.css": {
+   "hex": 4,
+   "important": 6,
+   "offScaleFont": 2
+  },
+  "src/games/evermore/rooms/webview/map-editor-tile-tab.css": {
+   "hex": 14,
+   "important": 1,
+   "offScaleFont": 13
+  },
+  "src/games/evermore/rooms/webview/map-editor-tiles.js": {
+   "inlineStyle": 3
+  },
+  "src/games/evermore/rooms/webview/map-editor-ui.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/map-editor-widgets.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/room-enter-lines.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/svg-builder.js": {
+   "inlineStyle": 4
+  },
+  "src/games/evermore/rooms/webview/svg-spawns.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/rooms/webview/utils.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/routes/render-routes-tab.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/routes/webview/fight-panel.dom.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/routes/webview/routes-tab.css": {
+   "hex": 17
+  },
+  "src/games/evermore/routes/webview/routes-tab.dom.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/scaling/webview/chart.js": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/scaling/webview/damage-math.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/scaling/webview/redraw.js": {
+   "inlineStyle": 9
+  },
+  "src/games/evermore/scaling/webview/state.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/scripts-tab/render-scripts-tab.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/scripts-tab/webview/scripts-anim.js": {
+   "inlineStyle": 8
+  },
+  "src/games/evermore/scripts-tab/webview/scripts-listing.dom.ts": {
+   "inlineStyle": 4
+  },
+  "src/games/evermore/scripts-tab/webview/scripts-maps.dom.ts": {
+   "inlineStyle": 3
+  },
+  "src/games/evermore/scripts-tab/webview/scripts-music.js": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/scripts-tab/webview/scripts-room.js": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/scripts-tab/webview/scripts-tab.css": {
+   "hex": 71,
+   "important": 2
+  },
+  "src/games/evermore/sprites/webview/sprites-layout.css": {
+   "hex": 73
+  },
+  "src/games/evermore/sprites/webview/sprites-script.js": {
+   "inlineStyle": 3
+  },
+  "src/games/evermore/sprites/webview/sprites-stage.css": {
+   "hex": 34
+  },
+  "src/games/evermore/sprites/webview/sprites-view/01-state.js": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/sprites/webview/sprites-view/04-palettes.js": {
+   "inlineStyle": 3
+  },
+  "src/games/evermore/sprites/webview/sprites-view/06-stats.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/sprites/webview/sprites-view/07-seek.js": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/sprites/webview/sprites-views.css": {
+   "hex": 39,
+   "important": 3
+  },
+  "src/games/evermore/world-tab/render-world-tab.ts": {
+   "inlineStyle": 1
+  },
+  "src/games/evermore/world-tab/webview/world-atlas-render.dom.ts": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/world-tab/webview/world-conditions.dom.ts": {
+   "inlineStyle": 5
+  },
+  "src/games/evermore/world-tab/webview/world-debug.dom.ts": {
+   "inlineStyle": 4
+  },
+  "src/games/evermore/world-tab/webview/world-doors.dom.ts": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/world-tab/webview/world-inspector.dom.ts": {
+   "inlineStyle": 9
+  },
+  "src/games/evermore/world-tab/webview/world-seed.dom.ts": {
+   "inlineStyle": 2
+  },
+  "src/games/evermore/world-tab/webview/world-tab.css": {
+   "hex": 112,
+   "important": 5,
+   "offScaleFont": 7
+  },
+  "src/games/mana/maps/webview/editor-dock.js": {
+   "inlineStyle": 1
+  },
+  "src/games/mana/maps/webview/style.css": {
+   "hex": 17,
+   "offScaleFont": 2
+  },
+  "src/games/terra/maps/webview/style.css": {
+   "hex": 14,
+   "offScaleFont": 2
+  }
+ }
+}

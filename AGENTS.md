@@ -44,7 +44,8 @@ External resources:
    in-game / internet map dumps (blank renders are broken). Compare new game features
    against core (Mana objects -> Evermore object system; extend core after discussion). (`feature-validation` skill).
 7. **Empirical validation & global styling.** Never call a tab or feature working without visual
-   verification (headless Chromium). All tabs share cohesive look-and-feel using shared CSS (`src/core/webview/`).
+   verification (headless Chromium in Dark + Light + No-ROM via `tools/ui/shoot.mts`). New or ported
+   tabs use the shared UI layer (`src/core/webview/`, `ui-kit` skill) and pass `npm run check:ui`.
    A ROM is only working if a replay works.
 8. **Language hierarchy: wasm > ts (default) > js.** TS with strict mode is default for all code and types.
    WASM is reserved for high-performance compute. JS is avoided and ratcheted to TS when touched.
@@ -101,7 +102,7 @@ Canonical files: `.agents/skills/<name>/SKILL.md` (Claude Code reads them throug
   `games-and-roms`, `feature-validation`, `test-discipline`, `vfs-and-knowledge`, `wiki-entries`
 - **Evermore data:** `open-evermore`, `open-evermore-modding`, `door-randomizer`, `door-randomizer-tools`, `map-format`, `memory-map`, `map-construction`, `map-entities`,
   `animation-script`, `alchemy-spell-mechanics`, `secret-of-evermore-engine`, `simulation`
-- **Editor and UI:** `map-editor-rules`, `rooms-tab`, `memory-radar`, `webview-dom-safety`, `grammar-rules`,
+- **Editor and UI:** `ui-kit`, `map-editor-rules`, `rooms-tab`, `memory-radar`, `webview-dom-safety`, `grammar-rules`,
   `debugger-protocol`
 - **Emulator and RE:** `snes-re`, `code-vfs`, `c-style`, `emulator-subsystem`, `emulator-script-debugging`, `cdl-recorder`,
   `sample-playbacks`, `ghidra-analysis`, `snes-asm-asar-patching`, `recomp`, `reference-emulators`

@@ -32,11 +32,12 @@ A map is **ONLY** considered working if:
 ## 2. Webviews & Tabs: Visual Look & Feel
 
 A feature tab is **ONLY** considered working if:
-1. **Visual inspection passes:** Launch headless Chromium (`npm run test:dom` or Playwright) and
-   verify that the tab renders what a user expects. No broken layouts, no unstyled elements.
-2. **Global look & feel with shared CSS:** All tabs must look cohesive.
-   - Use shared styles from `src/core/webview/` (CSS variables, buttons, tab strips, canvas cards).
-   - Tabs in feature A must look like tabs in feature B unless an explicit domain exception exists.
+1. **Visual inspection passes in Dark, Light, and No-ROM states:** Launch headless Chromium
+   (`npm run test:dom` or `node tools/ui/shoot.mts --out <dir-outside-repo> --tabs <id>`) and inspect
+   the rendered output. No clipped popups, colliding overlays, unreadable light-theme text, or broken layouts.
+2. **Global look & feel via `ui-kit`:** Follow `.agents/skills/ui-kit/SKILL.md` (`src/core/webview/`):
+   - Theme-following `--ui-*` tokens, `:focus-visible`, 10px+ type floor, `ⓘ` popovers, and shared empty states (never invent fake ROM data).
+   - `npm run check:ui` passes (never raise `tools/check-ui.baseline.json`).
 
 ---
 

@@ -2,7 +2,7 @@
   "name": "everscript",
   "displayName": "Everscript",
   "description": "Syntax highlighting, hover docs, and completions for Everscript (.evs) — the Secret of Evermore ROM scripting language",
-  "version": "0.528.0",
+  "version": "0.528.1",
   "publisher": "rbin",
   "main": "./bundle/extension.js",
   "engines": {
@@ -70,6 +70,7 @@
     "check:memory-maps": "node tools/check-maps.mts",
     "build:comments": "node tools/compile-mesen-comments.mts",
     "check:ai-context": "node tools/check-ai-context.mts",
+    "check:ui": "node tools/check-ui.mts",
     "build:ts": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && tsc -p tsconfig.webview.json && node tools/bundle-pages.mts",
     "build:bundle": "npm run build:ts && node tools/bundle.mts",
     "check:collision": "node tools/measure-collision.js",

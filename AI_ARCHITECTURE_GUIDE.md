@@ -97,9 +97,10 @@ MCP, tests, AI) is exposed under the game's VFS scheme (`soe://`, `som://`) firs
 ### 3.6 Shared code and global look & feel **[now]**
 - One user → keep it local. Two → duplication is acceptable. **Three or more → extract**
   into the right library as pure functions.
-- **Global styling & shared CSS:** All webview panels and tabs share visual styles from `src/core/webview/`
-  (color tokens, typography, tabs, buttons, canvas cards, scrollbars). Tabs in feature A look like tabs in
-  feature B unless a domain-specific layout exception is justified.
+- **Global styling & shared UI (`src/core/webview/AGENTS.md`, `ui-kit` skill):** All webview panels and tabs
+  share the unified tokens (`--ui-*`), base reset, components, 8-state highlights, portal popovers, and
+  glossary in `src/core/webview/` (target spec: `docs/ui/report.md`, enforcement: `npm run check:ui`).
+  Tabs follow VS Code Dark/Light/High-Contrast themes unless a domain exception is documented.
 - Forbidden: grab-bag `utils.js`/`common.js`, helpers-of-helpers, DI containers, plugin
   registries with discovery or lifecycle.
 - Known canonical homes: SNES addressing and byte reads, CRC-32, PNG, the 65816 opcode matrix,
@@ -174,7 +175,7 @@ Never declare a subsystem, map, tab, or ROM "working" based on partial decodes o
   is broken (e.g. Terranigma). New maps connect to existing core systems (e.g. Mana objects -> Evermore object model;
   extend core after discussion). (`.agents/skills/feature-validation/SKILL.md`).
 - **Webviews & Tabs:** A tab is only working if it has been visually inspected in headless Chromium (`npm run test:dom`
-  or Playwright) and matches the shared global look-and-feel.
+  or `tools/ui/shoot.mts` in Dark, Light, and No-ROM states) and follows the `ui-kit` skill (`npm run check:ui`).
 - **ROMs:** A ROM or emulator feature is only working if a verified replay script runs and advances game state.
 
 ### 3.14 Test discipline, tiers & timeouts **[now]**
@@ -212,7 +213,7 @@ never rebuilds native code or rewrites tracked files.
 
 - `npm test`, `npm run typecheck` and every `check:*` must pass: `circular`, `deps`, `dead`,
   `dup` (clones of 30+ lines), `legal`, `knowledge` (no new undocumented address),
-  `ai-context` (these files' limits). Their baselines and allow lists only shrink.
+  `ai-context` (these files' limits), `ui` (UI token/hex/inline-style/`!important` ratchet). Their baselines and allow lists only shrink.
 - Versioning, commit format and install steps have one home: the `release-ritual` skill
   (`.agents/skills/release-ritual/SKILL.md`). Do not restate them elsewhere.
 

@@ -185,11 +185,10 @@ Each passed every assertion and was caught only by a person looking at the panel
 
 ## 8. VS Code's own webview stylesheet caps images
 
-Every webview gets a default stylesheet with `img, video { max-width: 100%; max-height: 100% }`.
-An `<img width=W height=H>` wider than its container keeps its height and loses width, so a
-wide map reads as "vertically stretched" (Secret of Mana Maps, v0.205.0). Plain Chromium has no
-such rule, so a headless test passes unless it injects it. Draw map pictures as SVGs sized by
-their `width`/`height` attributes (or set `max-width:none; max-height:none` on purpose), and
-add the rule in DOM tests: `tests/mana/mana-panel-dom.test.js` does
-(`img,video{max-width:100%;max-height:100%}` loaded as a stylesheet file, since the page's CSP
-blocks inline styles).
+Every webview injects `img, video { max-width: 100%; max-height: 100% }`, so wide `<img width=W height=H>`
+maps shrink horizontally ("vertically stretched", Mana v0.205.0) while plain Chromium passes. Draw map
+pictures as SVGs, set `max-width:none;max-height:none`, and inject that CSS file in DOM tests (`tests/mana/mana-panel-dom.test.js`).
+
+## 9. Popovers, focus & hidden animation loops (`ui-kit` skill)
+- Never place dropdowns/tooltips inside `overflow: auto` / `overflow-x: auto` toolbars — portal to `document.body`.
+- Keep `:focus-visible` on every control, never pair native `title=` with a custom popover, and pause `rAF` loops when hidden.
