@@ -1,6 +1,6 @@
 // Ownership: the shared Export button — one split button wherever a tab builds a ROM (Dark Forest,
 // World, the map editor). The main part runs the chosen target (Play in emulator by default); the ▾
-// menu picks another, runs it, and the main part then shows that one. The host side is
+// menu only picks another (nothing is built), and the main part then shows and runs that one. The host side is
 // src/core/roms/export.ts. Styles: export-button.css.
 //
 //   exportButtonHtml(id, { tip })    the markup, labelled with the id's current target
@@ -76,6 +76,8 @@ function onClick(ev: MouseEvent): void {
         reg.chosen[id] = target;
         closeMenus();
         relabel(id);
+        (root.querySelector('.ui-export-main') as HTMLElement | null)?.focus();
+        return;                                   // a pick chooses; the main part runs it
     }
     if ((root.querySelector('.ui-export-main') as HTMLButtonElement | null)?.disabled) return;
     reg.run[id]?.(target);

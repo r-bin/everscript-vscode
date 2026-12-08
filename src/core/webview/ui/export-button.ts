@@ -19,7 +19,7 @@ export function exportButtonHtml(id: string, opts: { tip?: string; disabled?: bo
     const tip = (opts.tip ? opts.tip + '\n' : '') + (EXPORT_ITEMS.find((i) => i[0] === t)?.[2] ?? '');
     return `<span class="ui-export" data-ui-export="${esc(id)}">` +
         `<button type="button" class="ui-export-main" id="${esc(id)}" data-ui-export-go="${esc(id)}" title="${esc(tip)}"${dis}>${esc(EXPORT_LABEL[t])}</button>` +
-        `<button type="button" class="ui-export-caret" data-ui-export-menu="${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="more ways to export" title="Play, export an IPS patch or export the ROM"${dis}>▾</button>` +
+        `<button type="button" class="ui-export-caret" data-ui-export-menu="${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="more ways to export" title="Choose what the button does: play, export an IPS patch or export the ROM"${dis}>▾</button>` +
         `<span class="ui-export-menu" role="menu" hidden>` +
         EXPORT_ITEMS.map(([k, label, itemTip]) => `<button type="button" role="menuitem" class="ui-export-item${k === t ? ' is-current' : ''}" data-ui-export-pick="${k}" title="${esc(itemTip)}">${esc(label)}</button>`).join('') +
         `</span></span>`;
