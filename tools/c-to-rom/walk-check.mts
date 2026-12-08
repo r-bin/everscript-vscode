@@ -185,7 +185,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const rom = stripHeader(new Uint8Array(readFileSync(romPath)));
     const all = bindings(sourceFiles());
     const list = all.filter(b => !names.length || names.includes(b.name))
-        .filter(b => /SOE_AT\(/.test(readFileSync(join(process.cwd(), b.file), 'utf8')));
+        .filter(b => /SOE_AT(_LOOP)?\(/.test(readFileSync(join(process.cwd(), b.file), 'utf8')));
     const built = await buildImage(rom, join(OUT, 'obj-marks'), { marks: true });
     const vanilla: Uint8Array = require('../table-hack/tables').build(rom, []).image;
     const lines = ['# Walk check: SOE_AT marks against the ROM path (G1 entry states)', '', '| routine | states | walk follows the ROM | first difference |', '|---|---|---|---|'];

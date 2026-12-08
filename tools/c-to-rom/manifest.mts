@@ -132,7 +132,7 @@ function withCalledC(file: string, all: { name: string; file: string }[]): strin
 export function marksWithCalledC(file: string, all: { name: string; file: string }[]): Set<number> {
     const marks = new Set<number>();
     for (const code of withCalledC(file, all))
-        for (const m of code.matchAll(/SOE_AT\(\s*0x([0-9A-Fa-f]{1,4})\s*\)/g)) marks.add(parseInt(m[1], 16));
+        for (const m of code.matchAll(/SOE_AT(?:_LOOP)?\(\s*0x([0-9A-Fa-f]{1,4})\s*[,)]/g)) marks.add(parseInt(m[1], 16));
     return marks;
 }
 
