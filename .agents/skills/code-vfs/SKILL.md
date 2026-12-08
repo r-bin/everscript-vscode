@@ -96,8 +96,9 @@ A routine's C counts by **gate**, never by "a file exists":
 | G2 | the recomp with the binding equals the recomp without it | not built |
 | G3 | per-frame WRAM equal to vanilla on the 2:20 reference | `compare-image.mts`: drifts by design (§7a) |
 
-State on 2026-10-24 (v0.351.0): 27 routines pass G1, recorded as a `c: G1 passed` evidence line in
-each knowledge entry. A file below G1 is a *description*.
+A file below G1 is a *description*. What runs as C in the recomp (G2 in practice: replays in sync with the row on) is
+counted there, not here; which routine to write next: `node tools/c-to-rom/census.mts` and `docs/recomp/c-strategy.md`.
+The sketches (a file, no `SOE_BIND`) have been wrong before: write the bound C from the asm, read the sketch for names.
 
 ## 5. Traps
 

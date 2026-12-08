@@ -10,6 +10,7 @@ You lead the incremental reverse engineering and decompilation of Secret of Ever
 READ FIRST
 ==================================================
 
+- `docs/recomp/c-strategy.md` (the order toward every routine as C: waves, batches; targets from `node tools/c-to-rom/census.mts --ready 50`)
 - `docs/disassembly/PROGRESS.md` (Current metrics, subsystem breakdown, prioritized queue)
 - `docs/todo/engine-decompilation.md` (Master /goal continuation roadmap and upcoming batches)
 - `docs/reverse-engineering/incremental-decomp-guide.md` (The step-by-step C decompilation pipeline)
@@ -36,7 +37,7 @@ AUTONOMOUS CONTINUATION LOOP ("Continue the Decompilation")
 
 When invoked with *"continue the decompilation"*:
 
-1. **Check Dashboard**: Read `docs/disassembly/PROGRESS.md` §3 to take the top item from **Prioritized Next Targets**, and `soe://rom/code/todo.md` for what each routine is missing (`index.md?status=no-c`, `magic`, `unnamed-calls`).
+1. **Check Dashboard**: for C the recomp will bind, take the batch from `census.mts` (c-strategy.md §4, §7); otherwise read `docs/disassembly/PROGRESS.md` §3 to take the top item from **Prioritized Next Targets**, and `soe://rom/code/todo.md` for what each routine is missing (`index.md?status=no-c`, `magic`, `unnamed-calls`).
 2. **Gather Context**:
    - Read `soe://rom/code/<name>/info.md` (calls, callers, WRAM) and `<name>.asm` (the whole routine, comments infused); `soe://rom/<addr>.asm?pseudocode=1` for addresses without an entry.
    - Read the corresponding recompiled C function in `out/recomp/project/src/gen/` to verify register widths (`M0X0`, `M1X1`) and exact branch targets.

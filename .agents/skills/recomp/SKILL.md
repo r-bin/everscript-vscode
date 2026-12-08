@@ -29,6 +29,9 @@ the game itself, and commit there (branch `develop`).
   recomp's glue compiles its imported copy `src/bound-c/` (its `import.mts`) and runs it only where unobservable (its
   game-rtl doc §4b). A broken `reconstructed-c/include/soe_ram.h` breaks that build: keep bound names in it. Its `ENTITY_RECORD_*_OFF` come from `EntityRecord` in `data/types.json`; only 3 routines compile there, so after a WRAM map change run `npm run c-to-rom:g1`, which builds all of them.
   The recomp's compare probe `run-stats.mts` measures speed per mode, banks that run and how often each binding's C ran.
+- **Toward every routine as C:** the plan of attack is `docs/recomp/c-strategy.md` (waves, batch steps, M1/M2/M4);
+  `node tools/c-to-rom/census.mts [--top N] [--ready N]` ranks the 1,448 recorded routines by heat, C state, call
+  layer and shape. Pick a batch from it; only the recomp's replays decide what counts as C.
 - Tools that need this repository: `tools/recomp/room-nav.js` (a room's triggers and spawns as
   headless script lines), `s9x-run.js` (the same script on snes9x). The compare tool is in the recomp repository.
 - Trap: the runner's headless script spends frames of its own (a `poke` 2, a `press` of n frames

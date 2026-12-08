@@ -126,6 +126,9 @@ long byte loop with exact flags ran out of the fixed 4M). Coverage: **298 of 302
 
 ## Next
 
+The 302 rows are the start; the way to all 1,448 recorded routines: [../recomp/c-strategy.md](../recomp/c-strategy.md)
+(census: `node tools/c-to-rom/census.mts`). What is left of this tracker:
+
 1. The 75 rows that hand over at a call: they run in C up to their first ROM call. Finishing in C needs the callee
    to run past a DRAM refresh stop, which only the frame driver may decide.
 2. A replay that reaches the 3 never-entered rows (`sub_90D342`, `sub_8E9B16`, `anim_select_attack_tier3`).
