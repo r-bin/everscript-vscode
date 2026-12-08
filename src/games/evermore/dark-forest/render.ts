@@ -1,11 +1,23 @@
 // Ownership: the pictures of the Dark Forest's 14 templates — room 0x22 rendered with the object
 // states a template sets, cut to its area. Pure (the ROM buffer in, PNG data URIs out).
 
-import { applyObjectStates, decodeRoom, encodePngDataUri, renderRoomComposite } from '../maps';
+import {
+    applyObjectStates,
+    characterAnimation,
+    characterPalette,
+    composeSprite,
+    decodeRoom,
+    encodePngDataUri,
+    readSpriteInfo,
+    renderRoomComposite,
+    resolveCharacterSprite,
+} from '../maps';
 import type { PixelBuffer } from '../maps';
 import { FOREST_ROOM } from './model/rom';
 import { TEMPLATES } from './model/maze';
 import { ROOM22_AREAS, ROOM22_OOB_CROP } from './model/oob';
+import type { BoySpritePicture, RoomPictures } from './model/projection';
+export type { BoySpritePicture, RoomPictures };
 
 /** The five areas of room 0x22 (16px tiles, inclusive): the camera bounds sub 4 (`$99:AF97`) sets per template. */
 const AREAS = ROOM22_AREAS;
@@ -196,6 +208,67 @@ export function oobMapPicture(rom: Uint8Array): OobMapPicture {
         fullWidth: Math.min(wPx, pb.width - xPx),
         fullHeight: Math.min(hPx, pb.height - yPx),
     };
+}
+
+function squareDownsample(pb: PixelBuffer, focusXFrac: number, size = SQUARE_SIZE): PixelBuffer {
+    const side = Math.min(pb.width, pb.height);
+    const maxX = Math.max(0, pb.width - side);
+    const sx0 = Math.round(maxX * Math.max(0, Math.min(1, focusXFrac)));
+    const sy0 = Math.round((pb.height - side) / 2);
+    const sq = crop(pb, sx0, sy0, side, side);
+    const out = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+        const sy = ((y + 0.5) / size) * (side - 1);
+        for (let x = 0; x < size; x++) {
+            const sx = ((x + 0.5) / size) * (side - 1);
+            const dst = (y * size + x) * 4;
+            for (let k = 0; k < 4; k++) out[dst + k] = Math.round(sampleBilinear(sq, sx, sy, k));
+        }
+    }
+    return { width: size, height: size, data: out };
+}
+
+/** Render 64x64 square previews for the three forest-adjacent rooms (0x21, 0x1F west/east, 0x20). */
+export function roomPictures(rom: Uint8Array): RoomPictures {
+    const renderRoomThumb = (roomId: number, focusXFrac: number): string => {
+        const pb = renderRoomComposite(rom, decodeRoom(rom, roomId));
+        return encodePngDataUri(squareDownsample(pb, focusXFrac, SQUARE_SIZE));
+    };
+    return {
+        waterfall: renderRoomThumb(0x21, 0.5),
+        doubles: renderRoomThumb(0x1f, 0.25),
+        bridge: renderRoomThumb(0x1f, 0.9),
+        timberdrake: renderRoomThumb(0x20, 0.5),
+    };
+}
+
+/** Render the Boy's south-facing idle sprite as a PNG data URI for the interactive map marker. */
+export function boySpritePicture(rom: Uint8Array): BoySpritePicture | null {
+    try {
+        const walk = characterAnimation(rom, 0);
+        const addr = walk.frames.length ? walk.frames[0].sprite : resolveCharacterSprite(rom, 0);
+        if (addr === null || addr === undefined) return null;
+        const info = readSpriteInfo(rom, addr);
+        const chunks = info.chunks.filter((c) => c.large || c.block !== 0xd3);
+        const sp = composeSprite(rom, { ...info, chunks: chunks.length ? chunks : info.chunks });
+        const pal = characterPalette(rom, 0);
+        const data = new Uint8Array(sp.width * sp.height * 4);
+        for (let i = 0; i < sp.pixels.length; i++) {
+            const v = sp.pixels[i];
+            if (v <= 0 || !pal[v]) continue;
+            const [r, g, b] = pal[v];
+            data[i * 4] = r; data[i * 4 + 1] = g; data[i * 4 + 2] = b; data[i * 4 + 3] = 255;
+        }
+        return {
+            uri: encodePngDataUri({ width: sp.width, height: sp.height, data }),
+            w: sp.width,
+            h: sp.height,
+            ox: sp.originX,
+            oy: sp.originY,
+        };
+    } catch {
+        return null;
+    }
 }
 
 export function templatePictures(rom: Uint8Array): TemplatePicture[] {

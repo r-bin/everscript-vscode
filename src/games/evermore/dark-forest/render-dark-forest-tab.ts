@@ -127,15 +127,9 @@ export function buildDarkForestTabHtml(): string {
         '<div class="tab-pane dfo-pane" data-tab="forest" style="display:none">' +
         '<header class="dfo-top">' +
         '<div class="dfo-seg" role="group" id="dfo-modes" aria-label="View mode">' +
-        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-mode="map" title="Overview grid with true room numbers and routes">Map</button>' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-mode="map" title="Overview grid with connected rooms, Boy start, and route solver">Map</button>' +
         '<button type="button" class="dfo-seg-btn" data-dfo-mode="test" title="Play through the maze blind with arrow keys or trigger clicks">Test Maze</button>' +
         '<button type="button" class="dfo-seg-btn" data-dfo-mode="oob" title="Out-of-bounds speedrun solver over the full room 0x22 map and all 17 triggers">OOB Solver</button>' +
-        '</div>' +
-        '<div class="dfo-seg" role="group" id="dfo-levels" aria-label="Difficulty">' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-level="easy" title="Smaller forest, shorter path">Easy</button>' +
-        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-level="medium" title="About the original forest\'s size">Medium</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-level="hard" title="Larger forest, longer path">Hard</button>' +
-        '<button type="button" class="dfo-seg-btn" data-dfo-level="insane" title="Maximum grid size, longest path">Insane</button>' +
         '</div>' +
         '<div class="dfo-top-actions">' +
         `<button type="button" class="dfo-icon-btn" id="dfo-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="How this algorithm and room 0x22 work" title="How this algorithm and room 0x22 work">${uiIconSvg('info')}</button>` +
@@ -162,12 +156,32 @@ export function buildDarkForestTabHtml(): string {
         '<aside class="dfo-inspector" aria-label="Forest inspector">' +
         '<div class="dfo-side-tabs" role="tablist" aria-label="Inspector views">' +
         `<button type="button" role="tab" class="dfo-side-tab is-sel" data-dfo-tab="settings" aria-selected="true">${uiIconSvg('sliders')}<span>Settings</span></button>` +
+        `<button type="button" role="tab" class="dfo-side-tab" id="dfo-tab-solver" data-dfo-tab="solver" aria-selected="false">${uiIconSvg('routes')}<span>Solver</span></button>` +
         `<button type="button" role="tab" class="dfo-side-tab" data-dfo-tab="stats" aria-selected="false">${uiIconSvg('stats')}<span>Stats</span></button>` +
         `<button type="button" role="tab" class="dfo-side-tab" data-dfo-tab="templates" aria-selected="false">${uiIconSvg('templates')}<span>Templates</span></button>` +
-        `<button type="button" role="tab" class="dfo-side-tab" id="dfo-tab-play" data-dfo-tab="play" aria-selected="false" hidden>${uiIconSvg('routes')}<span>Route</span></button>` +
+        `<button type="button" role="tab" class="dfo-side-tab" id="dfo-tab-play" data-dfo-tab="play" aria-selected="false" hidden>${uiIconSvg('routes')}<span>Run Log</span></button>` +
         '</div>' +
         '<div class="dfo-side-panels">' +
         '<section class="dfo-panel" id="dfo-panel-settings" role="tabpanel">' +
+        '<div class="dfo-field">' +
+        '<span class="dfo-label">Difficulty</span>' +
+        '<div class="dfo-seg dfo-seg-4" role="group" id="dfo-levels" aria-label="Difficulty">' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-level="easy" title="Smaller forest, shorter path">Easy</button>' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-level="medium" title="About the original forest\'s size">Medium</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-level="hard" title="Larger forest, longer path">Hard</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-level="insane" title="Maximum grid size, longest path">Insane</button>' +
+        '</div>' +
+        '<div class="dfo-hint" id="dfo-level-hint"></div>' +
+        '</div>' +
+        '<div class="dfo-field">' +
+        '<span class="dfo-label">Projection</span>' +
+        '<div class="dfo-seg dfo-seg-full" role="group" id="dfo-proj" aria-label="Map projection">' +
+        '<button type="button" class="dfo-seg-btn is-sel" data-dfo-proj="ingame" title="Connects Part 1 and Part 2 directly through Doubles (easiest to follow)">In-Game</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-proj="compact" title="True 10-wide room-number grid with empty gap rows collapsed">1:1 Compact</button>' +
+        '<button type="button" class="dfo-seg-btn" data-dfo-proj="exact" title="Uncompressed 1:1 room-number grid showing all void rows (best for OOB jumps)">1:1 Exact</button>' +
+        '</div>' +
+        '<div class="dfo-hint" id="dfo-proj-hint"></div>' +
+        '</div>' +
         '<div class="dfo-field">' +
         '<label class="dfo-label" for="dfo-seed">Seed</label>' +
         '<div class="dfo-seed-row">' +
@@ -212,6 +226,7 @@ export function buildDarkForestTabHtml(): string {
         '</div>' +
         '<div class="dfo-note" id="dfo-play-note" hidden></div>' +
         '</section>' +
+        '<section class="dfo-panel" id="dfo-panel-solver" role="tabpanel" hidden></section>' +
         '<section class="dfo-panel" id="dfo-panel-stats" role="tabpanel" hidden></section>' +
         '<section class="dfo-panel" id="dfo-panel-templates" role="tabpanel" hidden></section>' +
         '<section class="dfo-panel" id="dfo-panel-play" role="tabpanel" hidden></section>' +

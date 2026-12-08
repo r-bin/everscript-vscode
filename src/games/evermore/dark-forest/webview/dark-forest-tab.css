@@ -395,7 +395,7 @@
 }
 
 .dfo-cell {
-  cursor: default;
+  cursor: pointer;
 }
 
 .dfo-cell:hover .dfo-frame {
@@ -410,9 +410,176 @@
   stroke-width: 2.2;
 }
 
+.dfo-cell.is-goal .dfo-frame,
+.dfo-room-tile.is-goal .dfo-room-frame {
+  stroke: var(--ui-err);
+  stroke-opacity: 1;
+  stroke-width: 2.6;
+}
+
 .dfo-changed .dfo-frame {
   stroke: var(--ui-warn);
   stroke-opacity: 0.55;
+}
+
+.dfo-room-tile {
+  cursor: pointer;
+}
+
+.dfo-room-bg {
+  fill: var(--ui-bg-raised);
+}
+
+.dfo-room-frame {
+  fill: none;
+  stroke: var(--ui-accent);
+  stroke-width: 1.8;
+  pointer-events: all;
+}
+
+.dfo-room-tile:hover .dfo-room-frame {
+  stroke: var(--ui-focus);
+  stroke-width: 2.4;
+}
+
+.dfo-room-link {
+  stroke: var(--ui-line-strong);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.dfo-room-label-bg {
+  fill: var(--ui-bg-float);
+  fill-opacity: 0.92;
+  stroke: var(--ui-line-strong);
+  stroke-width: 0.8;
+}
+
+.dfo-room-label {
+  fill: var(--ui-fg);
+  font-family: var(--ui-font);
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.dfo-room-sub {
+  fill: var(--ui-fg-dim);
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.dfo-goal-ring {
+  fill: none;
+  stroke: var(--ui-err);
+  stroke-width: 2.4;
+  stroke-dasharray: 4 2;
+  pointer-events: none;
+}
+
+.dfo-boy-marker {
+  cursor: grab;
+}
+
+.dfo-boy-marker.is-dragging {
+  cursor: grabbing;
+}
+
+.dfo-boy-ring {
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+}
+
+.dfo-boy-fallback {
+  fill: var(--ui-accent);
+  stroke: var(--ui-bg);
+  stroke-width: 2;
+}
+
+.dfo-boy-img {
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.dfo-drop-ring {
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-accent);
+  stroke-width: 2.6;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}
+
+.dfo-wing-arc {
+  fill: none;
+  stroke: var(--ui-info);
+  stroke-width: 2.4;
+  stroke-dasharray: 5 4;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.dfo-wing-tag-bg {
+  fill: var(--ui-bg-float);
+  stroke: var(--ui-info);
+  stroke-width: 1;
+}
+
+.dfo-wing-tag {
+  fill: var(--ui-info);
+  font-family: var(--ui-font);
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.dfo-map-oob-line {
+  fill: none;
+  stroke: var(--ui-warn);
+  stroke-width: 2.8;
+  stroke-dasharray: 6 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dfo-map-oob-dot {
+  fill: var(--ui-warn);
+  stroke: var(--ui-bg);
+  stroke-width: 1.6;
+  cursor: pointer;
+}
+
+.dfo-map-oob-dot.is-void {
+  fill: var(--ui-bg);
+  stroke: var(--ui-warn);
+  stroke-width: 2.4;
+}
+
+.dfo-map-oob-tag-bg {
+  fill: var(--ui-bg-float);
+  fill-opacity: 0.92;
+  stroke: var(--ui-warn);
+  stroke-width: 0.9;
+}
+
+.dfo-map-oob-tag {
+  fill: var(--ui-warn);
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.dfo-void-slot {
+  fill: var(--ui-bg-raised);
+  fill-opacity: 0.45;
+  stroke: var(--ui-warn);
+  stroke-opacity: 0.65;
+  stroke-dasharray: 3 2;
 }
 
 .dfo-extra {
@@ -602,36 +769,47 @@
 
 .dfo-oob-trig-box {
   fill: var(--ui-role-trigger, var(--ui-err));
-  fill-opacity: 0.24;
+  fill-opacity: 0.14;
   stroke: var(--ui-role-trigger, var(--ui-err));
-  stroke-width: 1.6;
+  stroke-width: 1.4;
 }
 
 .dfo-oob-trig.is-area .dfo-oob-trig-box {
   fill: var(--ui-info);
-  fill-opacity: 0.22;
+  fill-opacity: 0.14;
   stroke: var(--ui-info);
 }
 
 .dfo-oob-trig.is-door .dfo-oob-trig-box {
   fill: var(--ui-ok);
-  fill-opacity: 0.28;
+  fill-opacity: 0.18;
   stroke: var(--ui-ok);
-  stroke-width: 2.2;
+  stroke-width: 2;
 }
 
 .dfo-oob-trig.is-opt .dfo-oob-trig-box {
   fill: var(--ui-warn);
-  fill-opacity: 0.35;
+  fill-opacity: 0.28;
   stroke: var(--ui-warn);
-  stroke-width: 3;
+  stroke-width: 2.8;
 }
 
-.dfo-oob-trig:hover .dfo-oob-trig-box,
-.dfo-oob-trig.is-hover .dfo-oob-trig-box {
-  fill-opacity: 0.52;
+.dfo-oob-trig.is-blocked {
+  cursor: not-allowed;
+}
+
+.dfo-oob-trig.is-blocked .dfo-oob-trig-box {
+  fill: var(--ui-line);
+  fill-opacity: 0.08;
+  stroke: var(--ui-fg-faint);
+  stroke-dasharray: 3 3;
+}
+
+.dfo-oob-trig:hover:not(.is-blocked) .dfo-oob-trig-box,
+.dfo-oob-trig.is-hover:not(.is-blocked) .dfo-oob-trig-box {
+  fill-opacity: 0.42;
   stroke: var(--ui-focus);
-  stroke-width: 3;
+  stroke-width: 2.8;
 }
 
 .dfo-oob-trig-lbl {
@@ -645,28 +823,80 @@
   pointer-events: none;
 }
 
+.dfo-oob-trig-sub {
+  fill: var(--ui-fg-dim);
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--ui-bg);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
 .dfo-oob-path {
   fill: none;
   stroke: var(--ui-warn);
   stroke-width: 3.2;
   stroke-linecap: round;
+  stroke-linejoin: round;
   pointer-events: none;
+}
+
+.dfo-oob-path.is-dim {
+  stroke-opacity: 0.28;
+  stroke-width: 2;
+}
+
+.dfo-oob-path.is-active {
+  stroke-opacity: 1;
+  stroke-width: 3.6;
 }
 
 .dfo-oob-jump {
   fill: none;
+  stroke: var(--ui-info);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+  stroke-opacity: 0.8;
+  pointer-events: none;
+}
+
+.dfo-oob-jump.is-dim {
+  stroke-opacity: 0.22;
+}
+
+.dfo-oob-land-ghost {
+  fill: var(--ui-info);
+  fill-opacity: 0.22;
+  stroke: var(--ui-info);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}
+
+.dfo-oob-step-pill {
+  fill: var(--ui-bg-float);
   stroke: var(--ui-warn);
-  stroke-width: 1.6;
-  stroke-dasharray: 4 4;
-  stroke-opacity: 0.7;
+  stroke-width: 1.4;
+  pointer-events: none;
+}
+
+.dfo-oob-step-num {
+  fill: var(--ui-warn);
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 700;
   pointer-events: none;
 }
 
 .dfo-oob-hover-line {
   fill: none;
   stroke: var(--ui-focus);
-  stroke-width: 2;
+  stroke-width: 2.2;
   stroke-dasharray: 5 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
@@ -675,6 +905,40 @@
   stroke: var(--ui-bg);
   stroke-width: 2.5;
   pointer-events: none;
+}
+
+.dfo-oob-callout {
+  border: 1px solid var(--ui-warn);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-raised);
+  padding: var(--ui-s-3) var(--ui-s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-2);
+}
+
+.dfo-oob-callout-txt {
+  font-size: var(--ui-fs-sm);
+  color: var(--ui-fg);
+  line-height: 1.45;
+}
+
+.dfo-oob-row.is-focus {
+  background: var(--ui-bg-sel-quiet);
+  outline: 1px solid var(--ui-focus);
+}
+
+.dfo-solver-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-s-2);
+  flex-wrap: wrap;
+}
+
+.dfo-btn-sm {
+  padding: 2px var(--ui-s-3);
+  font-size: var(--ui-fs-sm);
 }
 
 .dfo-oob-table {
@@ -760,14 +1024,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--ui-s-2);
-  padding: var(--ui-s-3) var(--ui-s-2);
+  gap: var(--ui-s-1);
+  padding: var(--ui-s-3) var(--ui-s-1);
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--ui-fg-dim);
   font-family: var(--ui-font);
-  font-size: var(--ui-fs-md);
+  font-size: var(--ui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -810,6 +1074,28 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   width: 100%;
+}
+
+.dfo-seg-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+}
+
+.dfo-seg-7 {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  width: 100%;
+}
+
+.dfo-seg-7 .dfo-seg-btn {
+  padding: var(--ui-s-2) var(--ui-s-1);
+  text-align: center;
+}
+
+.dfo-seg-4 .dfo-seg-btn {
+  padding: var(--ui-s-2) var(--ui-s-2);
+  text-align: center;
 }
 
 .dfo-seg-btn {
@@ -1178,7 +1464,9 @@
 .dfo-popover[hidden],
 .dfo-stage-bar[hidden],
 .dfo-zoom-pill[hidden],
-.dfo-side-tab[hidden] {
+.dfo-side-tab[hidden],
+.dfo-drop-ring[hidden],
+.dfo-oob-hover-line[hidden] {
   display: none;
 }
 

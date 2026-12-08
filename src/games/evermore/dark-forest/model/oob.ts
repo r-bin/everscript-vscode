@@ -4,6 +4,7 @@
 
 import { templateOf } from './maze';
 import type { Exit, Maze, Side } from './maze';
+import { navMeshFor } from './trigger-nav';
 
 export const TRIGGER_ORIGIN_TILES = 2;
 export const ROOM22_WIDTH_PX = 75 * 16;
@@ -56,11 +57,13 @@ export interface OobState {
 
 export interface TriggerOutcome {
     trigger: StepTrigger;
+    reachable: boolean;
     distPx: number;
     walkSec: number;
     totalSec: number;
     touchX: number;
     touchY: number;
+    walkPath: [number, number][];
     next: OobState;
     inCurrentArea: boolean;
     validDoor: boolean;
@@ -278,6 +281,37 @@ export function initialOobState(maze: Maze, startExitLabel = 'entrance'): OobSta
     };
 }
 
+/** Initial OOB state when entering a specific maze cell from one of its open sides. */
+export function initialOobStateAtCell(maze: Maze, cell: number): OobState {
+    const tpl = maze.cells.get(cell) ?? 3;
+    const info = templateOf(tpl);
+    const area = info?.area ?? 3;
+    const dirs: (1 | 2 | 3 | 4)[] = [];
+    for (const s of (info?.sides ?? '') as Iterable<Side>) {
+        dirs.push(arrivalDirOf(SIDE_DELTA[OPPOSITE[s]]));
+    }
+    for (const d of [1, 2, 3, 4] as const) if (!dirs.includes(d)) dirs.push(d);
+    for (const d of dirs) {
+        const origin = landingOrigin(tpl, d);
+        if (origin) {
+            const [wx, wy] = walkInTilesOf(d);
+            return {
+                cell,
+                template: tpl,
+                area,
+                originX: origin[0],
+                originY: origin[1],
+                posX: clamp(origin[0] + wx * 16, 0, ROOM22_WIDTH_PX),
+                posY: clamp(origin[1] + wy * 16, 0, ROOM22_HEIGHT_PX),
+            };
+        }
+    }
+    const r = ROOM22_AREAS[area] ?? ROOM22_AREAS[3];
+    const cx = Math.round(((r.x1 + r.x2 + 1) / 2) * 16);
+    const cy = Math.round(((r.y1 + r.y2 + 1) / 2) * 16);
+    return { cell, template: tpl, area, originX: cx, originY: cy, posX: cx, posY: cy };
+}
+
 export function pointToTrigger(x: number, y: number, trig: StepTrigger): { touchX: number; touchY: number; distPx: number } {
     const touchX = clamp(x, trig.px1, trig.px2);
     const touchY = clamp(y, trig.py1, trig.py2);
@@ -300,12 +334,23 @@ export function isValidDoorTrigger(template: number, area: number, trig: StepTri
 
 /**
  * Simulate stepping onto `trigger` from `state` in room 0x22, reproducing `$99:BC6D`,
- * `$99:B0BB`, and `$99:B36E` including OOB void-cell and invalid-arrival persistence quirks.
+ * `$99:B0BB`, and `$99:B36E` including obstacle-avoiding trigger walks, OOB void-cell,
+ * and invalid-arrival persistence quirks.
  */
-export function stepOob(maze: Maze, state: OobState, trigger: StepTrigger): TriggerOutcome {
-    const { touchX, touchY, distPx } = pointToTrigger(state.posX, state.posY, trigger);
-    const walkSec = distPx / RUN_PX_PER_SEC;
-    const totalSec = walkSec + TRANSITION_SEC;
+export function stepOob(
+    maze: Maze,
+    state: OobState,
+    trigger: StepTrigger,
+    triggers: readonly StepTrigger[] = DEFAULT_ROOM22_TRIGGERS,
+): TriggerOutcome {
+    const nav = navMeshFor(triggers).pathTo(state.posX, state.posY, trigger.index);
+    const reachable = nav.reachable;
+    const distPx = reachable ? nav.distPx : Infinity;
+    const walkSec = reachable ? distPx / RUN_PX_PER_SEC : Infinity;
+    const totalSec = reachable ? walkSec + TRANSITION_SEC : Infinity;
+    const touchX = nav.touchX;
+    const touchY = nav.touchY;
+    const walkPath = nav.walkPath;
     const nextCell = state.cell + trigger.delta;
     const inCurrentArea = trigger.area === state.area;
     const validDoor = isValidDoorTrigger(state.template, state.area, trigger);
@@ -314,11 +359,13 @@ export function stepOob(maze: Maze, state: OobState, trigger: StepTrigger): Trig
     if (exited) {
         return {
             trigger,
+            reachable,
             distPx,
             walkSec,
             totalSec,
             touchX,
             touchY,
+            walkPath,
             inCurrentArea,
             validDoor,
             keptTemplate: false,
@@ -352,11 +399,13 @@ export function stepOob(maze: Maze, state: OobState, trigger: StepTrigger): Trig
 
     return {
         trigger,
+        reachable,
         distPx,
         walkSec,
         totalSec,
         touchX,
         touchY,
+        walkPath,
         inCurrentArea,
         validDoor,
         keptTemplate,
@@ -374,7 +423,7 @@ export function stepOob(maze: Maze, state: OobState, trigger: StepTrigger): Trig
 }
 
 export function evaluateTriggers(maze: Maze, triggers: readonly StepTrigger[], state: OobState): TriggerOutcome[] {
-    return triggers.map((t) => stepOob(maze, state, t));
+    return triggers.map((t) => stepOob(maze, state, t, triggers));
 }
 
 interface HeapItem { cost: number; key: string }
@@ -473,7 +522,8 @@ export function solveFastestOob(
 
         for (const trig of triggers) {
             if (!oob && !isValidDoorTrigger(st.template, st.area, trig)) continue;
-            const out = stepOob(maze, st, trig);
+            const out = stepOob(maze, st, trig, triggers);
+            if (!out.reachable) continue;
             const nc = out.next.cell;
             if (!out.next.exited && (nc < minCell || nc > maxCell)) continue;
             const nKey = stateKey(out.next);

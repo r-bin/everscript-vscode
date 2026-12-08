@@ -345,10 +345,63 @@ async function dom(buf: Buffer | null) {
             });
             await page.waitForTimeout(40);
         }
+        assert.strictEqual(await page.locator('.dfo-top #dfo-levels').count(), 0, 'difficulty moved out of top bar');
+        assert.strictEqual(await page.locator('#dfo-panel-settings #dfo-levels').count(), 1, 'difficulty lives in right Settings panel');
+        assert.strictEqual(await page.locator('#dfo-panel-settings #dfo-proj').count(), 1, 'projection selector lives in right Settings panel');
+        assert.strictEqual(await page.locator('[data-dfo-proj="ingame"].is-sel').count(), 1, 'In-Game projection is default');
         assert.ok((await page.locator('.dfo-grid [data-dfo-cell]').count()) > 0);
+        assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="waterfall"]').count()) >= 1, 'Waterfall room square shown');
+        assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="doubles"]').count()) >= 1, 'Doubles room square shown');
+        assert.ok((await page.locator('.dfo-room-tile[data-dfo-room="timberdrake"].is-goal').count()) >= 1, 'Timberdrake pre-selected as goal');
+        assert.strictEqual(await page.locator('[data-dfo-boy]').count(), 1, 'Boy marker placed on map');
+        assert.ok((await page.locator('.dfo-route').count()) >= 1, 'default orange route to Timberdrake drawn');
+        await shot('forest-ingame.png');
+
+        // Switch through 1:1 Compact and 1:1 Exact projections
+        await page.click('[data-dfo-proj="compact"]');
         assert.strictEqual(await page.locator('.dfo-origin-tag').textContent(), '0/0');
+        assert.strictEqual(await page.locator('.dfo-gap-band').count(), 1, 'inter-forest distance gap shown in 1:1 Compact');
         assert.ok((await page.locator('.dfo-cell-num').count()) > 0, 'room numbers shown in grid');
-        assert.strictEqual(await page.locator('.dfo-gap-band').count(), 1, 'inter-forest distance gap shown');
+        await page.click('[data-dfo-proj="exact"]');
+        assert.strictEqual(await page.locator('.dfo-origin-tag').textContent(), '0/0');
+        await shot('forest-exact.png');
+        await page.click('[data-dfo-proj="ingame"]');
+
+        // Click a cell to set goal and verify route redraws to that tile
+        const pickCell = await page.locator('.dfo-grid [data-dfo-cell]').nth(2).getAttribute('data-dfo-cell');
+        await page.click(`[data-dfo-cell="${pickCell}"]`);
+        assert.strictEqual(await page.locator(`.dfo-cell.is-goal[data-dfo-cell="${pickCell}"]`).count(), 1, 'clicked cell becomes goal');
+
+        // Drag Boy marker onto a room or cell to move start
+        const boyBox = (await page.locator('[data-dfo-boy]').boundingBox())!;
+        const dblBox = (await page.locator('.dfo-room-tile[data-dfo-room="doubles"]').first().boundingBox())!;
+        await page.mouse.move(boyBox.x + boyBox.width / 2, boyBox.y + boyBox.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(dblBox.x + dblBox.width / 2, dblBox.y + dblBox.height / 2, { steps: 6 });
+        await page.mouse.up();
+        await page.click('[data-dfo-tab="solver"]');
+        const solverAfterDrag = await page.locator('#dfo-panel-solver').innerText();
+        assert.ok(solverAfterDrag.includes('Doubles'), `Boy dragged to Doubles: ${solverAfterDrag}`);
+        await page.click('#dfo-solve-reset-start');
+        await page.click('[data-dfo-solve-quick-goal="timberdrake"]');
+
+        // Solver tab controls: Wings 0..6, Alchemist, Oglin, Show OOB jumps on map
+        assert.strictEqual(await page.locator('[data-dfo-wings]').count(), 7, 'Wings 0..6 buttons present');
+        await page.click('[data-dfo-wings="2"]');
+        assert.strictEqual(await page.locator('[data-dfo-wings="2"].is-sel').count(), 1);
+        const alchChk = page.locator('#dfo-solve-alchemist');
+        if (!(await alchChk.isDisabled())) await alchChk.check();
+        const oglinChk = page.locator('#dfo-solve-oglin');
+        if (!(await oglinChk.isDisabled())) await oglinChk.check();
+        await page.check('#dfo-solve-oob');
+        assert.ok((await page.locator('.dfo-map-oob-line').count()) >= 1, 'OOB jump lines drawn on map');
+        assert.ok((await page.locator('.dfo-map-oob-dot').count()) >= 2, 'OOB visited dots drawn on map');
+        await shot('forest-solver.png');
+        await page.uncheck('#dfo-solve-oob');
+        if (!(await alchChk.isDisabled())) await alchChk.uncheck();
+        if (!(await oglinChk.isDisabled())) await oglinChk.uncheck();
+        await page.click('[data-dfo-wings="0"]');
+        await page.click('[data-dfo-tab="settings"]');
 
         // Resizable side panels via splitter drag + keyboard.
         const splitLeft = page.locator('[data-dfo-split="left"]');
@@ -443,7 +496,11 @@ async function dom(buf: Buffer | null) {
         await pump();
         assert.strictEqual(await page.locator('[data-dfo-oob-trig]').count(), 17, 'all 17 room 0x22 triggers rendered in OOB mode');
         assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'optimal OOB path drawn');
-        await shot('forest-oob.png');
+        assert.strictEqual(await page.locator('[data-dfo-oob-view="next"].is-sel').count(), 1, 'Next Step mode default in OOB Solver');
+        await shot('forest-oob-next.png');
+        await page.click('[data-dfo-oob-view="all"]');
+        assert.ok((await page.locator('.dfo-oob-path').count()) >= 1, 'All Steps shows full OOB path');
+        await shot('forest-oob-all.png');
         assert.ok(await page.locator('#dfo-oob-undo').isDisabled());
         await page.click('#dfo-oob-step-opt');
         assert.ok(!(await page.locator('#dfo-oob-undo').isDisabled()), 'Step Optimal records history');
@@ -452,7 +509,7 @@ async function dom(buf: Buffer | null) {
         await page.click('[data-dfo-mode="map"]');
         await page.evaluate(() => { document.body.classList.remove('vscode-dark'); document.body.classList.add('vscode-light'); });
         await page.waitForTimeout(40);
-        await shot('light-forest-vanilla.png');
+        await shot('light-forest-ingame.png');
     });
 
     assert.deepStrictEqual(errors, [], 'no page errors');

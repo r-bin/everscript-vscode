@@ -8,6 +8,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const M = require('../../dist/games/evermore/dark-forest/model/maze');
 const O = require('../../dist/games/evermore/dark-forest/model/oob');
+const N = require('../../dist/games/evermore/dark-forest/model/trigger-nav');
+const S = require('../../dist/games/evermore/dark-forest/model/route-solver');
+const P = require('../../dist/games/evermore/dark-forest/model/projection');
 
 function sampleMaze() {
     // Representative two-part maze (cells 2..24, 152..163) with gaps, key cells 95 & 155, and all 4 exits.
@@ -168,4 +171,181 @@ test('interForestSummary reports row gap and key room distances', () => {
     assert.equal(sum.doublesToBridgeCells, 52); // 170 - 118
     assert.equal(sum.alchemistPresent, true);
     assert.equal(sum.oglinPresent, true);
+});
+
+function segHitsBox(ax: number, ay: number, bx: number, by: number, rx1: number, ry1: number, rx2: number, ry2: number): boolean {
+    const dx = bx - ax, dy = by - ay;
+    let t0 = 0, t1 = 1;
+    for (const [p, q] of [[-dx, ax - rx1], [dx, rx2 - ax], [-dy, ay - ry1], [dy, ry2 - ay]]) {
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            const r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+    }
+    return t0 <= t1;
+}
+
+test('trigger-nav avoids blocking triggers, blocks walking out of a trigger, and keeps all template doors reachable', () => {
+    const mesh = N.navMeshFor(O.DEFAULT_ROOM22_TRIGGERS);
+    const t10 = O.DEFAULT_ROOM22_TRIGGERS.find((t: { index: number }) => t.index === 10)!;
+    const t4 = O.DEFAULT_ROOM22_TRIGGERS.find((t: { index: number }) => t.index === 4)!;
+    const p4 = mesh.pathTo(128, 360, t4.index);
+    assert.equal(p4.reachable, true);
+    assert.ok(p4.walkPath.length > 2, 'walk to #4 from (128,360) must route around #10');
+    assert.ok(p4.distPx > 140, `detour distPx=${p4.distPx} > straight-line 136`);
+    for (let i = 1; i < p4.walkPath.length; i++) {
+        const [ax, ay] = p4.walkPath[i - 1];
+        const [bx, by] = p4.walkPath[i];
+        assert.equal(segHitsBox(ax, ay, bx, by, t10.px1, t10.py1, t10.px2, t10.py2), false, 'path must never cross #10');
+    }
+
+    // Touching triggers (#3 E Area1 and #7 W Area2 share x=448): walking from left of #3 to #7 must detour around #3.
+    const t3 = O.DEFAULT_ROOM22_TRIGGERS.find((t: { index: number }) => t.index === 3)!;
+    const p7 = mesh.pathTo(360, 180, 7);
+    assert.equal(p7.reachable, true);
+    for (let i = 1; i < p7.walkPath.length; i++) {
+        const [ax, ay] = p7.walkPath[i - 1];
+        const [bx, by] = p7.walkPath[i];
+        assert.equal(segHitsBox(ax, ay, bx, by, t3.px1, t3.py1, t3.px2, t3.py2), false, 'path to #7 must detour around #3');
+    }
+
+    // Standing inside trigger #5 makes only #5 reachable (0px) and all other triggers blocked.
+    const t5 = O.DEFAULT_ROOM22_TRIGGERS.find((t: { index: number }) => t.index === 5)!;
+    const insideX = (t5.px1 + t5.px2) / 2;
+    const insideY = (t5.py1 + t5.py2) / 2;
+    assert.equal(mesh.pathTo(insideX, insideY, 5).reachable, true);
+    assert.equal(mesh.pathTo(insideX, insideY, 5).distPx, 0);
+    for (const trig of O.DEFAULT_ROOM22_TRIGGERS) {
+        if (trig.index !== 5) {
+            assert.equal(mesh.pathTo(insideX, insideY, trig.index).reachable, false, `trigger #${trig.index} blocked from inside #5`);
+        }
+    }
+
+    // Every valid in-bounds open door in every template (1..14) stays reachable from every valid landing.
+    const dummy = { cells: new Map([[4, 3]]), exits: [] };
+    for (const t of M.TEMPLATES) {
+        for (const d of [1, 2, 3, 4] as const) {
+            const origin = O.landingOrigin(t.id, d);
+            if (!origin) continue;
+            const [wx, wy] = O.walkInTilesOf(d);
+            const state = {
+                cell: 4,
+                template: t.id,
+                area: t.area,
+                originX: origin[0],
+                originY: origin[1],
+                posX: origin[0] + wx * 16,
+                posY: origin[1] + wy * 16,
+            };
+            for (const trig of O.DEFAULT_ROOM22_TRIGGERS) {
+                if (O.isValidDoorTrigger(t.id, t.area, trig)) {
+                    assert.equal(O.stepOob(dummy, state, trig).reachable, true, `T${t.id} arr${d} door #${trig.index} reachable`);
+                }
+            }
+        }
+    }
+});
+
+test('solveMazeRoute handles rooms, arbitrary cells, Alchemist/Oglin stops, Wings (0..6), and OOB jumps', () => {
+    const maze = sampleMaze();
+
+    // Default Waterfall -> Timberdrake matches Part 1 + Part 2 shortest paths.
+    const baseRoute = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'room', room: 'timberdrake' },
+    });
+    assert.equal(baseRoute.reachable, true);
+    const baseCells = baseRoute.nodes.filter((n: { kind: string }) => n.kind === 'cell').map((n: { cell: number }) => n.cell);
+    const p1 = M.path(maze, 4, 118);
+    const p2 = M.path(maze, 170, 156);
+    assert.deepEqual(baseCells, [...p1, ...p2]);
+
+    // Click any cell (e.g. #95 Alchemist or #155 Oglin): navigates straight there.
+    const toCell155 = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'cell', cell: 155 },
+    });
+    assert.equal(toCell155.reachable, true);
+    assert.deepEqual(toCell155.goal, { kind: 'cell', cell: 155 });
+
+    // Mandatory stops: Alchemist + Oglin both visited.
+    const withStops = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'room', room: 'timberdrake' },
+        visitAlchemist: true,
+        visitOglin: true,
+    });
+    assert.equal(withStops.reachable, true);
+    assert.equal(withStops.visitedAlchemist, true);
+    assert.equal(withStops.visitedOglin, true);
+    const stopCells = new Set(withStops.nodes.filter((n: { kind: string }) => n.kind === 'cell').map((n: { cell: number }) => n.cell));
+    assert.ok(stopCells.has(95) && stopCells.has(155));
+
+    // Wings: starting at Waterfall, visiting Alchemist (#95) and returning to Waterfall uses a Wing when wings >= 1.
+    const roundTripWalk = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'room', room: 'waterfall' },
+        visitAlchemist: true,
+        wings: 0,
+    });
+    const roundTripWing = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'room', room: 'waterfall' },
+        visitAlchemist: true,
+        wings: 1,
+    });
+    assert.equal(roundTripWing.reachable, true);
+    assert.equal(roundTripWing.wingsUsed, 1);
+    assert.ok(roundTripWing.hops.some((h: { kind: string }) => h.kind === 'wing'));
+    assert.ok(roundTripWing.totalSec < roundTripWalk.totalSec);
+
+    // Part 2 Wings anchor: entering from Timberdrake into Part 2 and using Wings returns to Doubles (0x1F).
+    const part2Wing = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'timberdrake' },
+        goal: { kind: 'room', room: 'doubles' },
+        wings: 1,
+    });
+    assert.equal(part2Wing.reachable, true);
+    assert.equal(part2Wing.wingsUsed, 1);
+
+    // OOB overlay route finds faster path with void cells.
+    const oobRoute = S.solveMazeRoute(maze, {
+        start: { kind: 'room', room: 'waterfall' },
+        goal: { kind: 'room', room: 'timberdrake' },
+        oob: true,
+    });
+    assert.equal(oobRoute.reachable, true);
+    assert.ok(oobRoute.totalSec < baseRoute.totalSec, `OOB (${oobRoute.totalSec.toFixed(1)}s) < normal (${baseRoute.totalSec.toFixed(1)}s)`);
+    assert.ok(oobRoute.hops.some((h: { isVoid?: boolean }) => h.isVoid));
+});
+
+test('computeProjection builds ingame, compact, and exact projections without room/gap overlap', () => {
+    const maze = sampleMaze();
+    const ingame = P.computeProjection(maze, 'ingame');
+    const doublesRoom = ingame.rooms.find((r: { id: string }) => r.id === 'doubles');
+    assert.ok(doublesRoom, 'Doubles square placed in ingame projection');
+    const c118 = ingame.cells.get(118)!;
+    const c170 = ingame.cells.get(170)!;
+    assert.equal(c118.y, doublesRoom.y, 'Doubles aligns horizontally with cell 118');
+    assert.equal(c170.y, doublesRoom.y, 'Bridge cell 170 aligns horizontally with Doubles');
+    assert.equal(doublesRoom.x, c118.x + P.MAP_CELL_PX);
+    assert.equal(c170.x, doublesRoom.x + doublesRoom.w);
+
+    for (const mode of ['compact', 'exact'] as const) {
+        const proj = P.computeProjection(maze, mode);
+        assert.equal(proj.showRuler, true);
+        const timber = proj.rooms.find((r: { id: string }) => r.id === 'timberdrake')!;
+        assert.ok(timber, `${mode}: timberdrake room placed`);
+        if (proj.gapBand) {
+            const overlapsX = proj.gapBand.x < timber.x + timber.w && proj.gapBand.x + proj.gapBand.w > timber.x;
+            const overlapsY = proj.gapBand.y < timber.y + timber.h && proj.gapBand.y + proj.gapBand.h > timber.y;
+            assert.equal(overlapsX && overlapsY, false, `${mode}: gapBand must not overlap Timberdrake square`);
+        }
+        const hitBoss = proj.hitTest(timber.x + 10, timber.y + 10);
+        assert.deepEqual(hitBoss, { kind: 'room', room: 'timberdrake' });
+        const hit118 = proj.hitTest(proj.cells.get(118)!.x + 10, proj.cells.get(118)!.y + 10);
+        assert.deepEqual(hit118, { kind: 'cell', cell: 118 });
+    }
 });

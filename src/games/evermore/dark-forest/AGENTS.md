@@ -11,8 +11,8 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - The emulator panel arrives as `play(rom, name)` from `radar-open.ts`.
 
 ## State owned
-- `host.ts`: `_cache` (the forest read from one ROM buffer, template pictures, step triggers, OOB room 0x22 picture).
-- `webview/dark-forest-tab.dom.ts`: `st` (pictures, variations, stepTriggers, oobMap, mazes, `stageMode` `map|test|oob`, resizable splitters, pan/pinch-zoom view, Test & OOB run states). Keep `#dfo-panel-settings` controls static in `render-dark-forest-tab.ts` and sync via `syncControls()`.
+- `host.ts`: `_cache` (the forest read from one ROM buffer, template pictures, room pictures, Boy sprite, step triggers, OOB room 0x22 picture).
+- `webview/dark-forest-tab.dom.ts`: `st` (pictures, roomPictures, boySprite, variations, stepTriggers, oobMap, mazes, `stageMode` `map|test|oob`, `projection` `ingame|compact|exact`, interactive `solver` start/goal/Alchemist/Oglin/Wings/showOob, resizable splitters, pan/pinch-zoom + Boy drag/drop, Test & OOB run states). Keep `#dfo-panel-settings` controls static in `render-dark-forest-tab.ts` and sync via `syncControls()`. Map & OOB renderers live in `webview/dark-forest-map.dom.ts` and `webview/dark-forest-oob.dom.ts`.
 
 ## Invariants
 - The maze, the script sites and the canopy choices are read from the ROM (`readForest`), found through the room's step triggers; never addresses typed here. What is typed (template sides, areas, object states) is our own description with its evidence in docs/scripts/dark-forest.md.
