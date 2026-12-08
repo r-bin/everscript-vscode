@@ -247,41 +247,22 @@ test('trigger-nav avoids blocking triggers, blocks walking out of a trigger, and
         }
     }
 
-    // Changing movement speed profile changes real internal walk duration and picks Dog's faster South vs North.
-    const boyRun = O.movementSpeedOf('boy-spear-run');
-    const boyWalk = O.movementSpeedOf('boy-spear-walk');
-    const dogPoodle = O.movementSpeedOf('dog-act3-run');
-    assert.ok(O.segmentTravelSec(0, 0, 100, 100, boyRun) < O.segmentTravelSec(0, 0, 100, 100, boyWalk), 'Boy run faster than walk');
-    assert.ok(O.segmentTravelSec(0, 0, 0, 100, boyRun) > O.segmentTravelSec(0, 0, 100, 0, boyRun), 'Boy runs faster E/W than N/S');
-    assert.ok(O.segmentTravelSec(0, 0, 0, 100, dogPoodle) < O.segmentTravelSec(0, 100, 0, 0, dogPoodle), 'Dog Act 3 Poodle runs faster South than North');
-    // Diagonal boost: traveling 100px N + 100px E equals 100px E time (~100/180 s), strictly less than 100/180 + 100/165.
-    const diagSec = O.segmentTravelSec(0, 100, 100, 0, boyRun);
-    assert.ok(Math.abs(diagSec - 100 / boyRun.diagAxisPxPerSec) < 1e-6);
-
-    const meshFast = N.navMeshFor(O.DEFAULT_ROOM22_TRIGGERS, boyRun);
-    const meshSlow = N.navMeshFor(O.DEFAULT_ROOM22_TRIGGERS, boyWalk);
-    assert.ok(meshFast.pathTo(128, 360, 11).walkSec < meshSlow.pathTo(128, 360, 11).walkSec);
+    // Internal walk distances inside room 0x22 use shortest obstacle-avoiding Euclidean pixel distance.
+    assert.ok(mesh.pathTo(128, 360, 11).distPx > 0);
+    assert.ok(Math.abs(O.stepOob(dummy, O.initialOobState(dummy, 'entrance'), O.DEFAULT_ROOM22_TRIGGERS[0]).walkSec * O.RUN_PX_PER_SEC - O.stepOob(dummy, O.initialOobState(dummy, 'entrance'), O.DEFAULT_ROOM22_TRIGGERS[0]).distPx) < 1e-6);
 });
 
-test('solveMazeRoute uses internal walk speeds, 5-stop checklist, Doubles OOB skip, and Wings room-hook rules', () => {
+test('solveMazeRoute uses internal walk pixel distances, 5-stop checklist, Doubles OOB skip, and Wings room-hook rules', () => {
     const maze = sampleMaze();
 
-    // Default Waterfall -> Timberdrake uses real internal walk distances & speed profile.
-    const boyRun = O.movementSpeedOf('boy-spear-run');
-    const boyWalk = O.movementSpeedOf('boy-spear-walk');
+    // Default Waterfall -> Timberdrake uses real internal walk distances.
     const baseRoute = S.solveMazeRoute(maze, {
         start: { kind: 'room', room: 'waterfall' },
         goal: { kind: 'room', room: 'timberdrake' },
-        speed: boyRun,
-    });
-    const slowRoute = S.solveMazeRoute(maze, {
-        start: { kind: 'room', room: 'waterfall' },
-        goal: { kind: 'room', room: 'timberdrake' },
-        speed: boyWalk,
     });
     assert.equal(baseRoute.reachable, true);
     assert.ok(baseRoute.totalDistPx > 0, 'normal foot route tracks internal pixel distance');
-    assert.ok(baseRoute.totalSec < slowRoute.totalSec, `run (${baseRoute.totalSec.toFixed(1)}s) < walk (${slowRoute.totalSec.toFixed(1)}s)`);
+    assert.ok(Math.abs(baseRoute.hops.find((h: { kind: string }) => h.kind === 'walk')!.sec - (baseRoute.hops.find((h: { kind: string }) => h.kind === 'walk')!.distPx / O.RUN_PX_PER_SEC + O.TRANSITION_SEC)) < 1e-6);
     assert.ok(baseRoute.visitedDoubles, 'normal walk crosses Doubles clearing');
     assert.ok(baseRoute.hops.filter((h: { kind: string }) => h.kind === 'walk' || h.kind === 'exit').every((h: { oobStep?: unknown }) => Boolean(h.oobStep)), 'in-forest foot hops carry oobStep for Step-Through');
     const baseCells = baseRoute.nodes.filter((n: { kind: string }) => n.kind === 'cell').map((n: { cell: number }) => n.cell);
@@ -347,7 +328,6 @@ test('solveMazeRoute uses internal walk speeds, 5-stop checklist, Doubles OOB sk
         goal: { kind: 'room', room: 'timberdrake' },
         visitDoubles: false,
         oob: true,
-        speed: boyRun,
     });
     assert.equal(oobSkipDoubles.reachable, true);
     assert.ok(oobSkipDoubles.totalSec < baseRoute.totalSec, `OOB (${oobSkipDoubles.totalSec.toFixed(1)}s) < normal (${baseRoute.totalSec.toFixed(1)}s)`);
@@ -359,7 +339,6 @@ test('solveMazeRoute uses internal walk speeds, 5-stop checklist, Doubles OOB sk
         goal: { kind: 'room', room: 'timberdrake' },
         visitDoubles: true,
         oob: true,
-        speed: boyRun,
     });
     assert.equal(oobViaDoubles.reachable, true);
     assert.equal(oobViaDoubles.visitedDoubles, true);
@@ -392,6 +371,14 @@ test('computeProjection builds ingame, compact, and exact projections; 1:1 Exact
     assert.equal(exact.showRuler, true);
     assert.equal(exact.gapBand, null, '1:1 Exact removes covering gap band so empty slots before 150+ stay visible');
     assert.ok(exact.emptyGridRows.includes(12) && exact.emptyGridRows.includes(13) && exact.emptyGridRows.includes(14), 'all empty rows before 150+ present');
+
+    // Easy-like maze leaving ~10 empty rows before 150+: 1:1 Exact shows ALL empty rows with zero Forest Gap.
+    const easyMaze = M.generate(maze, 'easy', 7, [], { loops: false });
+    const easyExact = P.computeProjection(easyMaze, 'exact');
+    assert.equal(easyExact.gapBand, null, 'Easy 1:1 Exact has zero Forest Gap');
+    for (let r = 5; r <= 14; r++) {
+        assert.ok(easyExact.emptyGridRows.includes(r), `Easy 1:1 Exact includes empty row ${r}`);
+    }
 
     for (const proj of [compact, exact]) {
         const timber = proj.rooms.find((r: { id: string }) => r.id === 'timberdrake')!;

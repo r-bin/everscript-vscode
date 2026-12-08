@@ -25,7 +25,7 @@ Reference architecture & catalog: `docs/ui/report.md`, `docs/todo/ui-unification
    - Type scale: `10 / 11 / 12 / 14 / 16 px` (`10 px` minimum floor for HTML chrome). Establish hierarchy by size, weight, and `--ui-fg-dim`, **never** by `opacity < 0.6`.
 
 3. **Layout & responsive grid:**
-   - **One header row max:** `title · view segmented control · search · spacer · Filters ▾ / ⋯ overflow · at most 1 primary button`. Never stack 2–3 filter/toolbar bars.
+   - **One header row max:** `title · view segmented control · search · spacer · Filters ▾ / ⋯ overflow · at most 1 primary button`. Never stack 2–3 filter/toolbar bars. Place view-mode / projection switches inside the Settings inspector's top card when the top bar already holds mode, hints, or export actions.
    - **Standard pane structure:** 2- or 3-column grid (`rail · detail · preview/inspector`) with `min-width: 0` on flex/grid children (`webview-dom-safety` §7) and a responsive narrow collapse (`@media (max-width: 900px)`). Never let tab-specific selectors beat the collapse selector in specificity.
    - **Size-adjustable side panels:** Left rails and right inspectors/docks should generally be resizable via `role="separator"` drag splitters updating CSS custom properties (`min`/`max` clamped to protect center width, double-click reset, `ArrowLeft`/`ArrowRight` step, hidden under narrow collapse).
    - **No unscoped global rules:** Never style bare `table`, `th`, `td`, `h2`, or `button` in shared/tab CSS; opt in with explicit classes. Always pair custom `display` rules on hideable nodes with `[hidden] { display: none !important; }`.
@@ -34,6 +34,7 @@ Reference architecture & catalog: `docs/ui/report.md`, `docs/todo/ui-unification
    - A tab that builds a ROM never has its own Play button: it uses the shared Export button (`src/core/webview/ui/export-button.*`: ▶ Play in emulator · Export IPS patch · Export ROM; host `src/core/roms/export.ts`).
    - Reserve primary button fill (`--vscode-button-background`) for **one primary CTA per view** — never for small toggles, scale buttons, or direction grids.
    - Filter chips stay outlined when off (never `opacity: 0.3` / `0.35`, which reads as disabled); disabled controls keep a clear cursor and explain *why* in their tooltip.
+   - **Themed toggles & checkboxes (no harsh native white boxes):** Never leave unstyled native `<input type="checkbox">` squares in dark/light inspector panels. Render settings toggles as theme-following `--ui-*` pill switches (`appearance: none`, `--ui-bg-2` / `--ui-border` off, `--ui-bg-sel` / `--ui-fg-sel` on, clickable row container) and checklist boxes with custom `--ui-*` checkmarks + muted styling on mandatory items. Keep segmented active tabs (`.is-sel`) visibly distinct (`--ui-bg-sel` + `--ui-fg-sel`).
    - Use real `<button>`, `<a>`, `<input>` (or `tabindex="0"` + `keydown` + ARIA role) and keep `:focus-visible` visible (`2px solid var(--ui-focus)`) on every interactive control.
    - Use the shared highlight grammar instead of inventing `.on`/`.sel`/`.active` variants:
      `is-hover` · `is-sel` (always pair `--ui-bg-sel` with `--ui-fg-sel`) · `is-linked` (row ↔ map hover) · `is-current` · `is-changed` · `is-err` / `is-warn` / `is-guess` · `ui-flash` (jump target).

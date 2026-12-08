@@ -12,82 +12,9 @@ const CORNER_PAD = 2;
 const OBS_PAD = 0.25;
 const EDGE_INSET = 2;
 
-export type MovementSpeedId = 'boy-spear-run' | 'boy-sword-run' | 'boy-spear-walk' | 'dog-act3-run';
-
-export interface MovementSpeedProfile {
-    id: MovementSpeedId;
-    label: string;
-    ewPxPerSec: number;
-    northPxPerSec: number;
-    southPxPerSec: number;
-    diagAxisPxPerSec: number;
-}
-
-/**
- * Verified SNES movement speeds (60 ticks/sec, docs/cheats.md § Diagonal speed boost):
- * diagonal steps apply full axis velocity on both X and Y with zero √2 scaling.
- */
-export const MOVEMENT_SPEEDS: readonly MovementSpeedProfile[] = [
-    {
-        id: 'boy-spear-run',
-        label: 'Boy · Spear / Bazooka (Run)',
-        ewPxPerSec: 180,     // 3.00 px/f
-        northPxPerSec: 165,  // 2.75 px/f
-        southPxPerSec: 165,
-        diagAxisPxPerSec: 180,
-    },
-    {
-        id: 'boy-sword-run',
-        label: 'Boy · Sword / Axe / Bone (Run)',
-        ewPxPerSec: 165,     // 2.75 px/f
-        northPxPerSec: 150,  // 2.50 px/f
-        southPxPerSec: 150,
-        diagAxisPxPerSec: 165,
-    },
-    {
-        id: 'boy-spear-walk',
-        label: 'Boy · Spear (Walk)',
-        ewPxPerSec: 120,     // 2.00 px/f
-        northPxPerSec: 90,   // 1.50 px/f
-        southPxPerSec: 90,
-        diagAxisPxPerSec: 120,
-    },
-    {
-        id: 'dog-act3-run',
-        label: 'Dog · Act 3 Poodle (Run)',
-        ewPxPerSec: 150,     // 2.50 px/f
-        northPxPerSec: 150,  // 2.50 px/f
-        southPxPerSec: 195,  // 3.25 px/f
-        diagAxisPxPerSec: 150,
-    },
-];
-
-export function movementSpeedOf(id?: MovementSpeedId): MovementSpeedProfile {
-    return MOVEMENT_SPEEDS.find((s) => s.id === id) ?? MOVEMENT_SPEEDS[0];
-}
-
-/**
- * Travel time (in seconds) between `(ax, ay)` and `(bx, by)` under Evermore's
- * diagonal + directional movement model.
- */
-export function segmentTravelSec(
-    ax: number,
-    ay: number,
-    bx: number,
-    by: number,
-    speed: MovementSpeedProfile,
-): number {
-    const dx = Math.abs(bx - ax);
-    const dy = Math.abs(by - ay);
-    const diag = Math.min(dx, dy);
-    const vy = by < ay ? speed.northPxPerSec : speed.southPxPerSec;
-    return diag / speed.diagAxisPxPerSec + (dx - diag) / speed.ewPxPerSec + (dy - diag) / vy;
-}
-
 export interface TriggerPath {
     reachable: boolean;
     distPx: number;
-    walkSec: number;
     touchX: number;
     touchY: number;
     walkPath: [number, number][];
@@ -148,44 +75,26 @@ function candidateTouches(ux: number, uy: number, t: StepTrigger): [number, numb
     const ix2 = Math.max(x1, x2 - EDGE_INSET);
     const iy1 = Math.min(y2, y1 + EDGE_INSET);
     const iy2 = Math.max(y1, y2 - EDGE_INSET);
-    const cx = clamp(ux, x1, x2);
-    const cy = clamp(uy, y1, y2);
-    const dyTop = Math.abs(y1 - uy);
-    const dyBot = Math.abs(y2 - uy);
-    const dxLeft = Math.abs(x1 - ux);
-    const dxRight = Math.abs(x2 - ux);
-    const pts: [number, number][] = [
-        [cx, cy],
+    return [
+        [clamp(ux, x1, x2), clamp(uy, y1, y2)],
         [clamp(ux, ix1, ix2), y1],
         [clamp(ux, ix1, ix2), y2],
         [x1, clamp(uy, iy1, iy2)],
         [x2, clamp(uy, iy1, iy2)],
-        // 45° diagonal intersections exploit Secret of Evermore's diagonal speed boost.
-        [clamp(ux - dyTop, ix1, ix2), y1],
-        [clamp(ux + dyTop, ix1, ix2), y1],
-        [clamp(ux - dyBot, ix1, ix2), y2],
-        [clamp(ux + dyBot, ix1, ix2), y2],
-        [x1, clamp(uy - dxLeft, iy1, iy2)],
-        [x1, clamp(uy + dxLeft, iy1, iy2)],
-        [x2, clamp(uy - dxRight, iy1, iy2)],
-        [x2, clamp(uy + dxRight, iy1, iy2)],
         [(x1 + x2) / 2, y1],
         [(x1 + x2) / 2, y2],
         [x1, (y1 + y2) / 2],
         [x2, (y1 + y2) / 2],
     ];
-    return pts;
 }
 
 export class TriggerNavMesh {
     private readonly corners: [number, number][] = [];
-    private readonly adj: { to: number; sec: number; dist: number }[][] = [];
+    private readonly adj: { to: number; dist: number }[][] = [];
     private readonly posByIndex = new Map<number, number>();
     private readonly cache = new Map<string, Map<number, TriggerPath>>();
-    readonly speed: MovementSpeedProfile;
 
-    constructor(readonly triggers: readonly StepTrigger[], speed: MovementSpeedProfile = movementSpeedOf()) {
-        this.speed = speed;
+    constructor(readonly triggers: readonly StepTrigger[]) {
         triggers.forEach((t, pos) => this.posByIndex.set(t.index, pos));
 
         // 4 outer corners around every trigger, kept inside room bounds and clear of all triggers.
@@ -218,8 +127,8 @@ export class TriggerNavMesh {
                 const [bx, by] = this.corners[j];
                 if (this.hitsAny(ax, ay, bx, by, -1) === 0) {
                     const d = Math.hypot(bx - ax, by - ay);
-                    this.adj[i].push({ to: j, sec: segmentTravelSec(ax, ay, bx, by, speed), dist: d });
-                    this.adj[j].push({ to: i, sec: segmentTravelSec(bx, by, ax, ay, speed), dist: d });
+                    this.adj[i].push({ to: j, dist: d });
+                    this.adj[j].push({ to: i, dist: d });
                 }
             }
         }
@@ -254,7 +163,6 @@ export class TriggerNavMesh {
                     result.set(t.index, {
                         reachable: true,
                         distPx: 0,
-                        walkSec: 0,
                         touchX: startX,
                         touchY: startY,
                         walkPath: [[startX, startY]],
@@ -263,7 +171,6 @@ export class TriggerNavMesh {
                     result.set(t.index, {
                         reachable: false,
                         distPx: Infinity,
-                        walkSec: Infinity,
                         touchX: startX,
                         touchY: startY,
                         walkPath: [],
@@ -273,25 +180,18 @@ export class TriggerNavMesh {
             return result;
         }
 
-        // Dijkstra from start (node = n) over corners (0..n-1) minimizing directional walkSec.
+        // Dijkstra from start (node = n) over corners (0..n-1) minimizing Euclidean walk distance.
         const n = this.corners.length;
-        const bestSec = new Float64Array(n + 1).fill(Infinity);
-        const distAt = new Float64Array(n + 1).fill(Infinity);
+        const dist = new Float64Array(n + 1).fill(Infinity);
         const prev = new Int32Array(n + 1).fill(-1);
         const visited = new Uint8Array(n + 1);
-        bestSec[n] = 0;
-        distAt[n] = 0;
+        dist[n] = 0;
 
-        // Direct edges from start to visible corners.
-        const startEdges: { to: number; sec: number; dist: number }[] = [];
+        const startEdges: { to: number; dist: number }[] = [];
         for (let i = 0; i < n; i++) {
             const [cx, cy] = this.corners[i];
             if (this.hitsAny(startX, startY, cx, cy, -1) === 0) {
-                startEdges.push({
-                    to: i,
-                    sec: segmentTravelSec(startX, startY, cx, cy, this.speed),
-                    dist: Math.hypot(cx - startX, cy - startY),
-                });
+                startEdges.push({ to: i, dist: Math.hypot(cx - startX, cy - startY) });
             }
         }
 
@@ -299,8 +199,8 @@ export class TriggerNavMesh {
             let u = -1;
             let best = Infinity;
             for (let i = 0; i <= n; i++) {
-                if (!visited[i] && bestSec[i] < best) {
-                    best = bestSec[i];
+                if (!visited[i] && dist[i] < best) {
+                    best = dist[i];
                     u = i;
                 }
             }
@@ -308,11 +208,9 @@ export class TriggerNavMesh {
             visited[u] = 1;
             const edges = u === n ? startEdges : this.adj[u];
             for (const e of edges) {
-                const ns = best + e.sec;
-                const nd = distAt[u] + e.dist;
-                if (ns < bestSec[e.to] - 1e-9 || (Math.abs(ns - bestSec[e.to]) <= 1e-9 && nd < distAt[e.to] - 1e-6)) {
-                    bestSec[e.to] = ns;
-                    distAt[e.to] = nd;
+                const nd = best + e.dist;
+                if (nd < dist[e.to]) {
+                    dist[e.to] = nd;
                     prev[e.to] = u;
                 }
             }
@@ -334,37 +232,30 @@ export class TriggerNavMesh {
 
         for (let k = 0; k < this.triggers.length; k++) {
             const t = this.triggers[k];
-            let optSec = Infinity;
-            let optDist = Infinity;
+            let bestDist = Infinity;
             let bestNode = -1;
             let bestTouch: [number, number] = [startX, startY];
 
             for (let u = 0; u <= n; u++) {
-                const baseSec = bestSec[u];
-                if (!Number.isFinite(baseSec)) continue;
-                const baseDist = distAt[u];
+                const baseDist = dist[u];
+                if (!Number.isFinite(baseDist)) continue;
                 const [ux, uy] = u === n ? [startX, startY] : this.corners[u];
                 for (const [tx, ty] of candidateTouches(ux, uy, t)) {
-                    const segSec = segmentTravelSec(ux, uy, tx, ty, this.speed);
-                    const totalSec = baseSec + segSec;
                     const segDist = Math.hypot(tx - ux, ty - uy);
-                    const totalDist = baseDist + segDist;
-                    if (totalSec > optSec + 1e-9) continue;
-                    if (Math.abs(totalSec - optSec) <= 1e-9 && totalDist >= optDist - 1e-6) continue;
+                    const total = baseDist + segDist;
+                    if (total >= bestDist - 1e-6) continue;
                     if (this.hitsAny(ux, uy, tx, ty, k) === 0) {
-                        optSec = totalSec;
-                        optDist = totalDist;
+                        bestDist = total;
                         bestNode = u;
                         bestTouch = [tx, ty];
                     }
                 }
             }
 
-            if (bestNode >= 0 && Number.isFinite(optSec)) {
+            if (bestNode >= 0 && Number.isFinite(bestDist)) {
                 result.set(t.index, {
                     reachable: true,
-                    distPx: optDist,
-                    walkSec: optSec,
+                    distPx: bestDist,
                     touchX: bestTouch[0],
                     touchY: bestTouch[1],
                     walkPath: buildPath(bestNode, bestTouch[0], bestTouch[1]),
@@ -373,7 +264,6 @@ export class TriggerNavMesh {
                 result.set(t.index, {
                     reachable: false,
                     distPx: Infinity,
-                    walkSec: Infinity,
                     touchX: startX,
                     touchY: startY,
                     walkPath: [],
@@ -395,7 +285,6 @@ export class TriggerNavMesh {
         return map.get(triggerIndex) ?? {
             reachable: false,
             distPx: Infinity,
-            walkSec: Infinity,
             touchX: startX,
             touchY: startY,
             walkPath: [],
@@ -403,21 +292,13 @@ export class TriggerNavMesh {
     }
 }
 
-const MESH_CACHE = new WeakMap<readonly StepTrigger[], Map<MovementSpeedId, TriggerNavMesh>>();
+const MESH_CACHE = new WeakMap<readonly StepTrigger[], TriggerNavMesh>();
 
-export function navMeshFor(
-    triggers: readonly StepTrigger[],
-    speed: MovementSpeedProfile = movementSpeedOf(),
-): TriggerNavMesh {
-    let bySpeed = MESH_CACHE.get(triggers);
-    if (!bySpeed) {
-        bySpeed = new Map();
-        MESH_CACHE.set(triggers, bySpeed);
-    }
-    let mesh = bySpeed.get(speed.id);
+export function navMeshFor(triggers: readonly StepTrigger[]): TriggerNavMesh {
+    let mesh = MESH_CACHE.get(triggers);
     if (!mesh) {
-        mesh = new TriggerNavMesh(triggers, speed);
-        bySpeed.set(speed.id, mesh);
+        mesh = new TriggerNavMesh(triggers);
+        MESH_CACHE.set(triggers, mesh);
     }
     return mesh;
 }

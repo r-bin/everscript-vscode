@@ -9,13 +9,13 @@ import {
     DEFAULT_ROOM22_TRIGGERS,
     DOUBLES_CROSS_PX,
     KEY_CELLS,
+    RUN_PX_PER_SEC,
     initialOobState,
     initialOobStateAtCell,
     isValidDoorTrigger,
-    movementSpeedOf,
     stepOob,
 } from './oob';
-import type { MovementSpeedProfile, OobState, OobStep, StepTrigger } from './oob';
+import type { OobState, OobStep, StepTrigger } from './oob';
 
 export type SpecialRoomId = 'waterfall' | 'doubles' | 'timberdrake';
 export type PortalLabel = 'entrance' | 'doubles' | 'bridge' | 'boss';
@@ -52,7 +52,6 @@ export interface RouteSolverOptions {
     wings?: number;
     oob?: boolean;
     triggers?: readonly StepTrigger[];
-    speed?: MovementSpeedProfile;
     maxStates?: number;
 }
 
@@ -184,7 +183,6 @@ function baseStateKey(s: SolverState): string {
 export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMazeRoute {
     const oob = opts.oob === true;
     const triggers = opts.triggers ?? DEFAULT_ROOM22_TRIGGERS;
-    const speed = opts.speed ?? movementSpeedOf();
     const maxStates = opts.maxStates ?? DEFAULT_MAX_SOLVE_STATES;
     const maxWings = Math.max(0, Math.min(6, Math.floor(opts.wings ?? 0)));
 
@@ -300,7 +298,7 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
                 const toNode: MapNode = { kind: 'cell', cell: entryCell };
                 const nextMask = st.mask | maskForNode(toNode, needMask);
                 const nextOob = initialOobState(maze, p.label);
-                const walkSec = p.extraDist > 0 ? p.extraDist / speed.ewPxPerSec : 0;
+                const walkSec = p.extraDist > 0 ? p.extraDist / RUN_PX_PER_SEC : 0;
                 pushState(
                     top.stateId,
                     top.cost,
@@ -361,7 +359,7 @@ export function solveMazeRoute(maze: Maze, opts: RouteSolverOptions): SolvedMaze
         if (st.oobState) {
             for (const trig of triggers) {
                 if (!oob && !isValidDoorTrigger(st.oobState.template, st.oobState.area, trig)) continue;
-                const out = stepOob(maze, st.oobState, trig, triggers, speed);
+                const out = stepOob(maze, st.oobState, trig, triggers);
                 if (!out.reachable) continue;
                 if (out.next.exited) {
                     const dest = exitRoomOf(out.next.exited.label);

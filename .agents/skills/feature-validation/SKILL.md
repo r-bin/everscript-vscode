@@ -37,6 +37,7 @@ A feature tab is **ONLY** considered working if:
    the rendered output. No clipped popups, colliding overlays, unreadable light-theme text, or broken layouts.
 2. **Global look & feel via `ui-kit`:** Follow `.agents/skills/ui-kit/SKILL.md` (`src/core/webview/`):
    - Theme-following `--ui-*` tokens, `:focus-visible`, 10px+ type floor, `ⓘ` popovers, and shared empty states (never invent fake ROM data).
+   - Active segmented controls (`.is-sel`) have unmistakable contrast (`--ui-bg-sel`/`--ui-fg-sel`), boolean settings/checklists use themed `--ui-*` switches/checkmarks instead of unstyled native boxes, directional step-through overlays (`from -> to`) match step callouts 1:1, and adjacent SVG/badge labels never collide.
    - `npm run check:ui` passes (never raise `tools/check-ui.baseline.json`).
 
 ---

@@ -4,23 +4,14 @@
 
 import { templateOf } from './maze';
 import type { Exit, Maze, Side } from './maze';
-import {
-    MOVEMENT_SPEEDS,
-    movementSpeedOf,
-    navMeshFor,
-    segmentTravelSec,
-} from './trigger-nav';
-import type { MovementSpeedId, MovementSpeedProfile } from './trigger-nav';
-
-export { MOVEMENT_SPEEDS, movementSpeedOf, segmentTravelSec };
-export type { MovementSpeedId, MovementSpeedProfile };
+import { navMeshFor } from './trigger-nav';
 
 export const TRIGGER_ORIGIN_TILES = 2;
 export const ROOM22_WIDTH_PX = 75 * 16;
 export const ROOM22_HEIGHT_PX = 79 * 16;
 export const ROOM22_OOB_CROP = { x1: 0, y1: 0, x2: 57, y2: 45 } as const;
 export const DOUBLES_CROSS_PX = 736; // Room 0x1F step triggers x=2..4 -> x=50..52 (46 tiles * 16px)
-export const RUN_PX_PER_SEC = 180; // Default Boy Spear/Bazooka E/W run speed (3.00 px/f)
+export const RUN_PX_PER_SEC = 180;
 export const TRANSITION_SEC = 1.15;
 
 export const KEY_CELLS = {
@@ -352,12 +343,11 @@ export function stepOob(
     state: OobState,
     trigger: StepTrigger,
     triggers: readonly StepTrigger[] = DEFAULT_ROOM22_TRIGGERS,
-    speed: MovementSpeedProfile = movementSpeedOf(),
 ): TriggerOutcome {
-    const nav = navMeshFor(triggers, speed).pathTo(state.posX, state.posY, trigger.index);
+    const nav = navMeshFor(triggers).pathTo(state.posX, state.posY, trigger.index);
     const reachable = nav.reachable;
     const distPx = reachable ? nav.distPx : Infinity;
-    const walkSec = reachable ? nav.walkSec : Infinity;
+    const walkSec = reachable ? distPx / RUN_PX_PER_SEC : Infinity;
     const totalSec = reachable ? walkSec + TRANSITION_SEC : Infinity;
     const touchX = nav.touchX;
     const touchY = nav.touchY;
@@ -437,9 +427,8 @@ export function evaluateTriggers(
     maze: Maze,
     triggers: readonly StepTrigger[],
     state: OobState,
-    speed: MovementSpeedProfile = movementSpeedOf(),
 ): TriggerOutcome[] {
-    return triggers.map((t) => stepOob(maze, state, t, triggers, speed));
+    return triggers.map((t) => stepOob(maze, state, t, triggers));
 }
 
 interface HeapItem { cost: number; key: string }
@@ -491,7 +480,6 @@ export function targetMatches(state: OobState, target: OobTarget): boolean {
 export interface SolveOobOptions {
     oob?: boolean;
     maxStates?: number;
-    speed?: MovementSpeedProfile;
 }
 
 /**
@@ -508,7 +496,6 @@ export function solveFastestOob(
 ): OobRoute {
     const oob = opts.oob !== false;
     const maxStates = opts.maxStates ?? 40_000;
-    const speed = opts.speed ?? movementSpeedOf();
     const cellNums = [...maze.cells.keys(), ...maze.exits.map((e) => e.to), start.cell];
     const minCell = Math.min(...cellNums) - 25;
     const maxCell = Math.max(...cellNums) + 25;
@@ -540,7 +527,7 @@ export function solveFastestOob(
 
         for (const trig of triggers) {
             if (!oob && !isValidDoorTrigger(st.template, st.area, trig)) continue;
-            const out = stepOob(maze, st, trig, triggers, speed);
+            const out = stepOob(maze, st, trig, triggers);
             if (!out.reachable) continue;
             const nc = out.next.cell;
             if (!out.next.exited && (nc < minCell || nc > maxCell)) continue;

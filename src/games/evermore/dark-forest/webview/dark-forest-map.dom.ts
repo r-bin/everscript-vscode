@@ -1,14 +1,14 @@
-// Ownership: Map mode SVG renderer (3 projections, visible empty slots in 1:1 Exact,
-// connected room squares, draggable Boy, goal reticle, fastest foot + OOB + Wings routes
-// without clutter dots) and integrated Map Solver + Room 0x22 Step-Through inspector panel.
+// Ownership: Map mode SVG renderer (3 projections, visible empty slots in 1:1 Exact, dimmed OOB
+// void room layouts, connected room squares, draggable Boy, goal reticle, fastest foot + OOB + Wings
+// routes, synced step-through highlights) and integrated Map Solver + Room 0x22 OOB Step-Through panel.
 
 import type { Maze } from '../model/maze';
 import { KEY_CELLS } from '../model/oob';
-import type { MovementSpeedProfile, StepTrigger } from '../model/oob';
+import type { StepTrigger } from '../model/oob';
 import { MAP_CELL_PX, computeProjection } from '../model/projection';
 import type { BoySpritePicture, MazeProjection, ProjectionMode, RoomPictures, RoomPlacement } from '../model/projection';
 import { mapNodeEquals, mapNodeLabel } from '../model/route-solver';
-import type { MapNode, PortalLabel, RouteHop, SolvedMazeRoute, SpecialRoomId } from '../model/route-solver';
+import type { MapNode, RouteHop, SolvedMazeRoute } from '../model/route-solver';
 import { describeRouteHop, renderOobStepMiniSvg } from './dark-forest-oob.dom';
 import type { MiniZoomMode, OobMapPicture } from './dark-forest-oob.dom';
 
@@ -40,7 +40,6 @@ export interface SolverUiState {
     visitOglin: boolean;
     visitTimberdrake: boolean;
     wings: number;
-    stepTrack: 'oob' | 'foot';
     stepIndex: number;
     miniZoom: MiniZoomMode;
 }
@@ -168,6 +167,7 @@ export function renderMapSvg(opts: {
     footRoute: SolvedMazeRoute;
     oobRoute: SolvedMazeRoute | null;
     activeStep?: RouteHop | null;
+    activeStepPortalFrom?: RouteHop['roomPortal'];
 }): { html: string; projection: MazeProjection } {
     const {
         maze,
@@ -184,6 +184,7 @@ export function renderMapSvg(opts: {
         footRoute,
         oobRoute,
         activeStep,
+        activeStepPortalFrom,
     } = opts;
 
     const C = MAP_CELL_PX;
@@ -194,6 +195,17 @@ export function renderMapSvg(opts: {
     const extraCells = oobNodes.filter((n): n is { kind: 'cell'; cell: number } => n.kind === 'cell').map((n) => n.cell);
     const proj = computeProjection(maze, projectionMode, extraCells);
 
+    // Map each traversed void cell to the template kept by $99:BC6D for dimmed OOB rendering.
+    const oobVoidTemplates = new Map<number, number>();
+    if (showOob && oobRoute && oobRoute.reachable) {
+        for (const h of oobRoute.hops) {
+            if (h.to.kind === 'cell' && !cells.has(h.to.cell)) {
+                const tpl = h.oobStep?.outcome.next.template;
+                if (tpl && !oobVoidTemplates.has(h.to.cell)) oobVoidTemplates.set(h.to.cell, tpl);
+            }
+        }
+    }
+
     const kept = new Set(mazeView.extrasKept);
     const changed = new Set(mazeView.changed);
     const owls = new Set(mazeView.owls);
@@ -203,6 +215,8 @@ export function renderMapSvg(opts: {
         '<defs>' +
         '<marker id="dfo-arrow-wing" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
         '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-info)"/></marker>' +
+        '<marker id="dfo-arrow-step" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
+        '<path d="M0,1 L9,5 L0,9 z" fill="var(--ui-focus)"/></marker>' +
         '</defs>',
     ];
 
@@ -238,7 +252,7 @@ export function renderMapSvg(opts: {
             if (y === undefined) continue;
             for (let col = 0; col < 10; col++) {
                 const c = r * 10 + col;
-                if (!cells.has(c)) {
+                if (!cells.has(c) && !oobVoidTemplates.has(c)) {
                     const ex = gx + col * C;
                     out.push(`<rect class="dfo-empty-slot${exactCls}" x="${ex + 2}" y="${y + 2}" width="${C - 4}" height="${C - 4}" rx="2"/>`);
                     if (proj.mode === 'exact' && !roomOccupies(ex + C / 2, y + C / 2)) {
@@ -258,15 +272,21 @@ export function renderMapSvg(opts: {
         }
     }
 
-    // Subtle outlines for void cells traversed by the OOB route.
-    if (showOob && oobRoute && oobRoute.reachable) {
-        const voidSeen = new Set<number>();
-        for (const c of extraCells) {
-            if (cells.has(c) || voidSeen.has(c)) continue;
-            voidSeen.add(c);
-            const p = proj.cellPos(c);
-            out.push(`<rect class="dfo-void-slot" x="${p.x + 2}" y="${p.y + 2}" width="${C - 4}" height="${C - 4}" rx="3"/>`);
+    // Dimmed room layout shown in void cells traversed during OOB (temp[5] persistence).
+    for (const [c, tpl] of oobVoidTemplates) {
+        const p = proj.cellPos(c);
+        const pic = pictures.get(tpl);
+        const tag = `${c}*`;
+        const tagW = Math.max(20, tag.length * 6 + 6);
+        out.push(`<g class="dfo-void-cell" data-dfo-void-cell="${c}">`);
+        out.push(`<title>OOB void cell #${c} — keeps Template ${tpl}${pic ? ` (Area ${pic.area}, open ${pic.sides})` : ''}</title>`);
+        if (pic) {
+            out.push(`<image class="dfo-void-img" href="${pic.uri}" x="${p.x + 1}" y="${p.y + 1}" width="${C - 2}" height="${C - 2}" preserveAspectRatio="none"/>`);
         }
+        out.push(`<rect class="dfo-void-slot" x="${p.x + 1.5}" y="${p.y + 1.5}" width="${C - 3}" height="${C - 3}" rx="2"/>`);
+        out.push(`<rect class="dfo-map-oob-tag-bg" x="${p.x + 2}" y="${p.y + C - 15}" width="${tagW}" height="13" rx="2"/>`);
+        out.push(`<text class="dfo-map-oob-tag" x="${p.x + 5}" y="${p.y + C - 5}">${esc(tag)}</text>`);
+        out.push('</g>');
     }
 
     // Maze cells.
@@ -349,19 +369,26 @@ export function renderMapSvg(opts: {
         out.push(...renderRouteHops(proj, oobRoute.hops, 'dfo-map-oob-line', 'dfo-arrow-wing'));
     }
 
-    // Sync highlight for focused Solver step-through target node on main maze map.
+    // Synced OOB step-through indicator: highlights current `from` location + direction arrow to `to`.
     if (activeStep) {
-        const tgt = activeStep.to;
-        if (tgt.kind === 'cell') {
-            const p = proj.cellPos(tgt.cell);
-            out.push(`<rect class="dfo-step-focus-ring" x="${p.x + 2}" y="${p.y + 2}" width="${C - 4}" height="${C - 4}" rx="4"/>`);
-        } else {
-            const rm = (tgt.room === 'doubles' && proj.mode !== 'ingame' && activeStep.roomPortal === 'bridge'
-                ? proj.rooms.find((r) => r.slot === 'bridge')
-                : proj.rooms.find((r) => r.id === tgt.room)) ?? proj.rooms[0];
-            if (rm) {
-                out.push(`<rect class="dfo-step-focus-ring" x="${rm.x - 1}" y="${rm.y - 1}" width="${rm.w + 2}" height="${rm.h + 2}" rx="4"/>`);
+        const frameNode = (node: MapNode, cls: string, portal?: RouteHop['roomPortal']) => {
+            if (node.kind === 'cell') {
+                const p = proj.cellPos(node.cell);
+                out.push(`<rect class="${cls}" x="${p.x + 2}" y="${p.y + 2}" width="${C - 4}" height="${C - 4}" rx="4"/>`);
+            } else {
+                const rm = (node.room === 'doubles' && proj.mode !== 'ingame' && portal === 'bridge'
+                    ? proj.rooms.find((r) => r.slot === 'bridge')
+                    : proj.rooms.find((r) => r.id === node.room)) ?? proj.rooms[0];
+                if (rm) out.push(`<rect class="${cls}" x="${rm.x - 1}" y="${rm.y - 1}" width="${rm.w + 2}" height="${rm.h + 2}" rx="4"/>`);
             }
+        };
+        const fromPortal = activeStep.roomPortal ?? activeStepPortalFrom;
+        frameNode(activeStep.from, 'dfo-step-from-ring', fromPortal);
+        frameNode(activeStep.to, 'dfo-step-to-ring', activeStep.roomPortal);
+        const [fx, fy] = proj.nodeCenter(activeStep.from, fromPortal);
+        const [tx, ty] = proj.nodeCenter(activeStep.to, activeStep.roomPortal);
+        if (Math.hypot(tx - fx, ty - fy) > 4) {
+            out.push(`<line class="dfo-step-active-seg" x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" marker-end="url(#dfo-arrow-step)"/>`);
         }
     }
 
@@ -372,7 +399,7 @@ export function renderMapSvg(opts: {
         out.push(owlBadgeSvg(p.x, p.y));
     }
 
-    // Goal reticle (frames the target room or cell square cleanly without obscuring labels).
+    // Goal reticle.
     const activeGoalRoute = showFoot && footRoute.reachable ? footRoute : (oobRoute && oobRoute.reachable ? oobRoute : footRoute);
     const goalPortal = activeGoalRoute.hops.length ? activeGoalRoute.hops[activeGoalRoute.hops.length - 1].roomPortal : undefined;
     if (solver.goal.kind === 'room') {
@@ -462,25 +489,11 @@ export function buildChronologicalTodo(opts: {
     });
 }
 
-export function resolveStepRoute(
-    solver: SolverUiState,
-    routeDisplay: RouteDisplayMode,
-    footRoute: SolvedMazeRoute,
-    oobRoute: SolvedMazeRoute | null,
-): { track: 'oob' | 'foot'; route: SolvedMazeRoute } {
-    if (solver.stepTrack === 'foot' && footRoute.reachable) return { track: 'foot', route: footRoute };
-    if (solver.stepTrack === 'oob' && oobRoute && oobRoute.reachable) return { track: 'oob', route: oobRoute };
-    if (routeDisplay === 'foot' && footRoute.reachable) return { track: 'foot', route: footRoute };
-    if (oobRoute && oobRoute.reachable) return { track: 'oob', route: oobRoute };
-    return { track: 'foot', route: footRoute };
-}
-
 export function renderMapSolverPanel(opts: {
     maze: Maze;
     projectionMode: ProjectionMode;
     reverseMode: boolean;
     routeDisplay: RouteDisplayMode;
-    speed: MovementSpeedProfile;
     solver: SolverUiState;
     footRoute: SolvedMazeRoute;
     oobRoute: SolvedMazeRoute | null;
@@ -493,7 +506,6 @@ export function renderMapSolverPanel(opts: {
         projectionMode,
         reverseMode,
         routeDisplay,
-        speed,
         solver,
         footRoute,
         oobRoute,
@@ -502,7 +514,7 @@ export function renderMapSolverPanel(opts: {
         boySprite,
     } = opts;
 
-    const defaultStartRoom: SpecialRoomId = reverseMode ? 'timberdrake' : 'waterfall';
+    const defaultStartRoom = reverseMode ? 'timberdrake' : 'waterfall';
     const isDefaultStart = solver.start.kind === 'room' && solver.start.room === defaultStartRoom;
     const resetLabel = reverseMode ? 'Reset to Timberdrake' : 'Reset to Waterfall';
 
@@ -516,9 +528,11 @@ export function renderMapSolverPanel(opts: {
     }).join('');
 
     const todos = buildChronologicalTodo({ maze, solver, reverseMode, routeDisplay });
-    const todoHtml = todos.map((t) => (
-        `<label class="dfo-check dfo-todo-item${t.mandatory ? ' is-mandatory is-disabled' : ''}">` +
-        `<span class="dfo-leg-item"><input type="checkbox" data-dfo-todo="${t.id}"${t.checked ? ' checked' : ''}${t.mandatory ? ' disabled' : ''}><span>${esc(t.label)}</span></span>` +
+    const todoHtml = todos.map((t, i) => (
+        `<label class="dfo-todo-item${t.mandatory ? ' is-mandatory' : ''}">` +
+        `<span class="dfo-todo-left"><span class="dfo-todo-step">${i + 1}</span>` +
+        `<input type="checkbox" class="dfo-todo-box" data-dfo-todo="${t.id}"${t.checked ? ' checked' : ''}${t.mandatory ? ' disabled' : ''}>` +
+        `<span class="dfo-todo-label">${esc(t.label)}</span></span>` +
         `<span class="dfo-todo-badge">${esc(t.badge)}</span>` +
         '</label>'
     )).join('');
@@ -527,9 +541,7 @@ export function renderMapSolverPanel(opts: {
         ? Math.max(0, footRoute.totalSec - oobRoute.totalSec)
         : 0;
 
-    const resolved = resolveStepRoute(solver, routeDisplay, footRoute, oobRoute);
-    const stepRoute = resolved.route;
-    const hops = stepRoute.reachable ? stepRoute.hops : [];
+    const hops = oobRoute && oobRoute.reachable ? oobRoute.hops : [];
     const stepIdx = hops.length ? Math.max(0, Math.min(hops.length - 1, solver.stepIndex)) : -1;
     const activeHop = stepIdx >= 0 ? hops[stepIdx] : null;
     const nextHop = stepIdx >= 0 && stepIdx + 1 < hops.length ? hops[stepIdx + 1] : null;
@@ -581,7 +593,7 @@ export function renderMapSolverPanel(opts: {
         '</div>' +
 
         '<div class="dfo-stat-card">' +
-        `<div class="dfo-stat-h">Fastest Routes · ${esc(speed.label)}</div>` +
+        '<div class="dfo-stat-h">Fastest Routes</div>' +
         '<div class="dfo-kv">' +
         `<span class="dfo-kv-k"><span class="dfo-leg-item"><span class="dfo-swatch is-foot"></span><span>By foot</span></span></span>` +
         `<span class="dfo-kv-v">${footRoute.reachable ? `${footRoute.totalSec.toFixed(1)} s (${Math.round(footRoute.totalDistPx)} px · ${footRoute.totalSteps} hops)` : 'Unreachable'}</span>` +
@@ -590,20 +602,16 @@ export function renderMapSolverPanel(opts: {
               `<span class="dfo-kv-v">${oobRoute.reachable ? `${oobRoute.totalSec.toFixed(1)} s (${Math.round(oobRoute.totalDistPx)} px · ${oobRoute.totalSteps} hops)` : 'Unreachable'}</span>`
             : '') +
         (saved > 0 ? `<span class="dfo-kv-k">OOB time saved</span><span class="dfo-kv-v">−${saved.toFixed(1)} s</span>` : '') +
-        `<span class="dfo-kv-k">Wings used</span><span class="dfo-kv-v">${stepRoute.wingsUsed} / ${solver.wings}</span>` +
+        `<span class="dfo-kv-k">Wings used</span><span class="dfo-kv-v">${(oobRoute?.reachable ? oobRoute : footRoute).wingsUsed} / ${solver.wings}</span>` +
         '</div>' +
         (oobRoute && oobRoute.reachable && projectionMode !== 'exact'
-            ? '<div class="dfo-solver-row"><span class="dfo-hint">See empty tiles &amp; OOB void jumps in 1:1 Exact.</span><button type="button" class="dfo-btn dfo-btn-sm" id="dfo-solve-use-exact">1:1 Exact</button></div>'
+            ? '<div class="dfo-solver-row"><span class="dfo-hint">See empty rows &amp; dimmed OOB cells in 1:1 Exact.</span><button type="button" class="dfo-btn dfo-btn-sm" id="dfo-solve-use-exact">1:1 Exact</button></div>'
             : '') +
         '</div>' +
 
         '<div class="dfo-stat-card">' +
         '<div class="dfo-solver-row">' +
-        '<span class="dfo-stat-h">Where to Run</span>' +
-        '<div class="dfo-seg" role="group" aria-label="Step route track">' +
-        `<button type="button" class="dfo-btn dfo-btn-sm${resolved.track === 'oob' ? ' dfo-btn-primary' : ''}" data-dfo-step-track="oob"${oobRoute && oobRoute.reachable ? '' : ' disabled'}>OOB</button>` +
-        `<button type="button" class="dfo-btn dfo-btn-sm${resolved.track === 'foot' ? ' dfo-btn-primary' : ''}" data-dfo-step-track="foot"${footRoute.reachable ? '' : ' disabled'}>Foot</button>` +
-        '</div>' +
+        '<span class="dfo-stat-h">OOB Solver · Where to Run</span>' +
         '<div class="dfo-seg" role="group" aria-label="Room 0x22 zoom">' +
         `<button type="button" class="dfo-btn dfo-btn-sm${solver.miniZoom === 'step' ? ' dfo-btn-primary' : ''}" data-dfo-mini-zoom="step">Step</button>` +
         `<button type="button" class="dfo-btn dfo-btn-sm${solver.miniZoom === 'room' ? ' dfo-btn-primary' : ''}" data-dfo-mini-zoom="room">Room</button>` +
@@ -615,11 +623,11 @@ export function renderMapSolverPanel(opts: {
         `<button type="button" class="dfo-btn dfo-btn-sm dfo-btn-primary" id="dfo-step-next"${stepIdx < 0 || stepIdx >= hops.length - 1 ? ' disabled' : ''}>Next ▶</button>` +
         `<button type="button" class="dfo-btn dfo-btn-sm" id="dfo-step-reset"${stepIdx <= 0 ? ' disabled' : ''}>Reset</button>` +
         '</div>' +
-        (activeHop ? `<div class="dfo-oob-callout"><div class="dfo-oob-callout-txt">${esc(describeRouteHop(activeHop, stepIdx, hops.length, speed))}</div></div>` : '') +
+        (activeHop ? `<div class="dfo-oob-callout"><div class="dfo-oob-callout-txt">${esc(describeRouteHop(activeHop, stepIdx, hops.length))}</div></div>` : '') +
         `<div class="dfo-step-mini-wrap">${renderOobStepMiniSvg({ maze, hop: activeHop, nextHop, oobMap, stepTriggers, boySprite, zoomMode: solver.miniZoom })}</div>` +
         (stepRows
             ? `<div class="dfo-step-table-wrap"><table class="dfo-oob-table"><thead><tr><th>#</th><th>Step</th><th>To</th><th>Cost</th></tr></thead><tbody>${stepRows}</tbody></table></div>`
-            : '<div class="dfo-dim">No route steps available for these endpoints.</div>') +
+            : '<div class="dfo-dim">No OOB route available for these endpoints.</div>') +
         '</div>'
     );
 }

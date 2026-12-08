@@ -1,10 +1,10 @@
 // Ownership: Room 0x22 "Where to Run" SVG step-through renderer integrated inside the
-// Solver inspector panel — draws obstacle-avoiding trigger walks, landing ghosts, and
+// Solver inspector panel — draws obstacle-avoiding OOB trigger walks, landing ghosts, and
 // curved warp vectors at either Fit-Step or Full-Room scale. Pure browser-safe TS.
 
 import type { Maze } from '../model/maze';
 import { ROOM22_AREAS, ROOM22_OOB_CROP, initialOobState } from '../model/oob';
-import type { MovementSpeedProfile, StepTrigger } from '../model/oob';
+import type { StepTrigger } from '../model/oob';
 import type { BoySpritePicture } from '../model/projection';
 import { mapNodeLabel } from '../model/route-solver';
 import type { RouteHop } from '../model/route-solver';
@@ -50,12 +50,7 @@ function anchorText(anchor?: 'waterfall' | 'doubles' | 'none'): string {
     return 'Wings cleared ($FFFF)';
 }
 
-export function describeRouteHop(
-    hop: RouteHop,
-    idx: number,
-    total: number,
-    speed: MovementSpeedProfile,
-): string {
+export function describeRouteHop(hop: RouteHop, idx: number, total: number): string {
     const prefix = `Step ${idx + 1} of ${total}: `;
     if (hop.kind === 'wing') {
         return (
@@ -67,7 +62,7 @@ export function describeRouteHop(
         const cross = hop.distPx && hop.distPx > 0
             ? `Walk ${Math.round(hop.distPx)} px across Doubles clearing (${(hop.walkSec ?? 0).toFixed(2)} s), then enter `
             : 'Enter room 0x22 at ';
-        return `${prefix}${cross}${mapNodeLabel(hop.to)} (portal: ${hop.roomPortal ?? 'entrance'}). ${anchorText(hop.wingsAnchorAfter)}.`;
+        return `${prefix}${cross}${mapNodeLabel(hop.to)} (${hop.roomPortal ?? 'entrance'}). ${anchorText(hop.wingsAnchorAfter)}.`;
     }
     const step = hop.oobStep;
     if (!step) {
@@ -76,12 +71,12 @@ export function describeRouteHop(
     const t = step.trigger;
     const o = step.outcome;
     const dStr = t.delta > 0 ? `+${t.delta}` : String(t.delta);
-    const detour = o.walkPath.length > 2 ? ' (routing around blocking trigger)' : '';
+    const detour = o.walkPath.length > 2 ? ' (routing around trigger)' : '';
     const dest = o.next.exited
-        ? `leaves room 0x22 → ${mapNodeLabel(hop.to)}`
-        : `cell #${o.next.cell}${o.keptTemplate ? ' (void)' : ''} → Area ${o.next.area} (${o.next.posX}, ${o.next.posY})`;
+        ? `exits room 0x22 → ${mapNodeLabel(hop.to)}`
+        : `cell #${o.next.cell}${o.keptTemplate ? ' (void · keeps Tpl ' + o.next.template + ')' : ''} → Area ${o.next.area} (${o.next.posX}, ${o.next.posY})`;
     return (
-        `${prefix}Run ${Math.round(o.distPx)} px (${o.walkSec.toFixed(2)} s @ ${speed.label})${detour} ` +
+        `${prefix}Run ${Math.round(o.distPx)} px (${o.walkSec.toFixed(2)} s)${detour} ` +
         `to trigger #${t.index} (A${t.area} ${t.side} ${dStr}) → ${dest}. ${anchorText(hop.wingsAnchorAfter)}.`
     );
 }
@@ -106,11 +101,8 @@ function stepViewBox(hop: RouteHop): { x: number; y: number; w: number; h: numbe
     const t = step.trigger;
     addRect(t.px1, t.py1, t.px2, t.py2);
     for (const [px, py] of step.outcome.walkPath) addRect(px - 12, py - 12, px + 12, py + 12);
-    if (!step.outcome.next.exited) {
-        const destArea = ROOM22_AREAS[step.outcome.next.area];
-        if (step.outcome.next.area === step.from.area && destArea) {
-            addRect(step.outcome.next.posX - 18, step.outcome.next.posY - 18, step.outcome.next.posX + 18, step.outcome.next.posY + 18);
-        }
+    if (!step.outcome.next.exited && step.outcome.next.area === step.from.area) {
+        addRect(step.outcome.next.posX - 18, step.outcome.next.posY - 18, step.outcome.next.posX + 18, step.outcome.next.posY + 18);
     }
 
     const PAD = 28;
@@ -132,7 +124,7 @@ export function renderOobStepMiniSvg(opts: {
 }): string {
     const { maze, hop, nextHop, oobMap, stepTriggers, boySprite, zoomMode } = opts;
     if (!hop) {
-        return '<div class="dfo-note">Select a step below to inspect the exact room 0x22 trigger run path.</div>';
+        return '<div class="dfo-note">Select an OOB step below to inspect where to run in room 0x22.</div>';
     }
 
     if (!hop.oobStep) {
@@ -234,12 +226,16 @@ export function renderOobStepMiniSvg(opts: {
         : [[state.posX, state.posY], [o.touchX, o.touchY]];
     svg.push(`<polyline class="dfo-oob-path is-active" points="${pathPointsAttr(pts)}" marker-end="url(#dfo-mini-arrow)"/>`);
 
+    const closeLand = !o.next.exited && Math.abs(o.next.posX - state.posX) < 96 && Math.abs(o.next.posY - state.posY) < 28;
+    const landLabelY = closeLand && o.next.posY >= state.posY - 8 ? o.next.posY + 21 : o.next.posY - 13;
+    const boyLabelY = closeLand && state.posY > o.next.posY ? state.posY + 21 : state.posY - 14;
+
     if (!o.next.exited) {
         svg.push(
             `<path class="dfo-oob-jump is-active" d="${jumpArcPath(o.touchX, o.touchY, o.next.posX, o.next.posY)}" marker-end="url(#dfo-mini-arrow-jump)"/>`,
         );
         svg.push(`<circle class="dfo-oob-land-ghost" cx="${o.next.posX}" cy="${o.next.posY}" r="9"/>`);
-        svg.push(`<text class="dfo-oob-trig-lbl" x="${o.next.posX}" y="${o.next.posY - 12}" text-anchor="middle">Land #${o.next.cell} · A${o.next.area}</text>`);
+        svg.push(`<text class="dfo-oob-trig-lbl" x="${o.next.posX}" y="${landLabelY}" text-anchor="middle">Land #${o.next.cell} · A${o.next.area}</text>`);
     }
 
     if (boySprite && boySprite.w > 0 && boySprite.h > 0) {
@@ -256,7 +252,7 @@ export function renderOobStepMiniSvg(opts: {
     } else {
         svg.push(`<circle class="dfo-oob-boy" cx="${state.posX}" cy="${state.posY}" r="7"/>`);
     }
-    svg.push(`<text class="dfo-oob-trig-lbl" x="${state.posX}" y="${state.posY - 14}" text-anchor="middle">Boy · #${state.cell}</text>`);
+    svg.push(`<text class="dfo-oob-trig-lbl" x="${state.posX}" y="${boyLabelY}" text-anchor="middle">Boy · #${state.cell}</text>`);
     svg.push('</svg>');
     return svg.join('');
 }
