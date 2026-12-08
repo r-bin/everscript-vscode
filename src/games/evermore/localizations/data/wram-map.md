@@ -170,20 +170,21 @@
 | `$7E:0AD9` | [`RING_EQUIPPED_ALCH_7`](knowledge/wram/RING_EQUIPPED_ALCH_7.md) | `u8` | alchemy, system | Alchemy Subsystem: Equipped formula ID in active Ring Menu quick-cast slot 7. |
 | `$7E:0ADA` | [`RING_EQUIPPED_ALCH_8`](knowledge/wram/RING_EQUIPPED_ALCH_8.md) | `u8` | alchemy, map | Alchemy Subsystem: Equipped formula ID in active Ring Menu quick-cast slot 8. |
 | `$7E:0ADB` | [`CURRENT_ROOM_ID`](knowledge/wram/CURRENT_ROOM_ID.md) | `u16` | map | Active room / map ID index into master pointer table $9F:FDE7; passed to enter_room ($8E:E4E2). |
-| `$7E:0ADD` | [`WEAPON_SKILL_FIST`](knowledge/wram/WEAPON_SKILL_FIST.md) | `u16` | weapon, combat | Combat Progression: Unarmed fist combat proficiency level and experience ($0100 default). |
-| `$7E:0ADF` | [`WEAPON_SKILL_BONE_CLUB`](knowledge/wram/WEAPON_SKILL_BONE_CLUB.md) | `u16` | weapon, combat | Combat Progression: Bone Club sword skill level and experience ($0100 default, $8F:805A). |
-| `$7E:0AE1` | [`WEAPON_SKILL_SPIDER_CLAW`](knowledge/wram/WEAPON_SKILL_SPIDER_CLAW.md) | `u16` | weapon, combat | Combat Progression: Spider Claw sword skill level and experience ($0100 default, $8F:805D). |
-| `$7E:0AE3` | [`WEAPON_SKILL_GLADIATOR_SWD`](knowledge/wram/WEAPON_SKILL_GLADIATOR_SWD.md) | `u16` | weapon, combat | Combat Progression: Gladiator Sword skill level and experience ($0100 default, $8F:8060). |
-| `$7E:0AE5` | [`WEAPON_SKILL_CRUSADER_SWD`](knowledge/wram/WEAPON_SKILL_CRUSADER_SWD.md) | `u16` | weapon, combat | Combat Progression: Crusader Sword skill level and experience ($0100 default, $8F:8063). |
-| `$7E:0AE7` | [`WEAPON_SKILL_BONE_CRUSHER`](knowledge/wram/WEAPON_SKILL_BONE_CRUSHER.md) | `u16` | weapon, combat | Combat Progression: Bone Crusher axe skill level and experience ($0100 default, $8F:8066). |
-| `$7E:0AE9` | [`WEAPON_SKILL_BRONZE_AXE`](knowledge/wram/WEAPON_SKILL_BRONZE_AXE.md) | `u16` | weapon, combat | Combat Progression: Bronze Axe skill level and experience ($0100 default, $8F:8069). |
-| `$7E:0AEB` | [`WEAPON_SKILL_KNIGHT_BASHER`](knowledge/wram/WEAPON_SKILL_KNIGHT_BASHER.md) | `u16` | weapon, combat | Combat Progression: Knight Basher axe skill level and experience ($0100 default, $8F:806C). |
-| `$7E:0AED` | [`WEAPON_SKILL_ATOM_SMASHER`](knowledge/wram/WEAPON_SKILL_ATOM_SMASHER.md) | `u16` | weapon, combat | Combat Progression: Atom Smasher axe skill level and experience ($0100 default, $8F:806F). |
-| `$7E:0AEF` | [`WEAPON_SKILL_HORN_SPEAR`](knowledge/wram/WEAPON_SKILL_HORN_SPEAR.md) | `u16` | weapon, combat | Combat Progression: Horn Spear skill level and experience ($0100 default, $8F:8072). |
-| `$7E:0AF1` | [`WEAPON_SKILL_BRONZE_SPEAR`](knowledge/wram/WEAPON_SKILL_BRONZE_SPEAR.md) | `u16` | weapon, combat | Combat Progression: Bronze Spear skill level and experience ($0100 default, $8F:8075). |
-| `$7E:0AF3` | [`WEAPON_SKILL_LANCE`](knowledge/wram/WEAPON_SKILL_LANCE.md) | `u16` | weapon, combat | Combat Progression: Lance spear skill level and experience ($0100 default, $8F:8078). |
-| `$7E:0AF5` | [`WEAPON_SKILL_LASER_LANCE`](knowledge/wram/WEAPON_SKILL_LASER_LANCE.md) | `u16` | weapon, combat | Combat Progression: Laser Lance spear skill level and experience ($0100 default, $8F:807B). |
-| `$7E:0AF7` | [`WEAPON_SKILL_EXP_PADDING`](knowledge/wram/WEAPON_SKILL_EXP_PADDING.md) | `u8[16]` | weapon, unused | 16-byte alignment padding gap ($7E:0AF7..$7E:0B06) between weapon skill experience array and stamina charge capacity (unused to our knowledge). |
+| `$7E:0ADD` | [`LEVEL_FIST`](knowledge/wram/LEVEL_FIST.md) | `u16` | weapon, combat | Unarmed fist combat proficiency level and experience (`$0100` default). |
+| `$7E:0ADF` | [`LEVEL_1_SWORD`](knowledge/wram/LEVEL_1_SWORD.md) | `u16` | weapon, combat | Bone Crusher sword skill level and experience (`$0100` default, `$8F:805A`). |
+| `$7E:0AE1` | [`LEVEL_2_SWORD`](knowledge/wram/LEVEL_2_SWORD.md) | `u16` | weapon, combat | Gladiator Sword skill level and experience (`$0100` default, `$8F:805D`). |
+| `$7E:0AE3` | [`LEVEL_3_SWORD`](knowledge/wram/LEVEL_3_SWORD.md) | `u16` | weapon, combat | Crusader Sword skill level and experience (`$0100` default, `$8F:8060`). |
+| `$7E:0AE5` | [`LEVEL_4_SWORD`](knowledge/wram/LEVEL_4_SWORD.md) | `u16` | weapon, combat | Neutron Blade skill level and experience (`$0100` default, `$8F:8063`). |
+| `$7E:0AE7` | [`LEVEL_1_AXE`](knowledge/wram/LEVEL_1_AXE.md) | `u16` | weapon, combat | Spider's Claw axe skill level and experience (`$0100` default, `$8F:8066`). |
+| `$7E:0AE9` | [`LEVEL_2_AXE`](knowledge/wram/LEVEL_2_AXE.md) | `u16` | weapon, combat | Bronze Axe skill level and experience (`$0100` default, `$8F:8069`). |
+| `$7E:0AEB` | [`LEVEL_3_AXE`](knowledge/wram/LEVEL_3_AXE.md) | `u16` | weapon, combat | Knight Basher axe skill level and experience (`$0100` default, `$8F:806C`). |
+| `$7E:0AED` | [`LEVEL_4_AXE`](knowledge/wram/LEVEL_4_AXE.md) | `u16` | weapon, combat | Atom Smasher axe skill level and experience (`$0100` default, `$8F:806F`). |
+| `$7E:0AEF` | [`LEVEL_1_SPEAR`](knowledge/wram/LEVEL_1_SPEAR.md) | `u16` | weapon, combat | Horn Spear skill level and experience (`$0100` default, `$8F:8072`). |
+| `$7E:0AF1` | [`LEVEL_2_SPEAR`](knowledge/wram/LEVEL_2_SPEAR.md) | `u16` | weapon, combat | Bronze Spear skill level and experience (`$0100` default, `$8F:8075`). |
+| `$7E:0AF3` | [`LEVEL_3_SPEAR`](knowledge/wram/LEVEL_3_SPEAR.md) | `u16` | weapon, combat | Lance spear skill level and experience (`$0100` default, `$8F:8078`). |
+| `$7E:0AF5` | [`LEVEL_4_SPEAR`](knowledge/wram/LEVEL_4_SPEAR.md) | `u16` | weapon, combat | Laser Lance spear skill level and experience (`$0100` default, `$8F:807B`). |
+| `$7E:0AF7` | [`LEVEL_BAZOOKA`](knowledge/wram/LEVEL_BAZOOKA.md) | `u16` | weapon, combat | Bazooka skill level and experience (`$0100` default). |
+| `$7E:0AF9` | [`WEAPON_SKILL_EXP_PADDING`](knowledge/wram/WEAPON_SKILL_EXP_PADDING.md) | `u8[14]` | weapon, unused | 14-byte alignment padding gap (`$7E:0AF9..$7E:0B06`) between `LEVEL_BAZOOKA` and `BOY_CHARGE_CAPACITY` (unused to our knowledge). |
 | `$7E:0B07` | [`BOY_CHARGE_CAPACITY`](knowledge/wram/BOY_CHARGE_CAPACITY.md) | `u16` | boy, combat | Combat Mechanics: Boy stamina charge gauge capacity ($0100 = 100% full attack power threshold) |
 | `$7E:0B09` | [`BOY_AI_AGGRESSION_SETTING`](knowledge/wram/BOY_AI_AGGRESSION_SETTING.md) | `u16` | boy | Boy companion AI attack setting (0 = never attack, 1..5 = attack radius 50..130 pixels). |
 | `$7E:0B0B` | [`ROOM_STEP_TRIGGER`](knowledge/wram/ROOM_STEP_TRIGGER.md) | `u16` | map, script | Pointer to step-on coordinate trigger descriptor table for current room. |
@@ -262,7 +263,7 @@
 | `$7E:0C8F` | [`RING_BAZOOKA_AMMO_COUNT`](knowledge/wram/RING_BAZOOKA_AMMO_COUNT.md) | `u16` | alchemy, dialogue | Item count of the bazooka ammo ring (`menus/rings/`). |
 | `$7E:0C91` | [`RING_BAZOOKA_AMMO_CURSOR`](knowledge/wram/RING_BAZOOKA_AMMO_CURSOR.md) | `u16` | alchemy, dialogue | Selected item of the bazooka ammo ring (`menus/rings/`). |
 | `$7E:0C93` | [`RING_BAZOOKA_AMMO_ITEMS`](knowledge/wram/RING_BAZOOKA_AMMO_ITEMS.md) | `u16[16]` | alchemy, dialogue | Ring item ids of the bazooka ammo ring (`menus/rings/`). |
-| `$7E:0CB3` | [`RING_MENU_ALCH_ALIGN_PAD`](knowledge/wram/RING_MENU_ALCH_ALIGN_PAD.md) | `u8[2]` | alchemy, unused | 2-byte alignment padding ($7E:0CB3..$7E:0CB4) preceding formula action commands submenu (unused to our knowledge). |
+| `$7E:0CB3` | [`SCRIPT_TEXT_WINDOW_ACTIVE`](knowledge/wram/SCRIPT_TEXT_WINDOW_ACTIVE.md) | `u16` | dialogue, script | Active script text window counter/flag (incremented on open, zeroed on close). |
 | `$7E:0CB5` | [`RING_CALL_BEAD_SPELLS_COUNT`](knowledge/wram/RING_CALL_BEAD_SPELLS_COUNT.md) | `u16` | alchemy, dialogue | Item count of the Call Bead spells ring (`menus/rings/`). |
 | `$7E:0CB7` | [`RING_CALL_BEAD_SPELLS_CURSOR`](knowledge/wram/RING_CALL_BEAD_SPELLS_CURSOR.md) | `u16` | alchemy, dialogue | Selected item of the Call Bead spells ring (`menus/rings/`). |
 | `$7E:0CB9` | [`RING_CALL_BEAD_SPELLS_ITEMS`](knowledge/wram/RING_CALL_BEAD_SPELLS_ITEMS.md) | `u16[16]` | alchemy, dialogue | Ring item ids of the Call Bead spells ring (`menus/rings/`). |
@@ -551,8 +552,8 @@
 | `$7E:14E4` | [`WEATHER_SYSTEM_ACTIVE_FLAG`](knowledge/wram/WEATHER_SYSTEM_ACTIVE_FLAG.md) | `u16` | weather, system | Weather Particle Engine: Master ambient weather particle system active flag (0 = inactive, 1 = active; $90:8EAD, $91:C38B, $91:C3A7). |
 | `$7E:14E6` | [`WEATHER_CAMERA_PREV_X`](knowledge/wram/WEATHER_CAMERA_PREV_X.md) | `u16` | weather, map | Previous horizontal camera scroll baseline coordinate for weather particle relative motion ($91:BE05). |
 | `$7E:14E8` | [`WEATHER_CAMERA_CURR_X`](knowledge/wram/WEATHER_CAMERA_CURR_X.md) | `u16` | weather, map | Current horizontal camera scroll baseline coordinate for weather particle relative motion ($91:BE05). |
-| `$7E:14EA` | [`WEATHER_PARTICLE_PREV_Y`](knowledge/wram/WEATHER_PARTICLE_PREV_Y.md) | `u16` | weather | Weather particle simulation previous Y baseline coordinate word ($91:BE42). |
-| `$7E:14EC` | [`WEATHER_PARAMS_ALIGN_PAD`](knowledge/wram/WEATHER_PARAMS_ALIGN_PAD.md) | `u16` | weather, unused | 2-byte alignment buffer ($7E:14EC..$7E:14ED) following weather particle velocity and timer (unused to our knowledge). |
+| `$7E:14EA` | [`WEATHER_CAMERA_PREV_Y`](knowledge/wram/WEATHER_CAMERA_PREV_Y.md) | `u16` | weather | Ambient weather previous frame BG1 vertical scroll (`$91:BE05`). |
+| `$7E:14EC` | [`WEATHER_CAMERA_CURR_Y`](knowledge/wram/WEATHER_CAMERA_CURR_Y.md) | `u16` | weather | Ambient weather current frame BG1 vertical scroll (`PPU_SHADOW_BG1VOFS`). |
 | `$7E:14EE` | [`WEATHER_PARTICLE_SLOT_INDEX`](knowledge/wram/WEATHER_PARTICLE_SLOT_INDEX.md) | `u16` | weather | Active weather particle slot pointer offset |
 | `$7E:14F0` | [`WEATHER_WIND_ALIGN_PAD`](knowledge/wram/WEATHER_WIND_ALIGN_PAD.md) | `u8[4]` | weather, unused | 4-byte alignment buffer ($7E:14F0..$7E:14F3) between weather particle slot index and wind control parameters (unused to our knowledge). |
 | `$7E:14F4` | [`WEATHER_PARTICLE_CURRENT_WIND`](knowledge/wram/WEATHER_PARTICLE_CURRENT_WIND.md) | `u16` | weather | Weather Particle Engine: Current horizontal wind drift rate, indexed into pattern block table ($91:BDF4, $91:BF69, $91:C122). |
@@ -567,7 +568,7 @@
 | `$7E:1510` | [`COLOR_CROSSFADE_TARGET_STEP`](knowledge/wram/COLOR_CROSSFADE_TARGET_STEP.md) | `u16` | graphics | Palette cross-fade target threshold step ($90:D481). |
 | `$7E:1512` | [`COLOR_CROSSFADE_STEP_RATE`](knowledge/wram/COLOR_CROSSFADE_STEP_RATE.md) | `u16` | graphics | Palette cross-fade step increment / speed rate ($90:D481). |
 | `$7E:1514` | [`HDMA_RASTER_TIMING_ALIGN_PAD`](knowledge/wram/HDMA_RASTER_TIMING_ALIGN_PAD.md) | `u8[2]` | graphics, unused | 2-byte alignment buffer ($7E:1514..$7E:1515) preceding HDMA scanline raster timing registers (unused to our knowledge). |
-| `$7E:1516` | [`HDMA_DOUBLE_BUFFER_ALIGN_PAD`](knowledge/wram/HDMA_DOUBLE_BUFFER_ALIGN_PAD.md) | `u16` | graphics, unused | 4-byte alignment buffer ($7E:1516..$7E:1519) preceding HDMA scanline double-buffer Bank A (unused to our knowledge). |
+| `$7E:1516` | [`HDMA_SCANLINE_TABLE_INDEX`](knowledge/wram/HDMA_SCANLINE_TABLE_INDEX.md) | `u16` | graphics, ppu | Byte index into active HBlank IRQ / HDMA color gradient scanline table (`$90:9C33`). |
 | `$7E:1518` | [`HDMA_ACTIVE_BANK_PTR`](knowledge/wram/HDMA_ACTIVE_BANK_PTR.md) | `u16` | graphics | Pointer to active double-buffer table feeding HDMA channel tables. |
 | `$7E:151A` | [`HDMA_BUFFER_A`](knowledge/wram/HDMA_BUFFER_A.md) | `u8[36]` | graphics | HDMA scanline table double-buffer Bank A (color gradients / perspective lines). |
 | `$7E:153E` | [`HDMA_BUFFER_B`](knowledge/wram/HDMA_BUFFER_B.md) | `u8[36]` | graphics | HDMA scanline table double-buffer Bank B (color gradients / perspective lines). |
@@ -582,7 +583,7 @@
 | `$7E:1578` | [`BARRIER_WINDOW_INNER_PAD`](knowledge/wram/BARRIER_WINDOW_INNER_PAD.md) | `u8[4]` | graphics, unused | 4-byte alignment buffer ($7E:1578..$7E:157B) within barrier window aperture calculations (unused to our knowledge). |
 | `$7E:157C` | [`BARRIER_WINDOW_MODE`](knowledge/wram/BARRIER_WINDOW_MODE.md) | `u16` | combat | Barrier spotlight window aperture shape mode (0 = circular, 1 = inverted; $91:C7F5). |
 | `$7E:157E` | [`BARRIER_WINDOW_EXPANSION_RATE`](knowledge/wram/BARRIER_WINDOW_EXPANSION_RATE.md) | `u16` | combat, graphics | Force field barrier circular window radial expansion step delta ($91:C788). |
-| `$7E:1580` | [`BARRIER_WINDOW_ALIGN_PAD`](knowledge/wram/BARRIER_WINDOW_ALIGN_PAD.md) | `u16` | graphics, unused | 2-byte alignment buffer ($7E:1580..$7E:1581) preceding barrier window quadrant coordinates (unused to our knowledge). |
+| `$7E:1580` | [`BARRIER_WINDOW_SHRINK_RATE`](knowledge/wram/BARRIER_WINDOW_SHRINK_RATE.md) | `u16` | alchemy, graphics | Barrier window contraction rate (negated `FADE_STEP`). |
 | `$7E:1582` | [`BARRIER_WINDOW_QUADRANT_1_X`](knowledge/wram/BARRIER_WINDOW_QUADRANT_1_X.md) | `u16` | combat, graphics | Barrier Force Field Window: Calculated right aperture boundary scanline coordinate for quadrant 1 ($91:C9DF, $91:CA5F). |
 | `$7E:1584` | [`BARRIER_WINDOW_QUADRANT_2_X`](knowledge/wram/BARRIER_WINDOW_QUADRANT_2_X.md) | `u16` | combat, graphics | Barrier Force Field Window: Calculated left aperture boundary scanline coordinate for quadrant 2 ($91:CA08, $91:CA89). |
 | `$7E:1586` | [`BARRIER_WINDOW_QUADRANT_3_X`](knowledge/wram/BARRIER_WINDOW_QUADRANT_3_X.md) | `u16` | combat, graphics | Barrier Force Field Window: Calculated right aperture boundary scanline coordinate for quadrant 3 ($91:C9C9, $91:CA35). |
@@ -599,7 +600,7 @@
 | `$7E:15CE` | [`ALCHEMY_PALETTE_CYCLE_TIMER`](knowledge/wram/ALCHEMY_PALETTE_CYCLE_TIMER.md) | `u16` | alchemy, graphics | Alchemy VFX: Frame countdown timer decrementing toward next palette cycle step transition ($91:A92D, $91:AA7F). |
 | `$7E:15D0` | [`ANIM_SCRIPT_OAM_BUFFER_OFFSET`](knowledge/wram/ANIM_SCRIPT_OAM_BUFFER_OFFSET.md) | `u16` | graphics, script | Animation Script VM: Byte cursor offset into OAM shadow queue buffer ($08CC), advancing in 4-byte steps ($90:8A40, $90:8A51). |
 | `$7E:15D2` | [`AUDIO_MUTING_FLAG`](knowledge/wram/AUDIO_MUTING_FLAG.md) | `u16` | audio, script | Set non-zero to silence background music during dramatic cutscenes. |
-| `$7E:15D4` | [`BG_TILEMAP_UPLOAD_ALIGN_PAD`](knowledge/wram/BG_TILEMAP_UPLOAD_ALIGN_PAD.md) | `u16` | graphics, unused | 2-byte alignment buffer ($7E:15D4..$7E:15D5) between map mute flag and BG tilemap DMA source offset (unused to our knowledge). |
+| `$7E:15D4` | [`ALCHEMY_SECONDARY_TARGET_STASH`](knowledge/wram/ALCHEMY_SECONDARY_TARGET_STASH.md) | `u16` | alchemy, entity | Stashed secondary alchemy target entity index (`$91:9F07`). |
 | `$7E:15D6` | [`BG_TILEMAP_DMA_DEST`](knowledge/wram/BG_TILEMAP_DMA_DEST.md) | `u16[18]` | graphics, map | PPU Subsystem: VRAM destination word addresses for 18 BG tilemap row/col DMA transfers ($80:829C). |
 | `$7E:15FA` | [`BG_TILEMAP_DMA_ALIGN_PAD`](knowledge/wram/BG_TILEMAP_DMA_ALIGN_PAD.md) | `u16[33]` | graphics, unused | 6-byte alignment buffer ($7E:15FA..$7E:15FF) following BG tilemap DMA destination address array (unused to our knowledge). |
 | `$7E:163C` | [`VRAM_TILE_DMA_QUEUE`](knowledge/wram/VRAM_TILE_DMA_QUEUE.md) | `u32` | graphics | Deferred VRAM tile pattern DMA upload request queue; processed during VBlank. |
@@ -736,9 +737,11 @@
 | `$7E:234B` | [`HUT_HOUSE_TO_ENTER`](knowledge/wram/HUT_HOUSE_TO_ENTER.md) | `u16` | map, script | Game script variable: Hut/house to enter |
 | `$7E:234D` | [`CAVE_ENTRANCE_ID`](knowledge/wram/CAVE_ENTRANCE_ID.md) | `u8` | map | Antiqua caves shared room entrance sector index (1..6) |
 | `$7E:234E` | [`CAVE_EXIT_SECTOR_ID`](knowledge/wram/CAVE_EXIT_SECTOR_ID.md) | `u8` | map, script | Game Script Subsystem: Antiqua cave exit doorway and waypoint sector destination index (0..5; paired with $7E:234D). |
-| `$7E:234F` | [`PRISON_TOWN_EXIT`](knowledge/wram/PRISON_TOWN_EXIT.md) | `u16` | map, script | Game script variable: PRISON TOWN EXIT |
+| `$7E:234F` | [`PRISON_TOWN_EXIT`](knowledge/wram/PRISON_TOWN_EXIT.md) | `u8` | map, script | Game script variable: PRISON TOWN EXIT |
+| `$7E:2350` | [`DOG_SLEEP_SPOT`](knowledge/wram/DOG_SLEEP_SPOT.md) | `u8` | dog, script | Dog sleep spot state byte. |
 | `$7E:2351` | [`PRISON_CELL_EXIT_ID`](knowledge/wram/PRISON_CELL_EXIT_ID.md) | `u8` | map, script | Game Script Subsystem: Ivor Tower prison cell door and exit interaction state index (values 0 and 4; room 0x74). |
-| `$7E:2352` | [`QUEEN_S_KEY_ON_DOG`](knowledge/wram/QUEEN_S_KEY_ON_DOG.md) | `u16` | dog, script | Game script variable: Queen's Key on Dog |
+| `$7E:2352` | [`QUEEN_S_KEY_ON_DOG`](knowledge/wram/QUEEN_S_KEY_ON_DOG.md) | `u8` | dog, script | Game script variable: Queen's Key on Dog |
+| `$7E:2353` | [`QUEEN_S_KEY_ON_BOY`](knowledge/wram/QUEEN_S_KEY_ON_BOY.md) | `u8` | boy, script | Queen's Key on Boy state byte. |
 | `$7E:2354` | [`IVOR_SEWER_PROGRESSION`](knowledge/wram/IVOR_SEWER_PROGRESSION.md) | `u8[3]` | map, script | Game Script Subsystem: Ivor Tower sewer maze, prison key handoff, and pipe navigation progression state registers ($7E:2354..$7E:2356). |
 | `$7E:2357` | [`PYRAMID_CURRENT_LEVEL`](knowledge/wram/PYRAMID_CURRENT_LEVEL.md) | `u8` | map | Antiqua Pyramid current floor level index (1 = bottom, 2 = top) |
 | `$7E:2358` | [`PYRAMID_ENTRANCE_SECTOR`](knowledge/wram/PYRAMID_ENTRANCE_SECTOR.md) | `u16` | map | Antiqua Pyramid entrance doorway / sector index word (0..2). |
@@ -843,7 +846,8 @@
 | `$7E:2445` | [`PRESELECT_ALCHEMY`](knowledge/wram/PRESELECT_ALCHEMY.md) | `u16` | alchemy, script | Game script variable: PRESELECT ALCHEMY |
 | `$7E:2447` | [`TRANSACTION_COST`](knowledge/wram/TRANSACTION_COST.md) | `u16` | currency, dialogue | Market / Vendor: Scripted transaction price / cost staging word ($95:E8A8; Nobilia Atlas Medallion 100 Jewels). |
 | `$7E:2449` | [`SAVE_SPOT`](knowledge/wram/SAVE_SPOT.md) | `u16` | script | Game script variable: SAVE SPOT |
-| `$7E:244B` | [`LAST_ENTITY_HANDLE_PAD`](knowledge/wram/LAST_ENTITY_HANDLE_PAD.md) | `u8[2]` | entity, unused | 2-byte alignment gap ($7E:244B..$7E:244C) between save spot and last entity handle (unused to our knowledge). |
+| `$7E:244B` | [`LAST_ENTITY_HANDLE_PAD`](knowledge/wram/LAST_ENTITY_HANDLE_PAD.md) | `u8` | entity, unused | 1-byte alignment gap (`$7E:244B`) preceding `CURRENT_MAP_ENTRANCE_ID` (unused to our knowledge). |
+| `$7E:244C` | [`CURRENT_MAP_ENTRANCE_ID`](knowledge/wram/CURRENT_MAP_ENTRANCE_ID.md) | `u8` | map, script | Current map entrance ID byte. |
 | `$7E:244D` | [`LAST_ENTITY_HANDLE`](knowledge/wram/LAST_ENTITY_HANDLE.md) | `u16` | entity | Temporary entity struct pointer / handle of most recently spawned NPC |
 | `$7E:244F` | [`PEDDLER_STAGE`](knowledge/wram/PEDDLER_STAGE.md) | `u8` | dialogue, scratch_candidate | Nobilia market entrance peddler dialogue progression stage; candidate for 2834++ scratch |
 | `$7E:2450` | [`PEDDLER_INTERACTION_ALIGN_PAD`](knowledge/wram/PEDDLER_INTERACTION_ALIGN_PAD.md) | `u8` | dialogue, unused | 1-byte alignment padding ($7E:2450) between peddler stage and interaction count (unused to our knowledge). |
@@ -944,22 +948,22 @@
 | `$7E:2511` | [`TIMED_EVENT_TARGET_Y_11`](knowledge/wram/TIMED_EVENT_TARGET_Y_11.md) | `u16` | script, system | Script Subsystem: Timed event target waypoint vertical coordinate word 2 ($9B:CD98). |
 | `$7E:2513` | [`VOLATILE_COUNTDOWN_TIMER`](knowledge/wram/VOLATILE_COUNTDOWN_TIMER.md) | `u16` | map, system, scratch_candidate | Volatile room event timer countdown register; candidate for 2834++ scratch |
 | `$7E:2515` | [`MARKET_TIMER_MINUTES_REMAINING`](knowledge/wram/MARKET_TIMER_MINUTES_REMAINING.md) | `u16` | dialogue, system | Nobilia Market countdown remaining minutes (15..1) |
-| `$7E:2517` | [`sram_chest_flags_0`](knowledge/wram/sram_chest_flags_0.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 0..1 (gourds 0..31 in Cartridge SRAM payload). |
-| `$7E:2519` | [`sram_chest_flags_1`](knowledge/wram/sram_chest_flags_1.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 2..3 (gourds 32..63). |
-| `$7E:251B` | [`sram_chest_flags_2`](knowledge/wram/sram_chest_flags_2.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 4..5 (gourds 64..95). |
-| `$7E:251D` | [`sram_chest_flags_3`](knowledge/wram/sram_chest_flags_3.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 6..7 (gourds 96..127). |
-| `$7E:251F` | [`sram_chest_flags_4`](knowledge/wram/sram_chest_flags_4.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 8..9 (gourds 128..159). |
-| `$7E:2521` | [`sram_chest_flags_5`](knowledge/wram/sram_chest_flags_5.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 10..11 (gourds 160..191). |
-| `$7E:2523` | [`sram_chest_flags_6`](knowledge/wram/sram_chest_flags_6.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 12..13 (gourds 192..223). |
-| `$7E:2525` | [`sram_chest_flags_7`](knowledge/wram/sram_chest_flags_7.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 14..15 (gourds 224..255). |
-| `$7E:2527` | [`sram_chest_flags_8`](knowledge/wram/sram_chest_flags_8.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 16..17 (gourds 256..287). |
-| `$7E:2529` | [`sram_chest_flags_9`](knowledge/wram/sram_chest_flags_9.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 18..19 (gourds 288..319). |
-| `$7E:252B` | [`sram_chest_flags_10`](knowledge/wram/sram_chest_flags_10.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 20..21 (gourds 320..351). |
-| `$7E:252D` | [`sram_chest_flags_11`](knowledge/wram/sram_chest_flags_11.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 22..23 (gourds 352..383). |
-| `$7E:252F` | [`sram_chest_flags_12`](knowledge/wram/sram_chest_flags_12.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 24..25 (gourds 384..415). |
-| `$7E:2531` | [`sram_chest_flags_13`](knowledge/wram/sram_chest_flags_13.md) | `u16` | script | Persistent treasure chest / gourd collection bitmask words 26..27 (gourds 416..447). |
+| `$7E:2517` | [`TRADE_GOOD_QTY_ANNIHILATION_AMULET`](knowledge/wram/TRADE_GOOD_QTY_ANNIHILATION_AMULET.md) | `u16` | item, script | Owned quantity of trade good Annihilation Amulet (0–99). |
+| `$7E:2519` | [`TRADE_GOOD_QTY_BEAD`](knowledge/wram/TRADE_GOOD_QTY_BEAD.md) | `u16` | item, script | Owned quantity of trade good Beads (0–99). |
+| `$7E:251B` | [`TRADE_GOOD_QTY_CERAMIC_POT`](knowledge/wram/TRADE_GOOD_QTY_CERAMIC_POT.md) | `u16` | item, script | Owned quantity of trade good Ceramic Pot (0–99). |
+| `$7E:251D` | [`TRADE_GOOD_QTY_CHICKEN`](knowledge/wram/TRADE_GOOD_QTY_CHICKEN.md) | `u16` | item, script | Owned quantity of trade good Chicken (0–99). |
+| `$7E:251F` | [`TRADE_GOOD_QTY_GOLDEN_JACKAL`](knowledge/wram/TRADE_GOOD_QTY_GOLDEN_JACKAL.md) | `u16` | item, script | Owned quantity of trade good Golden Jackal (0–99). |
+| `$7E:2521` | [`TRADE_GOOD_QTY_JEWELED_SCARAB`](knowledge/wram/TRADE_GOOD_QTY_JEWELED_SCARAB.md) | `u16` | item, script | Owned quantity of trade good Jeweled Scarab (0–99). |
+| `$7E:2523` | [`TRADE_GOOD_QTY_LIMESTONE_TABLET`](knowledge/wram/TRADE_GOOD_QTY_LIMESTONE_TABLET.md) | `u16` | item, script | Owned quantity of trade good Limestone Tablet (0–99). |
+| `$7E:2525` | [`TRADE_GOOD_QTY_PERFUME`](knowledge/wram/TRADE_GOOD_QTY_PERFUME.md) | `u16` | item, script | Owned quantity of trade good Perfume (0–99). |
+| `$7E:2527` | [`TRADE_GOOD_QTY_RICE`](knowledge/wram/TRADE_GOOD_QTY_RICE.md) | `u16` | item, script | Owned quantity of trade good Rice (0–99). |
+| `$7E:2529` | [`TRADE_GOOD_QTY_SPICE`](knowledge/wram/TRADE_GOOD_QTY_SPICE.md) | `u16` | item, script | Owned quantity of trade good Spice (0–99). |
+| `$7E:252B` | [`TRADE_GOOD_QTY_SPOON`](knowledge/wram/TRADE_GOOD_QTY_SPOON.md) | `u16` | item, script | Owned quantity of trade good Spoon (0–99). |
+| `$7E:252D` | [`TRADE_GOOD_QTY_TAPESTRY`](knowledge/wram/TRADE_GOOD_QTY_TAPESTRY.md) | `u16` | item, script | Owned quantity of trade good Tapestry (0–99). |
+| `$7E:252F` | [`TRADE_GOOD_QTY_TICKET_FOR_EXHIBITION`](knowledge/wram/TRADE_GOOD_QTY_TICKET_FOR_EXHIBITION.md) | `u16` | item, script | Owned quantity of trade good Ticket for Exhibition (0–99). |
+| `$7E:2531` | [`SRAM_CHEST_FLAGS_13`](knowledge/wram/SRAM_CHEST_FLAGS_13.md) | `u16` | script | Persistent save RAM word (`$7E:2531..$7E:2532`). |
 | `$7E:2533` | [`sram_boss_defeated_flags`](knowledge/wram/sram_boss_defeated_flags.md) | `u16` | combat, script | Persistent campaign boss defeat bitmask (Thraxx, Salabog, Magmar, Vigor, Megataur, Rimsala, Carltron). |
-| `$7E:2535` | [`LOOT_TEXT_ARG_ALIGN_PAD`](knowledge/wram/LOOT_TEXT_ARG_ALIGN_PAD.md) | `u8[2]` | script, dialogue, unused | 2-byte alignment gap ($7E:2535..$7E:2536) between overworld zone index and loot text arg (unused to our knowledge). |
+| `$7E:2535` | [`LOOT_TEXT_ARG_0`](knowledge/wram/LOOT_TEXT_ARG_0.md) | `u16` | script, dialogue | Base word of text formatting argument slots (`$7E:2535..$7E:2544`). |
 | `$7E:2537` | [`LOOT_TEXT_ARG_2`](knowledge/wram/LOOT_TEXT_ARG_2.md) | `u16` | item, dialogue | Secondary text parameter mailbox for loot pickup message box formatting |
 | `$7E:2539` | [`LOOT_TEXT_ARG_1`](knowledge/wram/LOOT_TEXT_ARG_1.md) | `u16` | item, dialogue | Primary text parameter mailbox for loot pickup message box formatting |
 | `$7E:253B` | [`FLIGHT_LANDING_ARG`](knowledge/wram/FLIGHT_LANDING_ARG.md) | `u16` | mode7 | Overworld flight landing parameter word ($93:DC39). |

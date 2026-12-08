@@ -1,10 +1,9 @@
 ---
 addr: $7E:2531
-name: sram_chest_flags_13
+name: SRAM_CHEST_FLAGS_13
 type: u16
-tags: []
+tags: [script]
 confidence: verified
 evidence: ["cdl", "disasm"]
 ---
-Persistent treasure chest / gourd collection bitmask words 26..27 (gourds 416..447).
-
+Persistent save RAM word (`$7E:2531..$7E:2532`) at the end of the final SRAM save DMA block (`$2513..$2532`).

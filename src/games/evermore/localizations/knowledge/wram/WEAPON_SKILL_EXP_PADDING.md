@@ -1,11 +1,9 @@
 ---
-addr: $7E:0AF7
+addr: $7E:0AF9
 name: WEAPON_SKILL_EXP_PADDING
-type: u8[16]
+type: u8[14]
 tags: [weapon, unused]
 confidence: verified
 evidence: ["cdl: 0 hits in vanilla attract/gameplay traces", "disasm: alignment padding / buffer"]
 ---
-16-byte alignment padding gap ($7E:0AF7..$7E:0B06) between weapon skill experience array and stamina charge capacity (unused to our knowledge).
-
-> **Note**: Unused (to our knowledge: never addressed or written by any instruction in the ROM). Serves as structural alignment padding or reserved space in the SNES WRAM layout.
+14-byte alignment padding gap (`$7E:0AF9`..`$7E:0B06`) between `LEVEL_BAZOOKA` (`$7E:0AF7`) and `BOY_CHARGE_CAPACITY` (`$7E:0B07`) (unused to our knowledge).

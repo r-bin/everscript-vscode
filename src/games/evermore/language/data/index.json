@@ -5050,17 +5050,17 @@
         "comment": ""
       },
       {
-        "name": "ALCHEMY_LEVEL_ATLAS",
+        "name": "LEVEL_HIGH_ATLAS",
         "value": "<0x2F9a>",
         "comment": "max=10"
       },
       {
-        "name": "ALCHEMY_LEVEL_DEFEND",
+        "name": "LEVEL_HIGH_DEFEND",
         "value": "<0x2FA6>",
         "comment": "max=10? good=3"
       },
       {
-        "name": "ALCHEMY_LEVEL_SPEED",
+        "name": "LEVEL_HIGH_SPEED",
         "value": "<0x2Fd6>",
         "comment": "max=2? good=1, but buggy?"
       },
