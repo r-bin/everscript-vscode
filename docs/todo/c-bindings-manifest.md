@@ -81,6 +81,23 @@ What it took (2026-12-07/08; bugs: recomp `docs/bugs-and-todos.md`, 2026-12-07):
   `STZ $2417` under DB `$90` is a dead write). `db_risky` lists what keeps a row gated.
 - The recomp's walk charges an 8-bit index's page cross from the known index instead of stopping.
 
+## Local replays find wrong rows (2026-12-08, v0.530.0)
+
+The committed replays 01 and 02 never open a ring menu, cast alchemy or fight raptors, and G1's states come from the
+same no-input run, so a row they do not reach was never checked at all. The recomp's local recordings (`05`-`07`,
+MesenCE references recorded beside them, CRCs only, not committed) do reach them. `bindings-proof.mts bisect` on them
+named four wrong rows; all four are fixed, and 05, 06 and 07 now stay identical to MesenCE with all 302 rows on:
+
+| Row | Fault | Fix |
+|---|---|---|
+| `sub_8EAD67` | the asm's `LDA $0B1F; TCS; PLY` (back onto the stack the ring menu saved) was a plain `Y = $0B1F`; A at the RTL `$4000`, not 0 | `soe_tcs` (soe.h, runtime.s): the recomp's walk moves S, the ROM build hands the rest to the ROM bytes |
+| `alchemy_all_slots_frame_tick` | DB left at `$7E` after a slot ran; the asm's `PLB` restores the caller's | restore the entry DB |
+| `combat_attacker_attribution_bind` | the `PHA` of a loaded value had no `SOE_PUSH`: the stack byte below S stayed stale | `SOE_PUSH(0xC197, ...)` |
+| `entity_anim_set_walk` | the C is right; its `RTL` returns from `ai_wander` (`ai_keep_going` drops its own JSR frame), and the recomp's helper returned to the host caller | recomp glue: a return whose frame is not provably the host call's goes to the ROM's own `RTL` |
+
+Also: `apu_wait_ready_timeout` always set the carry; on the timeout path it is the last `CMP $2142`'s (fixed, row still
+parked). Coverage with the local replays: 290 of 302 rows run as C (288 on 01+02 alone).
+
 ## Next
 
 1. The 4 DB-gated rows: SRAM in the recomp's `soe_bus` (banks `$30-$3F`, `$6000-$7FFF`) and a gate for it; `sub_9099CE`

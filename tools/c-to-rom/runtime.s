@@ -2,6 +2,7 @@
 ;
 ;   void soe_call_rtl(uint32_t target, soe_regs r);   target in X:C (bank in X), r in _Dp[0..2]
 ;   void soe_call_rts(uint32_t target, soe_regs r);
+;   void soe_tcs(uint32_t at, soe_regs r);           the asm's TCS at `at`: a tail, never returns
 ;
 ; Loads A, X, Y, D, DB and P from the record, enters the routine as JSL would, and writes what it
 ; leaves back into the record. An RTS routine runs in its own bank, so its 16-bit return lands on an
@@ -11,8 +12,12 @@
             .section farcode,text
             .extern _Dp
             .extern soe_rtl_gadgets
-            .public soe_call_rtl, soe_call_rts, soe_stp, soe_mvn_7e, soe_mvp_7e
+            .public soe_call_rtl, soe_call_rts, soe_tcs, soe_stp, soe_mvn_7e, soe_mvp_7e
 
+; soe_tcs: the ROM bytes from the asm's TCS (S = the record's A) finish the routine; the C's own frames are left
+; behind on the old stack, as the asm leaves its caller's (soe.h soe_tcs).
+soe_tcs:
+            bra     dispatch
 soe_call_rts:
             ldy     ##1
             bra     common
