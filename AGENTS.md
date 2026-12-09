@@ -105,7 +105,7 @@ Canonical files: `.agents/skills/<name>/SKILL.md` (Claude Code reads them throug
 - **Editor and UI:** `ui-kit`, `input-and-gestures`, `map-editor-rules`, `rooms-tab`, `memory-radar`, `webview-dom-safety`, `grammar-rules`,
   `debugger-protocol`
 - **Emulator and RE:** `snes-re`, `code-vfs`, `c-style`, `emulator-subsystem`, `emulator-script-debugging`, `cdl-recorder`,
-  `sample-playbacks`, `ghidra-analysis`, `snes-asm-asar-patching`, `recomp`, `reference-emulators`
+  `sample-playbacks`, `ghidra-analysis`, `snes-asm-asar-patching`, `recomp`, `reference-emulators`, `replay-testing`
 
 Personas (`.agents/agents/`, `.claude/agents` for Claude Code): `everscript-plugin-builder`,
 `mechanics-modeler`, `re-curator`, `wram-curator`, `decomp-curator`, `project-auditor`, `emulator-debugger`, `open-evermore-modder`, `context-compressor`
