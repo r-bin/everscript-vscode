@@ -101,8 +101,8 @@ Canonical files: `.agents/skills/<name>/SKILL.md` (Claude Code reads them throug
 - **Process & Architecture:** `release-ritual`, `architecture`, `game-knowledge`, `supported-games`,
   `games-and-roms`, `feature-validation`, `test-discipline`, `vfs-and-knowledge`, `wiki-entries`
 - **Evermore data:** `open-evermore`, `open-evermore-modding`, `door-randomizer`, `door-randomizer-tools`, `map-format`, `memory-map`, `map-construction`, `map-entities`,
-  `animation-script`, `alchemy-spell-mechanics`, `secret-of-evermore-engine`, `simulation`
-- **Editor and UI:** `ui-kit`, `map-editor-rules`, `rooms-tab`, `memory-radar`, `webview-dom-safety`, `grammar-rules`,
+  `animation-script`, `alchemy-spell-mechanics`, `secret-of-evermore-engine`, `simulation`, `room-lists`
+- **Editor and UI:** `ui-kit`, `input-and-gestures`, `map-editor-rules`, `rooms-tab`, `memory-radar`, `webview-dom-safety`, `grammar-rules`,
   `debugger-protocol`
 - **Emulator and RE:** `snes-re`, `code-vfs`, `c-style`, `emulator-subsystem`, `emulator-script-debugging`, `cdl-recorder`,
   `sample-playbacks`, `ghidra-analysis`, `snes-asm-asar-patching`, `recomp`, `reference-emulators`

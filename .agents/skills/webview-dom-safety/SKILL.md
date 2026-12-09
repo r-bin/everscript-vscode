@@ -192,3 +192,4 @@ pictures as SVGs, set `max-width:none;max-height:none`, and inject that CSS file
 ## 9. Popovers, focus & hidden animation loops (`ui-kit` skill)
 - Never place dropdowns/tooltips inside `overflow: auto` / `overflow-x: auto` toolbars — portal to `document.body`.
 - Keep `:focus-visible` on every control, never pair native `title=` with a custom popover, and pause `rAF` loops when hidden.
+- Guard `ResizeObserver` and viewport-culling loops when the tab is hidden (`clientWidth === 0`); restore saved pan/zoom on tab return instead of re-fitting.
