@@ -260,10 +260,15 @@ async function dom(rom: Buffer | null) {
         assert.strictEqual(await page.locator('[data-wld-mode="atlas"].is-sel').count(), 1, 'Map Atlas is the default view');
         assert.ok(await page.locator('#wld-viewport .wld-atlas-node').count() > 0, 'the atlas draws its rooms');
         assert.ok(renderRequests.length > 0, 'the atlas asks for the on-screen maps');
-        // Bottom toggle bar must sit below the canvas viewport.
+        // Floating pill dock must sit inside the canvas viewport at bottom center in a single line, without colliding with HUD/zoom.
         const canvasBox = (await page.locator('#wld-canvas-wrap').boundingBox())!;
         const filtersBox = (await page.locator('#wld-filters').boundingBox())!;
-        assert.ok(filtersBox.y >= canvasBox.y + canvasBox.height - 2, 'filter bar sits at the bottom of the stage');
+        const hudBox = (await page.locator('#wld-hud').boundingBox())!;
+        const zoomBox = (await page.locator('#wld-zoom-pill').boundingBox())!;
+        assert.ok(filtersBox.y >= canvasBox.y && filtersBox.y + filtersBox.height <= canvasBox.y + canvasBox.height + 1, 'filter pill dock floats inside canvas');
+        assert.ok(filtersBox.height <= 42, `filter pill dock fits on a single line (height=${filtersBox.height})`);
+        assert.ok(Math.abs((filtersBox.x + filtersBox.width / 2) - (canvasBox.x + canvasBox.width / 2)) <= 8, 'filter pill dock is horizontally centered');
+        assert.ok(hudBox.y + hudBox.height < filtersBox.y && zoomBox.y + zoomBox.height < filtersBox.y, 'HUD and zoom pill stay at top, clear of bottom pill dock');
         if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-default-atlas.png') });
         await page.click('[data-wld-mode="graph"]');
         renderRequests.length = 0;
@@ -273,9 +278,11 @@ async function dom(rom: Buffer | null) {
         assert.strictEqual(await page.locator('#wld-viewport .wld-node').count(), expectedRooms);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat]').count(), 4);
         assert.strictEqual(await page.locator('#wld-filters .wld-kchip').count(), 12);
-        assert.strictEqual(await page.locator('#wld-filters .wld-kdetails[hidden]').count(), 1);
-        const hiddenDisp = await page.evaluate(() => getComputedStyle(document.querySelector('#wld-filters .wld-kdetails')!).display);
-        assert.strictEqual(hiddenDisp, 'none', 'hidden Kinds popup must compute to display:none');
+        assert.strictEqual(await page.locator('#wld-filters .wld-fpopup[hidden]').count(), 4);
+        for (const menuId of ['#wld-menu-kinds', '#wld-menu-rando', '#wld-menu-debug', '#wld-menu-more']) {
+            const disp = await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)!).display, menuId);
+            assert.strictEqual(disp, 'none', `hidden popup ${menuId} must compute to display:none`);
+        }
         assert.strictEqual(await page.locator('[data-wld-preset="doors"].is-sel').count(), 1);
         const box = await page.locator('#wld-viewport .wld-node').first().boundingBox();
         assert.ok(box && box.width > 10 && box.height > 10, 'node must render with non-zero size');
@@ -295,22 +302,29 @@ async function dom(rom: Buffer | null) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-cutscenes.png') });
         }
 
+        await page.click('[data-wld-menu="more"]');
         await page.click('[data-wld-bundle]');
         const bothUnbundled = await page.locator('#wld-viewport .wld-edge').count();
         assert.ok(rom ? bothUnbundled > bothBundled : bothUnbundled >= bothBundled, 'unbundling should expand parallel links');
+        await page.keyboard.press('Escape');
+        assert.strictEqual(await page.locator('#wld-menu-more[hidden]').count(), 1, 'Escape must close open filter popup');
 
         await page.click('[data-wld-cat="doors"]');
         const cutscenesOnly = await page.locator('#wld-viewport .wld-edge').count();
         assert.ok(cutscenesOnly < bothUnbundled, 'toggling Doors off should leave only Cutscenes');
 
-        await page.click('[data-wld-details]');
-        assert.strictEqual(await page.locator('#wld-filters .wld-kdetails[hidden]').count(), 0);
-        const popupBox = (await page.locator('#wld-filters .wld-kdetails').boundingBox())!;
+        await page.click('[data-wld-menu="kinds"]');
+        assert.strictEqual(await page.locator('#wld-menu-kinds[hidden]').count(), 0);
+        const popupBox = (await page.locator('#wld-menu-kinds').boundingBox())!;
         const fBarBox = (await page.locator('#wld-filters').boundingBox())!;
-        assert.ok(popupBox.y + popupBox.height <= fBarBox.y + 4, 'Kinds popup must open upward above bottom bar');
-        await page.click('[data-wld-details]');
-        await page.click('[data-wld-bundle]');
+        assert.ok(popupBox.y + popupBox.height <= fBarBox.y + 4, 'Kinds popup must open upward above bottom pill dock');
         await page.click('[data-wld-preset="doors"]');
+        // Clicking empty canvas outside the filter dock closes the open popup.
+        await page.mouse.click(fBarBox.x - 20, fBarBox.y - 20);
+        assert.strictEqual(await page.locator('#wld-menu-kinds[hidden]').count(), 1, 'outside click must close open filter popup');
+        await page.click('[data-wld-menu="more"]');
+        await page.click('[data-wld-bundle]');
+        await page.click('[data-wld-menu="more"]');
         assert.strictEqual(await page.locator('#wld-viewport .wld-edge').count(), doorsBundled);
     });
 
@@ -355,7 +369,9 @@ async function dom(rom: Buffer | null) {
     });
 
     await test('Cutscenes rail tab and cutscene shortcuts expand internal steps with START/END overlays', async () => {
+        await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-preset="doors"]');
+        await page.click('[data-wld-menu="kinds"]');
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat="doors"].wld-cat-on').count(), 1);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-kind="cutscene_door"].wld-kon').count(), 1);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-kind="one_way_drop"].wld-kon').count(), 1);
@@ -379,7 +395,9 @@ async function dom(rom: Buffer | null) {
 
     await test('Randomisable toggle filters to randomisable doorways and switches to audit colors and HUD legend', async () => {
         await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-preset="all"]');
+        await page.click('[data-wld-menu="kinds"]');
         const allCount = await page.locator('#wld-viewport .wld-edge').count();
         await page.click('[data-wld-rando-only]');
         assert.strictEqual(await page.locator('[data-wld-rando-only].wld-cat-on').count(), 1);
@@ -387,27 +405,34 @@ async function dom(rom: Buffer | null) {
         assert.ok(randoCount > 0 && randoCount < allCount, `Randomisable should filter out excluded edges (${randoCount} < ${allCount})`);
         const hud = await page.textContent('#wld-hud');
         assert.ok(hud && hud.includes('Randomisable audit'), 'HUD must show audit color legend');
-        // Doors kept vanilla by choice (door-exclusions.ts): both toggles on by default, like the randomizer.
+        // Doors kept vanilla by choice (door-exclusions.ts): both toggles on by default inside Randomisable ▾.
         assert.strictEqual(await page.locator('[data-wld-exclude].wld-cat-on').count(), 2, 'Dog-only and boss-room exclusions on by default');
         if (rom) {
+            await page.click('[data-wld-menu="rando"]');
             await page.click('[data-wld-exclude="dogOnly"]');
             await page.click('[data-wld-exclude="bossRooms"]');
+            await page.click('[data-wld-menu="more"]');
             await page.click('[data-wld-bundle]');
             const openCount = await page.locator('#wld-viewport .wld-edge').count();
+            await page.click('[data-wld-menu="rando"]');
             await page.click('[data-wld-exclude="dogOnly"]');
             await page.click('[data-wld-exclude="bossRooms"]');
             const keptCount = await page.locator('#wld-viewport .wld-edge').count();
             assert.ok(openCount > keptCount, `turning the exclusions off shows more doors (${openCount} > ${keptCount})`);
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-rando-exclusions.png') });
+            await page.click('[data-wld-menu="more"]');
             await page.click('[data-wld-bundle]');
+            await page.click('[data-wld-menu="more"]');
         }
         await page.click('[data-wld-rando-only]');
         assert.strictEqual(await page.locator('[data-wld-rando-only].wld-cat-on').count(), 0);
-        assert.strictEqual(await page.locator('[data-wld-exclude]').count(), 0, 'exclusion toggles only in the Randomisable view');
+        assert.strictEqual(await page.locator('#wld-menu-rando[hidden]').count(), 1, 'exclusions stay tucked inside Randomisable menu');
     });
 
     await test('optional Map Atlas mode sizes maps by header, shows Act zones, triggers, entrances, and lazy-renders only on-screen maps', async () => {
+        await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-preset="doors"]');
+        await page.click('[data-wld-menu="kinds"]');
         await page.selectOption('#wld-act', 'Prehistoria');
         await page.click('[data-wld-mode="atlas"]');
         await pump();
@@ -495,6 +520,17 @@ async function dom(rom: Buffer | null) {
         assert.strictEqual(afterPan.scale, afterPinch.scale, 'two-finger wheel pan must not change zoom');
         assert.ok(Math.abs((afterPinch.tx - 40) - afterPan.tx) < 0.3 && Math.abs((afterPinch.ty - 30) - afterPan.ty) < 0.3, 'two-finger wheel must pan 2D');
 
+        // Leaving the World tab and returning must preserve the exact zoom and pan position.
+        await page.click('[data-wld-zoom="in"]');
+        const zoomedTx = await page.locator('#wld-viewport').getAttribute('transform');
+        const zoomedLbl = await page.textContent('#wld-zoom-lvl');
+        await page.click('.tab[data-tab="rooms"]');
+        await page.waitForTimeout(40);
+        await page.click('.tab[data-tab="world"]');
+        await page.waitForTimeout(60);
+        assert.strictEqual(await page.locator('#wld-viewport').getAttribute('transform'), zoomedTx, 'leaving and returning to World tab must keep zoom/pan');
+        assert.strictEqual(await page.textContent('#wld-zoom-lvl'), zoomedLbl, 'zoom pill readout must stay unchanged on return');
+
         if (rom) {
             // 0x38's first step-on forks: one trunk, a node naming the flag, an arm per destination.
             await page.click('#wld-rail [data-wld-room="56"]');
@@ -566,7 +602,9 @@ async function dom(rom: Buffer | null) {
 
     if (rom) {
         await test('Requirements mode marks Dog-only holes, Boy-led ducts and the room selector a pipe writes', async () => {
+            await page.click('[data-wld-menu="kinds"]');
             await page.click('[data-wld-preset="doors"]');
+            await page.click('[data-wld-menu="kinds"]');
             await page.click('[data-wld-mode="atlas"]');
             await page.click('[data-wld-req]');
             assert.strictEqual(await page.locator('[data-wld-req].wld-cat-on').count(), 1);
@@ -601,10 +639,14 @@ async function dom(rom: Buffer | null) {
 
     await test('Exit Debug mode colors edges by block quality and inspects next-room-prep exit scripts', async () => {
         if (await page.locator('#wld-side [data-wld-clear]').count()) await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-preset="doors"]');
+        await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-debug]');
         assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 1);
+        await page.click('[data-wld-menu="debug"]');
         await page.click('[data-wld-lens="quality"]');
+        await page.click('[data-wld-menu="debug"]');
         const hud = await page.textContent('#wld-hud');
         assert.ok(hud && hud.includes('Exit Debug'), 'HUD must display Exit Debug legend');
         const overviewText = await page.locator('#wld-side').innerText();
@@ -650,14 +692,18 @@ async function dom(rom: Buffer | null) {
         }
 
         await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-menu="debug"]');
         await page.click('[data-wld-lens="doors"]');
+        await page.click('[data-wld-menu="debug"]');
         await page.click('[data-wld-debug]');
         assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 0);
     });
 
     await test('Debug door lens: every connection coloured by its door contract and chaos fix; exit part, entrance part, fix lines', async () => {
         if (await page.locator('#wld-side [data-wld-clear]').count()) await page.click('#wld-side [data-wld-clear]');
+        await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-preset="doors"]');
+        await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-debug]');
         await pump();
         assert.strictEqual(await page.locator('[data-wld-lens="doors"].is-sel').count(), 1, 'the door lens is the default');
@@ -721,9 +767,11 @@ async function dom(rom: Buffer | null) {
 
     if (rom) {
         await test('Pseudo rooms checkbox splits the Dark Forest (maze maps), the castle sides and the waterfall halves', async () => {
+            await page.click('[data-wld-menu="more"]');
             const cb = page.locator('#wld-split-forest');
             assert.strictEqual(await cb.count(), 1);
             assert.strictEqual(await cb.isChecked(), true);
+            await page.click('[data-wld-menu="more"]');
             assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="8705"]').count(), 1, 'Part 1 pseudo room 0x2201 present');
             assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="8706"]').count(), 1, 'Part 2 pseudo room 0x2202 present');
             assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="34"]').count(), 0, 'Raw room 0x22 hidden when split');
@@ -759,6 +807,7 @@ async function dom(rom: Buffer | null) {
             await page.selectOption('#wld-act', 'Gothica');
             await pump();
 
+            await page.click('[data-wld-menu="more"]');
             await cb.uncheck();
             await pump();
             assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="34"]').count(), 1, 'Raw room 0x22 restored when unchecked');
@@ -768,6 +817,7 @@ async function dom(rom: Buffer | null) {
 
             await cb.check();
             await pump();
+            await page.click('[data-wld-menu="more"]');
             await page.selectOption('#wld-act', '');
             await page.click('[data-wld-mode="graph"]');
         });
@@ -776,7 +826,9 @@ async function dom(rom: Buffer | null) {
     if (rom) {
         await test('Door Randomizer bar: Generate draws a chaos seed with proof colours and workarounds; Play builds it; Vanilla restores', async () => {
             await page.click('[data-wld-mode="atlas"]');
+            await page.click('[data-wld-menu="kinds"]');
             await page.click('[data-wld-preset="doors"]');
+            await page.click('[data-wld-menu="kinds"]');
             await page.fill('#wld-seed', '42');
             await page.click('[data-wld-rando="chaos"]');
             await pump();

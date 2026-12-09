@@ -1,6 +1,6 @@
 // Ownership: pure HTML scaffold for the World tab (src/games/evermore/world-tab).
 // Single-row top bar + resizable 3-column body (tabbed Rooms/Cutscenes rail, center Map Atlas /
-// Graph stage with bottom Map-Editor-style filter bar, script-first right inspector).
+// Graph stage with floating bottom Map-Editor-style pill dock, script-first right inspector).
 // Built on shared --ui-* tokens; populated and driven by webview/world-tab.dom.ts.
 
 import { exportButtonHtml } from '../../../core/webview/ui/export-button';
@@ -70,8 +70,8 @@ function buildWorldTabHtml(): string {
         '<button type="button" class="wld-zoom-btn" data-wld-zoom="in" title="Zoom in">+</button>' +
         '<button type="button" class="wld-zoom-btn wld-zoom-fit" data-wld-zoom="fit" title="Fit map to viewport">Fit</button>' +
         '</div>' +
-        '</div>' +
         '<div class="wld-view-filters" id="wld-filters" role="toolbar" aria-label="Map overlays and filters"></div>' +
+        '</div>' +
         '</main>' +
         '<div class="wld-split" data-wld-split="right" role="separator" aria-orientation="vertical" aria-label="Resize inspector panel" tabindex="0" title="Drag to resize · double-click to reset"></div>' +
         '<aside class="wld-side" id="wld-side" aria-label="Transition and room inspector">' +

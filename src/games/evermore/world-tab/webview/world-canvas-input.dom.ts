@@ -56,7 +56,7 @@ export function bindWorldCanvasInput(opts: WorldCanvasInputOptions): WorldCanvas
     elWrap.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         const tgt = e.target as Element | null;
-        if (tgt?.closest('#wld-zoom-pill, #wld-hud, button, select, input, label, a')) return;
+        if (tgt?.closest('#wld-zoom-pill, #wld-hud, #wld-filters, button, select, input, label, a')) return;
         opts.clearHover();
         if (movedTimer !== null) { clearTimeout(movedTimer); movedTimer = null; }
         dragging = true;
@@ -84,6 +84,7 @@ export function bindWorldCanvasInput(opts: WorldCanvasInputOptions): WorldCanvas
 
     // Trackpad pinch arrives as wheel with ctrlKey (or metaKey+scroll), while plain wheel/two-finger pans 2D.
     elWrap.addEventListener('wheel', (e) => {
+        if ((e.target as Element | null)?.closest('#wld-filters')) return;
         e.preventDefault();
         const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
         if (e.ctrlKey || e.metaKey) {
@@ -143,7 +144,10 @@ export function bindWorldCanvasInput(opts: WorldCanvasInputOptions): WorldCanvas
 
     if (typeof ResizeObserver !== 'undefined') {
         new ResizeObserver(() => {
-            elSvg.setAttribute('viewBox', `0 0 ${elWrap.clientWidth || 900} ${elWrap.clientHeight || 580}`);
+            const w = elWrap.clientWidth;
+            const h = elWrap.clientHeight;
+            if (!w || !h) return;
+            elSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
             opts.onResize();
         }).observe(elWrap);
     }

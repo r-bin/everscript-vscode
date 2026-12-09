@@ -4,11 +4,11 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 
 | File | What |
 |---|---|
-| `render-world-tab.ts` | Pure `--ui-*` `.wld-pane` HTML scaffold (single-row header with Map Atlas/Graph + Door Randomizer + Export/ⓘ, resizable 3-column body with tabbed Rooms/Cutscenes rail, center stage with zoom pill + bottom filter bar, script-first right inspector) |
+| `render-world-tab.ts` | Pure `--ui-*` `.wld-pane` HTML scaffold (single-row header with Map Atlas/Graph + Door Randomizer + Export/ⓘ, resizable 3-column body with tabbed Rooms/Cutscenes rail, center stage with top-right zoom pill and floating bottom filter pill dock, script-first right inspector) |
 | `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`, `worldEdgeScript` + its door contract and chaos fix, `worldDoors`: every edge's door verdict, `worldSeedGenerate` / `worldSeedPlay`: the door randomizer, `../door-randomizer`) with ROM-keyed `WorldGraph`, map render cache, and per-edge exit-script and contract caches |
 | `map-render.ts` | On-demand room composite renderer (`renderWorldMapThumbnail`, box downscaling for large maps); pseudo rooms draw their real map in their palette set, cut to their window, and the Dark Forest parts as maze grids — [pseudo-rooms.md](../../../../docs/door-randomizer/pseudo-rooms.md) |
 | `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets (`Doors` includes `cutscene_door` & `one_way_drop`), audit coloring, and curved SVG edge paths |
-| `webview/world-inspector.dom.ts` | Bottom filter bar (`Randomisable`, exclusions, `Requirements`, `Exit Debug`, `Pseudo rooms`, `Bundle`, upward `Kinds` popup), tabbed rail (`Rooms` / `Cutscenes`), and script-first right-hand inspector |
+| `webview/world-inspector.dom.ts` | Floating bottom 5-pill dock (`Doors`/`Cutscenes`/`Warps`/`Loops` + upward `Kinds` & presets popup, `Randomisable` + exclusions popup, `Requirements`, `Debug` + lens popup, `More` + `Bundle parallel` / `Pseudo rooms` / reset popup), tabbed rail (`Rooms` / `Cutscenes`), and script-first right-hand inspector |
 | `webview/world-graph-render.dom.ts` | Graph SVG renderer and focus/edge-visual resolver (zones, edges, cutscene shortcuts, room cards) |
 | `webview/world-cutscenes.dom.ts` | Start → End cutscene shortcut aggregation, canvas hop pills and `START`/`END` endpoint overlays, and internal timeline inspector |
 | `webview/world-chrome.dom.ts` | Portal-mounted `ⓘ` popover (graph stats, Atlas/Door legend, shortcuts) and resizable side panel splitters |
@@ -18,7 +18,7 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 | `webview/world-doors.dom.ts` | Exit Debug **Doors** lens (default): connection colours from the door contract and its chaos fix (ok = tested after every departure / fixed, not tested / broken / kept vanilla / not walked / not a door), overview of the fixes to test and what still fails, the edge's contract panel (departure, the arrival as it runs: grouped reset / moved / chaos fix / load, a write a later one replaces left out; the chaos fix, what the room needs, the walk's outcome and the fix test, Open in Scripts) — [door-contract.md](../../../../docs/door-randomizer/door-contract.md), [door-fixes.md](../../../../docs/door-randomizer/door-fixes.md) |
 | `webview/world-doors-bind.dom.ts` | Lens switch, Open in Scripts, the `worldDoors` answer, the HUD legend |
 | `webview/world-seed.dom.ts` | Door Randomizer bar (Vanilla / Chaos, seed, Generate, the Export button: Play / IPS / ROM), the seed's edge colours by proof, the connection panel and the seed overview, the exclusion chips — [world-tab-seeds.md](../../../../docs/door-randomizer/world-tab-seeds.md) |
-| `webview/world-state.dom.ts` | The page state `st` (split out of world-tab.dom.ts) |
+| `webview/world-state.dom.ts` | The page state `st`, selection reset, and `vscode.getState`/`setState` pan/zoom persistence (split out of world-tab.dom.ts) |
 | `webview/world-fit.dom.ts` | View fitting math (box → pan/zoom, act box, chain box) |
 | `webview/world-atlas-layout.dom.ts` | Optional Map Atlas layout sized by ROM header dimensions, trigger/entrance anchors, and viewport culling |
 | `webview/world-atlas-solver.dom.ts` | Zero-overlap, crossing-minimizing 2D port-aware component placement solver for Map Atlas |

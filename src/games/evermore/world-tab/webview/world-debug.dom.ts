@@ -66,15 +66,13 @@ export function debugCounts(edges: readonly WorldEdge[]): Record<ExitBlockQualit
     return out;
 }
 
-/** Filter-bar toggle chip showing Green / Yellow / Red counts. */
+/** Filter-bar pill segment toggling Debug Mode, with Green / Yellow / Red counts in its tooltip. */
 export function debugChipHtml(g: WorldGraph, on: boolean): string {
     const c = debugCounts(g.edges);
-    return `<button type="button" class="wld-filter-chip wld-cat wld-cat-debug${on ? ' on wld-cat-on' : ''}" data-wld-debug="1" aria-pressed="${on}" ` +
-        `title="Exit Debug mode: inspect identified exit scripts (no exit animation) and block quality — ` +
-        `Green=${c.good} easily identified, Yellow=${c.review} needs review, Red=${c.poor} way too much script / missed, Grey=${c.na} intra-room">` +
-        `<span class="wld-dot"></span><span>Exit Debug</span> <span class="wld-dbg-counts">` +
-        `<b class="wld-dbg-c-good">${c.good}</b>/<b class="wld-dbg-c-review">${c.review}</b>/<b class="wld-dbg-c-poor">${c.poor}</b>` +
-        `</span></button>`;
+    return `<button type="button" class="wld-pill-btn wld-cat wld-cat-debug${on ? ' on wld-cat-on' : ''}" data-wld-debug="1" aria-pressed="${on}" ` +
+        `title="Debug mode: inspect door contracts and exit-block quality — ` +
+        `Good=${c.good}, Review=${c.review}, Poor=${c.poor}, N/A=${c.na}">` +
+        `<span class="wld-dot"></span><span>Debug</span></button>`;
 }
 
 /** Tooltip suffix in Debug Mode. */

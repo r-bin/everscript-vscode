@@ -41,8 +41,8 @@ export function exclusionChipsHtml(g: WorldGraph): string {
     const count = (kind: string) => g.edges.filter((e) => RANDOMISABLE_POOLS.has(e.shufflePool) && e.randoExclusions?.some((x) => x.kind === kind)).length;
     const chip = (key: 'dogOnly' | 'bossRooms', kind: string, label: string, title: string) => {
         const on = randoExclusions[key];
-        return `<button type="button" class="wld-filter-chip wld-cat wld-cat-excl${on ? ' on wld-cat-on' : ''}" data-wld-exclude="${key}" aria-pressed="${on}" title="${esc(title)}">` +
-            `<span class="wld-dot"></span><span>${esc(label)}</span> <b>${count(kind)}</b></button>`;
+        return `<button type="button" class="wld-fmenu-item wld-cat wld-cat-excl${on ? ' on wld-cat-on' : ''}" data-wld-exclude="${key}" aria-pressed="${on}" title="${esc(title)}">` +
+            `<span class="wld-dot"></span><span>${esc(label)}</span><span class="wld-fmenu-cnt">${count(kind)}</span></button>`;
     };
     return chip('dogOnly', 'dog_only', 'Exclude Dog-only', 'Keep doors only the Dog can take (vents, Dog mazes) and their way back vanilla. Randomizer: --shuffle-dog-doors turns this off') +
         chip('bossRooms', 'boss_room', 'Exclude boss rooms', 'Keep the doors into and out of boss rooms vanilla. Randomizer: --shuffle-boss-rooms turns this off');

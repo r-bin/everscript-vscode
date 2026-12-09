@@ -66,15 +66,19 @@ function counts(g: WorldGraph): Record<DoorCompat, number> {
     return out;
 }
 
-/** Lens switch shown in the filter bar while Debug Mode is on. */
-export function debugLensBarHtml(g: WorldGraph): string {
+/** Lens options shown inside the Debug ▾ upward popup. */
+export function debugLensBarHtml(g: WorldGraph, quality?: { good: number; review: number; poor: number }): string {
     const c = counts(g);
-    const btn = (lens: DebugLens, label: string, tip: string) =>
-        `<button type="button" class="wld-filter-chip wld-lens${_lens === lens ? ' on is-sel' : ''}" data-wld-lens="${lens}" title="${esc(tip)}">${label}</button>`;
-    return `<span class="wld-filter-seg wld-lensbar" role="group" aria-label="Debug lens">` +
-        btn('doors', `Doors <span class="wld-dbg-counts"><b class="wld-door-c-ok">${c.ok}</b>/<b class="wld-door-c-fixable">${c.fixable}</b>/<b class="wld-door-c-broken">${c.broken}</b></span>`,
-            'Door lens: Green=works after any exit (fix tested) · Yellow=fixed, not tested · Red=no fix or the fix failed · Purple=kept vanilla · Blue dashed=not walked · Grey=not a door') +
-        btn('quality', 'Block quality', 'Exit-block lens: how cleanly the exit block was identified') + `</span>`;
+    const btn = (lens: DebugLens, label: string, countHtml: string, tip: string) =>
+        `<button type="button" class="wld-fmenu-item wld-lens${_lens === lens ? ' on is-sel' : ''}" data-wld-lens="${lens}" aria-pressed="${_lens === lens}" title="${esc(tip)}">` +
+        `<span>${esc(label)}</span>${countHtml}</button>`;
+    const doorCnt = `<span class="wld-fmenu-cnt wld-dbg-counts"><b class="wld-door-c-ok">${c.ok}</b>/<b class="wld-door-c-fixable">${c.fixable}</b>/<b class="wld-door-c-broken">${c.broken}</b></span>`;
+    const qCnt = quality
+        ? `<span class="wld-fmenu-cnt wld-dbg-counts"><b class="wld-dbg-c-good">${quality.good}</b>/<b class="wld-dbg-c-review">${quality.review}</b>/<b class="wld-dbg-c-poor">${quality.poor}</b></span>`
+        : '';
+    return btn('doors', 'Doors', doorCnt,
+        'Door lens: Green=works after any exit (fix tested) · Yellow=fixed, not tested · Red=no fix or the fix failed · Purple=kept vanilla · Blue dashed=not walked · Grey=not a door') +
+        btn('quality', 'Block quality', qCnt, 'Exit-block lens: how cleanly the exit block was identified');
 }
 
 /** Overview when no edge is selected: counts and the reasons connections fail, each with its edges. */

@@ -5,7 +5,7 @@ import type { ConnectionKind, WorldGraph } from '../../script-model/world-graph-
 import { doorLensClick, type OpenScript } from './world-doors-bind.dom';
 import { boxAround, type Box } from './world-fit.dom';
 import { ALL_KINDS, EDGE_CATEGORIES, PRESET_KINDS, randoExclusions, type WorldPreset } from './world-layout.dom';
-import type { RailTab, WorldState } from './world-state.dom';
+import type { FilterMenuId, RailTab, WorldState } from './world-state.dom';
 
 export interface WorldPopoverCtrl {
     isOpen: () => boolean;
@@ -187,7 +187,10 @@ export function handleWorldClick(ev: MouseEvent, ctx: WorldClickCtx): void {
     const infoBtn = t.closest<HTMLElement>('#wld-info-btn');
     if (infoBtn) {
         if (ctx.popover.isOpen()) ctx.popover.close();
-        else ctx.popover.open(st.graph, infoBtn);
+        else {
+            if (st.openMenu) { st.openMenu = null; ctx.renderFilters(); }
+            ctx.popover.open(st.graph, infoBtn);
+        }
         return;
     }
 
@@ -253,9 +256,35 @@ export function handleWorldClick(ev: MouseEvent, ctx: WorldClickCtx): void {
         ctx.refreshAll();
         return;
     }
-    if (doorLensClick(t, ctx.openScript, () => { ctx.requestDoors(); ctx.refreshAll(); })) return;
+    if (doorLensClick(t, ctx.openScript, () => {
+        if (!st.debugMode) {
+            st.debugMode = true;
+            st.requirementsMode = false;
+            ctx.requestEdgeScript(st.selectedEdge);
+        }
+        ctx.requestDoors();
+        ctx.refreshAll();
+    })) return;
     if (t.closest('[data-wld-bundle]')) { st.bundleEdges = !st.bundleEdges; ctx.refreshAll(); return; }
-    if (t.closest('[data-wld-details]')) { st.showDetails = !st.showDetails; ctx.renderFilters(); return; }
+    const menuBtn = t.closest<HTMLElement>('[data-wld-menu]');
+    if (menuBtn) {
+        const id = menuBtn.dataset.wldMenu as FilterMenuId;
+        st.openMenu = st.openMenu === id ? null : id;
+        if (st.openMenu) ctx.popover.close();
+        ctx.renderFilters();
+        return;
+    }
+    if (t.closest('[data-wld-reset-filters]')) {
+        st.enabledKinds = new Set(PRESET_KINDS.doors);
+        st.randomisableOnly = false;
+        st.requirementsMode = false;
+        st.debugMode = false;
+        st.bundleEdges = true;
+        st.openMenu = null;
+        ctx.syncPresetButtons();
+        ctx.refreshAll();
+        return;
+    }
     if (t.closest('[data-wld-clear]')) { ctx.clearSelection(); return; }
 
     const kindBtn = t.closest<HTMLElement>('[data-wld-kind]');
@@ -330,4 +359,5 @@ export function handleWorldClick(ev: MouseEvent, ctx: WorldClickCtx): void {
     }
 
     if (t === ctx.elSvg || t === ctx.elWrap) ctx.clearSelection();
+    if (t.closest('#wld-filters')) return;
 }

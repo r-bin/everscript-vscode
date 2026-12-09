@@ -7,10 +7,10 @@ import { EDGE_CATEGORIES, KIND_META, isRandomisableDoor, matchWorldPreset } from
 import { exclusionChipsHtml, seedActive } from './world-seed.dom';
 import { edgeExtractionHtml, overviewDiagnosticsHtml, roomMatchingSummaryHtml } from './world-inspector-format.dom';
 import { edgeRequirementsHtml, gateBadgesHtml } from './world-conditions.dom';
-import { debugBadgeHtml, debugChipHtml, renderDebugOverviewHtml, renderEdgeDebugPanelHtml, type EdgeScriptState } from './world-debug.dom';
+import { debugBadgeHtml, debugChipHtml, debugCounts, renderDebugOverviewHtml, renderEdgeDebugPanelHtml, type EdgeScriptState } from './world-debug.dom';
 import { debugLens, debugLensBarHtml, renderDoorContractHtml, scriptsTarget } from './world-doors.dom';
 import { renderCutsceneChainInspectorHtml } from './world-cutscenes.dom';
-import type { RailTab } from './world-state.dom';
+import type { FilterMenuId, RailTab } from './world-state.dom';
 
 const KIND_ORDER = Object.keys(KIND_META) as ConnectionKind[];
 const ACT_LIST: readonly WorldAct[] = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'];
@@ -41,12 +41,19 @@ function edgeRowHtml(g: WorldGraph, e: WorldEdge, isOut: boolean, debugMode = fa
         `${e.splitClean ? '<span class="wld-ok">optimal</span>' : `<span class="wld-bad">${e.unknownPreOps.length} review</span>`}</div></div>`;
 }
 
-/** Bottom Map-Editor-style filter toolbar + upward Kinds popup. */
+const CAT_SHORT: Record<string, string> = {
+    doors: 'Doors',
+    cutscenes: 'Cutscenes',
+    special: 'Warps',
+    loops: 'Loops',
+};
+
+/** Floating Map-Editor-style bottom pill dock: 5 compact pill / pill-group controls with upward menus. */
 export function renderFiltersHtml(
     g: WorldGraph,
     enabledKinds: ReadonlySet<ConnectionKind>,
     bundleEdges: boolean,
-    showDetails: boolean,
+    openMenu: FilterMenuId | null,
     randomisableOnly = false,
     requirementsMode = false,
     debugMode = false,
@@ -56,54 +63,84 @@ export function renderFiltersHtml(
     const counts = g.stats.byKind;
     const preset = matchWorldPreset(enabledKinds);
     const presetBtn = (id: string, label: string, tip: string) =>
-        `<button type="button" class="wld-filter-chip${preset === id ? ' on is-sel' : ''}" data-wld-preset="${id}" title="${esc(tip)}">${label}</button>`;
-    const presets = `<span class="wld-filter-seg" role="group" aria-label="Connection presets">` +
-        presetBtn('doors', 'Doors', 'Show playable door transitions and intra-room loops') +
-        presetBtn('cutscenes', 'Cutscenes', 'Show cutscene shortcuts and boss death exits') +
-        presetBtn('rando', 'Door Rando', 'Show only doors shuffled by the Door Randomizer') +
-        presetBtn('all', 'All', 'Show all connection kinds') +
-        `</span>`;
+        `<button type="button" class="wld-fpopup-pill${preset === id ? ' on is-sel' : ''}" data-wld-preset="${id}" title="${esc(tip)}">${label}</button>`;
 
     const cats = EDGE_CATEGORIES.map((cat) => {
         const onCount = cat.kinds.filter((k) => enabledKinds.has(k)).length;
         const total = cat.kinds.reduce((sum, k) => sum + (counts[k] ?? 0), 0);
         const allOn = onCount === cat.kinds.length;
         const cls = allOn ? ' on wld-cat-on' : onCount > 0 ? ' wld-cat-partial' : '';
-        return `<button type="button" class="wld-filter-chip wld-cat wld-cat-${cat.id}${cls}" data-wld-cat="${cat.id}" aria-pressed="${onCount > 0}" ` +
-            `title="Toggle all ${esc(cat.label)} connections">` +
-            `<span class="wld-dot"></span><span>${esc(cat.label)}</span> <b>${total}</b></button>`;
+        const shortLabel = CAT_SHORT[cat.id] ?? cat.label;
+        return `<button type="button" class="wld-pill-btn wld-cat wld-cat-${cat.id}${cls}" data-wld-cat="${cat.id}" aria-pressed="${onCount > 0}" ` +
+            `title="${esc(cat.label)} (${total}) — Toggle all ${esc(cat.label)} connections">` +
+            `<span class="wld-dot"></span><span>${esc(shortLabel)}</span></button>`;
     }).join('');
 
-    const randoCount = g.edges.filter(isRandomisableDoor).length;
-    const reqC = g.edges.filter((e) => e.character || e.preconditions?.length).length;
-    const controls = `<span class="wld-fsep" aria-hidden="true"></span>` +
-        `<button type="button" class="wld-filter-chip wld-cat wld-cat-rando${randomisableOnly ? ' on wld-cat-on' : ''}" data-wld-rando-only="1" aria-pressed="${randomisableOnly}" ` +
-        `title="Show only doors classified as randomisable with audit colors (Green=1:1 Optimal, Amber=1:1 Review, Cyan dashed=One-way)">` +
-        `<span class="wld-dot"></span><span>Randomisable</span> <b>${randoCount}</b></button>` +
-        (randomisableOnly || seedActive() ? exclusionChipsHtml(g) : '') +
-        `<button type="button" class="wld-filter-chip wld-cat wld-cat-req${requirementsMode ? ' on wld-cat-on' : ''}" data-wld-req="1" aria-pressed="${requirementsMode}" ` +
-        `title="Colour edges by what they need (Dog only, Boy only, condition, or room selector)">` +
-        `<span class="wld-dot"></span><span>Requirements</span> <b>${reqC}</b></button>` +
-        debugChipHtml(g, debugMode) +
-        (debugMode ? debugLensBarHtml(g) : '') +
-        (hasSplitForest
-            ? `<label class="wld-filter-chip wld-switch-chip" title="Show reused maps as one pseudo room per place: Dark Forest (0x22), castle town (0x74/0x7B-0x7D), act 1 fire pit (0x36), and waterfall (0x6B). Untick to see the real maps.">` +
-              `<input class="wld-switch" type="checkbox" id="wld-split-forest"${splitForest ? ' checked' : ''}><span>Pseudo rooms</span></label>`
-            : '') +
-        `<button type="button" class="wld-filter-chip wld-cat wld-cat-bundle${bundleEdges ? ' on wld-cat-on' : ''}" data-wld-bundle="1" aria-pressed="${bundleEdges}" ` +
-        `title="Collapse parallel links and cutscene variants between the same two rooms">Bundle</button>` +
-        `<button type="button" class="wld-filter-chip wld-dtog${showDetails ? ' on is-sel' : ''}" data-wld-details="1" aria-expanded="${showDetails}" ` +
-        `title="Show/hide all 12 fine-grained transition mechanisms">Kinds ${showDetails ? '▾' : '▴'}</button>`;
-
-    const details = KIND_ORDER.map((k) => {
+    const kindsGrid = KIND_ORDER.map((k) => {
         const m = KIND_META[k];
         const on = enabledKinds.has(k);
-        return `<button type="button" class="wld-filter-chip wld-kchip wld-kind-${k}${on ? ' on wld-kon' : ''}" data-wld-kind="${k}" aria-pressed="${on}" title="${esc(m.desc)}">` +
-            `<span class="wld-dot"></span><span>${esc(m.label)}</span> <b>${counts[k] ?? 0}</b></button>`;
+        return `<button type="button" class="wld-fmenu-item wld-kchip wld-kind-${k}${on ? ' on wld-kon' : ''}" data-wld-kind="${k}" aria-pressed="${on}" title="${esc(m.desc)}">` +
+            `<span class="wld-dot"></span><span>${esc(m.label)}</span><span class="wld-fmenu-cnt">${counts[k] ?? 0}</span></button>`;
     }).join('');
 
-    return `<div class="wld-fbar">${presets}${cats}${controls}</div>` +
-        `<div class="wld-kdetails"${showDetails ? '' : ' hidden'}>${details}</div>`;
+    const kindsMenuOpen = openMenu === 'kinds';
+    const connGroup = `<div class="wld-pill-seg" role="group" aria-label="Connection filters">` +
+        cats +
+        `<button type="button" class="wld-pill-btn wld-pill-caret${kindsMenuOpen ? ' is-sel' : ''}" data-wld-menu="kinds" aria-haspopup="true" aria-expanded="${kindsMenuOpen}" aria-label="Connection kinds and presets" title="Presets and all 12 connection kinds">▾</button>` +
+        `<div class="wld-fpopup wld-fpopup-kinds" id="wld-menu-kinds"${kindsMenuOpen ? '' : ' hidden'}>` +
+        `<div class="wld-fpopup-presets"><span class="wld-fpopup-lbl">Presets</span>` +
+        presetBtn('doors', 'Doors', 'Show playable door transitions and intra-room loops') +
+        presetBtn('cutscenes', 'Cutscenes', 'Show cutscene shortcuts and boss death exits') +
+        presetBtn('all', 'All', 'Show all connection kinds') +
+        `</div><div class="wld-fpopup-sep"></div>` +
+        `<div class="wld-fpopup-grid">${kindsGrid}</div>` +
+        `</div></div>`;
+
+    const randoCount = g.edges.filter(isRandomisableDoor).length;
+    const randoMenuOpen = openMenu === 'rando';
+    const randoGroup = `<div class="wld-pill-group">` +
+        `<button type="button" class="wld-pill-btn wld-cat wld-cat-rando${randomisableOnly ? ' on wld-cat-on' : ''}" data-wld-rando-only="1" aria-pressed="${randomisableOnly}" ` +
+        `title="Show only randomisable doors (${randoCount}) with audit colors (Green=1:1 Optimal, Amber=1:1 Review, Cyan=One-way)">` +
+        `<span class="wld-dot"></span><span>Randomisable</span></button>` +
+        `<button type="button" class="wld-pill-btn wld-pill-caret${randoMenuOpen ? ' is-sel' : ''}" data-wld-menu="rando" aria-haspopup="true" aria-expanded="${randoMenuOpen}" aria-label="Door randomizer filter options" title="Randomisable exclusions and preset">▾</button>` +
+        `<div class="wld-fpopup wld-fpopup-center" id="wld-menu-rando"${randoMenuOpen ? '' : ' hidden'}>` +
+        `<div class="wld-fpopup-h">Exclusions (kept vanilla)</div>` +
+        exclusionChipsHtml(g) +
+        `<div class="wld-fpopup-sep"></div>` +
+        `<button type="button" class="wld-fmenu-item${preset === 'rando' && randomisableOnly ? ' on is-sel' : ''}" data-wld-preset="rando" title="Show only doors shuffled by the Door Randomizer"><span>Door Rando view</span></button>` +
+        `</div></div>`;
+
+    const reqC = g.edges.filter((e) => e.character || e.preconditions?.length).length;
+    const reqPill = `<button type="button" class="wld-pill wld-cat wld-cat-req${requirementsMode ? ' on wld-cat-on' : ''}" data-wld-req="1" aria-pressed="${requirementsMode}" ` +
+        `title="Colour edges by requirements (${reqC} gated: Dog only, Boy only, condition, or room selector)">` +
+        `<span class="wld-dot"></span><span>Requirements</span></button>`;
+
+    const debugMenuOpen = openMenu === 'debug';
+    const debugGroup = `<div class="wld-pill-group">` +
+        debugChipHtml(g, debugMode) +
+        `<button type="button" class="wld-pill-btn wld-pill-caret${debugMenuOpen ? ' is-sel' : ''}" data-wld-menu="debug" aria-haspopup="true" aria-expanded="${debugMenuOpen}" aria-label="Debug lens" title="Choose Debug lens (Door contracts or Block quality)">▾</button>` +
+        `<div class="wld-fpopup wld-fpopup-right" id="wld-menu-debug"${debugMenuOpen ? '' : ' hidden'}>` +
+        `<div class="wld-fpopup-h">Debug Lens</div>` +
+        debugLensBarHtml(g, debugCounts(g.edges)) +
+        `</div></div>`;
+
+    const moreMenuOpen = openMenu === 'more';
+    const moreGroup = `<div class="wld-pill-group wld-pill-menu">` +
+        `<button type="button" class="wld-pill wld-pill-more${moreMenuOpen ? ' is-sel' : ''}" data-wld-menu="more" aria-haspopup="true" aria-expanded="${moreMenuOpen}" title="Graph display options">` +
+        `<span>More</span><span class="wld-caret-glyph" aria-hidden="true">▾</span></button>` +
+        `<div class="wld-fpopup wld-fpopup-right" id="wld-menu-more"${moreMenuOpen ? '' : ' hidden'}>` +
+        `<div class="wld-fpopup-h">Display Options</div>` +
+        `<button type="button" class="wld-fmenu-item wld-cat wld-cat-bundle${bundleEdges ? ' on wld-cat-on' : ''}" data-wld-bundle="1" aria-pressed="${bundleEdges}" title="Collapse parallel links and cutscene variants between the same two rooms">` +
+        `<span class="wld-dot"></span><span>Bundle parallel</span><span class="wld-fmenu-cnt">${bundleEdges ? 'On' : 'Off'}</span></button>` +
+        (hasSplitForest
+            ? `<label class="wld-fmenu-item wld-switch-row" title="Show reused maps as one pseudo room per place: Dark Forest (0x22), castle town (0x74/0x7B-0x7D), act 1 fire pit (0x36), and waterfall (0x6B). Untick to see the real maps.">` +
+              `<input class="wld-switch" type="checkbox" id="wld-split-forest"${splitForest ? ' checked' : ''}><span>Pseudo rooms</span></label>`
+            : '') +
+        `<div class="wld-fpopup-sep"></div>` +
+        `<button type="button" class="wld-fmenu-item" data-wld-reset-filters="1" title="Restore default Doors view and display options"><span>Reset filters</span></button>` +
+        `</div></div>`;
+
+    return connGroup + randoGroup + reqPill + debugGroup + moreGroup;
 }
 
 export interface RailRenderResult {
