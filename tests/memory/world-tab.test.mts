@@ -278,12 +278,16 @@ async function dom(rom: Buffer | null) {
         assert.strictEqual(await page.locator('#wld-viewport .wld-node').count(), expectedRooms);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat]').count(), 4);
         assert.strictEqual(await page.locator('#wld-filters .wld-kchip').count(), 12);
-        assert.strictEqual(await page.locator('#wld-filters .wld-fpopup[hidden]').count(), 4);
-        for (const menuId of ['#wld-menu-kinds', '#wld-menu-rando', '#wld-menu-debug', '#wld-menu-more']) {
+        assert.strictEqual(await page.locator('#wld-filters [data-wld-debug]').count(), 0, 'Debug pill removed from bottom filter bar');
+        assert.strictEqual(await page.locator('#wld-filters .wld-fpopup[hidden]').count(), 3);
+        for (const menuId of ['#wld-menu-kinds', '#wld-menu-rando', '#wld-menu-more']) {
             const disp = await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)!).display, menuId);
             assert.strictEqual(disp, 'none', `hidden popup ${menuId} must compute to display:none`);
         }
         assert.strictEqual(await page.locator('[data-wld-preset="doors"].is-sel').count(), 1);
+        assert.strictEqual(await page.locator('[data-wld-kind="boss_death_exit"].wld-kon').count(), 1, 'Doors preset includes Boss Death Exit');
+        const railFirstText = await page.locator('#wld-rail .wld-rail-item').first().innerText();
+        assert.ok(railFirstText.includes('›'), 'Room list shows place › part');
         const box = await page.locator('#wld-viewport .wld-node').first().boundingBox();
         assert.ok(box && box.width > 10 && box.height > 10, 'node must render with non-zero size');
         if (process.env.WORLD_TAB_SHOT) {
@@ -642,11 +646,8 @@ async function dom(rom: Buffer | null) {
         await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-preset="doors"]');
         await page.click('[data-wld-menu="kinds"]');
-        await page.click('[data-wld-debug]');
-        assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 1);
-        await page.click('[data-wld-menu="debug"]');
-        await page.click('[data-wld-lens="quality"]');
-        await page.click('[data-wld-menu="debug"]');
+        await page.click('#wld-side [data-wld-insp-tab="quality"]');
+        assert.strictEqual(await page.locator('#wld-side [data-wld-insp-tab="quality"].is-sel').count(), 1);
         const hud = await page.textContent('#wld-hud');
         assert.ok(hud && hud.includes('Exit Debug'), 'HUD must display Exit Debug legend');
         const overviewText = await page.locator('#wld-side').innerText();
@@ -692,11 +693,8 @@ async function dom(rom: Buffer | null) {
         }
 
         await page.click('#wld-side [data-wld-clear]');
-        await page.click('[data-wld-menu="debug"]');
-        await page.click('[data-wld-lens="doors"]');
-        await page.click('[data-wld-menu="debug"]');
-        await page.click('[data-wld-debug]');
-        assert.strictEqual(await page.locator('[data-wld-debug].wld-cat-on').count(), 0);
+        await page.click('#wld-side [data-wld-insp-tab="summary"]');
+        assert.strictEqual(await page.locator('#wld-side [data-wld-insp-tab="summary"].is-sel').count(), 1);
     });
 
     await test('Debug door lens: every connection coloured by its door contract and chaos fix; exit part, entrance part, fix lines', async () => {
@@ -704,9 +702,9 @@ async function dom(rom: Buffer | null) {
         await page.click('[data-wld-menu="kinds"]');
         await page.click('[data-wld-preset="doors"]');
         await page.click('[data-wld-menu="kinds"]');
-        await page.click('[data-wld-debug]');
+        await page.click('#wld-side [data-wld-insp-tab="doors"]');
         await pump();
-        assert.strictEqual(await page.locator('[data-wld-lens="doors"].is-sel').count(), 1, 'the door lens is the default');
+        assert.strictEqual(await page.locator('#wld-side [data-wld-insp-tab="doors"].is-sel').count(), 1, 'Door Contracts tab is active');
         assert.ok((await page.textContent('#wld-hud'))?.includes('Door lens'), 'HUD names the door lens');
         const overview = await page.locator('#wld-side').innerText();
         assert.ok(overview.includes('DOOR CONTRACTS') && overview.includes('FIXES TO TEST, AND WHAT STILL FAILS'), 'overview lists the fixes and what still fails');
@@ -762,7 +760,7 @@ async function dom(rom: Buffer | null) {
             assert.ok((await page.locator('#wld-side').innerText()).includes('DEPARTURE'), 'contract panel renders');
         }
         if (await page.locator('#wld-side [data-wld-clear]').count()) await page.click('#wld-side [data-wld-clear]');
-        await page.click('[data-wld-debug]');
+        await page.click('#wld-side [data-wld-insp-tab="summary"]');
     });
 
     if (rom) {

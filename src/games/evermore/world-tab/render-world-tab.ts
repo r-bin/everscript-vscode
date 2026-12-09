@@ -43,11 +43,11 @@ function buildWorldTabHtml(): string {
         '<input class="wld-input wld-search" id="wld-search" type="text" placeholder="Filter rooms, 0xid…" autocomplete="off" spellcheck="false">' +
         '<select class="wld-select" id="wld-act" aria-label="Filter by Act">' +
         '<option value="">All Acts</option>' +
-        '<option value="Podunk">Podunk</option>' +
         '<option value="Prehistoria">Prehistoria</option>' +
         '<option value="Antiqua">Antiqua</option>' +
         '<option value="Gothica">Gothica</option>' +
         '<option value="Omnitopia">Omnitopia</option>' +
+        '<option value="Podunk">Podunk</option>' +
         '</select>' +
         '</div>' +
         '<div class="wld-rail" id="wld-rail"><div class="wld-empty">Open World tab to load ROM graph…</div></div>' +

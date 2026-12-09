@@ -3,6 +3,7 @@
 
 import type { ConnectionKind, WorldGraph } from '../../script-model/world-graph-types';
 import { doorLensClick, type OpenScript } from './world-doors-bind.dom';
+import { setDebugLens } from './world-doors.dom';
 import { boxAround, type Box } from './world-fit.dom';
 import { ALL_KINDS, EDGE_CATEGORIES, PRESET_KINDS, randoExclusions, type WorldPreset } from './world-layout.dom';
 import type { FilterMenuId, RailTab, WorldState } from './world-state.dom';
@@ -250,9 +251,18 @@ export function handleWorldClick(ev: MouseEvent, ctx: WorldClickCtx): void {
     if (exBtn) { const k = exBtn.dataset.wldExclude as 'dogOnly' | 'bossRooms'; randoExclusions[k] = !randoExclusions[k]; ctx.refreshAll(); return; }
     if (t.closest('[data-wld-rando-only]')) { st.randomisableOnly = !st.randomisableOnly; ctx.syncPresetButtons(); ctx.refreshAll(); return; }
     if (t.closest('[data-wld-req]')) { st.requirementsMode = !st.requirementsMode; if (st.requirementsMode) st.debugMode = false; ctx.refreshAll(); return; }
-    if (t.closest('[data-wld-debug]')) {
-        st.debugMode = !st.debugMode;
-        if (st.debugMode) { st.requirementsMode = false; ctx.requestEdgeScript(st.selectedEdge); ctx.requestDoors(); }
+    const inspTabBtn = t.closest<HTMLElement>('[data-wld-insp-tab]');
+    if (inspTabBtn) {
+        const tab = inspTabBtn.dataset.wldInspTab;
+        if (tab === 'summary') {
+            st.debugMode = false;
+        } else {
+            setDebugLens(tab === 'quality' ? 'quality' : 'doors');
+            st.debugMode = true;
+            st.requirementsMode = false;
+            ctx.requestEdgeScript(st.selectedEdge);
+            ctx.requestDoors();
+        }
         ctx.refreshAll();
         return;
     }

@@ -3,17 +3,34 @@
 // Pure HTML builder module imported by world-tab.dom.ts.
 
 import type { ConnectionKind, CutsceneChain, WorldAct, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
+import ROOMS from '../../localizations/data/rooms.json';
 import { EDGE_CATEGORIES, KIND_META, isRandomisableDoor, matchWorldPreset } from './world-layout.dom';
 import { exclusionChipsHtml, seedActive } from './world-seed.dom';
 import { edgeExtractionHtml, overviewDiagnosticsHtml, roomMatchingSummaryHtml } from './world-inspector-format.dom';
 import { edgeRequirementsHtml, gateBadgesHtml } from './world-conditions.dom';
-import { debugBadgeHtml, debugChipHtml, debugCounts, renderDebugOverviewHtml, renderEdgeDebugPanelHtml, type EdgeScriptState } from './world-debug.dom';
-import { debugLens, debugLensBarHtml, renderDoorContractHtml, scriptsTarget } from './world-doors.dom';
+import { debugBadgeHtml, renderDebugOverviewHtml, renderEdgeDebugPanelHtml, type EdgeScriptState } from './world-debug.dom';
+import { debugLens, renderDoorContractHtml, scriptsTarget } from './world-doors.dom';
 import { renderCutsceneChainInspectorHtml } from './world-cutscenes.dom';
 import type { FilterMenuId, RailTab } from './world-state.dom';
 
 const KIND_ORDER = Object.keys(KIND_META) as ConnectionKind[];
-const ACT_LIST: readonly WorldAct[] = ['Podunk', 'Prehistoria', 'Antiqua', 'Gothica', 'Omnitopia', 'Other'];
+const AREAS: WorldAct[] = [];
+const VANILLA_ORDER = new Map<number, number>();
+ROOMS.forEach((r, idx) => {
+    VANILLA_ORDER.set(r.id, idx);
+    if (!AREAS.includes(r.region as WorldAct)) AREAS.push(r.region as WorldAct);
+});
+const ACT_LIST: readonly WorldAct[] = [...AREAS, 'Other'];
+
+function roomPlaythroughSort(a: WorldNode, b: WorldNode): number {
+    const oa = VANILLA_ORDER.get(a.realMapId ?? a.mapId) ?? Number.MAX_SAFE_INTEGER;
+    const ob = VANILLA_ORDER.get(b.realMapId ?? b.mapId) ?? Number.MAX_SAFE_INTEGER;
+    if (oa !== ob) return oa - ob;
+    const pa = a.realMapId !== undefined ? 1 : 0;
+    const pb = b.realMapId !== undefined ? 1 : 0;
+    if (pa !== pb) return pa - pb;
+    return a.mapId - b.mapId;
+}
 
 export const esc = (s: unknown): string => String(s == null ? '' : s)
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
@@ -48,7 +65,7 @@ const CAT_SHORT: Record<string, string> = {
     loops: 'Loops',
 };
 
-/** Floating Map-Editor-style bottom pill dock: 5 compact pill / pill-group controls with upward menus. */
+/** Floating Map-Editor-style bottom pill dock: 4 compact pill / pill-group controls with upward menus. */
 export function renderFiltersHtml(
     g: WorldGraph,
     enabledKinds: ReadonlySet<ConnectionKind>,
@@ -90,7 +107,7 @@ export function renderFiltersHtml(
         `<div class="wld-fpopup wld-fpopup-kinds" id="wld-menu-kinds"${kindsMenuOpen ? '' : ' hidden'}>` +
         `<div class="wld-fpopup-presets"><span class="wld-fpopup-lbl">Presets</span>` +
         presetBtn('doors', 'Doors', 'Show playable door transitions and intra-room loops') +
-        presetBtn('cutscenes', 'Cutscenes', 'Show cutscene shortcuts and boss death exits') +
+        presetBtn('cutscenes', 'Cutscenes', 'Show cutscene shortcuts') +
         presetBtn('all', 'All', 'Show all connection kinds') +
         `</div><div class="wld-fpopup-sep"></div>` +
         `<div class="wld-fpopup-grid">${kindsGrid}</div>` +
@@ -115,15 +132,6 @@ export function renderFiltersHtml(
         `title="Colour edges by requirements (${reqC} gated: Dog only, Boy only, condition, or room selector)">` +
         `<span class="wld-dot"></span><span>Requirements</span></button>`;
 
-    const debugMenuOpen = openMenu === 'debug';
-    const debugGroup = `<div class="wld-pill-group">` +
-        debugChipHtml(g, debugMode) +
-        `<button type="button" class="wld-pill-btn wld-pill-caret${debugMenuOpen ? ' is-sel' : ''}" data-wld-menu="debug" aria-haspopup="true" aria-expanded="${debugMenuOpen}" aria-label="Debug lens" title="Choose Debug lens (Door contracts or Block quality)">▾</button>` +
-        `<div class="wld-fpopup wld-fpopup-right" id="wld-menu-debug"${debugMenuOpen ? '' : ' hidden'}>` +
-        `<div class="wld-fpopup-h">Debug Lens</div>` +
-        debugLensBarHtml(g, debugCounts(g.edges)) +
-        `</div></div>`;
-
     const moreMenuOpen = openMenu === 'more';
     const moreGroup = `<div class="wld-pill-group wld-pill-menu">` +
         `<button type="button" class="wld-pill wld-pill-more${moreMenuOpen ? ' is-sel' : ''}" data-wld-menu="more" aria-haspopup="true" aria-expanded="${moreMenuOpen}" title="Graph display options">` +
@@ -140,7 +148,7 @@ export function renderFiltersHtml(
         `<button type="button" class="wld-fmenu-item" data-wld-reset-filters="1" title="Restore default Doors view and display options"><span>Reset filters</span></button>` +
         `</div></div>`;
 
-    return connGroup + randoGroup + reqPill + debugGroup + moreGroup;
+    return connGroup + randoGroup + reqPill + moreGroup;
 }
 
 export interface RailRenderResult {
@@ -205,15 +213,19 @@ export function renderRailHtml(
     }
 
     for (const act of ACT_LIST) {
-        const list = g.rooms.filter((r) => r.act === act && visibleRooms.has(r.mapId));
+        const list = g.rooms.filter((r) => r.act === act && visibleRooms.has(r.mapId)).sort(roomPlaythroughSort);
         if (list.length === 0) continue;
         out.push(`<div class="wld-rail-group">${act} (${list.length})</div>`);
         for (const r of list) {
             const sel = selectedRoom === r.mapId ? ' is-sel' : '';
+            const labelHtml = r.area && r.area !== 'Other'
+                ? `<span class="wld-item-place">${esc(r.area)}</span><span class="wld-item-sep"> › </span><span class="wld-item-part">${esc(r.shortName)}</span>`
+                : `<span class="wld-item-part">${esc(r.shortName)}</span>`;
             out.push(
-                `<div class="wld-rail-item${sel}" data-wld-room="${r.mapId}">` +
-                `<code>${r.hex}</code> <span class="wld-item-main">${esc(r.shortName)}</span>` +
-                `<span class="wld-item-sub">${r.outEdgeIds.length}↗ ${r.inEdgeIds.length}↙</span></div>`,
+                `<div class="wld-rail-item wld-room-item${sel}" data-wld-room="${r.mapId}" title="${esc(r.name)} (${r.hex})">` +
+                `<div class="wld-room-row"><span class="wld-item-main">${labelHtml}</span><code class="wld-item-hex">${r.hex}</code></div>` +
+                `<div class="wld-room-meta"><span class="wld-item-sub">${r.outEdgeIds.length}↗ ${r.inEdgeIds.length}↙</span></div>` +
+                `</div>`,
             );
         }
     }
@@ -264,9 +276,12 @@ export function renderInspectorHtml(
             ? `<button type="button" class="wld-btn wld-btn-sm wld-back-btn" data-wld-chain="${sel.returnChain}">← Back to Cutscene Chain #${sel.returnChain}</button>`
             : '';
 
-        const scriptHtml = debugMode && debugLens() === 'quality'
-            ? renderEdgeDebugPanelHtml(e, edgeScript)
-            : renderDoorContractHtml(g, e, edgeScript?.contract, Boolean(edgeScript?.loading));
+        const scriptHtml = renderDoorContractHtml(g, e, edgeScript?.contract, Boolean(edgeScript?.loading));
+        const qualityDetails =
+            `<details class="wld-details"${debugMode && debugLens() === 'quality' ? ' open' : ''}>` +
+            `<summary>Exit Block Quality</summary>` +
+            `<div class="wld-details-body">${renderEdgeDebugPanelHtml(e, edgeScript)}</div>` +
+            `</details>`;
 
         const siblings = (sel.bundleIds ?? []).filter((id) => g.edges[id]);
         const siblingHtml = siblings.length > 1
@@ -311,6 +326,7 @@ export function renderInspectorHtml(
             `</div>` +
             scriptHtml +
             edgeRequirementsHtml(e) +
+            qualityDetails +
             metaDetails +
             siblingHtml;
     }
@@ -348,12 +364,23 @@ export function renderInspectorHtml(
     }
 
     const s = g.stats;
+    const activeOverview = !debugMode ? 'summary' : debugLens();
+    const overviewTabs =
+        `<div class="wld-seg wld-insp-tabs" role="tablist" aria-label="Inspector overview">` +
+        `<button type="button" role="tab" class="wld-seg-btn${activeOverview === 'summary' ? ' is-sel' : ''}" data-wld-insp-tab="summary" aria-selected="${activeOverview === 'summary'}">Summary</button>` +
+        `<button type="button" role="tab" class="wld-seg-btn${activeOverview === 'doors' ? ' is-sel' : ''}" data-wld-insp-tab="doors" aria-selected="${activeOverview === 'doors'}">Door Contracts</button>` +
+        `<button type="button" role="tab" class="wld-seg-btn${activeOverview === 'quality' ? ' is-sel' : ''}" data-wld-insp-tab="quality" aria-selected="${activeOverview === 'quality'}">Block Quality</button>` +
+        `</div>`;
+    const overviewBody = activeOverview === 'summary'
+        ? overviewDiagnosticsHtml(g) +
+          `<details class="wld-details">` +
+          `<summary>Shuffle Pools (${s.totalEdges} edges)</summary>` +
+          `<div class="wld-details-body"><div class="wld-kv">` +
+          Object.entries(s.byShufflePool).map(([k, v]) => `<span><code>${esc(k)}</code></span><span><b>${v}</b></span>`).join('') +
+          `</div></div></details>`
+        : renderDebugOverviewHtml(g);
     return `<div class="wld-h">Evermore World Topology</div>` +
         `<div class="wld-sub">Click any room, door arrow, or cutscene shortcut to inspect its script and Door Randomizer split.</div>` +
-        (debugMode ? renderDebugOverviewHtml(g) : overviewDiagnosticsHtml(g)) +
-        `<details class="wld-details">` +
-        `<summary>Shuffle Pools (${s.totalEdges} edges)</summary>` +
-        `<div class="wld-details-body"><div class="wld-kv">` +
-        Object.entries(s.byShufflePool).map(([k, v]) => `<span><code>${esc(k)}</code></span><span><b>${v}</b></span>`).join('') +
-        `</div></div></details>`;
+        overviewTabs +
+        overviewBody;
 }

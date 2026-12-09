@@ -78,7 +78,7 @@ export function overviewDiagnosticsHtml(g: WorldGraph): string {
         `<span>Next-Room Prep</span><span><span class="wld-ok"><b>${s.cleanEdges}</b> optimal</span> · <span class="wld-bad"><b>${s.dirtyEdges}</b> needs review</span></span>` +
         `</div>` +
         `<div class="wld-card-actions">` +
-        `<button type="button" class="wld-btn" data-wld-debug="1">Inspect Door Contracts</button>` +
+        `<button type="button" class="wld-btn" data-wld-insp-tab="doors">Inspect Door Contracts</button>` +
         `<button type="button" class="wld-btn" data-wld-rail-tab="cutscenes">Browse Cutscenes (${s.cutsceneChains})</button>` +
         `</div>` +
         `</div>`;

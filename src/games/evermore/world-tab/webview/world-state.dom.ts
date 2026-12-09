@@ -9,7 +9,7 @@ import { PRESET_KINDS, type GraphLayout, type WorldPreset } from './world-layout
 
 export type ViewMode = 'graph' | 'atlas';
 export type RailTab = 'rooms' | 'cutscenes';
-export type FilterMenuId = 'kinds' | 'rando' | 'debug' | 'more';
+export type FilterMenuId = 'kinds' | 'rando' | 'more';
 
 export interface WorldStateStore {
     get: () => unknown;
