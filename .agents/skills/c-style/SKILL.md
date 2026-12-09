@@ -94,6 +94,9 @@ this is a no-op, so a mistake here shows only as a replay desync:
   `check-marks.mts [name]` lists unmarked targets and joins statically, as questions, not verdicts.
 - **A marks-only edit** needs no G1 when the host object code without `SOE_COST` is unchanged (clang -O2,
   objdump); anything else (I/O, restructuring) needs G1. Ratings: `rate-files.mts --update <one name>`.
+- **Flags of a pull.** `PHB; PHK; PLB` written as `r->db = 0x80` must also set N and Z (`soe_nz8(r, r->db)`) when a
+  call or `PHP` follows: the callee's `PHP` pushes them into the dead stack, which G1 does not compare and the replays
+  do (format_32bit_integer_to_decimal_ascii, replay 05, 2026-12-09). The same for `PLA`/`PLX`/`PLY` into a register.
 - **Pushes.** The walk writes what PHA/PHX/PHY/PHP leave below S (the replays hash it) when it knows the
   value; for a register the asm loaded or computed, say it: `SOE_PUSH(0xD57B, a)` before the next mark.
   **Loads.** An 8-bit index loaded from memory stops the walk at its next indexed read (the page cross needs the
