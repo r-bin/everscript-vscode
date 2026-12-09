@@ -380,8 +380,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         let oracle = 0, oracleN = 0, ok = 0, firstFail = '', oracleFail = '', romSteps = 0, cSteps = 0;
         let mutCaught = false;
         const muts = mutations(vanilla, b, cdl);
+        let waits = 0;   // real states the ROM itself does not return from in the harness (a wait on the NMI: the VRAM queue)
         for (const s of ss) {
-            const v = run(vanilla, s), c = run(built.image, s);
+            const v = run(vanilla, s);
+            if (v.error && /^no return after/.test(v.error)) { waits++; continue; }
+            const c = run(built.image, s);
             const minS = Math.min(v.minS, c.minS);
             romSteps += v.steps; cSteps += c.steps;
             if (s.after) {
@@ -419,9 +422,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
                 }
             }
         });
-        const pass = ok === ss.length && ss.length > 0 && (mutCaught || mutFuzz) && oracle === oracleN && fz === fzN;
+        const compared = ss.length - waits;
+        const pass = ok === compared && compared > 0 && (mutCaught || mutFuzz) && oracle === oracleN && fz === fzN;
         if (!pass) failed++;
-        lines.push(`| \`${b.name}\` ${hex(b.addr)} | ${ss.length} | ${oracle}/${oracleN} | ${ok}/${ss.length} | ${fz}/${fzN} | ${muts.length ? (mutCaught ? 'yes' : mutFuzz ? 'yes (fuzzed)' : '**no**') : 'no operand'} | ${(romSteps / ss.length).toFixed(0)} / ${(cSteps / ss.length).toFixed(0)} |`);
+        lines.push(`| \`${b.name}\` ${hex(b.addr)} | ${compared}${waits ? ` (+${waits} the ROM waits on the NMI)` : ''} | ${oracle}/${oracleN} | ${ok}/${compared} | ${fz}/${fzN} | ${muts.length ? (mutCaught ? 'yes' : mutFuzz ? 'yes (fuzzed)' : '**no**') : 'no operand'} | ${(romSteps / Math.max(1, compared)).toFixed(0)} / ${(cSteps / Math.max(1, compared)).toFixed(0)} |`);
         if (firstFail) lines.push(`|  | C differs | ${firstFail.replace(/\|/g, '/')} | | | | |`);
         if (fuzzFail) lines.push(`|  | fuzzed: C differs | ${fuzzFail.replace(/\|/g, '/')} | | | | |`);
         if (oracleFail) lines.push(`|  | interpreter differs | ${oracleFail.replace(/\|/g, '/')} | | | | |`);

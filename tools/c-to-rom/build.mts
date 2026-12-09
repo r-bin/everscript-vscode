@@ -94,14 +94,29 @@ export function checkBindings(rom: Uint8Array, list: Binding[]): string[] {
                 rets = retsM8;
             }
         }
+        if (!rets.has(b.ret)) {                                   // a return only behind a JMP ($table,x)
+            const bodyT = walk(rom, b.addr, cdl, false, false, 2000, new Set(), false, true);
+            const retsT = new Set(bodyT.map(l => l.text).filter(t => /^(RTS|RTL|RTI)$/.test(t)));
+            if (retsT.has(b.ret)) {
+                body = bodyT;
+                rets = retsT;
+            }
+        }
         const inner = (t: number) => t > b.addr && t < b.addr + trampSize(b);
+        // The routine's own branch back into the trampoline's bytes (a loop head right after the entry, $90:DE61) never
+        // runs in the image: the C runs the whole routine, unless it hands the rest to the ROM by a soe_call_* into its
+        // own body. Without such a call, the routine's own flows into the trampoline are allowed.
+        const ownPcs = new Set(body.map(l => l.pc));
+        const src = (() => { try { return readFileSync(b.file.startsWith('/') ? b.file : join(REPO, b.file), 'utf8'); } catch { return ''; } })();
+        const handsOver = [...src.matchAll(/soe_call_rt[ls]\(\s*0x([0-9A-Fa-f]{6})u?\s*,/g)].some(m => ownPcs.has(parseInt(m[1], 16)));
+        const ownLoop = (from: number) => !handsOver && ownPcs.has(from);
         if (!rets.size) problems.push(`${b.name}: no return reachable from ${hex(b.addr)} (a label inside another routine?)`);
         else if (!rets.has(b.ret) || rets.size > 1) problems.push(`${b.name}: declared ${b.ret}, its code returns with ${[...rets].join('/')}`);
         for (const l of body) {
             const m = /\$([0-9A-F]{6})$/.exec(l.text);
             if (!m || !/^(B|JMP|BRL)/.test(l.text)) continue;
             const t = parseInt(m[1], 16);
-            if (inner(t)) problems.push(`${b.name}: ${hex(l.pc)} ${l.text} lands inside the trampoline`);
+            if (inner(t) && !ownLoop(l.pc)) problems.push(`${b.name}: ${hex(l.pc)} ${l.text} lands inside the trampoline`);
         }
         const own = new Set(body.flatMap(l => l.bytes.map((_, i) => l.pc + i)));
         for (let k = 0; k < trampSize(b); k++)
@@ -111,7 +126,7 @@ export function checkBindings(rom: Uint8Array, list: Binding[]): string[] {
             for (const [k, kind] of edges) {
                 const from = Math.floor(k / 0x1000000), to = k % 0x1000000;
                 if (to === b.addr && (kind & (FLOW_CALL | FLOW_JUMP))) called = true;
-                if ((kind & ~FLOW_RETURN) && inner(to) && !(from >= b.addr && from < b.addr + trampSize(b))) problems.push(`${b.name}: recorded flow ${hex(from)} -> ${hex(to)} lands inside the trampoline`);
+                if ((kind & ~FLOW_RETURN) && inner(to) && !(from >= b.addr && from < b.addr + trampSize(b)) && !ownLoop(from)) problems.push(`${b.name}: recorded flow ${hex(from)} -> ${hex(to)} lands inside the trampoline`);
             }
             if (!called) problems.push(`${b.name}: the CDL library has no call or jump to ${hex(b.addr)} (reached only by falling through?)`);
         }

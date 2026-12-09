@@ -31,7 +31,7 @@ To achieve robust navigation, the companion pathfinding engine integrates a real
 ## 2. Data Structures & Memory Layout
 
 > **Reconstructed C Decompilation**:
-> Source moved to [`reconstructed-c/8F/8F9EA3_companion_steering.c`](../../../reconstructed-c/8F/8F9EA3_companion_steering.c).
+> One file per routine: [`8F9EA3_companion_waypoint_raycast_probe.c`](../../../reconstructed-c/8F/8F9EA3_companion_waypoint_raycast_probe.c), [`8F9EC3_companion_neighbor_cell_collision_test.c`](../../../reconstructed-c/8F/8F9EC3_companion_neighbor_cell_collision_test.c), [`8F9F05_companion_metatile_raycast_line_stepper.c`](../../../reconstructed-c/8F/8F9F05_companion_metatile_raycast_line_stepper.c) (the old Bresenham sketch was wrong: the stepper walks a direction index a number of steps, it does not trace to a target).
 > [View in VFS: soe://rom/code/8F9EA3](soe://rom/code/8F9EA3?c=1&asm=0)
 
 
@@ -40,6 +40,6 @@ To achieve robust navigation, the companion pathfinding engine integrates a real
 ## 3. Clean C Decompilation
 
 > **Reconstructed C Decompilation**:
-> Source moved to [`reconstructed-c/8F/8F9EA3_companion_steering.c`](../../../reconstructed-c/8F/8F9EA3_companion_steering.c).
+> One file per routine: [`8F9EA3_companion_waypoint_raycast_probe.c`](../../../reconstructed-c/8F/8F9EA3_companion_waypoint_raycast_probe.c), [`8F9EC3_companion_neighbor_cell_collision_test.c`](../../../reconstructed-c/8F/8F9EC3_companion_neighbor_cell_collision_test.c), [`8F9F05_companion_metatile_raycast_line_stepper.c`](../../../reconstructed-c/8F/8F9F05_companion_metatile_raycast_line_stepper.c) (the old Bresenham sketch was wrong: the stepper walks a direction index a number of steps, it does not trace to a target).
 > [View in VFS: soe://rom/code/8F9EA3](soe://rom/code/8F9EA3?c=1&asm=0)
 

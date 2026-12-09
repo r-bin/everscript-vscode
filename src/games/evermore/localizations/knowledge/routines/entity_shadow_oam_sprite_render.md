@@ -5,25 +5,23 @@ size: 131
 kind: code
 category: 🧠
 name: entity_shadow_oam_sprite_render
-title: Renders dynamic ground shadow sprites beneath airborne and jumping entities, scaling with Z elevation
-confidence: guess
-tags: [unverified, rea-partial-read]
-evidence: ["disasm: only the first ~20 instructions plus caller/callee names of the REA dossier were read (v0.387.7-12 batch); the purpose is inferred from those, not verified"]
+title: The projectile pool's sprite pass: a depth-sorted sprite node per live projectile with a sprite
+confidence: confirmed
+tags: [combat, entity, graphics, sprites]
+evidence: ["disasm $90:DB9E-$DC1F: PEA $7E7E; records $6387..$64E7 step $2C; +$10 and +$07 tested; node from $1276 filled at +$0D/+$0C/+$0A/+$04/+$06/+$08; JSL $80:960A; off-screen key (BIT #$FE00) skips", "reconstructed-c/90/90DB9E_entity_shadow_oam_sprite_render.c: G1 34/34 real, 544/544 fuzzed, walk-check on every state (2026-12-08)"]
+see: [routines/projectile_pool_update.md, routines/oam_depth_sorted_sprite_insert_node.md]
 ---
-Low confidence — Renders dynamic ground shadow sprites beneath airborne and jumping entities, scaling with Z elevation.
+The old name is wrong: nothing here draws shadows. This is the projectile pool's sprite pass. It sets DB to `$7E` and
+restores the caller's at the end. It walks the 8 projectile records (`$2C` bytes from `$6387` to `$64E7`, as
+`projectile_pool_update` does). For each record that is live (`+$10`, the owner, not 0) and has a sprite (`+$07` not 0),
+it fills the sprite node the free list `$1276` offers, then inserts it in depth order (`$80:960A`):
 
-> Inferred from a partial read of the routine; names, purposes and variable roles below are hypotheses until the whole body is traced or tested.
+- node `+$0D` = the sprite word `+$07`, then node `+$0C` = the record's `+$06` word. The two stores overlap at `+$0D`.
+- node `+$0A` = `+$0C | $C030` (attributes).
+- node `+$04` = the depth key: `((+$12 & $30) ^ $30) * 2 + $40 + (+$16 >> 4)` - camera y (DP `$5B`), then + `$80`.
+  A key with any of bits 9-15 set before the `+ $80` skips the record: it is off screen.
+- node `+$06` = `(+$14 >> 4)` - camera x (DP `$59`).
+- node `+$08` = `((+$16 - +$18) >> 4)` - camera y. The height `+$18` lifts the sprite.
 
-Draws ground shadow sprites beneath entities with non-zero Z elevation (such as jumping characters, airborne monsters, or floating spells).
-The routine checks entity active flags at `$6387`, calculates ground-level coordinates by projecting entity world position down to the ground plane, and calls `$80:960A` to emit translucent shadow sprite cel entries into the OAM buffer.
-
-## Callers
-- `$8E:E41E` (`FUN_8ee41e`)
-
-## Callees
-- `$80:960A` (`FUN_80960a`)
-
-## Variables and memory (hypotheses)
-- `$6387` (Active jumping/flying entity record structure)
-- `$1276` (OAM depth-sorted sprite queue pointer)
-- `$16,X` (Entity Z elevation coordinate)
+Positions are in 1/16 pixel. C: `reconstructed-c/90/90DB9E_entity_shadow_oam_sprite_render.c`; the insert stays a ROM
+call, because the recomp hooks it (HleOamInsertNode).

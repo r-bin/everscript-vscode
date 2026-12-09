@@ -63,11 +63,12 @@ export function disassemble(rom: Uint8Array, pc: number, count: number, m8 = fal
 }
 
 /** Every instruction reachable from `entry` inside its bank without following calls: branches and jumps with a
- * fixed target are followed, RTS/RTL/RTI and indirect jumps end a path. Sorted by address. */
+ * fixed target are followed, RTS/RTL/RTI and indirect jumps end a path; with `tables` and a CDL, `JMP ($table,x)` follows its
+ * table's words while each points at recorded code (`$8F:9EC3`'s edge handlers; only build.mts's return check). Sorted by address. */
 /** `tails`: file offsets the walk does not enter (code a C runs as ROM through soe_call_*, reached by a tail jump or by
  * falling into it). BRK, COP and STP end a path: they halt this game's CPU. */
 export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 = false, x8 = false, max = 2000,
-    tails: Set<number> = new Set(), calls = false): Line[] {
+    tails: Set<number> = new Set(), calls = false, tables = false): Line[] {
     const seen = new Map<number, Line>();
     const todo: [number, boolean, boolean][] = [[entry, m8, x8]];
     while (todo.length && seen.size < max) {
@@ -83,6 +84,15 @@ export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 
             const branch = OPCODES[op].mode === 'rel8' || OPCODES[op].mode === 'rel16';
             if (branch && target) todo.push([parseInt(target[1], 16), pm, px]);
             if (op === 0x4C) todo.push([(pc & 0xFF0000) | (l.bytes[1] | l.bytes[2] << 8), pm, px]);   // JMP abs
+            if (op === 0x7C && cdl && tables) {                                                                  // JMP (abs,x)
+                const table = (pc & 0xFF0000) | (l.bytes[1] | l.bytes[2] << 8);
+                for (let i = 0; i < 64; i++) {
+                    const at = fileOffset((table & 0xFF0000) | ((table + 2 * i) & 0xFFFF));
+                    const to = (pc & 0xFF0000) | (rom[at] | rom[at + 1] << 8), code = fileOffset(to);
+                    if (!(code < cdl.length && cdl[code] & CDL_CODE)) break;
+                    todo.push([to, pm, px]);
+                }
+            }
             // calls: into JSR/JSL targets too, except those in `tails` (code the C hands to the ROM)
             const callee = op === 0x20 ? (pc & 0xFF0000) | (l.bytes[1] | l.bytes[2] << 8)
                 : op === 0x22 ? l.bytes[1] | l.bytes[2] << 8 | l.bytes[3] << 16 : -1;

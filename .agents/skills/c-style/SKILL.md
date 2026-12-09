@@ -98,7 +98,9 @@ this is a no-op, so a mistake here shows only as a replay desync:
   value; for a register the asm loaded or computed, say it: `SOE_PUSH(0xD57B, a)` before the next mark.
   **Loads.** An 8-bit index loaded from memory stops the walk at its next indexed read (the page cross needs the
   value): name it with `SOE_LOAD(0x916C, r->y)`, the load's PC and what it read, before the next mark
-  (`80/809033_direct_sprite_draw_oam.c`, the tile cache's `LDY $7D51,x; SEP #$30; LDX $96A5,y`).
+  (`80/809033_direct_sprite_draw_oam.c`, the tile cache's `LDY $7D51,x; SEP #$30; LDX $96A5,y`). An index computed
+  by an ALU instruction (`ADC $97D5,x; TAY; LDA $0000,y`, Y in ROM) is lost too, and the read is priced at the base's
+  region: `SOE_LOAD(0x95D3, r->y)` at the ADC names A after it (`90/909561_entity_screen_tile_projection.c`).
 - **Long loops.** A loop that can outlast a frame (a wait on the APU, a DMA a row, a checksum over a save slot):
   `SOE_AT_LOOP(0xPC, r)` at its head, with A (both bytes), X, Y and P exactly the asm's there; the recomp may hand
   the loop to the ROM at that head. **DB gates.** A row the manifest gates on DB (`wdb`) may declare
@@ -108,7 +110,9 @@ this is a no-op, so a mistake here shows only as a replay desync:
   tell a read from a write on the host; the recomp times each at the asm's instruction), in the asm's order. A C
   using them for a DB-relative register (`STA $2116`) runs only with DB in a system bank (manifest `sdb`).
 - **Host-safe memory.** No raw `SOE_FAR` pointers. `ROM8/16` only for ROM: `$8E:000F,x` with X a WRAM
-  record is WRAM through a mirror, so `LONG16`.
+  record is WRAM through a mirror, so `LONG16`. `LDA $3BFF,x` is `ABSI16(r, 0x3BFF, x)`, never
+  `ABS16(r, (uint16_t)(0x3BFF + x))`: the CPU carries into the next bank (`$7E:3BFF + $CF79` = `$7F:0B78`); only fuzzed
+  states show it (`8F/8F9C24_companion_waypoint_prune_and_steer.c`).
 - **Calls.** `soe_call_rtl/rts` with `r` as the asm's registers at the JSL/JSR (A, N Z C, DB too: the RNG rolls C
   in; a routine that sets DB with PLB sets `r->db`), and the C must have done exactly what the asm did before it: the ROM code may finish the routine from behind the call. A tail (JMP,
   BRA, JML or falling into the target) works too: the ROM code then finishes the routine, so nothing may follow

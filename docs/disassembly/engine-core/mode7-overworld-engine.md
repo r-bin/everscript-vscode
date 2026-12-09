@@ -118,10 +118,14 @@ To hide the horizontal scanline where `BGMODE` switches from Mode 2 (`$12`) to M
 
 Below the horizon scanline (`61 + $7E:14B8`), the ground plane is rendered in Mode 7 with per-scanline perspective scaling:
 1. **`$80:D934` ([`mode7_flight_heading_yaw_rotation_matrix_calc`](../../../src/games/evermore/localizations/knowledge/routines/mode7_flight_heading_yaw_rotation_matrix_calc.md))**:
-   - Computes `sin(yaw)` (`$B5`) and `cos(yaw)` (`$B7`) from the 256-entry heading angle (`$BB = ($14BA >> 3) & $FF`) via quadrant helper `$80:DA6B` and cosine table `$80:F693`.
-   - Starting at scanline offset `X = (60 + $7E:14B8) * 4` down to scanline 223 (`X = $037C`), reads the decompressed per-scanline `1/z` perspective scale word from **`$7F:0000,Y`** (`Y` advancing by 2 bytes per scanline from `($3C - $14B8) * 2`), multiplies by `cos` and `sin` via `$80:AD28` (`math_fixed_point_sin_cos_multiply`), and writes:
-     - **`$7F:D000,X`** = `M7A` (`+cos * scale`) and **`$7F:D002,X`** = `M7B` (`+sin * scale`) across `$7F:D000..$7F:D37F` (224 scanlines × 4 bytes = 896 bytes).
-     - **`$7F:D380,X`** = `M7C` (`-sin * scale`) and **`$7F:D382,X`** = `M7D` (`+cos * scale`) across `$7F:D380..$7F:D6FF` (224 scanlines × 4 bytes = 896 bytes).
+   - Folds the angle `($BB - $40) & $FF` into a quarter-wave index with `$80:DA6B` and takes that index's row in a
+     precomputed product table at **`$7F:0000`** (256 words a row: the angle's value times each distance step), one row
+     for the angle (`$B5`) and one for the angle + `$40` (`$B7`). Nothing is multiplied here.
+   - From scanline `60 + $7E:14B8` (`X = that * 4`) to the end of the buffers, the column (high byte of a distance that
+     grows by DP `$B9` a line) picks the word; a column that did not move takes the rounded-up mean with the word two
+     columns on; an angle of `$80` or more negates it. It writes:
+     - **`$7F:D000,X`** = `M7A` and **`$7F:D382,X`** = `M7D` (the `$B7` row), **`$7F:D002,X`** = `M7B` (the `$B5` row),
+       **`$7F:D380,X`** = `M7C` (the `$B5` row negated); each buffer is 224 scanlines x 4 bytes.
 2. **`$80:D9F5` ([`mode7_flight_shadow_projection_geometry_calc`](../../../src/games/evermore/localizations/knowledge/routines/mode7_flight_shadow_projection_geometry_calc.md))**:
    - Builds two 7-byte indirect HDMA tables in **`$7F:D700..$7F:D70D`**:
      - `$7F:D700..$7F:D706`: `[$F0, $00, $D0]` (112 continuous scanlines from `$7F:D000`), `[$F0, $C0, $D1]` (112 continuous scanlines from `$7F:D1C0`), `[$00]` (end).

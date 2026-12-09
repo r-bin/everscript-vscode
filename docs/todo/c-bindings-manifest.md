@@ -146,6 +146,45 @@ Recomp: 01 and 02 in sync, C share on 01 59.77 % → 61.90 %; mutations caught f
 420); the entity pass hands over at a ROM call on every run (no whole-run proof). `anim_vm_tick` bound 400 → 660 (434 on
 01). `companion_follow_step_task` is bound C here, not yet listed in the recomp (needs a regen).
 
+## The follower, the camera, the projectiles, the HUD (2026-12-09, v0.548.0)
+
+Ten routines from the asm, all G1 (real and fuzzed states) and walk-check:
+
+- `companion_neighbor_cell_collision_test` (`$8F:9EC3`): the map edge, then one line-stepper step from `$9F14`.
+- `companion_waypoint_prune_and_steer` (`$8F:9C24-$9D8B`, with ROM tails `$9DA6` and `$AB92`).
+- `entity_screen_tile_projection` (`$90:9561`): really a point-against-solid-shape probe.
+- `projectile_pool_update` (`$90:DE5E`).
+- `entity_shadow_oam_sprite_render` (`$90:DB9E`): really the projectile sprite pass.
+- `hud_compass_needle_update` (`$90:98FA`): really the BG tilemap streamer.
+- `camera_viewport_overworld_scroll_and_clamp` (`$90:9E93`, running on through `$9F21`).
+- `companion_dog_ingredient_dig_find_trigger` (`$8F:DCD0`): really the Dog's roam target.
+- `field_cutscene_dialogue_sound_cleanup` (`$8F:89A3`): really the HUD's frame step.
+- `companion_follow_step_task` (`$8F:9AC6`), now listed in the recomp.
+
+Three wrong sketches were removed: `8F9EA3_companion_steering.c`, `909E93_camera_viewport_scroll.c` and
+`909F21_camera_smooth_tracking.c`. Census M2 went from 82.5 % to 87.0 %.
+
+| Found | Fix |
+|---|---|
+| G1's trampoline check found no return behind `JMP ($A3E8,x)` | `build.mts`: the return check (only that one) follows a `JMP (abs,x)` table while its words point at recorded code (`walk(..., tables)`); following tables everywhere made the manifest want marks in other routines |
+| A loop head inside the 4-byte trampoline (`$90:DE61`) | `build.mts`: allowed when the branch is the routine's own and its C hands nothing back into its body (`soe_call_*` into its own code); the C runs the whole loop |
+| walk-check fuzzed entries a file's `SOE_FUZZ_A` excludes | walk-check applies `SOE_FUZZ_A` as G1 does |
+| A tail into bound C (`JMP $99FB`) reached I/O the manifest counted against the caller | `manifest.mts`: `soe_io_*` counted over the C the file calls too |
+| `LDA $3BFF,x` with X = `$CF79` reads `$7F:0B78`; `ABS16(r, (uint16_t)(base + x))` wrapped in the bank | `ABSI16(r, base, x)` (c-style skill); only fuzzed states showed it |
+| A real state whose ROM never returns in the harness (`$80:8650` waits on the NMI) failed G1 | G1 skips such real states and reports them ("+1 the ROM waits on the NMI"); walk-check already did |
+| `$9F21` and `$8F:8AE4` end with a PLB of their caller's PHB; a binding has no S | bound through their caller (`$90:9E93`; `$8F:8A72` next) |
+| `$90:9561` desynced replay 01 at key 3900 with G1 and walk-check clean: `ADC $97D5,x; TAY; LDA $0000,y` reads ROM, but the walk had lost A, so it priced the read at `$90:0000` (WRAM mirror), 8 clocks a call | the recomp's walk takes `SOE_LOAD` at an ALU instruction as A after it; the C names its four ADCs (`soe.h`, c-style skill) |
+
+In the recomp (local commit, not pushed): all ten listed, bounds from replay 01 x1.5; 01 and 02 in sync; C share
+61.90 → 75.35 % on 01, native 99.91 %. Mutation caught for seven (`projectile_pool_update` only on 02);
+`entity_shadow_oam_sprite_render` and `field_cutscene_dialogue_sound_cleanup` are not caught on either replay (no
+projectile on screen; the HUD step rewrites the same values), and `companion_follow_step_task` always hands over at a
+ROM call.
+
+`mode7_flight_heading_yaw_rotation_matrix_calc` (`$80:D934`) is written but not checked: no run reaches the Mode 7
+flight under snes9x (G1 has no state from the reference or the local 7-hour .evsmv), and the recomp's
+`08-mode7-from-state` desyncs with no binding. It needs a headless route to the flight (c-strategy wave 4).
+
 ## Next
 
 The 302 rows are the start; the way to all 1,448 recorded routines: [../recomp/c-strategy.md](../recomp/c-strategy.md)

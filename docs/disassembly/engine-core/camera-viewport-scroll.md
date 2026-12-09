@@ -90,7 +90,7 @@ This lowers the camera view origin as vehicle altitude `$0617` drops, locking th
 ## 3. Clean C Implementation
 
 > **Reconstructed C Decompilation**:
-> Source moved to [`reconstructed-c/90/909E93_camera_viewport_scroll.c`](../../../reconstructed-c/90/909E93_camera_viewport_scroll.c).
+> Source: [`reconstructed-c/90/909E93_camera_viewport_overworld_scroll_and_clamp.c`](../../../reconstructed-c/90/909E93_camera_viewport_overworld_scroll_and_clamp.c), bound C for `$90:9E93` that runs on through `$9F21` to the RTL (G1, 2026-12-08); the old sketch is gone.
 > [View in VFS: soe://rom/code/909E93](soe://rom/code/909E93?c=1&asm=0)
 
 

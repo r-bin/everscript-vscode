@@ -15,3 +15,11 @@ Applies sub-pixel fractional velocity integration and rate-limiting to overworld
 ## Widescreen notes
 
 Verified: rate-limits the move of `$BF`/`$C1` by `$242F` (with a 4-bit sub-pixel accumulator `$0F38`), then writes the **rendered** camera DP `$59` = clamp(`$BF` + `$C5`, 0, `$08F6`) and `$5B` = clamp(`$C1` + `$C7`, 0, `$08F8`) (`$C5`/`$C7` = shake), and the viewport box `$2401..$2407` from `$BF`/`$C1`. `$59`/`$5B` is what every world-to-screen conversion subtracts (asm read 2026-11-09).
+
+## As C (2026-12-08)
+
+This is the tail of `$90:9E93`: it ends with a PLB for the PHB of whoever jumped here. Its C lives in
+`reconstructed-c/90/909E93_camera_viewport_overworld_scroll_and_clamp.c` (from the `filter:` label on), which `$9E93`'s
+binding runs. Each axis moves towards the target by at most DP `$16` pixels a frame (`$242F >> 4`, plus one when the
+1/16 fraction carried in `$0F38` overflows). Because of the asm's DEC before the CMP, a gap of exactly DP `$16` is taken
+whole, and a bigger gap is cut to DP `$16`.

@@ -194,7 +194,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const file = findCachePath(rom, b, samples, REFERENCE_FRAMES);
         if (!existsSync(file)) { none++; lines.push(`| \`${b.name}\` | 0 | no G1 states (run g1.mts ${b.name}) | |`); continue; }
         const real = loadSamples(file);
-        const fuzzed = real.flatMap((s, i) => fuzz(s, fuzzN, b.addr ^ i));
+        // as G1: SOE_FUZZ_A(mask, value) keeps the fuzzed entries the C describes
+        const fuzzA = /SOE_FUZZ_A\(\s*0x([0-9A-Fa-f]+)\s*,\s*0x([0-9A-Fa-f]+)\s*\)/.exec(readFileSync(join(process.cwd(), b.file), 'utf8'));
+        const fuzzed = real.flatMap((s, i) => fuzz(s, fuzzN, b.addr ^ i))
+            .filter(s => !fuzzA || (s.regs.a & parseInt(fuzzA[1], 16)) === parseInt(fuzzA[2], 16));
         const ss = [...real, ...fuzzed];
         let ok = 0, first = '';
         const realIo = new Set<number>();

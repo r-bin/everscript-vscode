@@ -320,7 +320,7 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
         closure_insns: closure.insns, closure_loop: closure.loop,
         branches, entry_marked: marks.has(b.addr & 0xFFFF), unmarked_targets: unmarked,
         calls: [...calls], c_calls_rom: count(/soe_call_(rtl|rts|rom)\(/g),
-        io: [...io], c_soe_io: count(/soe_io_(read|write)(8|16)\(|\bsoe_multiply\(/g), c_raw_io: count(/\bIO(8|16)\(/g),
+        io: [...io], c_soe_io: (withCalledC(b.file, all).join('\n').match(/soe_io_(read|write)(8|16)\(|\bsoe_multiply\(/g) || []).length,   // a tail into bound C: its I/O is that C's c_raw_io: count(/\bIO(8|16)\(/g),
         pushes, c_soe_push: count(/SOE_PUSH\(/g), indirect_jumps: indirect,
         c_deps: [...new Set([...code.matchAll(/\b(\w+)_bind\s*\(/g)].map(m => m[1]).filter(n => n !== b.name))], blockers: [],
     };

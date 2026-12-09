@@ -106,7 +106,7 @@ The 256×224 bounding rectangle is persisted into `$7E:2401`..`$7E:2407` for fru
 ## 3. Clean C Decompilation
 
 > **Reconstructed C Decompilation**:
-> Source moved to [`reconstructed-c/90/909F21_camera_smooth_tracking.c`](../../../reconstructed-c/90/909F21_camera_smooth_tracking.c).
+> Source: [`reconstructed-c/90/909E93_camera_viewport_overworld_scroll_and_clamp.c`](../../../reconstructed-c/90/909E93_camera_viewport_overworld_scroll_and_clamp.c), bound C for `$90:9E93` that runs on through `$9F21` to the RTL (G1, 2026-12-08); the old sketch is gone.
 > [View in VFS: soe://rom/code/909F21](soe://rom/code/909F21?c=1&asm=0)
 
 
