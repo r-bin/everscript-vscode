@@ -211,9 +211,10 @@ async function dom(rom: Buffer | null) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
 
-    const stub = '<script>window.__posted=[];window.acquireVsCodeApi=function(){return{postMessage:function(m){window.__posted.push(m)},getState:function(){return null},setState:function(){}}};<\/script>';
+    const darkThemeCss = `<style>body.vscode-dark{--vscode-font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--vscode-editor-font-family:"SF Mono","Cascadia Code",ui-monospace,Menlo,monospace;--vscode-font-size:13px;--vscode-editor-background:#1e1e1e;--vscode-editor-foreground:#cccccc;--vscode-sideBar-background:#252526;--vscode-editorWidget-background:#252526;--vscode-panel-border:#3c3c3c;--vscode-widget-border:#454545;--vscode-descriptionForeground:#9d9d9d;--vscode-disabledForeground:#6b6b6b;--vscode-focusBorder:#007fd4;--vscode-list-hoverBackground:#2a2d2e;--vscode-list-activeSelectionBackground:#04395e;--vscode-list-activeSelectionForeground:#ffffff;--vscode-list-inactiveSelectionBackground:#37373d;--vscode-button-background:#0e639c;--vscode-button-foreground:#ffffff;--vscode-button-secondaryBackground:#3a3d41;--vscode-button-secondaryForeground:#ffffff;--vscode-input-background:#3c3c3c;--vscode-input-border:#3c3c3c;--vscode-textLink-foreground:#3794ff;--vscode-testing-iconPassed:#73c991;--vscode-editorWarning-foreground:#cca700;--vscode-errorForeground:#f48771;--vscode-textPreformat-foreground:#d7ba7d}</style>`;
+    const stub = darkThemeCss + '<script>window.__posted=[];window.acquireVsCodeApi=function(){return{postMessage:function(m){window.__posted.push(m)},getState:function(){return null},setState:function(){}}};<\/script>';
     const html = renderRadarHtml({ kind: 'function', name: 'f', startLine: 0, endLine: 1 }, new Map(), [], new Map(), new Map(), [], 'radar', null);
-    await page.setContent(html.replace('<head>', '<head>' + stub));
+    await page.setContent(html.replace('<head>', '<head>' + stub).replace('<body>', '<body class="vscode-dark">').replace(/<body([^>]*)class="([^"]*)"/, '<body$1class="$2 vscode-dark"'));
 
     const TINY_PNG = encodePngDataUri({ width: 1, height: 1, data: new Uint8Array([32, 40, 48, 255]) });
     const renderRequests: number[] = [];
@@ -256,20 +257,26 @@ async function dom(rom: Buffer | null) {
         await page.click('.tab[data-tab="world"]');
         await pump();
         const expectedRooms = rom ? 134 : 3; // 127 maps, the Dark Forest as 2 and 6 more pseudo rooms (castle, fire pit, waterfall)
-        assert.strictEqual(await page.locator('[data-wld-mode="atlas"].scr-on').count(), 1, 'Map Atlas is the default view');
+        assert.strictEqual(await page.locator('[data-wld-mode="atlas"].is-sel').count(), 1, 'Map Atlas is the default view');
         assert.ok(await page.locator('#wld-viewport .wld-atlas-node').count() > 0, 'the atlas draws its rooms');
         assert.ok(renderRequests.length > 0, 'the atlas asks for the on-screen maps');
+        // Bottom toggle bar must sit below the canvas viewport.
+        const canvasBox = (await page.locator('#wld-canvas-wrap').boundingBox())!;
+        const filtersBox = (await page.locator('#wld-filters').boundingBox())!;
+        assert.ok(filtersBox.y >= canvasBox.y + canvasBox.height - 2, 'filter bar sits at the bottom of the stage');
         if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-default-atlas.png') });
         await page.click('[data-wld-mode="graph"]');
         renderRequests.length = 0;
         await pump();
-        assert.strictEqual(await page.locator('[data-wld-mode="graph"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('[data-wld-mode="graph"].is-sel').count(), 1);
         assert.strictEqual(renderRequests.length, 0, 'Graph mode does not render map thumbnails');
         assert.strictEqual(await page.locator('#wld-viewport .wld-node').count(), expectedRooms);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat]').count(), 4);
         assert.strictEqual(await page.locator('#wld-filters .wld-kchip').count(), 12);
         assert.strictEqual(await page.locator('#wld-filters .wld-kdetails[hidden]').count(), 1);
-        assert.strictEqual(await page.locator('[data-wld-preset="doors"].scr-on').count(), 1);
+        const hiddenDisp = await page.evaluate(() => getComputedStyle(document.querySelector('#wld-filters .wld-kdetails')!).display);
+        assert.strictEqual(hiddenDisp, 'none', 'hidden Kinds popup must compute to display:none');
+        assert.strictEqual(await page.locator('[data-wld-preset="doors"].is-sel').count(), 1);
         const box = await page.locator('#wld-viewport .wld-node').first().boundingBox();
         assert.ok(box && box.width > 10 && box.height > 10, 'node must render with non-zero size');
         if (process.env.WORLD_TAB_SHOT) {
@@ -281,7 +288,9 @@ async function dom(rom: Buffer | null) {
         const doorsBundled = await page.locator('#wld-viewport .wld-edge').count();
         await page.click('[data-wld-cat="cutscenes"]');
         const bothBundled = await page.locator('#wld-viewport .wld-edge').count();
-        assert.ok(bothBundled > doorsBundled, 'enabling Cutscenes should add edges on top of Doors');
+        assert.ok(bothBundled > doorsBundled, 'enabling Cutscenes should add cutscene shortcuts on top of Doors');
+        assert.ok(await page.locator('#wld-viewport .wld-chain-shortcut').count() >= 1, 'cutscenes render as Start -> End shortcuts');
+        assert.ok(await page.locator('#wld-viewport .wld-chain-pill').count() >= 1, 'cutscene shortcuts show hop pills');
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-doors-cutscenes.png') });
         }
@@ -296,13 +305,16 @@ async function dom(rom: Buffer | null) {
 
         await page.click('[data-wld-details]');
         assert.strictEqual(await page.locator('#wld-filters .wld-kdetails[hidden]').count(), 0);
+        const popupBox = (await page.locator('#wld-filters .wld-kdetails').boundingBox())!;
+        const fBarBox = (await page.locator('#wld-filters').boundingBox())!;
+        assert.ok(popupBox.y + popupBox.height <= fBarBox.y + 4, 'Kinds popup must open upward above bottom bar');
         await page.click('[data-wld-details]');
         await page.click('[data-wld-bundle]');
         await page.click('[data-wld-preset="doors"]');
         assert.strictEqual(await page.locator('#wld-viewport .wld-edge').count(), doorsBundled);
     });
 
-    await test('selecting a room populates inspector, supports Clear Focus and Open in Maps', async () => {
+    await test('selecting a room populates inspector, shows script on edge click in default mode, fixes nested link & hidden Esc', async () => {
         await page.click('#wld-rail [data-wld-room="51"]');
         const sideText = await page.textContent('#wld-side');
         assert.ok(sideText && sideText.includes('0x33'));
@@ -311,10 +323,29 @@ async function dom(rom: Buffer | null) {
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-room-selected.png') });
         }
+        // Clicking the nested room link inside an outgoing exit row must navigate to that room (not the edge).
+        await page.locator('#wld-side .wld-erow [data-wld-room]').first().click();
+        const nestedSide = await page.textContent('#wld-side');
+        assert.ok(nestedSide && nestedSide.includes('Outgoing Exits') && nestedSide.includes('0x34'), 'nested room link in edge row must open target room');
+
+        await page.click('#wld-rail [data-wld-room="51"]');
         await page.click('#wld-side [data-wld-edge]');
+        await pump();
         const edgeText = await page.textContent('#wld-side');
         assert.ok(edgeText && edgeText.includes('Edge #'));
-        assert.ok(edgeText.includes('Door Randomizer Split') && edgeText.includes('Relocate w/ Dest') && edgeText.includes('Stays w/ Source'));
+        assert.ok(edgeText.includes('Departure') && edgeText.includes('Arrival'), 'default edge view shows transition script');
+        assert.ok(edgeText.includes('Door Randomizer Split'), 'edge metadata details remain available');
+        assert.ok(await page.locator('#wld-side .wld-dbg-code').count() >= 1, 'script viewer renders in default mode');
+        if (process.env.WORLD_TAB_SHOT) {
+            await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-edge-script-default.png') });
+        }
+
+        // Escape while World tab is hidden must NOT clear selection.
+        await page.click('.tab[data-tab="rooms"]');
+        await page.keyboard.press('Escape');
+        await page.click('.tab[data-tab="world"]');
+        assert.ok((await page.textContent('#wld-side'))?.includes('Edge #'), 'Escape while hidden must not clear World selection');
+
         await page.click('#wld-side [data-wld-clear]');
         assert.strictEqual(await page.locator('#wld-viewport .wld-edges-hi .wld-edge').count(), 0);
         await page.click('#wld-rail [data-wld-room="51"]');
@@ -323,22 +354,27 @@ async function dom(rom: Buffer | null) {
         await page.click('.tab[data-tab="world"]');
     });
 
-    await test('selecting a cutscene chain highlights foreground step edges and shows WRAM handoff even when Cutscenes filter is off', async () => {
+    await test('Cutscenes rail tab and cutscene shortcuts expand internal steps with START/END overlays', async () => {
         await page.click('[data-wld-preset="doors"]');
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat="doors"].wld-cat-on').count(), 1);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-kind="cutscene_door"].wld-kon').count(), 1);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-kind="one_way_drop"].wld-kon').count(), 1);
         assert.strictEqual(await page.locator('#wld-filters [data-wld-cat="cutscenes"].wld-cat-on').count(), 0);
+        await page.click('[data-wld-rail-tab="cutscenes"]');
+        assert.strictEqual(await page.locator('[data-wld-rail-tab="cutscenes"].is-sel').count(), 1);
         await page.click('#wld-rail [data-wld-chain="0"]');
         const sideText = await page.textContent('#wld-side');
         assert.ok(sideText && sideText.includes('Cutscene Chain #0'));
         assert.ok(sideText.includes('Persistent WRAM sequence'));
+        assert.ok(sideText.includes('START') && sideText.includes('END'));
         assert.ok(await page.locator('#wld-side .wld-handoff').count() >= 1);
         assert.ok(await page.locator('#wld-viewport .wld-edges-hi .wld-edge').count() >= 1);
         assert.ok(await page.locator('#wld-viewport .wld-step-badge').count() >= 1);
+        assert.strictEqual(await page.locator('#wld-viewport .wld-chain-endpoint').count(), 2, 'START and END badges drawn on chain focus');
         if (process.env.WORLD_TAB_SHOT) {
             await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-chain-selected.png') });
         }
+        await page.click('[data-wld-rail-tab="rooms"]');
     });
 
     await test('Randomisable toggle filters to randomisable doorways and switches to audit colors and HUD legend', async () => {
@@ -375,7 +411,7 @@ async function dom(rom: Buffer | null) {
         await page.selectOption('#wld-act', 'Prehistoria');
         await page.click('[data-wld-mode="atlas"]');
         await pump();
-        assert.strictEqual(await page.locator('[data-wld-mode="atlas"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('[data-wld-mode="atlas"].is-sel').count(), 1);
         assert.strictEqual(await page.locator('#wld-viewport .wld-atlas-zone').count(), 1);
         assert.ok(await page.locator('#wld-viewport .wld-trig-step').count() >= 2, 'step-on triggers should render on maps');
         assert.ok(await page.locator('#wld-viewport .wld-ent-pin').count() >= 2, 'entrance pins should render on maps');
@@ -397,11 +433,12 @@ async function dom(rom: Buffer | null) {
         assert.ok(atlasStats.w33 > atlasStats.w34 && atlasStats.h33 !== atlasStats.h34, 'room dimensions must follow ROM header');
         assert.ok(atlasStats.mountedImgs >= 1, 'visible maps should mount rendered images');
 
-        // Filter back to Podunk so Prehistoria maps leave screen, and check Podunk room (0x31) renders while off-screen rooms unmount.
+        // Filter back to Podunk so Prehistoria maps leave screen, and check Podunk room (0x31) renders/mounts while off-screen rooms unmount.
         renderRequests.length = 0;
         await page.selectOption('#wld-act', 'Podunk');
         await pump();
-        assert.ok(renderRequests.includes(0x31), 'on-screen Podunk room 0x31 should request render');
+        if (rom) assert.ok(renderRequests.includes(0x31), 'on-screen Podunk room 0x31 should request render');
+        assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="49"] .wld-atlas-img').count(), 1, 'on-screen Podunk room 0x31 should mount rendered image');
         assert.ok(!renderRequests.includes(0x34), 'off-screen Prehistoria room 0x34 must not be re-requested');
         assert.strictEqual(await page.locator('#wld-viewport [data-wld-node="51"] .wld-atlas-img').count(), 0);
 
@@ -500,6 +537,7 @@ async function dom(rom: Buffer | null) {
                 await pump();
                 await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-forest-22.png') });
 
+                await page.click('[data-wld-rail-tab="cutscenes"]');
                 const queenIdx = await page.evaluate(() => {
                     const els = [...document.querySelectorAll('#wld-rail [data-wld-chain]')];
                     const hit = els.find((el) => el.textContent?.includes('0x1A') && el.textContent?.includes('0x21'));
@@ -510,6 +548,7 @@ async function dom(rom: Buffer | null) {
                     await pump();
                     await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-atlas-queen-chain.png') });
                 }
+                await page.click('[data-wld-rail-tab="rooms"]');
 
                 await page.click('#wld-side [data-wld-clear]');
                 await page.selectOption('#wld-act', 'Antiqua');
@@ -521,7 +560,7 @@ async function dom(rom: Buffer | null) {
         // Switch back to Graph mode cleanly.
         await page.selectOption('#wld-act', '');
         await page.click('[data-wld-mode="graph"]');
-        assert.strictEqual(await page.locator('[data-wld-mode="graph"].scr-on').count(), 1);
+        assert.strictEqual(await page.locator('[data-wld-mode="graph"].is-sel').count(), 1);
         assert.strictEqual(await page.locator('#wld-viewport .wld-atlas-node').count(), 0);
     });
 
@@ -621,7 +660,7 @@ async function dom(rom: Buffer | null) {
         await page.click('[data-wld-preset="doors"]');
         await page.click('[data-wld-debug]');
         await pump();
-        assert.strictEqual(await page.locator('[data-wld-lens="doors"].scr-on').count(), 1, 'the door lens is the default');
+        assert.strictEqual(await page.locator('[data-wld-lens="doors"].is-sel').count(), 1, 'the door lens is the default');
         assert.ok((await page.textContent('#wld-hud'))?.includes('Door lens'), 'HUD names the door lens');
         const overview = await page.locator('#wld-side').innerText();
         assert.ok(overview.includes('DOOR CONTRACTS') && overview.includes('FIXES TO TEST, AND WHAT STILL FAILS'), 'overview lists the fixes and what still fails');
@@ -741,7 +780,7 @@ async function dom(rom: Buffer | null) {
             await page.fill('#wld-seed', '42');
             await page.click('[data-wld-rando="chaos"]');
             await pump();
-            assert.strictEqual(await page.locator('[data-wld-rando="chaos"].scr-on').count(), 1);
+            assert.strictEqual(await page.locator('[data-wld-rando="chaos"].is-sel').count(), 1);
             const note = await page.textContent('#wld-seed-note');
             assert.ok(note && /Seed 42: \d+ proven/.test(note), `the bar names the seed and its proof (${note})`);
             assert.ok((await page.textContent('#wld-hud'))?.includes('Seed 42'), 'HUD legend is the seed\'s');

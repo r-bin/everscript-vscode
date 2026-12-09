@@ -4,11 +4,14 @@ Visualizes all 127 rooms of Secret of Evermore and every outgoing/incoming trans
 
 | File | What |
 |---|---|
-| `render-world-tab.ts` | Pure `.wld-pane` HTML scaffold (Door Randomizer bar, toolbar with Graph / Map Atlas toggle, Map Atlas by default, connection-kind filter strip, 3-column rail / SVG viewport / inspector) |
+| `render-world-tab.ts` | Pure `--ui-*` `.wld-pane` HTML scaffold (single-row header with Map Atlas/Graph + Door Randomizer + Export/ⓘ, resizable 3-column body with tabbed Rooms/Cutscenes rail, center stage with zoom pill + bottom filter bar, script-first right inspector) |
 | `host.ts` | Host message handler (`worldInit`, `worldExport`, `worldRenderMap`, `worldEdgeScript` + its door contract and chaos fix, `worldDoors`: every edge's door verdict, `worldSeedGenerate` / `worldSeedPlay`: the door randomizer, `../door-randomizer`) with ROM-keyed `WorldGraph`, map render cache, and per-edge exit-script and contract caches |
 | `map-render.ts` | On-demand room composite renderer (`renderWorldMapThumbnail`, box downscaling for large maps); pseudo rooms draw their real map in their palette set, cut to their window, and the Dark Forest parts as maze grids — [pseudo-rooms.md](../../../../docs/door-randomizer/pseudo-rooms.md) |
 | `webview/world-layout.dom.ts` | Deterministic Act-zoned, Area-grouped Graph layout, presets (`Doors` includes `cutscene_door` & `one_way_drop`), audit coloring, and curved SVG edge paths |
-| `webview/world-inspector.dom.ts` | Rail filters (`Randomisable` with its *Exclude Dog-only doors* / *Exclude boss rooms* toggles, on by default like the randomizer, `Requirements`, `Exit Debug` + categories) and right-hand Inspector for rooms, edges, bundles, and multi-room cutscene chains |
+| `webview/world-inspector.dom.ts` | Bottom filter bar (`Randomisable`, exclusions, `Requirements`, `Exit Debug`, `Pseudo rooms`, `Bundle`, upward `Kinds` popup), tabbed rail (`Rooms` / `Cutscenes`), and script-first right-hand inspector |
+| `webview/world-graph-render.dom.ts` | Graph SVG renderer and focus/edge-visual resolver (zones, edges, cutscene shortcuts, room cards) |
+| `webview/world-cutscenes.dom.ts` | Start → End cutscene shortcut aggregation, canvas hop pills and `START`/`END` endpoint overlays, and internal timeline inspector |
+| `webview/world-chrome.dom.ts` | Portal-mounted `ⓘ` popover (graph stats, Atlas/Door legend, shortcuts) and resizable side panel splitters |
 | `webview/world-inspector-format.dom.ts` | Door Randomizer phase split (`Relocate w/ Dest` vs `Stays w/ Source`), 1:1 matching summary, and overview diagnostics |
 | `webview/world-conditions.dom.ts` | Requirements display: Dog-only / Boy-only / condition / room-selector badges, the **Requirements** colouring chip, Map Atlas trigger markers, pills (what the exit needs at the trigger, the room selector it writes at the landing: it belongs to the arrival), the inspector's Requirements section |
 | `webview/world-debug.dom.ts` | Exit Debug mode: Green/Yellow/Red exit-block quality coloring, overview problem list, and swappable next-room-prep script inspector (excluding exit animation) |

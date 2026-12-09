@@ -325,29 +325,6 @@
   "src/games/evermore/world-tab/render-world-tab.ts": {
    "inlineStyle": 1
   },
-  "src/games/evermore/world-tab/webview/world-atlas-render.dom.ts": {
-   "inlineStyle": 2
-  },
-  "src/games/evermore/world-tab/webview/world-conditions.dom.ts": {
-   "inlineStyle": 5
-  },
-  "src/games/evermore/world-tab/webview/world-debug.dom.ts": {
-   "inlineStyle": 4
-  },
-  "src/games/evermore/world-tab/webview/world-doors.dom.ts": {
-   "inlineStyle": 2
-  },
-  "src/games/evermore/world-tab/webview/world-inspector.dom.ts": {
-   "inlineStyle": 9
-  },
-  "src/games/evermore/world-tab/webview/world-seed.dom.ts": {
-   "inlineStyle": 2
-  },
-  "src/games/evermore/world-tab/webview/world-tab.css": {
-   "hex": 112,
-   "important": 5,
-   "offScaleFont": 7
-  },
   "src/games/mana/maps/webview/editor-dock.js": {
    "inlineStyle": 1
   },

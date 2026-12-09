@@ -1,40 +1,47 @@
 // Ownership: pure HTML scaffold for the World tab (src/games/evermore/world-tab).
-// Shares .scr-pane / .scr-top / .scr-body / .scr-rail / .scr-mid / .scr-side from scripts-tab.css;
-// populated and driven by webview/world-tab.dom.ts; the door randomizer bar by webview/world-seed.dom.ts.
+// Single-row top bar + resizable 3-column body (tabbed Rooms/Cutscenes rail, center Map Atlas /
+// Graph stage with bottom Map-Editor-style filter bar, script-first right inspector).
+// Built on shared --ui-* tokens; populated and driven by webview/world-tab.dom.ts.
 
 import { exportButtonHtml } from '../../../core/webview/ui/export-button';
-
-/** The door randomizer bar (webview/world-seed.dom.ts): Vanilla / Chaos, seed, Generate, the Export button (Play, IPS, ROM). */
-function seedBarHtml(): string {
-    return '<div class="scr-top wld-seedbar">' +
-        '<span class="scr-title wld-seed-title">Door Randomizer</span>' +
-        '<div class="scr-seg" role="group" title="How the doors are wired">' +
-        '<button class="scr-seg-btn scr-on" data-wld-rando="vanilla" title="Every door leads where it did">Vanilla</button>' +
-        '<button class="scr-seg-btn" data-wld-rando="chaos" title="Chaos: every extracted door shuffled by the pre-defined rules (paired doors 2-way, drops among drops; scenes, fights, Dog-only doors and boss rooms kept vanilla). No logic yet: a seed may need an item it cannot give first">Chaos</button>' +
-        '</div>' +
-        '<label class="scr-check" title="Same seed, same wiring">Seed <input class="scr-search wld-seed" id="wld-seed" type="number" min="0" step="1"></label>' +
-        '<button class="scr-btn" id="wld-generate" title="A new seed: another chaos wiring, drawn on the map">Generate</button>' +
-        '<span class="wld-seed-note" id="wld-seed-note"></span>' +
-        '<span class="scr-tools">' + exportButtonHtml('wld-play', { tip: 'Build the 4 MB ROM with this wiring (Vanilla: every door through the 4th MB, as in vanilla)' }) + '</span>' +
-        '</div>';
-}
+import { uiIconSvg } from '../../../core/webview/ui/icons';
 
 function buildWorldTabHtml(): string {
-    return '<div class="tab-pane scr-pane wld-pane" data-tab="world" style="display:none">' +
-        '<div class="scr-top wld-top">' +
-        '<span class="scr-title">World Map</span>' +
-        '<span class="wld-stats" id="wld-stats">Loading…</span>' +
-        '<div class="scr-seg wld-presets" role="group">' +
-        '<button class="scr-seg-btn scr-on" data-wld-preset="doors">Doors</button>' +
-        '<button class="scr-seg-btn" data-wld-preset="cutscenes">Cutscenes</button>' +
-        '<button class="scr-seg-btn" data-wld-preset="rando">Door Rando</button>' +
-        '<button class="scr-seg-btn" data-wld-preset="all">All</button>' +
+    return (
+        '<div class="tab-pane wld-pane" data-tab="world" style="display:none">' +
+        '<header class="wld-top">' +
+        '<div class="wld-seg" role="group" aria-label="World view mode">' +
+        '<button type="button" class="wld-seg-btn is-sel" data-wld-mode="atlas" title="Actual map renders sized by ROM header, connected via triggers and entrances (default)">Map Atlas</button>' +
+        '<button type="button" class="wld-seg-btn" data-wld-mode="graph" title="Compact room-card graph">Graph</button>' +
         '</div>' +
-        '<div class="scr-seg wld-modes" role="group" title="World view mode">' +
-        '<button class="scr-seg-btn" data-wld-mode="graph" title="Compact room-card graph">Graph</button>' +
-        '<button class="scr-seg-btn scr-on" data-wld-mode="atlas" title="Actual map renders sized by ROM header, connected via triggers and entrances (default)">Map Atlas</button>' +
+        '<span class="wld-top-sep" aria-hidden="true"></span>' +
+        '<div class="wld-rando-group">' +
+        '<div class="wld-seg" role="group" aria-label="Door Randomizer mode">' +
+        '<button type="button" class="wld-seg-btn is-sel" data-wld-rando="vanilla" title="Every door leads where it did">Vanilla</button>' +
+        '<button type="button" class="wld-seg-btn" data-wld-rando="chaos" title="Chaos: every extracted door shuffled by the pre-defined rules (paired doors 2-way, drops among drops; scenes, fights, Dog-only doors and boss rooms kept vanilla)">Chaos</button>' +
         '</div>' +
-        '<select class="wld-sel" id="wld-act" title="Filter by Act">' +
+        '<label class="wld-seed-lbl" title="Same seed, same wiring">' +
+        '<span>Seed</span>' +
+        '<input class="wld-input wld-seed" id="wld-seed" type="number" min="0" step="1">' +
+        '</label>' +
+        `<button type="button" class="wld-btn" id="wld-generate" title="Generate a new random chaos wiring and draw it on the map">${uiIconSvg('shuffle')}<span>Generate</span></button>` +
+        '<span class="wld-seed-note" id="wld-seed-note" hidden></span>' +
+        '</div>' +
+        '<div class="wld-top-actions">' +
+        `<button type="button" class="wld-icon-btn" id="wld-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="World map summary, legend, and shortcuts" title="World map summary, legend, and shortcuts">${uiIconSvg('info')}</button>` +
+        '<button type="button" class="wld-btn" id="wld-export" data-wld-export="1" title="Export evermore-door-graph.json">Export JSON</button>' +
+        exportButtonHtml('wld-play', { tip: 'Build the 4 MB ROM with this wiring (Vanilla: every door through the 4th MB, as in vanilla)' }) +
+        '</div>' +
+        '</header>' +
+        '<div class="wld-body" id="wld-body">' +
+        '<aside class="wld-rail-pane" aria-label="Rooms and cutscenes">' +
+        '<div class="wld-rail-tabs" role="tablist" aria-label="Browse world items">' +
+        `<button type="button" role="tab" class="wld-side-tab is-sel" data-wld-rail-tab="rooms" aria-selected="true">${uiIconSvg('map')}<span>Rooms</span><span class="wld-tab-cnt" id="wld-cnt-rooms"></span></button>` +
+        `<button type="button" role="tab" class="wld-side-tab" data-wld-rail-tab="cutscenes" aria-selected="false">${uiIconSvg('routes')}<span>Cutscenes</span><span class="wld-tab-cnt" id="wld-cnt-chains"></span></button>` +
+        '</div>' +
+        '<div class="wld-rail-controls">' +
+        '<input class="wld-input wld-search" id="wld-search" type="text" placeholder="Filter rooms, 0xid…" autocomplete="off" spellcheck="false">' +
+        '<select class="wld-select" id="wld-act" aria-label="Filter by Act">' +
         '<option value="">All Acts</option>' +
         '<option value="Podunk">Podunk</option>' +
         '<option value="Prehistoria">Prehistoria</option>' +
@@ -42,19 +49,12 @@ function buildWorldTabHtml(): string {
         '<option value="Gothica">Gothica</option>' +
         '<option value="Omnitopia">Omnitopia</option>' +
         '</select>' +
-        '<input class="scr-search wld-search" id="wld-search" type="text" placeholder="Search room, area, 0xid…" autocomplete="off" spellcheck="false">' +
-        '<div class="wld-actions">' +
-        '<button class="scr-btn" data-wld-zoom="out" title="Zoom out">−</button>' +
-        '<button class="scr-btn" data-wld-zoom="fit" title="Fit graph to view">Fit</button>' +
-        '<button class="scr-btn" data-wld-zoom="in" title="Zoom in">+</button>' +
-        '<button class="scr-btn" id="wld-export" data-wld-export="1" title="Export door-graph.json">Export JSON</button>' +
         '</div>' +
-        '</div>' +
-        seedBarHtml() +
-        '<div class="wld-filters" id="wld-filters"></div>' +
-        '<div class="scr-body wld-body">' +
-        '<div class="scr-rail wld-rail" id="wld-rail"><div class="scr-empty">Open World tab to load ROM graph…</div></div>' +
-        '<div class="scr-mid wld-canvas-wrap" id="wld-canvas-wrap">' +
+        '<div class="wld-rail" id="wld-rail"><div class="wld-empty">Open World tab to load ROM graph…</div></div>' +
+        '</aside>' +
+        '<div class="wld-split" data-wld-split="left" role="separator" aria-orientation="vertical" aria-label="Resize left sidebar" tabindex="0" title="Drag to resize · double-click to reset"></div>' +
+        '<main class="wld-stage">' +
+        '<div class="wld-canvas-wrap" id="wld-canvas-wrap">' +
         '<svg id="wld-svg" xmlns="http://www.w3.org/2000/svg">' +
         '<defs>' +
         '<marker id="wld-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
@@ -63,11 +63,23 @@ function buildWorldTabHtml(): string {
         '</defs>' +
         '<g id="wld-viewport"></g>' +
         '</svg>' +
-        '<div class="wld-hud" id="wld-hud">Hover room to trace · Drag to pan · Scroll to zoom · Esc clears focus</div>' +
+        '<div class="wld-hud" id="wld-hud"></div>' +
+        '<div class="wld-zoom-pill" id="wld-zoom-pill">' +
+        '<button type="button" class="wld-zoom-btn" data-wld-zoom="out" title="Zoom out">−</button>' +
+        '<span class="wld-zoom-lvl" id="wld-zoom-lvl">100%</span>' +
+        '<button type="button" class="wld-zoom-btn" data-wld-zoom="in" title="Zoom in">+</button>' +
+        '<button type="button" class="wld-zoom-btn wld-zoom-fit" data-wld-zoom="fit" title="Fit map to viewport">Fit</button>' +
         '</div>' +
-        '<div class="scr-side wld-side" id="wld-side"><div class="scr-empty">Select a room, edge, or cutscene chain.</div></div>' +
         '</div>' +
-        '</div>';
+        '<div class="wld-view-filters" id="wld-filters" role="toolbar" aria-label="Map overlays and filters"></div>' +
+        '</main>' +
+        '<div class="wld-split" data-wld-split="right" role="separator" aria-orientation="vertical" aria-label="Resize inspector panel" tabindex="0" title="Drag to resize · double-click to reset"></div>' +
+        '<aside class="wld-side" id="wld-side" aria-label="Transition and room inspector">' +
+        '<div class="wld-empty">Select a room, transition arrow, or cutscene shortcut.</div>' +
+        '</aside>' +
+        '</div>' +
+        '</div>'
+    );
 }
 
 export { buildWorldTabHtml };

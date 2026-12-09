@@ -39,10 +39,12 @@ const conn = (e: WorldEdge | undefined): SeedConnection | undefined => (e as See
 /** Door Rando toggles: doors kept vanilla by choice (door-exclusions.ts), on by default like the randomizer; a shown seed is generated again when one changes. */
 export function exclusionChipsHtml(g: WorldGraph): string {
     const count = (kind: string) => g.edges.filter((e) => RANDOMISABLE_POOLS.has(e.shufflePool) && e.randoExclusions?.some((x) => x.kind === kind)).length;
-    const chip = (key: 'dogOnly' | 'bossRooms', kind: string, label: string, title: string) =>
-        `<button class="scr-chip wld-cat${randoExclusions[key] ? ' wld-cat-on' : ''}" data-wld-exclude="${key}" style="--kcol:#94a3b8" title="${esc(title)}">` +
-        `<span class="wld-dot"></span>${esc(label)} <b>${count(kind)}</b></button>`;
-    return chip('dogOnly', 'dog_only', 'Exclude Dog-only doors', 'Keep doors only the Dog can take (vents, Dog mazes) and their way back vanilla. Randomizer: --shuffle-dog-doors turns this off') +
+    const chip = (key: 'dogOnly' | 'bossRooms', kind: string, label: string, title: string) => {
+        const on = randoExclusions[key];
+        return `<button type="button" class="wld-filter-chip wld-cat wld-cat-excl${on ? ' on wld-cat-on' : ''}" data-wld-exclude="${key}" aria-pressed="${on}" title="${esc(title)}">` +
+            `<span class="wld-dot"></span><span>${esc(label)}</span> <b>${count(kind)}</b></button>`;
+    };
+    return chip('dogOnly', 'dog_only', 'Exclude Dog-only', 'Keep doors only the Dog can take (vents, Dog mazes) and their way back vanilla. Randomizer: --shuffle-dog-doors turns this off') +
         chip('bossRooms', 'boss_room', 'Exclude boss rooms', 'Keep the doors into and out of boss rooms vanilla. Randomizer: --shuffle-boss-rooms turns this off');
 }
 
@@ -61,30 +63,31 @@ export function seedHud(): string {
 
 function proofPill(p: ConnectionProof): string {
     const st = PROOF_STYLE[p];
-    return `<span class="wld-gate wld-dbg-pill" style="--gcol:${st.color}" title="${esc(st.label)}">${esc(st.short)}</span>`;
+    return `<span class="wld-gate wld-dbg-pill wld-proof-${p}" title="${esc(st.label)}">${esc(st.short)}</span>`;
 }
 
 const list = (items: readonly string[], empty: string): string =>
-    items.length ? `<div class="wld-seed-code">${items.map((x) => `<div>${esc(x)}</div>`).join('')}</div>` : `<span class="scr-dim">${esc(empty)}</span>`;
+    items.length ? `<div class="wld-seed-code">${items.map((x) => `<div>${esc(x)}</div>`).join('')}</div>` : `<span class="wld-dim">${esc(empty)}</span>`;
 
 /** The selected edge's connection in this seed (shown above the edge inspector). */
 export function seedEdgeHtml(g: WorldGraph, edgeId: number): string {
     if (!seedActive()) return '';
     const e = g.edges[edgeId], c = conn(e);
-    if (!e || !c) return `<div class="wld-sec-h">Seed ${sd.view!.seed}</div><div class="scr-sub">${esc(NOT_SHUFFLED.label)}: it leads where it did.</div>`;
+    if (!e || !c) return `<div class="wld-card"><div class="wld-sec-h wld-mt-0">Seed ${sd.view!.seed}</div><div class="wld-sub">${esc(NOT_SHUFFLED.label)}: it leads where it did.</div></div>`;
     const moved = c.to.map !== c.vanillaTo.map || c.to.tileX !== c.vanillaTo.tileX || c.to.tileY !== c.vanillaTo.tileY;
     const back = c.returnEdgeId !== null ? ` · back through <a class="wld-seed-link" data-wld-edge="${c.returnEdgeId}">#${c.returnEdgeId}</a>` : '';
-    return `<div class="wld-sec-h">Seed ${sd.view!.seed} · connection #${c.exitEdgeId} ${proofPill(c.proof)}</div>` +
+    return `<div class="wld-card">` +
+        `<div class="wld-sec-h wld-mt-0">Seed ${sd.view!.seed} · connection #${c.exitEdgeId} ${proofPill(c.proof)}</div>` +
         `<div class="wld-kv">` +
         `<span>Mode</span><span>${esc(MODE_TEXT[c.mode])}${back}</span>` +
         `<span>From</span><span>${esc(roomText(g, c.fromMap))}</span>` +
         `<span>Vanilla</span><span>${esc(roomText(g, c.vanillaTo.map))} (${c.vanillaTo.tileX}, ${c.vanillaTo.tileY})</span>` +
         `<span>Now</span><span>${moved ? '<b>' : ''}${esc(roomText(g, c.to.map))} (${c.to.tileX}, ${c.to.tileY})${moved ? '</b>' : ''}` +
-        (c.arrivalEdgeId !== c.exitEdgeId ? ` <span class="scr-dim">— the arrival of <a class="wld-seed-link" data-wld-edge="${c.arrivalEdgeId}">#${c.arrivalEdgeId}</a></span>` : '') + `</span>` +
+        (c.arrivalEdgeId !== c.exitEdgeId ? ` <span class="wld-dim">— the arrival of <a class="wld-seed-link" data-wld-edge="${c.arrivalEdgeId}">#${c.arrivalEdgeId}</a></span>` : '') + `</span>` +
         `<span>Proof</span><span>${c.why.map((w) => `<div>${esc(w)}</div>`).join('')}</span>` +
-        `<span>Workarounds</span><span>${c.fix.length ? c.fix.map((w) => `<div>${esc(w)}</div>`).join('') + list(c.fixOps, '') : '<span class="scr-dim">none: the arrival works as it is</span>'}</span>` +
+        `<span>Workarounds</span><span>${c.fix.length ? c.fix.map((w) => `<div>${esc(w)}</div>`).join('') + list(c.fixOps, '') : '<span class="wld-dim">none: the arrival works as it is</span>'}</span>` +
         `<span>Hygiene</span><span>${list(c.hygiene, 'none')}</span>` +
-        `</div>`;
+        `</div></div>`;
 }
 
 /** The seed overview (nothing selected): counts, then every connection that is not proven, worst first. */
@@ -94,32 +97,36 @@ export function seedOverviewHtml(g: WorldGraph): string {
     const p = v.proofs, m = v.modes;
     const row = (c: SeedConnection) => `<div class="wld-erow" data-wld-edge="${c.exitEdgeId}" title="${esc(c.why.join(' · '))}">` +
         `${proofPill(c.proof)} <b>#${c.exitEdgeId}</b> ${esc(roomText(g, c.fromMap))} → ${esc(roomText(g, c.to.map))}` +
-        (c.fix.length ? ` <span class="scr-dim">· ${esc(c.fix.join('; '))}</span>` : '') + `</div>`;
+        (c.fix.length ? ` <span class="wld-dim">· ${esc(c.fix.join('; '))}</span>` : '') + `</div>`;
     const group = (proof: ConnectionProof, title: string, open: boolean) => {
         const cs = v.connections.filter((c) => c.proof === proof);
-        return cs.length ? `<details class="wld-seed-group"${open ? ' open' : ''}><summary>${title} (${cs.length})</summary>${cs.map(row).join('')}</details>` : '';
+        return cs.length ? `<details class="wld-details wld-seed-group"${open ? ' open' : ''}><summary>${title} (${cs.length})</summary><div class="wld-details-body">${cs.map(row).join('')}</div></details>` : '';
     };
-    return `<div class="wld-sec-h">Seed ${v.seed} · chaos, pre-defined rules, no logic</div>` +
+    return `<div class="wld-card">` +
+        `<div class="wld-sec-h wld-mt-0">Seed ${v.seed} · chaos, pre-defined rules, no logic</div>` +
         `<div class="wld-kv">` +
         `<span>Shuffled</span><span><b>${m.two_way / 2}</b> 2-way pairs · <b>${m.one_way}</b> one-way · ${m.follower} triggers that follow another</span>` +
         `<span>Kept vanilla</span><span>${m.vanilla} by the fix plan (scenes, fights, failed fixes) · ${m.excluded} by choice (Dog-only, boss rooms)</span>` +
         `<span>Proof</span><span>${proofPill('proven')} ${p.proven} · ${proofPill('untested')} ${p.untested} · ${proofPill('failed')} ${p.failed} · ${proofPill('unmeasured')} ${p.unmeasured}</span>` +
         `<span>Workarounds</span><span>${v.fixed} arrivals carry a chaos fix; every shuffled arrival carries the hygiene</span>` +
         `<span>ROM</span><span>${v.extracted} doors extracted · ${v.extensionBytes} bytes in the 4th MB · checksum ${v.checksumValid ? 'valid' : '<span class="wld-bad">invalid</span>'}</span>` +
-        `</div>` +
-        (v.measured ? '' : '<div class="scr-note scr-warn">No door walk for this ROM (the walk ran on the US ROM): nothing is proven.</div>') +
-        `<div class="scr-sub">Proven means the door walk drove this exit and walked this arrival with exactly these workarounds after every departure class (<code>npm run door:test-fixes</code>). Click a connection to see it.</div>` +
+        `</div></div>` +
+        (v.measured ? '' : '<div class="wld-note wld-warn">No door walk for this ROM (the walk ran on the US ROM): nothing is proven.</div>') +
+        `<div class="wld-sub">Proven means the door walk drove this exit and walked this arrival with exactly these workarounds after every departure class (<code>npm run door:test-fixes</code>). Click a connection to see it.</div>` +
         group('failed', 'Failed', true) + group('untested', 'Workarounds not walked yet', true) + group('unmeasured', 'Not walked', false) + group('proven', 'Proven', false);
 }
 
 /** The bar's buttons and note. */
 function syncBar(pane: HTMLElement): void {
-    pane.querySelectorAll<HTMLElement>('[data-wld-rando]').forEach((b) => b.classList.toggle('scr-on', b.dataset.wldRando === sd.mode));
+    pane.querySelectorAll<HTMLElement>('[data-wld-rando]').forEach((b) => b.classList.toggle('is-sel', b.dataset.wldRando === sd.mode));
     const gen = pane.querySelector<HTMLButtonElement>('#wld-generate');
     if (gen) gen.disabled = sd.pending;
     setExportButtonBusy('wld-play', sd.pending);
     const note = pane.querySelector<HTMLElement>('#wld-seed-note');
-    if (note) note.innerHTML = sd.note;
+    if (note) {
+        note.innerHTML = sd.note;
+        note.hidden = !sd.note;
+    }
 }
 
 export interface SeedHooks {
@@ -167,10 +174,10 @@ export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { comman
     return (msg) => {
         if (msg.command === 'worldSeed') {
             sd.pending = false;
-            if (msg.error || !msg.view) { sd.note = `<span class="scr-warn">${esc(msg.error ?? 'No seed.')}</span>`; syncBar(pane); return true; }
+            if (msg.error || !msg.view) { sd.note = `<span class="wld-warn">${esc(msg.error ?? 'No seed.')}</span>`; syncBar(pane); return true; }
             sd.view = msg.view;
             const p = msg.view.proofs;
-            sd.note = `Seed ${msg.view.seed}: ${p.proven} proven · ${p.untested} untested · ${p.failed} failed · ${p.unmeasured} not walked`;
+            sd.note = `Seed ${msg.view.seed}: ${p.proven} proven · ${p.untested} untested · ${p.failed} failed`;
             syncBar(pane);
             if (sd.mode === 'chaos') hooks.show(msg.view.graph);
             return true;
@@ -178,7 +185,7 @@ export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { comman
         if (msg.command === 'worldSeedPlayed') {
             sd.pending = false;
             const exported = msg.target === 'ips' || msg.target === 'rom';
-            sd.note = msg.error ? `<span class="scr-warn">${exported ? 'Export' : 'Play'} failed: ${esc(msg.error)}</span>`
+            sd.note = msg.error ? `<span class="wld-warn">${exported ? 'Export' : 'Play'} failed: ${esc(msg.error)}</span>`
                 : `${exportDoneText(exported ? msg.target as 'ips' | 'rom' : 'play')}: ${msg.seed !== undefined ? `seed ${msg.seed}` : 'vanilla doors (every door through the 4th MB)'} · ${esc(msg.staged ?? '')}`;
             syncBar(pane);
             return true;

@@ -1,18 +1,22 @@
-// Ownership: Map Atlas SVG renderer (Act zones, header-sized room cards, triggers, entrances, edges)
-// and bounded on-screen lazy <image> mount/unmount queue. Bundled with world-tab.dom.ts.
+// Ownership: Map Atlas SVG renderer (Act zones, header-sized room cards, triggers, entrances, edges,
+// cutscene shortcuts) and bounded on-screen lazy <image> mount/unmount queue. Bundled with world-tab.dom.ts.
 
-import type { WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
+import type { CutsceneChain, WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
 import { pseudoRoomPart } from '../../script-model/pseudo-rooms';
 import {
     ACT_STYLE, ATLAS_HEADER_H, atlasEdgeItems, atlasEdgePathInfo, entrancePointInAtlas,
     triggerRectInAtlas, visibleAtlasRooms, type AtlasLayout, type AtlasNodeBox,
 } from './world-atlas-layout.dom';
 import { esc, roomById } from './world-inspector.dom';
+import { edgeVisual } from './world-graph-render.dom';
 import { KIND_META } from './world-layout.dom';
-import { edgeVisual } from './world-inspector.dom';
 import { edgeGatePillSvg, requirementsTip, triggerGateClass, triggerGateSvg } from './world-conditions.dom';
 import { debugTip, debugWorstEdge, triggerDebugClass } from './world-debug.dom';
 import { atlasBranchGroups, branchGroupSvg } from './world-atlas-branches.dom';
+import {
+    renderChainEndpointsOverlaySvg, renderCutsceneShortcutsSvg,
+    type CutsceneShortcut,
+} from './world-cutscenes.dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CACHE_MAX = 48;
@@ -30,6 +34,9 @@ export interface AtlasRenderParams {
     actFilter: string;
     selectedRoom: number | null;
     selectedEdge: number | null;
+    selectedChain: number | null;
+    selectedChainObj: CutsceneChain | null;
+    shortcuts: readonly CutsceneShortcut[];
     chainStepMap: ReadonlyMap<number, number> | null;
     randomisableOnly?: boolean;
     requirementsMode?: boolean;
@@ -90,17 +97,21 @@ function renderAtlasEdgesWithSlots<T extends { primary: Pick<WorldEdge, 'sourceM
     return parts.join('');
 }
 
-/** Render Act-highlighted zones, ROM-header-sized map placeholders, triggers, entrances, and edges. */
+/** Render Act-highlighted zones, ROM-header-sized map placeholders, triggers, entrances, edges, and cutscene shortcuts. */
 export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
-    const { graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges, actFilter, selectedRoom, selectedEdge, chainStepMap, randomisableOnly, requirementsMode, debugMode } = p;
+    const {
+        graph: g, layout: lay, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges,
+        actFilter, selectedRoom, selectedEdge, selectedChain, selectedChainObj, shortcuts,
+        chainStepMap, randomisableOnly, requirementsMode, debugMode,
+    } = p;
     const edgeVis = (e: WorldEdge) => edgeVisual(e, randomisableOnly, requirementsMode, debugMode);
     const zones = lay.zones
         .filter((z) => !actFilter || z.act === actFilter)
         .map((z) => {
             const st = ACT_STYLE[z.act];
             return `<g class="wld-zone wld-atlas-zone" data-wld-act="${z.act}">` +
-                `<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12" style="fill:${st.fill};stroke:${st.stroke}"/>` +
-                `<text x="${z.x + 14}" y="${z.y + 28}" style="fill:${st.text}">${esc(z.act)} (${z.count})</text></g>`;
+                `<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12" fill="${st.fill}" stroke="${st.stroke}"/>` +
+                `<text x="${z.x + 14}" y="${z.y + 28}" fill="${st.text}">${esc(z.act)} (${z.count})</text></g>`;
         }).join('');
 
     const trigByRoom = new Map<number, WorldEdge[]>();
@@ -164,7 +175,7 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
             `<text class="wld-ncnt" x="${box.w - 6}" y="15" text-anchor="end">${dims}</text>` +
             (prop ? `<text class="wld-atlas-prop" x="${(box.w - 12 - dims.length * 6).toFixed(1)}" y="15" text-anchor="end"><title>${esc(`pseudo room of ${r.realMapId !== undefined ? '0x' + r.realMapId.toString(16).padStart(2, '0') : 'a reused map'}: ${prop}`)}</title>${esc(prop)}</text>` : '') +
             `<g class="wld-atlas-ph">` +
-            `<rect x="0" y="${ATLAS_HEADER_H}" width="${box.w}" height="${box.imgH}" fill="#141820"/>` +
+            `<rect class="wld-atlas-ph-bg" x="0" y="${ATLAS_HEADER_H}" width="${box.w}" height="${box.imgH}"/>` +
             `<text class="wld-atlas-ph-id" x="${box.w / 2}" y="${ATLAS_HEADER_H + box.imgH / 2 - 4}" text-anchor="middle">${r.hex}</text>` +
             `<text class="wld-atlas-ph-dim" x="${box.w / 2}" y="${ATLAS_HEADER_H + box.imgH / 2 + 12}" text-anchor="middle">${box.widthTiles}×${box.heightTiles} tiles</text>` +
             `</g>` +
@@ -174,7 +185,6 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
 
     const dim = hasFocus ? ' wld-dim' : '';
     const roomHex = (id: number): string => roomById(g, id)?.hex ?? '?';
-    // A trigger reaching several places is one trunk, a junction node naming the choice, and its arms.
     const bgBranch = atlasBranchGroups(bgEdges);
     const bgBranchSvg = bgBranch.groups.map((grp) => branchGroupSvg(grp, lay.pos, { vis: edgeVis, roomHex, cls: dim, selectedEdge: null, chainStepMap: null })).join('');
     const bgItems = atlasEdgeItems(bgBranch.rest, bundleEdges);
@@ -187,6 +197,7 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
         const tip = `${roomById(g, e.sourceMap)?.hex} ${item.bidirectional ? '↔' : '→'} ${roomById(g, e.targetMap)?.hex} (${m.label})${debugMode ? debugTip(e) : requirementsTip(e)}`;
         return `<path class="wld-edge wld-atlas-edge${item.bidirectional ? ' wld-bundled' : ''}${dim}" data-wld-edge="${e.id}" data-wld-bundle-ids="${ids}" data-src="${e.sourceMap}" data-dst="${e.targetMap}" d="${d}" stroke="${m.color}"${dash}${startArr} marker-end="url(#wld-arr)"><title>${esc(tip)}</title></path>`;
     });
+    const shortcutSvg = renderCutsceneShortcutsSvg(g, shortcuts, lay.pos, hasFocus, selectedChain, true);
 
     const hiBranch = atlasBranchGroups(hiEdges);
     const hiBranchSvg = hiBranch.groups.map((grp) => branchGroupSvg(grp, lay.pos, { vis: edgeVis, roomHex, cls: ' wld-lit', selectedEdge, chainStepMap })).join('');
@@ -202,8 +213,6 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
             if (step !== undefined) {
                 h += `<g class="wld-step-badge" data-wld-edge="${e.id}" transform="translate(${mx},${my})"><circle r="8" fill="${m.color}"/><text y="3.5">${step}</text></g>`;
             }
-            // What the exit needs at the trigger (where the exits fan out); the next room it picks at the landing:
-            // the selector is part of the arrival (door contract: moved prep), not of leaving.
             const box = lay.pos[e.sourceMap], tbox = lay.pos[e.targetMap];
             const tr = box && e.rectSvg && e.sourceKind !== 'enter' ? triggerRectInAtlas(box, e.rectSvg) : null;
             const land = tbox ? entrancePointInAtlas(tbox, e.tileX, e.tileY) : null;
@@ -211,8 +220,9 @@ export function renderAtlasViewportSvgHtml(p: AtlasRenderParams): string {
             return h + gate + (land ? edgeGatePillSvg(e, land.x, land.y + 4, 'select') : '');
         })
         : '';
+    const epSvg = selectedChainObj ? renderChainEndpointsOverlaySvg(selectedChainObj, lay.pos) : '';
 
-    return `<g class="wld-zones">${zones}</g><g class="wld-nodes">${nodes}</g><g class="wld-edges-bg">${bgSvg}${bgBranchSvg}</g><g class="wld-edges-hi">${hiSvg}${hiBranchSvg}</g>`;
+    return `<g class="wld-zones">${zones}</g><g class="wld-nodes">${nodes}</g><g class="wld-edges-bg">${bgSvg}${bgBranchSvg}${shortcutSvg}</g><g class="wld-edges-hi">${hiSvg}${hiBranchSvg}${epSvg}</g>`;
 }
 
 export interface AtlasRenderQueue {

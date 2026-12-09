@@ -35,7 +35,7 @@
 | **Scripts** | `scripts` | S2 (`--scr`) | ⬜ Todo | `src/games/evermore/scripts-tab/` | Pause hidden `rAF`, fix `.scr-pal-link` & arrival shadow, collapse `900px` bug |
 | **Data** | `data` | S2 | ⬜ Todo | `src/games/evermore/data-tab/` | Alias to `--ui-*`, fix `mouseleave` flicker & `.dat-swatches` overflow |
 | **Routes** | `routes` | S2 | ⬜ Todo | `src/games/evermore/routes/` | Fix empty `colspan`, global arrow hijack, `950px` overflow, yellow light contrast |
-| **World** | `world` | S2 + hex | ⬜ Todo | `src/games/evermore/world-tab/` | Collapse 30+ header controls to 1 row + `Filters ▾`, fix nested link click & `Esc` leak, Dark/Light tokens |
+| **World** | `world` | `--ui-*` | ✅ Done | `src/games/evermore/world-tab/` | Single-row header, tabbed Rooms/Cutscenes rail, bottom filter bar + upward `Kinds`, script-first inspector, Start→End cutscene shortcuts, `ⓘ` popover, Dark/Light `--ui-*` tokens |
 | **Code** | `code` | S2 | ⬜ Todo | `src/games/evermore/code-tab/` | Remove `.scr-seg-btn:disabled` leak, fix light-theme `.scr-sel`, raise cold opacity floor |
 
 ## 3. Map Editors, Emulator & Standalone Panels

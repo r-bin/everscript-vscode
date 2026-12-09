@@ -2,22 +2,21 @@
 // Bundled by tools/bundle-pages.mts as dist/webview/world-tab.js (global WorldTab).
 // Strictly follows webview-dom-safety: dataset bind guard, target walk-up, [hidden] CSS, no alerts.
 
-import type { ConnectionKind, WorldGraph } from '../../script-model/world-graph-types';
-import { statsHtml } from './world-inspector-format.dom';
+import type { WorldGraph } from '../../script-model/world-graph-types';
 import { debugLens, setDoorSummaries } from './world-doors.dom';
 import { newWorldState } from './world-state.dom';
 import { bindSeedBar, seedActive, seedEdgeHtml, seedGraph, seedOverviewHtml } from './world-seed.dom';
-import { doorLensClick, hudLegend, onDoorsMessage, type OpenScript, type WorldMessage } from './world-doors-bind.dom';
-import { boxAround, fitTransform, layoutFitBox, type Box } from './world-fit.dom';
+import { hudLegend, onDoorsMessage, type OpenScript, type WorldMessage } from './world-doors-bind.dom';
+import { fitTransform, layoutFitBox, type Box } from './world-fit.dom';
 import { layoutWorldAtlas, visibleAtlasRooms } from './world-atlas-layout.dom';
 import { atlasBranchGroups, branchDecision } from './world-atlas-branches.dom';
 import { createAtlasRenderQueue, renderAtlasViewportSvgHtml, type AtlasSyncStatus } from './world-atlas-render.dom';
 import { bindWorldCanvasInput } from './world-canvas-input.dom';
-import { computeWorldFocus, esc, renderFiltersHtml, renderInspectorHtml, renderRailHtml, renderViewportSvgHtml } from './world-inspector.dom';
-import {
-    ALL_KINDS, EDGE_CATEGORIES, PRESET_KINDS, layoutWorldGraph, matchWorldPreset, randoExclusions, roomFocusBox,
-    worldEdgeVisible, worldRoomMatches, type WorldPreset,
-} from './world-layout.dom';
+import { bindWorldSplitters, createWorldPopover, handleWorldClick } from './world-chrome.dom';
+import { collectChainEdgeIds, visibleCutsceneShortcuts } from './world-cutscenes.dom';
+import { computeWorldFocus, renderViewportSvgHtml } from './world-graph-render.dom';
+import { esc, renderFiltersHtml, renderInspectorHtml, renderRailHtml } from './world-inspector.dom';
+import { layoutWorldGraph, matchWorldPreset, roomFocusBox, worldEdgeVisible, worldRoomMatches } from './world-layout.dom';
 
 const GRAPH_HUD = 'Hover room to trace · Pinch / ⌘+Scroll to zoom · Two-finger / Drag to pan · Esc clears focus';
 
@@ -29,17 +28,20 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     const st = newWorldState();
 
-    const elStats = document.getElementById('wld-stats')!;
     const elFilters = document.getElementById('wld-filters')!;
     const elRail = document.getElementById('wld-rail')!;
+    const elCntRooms = document.getElementById('wld-cnt-rooms');
+    const elCntChains = document.getElementById('wld-cnt-chains');
     const elWrap = document.getElementById('wld-canvas-wrap')!;
     const elSvg = document.getElementById('wld-svg') as unknown as SVGSVGElement;
     const elViewport = document.getElementById('wld-viewport')!;
     const elSide = document.getElementById('wld-side')!;
     const elHud = document.getElementById('wld-hud')!;
+    const elZoomLvl = document.getElementById('wld-zoom-lvl');
     const elAct = document.getElementById('wld-act') as HTMLSelectElement;
     const elSearch = document.getElementById('wld-search') as HTMLInputElement;
     const atlasQueue = createAtlasRenderQueue(post);
+    const popover = createWorldPopover((open) => { st.infoOpen = open; });
     let atlasTimer: ReturnType<typeof setTimeout> | null = null;
 
     /** The vanilla graph shown (Dark Forest split or not); a seed's graph replaces it while shown. */
@@ -59,7 +61,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const audit = hudLegend(st);
         if (st.viewMode !== 'atlas') { elHud.textContent = audit + GRAPH_HUD; return; }
         const progress = status ? ` · ${status.loaded}/${status.onScreen} maps rendered` : '';
-        elHud.textContent = `${audit}Map Atlas · Pink=Step-on · Yellow=B-trig · Green=Entrance${progress} · Pinch/⌘+Scroll zoom · Two-finger/Drag pan`;
+        elHud.textContent = `${audit}Map Atlas · Pink=Step-on · Yellow=B-trig · Green=Entrance${progress}`;
     }
 
     function syncAtlasNow(): void {
@@ -75,6 +77,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
 
     function applyTransform(): void {
         elViewport.setAttribute('transform', `translate(${st.tx.toFixed(1)},${st.ty.toFixed(1)}) scale(${st.scale.toFixed(3)})`);
+        if (elZoomLvl) elZoomLvl.textContent = `${Math.round(st.scale * 100)}%`;
     }
 
     function fitToBox(box: Box): void {
@@ -99,8 +102,19 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         const matched = matchWorldPreset(st.enabledKinds);
         st.preset = matched;
         pane!.querySelectorAll<HTMLElement>('[data-wld-preset]').forEach((b) => {
-            b.classList.toggle('scr-on', b.dataset.wldPreset === matched);
+            const on = b.dataset.wldPreset === matched;
+            b.classList.toggle('on', on);
+            b.classList.toggle('is-sel', on);
         });
+    }
+
+    function syncRailTabUi(): void {
+        pane!.querySelectorAll<HTMLElement>('[data-wld-rail-tab]').forEach((b) => {
+            const on = b.dataset.wldRailTab === st.railTab;
+            b.classList.toggle('is-sel', on);
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        elSearch.placeholder = st.railTab === 'cutscenes' ? 'Filter cutscenes, room…' : 'Filter rooms, 0xid…';
     }
 
     function renderFilters(): void {
@@ -112,9 +126,14 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         );
     }
 
-    function renderStats(): void {
-        if (!st.graph) { elStats.textContent = st.error || 'Loading…'; return; }
-        elStats.innerHTML = statsHtml(st.graph.stats);
+    function renderRailOnly(): void {
+        if (!st.graph) return;
+        const g = st.graph;
+        const visRooms = new Set<number>(g.rooms.filter((r) => worldRoomMatches(r, st.actFilter, st.query)).map((r) => r.mapId));
+        const res = renderRailHtml(g, visRooms, st.actFilter, st.query, st.selectedRoom, st.selectedChain, st.railTab);
+        elRail.innerHTML = res.html;
+        if (elCntRooms) elCntRooms.textContent = String(res.roomCount);
+        if (elCntChains) elCntChains.textContent = String(res.chainCount);
     }
 
     function renderGraph(): void {
@@ -128,11 +147,19 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         }, st.randomisableOnly);
         st.hasFocus = hasFocus;
 
-        const bgEdges = g.edges.filter((e) => !hiEdgeIds.has(e.id) && worldEdgeVisible(e, st.enabledKinds, st.preset, visRooms, st.randomisableOnly));
+        const chainEdgeIds = collectChainEdgeIds(g);
+        const shortcuts = visibleCutsceneShortcuts(g, st.enabledKinds, visRooms, st.bundleEdges, st.randomisableOnly);
+        const bgEdges = g.edges.filter((e) =>
+            !hiEdgeIds.has(e.id) &&
+            !chainEdgeIds.has(e.id) &&
+            worldEdgeVisible(e, st.enabledKinds, st.preset, visRooms, st.randomisableOnly),
+        );
         const hiEdges = [...hiEdgeIds].map((id) => g.edges[id]).filter(Boolean);
+        const selectedChainObj = st.selectedChain !== null ? (g.cutsceneChains[st.selectedChain] ?? null) : null;
         const params = {
             graph: g, visRooms, bgEdges, hiEdges, hiRooms, hasFocus, bundleEdges: st.bundleEdges,
-            actFilter: st.actFilter, selectedRoom: st.selectedRoom, selectedEdge: st.selectedEdge, chainStepMap,
+            actFilter: st.actFilter, selectedRoom: st.selectedRoom, selectedEdge: st.selectedEdge,
+            selectedChain: st.selectedChain, selectedChainObj, shortcuts, chainStepMap,
             randomisableOnly: st.randomisableOnly,
             requirementsMode: st.requirementsMode,
             debugMode: st.debugMode,
@@ -143,20 +170,35 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         elSvg.setAttribute('viewBox', `0 0 ${elWrap.clientWidth || 900} ${elWrap.clientHeight || 580}`);
         applyTransform();
         if (st.viewMode === 'atlas') { atlasQueue.clearMounted(); syncAtlasNow(); } else updateHud();
-        elRail.innerHTML = renderRailHtml(g, visRooms, st.actFilter, st.query, st.selectedRoom, st.selectedChain, st.chainsCollapsed);
+        renderRailOnly();
     }
 
     function renderInspector(): void {
-        if (!st.graph) { elSide.innerHTML = `<div class="scr-empty">${esc(st.error || 'No graph loaded.')}</div>`; return; }
-        const sel = { room: st.selectedRoom, edge: st.selectedEdge, chain: st.selectedChain, bundleIds: st.selectedBundle };
+        if (!st.graph) {
+            const noRom = !st.error || /no .*rom/i.test(st.error);
+            elSide.innerHTML = noRom
+                ? `<div class="wld-empty-state"><div class="wld-empty-msg">Load a Secret of Evermore ROM to explore rooms, transitions, and cutscene sequences.</div>` +
+                  `<button type="button" class="wld-btn wld-btn-primary" id="wld-switch-rom">Switch ROM…</button></div>`
+                : `<div class="wld-empty">${esc(st.error)}</div>`;
+            return;
+        }
+        const sel = {
+            room: st.selectedRoom,
+            edge: st.selectedEdge,
+            chain: st.selectedChain,
+            chainGroup: st.selectedChainGroup,
+            returnChain: st.returnChain,
+            bundleIds: st.selectedBundle,
+        };
         const script = st.selectedEdge !== null ? st.edgeScripts.get(st.selectedEdge) : undefined;
         const none = st.selectedRoom === null && st.selectedEdge === null && st.selectedChain === null;
         elSide.innerHTML = seedActive() && none ? seedOverviewHtml(st.graph)
-            : (st.selectedEdge !== null ? seedEdgeHtml(st.graph, st.selectedEdge) : '') + renderInspectorHtml(st.graph, sel, Boolean(gotoRoom), st.debugMode, script, Boolean(openScript));
+            : (st.selectedEdge !== null ? seedEdgeHtml(st.graph, st.selectedEdge) : '') +
+              renderInspectorHtml(st.graph, sel, Boolean(gotoRoom), st.debugMode, script, Boolean(openScript));
     }
 
     function requestEdgeScript(edgeId: number | null): void {
-        if (!st.debugMode || edgeId === null || !st.graph?.edges[edgeId]) return;
+        if (edgeId === null || !st.graph?.edges[edgeId]) return;
         const cur = st.edgeScripts.get(edgeId);
         if (cur && (cur.loading || cur.script)) return;
         st.edgeScripts.set(edgeId, { loading: true, script: null });
@@ -171,12 +213,20 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
     }
 
     function clearSelection(): void {
-        st.selectedRoom = null; st.selectedEdge = null; st.selectedChain = null; st.selectedBundle = null;
-        renderGraph(); renderInspector();
+        st.selectedRoom = null;
+        st.selectedEdge = null;
+        st.selectedChain = null;
+        st.selectedChainGroup = null;
+        st.returnChain = null;
+        st.selectedBundle = null;
+        renderGraph();
+        renderInspector();
     }
 
     function refreshAll(): void {
-        renderStats(); renderFilters(); renderGraph(); renderInspector();
+        renderFilters();
+        renderGraph();
+        renderInspector();
     }
 
     function applyGraph(graph: WorldGraph | null, error = ''): void {
@@ -210,140 +260,82 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         onResize: scheduleAtlasSync,
     });
 
-    pane.addEventListener('click', (e) => {
-        const t = e.target as Element | null;
-        if (!t) return;
-        if (canvasInput.consumeCanvasDrag() && elWrap.contains(t)) return;
-
-        const openMaps = t.closest<HTMLElement>('[data-wld-open-maps]');
-        if (openMaps && gotoRoom) {
-            document.querySelector<HTMLElement>('.tab[data-tab="rooms"]')?.click();
-            gotoRoom(Number(openMaps.dataset.wldOpenMaps));
-            return;
-        }
-
-        const modeBtn = t.closest<HTMLElement>('[data-wld-mode]');
-        if (modeBtn) {
-            const next = modeBtn.dataset.wldMode === 'atlas' ? 'atlas' : 'graph';
-            if (next !== st.viewMode) {
-                st.viewMode = next;
-                pane.querySelectorAll<HTMLElement>('[data-wld-mode]').forEach((b) => b.classList.toggle('scr-on', b.dataset.wldMode === next));
-                renderGraph();
-                if (st.selectedRoom !== null) fitRoomFocus(st.selectedRoom); else fitGraph();
-            }
-            return;
-        }
-
-        const presetBtn = t.closest<HTMLElement>('[data-wld-preset]');
-        if (presetBtn) {
-            const p = presetBtn.dataset.wldPreset as Exclude<WorldPreset, ''>;
-            st.enabledKinds = new Set(PRESET_KINDS[p] ?? ALL_KINDS);
-            st.randomisableOnly = p === 'rando';
-            syncPresetButtons(); refreshAll();
-            return;
-        }
-
-        const catBtn = t.closest<HTMLElement>('[data-wld-cat]');
-        if (catBtn) {
-            const cat = EDGE_CATEGORIES.find((c) => c.id === catBtn.dataset.wldCat);
-            if (cat) {
-                const anyOn = cat.kinds.some((k) => st.enabledKinds.has(k));
-                for (const k of cat.kinds) if (anyOn) st.enabledKinds.delete(k); else st.enabledKinds.add(k);
-                syncPresetButtons(); refreshAll();
-            }
-            return;
-        }
-
-        const exBtn = t.closest<HTMLElement>('[data-wld-exclude]');
-        if (exBtn) { const k = exBtn.dataset.wldExclude as 'dogOnly' | 'bossRooms'; randoExclusions[k] = !randoExclusions[k]; refreshAll(); return; }
-        if (t.closest('[data-wld-rando-only]')) { st.randomisableOnly = !st.randomisableOnly; syncPresetButtons(); refreshAll(); return; }
-        if (t.closest('[data-wld-req]')) { st.requirementsMode = !st.requirementsMode; if (st.requirementsMode) st.debugMode = false; refreshAll(); return; }
-        if (t.closest('[data-wld-debug]')) {
-            st.debugMode = !st.debugMode;
-            if (st.debugMode) { st.requirementsMode = false; requestEdgeScript(st.selectedEdge); requestDoors(); }
-            refreshAll();
-            return;
-        }
-        if (doorLensClick(t, openScript, () => { requestDoors(); refreshAll(); })) return;
-        if (t.closest('[data-wld-bundle]')) { st.bundleEdges = !st.bundleEdges; refreshAll(); return; }
-        if (t.closest('[data-wld-details]')) { st.showDetails = !st.showDetails; renderFilters(); return; }
-        if (t.closest('[data-wld-toggle-chains]')) { st.chainsCollapsed = !st.chainsCollapsed; renderGraph(); return; }
-        if (t.closest('[data-wld-clear]')) { clearSelection(); return; }
-
-        const kindBtn = t.closest<HTMLElement>('[data-wld-kind]');
-        if (kindBtn) {
-            const k = kindBtn.dataset.wldKind as ConnectionKind;
-            if (st.enabledKinds.has(k)) st.enabledKinds.delete(k); else st.enabledKinds.add(k);
-            syncPresetButtons(); refreshAll();
-            return;
-        }
-
-        const zoomBtn = t.closest<HTMLElement>('[data-wld-zoom]');
-        if (zoomBtn) {
-            const z = zoomBtn.dataset.wldZoom;
-            if (z === 'fit') fitGraph();
-            else canvasInput.zoomByCenter(z === 'in' ? 1.25 : 0.8);
-            return;
-        }
-
-        if (t.closest('[data-wld-export]')) { post({ command: 'worldExport', splitForest: st.splitForest }); return; }
-
-        const chainEl = t.closest<HTMLElement>('[data-wld-chain]');
-        const lay = activeLayout();
-        if (chainEl && st.graph && lay) {
-            const cid = Number(chainEl.dataset.wldChain);
-            st.selectedChain = cid; st.selectedRoom = null; st.selectedEdge = null; st.selectedBundle = null;
-            const boxes = st.graph.cutsceneChains[cid]?.rooms.map((id) => lay.pos[id]).filter(Boolean) ?? [];
-            const around = boxAround(boxes);
-            if (around) fitToBox(around);
-            renderGraph(); renderInspector();
-            return;
-        }
-
-        const edgeEl = t.closest<HTMLElement>('[data-wld-edge]');
-        if (edgeEl) {
-            st.selectedEdge = Number(edgeEl.dataset.wldEdge);
-            const rawIds = edgeEl.dataset.wldBundleIds;
-            st.selectedBundle = rawIds ? rawIds.split(',').map(Number) : null;
-            st.selectedRoom = null; st.selectedChain = null;
-            requestEdgeScript(st.selectedEdge);
-            renderGraph(); renderInspector();
-            return;
-        }
-
-        const roomEl = t.closest<HTMLElement>('[data-wld-room], [data-wld-node]');
-        if (roomEl) {
-            const id = Number(roomEl.dataset.wldRoom ?? roomEl.dataset.wldNode);
-            st.selectedRoom = id; st.selectedEdge = null; st.selectedChain = null; st.selectedBundle = null;
-            renderGraph(); renderInspector();
-            if (st.viewMode === 'atlas' && roomEl.dataset.wldRoom !== undefined) fitRoomFocus(id);
-            return;
-        }
-
-        if (t === elSvg || t === elWrap) clearSelection();
+    bindWorldSplitters(pane, () => {
+        elSvg.setAttribute('viewBox', `0 0 ${elWrap.clientWidth || 900} ${elWrap.clientHeight || 580}`);
+        scheduleAtlasSync();
     });
+
+    pane.addEventListener('click', (e) => handleWorldClick(e, {
+        pane,
+        st,
+        elWrap,
+        elSvg,
+        popover,
+        post,
+        gotoRoom,
+        openScript,
+        consumeCanvasDrag: canvasInput.consumeCanvasDrag,
+        zoomByCenter: canvasInput.zoomByCenter,
+        syncRailTabUi,
+        syncPresetButtons,
+        renderRailOnly,
+        renderFilters,
+        renderGraph,
+        renderInspector,
+        refreshAll,
+        clearSelection,
+        requestEdgeScript,
+        requestDoors,
+        fitGraph,
+        fitRoomFocus,
+        fitToBox,
+        activeLayoutPos: () => activeLayout()?.pos ?? null,
+    }));
 
     const onSeed = bindSeedBar(pane, {
         post,
         show: (g) => {
-            st.selectedRoom = null; st.selectedEdge = null; st.selectedChain = null; st.selectedBundle = null;
+            st.selectedRoom = null;
+            st.selectedEdge = null;
+            st.selectedChain = null;
+            st.selectedChainGroup = null;
+            st.returnChain = null;
+            st.selectedBundle = null;
             applyGraph(g ?? vanillaGraph(), st.error);
         },
     });
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.hasFocus) clearSelection(); });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (pane.style.display === 'none' || !pane.offsetParent) return;
+        if (popover.isOpen()) { popover.close(); return; }
+        if (st.hasFocus) clearSelection();
+    });
+
     elFilters.addEventListener('change', (e) => {
         const cb = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('#wld-split-forest');
         if (!cb) return;
         st.splitForest = cb.checked;
-        st.selectedRoom = null; st.selectedEdge = null; st.selectedChain = null; st.selectedBundle = null;
+        st.selectedRoom = null;
+        st.selectedEdge = null;
+        st.selectedChain = null;
+        st.selectedChainGroup = null;
+        st.returnChain = null;
+        st.selectedBundle = null;
         applyGraph(seedGraph() ?? vanillaGraph(), st.error);
     });
+
     elAct.addEventListener('change', () => {
         st.actFilter = elAct.value;
-        renderGraph(); renderInspector();
+        renderGraph();
+        renderInspector();
         if (st.viewMode === 'atlas') fitGraph();
     });
-    elSearch.addEventListener('input', () => { st.query = elSearch.value.trim(); renderGraph(); });
+
+    elSearch.addEventListener('input', () => {
+        st.query = elSearch.value.trim();
+        renderGraph();
+    });
 
     window.addEventListener('message', (ev) => {
         const msg = ev.data as WorldMessage;
@@ -356,7 +348,7 @@ function setupWorldTab(post: (msg: object) => void, activeTab: string, gotoRoom:
         }
         if (msg.command === 'worldEdgeScript' && typeof msg.edgeId === 'number') {
             st.edgeScripts.set(msg.edgeId, { loading: false, script: msg.script ?? null, contract: msg.contract ?? null, error: msg.error });
-            if (st.debugMode && st.selectedEdge === msg.edgeId) renderInspector();
+            if (st.selectedEdge === msg.edgeId) renderInspector();
             return;
         }
         if (msg.command === 'worldDoors') {

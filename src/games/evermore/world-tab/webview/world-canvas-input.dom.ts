@@ -55,6 +55,8 @@ export function bindWorldCanvasInput(opts: WorldCanvasInputOptions): WorldCanvas
 
     elWrap.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
+        const tgt = e.target as Element | null;
+        if (tgt?.closest('#wld-zoom-pill, #wld-hud, button, select, input, label, a')) return;
         opts.clearHover();
         if (movedTimer !== null) { clearTimeout(movedTimer); movedTimer = null; }
         dragging = true;
@@ -109,17 +111,33 @@ export function bindWorldCanvasInput(opts: WorldCanvasInputOptions): WorldCanvas
 
     elSvg.addEventListener('pointerover', (e) => {
         if (dragging || opts.getHasFocus()) return;
-        const node = (e.target as Element | null)?.closest<HTMLElement>('[data-wld-node]');
-        if (!node) { opts.clearHover(); return; }
-        const id = node.dataset.wldNode!;
+        const target = e.target as Element | null;
+        const node = target?.closest<HTMLElement>('[data-wld-node]');
+        if (node) {
+            const id = node.dataset.wldNode!;
+            opts.clearHover();
+            elViewport.classList.add('wld-hovering');
+            node.classList.add('wld-hlit');
+            elViewport.querySelectorAll<HTMLElement>(`[data-src="${id}"], [data-dst="${id}"]`).forEach((el) => {
+                el.classList.add('wld-hlit');
+                const peer = el.dataset.src === id ? el.dataset.dst : el.dataset.src;
+                if (peer) elViewport.querySelector(`[data-wld-node="${peer}"]`)?.classList.add('wld-hlit');
+            });
+            return;
+        }
+        const chainEl = target?.closest<HTMLElement>('[data-wld-chain]');
+        if (chainEl) {
+            const cid = chainEl.dataset.wldChain!;
+            const src = chainEl.dataset.src;
+            const dst = chainEl.dataset.dst;
+            opts.clearHover();
+            elViewport.classList.add('wld-hovering');
+            elViewport.querySelectorAll<HTMLElement>(`[data-wld-chain="${cid}"]`).forEach((el) => el.classList.add('wld-hlit'));
+            if (src) elViewport.querySelector(`[data-wld-node="${src}"]`)?.classList.add('wld-hlit');
+            if (dst) elViewport.querySelector(`[data-wld-node="${dst}"]`)?.classList.add('wld-hlit');
+            return;
+        }
         opts.clearHover();
-        elViewport.classList.add('wld-hovering');
-        node.classList.add('wld-hlit');
-        elViewport.querySelectorAll<HTMLElement>(`[data-src="${id}"], [data-dst="${id}"]`).forEach((el) => {
-            el.classList.add('wld-hlit');
-            const peer = el.dataset.src === id ? el.dataset.dst : el.dataset.src;
-            if (peer) elViewport.querySelector(`[data-wld-node="${peer}"]`)?.classList.add('wld-hlit');
-        });
     });
     elSvg.addEventListener('pointerleave', opts.clearHover);
 

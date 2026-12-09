@@ -69,10 +69,10 @@ export function debugCounts(edges: readonly WorldEdge[]): Record<ExitBlockQualit
 /** Filter-bar toggle chip showing Green / Yellow / Red counts. */
 export function debugChipHtml(g: WorldGraph, on: boolean): string {
     const c = debugCounts(g.edges);
-    return `<button class="scr-chip wld-cat${on ? ' wld-cat-on' : ''}" data-wld-debug="1" style="--kcol:#f85149" ` +
+    return `<button type="button" class="wld-filter-chip wld-cat wld-cat-debug${on ? ' on wld-cat-on' : ''}" data-wld-debug="1" aria-pressed="${on}" ` +
         `title="Exit Debug mode: inspect identified exit scripts (no exit animation) and block quality — ` +
         `Green=${c.good} easily identified, Yellow=${c.review} needs review, Red=${c.poor} way too much script / missed, Grey=${c.na} intra-room">` +
-        `<span class="wld-dot"></span>Exit Debug <span class="wld-dbg-counts">` +
+        `<span class="wld-dot"></span><span>Exit Debug</span> <span class="wld-dbg-counts">` +
         `<b class="wld-dbg-c-good">${c.good}</b>/<b class="wld-dbg-c-review">${c.review}</b>/<b class="wld-dbg-c-poor">${c.poor}</b>` +
         `</span></button>`;
 }
@@ -94,7 +94,7 @@ export function debugBadgeHtml(e: WorldEdge): string {
     const q = debugQualityOf(e);
     const st = DEBUG_STYLE[q];
     const tip = e.exitBlock ? `${st.label}: ${e.exitBlock.reason}` : st.label;
-    return ` <span class="wld-gate wld-dbg-pill wld-dbg-${q}" style="--gcol:${st.color}" title="${esc(tip)}">${esc(st.short)}</span>`;
+    return ` <span class="wld-gate wld-dbg-pill wld-dbg-${q}" title="${esc(tip)}">${esc(st.short)}</span>`;
 }
 
 /** CSS class for a Map Atlas trigger rectangle in Debug Mode (worst quality among its exits). */
@@ -113,7 +113,7 @@ const ROLE_TAG: Record<ExitScriptLineRole, string> = {
 };
 
 function renderCodeLinesHtml(lines: readonly ExitScriptLine[], showTags: boolean): string {
-    if (!lines.length) return '<div class="scr-dim wld-dbg-empty">None.</div>';
+    if (!lines.length) return '<div class="wld-dim wld-dbg-empty">None.</div>';
     return `<div class="wld-dbg-code">${lines.map((l) => {
         const pad = l.indent > 0 ? '&nbsp;'.repeat(Math.min(l.indent, 8) * 2) : '';
         const tag = showTags ? `<span class="wld-dbg-tag wld-dbg-tag-${l.role}">${ROLE_TAG[l.role]}</span>` : '';
@@ -173,13 +173,13 @@ export function renderDebugOverviewHtml(g: WorldGraph): string {
         const dst = (g.rooms[e.targetMap]?.mapId === e.targetMap ? g.rooms[e.targetMap] : g.rooms.find((r) => r.mapId === e.targetMap))?.hex ?? hex2(e.targetMap);
         const why = e.exitBlock?.reason ?? `${e.unknownPreOps.length} unknown`;
         return `<div class="wld-erow wld-dbg-erow wld-dbg-${q}" data-wld-edge="${e.id}">` +
-            `<span class="wld-gate wld-dbg-pill wld-dbg-${q}" style="--gcol:${st.color}">${esc(st.short)}</span> ` +
+            `<span class="wld-gate wld-dbg-pill wld-dbg-${q}">${esc(st.short)}</span> ` +
             `<b>#${e.id}</b> <code>${src} → ${dst}</code>` +
             `<div class="wld-emeta">${esc(why)}</div></div>`;
     }).join('');
 
     return `<div class="wld-sec-h">Exit Debug Overview</div>` +
-        `<div class="scr-sub">Click any connection to inspect the swappable exit script (next-room prep, no exit animation) and block quality.</div>` +
+        `<div class="wld-sub">Click any connection to inspect the swappable exit script (next-room prep, no exit animation) and block quality.</div>` +
         `<div class="wld-dbg-summary">` +
         `<span class="wld-dbg-sum wld-dbg-good"><b>${c.good}</b> Good</span>` +
         `<span class="wld-dbg-sum wld-dbg-review"><b>${c.review}</b> Review</span>` +
@@ -187,7 +187,7 @@ export function renderDebugOverviewHtml(g: WorldGraph): string {
         `<span class="wld-dbg-sum wld-dbg-na"><b>${c.na}</b> N/A</span>` +
         `</div>` +
         `<div class="wld-sec-h">Edges Needing Review / Way Too Much Script</div>` +
-        (rows || '<div class="scr-dim">All exits cleanly identified.</div>');
+        (rows || '<div class="wld-dim">All exits cleanly identified.</div>');
 }
 
 /** Edge inspector section in Debug Mode: quality banner, swappable exit script, exit_room block, and context. */
@@ -205,22 +205,22 @@ export function renderEdgeDebugPanelHtml(e: WorldEdge, state: EdgeScriptState | 
         ].filter(Boolean).join(' · ');
 
     const banner = `<div class="wld-dbg-banner wld-dbg-${audit.quality}">` +
-        `<div class="wld-dbg-bhead"><span class="wld-dot" style="background:${st.color}"></span><b>${esc(st.label)}</b></div>` +
+        `<div class="wld-dbg-bhead"><span class="wld-dot wld-dot-dbg-${audit.quality}"></span><b>${esc(st.label)}</b></div>` +
         `<div class="wld-dbg-breason">${esc(audit.reason)}</div>` +
         `<div class="wld-dbg-bmetrics">${esc(metrics)}</div>` +
         `</div>`;
 
     if (audit.quality === 'na') {
         return `<div class="wld-sec-h">Exit Debug</div>${banner}` +
-            `<div class="scr-dim">Intra-room pseudo-transition — does not execute <code>load_map</code>.</div>`;
+            `<div class="wld-dim">Intra-room pseudo-transition — does not execute <code>load_map</code>.</div>`;
     }
 
     const prepHtml = state?.loading
-        ? `<div class="scr-dim wld-dbg-empty">Loading exit script from ROM…</div>`
+        ? `<div class="wld-dim wld-dbg-empty">Loading exit script from ROM…</div>`
         : state?.script
         ? renderCodeLinesHtml(state.script.exitScript, false)
         : renderCodeLinesHtml(fallbackExitLines(e), false) +
-          (state?.error ? `<div class="scr-dim wld-dbg-fnote">Summary fallback (${esc(state.error)})</div>` : '');
+          (state?.error ? `<div class="wld-dim wld-dbg-fnote">Summary fallback (${esc(state.error)})</div>` : '');
 
     let blockHtml = '';
     if (state?.script) {
@@ -228,16 +228,16 @@ export function renderEdgeDebugPanelHtml(e: WorldEdge, state: EdgeScriptState | 
             ? renderCodeLinesHtml(state.script.blockLines, true)
             : `<div class="wld-dbg-warnbox">No <code>exit_room</code> block emitted by <code>segmentMergedScript</code> — check surrounding script below.</div>`;
     } else if (!state?.loading) {
-        blockHtml = `<div class="scr-dim wld-dbg-empty">Full block listing requires active ROM host.</div>`;
+        blockHtml = `<div class="wld-dbg-empty wld-dim">Full block listing requires active ROM host.</div>`;
     }
 
     let ctxHtml = '';
     if (state?.script && state.script.contextLines.length > 0) {
         const open = audit.unknownPreOpCount > 0 || !audit.hasBlock ? ' open' : '';
-        const truncNote = state.script.contextTruncated ? ' <span class="scr-dim">(windowed)</span>' : '';
-        ctxHtml = `<details class="wld-dbg-ctx"${open}>` +
-            `<summary class="wld-sec-h wld-dbg-ctxs">Surrounding Trigger Context (${state.script.contextLines.length} lines)${truncNote}</summary>` +
-            renderCodeLinesHtml(state.script.contextLines, true) +
+        const truncNote = state.script.contextTruncated ? ' <span class="wld-dim">(windowed)</span>' : '';
+        ctxHtml = `<details class="wld-details wld-dbg-ctx"${open}>` +
+            `<summary>Surrounding Trigger Context (${state.script.contextLines.length} lines)${truncNote}</summary>` +
+            `<div class="wld-details-body">${renderCodeLinesHtml(state.script.contextLines, true)}</div>` +
             `</details>`;
     }
 

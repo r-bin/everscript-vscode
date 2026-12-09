@@ -1,4 +1,4 @@
-// Ownership: Door Randomizer extraction, matching, and cutscene-handoff HTML formatters
+// Ownership: Door Randomizer extraction, matching, and overview HTML formatters
 // for the World tab right-hand inspector. Pure.
 
 import type { WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
@@ -7,15 +7,8 @@ import { isRandomisableDoor, randoAuditStyle } from './world-layout.dom';
 const esc = (s: unknown): string => String(s == null ? '' : s)
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 
-/** The header's one-line graph statistics. */
-export function statsHtml(s: WorldGraph['stats']): string {
-    return `<b>${s.totalRooms}</b> rooms · <b>${s.totalEdges}</b> exits · <b>${s.totalEntrances}</b> entrances · ` +
-        `<b>${s.coupledPairs}</b> 1:1 pairs · <b>${s.cutsceneChains}</b> cutscene chains · ` +
-        `<span class="wld-clean-stat">${s.cleanEdges} clean</span> / <span class="wld-dirty-stat">${s.dirtyEdges} dirty</span>`;
-}
-
-const codeListHtml =(items: readonly string[], empty = 'none'): string =>
-    items.length ? items.map((s) => `<code>${esc(s)}</code>`).join(' ') : `<span class="scr-dim">${esc(empty)}</span>`;
+const codeListHtml = (items: readonly string[], empty = 'none'): string =>
+    items.length ? items.map((s) => `<code>${esc(s)}</code>`).join(' ') : `<span class="wld-dim">${esc(empty)}</span>`;
 
 /** Format the Door Randomizer phase split for an edge: what relocates vs stays with the source room. */
 export function edgeExtractionHtml(e: WorldEdge): string {
@@ -32,8 +25,8 @@ export function edgeExtractionHtml(e: WorldEdge): string {
     const audit = randoAuditStyle(e);
     const randoStatus = rando
         ? `<span class="${e.bidirectional && !e.splitClean ? 'wld-bad' : 'wld-ok'}">Yes — ${esc(audit.label)}</span>`
-        : `<span class="scr-dim">${esc(audit.label)}</span>`;
-    return `<div class="wld-sec-h">Door Randomizer Split · ${matchText}</div>` +
+        : `<span class="wld-dim">${esc(audit.label)}</span>`;
+    return `<div class="wld-sec-h wld-mt-0">Door Randomizer Split · ${matchText}</div>` +
         `<div class="wld-kv">` +
         `<span>Randomisable</span><span>${randoStatus}</span>` +
         `<span>Extraction</span><span>${status}</span>` +
@@ -61,7 +54,7 @@ export function roomMatchingSummaryHtml(g: WorldGraph, r: WorldNode): string {
         (reviewOut ? ` · <span class="wld-bad">${reviewOut} review</span>` : '') + `</span>`;
 }
 
-/** Overview diagnostics for door matching, minimal next-room prep, and multi-room cutscenes. */
+/** Overview KPI cards and Door Randomizer readiness summary (cutscene list lives in the left Cutscenes tab). */
 export function overviewDiagnosticsHtml(g: WorldGraph): string {
     const s = g.stats;
     const trigEdges = g.edges.filter((e) => e.sourceKind === 'step-on' || e.sourceKind === 'b-trigger');
@@ -70,19 +63,23 @@ export function overviewDiagnosticsHtml(g: WorldGraph): string {
     const randoEdges = g.edges.filter(isRandomisableDoor);
     const randoOpt = randoEdges.filter((e) => e.splitClean).length;
     const randoRev = randoEdges.length - randoOpt;
-    const chainsHtml = g.cutsceneChains.slice(0, 6).map((c) =>
-        `<div class="wld-erow" data-wld-chain="${c.id}">` +
-        `<b>${esc(c.label)}</b> <span class="scr-dim">(${c.edgeIds.length} hops)</span>` +
-        (c.handoffs?.length ? `<div class="wld-handoff">${esc(c.handoffs[0])}</div>` : '') +
-        `</div>`,
-    ).join('');
-    return `<div class="wld-sec-h">Door Matching &amp; Extraction</div>` +
+
+    return `<div class="wld-kpi-grid">` +
+        `<div class="wld-kpi"><span class="wld-kpi-v">${s.totalRooms}</span><span class="wld-kpi-k">Rooms</span></div>` +
+        `<div class="wld-kpi"><span class="wld-kpi-v">${randoEdges.length}</span><span class="wld-kpi-k">Randomisable</span></div>` +
+        `<div class="wld-kpi"><span class="wld-kpi-v">${s.coupledPairs}</span><span class="wld-kpi-k">1:1 Pairs</span></div>` +
+        `<div class="wld-kpi"><span class="wld-kpi-v">${s.cutsceneChains}</span><span class="wld-kpi-k">Cutscenes</span></div>` +
+        `</div>` +
+        `<div class="wld-card">` +
+        `<div class="wld-sec-h wld-mt-0">Door Matching &amp; Extraction</div>` +
         `<div class="wld-kv">` +
         `<span>Randomisable</span><span><b>${randoEdges.length}</b> doors (<span class="wld-ok">${randoOpt} optimal</span> · <span class="wld-bad">${randoRev} review</span>)</span>` +
-        `<span>1:1 Pairs</span><span><span class="wld-ok"><b>${s.coupledPairs}</b> pairs</span> (${matched} matched / ${unmatched} unmatched triggers)</span>` +
+        `<span>1:1 Pairs</span><span><span class="wld-ok"><b>${s.coupledPairs}</b> pairs</span> (${matched} matched / ${unmatched} unmatched)</span>` +
         `<span>Next-Room Prep</span><span><span class="wld-ok"><b>${s.cleanEdges}</b> optimal</span> · <span class="wld-bad"><b>${s.dirtyEdges}</b> needs review</span></span>` +
         `</div>` +
-        `<div class="wld-sec-h">Multi-Room Cutscenes (${g.cutsceneChains.length})</div>` +
-        `<div class="scr-sub">Connected via persistent WRAM writes (selectors &amp; flags) checked by the next room's enter script.</div>` +
-        (chainsHtml || '<div class="scr-dim">None detected.</div>');
+        `<div class="wld-card-actions">` +
+        `<button type="button" class="wld-btn" data-wld-debug="1">Inspect Door Contracts</button>` +
+        `<button type="button" class="wld-btn" data-wld-rail-tab="cutscenes">Browse Cutscenes (${s.cutsceneChains})</button>` +
+        `</div>` +
+        `</div>`;
 }

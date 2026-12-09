@@ -57,15 +57,15 @@ export function gateBadgesHtml(e: Gated): string {
     const out: string[] = [];
     if (e.character) {
         const s = GATE_STYLE[e.character];
-        out.push(`<span class="wld-gate" style="--gcol:${s.color}" title="${esc(s.label)}">${s.icon} ${esc(s.label)}</span>`);
+        out.push(`<span class="wld-gate wld-gate-${e.character}" title="${esc(s.label)}">${s.icon} ${esc(s.label)}</span>`);
     }
     if (e.preconditions?.length) {
         const s = GATE_STYLE.cond;
-        out.push(`<span class="wld-gate" style="--gcol:${s.color}" title="${esc(e.preconditions.map((p) => p.text).join('\n'))}">${s.icon} ${e.preconditions.length}</span>`);
+        out.push(`<span class="wld-gate wld-gate-cond" title="${esc(e.preconditions.map((p) => p.text).join('\n'))}">${s.icon} ${e.preconditions.length}</span>`);
     }
     if (e.roomSelectors?.length) {
         const s = GATE_STYLE.select;
-        out.push(`<span class="wld-gate" style="--gcol:${s.color}" title="${esc(e.roomSelectors.map((x) => x.join(', ')).join('\n'))}">${s.icon} ${esc(e.roomSelectors[0].join(', '))}${e.roomSelectors.length > 1 ? ' …' : ''}</span>`);
+        out.push(`<span class="wld-gate wld-gate-select" title="${esc(e.roomSelectors.map((x) => x.join(', ')).join('\n'))}">${s.icon} ${esc(e.roomSelectors[0].join(', '))}${e.roomSelectors.length > 1 ? ' …' : ''}</span>`);
     }
     return out.length ? ` ${out.join(' ')}` : '';
 }
@@ -75,24 +75,25 @@ const KIND_LABEL: Record<string, string> = { flag: 'flag', value: 'value', room:
 /** The inspector's Requirements section for one edge. */
 export function edgeRequirementsHtml(e: Gated & Pick<WorldEdge, 'alternativeConditions' | 'conditionsKnown'>): string {
     if (e.conditionsKnown === false) {
-        return `<div class="wld-sec-h">Requirements</div><div class="scr-dim">Not analysed: no path through the script reaches this load.</div>`;
+        return `<div class="wld-sec-h">Requirements</div><div class="wld-dim">Not analysed: no path through the script reaches this load.</div>`;
     }
     const who = e.character
-        ? `<span class="wld-gate" style="--gcol:${GATE_STYLE[e.character].color}">${GATE_STYLE[e.character].icon} ${esc(GATE_STYLE[e.character].label)}</span>`
-        : '<span class="scr-dim">Boy or Dog</span>';
+        ? `<span class="wld-gate wld-gate-${e.character}">${GATE_STYLE[e.character].icon} ${esc(GATE_STYLE[e.character].label)}</span>`
+        : '<span class="wld-dim">Boy or Dog</span>';
     const list = (items: WorldEdge['preconditions']) => (items ?? []).length
-        ? (items ?? []).map((p) => `<div><code>${esc(p.text)}</code> <span class="scr-dim">${esc(KIND_LABEL[p.kind] ?? p.kind)}</span></div>`).join('')
-        : '<span class="scr-dim">none</span>';
+        ? (items ?? []).map((p) => `<div><code>${esc(p.text)}</code> <span class="wld-dim">${esc(KIND_LABEL[p.kind] ?? p.kind)}</span></div>`).join('')
+        : '<span class="wld-dim">none</span>';
     const sel = (e.roomSelectors ?? []).length
-        ? (e.roomSelectors ?? []).map((set, i) => `<div>${(e.roomSelectors!.length > 1 ? `<span class="scr-dim">${i + 1}.</span> ` : '')}${set.map((s) => `<code>${esc(s)}</code>`).join(' ')}</div>`).join('')
-        : '<span class="scr-dim">none</span>';
+        ? (e.roomSelectors ?? []).map((set, i) => `<div>${(e.roomSelectors!.length > 1 ? `<span class="wld-dim">${i + 1}.</span> ` : '')}${set.map((s) => `<code>${esc(s)}</code>`).join(' ')}</div>`).join('')
+        : '<span class="wld-dim">none</span>';
     return `<div class="wld-sec-h">Requirements</div>` +
+        `<div class="wld-card">` +
         `<div class="wld-kv">` +
-        `<span>Active character</span><span>${who}</span>` +
+        `<span>Active</span><span>${who}</span>` +
         `<span>Must hold</span><span>${list(e.preconditions)}</span>` +
         ((e.alternativeConditions ?? []).length ? `<span>On some paths</span><span>${list(e.alternativeConditions)}</span>` : '') +
         `<span title="Memory this exit writes that the next room's enter script reads first: which logical room or arrival">Sets next room</span><span>${sel}</span>` +
-        `</div>`;
+        `</div></div>`;
 }
 
 /** A requirement marker on a trigger rectangle (Map Atlas); `edges` are all exits of that trigger. */
@@ -105,7 +106,7 @@ export function triggerGateSvg(edges: readonly Gated[], x: number, y: number): s
     if (edges.some((e) => e.preconditions?.length)) icons.push(GATE_STYLE.cond.icon);
     if (!icons.length) return '';
     const level = gateOf(edges[0]);
-    return `<text class="wld-trig-gate" x="${x.toFixed(1)}" y="${(y - 2).toFixed(1)}" style="--gcol:${GATE_STYLE[level].color}">${icons.join('')}</text>`;
+    return `<text class="wld-trig-gate wld-trig-gate-${level}" x="${x.toFixed(1)}" y="${(y - 2).toFixed(1)}">${icons.join('')}</text>`;
 }
 
 /** Class for a trigger rectangle by the requirement of its exits. */

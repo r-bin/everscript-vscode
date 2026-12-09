@@ -101,6 +101,8 @@ function formatMarkdown(g: WorldGraph, roomsFilter: number[] | null): string {
 
 function buildStandaloneHtml(g: WorldGraph): string {
     const css = [
+        readFileSync(join(ROOT, 'src/core/webview/ui/tokens.css'), 'utf8'),
+        readFileSync(join(ROOT, 'src/core/webview/ui/export-button.css'), 'utf8'),
         readFileSync(join(ROOT, 'src/core/webview/shared.css'), 'utf8'),
         readFileSync(join(ROOT, 'src/core/webview/shared-tabs.css'), 'utf8'),
         readFileSync(join(ROOT, 'src/games/evermore/scripts-tab/webview/scripts-tab.css'), 'utf8'),
@@ -112,7 +114,7 @@ function buildStandaloneHtml(g: WorldGraph): string {
 
     return `<!doctype html><html><head><meta charset="utf-8"><title>Evermore World Map & Door Graph</title>` +
         `<style>html,body{margin:0;height:100%;display:flex;flex-direction:column;background:#1e1e1e;color:#d4d4d4}${css}</style>` +
-        `</head><body class="hrest">${htmlPane}<script>` +
+        `</head><body class="hrest vscode-dark">${htmlPane}<script>` +
         `window.__WORLD_GRAPH__=${graphJson};` +
         `${bundle}\n` +
         `WorldTab.setupWorldTab(function(m){if(m&&m.command==='worldExport'){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(window.__WORLD_GRAPH__,null,2)],{type:'application/json'}));a.download='evermore-door-graph.json';a.click();}else if(m&&m.command==='worldRenderMap'){window.postMessage({command:'worldMapRender',mapId:m.mapId,imageUri:null,error:'Standalone HTML (no ROM host)'},'*');}else if(m&&m.command==='worldEdgeScript'){window.postMessage({command:'worldEdgeScript',edgeId:m.edgeId,script:null,error:'Standalone HTML (no ROM host)'},'*');}},'world',null);` +
