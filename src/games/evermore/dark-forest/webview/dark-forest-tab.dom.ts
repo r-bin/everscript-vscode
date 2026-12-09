@@ -389,6 +389,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             if (st.selectedNode.kind === 'room') return;
             const selCell = st.selectedNode.cell;
             if (cellSet.has(selCell)) return;
+            if (selCell >= 0 && selCell < 256) return; // OOB void tiles stay selectable
             if (steps.some((s) => s.node.kind === 'cell' && s.node.cell === selCell)) return;
         }
         const firstStep = steps[0];

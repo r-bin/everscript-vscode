@@ -743,8 +743,8 @@ export function renderRoomInspectorPanel(opts: {
 
     return (
         '<div class="dfo-stat-card">' +
-        '<div class="dfo-solver-row">' +
-        `<div><div class="dfo-room-title">${esc(headerTitle)}</div><div class="dfo-hint">${esc(headerSub)}</div></div>` +
+        '<div class="dfo-solver-row dfo-room-head">' +
+        `<div class="dfo-room-head-text"><div class="dfo-room-title">${esc(headerTitle)}</div><div class="dfo-hint" title="${esc(headerSub)}">${esc(headerSub)}</div></div>` +
         zoomBar +
         '</div>' +
         badgesHtml +

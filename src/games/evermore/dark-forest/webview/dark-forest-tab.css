@@ -2171,3 +2171,59 @@
     border-bottom: 1px solid var(--ui-line);
   }
 }
+
+/* Room inspector: fixed-height header so the Prev/Next card sits at the same y on every screen. */
+.dfo-room-head {
+  flex-wrap: nowrap;
+  height: 40px;
+  min-height: 40px;
+  overflow: hidden;
+}
+
+.dfo-room-head-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.dfo-room-head-text > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dfo-room-head .dfo-hint {
+  display: block;
+  min-height: 0;
+}
+
+.dfo-step-mini-wrap {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+}
+
+/* OOB void tiles highlight exactly like regular tiles (selection/hover beat the untraversed dimming). */
+.dfo-void-cell.is-untraversed.is-sel .dfo-void-slot,
+.dfo-void-cell.is-untraversed.is-empty-only.is-sel .dfo-void-slot {
+  stroke: var(--ui-focus);
+  stroke-opacity: 1;
+  stroke-width: 2.6;
+  stroke-dasharray: none;
+}
+
+.dfo-void-cell.is-untraversed:hover .dfo-void-slot,
+.dfo-void-cell.is-untraversed.is-empty-only:hover .dfo-void-slot {
+  stroke: var(--ui-focus);
+  stroke-opacity: 1;
+  stroke-width: 1.8;
+  stroke-dasharray: none;
+}
+
+.dfo-void-cell.is-sel .dfo-void-img,
+.dfo-void-cell:hover .dfo-void-img {
+  opacity: 1;
+  filter: none;
+}
+
+.dfo-void-cell .dfo-empty-slot {
+  pointer-events: none;
+}

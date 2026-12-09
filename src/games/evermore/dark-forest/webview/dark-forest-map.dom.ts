@@ -276,6 +276,7 @@ export function renderMapSvg(opts: {
     }
 
     // Build OOB void templates for ALL empty slots (clickable even when OOB layout previews are hidden).
+    const fallbackTpl = cells.values().next().value ?? 1;
     const oobVoidTemplates = new Map<number, number>();
     const traversedVoids = new Set<number>();
     if (showOob && oobRoute && oobRoute.reachable) {
@@ -344,7 +345,6 @@ export function renderMapSvg(opts: {
                 queue.push(n);
             }
         }
-        const fallbackTpl = cells.values().next().value ?? 1;
         for (const c of candidateEmpty) {
             if (!oobVoidTemplates.has(c)) oobVoidTemplates.set(c, fallbackTpl);
         }
@@ -419,7 +419,13 @@ export function renderMapSvg(opts: {
                     }
                     out.push('</g>');
                 } else {
+                    // Every remaining empty slot is an OOB tile too: always clickable (shown with the nearest layout).
+                    const selCls = selectedNode?.kind === 'cell' && selectedNode.cell === c ? ' is-sel' : '';
+                    out.push(`<g class="dfo-void-cell is-untraversed is-empty-only${exactCls ? ' is-exact' : ''}${selCls}" data-dfo-void-cell="${c}" data-dfo-void-tpl="${fallbackTpl}">`);
+                    out.push(`<title>OOB void room #${c} — click to inspect in Room</title>`);
                     out.push(`<rect class="dfo-empty-slot${exactCls}" x="${ex + 2}" y="${y + 2}" width="${C - 4}" height="${C - 4}" rx="2"/>`);
+                    out.push(`<rect class="dfo-void-slot" x="${ex + 1.5}" y="${y + 1.5}" width="${C - 3}" height="${C - 3}" rx="2"/>`);
+                    out.push('</g>');
                     if (toggles.roomNums && proj.mode === 'exact' && !roomOccupies(ex + C / 2, y + C / 2)) {
                         out.push(`<text class="dfo-empty-num" x="${ex + 5}" y="${y + 12}">${c}</text>`);
                     }
