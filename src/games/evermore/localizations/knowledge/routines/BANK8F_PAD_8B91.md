@@ -2,13 +2,14 @@
 addr: 8F8B91
 end: 8F8BFF
 size: 111
-kind: padding
-category: ⚙️
+kind: code
 name: BANK8F_PAD_8B91
-title: Bank $8F alignment padding ($8B91)
+title: Unnamed code ($8F:8B91), not padding
 confidence: confirmed
-tags: ["unused","padding"]
-evidence: ["ROM alignment gap preceding entity_collision_mesh_init in Bank $8F"]
+tags: ["unnamed"]
+evidence: ["cdl: 111 of 111 bytes were recorded in the vanilla library, run as code"]
 ---
 
-111 B alignment padding and unmapped ROM space in Bank $8F ($8F:8B91..$8F:8BFF).
+Live code without a name of its own yet. **Not free space**, whatever the entry's name says.
+
+Previously believed: alignment padding (it was only a gap between named routines).

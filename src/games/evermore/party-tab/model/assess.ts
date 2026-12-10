@@ -3,7 +3,7 @@
 // true to rom.ts by tests/memory/party-rom.test.mts). Pure. It repeats findings of docs/2p/ and the Dog-form and ring
 // knowledge entries (named per note in `doc`); it does not research anything itself.
 
-import { ACTIONS, ACTS, BOY_FORM, BUTTONS, cannotWalk, CRASHING_BODIES, isHuman, partySize, RING_IDS, RINGS, VANILLA_DOG, VANILLA_DOG_RINGS, buttonsFor } from './setup';
+import { ACTIONS, ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, cannotWalk, CRASHING_BODIES, isHuman, partySize, RING_IDS, RINGS, VANILLA_DOG, VANILLA_DOG_RINGS, buttonsFor } from './setup';
 import type { FormId, PartySetup, Ring } from './setup';
 
 /** `vanilla` the game does it; `data` a change of tables; `code` new game code; `problem` does not play as set. */
@@ -47,6 +47,10 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         const alike = new Map<string, string[]>();
         for (const [form, acts] of foreign) {
             const f = facts(form), name = f?.name ?? (form.startsWith('char:') ? 'Creature #' + form.slice(5) : form), where = list(acts);
+            if (m.role === 'boy' && BOY_RECOLORS.includes(form)) {
+                add('code', i, `${name} as the Boy in ${where}: the Boy in other colors, whatever he holds. A short routine picks them by act; every weapon takes these colors too.`, 'knowledge: boy_load_weapon', i === theBoy);
+                continue;
+            }
             if (m.role === 'boy') {
                 add('code', i, `${name} as the Boy in ${where}: every weapon loads the Boy's own animations, so this body would have no weapon swings.`, 'knowledge: boy_load_weapon');
                 continue;

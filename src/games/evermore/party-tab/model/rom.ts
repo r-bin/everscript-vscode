@@ -1,9 +1,10 @@
 // Ownership: the party setup in the user's ROM: what of it is a change of tables and constants is
-// written in place (no expansion, no new code), read against what the US ROM holds there first.
+// written in place (no expansion), read against what the US ROM holds there first. The one piece of
+// new code is the Boy's colors per act (`putBoyColors`).
 // Pure. What stays out is said by `assess.ts` (`Note.play`); where each address comes from: ../README.md.
 
 import { busU16, fixHiromChecksum, hiromFileOffset as fileOf } from '../../../../platform';
-import { BUTTONS, CRASHING_BODIES, partySize, VANILLA_DOG } from './setup';
+import { BOY_RECOLORS, BUTTONS, CRASHING_BODIES, DOG_FORMS, partySize, VANILLA_DOG } from './setup';
 import type { Action, Button, FormId, PartySetup, Ring } from './setup';
 
 /** Button masks in the order of the pad register ($4218). */
@@ -31,6 +32,14 @@ const CHARACTERS = 0x8eb678, CHARACTER_SIZE = 74;
 /** The form's 15 animation records start here; a character record's fields for the same. */
 const FORM_ANIMS = 0x0a;
 const FIELD = { palette: 0x09, reach: 0x13, stand: 0x32, walk: 0x34, run: 0x36, attack: 0x38, knockback: 0x40 } as const;
+
+/**
+ * The Boy's colors. The weapon loader takes them from the weapon held, so a body in other colors needs
+ * a choice by act there; the act is the Dog form loaded last (`DOG_FORM_INDEX`). `armed` and `unarmed`
+ * are the two places that choose, `formLoad` is where the Dog's form changes. `code` is empty ROM.
+ */
+export const BOY_COLORS = { armed: 0x8f8251, unarmed: 0x8f9342, formLoad: 0x8f9471, code: 0x819bdc } as const;
+const FILLER = 0x57;
 
 /** The intro's first script code. A start in an act replaces it; nothing else enters there. */
 const INTRO_FIRST_CODE = 0x92e0ca;
@@ -65,8 +74,8 @@ function testKit(): number[] {
 }
 
 export interface PartyReport {
-    /** Acts (index in `ACTS`) whose Dog has another body now. */
-    dogs: number[];
+    /** Acts (index in `ACTS`) whose Dog has another body now, and whose Boy has other colors. */
+    dogs: number[]; boys: number[];
     buttons: Button[]; rings: Ring[];
     /** Where it starts; null for a new game. */
     start: { act: number; room: number } | null;
@@ -97,12 +106,51 @@ function creatureEntry(rom: Uint8Array, own: Uint8Array, id: number): Uint8Array
     return entry;
 }
 
+const long = (bus: number): number[] => [...word(bus), bus >> 16];
+
+/**
+ * The Boy's colors by Dog form: `colors[form / 2]` is a palette in bank $90, 0 for the game's own
+ * choice. A script's palette (`WEAPON_PALETTE`, dark rooms) still comes first, as in the game.
+ */
+function putBoyColors(rom: Uint8Array, colors: number[]): void {
+    const patch = (bus: number, was: number[], now: number[]) => {
+        if (was.some((b, i) => rom[fileOf(bus) + i] !== b)) throw new Error('This needs the unchanged US ROM: $' + bus.toString(16).toUpperCase() + ' holds something else.');
+        rom.set(now, fileOf(bus));
+    };
+    const table = BOY_COLORS.code;
+    const pick = [0xae, 0x63, 0x23, 0xbf, ...long(table)];              // ldx DOG_FORM_INDEX : lda.l table,x
+    const armed = [
+        0xda, ...pick, 0xd0, 6,                                         // phx : pick : bne own
+        0xfa, 0xbf, 0x04, 0x00, 0xc4, 0x6b,                             // plx : lda.l $C40004,x (the weapon's) : rtl
+        0xfa, 0x6b,                                                     // own: plx : rtl
+    ];
+    const unarmed = [
+        0xad, 0xcd, 0x23, 0xf0, 5, 0x18, 0x69, 0xcb, 0xa7, 0x6b,        // the script's palette, if set : rtl
+        ...pick, 0xd0, 3, 0xa9, 0x0b, 0xad, 0x6b,                       // pick, else lda #$AD0B : rtl
+    ];
+    // Another act: choose again. Armed, the loader runs on its own once it forgets the weapon it
+    // loaded; without a weapon that would load record 0 and hang, so the unarmed choice is run here.
+    const formLoad = [
+        0xec, 0x63, 0x23, 0x8e, 0x63, 0x23, 0x9c, 0x43, 0x24,           // cpx, stx DOG_FORM_INDEX : stz DOG_FORM_REQUEST
+        0xf0, 18, 0xad, 0xba, 0x0a, 0xf0, 7,                            // beq out : lda EQUIPPED_WEAPON : beq bare
+        0xa9, 0xff, 0xff, 0x8d, 0x34, 0x14, 0x6b,                       // lda #$FFFF : sta the loaded weapon : rtl
+        0xda, 0x22, ...long(BOY_COLORS.unarmed), 0xfa, 0x6b,            // bare: phx : jsl unarmed : plx : out: rtl
+    ];
+    const atArmed = table + 2 * colors.length, atUnarmed = atArmed + armed.length, atForm = atUnarmed + unarmed.length;
+    const code = [...colors.flatMap(word), ...armed, ...unarmed, ...formLoad];
+    patch(table, code.map(() => FILLER), code);
+    patch(BOY_COLORS.armed, [0xbf, 0x04, 0x00, 0xc4], [0x22, ...long(atArmed)]);
+    patch(BOY_COLORS.unarmed, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 3, 0xa9, 0x0b, 0xad],
+        [0x22, ...long(atUnarmed), 0x80, 8, 0xea, 0xea, 0xea, 0xea, 0xea, 0xea, 0xea, 0xea]);
+    patch(BOY_COLORS.formLoad, [0x8e, 0x63, 0x23, 0x9c, 0x43, 0x24], [0x22, ...long(atForm), 0xea, 0xea]);
+}
+
 /**
  * `vanilla` with what of `setup` the game can do by tables and constants. `act` starts it in that
  * act with the test kit; null leaves the game's beginning alone. Throws on any ROM but the US one.
  */
 export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null): { rom: Uint8Array; report: PartyReport } {
-    const rom = Uint8Array.from(vanilla), report: PartyReport = { dogs: [], buttons: [], rings: [], start: null };
+    const rom = Uint8Array.from(vanilla), report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], start: null };
     const put = (bus: number, was: number, now: number) => {
         if (busU16(vanilla, bus) !== was) throw new Error('This needs the unchanged US ROM: $' + bus.toString(16).toUpperCase() + ' holds something else.');
         rom.set(word(now), fileOf(bus));
@@ -125,8 +173,19 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         report.dogs.push(a);
     });
 
-    // The ring menus. A locked ring becomes the empty one; with none left, the buttons stay dead.
+    // The Boy's body per act, as far as it is his own in other colors.
     const boy = party.find((m) => m.role === 'boy');
+    const colors = [0, ...DOG_FORMS.map(() => 0)];
+    boy?.forms.forEach((id, a) => {
+        if (!BOY_RECOLORS.includes(id)) return;
+        const form = formNumber(VANILLA_DOG[a]), color = busU16(vanilla, CHARACTERS + Number(id.slice(5)) * CHARACTER_SIZE + FIELD.palette);
+        colors[form / 2] = color;
+        if (form === 2) colors[2] = color; // the stick wolf's rooms are Act 1 too
+        report.boys.push(a);
+    });
+    if (report.boys.length) putBoyColors(rom, colors);
+
+    // The ring menus. A locked ring becomes the empty one; with none left, the buttons stay dead.
     let boyRings = true, dogRings = true;
     put(RING_FLOW.boy, 5, 5);
     put(RING_FLOW.dog, 1, 1);

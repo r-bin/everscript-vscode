@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
 const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/model/setup');
-const { BUTTON_AT, buildPartyRom, RING_FLOW } = require('../../dist/games/evermore/party-tab/model/rom');
+const { BOY_COLORS, BUTTON_AT, buildPartyRom, RING_FLOW } = require('../../dist/games/evermore/party-tab/model/rom');
 const { readDogForms } = require('../../dist/games/evermore/sprites/dog-forms');
 const { busU16 } = require('../../dist/platform');
 const path = require('../../dist/games').romPath('evermore');
@@ -30,6 +30,17 @@ test('a Dog per act: a creature, another form, and the stick wolf with Act 1', {
     assert.deepStrictEqual(anims(out, 10), anims(rom, 12));
     assert.deepStrictEqual(anims(out, 12), anims(rom, 2)); // the vanilla wolf, not the raptor written over it
     assert.deepStrictEqual(anims(out, 6), anims(rom, 6));
+});
+
+test("the Boy's colors per act go into empty ROM, and only when an act has them", { skip }, () => {
+    const s = setup();
+    s.members[0].forms = ['boy', 'char:58', 'char:89', 'boy', 'char:58'];
+    const { rom: out, report } = buildPartyRom(rom, s, null), bad = busU16(rom, 0x8eb678 + 74 * 58 + 9);
+    assert.deepStrictEqual(report.boys, [1, 4]); // a creature as the Boy is left out
+    assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6].map((k) => busU16(out, BOY_COLORS.code + 2 * k)), [0, bad, bad, 0, 0, 0, bad]);
+    // What BOY_RECOLORS claims: the record stands, walks, runs and swings as the Boy with the second weapon.
+    const sword = 0xc40000 | busU16(rom, 0xc43874 + 2 * 2);
+    for (let k = 0; k < 7; k++) assert.strictEqual(busU16(rom, 0x8eb678 + 74 * 58 + 0x32 + 2 * k), busU16(rom, sword + 8 + 2 * k));
 });
 
 test('buttons and rings go where the game reads them', { skip }, () => {

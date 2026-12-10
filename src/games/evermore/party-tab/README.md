@@ -2,8 +2,8 @@
 
 The radar panel's **Party** tab, an experiment: sketch a party and see it. How many players, which
 role each has, the body each wears per act, what every pad button does, and which ring menus each may
-open. Its Export button builds what of the setup the game can do without new code, and the notes mark
-what the ROM leaves out. The research behind the co-op part is in
+open. Its Export button builds what of the setup the game can do with changed tables (and one short
+routine, the Boy's colors), and the notes mark what the ROM leaves out. The research behind the co-op part is in
 [docs/2p/](../../../../docs/2p/README.md).
 
 | Part | What |
@@ -38,10 +38,11 @@ and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the uncha
 | In the ROM | How |
 |---|---|
 | The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack |
+| Bad Boy as the Boy, per act | He is the Boy in other colors (`BOY_RECOLORS`). Vanilla takes the Boy's colors from his weapon, at two places (armed, unarmed). Both now ask a short routine in empty ROM (`$81:9BDC`, `BOY_COLORS`) that looks the palette up by `DOG_FORM_INDEX`, the act; a new Dog form makes the Boy choose again. A script's `WEAPON_PALETTE` (dark rooms) still comes first |
 | Player 1's buttons | The two configuration tables and the masks inside the input code (`BUTTON_AT`) |
 | Locked rings | Their place in `RING_FLOWS` becomes the empty debug ring; with none left the ring button's mask is 0 |
 
-Left out: players 2-4, the Boy's other bodies, a second Dog, more rings for the Dog, Equipment or Call Beads locked
+Left out: players 2-4, any other body for the Boy (the weapons and the scripts play his own animations), a second Dog, more rings for the Dog, Equipment or Call Beads locked
 alone, the join and recast actions. Every character record was played as the Act 1 Dog in the bundled core (v0.552.0):
 Tar Skull and Salabog stop the game and are refused (`CRASHING_BODIES`), 27 do not move (`cannotWalk`), the rest
 follow, bite and can be controlled.

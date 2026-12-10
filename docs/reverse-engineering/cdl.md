@@ -92,6 +92,10 @@ Recordings: 141 in the full extension, 10.2 hours, 4.5 of them on the vanilla RO
 synced, 2 desynced, the rest were never replayed. The two vanilla libraries have never been merged.
 (A fifth folder, `3ea4cdaa…`, has no manifest: a leftover, not a library.)
 
+**`BANK*_PAD_*` knowledge entries are gaps between named routines, not free space.** Checked against the vanilla library on
+2026-12-10: 154 of 307 cover bytes that were recorded, 46 of them executed code (`BANKD1_PAD_80EA` alone 11 KB). Four are
+corrected (`$8F:8B91`, `$8F:8C7A`, `$8F:A4BC`, `$8F:D28D`); the rest still say "unused". Look at `rom.cdl` before writing to one.
+
 "Code or data" is high because graphics and other DMA sources count as read; code is what the
 recompilation and the decompilation need, and it is still small.
 

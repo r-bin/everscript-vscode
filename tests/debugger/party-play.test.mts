@@ -1,5 +1,5 @@
 // Emulator: the Party tab's Play ROM in the bundled snes9x2005 core: each act starts on its own,
-// its creature Dog can be controlled and walks, and moved buttons and locked rings take effect.
+// its creature Dog can be controlled and walks, the Boy keeps his act's colors through weapon changes, and moved buttons and locked rings take effect.
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -8,6 +8,7 @@ import { runInThisContext } from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const path = require('../../dist/games').romPath('evermore');
+const { busU16 } = require('../../dist/platform');
 const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/model/setup');
 const { buildPartyRom, MASK, STARTS } = require('../../dist/games/evermore/party-tab/model/rom');
 
@@ -43,6 +44,26 @@ async function main(): Promise<void> {
         assert.notDeepStrictEqual(spot(DOG), from, `act ${act}: the creature walks`);
         console.log(`  ✓ act ${act}`);
     }
+
+    // The Boy's colors: the palette in his record, under every way the game chooses it.
+    const COLOR = 0x7e0a2f, WEAPON = 0x7e0aba, REQUEST = 0x7e2441, FORM = 0x7e2443, PACIFIED = 0x7e23bf, SCRIPT = 0x7e23cd, LOADED = 0x7e1434;
+    const poke = (a: number, v: number) => { core._writeMemory(a, v & 0xff); core._writeMemory(a + 1, v >> 8); };
+    const colorOf = (id: number) => busU16(vanilla, 0x8eb678 + 74 * id + 9), bad = colorOf(58);
+    const weaponColor = (w: number) => busU16(vanilla, 0xc40000 + busU16(vanilla, 0xc43874 + w) + 4);
+    const bodies = readSetup(null);
+    bodies.members[0].forms[1] = 'char:58';
+    start(bodies, 1);
+    assert.strictEqual(word(COLOR), bad, 'armed');
+    for (const w of [2, 0x10, 0x18]) { poke(REQUEST, w); run(20); assert.strictEqual(word(WEAPON), w); assert.strictEqual(word(COLOR), bad, `weapon ${w}`); }
+    poke(FORM, 6); run(20); assert.strictEqual(word(COLOR), weaponColor(0x18), "another act: the weapon's colors");
+    poke(FORM, 2); run(20); assert.strictEqual(word(COLOR), bad, 'back again');
+    poke(REQUEST, 0xffff); run(20);
+    assert.strictEqual(word(WEAPON), 0); assert.strictEqual(word(PACIFIED) & 0xff, 1); assert.strictEqual(word(COLOR), bad, 'unarmed');
+    poke(FORM, 6); run(20); assert.strictEqual(word(COLOR), colorOf(0), 'unarmed in another act');
+    poke(FORM, 2); run(20); assert.strictEqual(word(COLOR), bad);
+    poke(SCRIPT, 0x40); poke(LOADED, 0xffff); run(20); assert.strictEqual(word(COLOR), 0xa7cb + 0x40, "a script's palette comes first");
+    const from = spot(BOY); run(40, LEFT); run(40, 0x0400); assert.notDeepStrictEqual(spot(BOY), from, 'he still walks');
+    console.log("  ✓ the Boy's colors");
 
     const s = readSetup(null);
     Object.assign(s.members[0].buttons, { select: 'none', start: 'camera', y: 'none', l: 'ownRing' });

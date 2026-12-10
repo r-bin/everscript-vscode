@@ -469,7 +469,7 @@
 | `$7E:13D2` | [`PALETTE_ANIM_RATE`](knowledge/wram/PALETTE_ANIM_RATE.md) | `u16[16]` | graphics, script | Signed transition rate and direction flags for 16 dynamic palette animation channels ($7E:13D2..$7E:13F1, 32 bytes; cleared in $90:CC12; $90:D596). |
 | `$7E:13F2` | [`PALETTE_ANIM_FRAME_TIMER`](knowledge/wram/PALETTE_ANIM_FRAME_TIMER.md) | `u16[32]` | graphics, system | Per-channel frame countdown timers and phase buffers for dynamic palette color channels ($7E:13F2..$7E:1431, 64 bytes; $90:D58E). |
 | `$7E:1432` | [`ANIM_FRAME_HOLD_TIMER`](knowledge/wram/ANIM_FRAME_HOLD_TIMER.md) | `u16` | system | Remaining frame duration before advancing to next animated tile phase. |
-| `$7E:1434` | [`PENDING_TALK_TARGET_PTR`](knowledge/wram/PENDING_TALK_TARGET_PTR.md) | `u16` | entity | Pointer to NPC actor entity currently being spoken to or interacted with ($FFFF = none). |
+| `$7E:1434` | [`PENDING_TALK_TARGET_PTR`](knowledge/wram/PENDING_TALK_TARGET_PTR.md) | `u16` | entity | The weapon whose record the Boy has loaded (index × 2, 0 = unarmed, `$FFFF` = load again; $8F:92EF). The name is wrong. |
 | `$7E:1436` | [`DISPATCH_MUTEX_LOCK`](knowledge/wram/DISPATCH_MUTEX_LOCK.md) | `u16` | script | Event and script callback queue re-entrancy mutex lock ($8C:CFFD). |
 | `$7E:1438` | [`OAM_HIGH_WATER_MARK`](knowledge/wram/OAM_HIGH_WATER_MARK.md) | `u16` | graphics | Previous frame low OAM buffer byte cursor used for stale sprite hiding with $E0E0 ($80:8FF6). |
 | `$7E:143A` | [`CAMERA_SECONDARY_ACTOR_PTR`](knowledge/wram/CAMERA_SECONDARY_ACTOR_PTR.md) | `entity` | dog, map | Pointer to secondary actor entity considered for camera framing (Dog at $7E:4F37). |
@@ -790,8 +790,8 @@
 | `$7E:23C7` | [`STATUS_CLEANSE_MODE`](knowledge/wram/STATUS_CLEANSE_MODE.md) | `u16` | combat, script | Script VM: Status cure dispatch mode word ($8C:E7EF; 1 = full cleanse of all ailments on Boy and Dog, 0 = standard selective cure). |
 | `$7E:23C9` | [`WEATHER_EFFECT_STATE`](knowledge/wram/WEATHER_EFFECT_STATE.md) | `u16` | weather, system | Weather particle system animation state and dispatch mode |
 | `$7E:23CB` | [`ALCHEMY_PALETTE_CYCLE_PHASE`](knowledge/wram/ALCHEMY_PALETTE_CYCLE_PHASE.md) | `u16` | alchemy, graphics | Alchemy Subsystem: Sprite palette cycling phase offset word ($00 or $20; added to $A7CB in $8C:E8A0). |
-| `$7E:23CD` | [`WEAPON_PALETTE`](knowledge/wram/WEAPON_PALETTE.md) | `u16` | boy, weapon | Boy/weapon active sprite palette CGRAM byte offset ($40, $60, $80, $A0, $C0; checked in $8F:81C9). |
-| `$7E:23CF` | [`DOG_PALETTE`](knowledge/wram/DOG_PALETTE.md) | `u16` | dog, graphics | Dog active sprite palette CGRAM byte offset ($40, $60, $80, $A0, $C0; checked in $8F:9471). |
+| `$7E:23CD` | [`WEAPON_PALETTE`](knowledge/wram/WEAPON_PALETTE.md) | `u16` | boy, weapon | A room's own colors for the Boy: 0 = his weapon's palette, otherwise the palette at bank `$90`, this value + `$A7CB` ($8F:81C9, $8F:92EF); cleared on every room load. |
+| `$7E:23CF` | [`DOG_PALETTE`](knowledge/wram/DOG_PALETTE.md) | `u16` | dog, graphics | A room's own colors for the Dog: 0 = his form's palette, otherwise the palette at bank `$90`, this value + `$A7CB` ($8F:9471); cleared on every room load. |
 | `$7E:23D1` | [`NEXT_PROJECTILE_DAMAGE`](knowledge/wram/NEXT_PROJECTILE_DAMAGE.md) | `u16` | weapon, combat | Script VM: Velocity and damage override parameter for spawned projectiles ($90:DCC0). |
 | `$7E:23D3` | [`SUBTITLE_ACTIVE_FLAG`](knowledge/wram/SUBTITLE_ACTIVE_FLAG.md) | `u16` | dialogue, script | Subtitle text window active state flag evaluated by Script VM opcode 0x52 subtext ($8C:D99E). |
 | `$7E:23D5` | [`SCRIPT_DAMAGE_REDIRECT_FLAG`](knowledge/wram/SCRIPT_DAMAGE_REDIRECT_FLAG.md) | `u16` | combat, script | Script VM: Opcode 0x92 damage redirect flag (0 = standard knockback damage, non-zero = redirect to opcode 0xBB damage without knockback) |

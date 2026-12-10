@@ -622,8 +622,8 @@ full 16-colour Boy palette in bank `$90`. Across all 15 weapons it keeps his
 skin and outline (slots 1, 2, 4, 5, 15) and always replaces slots 12–13, which
 his own palette (`+0x09`) leaves as placeholder green. The replacements are
 the weapon's colours: bone for Bone Crusher, lavender for the spears, gold for
-Crusader Sword. *The code that loads it is not traced*; this rests on the data
-alone. The Sprites tab draws the Boy, and what he throws, in the equipped
+Crusader Sword. The weapon loader `$8F:81C9` copies it into his record
+(`knowledge/routines/boy_load_weapon.md`). The Sprites tab draws the Boy, and what he throws, in the equipped
 weapon's palette.
 
 ### Consumed or piercing

@@ -34,6 +34,8 @@ export const VANILLA_DOG: readonly FormId[] = ['dog:10', 'dog:2', 'dog:6', 'dog:
  * every character record was played as the Act 1 Dog, v0.552.0).
  */
 export const CRASHING_BODIES: readonly FormId[] = ['char:105', 'char:106'];
+/** Bodies that are the Boy in other colors: Bad Boy's record has the animations of the Boy with a sword. */
+export const BOY_RECOLORS: readonly FormId[] = ['char:58'];
 /**
  * Character records that did not move as the Dog in the same run. Measured, not read: slimes and
  * mosquitoes also have one record for standing and walking, and they do move.

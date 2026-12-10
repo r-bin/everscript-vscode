@@ -19,3 +19,10 @@ ammo it holds (`$2349`). `sprites/character-model.ts` reads the same entries.
 X = 0 (the fist) is not a weapon record: loading it fills the Boy's record from unrelated bytes and the game hangs.
 It happens if `EQUIPPED_WEAPON` is 0 while `PACIFIED` is 0 and the loaded-weapon word is `$FFFF` (reproduced in
 MesenCE); vanilla's "no weapon" state sets `PACIFIED` instead.
+
+## Who chooses the Boy's colors (2026-12-10)
+Two places, both run by the per-tick check `$8F:92EF`: here from the weapon's entry, and at `$8F:9342` for the unarmed Boy
+(constant `$AD0B`). Both take `WEAPON_PALETTE` (`$23CD`) + `$A7CB` instead when it is not 0. The check only
+reloads when `$1434` (the weapon loaded last) differs from `EQUIPPED_WEAPON`, so writing `$FFFF` there, or asking for the
+weapon again through `$2441`, makes him choose again. Record 58 (Bad Boy) has the same animations as weapon entries 2-4:
+he is the Boy in another palette. The Party tab (v0.553.0) gives the Boy his colors per act at these two places.

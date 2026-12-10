@@ -49,6 +49,13 @@ test('another Dog form is a table change; a creature names what it has no animat
     assert.match(out[1].text, /Beast in Antiqua.*sleep and attack 3.*two palettes/);
 });
 
+test("Bad Boy is the Boy in other colors and is built; another body for the Boy is not", () => {
+    const s = preset('vanilla');
+    s.members[0].forms[1] = 'char:58';
+    s.members[0].forms[2] = 'char:89';
+    assert.deepStrictEqual(notes(s).map((n) => [n.member, n.play, /other colors/.test(n.text)]), [[0, true, true], [0, false, false]]);
+});
+
 test('choices that would not play are problems, listed first', () => {
     const s = preset('coop');
     s.members[0].role = 'dog';

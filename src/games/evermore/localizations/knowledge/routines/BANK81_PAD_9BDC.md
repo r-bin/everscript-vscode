@@ -11,4 +11,5 @@ tags: ["unused","padding"]
 evidence: ["ROM alignment gap preceding asset_81a75c_per_song_tables in Bank $81"]
 ---
 
-2,944 B alignment padding and unmapped ROM space in Bank $81 ($81:9BDC..$81:A75B).
+Free space: the first 2,940 bytes are `$57`, and no recording reads them (CDL, 2026-12-10). The Party tab puts the Boy's
+colors here (`src/games/evermore/party-tab/model/rom.ts`, `BOY_COLORS`).
