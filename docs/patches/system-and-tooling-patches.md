@@ -16,7 +16,7 @@ Unlike content or stat patches, system patches alter the execution core of the S
 
 ## 2. FuSoYa 2-Player Co-Op Architecture
 
-*Full architectural disassembly and failure analysis: [docs/soe-2player-patch-analysis.md](../soe-2player-patch-analysis.md).*
+*Why it crashes, proven: [docs/2p/why-soe102-crashes.md](../2p/why-soe102-crashes.md). Full disassembly: [docs/soe-2player-patch-analysis.md](../soe-2player-patch-analysis.md).*
 
 ### Architectural Summary
 FuSoYa's patch transforms *Secret of Evermore* into a 2-player cooperative action RPG by expanding the ROM to 4.0 MB and installing a custom kernel in Bank `$F0`:

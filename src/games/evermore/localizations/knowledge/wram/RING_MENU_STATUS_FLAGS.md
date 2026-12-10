@@ -7,3 +7,6 @@ confidence: verified
 evidence: ["cdl", "disasm"]
 ---
 Ring menu state and visibility bitflags (bit 15 $8000 set = ring menu active/open).
+
+The low bits are requests: bit 1 (`$0002`) the Boy's ring, bit 2 (`$0004`) the Dog's. The field loop (`$8E:E508`,
+`$8E:E527`) serves them one after the other, so two requests in one tick queue by themselves (disasm, 2026-12-10).

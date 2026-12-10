@@ -6,6 +6,10 @@
 > [`unused-wram.md`](unused-wram.md). §2.2 misses a second input hook: `$C0:8597`, vanilla's
 > press-consume routine (`TRB $0104`), is replaced too. The "player reports of hard locks" and the
 > §4 causes are not checked in the emulator. Our plan: [`plans/multiplayer-mod.md`](plans/multiplayer-mod.md).
+>
+> **Superseded on crashes (2026-12-10):** [`2p/why-soe102-crashes.md`](2p/why-soe102-crashes.md) has the one proven crash
+> (a running script slot is overwritten, then the CPU stops). §4.1 (endless reload), §4.4 (ring deadlock) and §4.5
+> (direct page) found no support; §4.2 is plausible but was not reproduced. The current design is in [`2p/`](2p/README.md).
 
 An in-depth reverse-engineering report on FuSoYa's **Secret of Evermore : 2 Player Edition** (v1.02), analyzing its disassembly, engine modifications, gameplay UX shifts, failure modes (hard locks), and specifications for a modern, rock-solid 2-player cooperative implementation.
 

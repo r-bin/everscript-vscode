@@ -121,7 +121,7 @@ the same thing without the SA-1.
 | 38 | **Variable-width font**: the SA-1 draws text into a bitmap, character conversion DMA sends tiles | longer names, translations, denser menus; [dialogue-window.md](../disassembly/ui/dialogue-window.md) | 3 | 3 | R, 29 | no |
 | 39 | **Rotated and scaled sprites** (bosses, alchemy effects) rendered into a bitmap | the SA-1's best-known trick on other carts *(hardware)*; Evermore's sprite path is the OBJ cache | 4 | 3 | R, 29 | no |
 | 40 | **Smarter enemy and dog AI**: pathfinding, flanking, dodging | dog AI quirks (`secret-of-evermore-engine` skill); pathfinding over the collision grid | 4 | 4 | R, C2, 11 | no |
-| 41 | **Two-player co-op** with the second hero's logic and state off the S-CPU | [soe-2player-patch-analysis.md](../soe-2player-patch-analysis.md), [plans/multiplayer-mod.md](../plans/multiplayer-mod.md) | 5 | 4 | R, C2, 13 | no |
+| 41 | **Two-player co-op** with the second hero's logic and state off the S-CPU (not needed for RAM: [2p/ram-and-sa1.md](../2p/ram-and-sa1.md)) | [plans/multiplayer-mod.md](../plans/multiplayer-mod.md) | 5 | 4 | R, C2, 13 | no |
 | 42 | **Automap/minimap** drawn from the collision grid into a bitmap | collision grid per room; shown in a menu | 3 | 3 | R, 29, 38 | no |
 | 43 | **Particle weather** (rain, snow, sparks) as OAM or bitmap layers | weather presets `$EC:0000` | 3 | 2 | R, 12 | no |
 | 44 | **Mirror mode**: the SA-1 flips tilemaps and collision while a room loads | [mirror-romhack-idea.md](../mirror-romhack-idea.md); saves authoring flipped data | 3 | 2 | R, 14 | no |

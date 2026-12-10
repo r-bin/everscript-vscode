@@ -60,7 +60,7 @@ This document answers:
 - **Camera Anchor Restriction:** Only the character with camera focus can exit rooms or trigger area transition scripts.
 - **Pyramid Switch Softlock:** In the pyramid, switching camera focus leaves the other character frozen on floor switches (original vanilla anti-drift behavior).
 - **Dialogue Ownership:** Prior to v1.02, dialogues (such as the desert skeleton boat) checked the last interacting entity rather than the speaker, sometimes confusing player inputs.
-- *Detailed analysis available in [docs/soe-2player-patch-analysis.md](../soe-2player-patch-analysis.md).*
+- *Why it crashes: [docs/2p/why-soe102-crashes.md](../2p/why-soe102-crashes.md). Detailed analysis: [docs/soe-2player-patch-analysis.md](../soe-2player-patch-analysis.md).*
 
 ---
 

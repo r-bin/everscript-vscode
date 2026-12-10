@@ -1,0 +1,39 @@
+# 2+ player mode for Secret of Evermore
+
+Research of 2026-12-10: what exists, why it breaks, what a stable version should look like. Nothing is built yet.
+The plan with phases is [`plans/multiplayer-mod.md`](../plans/multiplayer-mod.md); these pages answer the design
+questions it left open and correct it where the game disagreed. Addresses are for the US ROM.
+
+| Page | What it answers |
+|---|---|
+| [progress.md](progress.md) | What is proven, what is open, what to do next |
+| [prior-work.md](prior-work.md) | How others did it and which problems they have |
+| [why-soe102-crashes.md](why-soe102-crashes.md) | The proven crash in FuSoYa's patch, what was ruled out, what is still unexplained |
+| [features.md](features.md) | Which characters, Start and Select, camera, who may loot and talk |
+| [two-boys.md](two-boys.md) | Two independent boys: inventory, alchemy per boy, saving |
+| [casting-and-targeting.md](casting-and-targeting.md) | Several casters at once, targeting, rings |
+| [ram-and-sa1.md](ram-and-sa1.md) | How much memory it needs, and whether SA-1 is needed |
+
+## Short answers
+
+| Question | Answer |
+|---|---|
+| Why does the original patch crash? | It overwrites a running script when more than 16 run at once (vanilla has room for 20). When that script ends, the CPU stops. Proven in MesenCE. Whether players ever reached that is open: normal play peaks at 6. |
+| Boy + dog, boy + boy, anything + anything? | Boy + dog first. Then player 2 may be a second boy **in the dog's place**. A real third character comes after that, enemies and guests last. |
+| Start to switch boy/dog? | Yes for pads 2+: Start joins, a tap on a joined pad swaps boy/dog, holding it leaves. Select stays "take the camera". |
+| Who may loot and talk? | Vanilla rules by default: any boy may, the dog may not. "Everyone" is an option. The scripts decide this, not the engine, so it is one switch in one place. |
+| Two independent boys with their own inventory? | Possible. About 0.5 KB per extra boy. The scripts that name "the boy" and "the dog" are the hard part, not the memory. |
+| Can several boys cast at once? | Yes: up to 8 effects already run side by side. Only *choosing* a spell is one at a time, because the ring pauses the game. |
+| Different alchemy per boy, like Mana? | Possible: about 220 bytes per boy, swapped in when that boy's ring opens or that boy learns a formula. |
+| Is SA-1 needed for more RAM? | No. The mode needs 1–2 KB; about 20 KB look unused. SA-1 can't even see that memory. |
+
+## Recommendation
+
+1. **Stable base first.** A script allocator that never overwrites a running script, one trigger per tick, and a ROM that
+   behaves exactly like vanilla until a second pad joins.
+2. **Boy + dog** with join, leave, camera hand-over and a dialog that belongs to whoever started it.
+3. **Second boy in the dog's place**, first with the shared bag, then with his own weapon, ring, bag and alchemy.
+4. **Players 3 and 4** as extra characters no script knows about; they vanish during cutscenes.
+
+Do not build on FuSoYa's code. Its ideas are good, but it keeps "who is acting" in one global value, which is the source
+of most of its wrong-player bugs, and no licence allows reuse.

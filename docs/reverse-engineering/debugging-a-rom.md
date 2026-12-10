@@ -28,6 +28,9 @@ table addresses) and is not linked to a build that moved them. Scene recipe, all
   (`write_word CHANGE_DOGGO, 14`), `call @gothica_ivor_tower_east_room_and_kitchen/door_01_sub_2`, `unfreeze_boy_and_dog`,
   `fade_in`, `end`. Which of the first lines are needed is not established: `$2261` bits 0/1 are "Dog/Boy unavailable" in
   everscript's `in/core` and barrier flags in `wram/CHARM_FLAGS.md`.
+  **Smaller, without a tree (2026-12-10):** an enter script of only "unfreeze both, fade in, end" (`C1 26 00`) is enough.
+  Patch a local ROM: the intro's first script at `$92:E0CA` becomes `22 17 28 15 00` (load room `$15`) with those three
+  bytes behind it, and the room's enter pointer at `$92:8084` (`CF 60 00`) names them. Works on vanilla and on patches that keep vanilla's scripts.
 - **A real room** when the feature needs the room's content (sniff spots, enemies): its own enter script, plus what the
   skipped story would have set. The Act 1 jungle start (`prehistoria_jungle_south_where_the_game_starts`, `load_map 70,
   137`) plays the landing scene unless `$22AB` bit `$40` is set (`wram/JUNGLE_START_FLAGS_22AB.md`); with it set, add
@@ -37,8 +40,9 @@ Keep the original script beside the tree (`cp … ../<tree>-<room>-enter.orig.tx
 
 ## 3. Look with MesenCE, not our snes9x core
 
-Our core draws no Boy and no Dog in Brian's room after this skip, vanilla included (the reference shot
-`out/open-evermore-tests/vanilla-brians-room.png` has none either); MesenCE shows both. Anything visual is checked in
+Our core drew no Boy and no Dog in Brian's room after the Open Evermore skip, vanilla included (the reference shot
+`out/open-evermore-tests/vanilla-brians-room.png` has none either); MesenCE shows both. With the
+smaller enter script of §2 our core drew both, so the cause is in the scene, not settled. Anything visual is checked in
 MesenCE. Headless, a Lua script under `--testRunner` (file IO is off in the settings, so print the PNG as hex):
 
 ```lua

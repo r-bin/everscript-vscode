@@ -26,12 +26,14 @@ higan (2020 nightly) is superseded by ares; bsnes is ares' lineage and unused.
 4. After the first few hundred frames, compare at game events (`$7E0100`, room change, fight end),
    never at equal frame numbers.
 5. Never edit or rebuild the snes9x core to make it agree with something (owner's rule).
-6. Anything visual is judged in MesenCE: our core drew no party in Brian's room where MesenCE did. `--testRunner` Lua:
+6. Anything visual is judged in MesenCE: our core drew no party in one Brian's-room build where MesenCE did. `--testRunner` Lua:
    `emu.setInput` in an `inputPolled` callback, `emu.takeScreenshot()` printed as hex (file IO is off), `emu.stop(0)`
    ([debugging-a-rom.md](../../../docs/reverse-engineering/debugging-a-rom.md) §3).
 7. `--testRunner` runs uncapped and pins a core: always start it under `npm run govern --` (`test-discipline` §4) unless the task says to bypass the governor.
 
 ## Traps
+- **Our snes9x core runs past `STP`** (it branches instead of stopping), so a stopped CPU never shows there. Break on
+  `$8C:E8BC`, `$80:885E` and `$80:885F`, or use MesenCE (`docs/2p/why-soe102-crashes.md`).
 - MesenCE `--testRunner` exited with 255 although the script called `emu.exit(0)`: read the
   script's output, not the exit code. Checked 2026-10-30: 600 frames from power-on, `$7E0100` = 461.
 - MesenCE loads and writes back battery RAM per ROM file name (its home's `Saves/`), so a run on the

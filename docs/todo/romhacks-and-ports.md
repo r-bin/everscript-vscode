@@ -79,6 +79,7 @@ partners, candidate games, SMZ3-shaped architecture, steps. ExHiROM itself: [`do
 
 ## 3. Multiplayer mod (2–4 players, drop-in)
 
+Research, answers and next steps: [`docs/2p/`](../2p/README.md) ([progress](../2p/progress.md)).
 Design draft: [`docs/plans/multiplayer-mod.md`](../plans/multiplayer-mod.md). Builds on FuSoYa's
 2P patch ([`soe-2player-patch-analysis.md`](../soe-2player-patch-analysis.md)); phases from a crash-free
 boy + dog 2P to ported Mana/Terranigma characters and netplay.

@@ -6,6 +6,14 @@ fixes what breaks in it. The analysis of that patch: [`soe-2player-patch-analysi
 (read its corrections box first). The mod itself would live next to the hotkey hack in the
 **everscript** repo (`hacks/`). This page is the plan.
 
+**Research of 2026-12-10: [`docs/2p/`](../2p/README.md).** It changes this plan in five places:
+
+- §3/§4: tap Start on a joined pad 2+ swaps boy/dog; the ring picker waits until there are more choices.
+- §4/§9: the second boy lives in the **dog's slot** first; a real third character comes later, hidden from scripts.
+- §6: vanilla's second camera target (`$7E:143A`) lets the second character win outright, so the group camera is ours to write.
+- §7: formulas can be per boy. Queued rings already exist in vanilla (`$7E:05A9`).
+- §11 phase 0 gains the first job: a script allocator that never overwrites a running script.
+
 Scope for the first steps: **Evermore only.** Mana/Terranigma characters, enemies as players and
 netplay are later phases (§9, §10). Nothing in them may shape the early phases beyond keeping a
 seam open for them.
