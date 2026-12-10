@@ -4,6 +4,7 @@
 //   page -> partyInit             host -> partyIndex { setup, rom, forms, rings, scenes }
 //   page -> partySave { setup }   host keeps it (read back through `readSetup`)
 //   page -> partyCopy { setup }   host -> partyCopied
+//   page -> partyPlay { setup, act, target }   host -> partyPlayed { report, saved, target } | { error, target }
 //
 // State owned: `_cache` (the pictures, for one ROM buffer).
 
@@ -12,6 +13,8 @@ import { DOG_FORMS, readSetup, ACTS } from './model/setup';
 import type { Ring } from './model/setup';
 import { FORM_ANIMATIONS } from './model/assess';
 import type { PartyForm, PartyIndex } from './model/pictures';
+import { buildPartyRom } from './model/rom';
+import type { ExportTarget } from '../../../core/webview/ui/export-button';
 import { sceneOf } from './scenes';
 
 type Rom = Uint8Array;
@@ -32,13 +35,15 @@ interface PartyDeps {
     load(): unknown;
     save(setup: object): void;
     copy(text: string): void;
+    /** Play the ROM, or write it or its IPS patch; returns the file. */
+    deliver(rom: Uint8Array, name: string, target: ExportTarget): string;
 }
 
 /** Ring item ids whose icon stands for each menu (knowledge routines/RING_MENU_ICON_TABLE.md): a sword, the flask, a petal, the bead, the armor, the actions. */
 const RING_ICONS: Record<Ring, number> = { weapons: 0x2a, alchemy: 0x24, items: 0x8e, beads: 0x9c, armor: 0x20, options: 0x1a };
 const BOY = 0, DOG = 1;
 
-const COMMANDS = new Set(['partyInit', 'partySave', 'partyCopy']);
+const COMMANDS = new Set(['partyInit', 'partySave', 'partyCopy', 'partyPlay']);
 export const handlesPartyMessage = (command: unknown): boolean => COMMANDS.has(String(command));
 
 function formsOf(rom: Rom, characters: PartyCharacter[], dogPicture: PartyDeps['dogPicture']): PartyForm[] {
@@ -71,6 +76,19 @@ function ringIcons(rom: Rom): PartyIndex['rings'] {
     return out;
 }
 
+/** Play starts in the picked act; an export is the whole game from its beginning. */
+function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
+    const target: ExportTarget = msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play';
+    const reply = (body: object) => deps.post({ command: 'partyPlayed', target, ...body });
+    try {
+        const raw = deps.loadRom();
+        if (!raw) throw new Error('Load a Secret of Evermore ROM first (Switch ROM).');
+        const act = target === 'play' && Number.isInteger(msg.act) ? Number(msg.act) : null;
+        const { rom, report } = buildPartyRom(raw, readSetup(msg.setup), act);
+        reply({ report, saved: deps.deliver(rom, 'party', target) });
+    } catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
+}
+
 let _cache: { rom: Rom; index: PartyIndex } | null = null;
 
 export function handlePartyMessage(msg: { command: string; [k: string]: unknown }, deps: PartyDeps): void {
@@ -80,6 +98,7 @@ export function handlePartyMessage(msg: { command: string; [k: string]: unknown 
         deps.post({ command: 'partyCopied' });
         return;
     }
+    if (msg.command === 'partyPlay') { play(msg, deps); return; }
     const setup = readSetup(deps.load()), raw = deps.loadRom();
     if (!raw) { deps.post({ command: 'partyIndex', setup, rom: false }); return; }
     try {

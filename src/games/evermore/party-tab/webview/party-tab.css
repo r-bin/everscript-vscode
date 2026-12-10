@@ -15,7 +15,8 @@
 /* The tab strip shows the pane (an inline display) when its tab is picked. */
 .tab-pane.pty-pane { display: none; }
 .pty-pane [hidden] { display: none; }
-.pty-pane button, .pty-pane select, .pty-pane input { font: inherit; color: inherit; }
+/* The shared Export button keeps its own look. */
+.pty-pane button:not([class*='ui-export']), .pty-pane select, .pty-pane input { font: inherit; color: inherit; }
 .pty-pane button { cursor: pointer; }
 .pty-pane :focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; }
 
@@ -23,7 +24,8 @@
 .pty-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s-4); padding: var(--ui-s-3) var(--ui-s-5); border-bottom: 1px solid var(--ui-line); flex-shrink: 0; }
 .pty-space { flex: 1; }
 .pty-label { color: var(--ui-fg-dim); }
-.pty-tag { color: var(--ui-fg-dim); border: 1px dashed var(--ui-line-strong); border-radius: var(--ui-r-pill); padding: 1px var(--ui-s-4); font-size: var(--ui-fs-sm); cursor: help; }
+.pty-status { margin: 0; padding: var(--ui-s-3) var(--ui-s-5); border-bottom: 1px solid var(--ui-line); background: var(--ui-bg-raised); overflow-wrap: anywhere; flex-shrink: 0; }
+.pty-status.is-err { color: var(--ui-err); }
 .pty-btn, .pty-select, .pty-input { border: 1px solid var(--ui-line-strong); border-radius: var(--ui-r-sm); background: var(--vscode-input-background, var(--ui-bg)); padding: 3px var(--ui-s-4); min-width: 0; }
 .pty-pane .pty-btn { background: var(--ui-btn2-bg, transparent); color: var(--ui-btn2-fg, inherit); }
 .pty-btn:hover { border-color: var(--ui-focus); }
@@ -91,6 +93,8 @@
 .pty-level-code { color: var(--ui-warn); }
 .pty-level-data { color: var(--ui-info); }
 .pty-level-vanilla { color: var(--ui-ok); }
+.pty-inplay { font-size: var(--ui-fs-sm); font-weight: 600; white-space: nowrap; color: var(--ui-fg-dim); }
+.pty-inplay.is-in { color: var(--ui-ok); }
 .pty-pane .pty-link { border: 0; background: none; padding: 0; color: var(--ui-link); }
 .pty-link:hover { text-decoration: underline; }
 .pty-doc { font-family: var(--ui-mono); font-size: var(--ui-fs-xs); color: var(--ui-fg-dim); background: none; padding: 0; }

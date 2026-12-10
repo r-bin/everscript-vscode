@@ -16,7 +16,8 @@
 
 import * as maps from '../../maps';
 import type { OwnRoomInput } from '../../maps';
-import { BRIAN_ROOM, BLOB_OFFSET, EXPANDED_SIZE, VANILLA_SIZE, patchEntry, verifyEntry, fixChecksum } from './rom-export';
+import { fixHiromChecksum } from '../../../../platform';
+import { BRIAN_ROOM, BLOB_OFFSET, EXPANDED_SIZE, VANILLA_SIZE, patchEntry, verifyEntry } from './rom-export';
 
 const GRAPHIC_TABLE = 0x2e0000;                 // $EE:0000, 3 bytes an id
 const FAMILY_TABLE = 0x1cc322;                  // $9C:C322, 32 bytes an id
@@ -103,7 +104,7 @@ function buildOwnRoomExportRom(vanilla: ArrayLike<number>, room: OwnRoom, start:
     if (built.blob.length > BLOB_MAX) throw new Error(`the room needs ${built.blob.length} bytes, one bank half holds ${BLOB_MAX}`);
     maps.writeRoomAt(rom, BRIAN_ROOM, built.blob, BLOB_OFFSET);
     const entry = patchEntry(rom, start, room.widthTiles, room.heightTiles);
-    fixChecksum(rom);
+    fixHiromChecksum(rom);
     verifyEntry(rom, entry);
     return {
         rom,

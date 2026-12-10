@@ -13,12 +13,12 @@
 // hosts); enemies off; the game starts in room 0x21.
 
 import * as vm from '../../script-vm';
-import { hiromFileOffset as fileOf, parseIps } from '../../../../platform';
+import { fixHiromChecksum, hiromFileOffset as fileOf, parseIps } from '../../../../platform';
 
 export { parseIps };
 import { TEMPLATES, templateOf } from './maze';
 import type { ResolvedOwlMode } from './maze';
-import { BEFORE_AT, BEFORE_ROOM, EXPANDED_SIZE, FOREST_ROOM, INTRO_FIRST_CODE, OP, SUB, VANILLA_SIZE, fixChecksum, readForest } from './rom';
+import { BEFORE_AT, BEFORE_ROOM, EXPANDED_SIZE, FOREST_ROOM, INTRO_FIRST_CODE, OP, SUB, VANILLA_SIZE, readForest } from './rom';
 import type { ForestScripts } from './rom';
 import { BLOCK, MAX_HOSTS, MAZE_AT, MAZE_TEMP, SIDES_OF, configProblems } from './shifting';
 import type { CanopyTables, DynamicConfig, Extra, ShiftMode } from './shifting';
@@ -284,7 +284,7 @@ export function buildDynamicForestRom(vanilla: ArrayLike<number>, ips: Uint8Arra
         if (r.at + r.bytes.length > rom.length) throw new Error(`IPS record at ${r.at.toString(16)} runs past 4 MB`);
         rom.set(r.bytes, r.at);
     }
-    fixChecksum(rom);
+    fixHiromChecksum(rom);
 
     // Check: every hook is a call into the extension.
     const back = new vm.ScriptRom(rom);

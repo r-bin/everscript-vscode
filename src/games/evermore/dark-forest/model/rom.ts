@@ -13,7 +13,7 @@
 
 import * as vm from '../../script-vm';
 import type { Instruction, Term } from '../../script-vm';
-import { hiromFileOffset as fileOf } from '../../../../platform';
+import { fixHiromChecksum, hiromFileOffset as fileOf } from '../../../../platform';
 import { layoutProblems, neighbour, problems, routes, selectOwlCells, templateOf } from './maze';
 import type { Difficulty, Exit, Maze, OwlMode, Side } from './maze';
 import { makeStepTrigger } from './oob';
@@ -522,7 +522,7 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: Bui
 
     // 7. Start in room 0x21: the intro's first code becomes `load_map(x, y, 0x21); end`.
     rom.set([OP.LOAD_MAP, BEFORE_AT.x, BEFORE_AT.y, BEFORE_ROOM, 0x00, OP.END], fileOf(INTRO_FIRST_CODE));
-    fixChecksum(rom);
+    fixHiromChecksum(rom);
 
     // Read back.
     const back2 = readForest(rom);
@@ -546,15 +546,6 @@ export function buildForestRom(vanilla: ArrayLike<number>, maze: Maze, opts: Bui
             start: { room: BEFORE_ROOM, ...BEFORE_AT },
         },
     };
-}
-
-/** Recompute the HiROM header checksum over the whole image. */
-export function fixChecksum(rom: Uint8Array) {
-    rom[0xffdc] = 0xff; rom[0xffdd] = 0xff; rom[0xffde] = 0; rom[0xffdf] = 0;
-    let sum = 0;
-    for (let i = 0; i < rom.length; i++) sum = (sum + rom[i]) & 0xffff;
-    rom[0xffde] = sum & 0xff; rom[0xffdf] = sum >> 8;
-    rom[0xffdc] = ~sum & 0xff; rom[0xffdd] = (~sum >> 8) & 0xff;
 }
 
 /** Cells the owl shows in. */

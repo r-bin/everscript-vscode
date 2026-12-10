@@ -4,7 +4,7 @@
 import { ACTIONS, ACTS, BUTTONS, DOG_FORMS, isHuman, partySize, RINGS, RING_IDS } from '../model/setup';
 import type { Button, FormId, PartySetup } from '../model/setup';
 import { assess } from '../model/assess';
-import type { Level } from '../model/assess';
+import type { Level, Note } from '../model/assess';
 import type { PartyForm, PartyIndex } from '../model/pictures';
 
 export type Page = 'form' | 'buttons' | 'rings';
@@ -47,12 +47,17 @@ export function boardHtml(v: View): string {
 
 const LEVEL: Record<Level, string> = { problem: "Won't play", code: 'New code', data: 'Table change', vanilla: 'In the game' };
 
+const notesOf = (v: View): Note[] => assess(v.setup, (id) => formOf(v, id));
+/** How many of the setup's choices the built ROM does not have. */
+export const leftOut = (v: View): number => notesOf(v).filter((n) => n.play === false).length;
+
 export function notesHtml(v: View): string {
-    const notes = assess(v.setup, (id) => formOf(v, id));
+    const notes = notesOf(v);
     return '<h3 class="pty-h">What this would take</h3><ul class="pty-notelist">' + notes.map((n) =>
         `<li class="pty-note"><span class="pty-level pty-level-${n.level}">${LEVEL[n.level]}</span><span>` +
         (n.member === null ? '' : `<button type="button" class="pty-link" data-pty-member="${n.member}">${who(v, n.member)}</button> `) +
-        esc(n.text) + (n.doc ? ` <code class="pty-doc">${esc(n.doc)}</code>` : '') + '</span></li>').join('') + '</ul>';
+        esc(n.text) + (n.play === undefined ? '' : ` <span class="pty-inplay${n.play ? ' is-in' : ''}">${n.play ? 'In the ROM' : 'Left out of the ROM'}</span>`) +
+        (n.doc ? ` <code class="pty-doc">${esc(n.doc)}</code>` : '') + '</span></li>').join('') + '</ul>';
 }
 
 /** The bodies to pick from; apart from the rest, so typing in the search keeps its field. */

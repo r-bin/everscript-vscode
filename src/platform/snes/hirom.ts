@@ -34,3 +34,19 @@ export function busU16(rom: ArrayLike<number>, bus: number): number {
 export function busU24(rom: ArrayLike<number>, bus: number): number {
     return fileU24(rom, hiromFileOffset(bus));
 }
+
+/**
+ * Write the header checksum of a HiROM image (`$FFDC` complement, `$FFDE` sum) over the whole image.
+ * The part past the largest power of two counts as often as the cartridge mirrors it (3 MB: the last
+ * MB twice), as the console's own sum does.
+ */
+export function fixHiromChecksum(rom: Uint8Array): void {
+    rom.set([0xff, 0xff, 0x00, 0x00], 0xffdc);
+    let base = 1;
+    while (base * 2 <= rom.length) base *= 2;
+    const times = rom.length > base ? base / (rom.length - base) : 1;
+    let sum = 0;
+    for (let i = 0; i < rom.length; i++) sum = (sum + (i < base ? rom[i] : rom[i] * times)) & 0xffff;
+    const inverse = sum ^ 0xffff;
+    rom.set([inverse & 0xff, inverse >> 8, sum & 0xff, sum >> 8], 0xffdc);
+}

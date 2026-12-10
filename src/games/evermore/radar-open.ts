@@ -33,7 +33,7 @@ type RoomNode = NonNullable<typeof radar.roomTree>[number];
 /** The Memory Radar for the scope at the cursor (or doc/startLine from a CodeLens): builds or reuses the panel and answers its messages. */
 async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): Promise<void> {
     const context = radar.context!;
-    /** Play for the Forest and World tabs: stage `rom` in the extension's storage and open it in the emulator panel. */
+    /** Play for the Forest, World and Party tabs: stage `rom` in the extension's storage and open it in the emulator panel. */
     const playRom = (rom: Uint8Array, name: string): string => {
         let dir = context.globalStorageUri ? context.globalStorageUri.fsPath : require('os').tmpdir();
         try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = require('os').tmpdir(); }
@@ -43,7 +43,7 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
         require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
         return filePath;
     };
-    /** The Forest and World tabs' Export button: play, or write an IPS patch / ROM into the extension's exports folder and open it. */
+    /** The Forest, World and Party tabs' Export button: play, or write an IPS patch / ROM into the extension's exports folder and open it. */
     const deliverRom = (rom: Uint8Array, name: string, target: ExportTarget): string => {
         if (target === 'play') return playRom(rom, name);
         const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
@@ -275,7 +275,8 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                 compiler: () => findCompiler(getExtConfig().repoPath, getExtConfig().pythonPath, _ws ?? undefined),
             });
         } else if (handlesPartyMessage(msg.command)) {
-            // The Party tab (src/games/evermore/party-tab/README.md): a sketch kept in the extension's storage.
+            // The Party tab (src/games/evermore/party-tab/README.md): a setup kept in the extension's storage;
+            // its Export button builds what of it the game can do without new code.
             const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
             handlePartyMessage(msg, {
                 post: (m) => radar.panel?.webview.postMessage(m),
@@ -285,6 +286,7 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                 load: () => context.globalState.get('everscript.partySetup'),
                 save: (setup) => { context.globalState.update('everscript.partySetup', setup); },
                 copy: (text) => { vscode.env.clipboard.writeText(text); },
+                deliver: deliverRom,
             });
         } else if (handlesCodeMessage(msg.command)) {
             // The Code tab (src/games/evermore/code-tab/README.md): every known routine, read from

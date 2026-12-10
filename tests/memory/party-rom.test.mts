@@ -1,0 +1,57 @@
+// ROM: what the Party tab writes into the user's Evermore ROM (party-tab/model/rom.ts).
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/model/setup');
+const { BUTTON_AT, buildPartyRom, RING_FLOW } = require('../../dist/games/evermore/party-tab/model/rom');
+const { readDogForms } = require('../../dist/games/evermore/sprites/dog-forms');
+const { busU16 } = require('../../dist/platform');
+const path = require('../../dist/games').romPath('evermore');
+const skip = path ? false : 'no Evermore ROM';
+const rom: Uint8Array = path ? Uint8Array.from(readFileSync(path)) : new Uint8Array(0);
+const setup = () => readSetup(null);
+const anims = (r: Uint8Array, form: number) => readDogForms(r)[form / 2 - 1].anims.map((a: { animRec: number }) => a.animRec);
+
+test('the vanilla setup is the vanilla ROM, checksum included', { skip }, () => {
+    assert.ok(Buffer.from(buildPartyRom(rom, setup(), null).rom).equals(Buffer.from(rom)));
+});
+
+test('a Dog per act: a creature, another form, and the stick wolf with Act 1', { skip }, () => {
+    const s = setup();
+    s.members[1].forms = ['dog:12', 'char:89', 'char:105', 'dog:8', 'dog:2'];
+    const { rom: out, report } = buildPartyRom(rom, s, null);
+    assert.deepStrictEqual(report.dogs, [0, 1, 4]); // char:105 stops the game, so Act 2 keeps its Dog
+    const stand = busU16(rom, 0x8eb678 + 74 * 89 + 0x32);
+    assert.strictEqual(anims(out, 2)[0], stand);
+    assert.strictEqual(anims(out, 4)[0], stand);
+    assert.deepStrictEqual(anims(out, 10), anims(rom, 12));
+    assert.deepStrictEqual(anims(out, 12), anims(rom, 2)); // the vanilla wolf, not the raptor written over it
+    assert.deepStrictEqual(anims(out, 6), anims(rom, 6));
+});
+
+test('buttons and rings go where the game reads them', { skip }, () => {
+    const s = setup();
+    s.members[0].buttons = { b: 'sniff', a: 'otherRing', y: 'run', x: 'attack', l: 'ownRing', r: 'ownRing', select: 'none', start: 'camera' };
+    s.members[0].rings = ['items', 'alchemy'];
+    const { rom: out, report } = buildPartyRom(rom, s, null), at = (a: number) => busU16(out, a);
+    assert.deepStrictEqual([at(BUTTON_AT.attack), at(BUTTON_AT.run), at(BUTTON_AT.boyOwnRing), at(BUTTON_AT.boyOtherRing), at(BUTTON_AT.sniff), at(BUTTON_AT.control)],
+        [0x0040, 0x4000, 0x0030, 0x0080, 0x8000, 0x1000]);
+    assert.deepStrictEqual([0, 1, 2, 3, 4].map((k) => at(RING_FLOW.boy + 2 + 2 * k)), [6, 2, 6, 6, 8]);
+    assert.deepStrictEqual(report.rings.sort(), ['options', 'weapons']);
+    s.members[0].rings = [];
+    assert.strictEqual(busU16(buildPartyRom(rom, s, null).rom, BUTTON_AT.boyOwnRing), 0);
+});
+
+test('every preset builds in every act; a ROM with other code there is refused', { skip }, () => {
+    for (const p of PRESETS) for (let act = 0; act < 5; act++) {
+        const { rom: out, report } = buildPartyRom(rom, p.make(), act);
+        assert.strictEqual(out.length, rom.length);
+        assert.strictEqual(report.start?.act ?? 0, act);
+    }
+    const other = rom.slice();
+    other[BUTTON_AT.sniff & 0x3fffff] ^= 1;
+    assert.throws(() => buildPartyRom(other, setup(), null), /unchanged US ROM/);
+});

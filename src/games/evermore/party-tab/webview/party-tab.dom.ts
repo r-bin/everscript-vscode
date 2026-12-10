@@ -4,9 +4,10 @@
 // Bundled by tools/bundle-pages.mts as dist/webview/party-tab.js (global PartyTab); the radar page
 // calls PartyTab.setupPartyTab(post, activeTab) inside its own script.
 
-import { formsFor, partySize, PRESETS, presetOf, readSetup, ringsFor } from '../model/setup';
+import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
+import { ACTS, formsFor, partySize, PRESETS, presetOf, readSetup, ringsFor } from '../model/setup';
 import type { Action, Button, PartySetup, Ring, Role } from '../model/setup';
-import { boardHtml, esc, formListHtml, notesHtml, sideHtml, stageHtml } from './party-view.dom';
+import { boardHtml, esc, formListHtml, leftOut, notesHtml, sideHtml, stageHtml } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
 
 const SIDE = { min: 280, max: 560, start: 340 };
@@ -39,6 +40,13 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         $('pty-notes').innerHTML = notesHtml(v);
         $('pty-side').innerHTML = sideHtml(v);
         if (key) pane!.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+    }
+    /** One line under the header about the ROM being built; empty hides it. */
+    function status(text: string, error = false): void {
+        const line = $('pty-status');
+        line.textContent = text;
+        line.hidden = !text;
+        line.classList.toggle('is-err', error);
     }
     function changed(): void { post({ command: 'partySave', setup: v.setup }); render(); }
 
@@ -75,6 +83,14 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (t.id === 'pty-search') { v.query = t.value; $('pty-forms').innerHTML = formListHtml(v); }
     });
 
+    bindExportButton('pty-play', (target) => {
+        if (!loaded || !v.index) return;
+        setExportButtonBusy('pty-play', true);
+        status('Building the ROM…');
+        post({ command: 'partyPlay', target, setup: v.setup, act: v.act });
+    });
+    setExportButtonBusy('pty-play', true);
+
     const split = $('pty-split');
     let width = SIDE.start;
     const resize = (px: number) => {
@@ -99,7 +115,15 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             v.setup = readSetup(msg.setup);
             v.index = msg.rom ? { forms: msg.forms, rings: msg.rings, scenes: msg.scenes } : null;
             noRom = msg.rom ? '' : msg.error ? 'The ROM could not be read: ' + msg.error : 'Load a Secret of Evermore ROM to see the party.';
+            setExportButtonBusy('pty-play', !v.index);
             render();
+        } else if (msg.command === 'partyPlayed') {
+            setExportButtonBusy('pty-play', !v.index);
+            if (msg.error) { status(`${msg.target === 'play' ? 'Play' : 'Export'} failed: ${msg.error}`, true); return; }
+            const out = leftOut(v), start = msg.report.start;
+            status(exportDoneText(msg.target) + (msg.target === 'play' ? '' : ' to ' + msg.saved) +
+                (start ? `: starts in ${ACTS[start.act].name}, no damage taken` : ': a new game') +
+                (out ? `. ${out === 1 ? 'One choice is' : out + ' choices are'} left out, marked below.` : '.'));
         } else if (msg.command === 'partyCopied') {
             $('pty-copy').textContent = 'Copied';
             clearTimeout(copied);

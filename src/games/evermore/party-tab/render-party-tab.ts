@@ -1,6 +1,7 @@
 // Ownership: the Party tab's pane scaffold: one header row, the stage over the act board on the
 // left, the inspector of the picked member on the right. Pure; filled by webview/party-tab.dom.ts.
 
+import { exportButtonHtml } from '../../../core/webview/ui/export-button';
 import { MAX_PLAYERS, PRESETS } from './model/setup';
 
 export function buildPartyTabHtml(): string {
@@ -15,9 +16,10 @@ export function buildPartyTabHtml(): string {
         PRESETS.map((p) => `<option value="${p.id}" title="${p.tip}">${p.name}</option>`).join('') + '</select>' +
         '<button type="button" class="pty-btn" id="pty-undo" hidden>Undo</button>' +
         '<span class="pty-space"></span>' +
-        '<span class="pty-tag" title="The setup is kept, but no ROM is changed by it.">Sketch only</span>' +
         '<button type="button" class="pty-btn" id="pty-copy" title="Copy the whole setup as JSON">Copy JSON</button>' +
+        exportButtonHtml('pty-play', { tip: 'Play starts in the picked act with every weapon, some spells and items, and a party that takes no damage. The exports are the whole game from its beginning.' }) +
         '</header>' +
+        '<p class="pty-status" id="pty-status" role="status" hidden></p>' +
         '<div class="pty-body" id="pty-body">' +
         '<main class="pty-main">' +
         '<div class="pty-stage" id="pty-stage"></div>' +

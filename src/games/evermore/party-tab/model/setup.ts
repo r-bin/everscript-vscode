@@ -29,6 +29,18 @@ export const BOY_FORM: FormId = 'boy';
 /** The form each act's rooms ask for, in `ACTS` order. */
 export const VANILLA_DOG: readonly FormId[] = ['dog:10', 'dog:2', 'dog:6', 'dog:8', 'dog:12'];
 
+/**
+ * Bodies that stop the game as the Dog: Tar Skull and Salabog (black screen on entering a room;
+ * every character record was played as the Act 1 Dog, v0.552.0).
+ */
+export const CRASHING_BODIES: readonly FormId[] = ['char:105', 'char:106'];
+/**
+ * Character records that did not move as the Dog in the same run. Measured, not read: slimes and
+ * mosquitoes also have one record for standing and walking, and they do move.
+ */
+const STANDING = [23, 24, 46, 47, 48, 49, 50, 54, 55, 79, 83, 87, 88, 107, 108, 109, 116, 117, 118, 119, 120, 121, 122, 123, 128, 135, 141];
+export const cannotWalk = (id: FormId): boolean => STANDING.includes(Number(id.slice(5))) && id.startsWith('char:');
+
 export const BUTTONS = ['b', 'a', 'y', 'x', 'l', 'r', 'select', 'start'] as const;
 export type Button = typeof BUTTONS[number];
 

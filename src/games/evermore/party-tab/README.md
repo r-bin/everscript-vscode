@@ -2,15 +2,16 @@
 
 The radar panel's **Party** tab, an experiment: sketch a party and see it. How many players, which
 role each has, the body each wears per act, what every pad button does, and which ring menus each may
-open. It is a sketch only: no ROM is changed. The research behind the co-op part is in
+open. Its Export button builds what of the setup the game can do without new code, and the notes mark
+what the ROM leaves out. The research behind the co-op part is in
 [docs/2p/](../../../../docs/2p/README.md).
 
 | Part | What |
 |---|---|
-| Header | Players 1-4 · Start from (presets: Vanilla, Boy and Dog co-op, Two boys, Creature Dog, Four players) with Undo · Copy JSON |
+| Header | Players 1-4 · Start from (presets: Vanilla, Boy and Dog co-op, Two boys, Creature Dog, Four players) with Undo · Copy JSON · the shared Export button |
 | Stage | The party at 2x in a real room of the picked act. Click one to select it |
 | Board | Rows are party members, columns are acts; each cell is the body worn there. With one player the second row is the AI partner |
-| What this would take | One note per difference from vanilla: in the game / table change / new code / won't play |
+| What this would take | One note per difference from vanilla: in the game / table change / new code / won't play, and whether the built ROM has it |
 | Inspector | **Character** (role, body in the picked act, search by name or `#id`, Use in every act), **Buttons** (pad drawing and one list per button), **Ring Menus** (six menus on a ring; click to allow or lock) |
 
 **Role and body are apart.** The role (Boy or Dog) is what the scripts see: who talks, loots, sniffs.
@@ -22,9 +23,28 @@ The body is a look: the Boy, one of the Dog's six forms, or any character record
 | `model/setup.ts` | The setup, vanilla defaults, presets, and `readSetup` for a stored one |
 | `model/assess.ts` | The notes |
 | `model/pictures.ts` | Types of what the host sends |
-| `host.ts` | `partyInit` / `partySave` / `partyCopy`: pictures from the ROM, the setup kept in the extension's storage |
+| `model/rom.ts` | The setup written into a copy of the ROM |
+| `host.ts` | `partyInit` / `partySave` / `partyCopy` / `partyPlay`: pictures from the ROM, the setup kept in the extension's storage |
 | `scenes.ts` | The stage's backdrops: one room and spot per act |
 | `render-party-tab.ts`, `webview/` | Pane scaffold; the page (`party-tab.dom.ts` state and events, `party-view.dom.ts` HTML) |
+
+## The built ROM
+
+**▶ Play** starts in the picked act: the intro's first code (`$92:E0CA`) hands out a test kit (every weapon, three
+formulas, ingredients, consumables, the Jaguar Ring, no damage) and loads a room that gives control by itself (`STARTS`). The
+prologue is a new game. **Export IPS / ROM** never change the beginning. Everything is written in place: 3 MB stay 3 MB,
+and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the unchanged US one is refused.
+
+| In the ROM | How |
+|---|---|
+| The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack |
+| Player 1's buttons | The two configuration tables and the masks inside the input code (`BUTTON_AT`) |
+| Locked rings | Their place in `RING_FLOWS` becomes the empty debug ring; with none left the ring button's mask is 0 |
+
+Left out: players 2-4, the Boy's other bodies, a second Dog, more rings for the Dog, Equipment or Call Beads locked
+alone, the join and recast actions. Every character record was played as the Act 1 Dog in the bundled core (v0.552.0):
+Tar Skull and Salabog stop the game and are refused (`CRASHING_BODIES`), 27 do not move (`cannotWalk`), the rest
+follow, bite and can be controlled.
 
 ## What vanilla does, and where it is written down
 

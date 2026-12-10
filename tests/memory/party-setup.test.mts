@@ -8,7 +8,7 @@ const { PRESETS, partySize, presetOf, readSetup, VANILLA_DOG } = require('../../
 const { assess } = require('../../dist/games/evermore/party-tab/model/assess');
 const { handlePartyMessage, handlesPartyMessage } = require('../../dist/games/evermore/party-tab');
 
-type Note = { level: string; member: number | null; text: string };
+type Note = { level: string; member: number | null; text: string; play?: boolean };
 const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
 const notes = (setup: object, facts: object | null = null): Note[] => assess(setup, () => facts);
 
@@ -44,9 +44,9 @@ test('another Dog form is a table change; a creature names what it has no animat
     s.members[1].forms[1] = 'dog:12';
     s.members[1].forms[2] = 'char:89';
     const out = notes(s, { name: 'Beast', missing: ['sleep', 'attack_3'], palettes: 2 });
-    assert.deepStrictEqual(out.map((n) => [n.level, n.member]), [['code', 1], ['data', 1]]);
-    assert.match(out[0].text, /Beast in Antiqua.*sleep and attack 3.*two palettes/);
-    assert.match(out[1].text, /Prehistoria/);
+    assert.deepStrictEqual(out.map((n) => [n.level, n.member, n.play]), [['data', 1, true], ['data', 1, true]]);
+    assert.match(out[0].text, /Prehistoria/);
+    assert.match(out[1].text, /Beast in Antiqua.*sleep and attack 3.*two palettes/);
 });
 
 test('choices that would not play are problems, listed first', () => {
@@ -63,7 +63,19 @@ test("attack on A and run on B is the game's own Configuration 2", () => {
     s.members[0].buttons = { ...s.members[0].buttons, a: 'attack', b: 'run' };
     assert.deepStrictEqual(notes(s).map((n) => n.level), ['vanilla']);
     s.members[0].buttons.x = 'recast';
-    assert.deepStrictEqual(notes(s).map((n) => n.level), ['code']);
+    assert.deepStrictEqual(notes(s).map((n) => [n.level, n.play]), [['code', false], ['data', true]]);
+});
+
+test('locked rings are built; Call Beads and Equipment alone, extra Dogs and other pads are not', () => {
+    const s = preset('vanilla');
+    s.members[0].rings = ['alchemy', 'items', 'options'];
+    const out = notes(s);
+    assert.deepStrictEqual(out.map((n) => n.play), [false, true]);
+    assert.match(out[0].text, /Call Beads and Equipment/);
+    assert.match(out[1].text, /Locked: Weapons/);
+    assert.ok(notes(preset('four')).every((n) => n.play === false));
+    s.members[1].forms[1] = 'char:105';
+    assert.strictEqual(notes(s)[0].level, 'problem');
 });
 
 test('the host keeps a cleaned setup and answers without a ROM', () => {

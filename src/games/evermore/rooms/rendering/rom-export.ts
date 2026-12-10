@@ -32,7 +32,7 @@ interface DraftTrigger { x1?: number; y1?: number; x2?: number; y2?: number; scr
 type ExportDraft = Omit<CustomRoomInput, 'stepOn' | 'bTrigger'> & {
     stepOn?: DraftTrigger[]; bTrigger?: DraftTrigger[]; start?: { x?: number; y?: number } | null;
 };
-import { hiromFileOffset as snesOffset } from '../../../../platform';
+import { fixHiromChecksum, hiromFileOffset as snesOffset } from '../../../../platform';
 
 /** Brian's Test Ground — a developer room, empty, never reached in play. */
 const BRIAN_ROOM = 0x15;
@@ -73,10 +73,6 @@ const OP_CALL_GLOBAL = 0xa3;
 const GLOBAL_FADE_IN = 0x36;
 const OP_END = 0x00;
 
-/** SNES header (HiROM, `$FFC0`): checksum complement, then checksum. */
-const HEADER_COMPLEMENT = 0xffdc;
-const HEADER_CHECKSUM = 0xffde;
-
 /**
  * Where the Boy lands, in the 8px units opcode 0x22 takes: the middle of
  * the start marker's 16px metatile.
@@ -91,17 +87,6 @@ function startUnits(start: ExportDraft['start'], widthTiles: number, heightTiles
 }
 
 /** HiROM: the file offset of a bus address (the top two bank bits drop out). */
-
-/** Recompute the header checksum over the whole image. */
-function fixChecksum(rom: Uint8Array) {
-    rom[HEADER_COMPLEMENT] = 0xff; rom[HEADER_COMPLEMENT + 1] = 0xff;
-    rom[HEADER_CHECKSUM] = 0x00; rom[HEADER_CHECKSUM + 1] = 0x00;
-    let sum = 0;
-    for (let i = 0; i < rom.length; i++) sum = (sum + rom[i]) & 0xffff;
-    const inv = sum ^ 0xffff;
-    rom[HEADER_COMPLEMENT] = inv & 0xff; rom[HEADER_COMPLEMENT + 1] = inv >> 8;
-    rom[HEADER_CHECKSUM] = sum & 0xff; rom[HEADER_CHECKSUM + 1] = sum >> 8;
-}
 
 /**
  * The collision bits that let a trigger fire at all. A B press checks the
@@ -209,7 +194,7 @@ function buildExportRom(vanilla: ArrayLike<number>, asDrawn: ExportDraft) {
     // 2 and 3. The intro jumps there; the room enters with the spear and a fade-in.
     const at = patchEntry(rom, draft.start, w, h);
 
-    fixChecksum(rom);
+    fixHiromChecksum(rom);
     verifyExport(rom, built, draft, at);
 
     return {
@@ -334,4 +319,4 @@ function verifyExport(rom: Uint8Array, built: ReturnType<typeof maps.buildCustom
 }
 
 export type { ExportDraft };
-export { buildExportRom, withTriggerGates, patchEntry, verifyEntry, fixChecksum, BRIAN_ROOM, INTRO_FIRST_CODE, BLOB_OFFSET, SCRIPT_OFFSET, EXPANDED_SIZE, VANILLA_SIZE };
+export { buildExportRom, withTriggerGates, patchEntry, verifyEntry, BRIAN_ROOM, INTRO_FIRST_CODE, BLOB_OFFSET, SCRIPT_OFFSET, EXPANDED_SIZE, VANILLA_SIZE };

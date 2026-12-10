@@ -28,3 +28,8 @@ within it (`routines/enemy_attack_reach_test.md`, `$8F:D9D1`, called by the Dog'
 (21 `lda.l $8F00xx,x`: `$8F:947C` + 7k for k < 20, and `$8F:951F` for `+6`), the pointer table with a long operand
 (`$8F:9477`). Open Evermore grows the forms by rewriting those operands' bank byte and the pointer operand (v0.476.0); a
 copy of the routine elsewhere would need every WRAM operand it holds.
+
+**A creature as the Dog needs no new form** (v0.552.0, Party tab): its palette (`+$09`), reach (`+$13`) and animation records
+(`+$32`-`+$3E`, `+$40`) written over an act's 40-byte entry in place. All character records were played so in Act 1
+(snes9x2005): walking, being controlled, attacking and sniffing work; 105 (Tar Skull) and 106 (Salabog) end in a black
+screen; records without a walk of their own stand still. The scripted prologue and the demo loop play on with them.

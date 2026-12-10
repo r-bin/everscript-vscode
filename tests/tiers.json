@@ -75,6 +75,7 @@
   "tests/memory/ppu-tabs.test.js"
  ],
  "rom": [
+  "tests/memory/party-rom.test.mts",
   "tests/script-vm/rom.test.js",
   "tests/script-model/rom.test.js",
   "tests/door-randomizer/door-randomizer-rom.test.mts",
@@ -128,6 +129,7 @@
   "tests/open-evermore/tree-editor-dom.test.mts"
  ],
  "emulator": [
+  "tests/debugger/party-play.test.mts",
   "tests/memory/music-tab.test.js",
   "tests/memory/dark-forest-walk.test.mts",
   "tests/debugger/script-debug-hook.test.js",
