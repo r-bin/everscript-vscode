@@ -65,6 +65,7 @@ no gravity, takes no damage (`docs/entities/entities-reference.md`), not "petrif
    - `+$76 != 0`: Entity is currently in its post-damage invincibility flash.
    - `+$2A == 0`: Zero HP (dead entity).
    - `+$36 == X`: Entity was already damaged by this exact attacker in the current engagement frame.
+   - `+$10 & 0x0002` on the **attacker** also stops it (`$8F:B564`, `$8F:B5C2`): an invincible Boy or Dog hurts nobody by touch.
 3. **Full Symmetry**:
    - The routine runs identically in both directions: first Entity X against Entity Y, then swaps pointers (`TXA; TYX; TAY`) and runs Entity Y against Entity X. If two charging enemies or players collide, both can deal damage to each other simultaneously.
 

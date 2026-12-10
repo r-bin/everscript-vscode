@@ -32,7 +32,9 @@ The body is a look: the Boy, one of the Dog's six forms, or any character record
 
 **▶ Play** starts in the picked act: the intro's first code (`$92:E0CA`) hands out a test kit (every weapon, three
 formulas, ingredients, consumables, the Jaguar Ring, no damage) and loads a room that gives control by itself (`STARTS`). The
-prologue is a new game. **Export IPS / ROM** never change the beginning. Everything is written in place: 3 MB stay 3 MB,
+prologue is a new game. "No damage" is the friendly bit (`+$10` `$0002`), which also stops its owner's contact damage
+(`$8F:B564`, `$8F:B5C2`), so a start with the kit skips those two tests (`FRIENDLY_TOUCH`): Rimsala, Mini-Taur or a slime as the
+Dog hurts by touch. The selector for `$4000` ("takes no damage") is no way around it: the room's enter script clears it. **Export IPS / ROM** never change the beginning. Everything is written in place: 3 MB stay 3 MB,
 and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the unchanged US one is refused.
 
 | In the ROM | How |

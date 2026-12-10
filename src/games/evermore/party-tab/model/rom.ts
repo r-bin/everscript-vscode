@@ -55,6 +55,13 @@ export const STARTS: readonly ({ room: number; x: number; y: number } | null)[] 
     { room: 0x54, x: 25, y: 25 },
 ];
 
+/**
+ * Body contact skips a toucher that is friendly (`+$10` bit 1): the two `bne`s behind that test. The
+ * kit's "no damage" is that same bit, so without this a creature Dog that hurts by touch hurts nobody.
+ */
+const FRIENDLY_TOUCH = [0x8fb56a, 0x8fb5c8] as const;
+const BNE_OUT = 0x1bd0, NOPS = 0xeaea;
+
 const word = (v: number): number[] => [v & 0xff, (v >> 8) & 0xff];
 /** `write_word addr, value`. */
 const write = (addr: number, value: number): number[] => [0x18, ...word(addr - 0x2258), 0x84, ...word(value)];
@@ -215,6 +222,8 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
 
     const start = act === null ? null : STARTS[act];
     if (act !== null && start) {
+        // Contact always has the party on one side, and the bit still protects it: only the party gains.
+        for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS);
         rom.set([...testKit(), 0x22, start.x, start.y, start.room, 0x00, 0x00], fileOf(INTRO_FIRST_CODE));
         report.start = { act, room: start.room };
     }

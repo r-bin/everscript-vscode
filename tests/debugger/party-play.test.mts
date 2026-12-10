@@ -1,5 +1,5 @@
 // Emulator: the Party tab's Play ROM in the bundled snes9x2005 core: each act starts on its own,
-// its creature Dog can be controlled and walks, the Boy keeps his act's colors through weapon changes, and moved buttons and locked rings take effect.
+// its creature Dog can be controlled, walks and hurts by touch if its kind does, the Boy keeps his act's colors through weapon changes, and moved buttons and locked rings take effect.
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -43,6 +43,35 @@ async function main(): Promise<void> {
         run(40, LEFT); run(40, RIGHT); run(40, 0x0400);
         assert.notDeepStrictEqual(spot(DOG), from, `act ${act}: the creature walks`);
         console.log(`  ✓ act ${act}`);
+    }
+
+    // Contact damage: the Dog walks into an enemy. The room's sleeping flower is woken and given a body
+    // (a flower has radius 0, which nothing touches). The Dog never attacks here.
+    const ENEMIES = 0x7e3ddf, at = (entity: number, field: number) => 0x7e0000 + entity + field;
+    const put = (a: number, v: number) => { core._writeMemory(a, v & 0xff); core._writeMemory(a + 1, v >> 8); };
+    for (const [id, name] of [[82, 'Mini-Taur'], [85, 'Rimsala']]) {
+        const touch = readSetup(null);
+        touch.members[1].forms[1] = `char:${id}`;
+        start(touch, 1);
+        tap(MASK.select);
+        const enemy = word(ENEMIES);
+        put(at(enemy, 0x10), word(at(enemy, 0x10)) & ~0x22 | 0x100);
+        put(at(enemy, 0x60), 0xb678 + 74 * 89);
+        put(at(enemy, 0x2a), 900);
+        put(at(DOG, 0x1a), word(at(enemy, 0x1a)) + 50);
+        put(at(DOG, 0x1c), word(at(enemy, 0x1c)));
+        const hp = word(at(DOG, 0x2a));
+        // A touch rolls to hit, so it bumps on until one does; the damage pending on that very frame is the Dog's.
+        let touches = 0, hurt = 0;
+        for (let t = 0, full = true; t < 1500 && !hurt; t++) {
+            run(1, t % 80 < 50 ? LEFT : RIGHT);
+            const empty = word(at(DOG, 0x2e)) === 0;
+            if (empty && full && word(at(enemy, 0x36)) === DOG) { touches++; hurt = word(at(enemy, 0x76)); }
+            full = !empty;
+        }
+        assert.ok(hurt, `${name}: hurts the enemy (${touches} touches)`);
+        assert.strictEqual(word(at(DOG, 0x2a)), hp, `${name}: the Dog is not`);
+        console.log(`  ✓ ${name} hurts by touch (${hurt} HP, touch ${touches})`);
     }
 
     // The Boy's colors: the palette in his record, under every way the game chooses it.
