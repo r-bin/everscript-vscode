@@ -1,6 +1,7 @@
 # Memory, and whether SA-1 is needed
 
-**No SA-1 needed.** The mode needs 1–2 KB; vanilla leaves more than ten times that unused.
+**No SA-1 needed.** The mode needs an estimated 1–2 KB; 20.5 KB are free in every test so far
+([free-memory-test.md](free-memory-test.md)).
 
 ## Need
 
@@ -20,7 +21,7 @@ busy rooms can hold two enemies fewer.
 
 | Place | Size | Confidence |
 |---|---|---|
-| `$7E:ADFE`–`$7E:FFFD` | 20.5 KB | Medium: never seen in use. Needs the guard-pattern test from [unused-wram.md](../unused-wram.md) |
+| `$7E:ADFE`–`$7E:FFFD` | 20.5 KB | High: passed the [guard-pattern test](free-memory-test.md). Cleared at boot; keep `$7E:FFFE` at 0 |
 | Save memory behind the four slots | ~4.9 KB | High for vanilla; other patches use it too. Slower, and it survives power-off |
 | `$7E:00E6`–`$7E:00FF` | 26 B | Vanilla never reads it. FuSoYa's patch lives here, so avoid it |
 

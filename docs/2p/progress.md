@@ -12,6 +12,7 @@
 | Random two-pad input does not stop the game in Brian's room or the swamp boss fight | 180,000 frames, our snes9x core with breakpoints |
 | The second camera target does not frame both characters | Measured at six distances |
 | Our snes9x core runs past `STP` | Same test on both emulators |
+| `$7E:ADFE`–`$7E:FFFD` (20.5 KB) is free in all tested play | [Guard pattern](free-memory-test.md): replay 01 in MesenCE, 40 points of a 7-hour playthrough |
 
 ## Read from the code or scripts, not tested in play
 
@@ -21,7 +22,7 @@ Ring requests queue by themselves; effects overlap; looting is decided by script
 ## Open
 
 - [ ] Cause of the reported freeze at the swamp boss
-- [ ] Is `$7E:ADFE`–`$7E:FFFD` really free? (guard-pattern test)
+- [ ] Guard pattern through a whole playthrough in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day)
 - [ ] Which scripts check whether a formula is already known?
 - [ ] How many rooms use all five enemy palettes, and what owns palette 3?
 - [ ] Frame time of a full room with 3–4 players

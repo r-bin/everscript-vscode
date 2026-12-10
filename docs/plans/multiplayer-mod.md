@@ -182,8 +182,8 @@ the save layout first.
 
 Per player, roughly: pad state 6 B, character and party slot 4 B, ring state 16 B, inventory bank
 ~100 B, stats block `$4A` B. For 4 players that is well under 1 KB. Candidate: the
-20 KB block `$7E:ADFE–FFFD` ([`unused-wram.md`](../unused-wram.md), confidence *medium*). It
-must pass the guard-pattern playback test described there before the mod relies on it.
+20 KB block `$7E:ADFE–FFFD` ([`unused-wram.md`](../unused-wram.md), confidence *high*). It
+passed the guard-pattern test ([`2p/free-memory-test.md`](../2p/free-memory-test.md), with rules for using it).
 
 **Extra characters need entity records.** The boy and the dog have `$AE`-byte records at
 `$4E89`/`$4F37`; other entities have `$8E` bytes in a pool around them (57 slots in all,

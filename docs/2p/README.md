@@ -13,6 +13,7 @@ questions it left open and correct it where the game disagreed. Addresses are fo
 | [two-boys.md](two-boys.md) | Two independent boys: inventory, alchemy per boy, saving |
 | [casting-and-targeting.md](casting-and-targeting.md) | Several casters at once, targeting, rings |
 | [ram-and-sa1.md](ram-and-sa1.md) | How much memory it needs, and whether SA-1 is needed |
+| [free-memory-test.md](free-memory-test.md) | The test that the 20 KB are free, and the rules for using them |
 
 ## Short answers
 
@@ -25,7 +26,7 @@ questions it left open and correct it where the game disagreed. Addresses are fo
 | Two independent boys with their own inventory? | Possible. About 0.5 KB per extra boy. The scripts that name "the boy" and "the dog" are the hard part, not the memory. |
 | Can several boys cast at once? | Yes: up to 8 effects already run side by side. Only *choosing* a spell is one at a time, because the ring pauses the game. |
 | Different alchemy per boy, like Mana? | Possible: about 220 bytes per boy, swapped in when that boy's ring opens or that boy learns a formula. |
-| Is SA-1 needed for more RAM? | No. The mode needs 1–2 KB; about 20 KB look unused. SA-1 can't even see that memory. |
+| Is SA-1 needed for more RAM? | No. The mode needs an estimated 1–2 KB; 20.5 KB are free in [every test so far](free-memory-test.md). SA-1 can't even see that memory. |
 
 ## Recommendation
 

@@ -1,7 +1,8 @@
 # Unused WRAM in Secret of Evermore (US)
 
 Which WRAM the vanilla US game never seems to use, so that hacks can keep their own state
-there. **Nothing on this page is proven free.** Everything comes from what was recorded while
+there. **Only `$7E:ADFE–FFFD` has been tested** (2026-12-10, guard pattern: [2p/free-memory-test.md](2p/free-memory-test.md)).
+The rest is not proven free: it comes from what was recorded while
 playing (the CDL library), plus one static check. Treat each range as a candidate until a hack
 has run the stored playbacks with a guard pattern in it (see "Confirming a range" below).
 
@@ -25,6 +26,9 @@ Measured 2026-10-26 from the vanilla US CDL library
 (`docs/disassembly/engine-core/boot-reset.md`, phase C) runs before recording starts, so
 every untouched byte holds `$00` after a reset.
 
+**Stale for `$7F`:** by 2026-11-08 the library had seen more play, and the biggest `$7F` gaps shrank (`$7F:8200–9743`: largest
+unbroken piece now 794 bytes; `$7F:DED0–E9AB`: 1,378). `$7E:ADFE–FFFD` is unchanged. Recount before using any `$7F` range.
+
 ## Candidate blocks (128 bytes or more)
 
 Confidence is our own estimate:
@@ -34,7 +38,7 @@ Confidence is our own estimate:
 
 | Range | Size | Confidence | Notes |
 |---|---|---|---|
-| `$7E:ADFE–FFFD` | 20,992 (20.5 KB) | medium | Starts right after the OAM mirror (`$7E:ABDE–ADFD`, `knowledge/wram/LOW_OAM_TABLE_BUF.md`) and runs to the top of the bank. The best candidate. See the `$7E:FFFE` note below. |
+| `$7E:ADFE–FFFD` | 20,992 (20.5 KB) | high, tested | Starts right after the OAM mirror (`$7E:ABDE–ADFD`, `knowledge/wram/LOW_OAM_TABLE_BUF.md`) and runs to the top of the bank. The best candidate. See the `$7E:FFFE` note below. |
 | `$7F:8200–9743` | 5,444 | low | Inside bank `$7F`'s graphics and room buffers; a bigger room or tileset may reach it. |
 | `$7F:9750–9CE3` | 1,428 | low | Same region; a few used bytes separate it from the block above. |
 | `$7F:9CE6–9E8B` | 422 | low | Same region. |
@@ -58,8 +62,8 @@ The `$7E:8000–A897` gaps: `8000–80BD`, `813B–8266`, `86C8–8848`, `8AE0�
 ### `$7E:FFFE–FFFF`
 
 The last word of bank `$7E` is **read as a word by the script VM** (`wram.flags` = `$29`:
-READ | WORD | SCRIPT) and never written. Most likely some script reads an address that holds 0;
-we have not identified which script. Keep it at `$0000`. Do not extend a hack's block over it.
+READ | WORD | SCRIPT), and written only when the boot code clears RAM. MesenCE also shows a reader in engine code,
+`$8F:A162`: it loads `$7E:FFFE,X`, the word before entry X of `$7F:0000`, so X = 0 lands here. Keep it at `$0000`. Do not extend a hack's block over it.
 
 ## Evidence and its limits
 
