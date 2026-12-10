@@ -1,5 +1,8 @@
 # What the mode should offer
 
+The design, for up to four players. What is built, and how it differs: [two-player-mode.md](two-player-mode.md). Not built: the group
+camera, HP as a percentage, enemy HP, players 3 and 4.
+
 ## Which characters?
 
 | Step | Players | Why this order |

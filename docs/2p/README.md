@@ -1,11 +1,13 @@
 # 2+ player mode for Secret of Evermore
 
-Research of 2026-12-10: what exists, why it breaks, what a stable version should look like. Nothing is built yet.
+Research of 2026-12-10: what exists, why it breaks, what a stable version should look like. **Two players are built since v0.554.0**,
+as the Party tab's ROM: [two-player-mode.md](two-player-mode.md).
 The plan with phases is [`plans/multiplayer-mod.md`](../plans/multiplayer-mod.md); these pages answer the design
 questions it left open and correct it where the game disagreed. Addresses are for the US ROM.
 
 | Page | What it answers |
 |---|---|
+| [two-player-mode.md](two-player-mode.md) | The built mode: how it plays, the loot and ring rules, every hook, limits |
 | [progress.md](progress.md) | What is proven, what is open, what to do next |
 | [prior-work.md](prior-work.md) | How others did it and which problems they have |
 | [why-soe102-crashes.md](why-soe102-crashes.md) | The proven crash in FuSoYa's patch, what was ruled out, what is still unexplained |

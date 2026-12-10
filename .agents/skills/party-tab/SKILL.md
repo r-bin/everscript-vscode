@@ -1,0 +1,66 @@
+---
+name: party-tab
+description: Use when touching the Party tab (games/evermore/party-tab): the party setup, its notes, the ROM its Play button builds, the two-player mode with its loot and ring rules, or a second controller.
+applyTo: "src/games/evermore/party-tab/**"
+---
+
+# Party tab
+
+Read first: [README](../../../src/games/evermore/party-tab/README.md) (what the tab and its ROM do) and, for anything with two
+players, [two-player-mode.md](../../../docs/2p/two-player-mode.md) (play, rules, hooks, memory, limits).
+
+## One change, four places
+
+A choice of the setup is one fact told four times. Change them together:
+
+1. `model/setup.ts`: the field, its vanilla default, and reading it in `readSetup` (a stored setup may be older or broken).
+2. `model/rom.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
+3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
+4. `webview/party-view.dom.ts`: the control, and its one-line explanation in plain words.
+
+The vanilla setup must still build the vanilla ROM byte for byte (`party-rom.test.mts`).
+
+## A new rule (who may do what)
+
+Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), vanilla by default.
+
+- `ruleTables` turns a rule into one word per character: player 1's Boy and Dog, player 2's Boy and Dog. The code only looks up;
+  never branch on a rule in the `.asm`.
+- Find the **one** place where the game asks the question (loot: three script operands; rings: the request word `$05A9`).
+  If there are many, the rule is not ready to build: say so in a note with `play: false`.
+- Scripts that ask the same question for another reason must keep the true answer.
+
+## The two-player code (`two-players.asm`)
+
+- The game's pad words `$0EC6` and `$0104` hold the pad of whoever acts (`CTX`). Do not patch readers; switch `CTX` with
+  `set_ctx` around the code that acts, and put the old value back.
+- Set `BUSY` while you change the words yourself: the NMI fires in the middle.
+- Entry state: A/X/Y 16 bits, direct page 0. Know the data bank at your hook: `DB=7E` routines need `phb : pea $7E7E : plb : plb`.
+- A hook must replace whole instructions and return with the registers and flags the next one reads. Count the bytes of a
+  skip by hand: one too many hung the boot. To find a bad hook, take hooks out of `HOOKS` one at a time.
+- One script at a time per interaction: two loot or sign scripts share the words they pass on (`partner_acts`).
+- The game's script allocator overwrites a running script when all 20 slots are in use; leave slots free.
+- The empty ROM ends at `TWO_PLAYERS.end`; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
+  [unused-wram.md](../../../docs/unused-wram.md).
+- Derive everything from the game. Never read or copy the older two-player patches (`AGENTS.md` §0.1).
+
+## Second controller in the built-in emulator
+
+`core/emulator/gamepad.ts` knows no game: a ROM that carries the text `TWO_PADS_MARK` (`platform/snes/pads.ts`) switches it on, EMULATION > *Second
+controller* does it by hand. Two gamepads: the first is player 1's. One: it is player 2's, player 1 has the keyboard. None:
+player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`platform/tas/movie.ts`).
+
+## Testing
+
+| What | Command |
+|---|---|
+| Setup, notes, ROM bytes | `node --test tests/memory/party-setup.test.mts tests/memory/party-rom.test.mts` |
+| Play: every act's start, join, swap, rings, loot | `npm run govern -- -- node tests/debugger/party-play.test.mts` (15 s) |
+| The tab, with pictures | `PARTY_TAB_SHOT=<dir outside the repo> node tests/memory/party-tab.test.mts` |
+| The emulator's second controller | `node tests/debugger/second-pad.test.mts` |
+
+- Run `npm run build:ts` first; tests read `dist/`.
+- In a script test, place characters by writing `+$1A`/`+$1C` of `$7E:4E89` (Boy) and `$7E:4F37` (Dog), the camera's character first, and
+  wait for the camera: a player off screen is walked back by the AI and ignores its pad.
+- Our snes9x core does not stop at a crash. Break on `$8C:E8BC`, `$80:885E`, `$80:885F`, or repeat it in MesenCE, which needs its
+  second pad switched on (`reference-emulators` skill).

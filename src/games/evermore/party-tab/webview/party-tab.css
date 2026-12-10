@@ -147,3 +147,9 @@
   .pty-main, .pty-side { overflow: visible; }
   .pty-split { display: none; }
 }
+
+/* ── Rules for two players ── */
+.pty-rules { display: flex; flex-direction: column; gap: var(--ui-s-3); padding: var(--ui-s-4) var(--ui-s-5); border-top: 1px solid var(--ui-line); }
+.pty-rule { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s-2) var(--ui-s-4); }
+.pty-rule .pty-label { min-width: 150px; }
+.pty-rule .pty-hint { margin: 0; flex: 1 1 260px; }

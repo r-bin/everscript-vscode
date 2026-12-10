@@ -24,22 +24,26 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         out.push({ level, member, text, doc, ...(level === 'code' || level === 'data' ? { play } : {}) });
     };
     const theBoy = s.members.slice(0, partySize(s)).findIndex((m) => m.role === 'boy');
-    const theDog = s.members.slice(0, partySize(s)).findIndex((m) => m.role === 'dog');
     const size = partySize(s), party = s.members.slice(0, size);
     const boys = party.filter((m) => m.role === 'boy').length, dogs = size - boys;
+    // Whoever lives in the Dog's record: the Dog, or the second of two boys.
+    const theDog = size === 2 && !dogs ? 1 : party.findIndex((m) => m.role === 'dog');
 
     if (!boys) add('problem', null, 'Nobody is the Boy. The scripts move the Boy and wait for him hundreds of times, so the story would stop.', 'docs/2p/features.md');
-    if (s.players > 1) add('code', null, `${s.players} players: joining, leaving, a shared camera, and dialogs that belong to whoever started them.`, 'docs/2p/README.md');
+    if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, the camera follows one of them, and a text answers to whoever started it.', 'docs/2p/two-player-mode.md', true);
+    if (s.players > 1 && (s.rules.loot !== 'role' || s.rules.rings !== 'role')) add('code', null, 'Own rules for looting and ring menus.', 'docs/2p/two-player-mode.md', true);
+    if (s.players > 2) add('code', null, `Players 3 ${s.players > 3 ? 'and 4 have' : 'has'} no character: the game knows two.`, 'docs/2p/two-boys.md');
     if (s.players > 2) add('code', null, 'More than 2 pads need a multitap. The built-in emulator has none yet.', 'docs/plans/multiplayer-mod.md');
     if (size > 2) add('code', null, `${size - 2} more than the two characters the engine knows: extra records, hidden in cutscenes, with colors taken from the enemies.`, 'docs/2p/two-boys.md');
-    if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place; scripts still see the Dog.", 'docs/2p/two-boys.md');
+    if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength, bite and sniffing. Scripts still see the Dog.", 'docs/2p/two-boys.md', true);
     if (dogs > 1) add('code', null, `${dogs} Dogs: the game has one Dog record and one form at a time, so they would share it.`, 'docs/2p/features.md');
 
     party.forEach((m, i) => {
+        const asDog = m.role === 'dog' || i === theDog;
         const swapped: string[] = [], foreign = new Map<FormId, string[]>();
         m.forms.forEach((form, a) => {
             if (form === (m.role === 'boy' ? BOY_FORM : VANILLA_DOG[a])) return;
-            if (m.role === 'dog' && form.startsWith('dog:')) swapped.push(ACTS[a].name);
+            if (asDog && form.startsWith('dog:')) swapped.push(ACTS[a].name);
             else foreign.set(form, (foreign.get(form) ?? []).concat(ACTS[a].name));
         });
         if (swapped.length) add('data', i, `Another Dog form in ${list(swapped)}: that act's entry in the form table.`, 'knowledge: dog_load_form', i === theDog);
@@ -47,16 +51,16 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         const alike = new Map<string, string[]>();
         for (const [form, acts] of foreign) {
             const f = facts(form), name = f?.name ?? (form.startsWith('char:') ? 'Creature #' + form.slice(5) : form), where = list(acts);
-            if (m.role === 'boy' && BOY_RECOLORS.includes(form)) {
+            if (!asDog && BOY_RECOLORS.includes(form)) {
                 add('code', i, `${name} as the Boy in ${where}: the Boy in other colors, whatever he holds. A short routine picks them by act; every weapon takes these colors too.`, 'knowledge: boy_load_weapon', i === theBoy);
                 continue;
             }
-            if (m.role === 'boy') {
+            if (!asDog) {
                 add('code', i, `${name} as the Boy in ${where}: every weapon loads the Boy's own animations, so this body would have no weapon swings.`, 'knowledge: boy_load_weapon');
                 continue;
             }
             if (form === BOY_FORM) {
-                add('code', i, `The Boy as the Dog in ${where}: his swings come from his weapons, so this body would have no attack.`, 'knowledge: boy_load_weapon');
+                add('data', i, `The Boy as the Dog in ${where}: he holds a sword, whatever weapon the Boy has, and hits as hard as the Dog.`, 'knowledge: dog_load_form', i === theDog);
                 continue;
             }
             if (CRASHING_BODIES.includes(form)) {
@@ -77,7 +81,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         const locked = (r: Ring) => !m.rings.includes(r);
         const own: readonly Ring[] = m.role === 'dog' ? ['options'] : ['weapons', 'alchemy', 'items', 'options'];
         const shut = own.filter(locked);
-        if (shut.length) add('data', i, `Locked: ${list(shut.map((r) => RINGS[r]))}. ${shut.length === own.length ? 'The ring does not open at all.' : 'Cycling through the rings skips it.'}`, 'knowledge: RING_FLOWS', i === theBoy || i === theDog);
+        if (shut.length) add('data', i, `Locked: ${list(shut.map((r) => RINGS[r]))}. ${shut.length === own.length ? 'The ring does not open at all.' : 'Cycling through the rings skips it.'}`, 'knowledge: RING_FLOWS', i === theBoy || (m.role === 'dog' && i === theDog));
         // Both sit behind another menu: Call Beads are items, Equipment is a page of the options.
         const inner = RING_IDS.filter((r) => locked(r) && (r === 'armor' ? !locked('options') : r === 'beads' && m.role === 'boy' && !locked('items')));
         if (inner.length) add('code', i, `${list(inner.map((r) => RINGS[r]))} locked alone: not a ring of its own in the game, so the menu behind it has to learn it.`, 'knowledge: RING_FLOWS');
@@ -99,10 +103,14 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
             for (const b of fresh) add('code', i, `${name(b)}: "${ACTIONS[m.buttons[b]]}" is not in the game.`);
             const control = BUTTONS.filter((b) => m.buttons[b] === 'camera');
             if (control.length > 1) add('code', i, `Taking control on ${list(control.map(name))}: the game knows one button for it.`, 'knowledge: joypad_sequence_matcher');
-        } else if (changed.length) add('code', i, `Own buttons (${changed.map(name).join(', ')}): part of reading this pad.`, 'knowledge: ACTION_BUTTON, RUN_BUTTON');
+        } else {
+            const fresh = changed.filter((b) => m.buttons[b] === 'recast'), moved = changed.filter((b) => m.buttons[b] !== 'recast');
+            if (moved.length) add('code', i, `Own buttons (${moved.map(name).join(', ')}): translated before the game reads them. Inside a menu the buttons stay as they are.`, 'docs/2p/two-player-mode.md', i === 1);
+            if (fresh.length) add('code', i, `${list(fresh.map(name))}: "${ACTIONS.recast}" is not in the game.`);
+        }
     });
     const casters = party.filter((m, i) => isHuman(s, i) && m.rings.includes('alchemy')).length;
-    if (casters > 1) add('code', null, `${casters} players can cast. Effects may overlap, but only one ring is open at a time: the game pauses while someone chooses.`, 'docs/2p/casting-and-targeting.md');
+    if (casters > 1) add('code', null, `${casters} players can cast. Effects may overlap, but only one ring is open at a time: the game pauses while someone chooses.`, 'docs/2p/casting-and-targeting.md', s.players === 2);
     if (!out.length) add('vanilla', null, 'This is the game as it is.');
     const order: Level[] = ['problem', 'code', 'data', 'vanilla'];
     return out.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));

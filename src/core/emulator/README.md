@@ -75,6 +75,10 @@ hidden, left side bar, right side bar or bottom bar. Only the bottom bar shows a
 the menu tab (usual card size, no header, fewer columns, buttons as menu rows, the panel's rows
 selectable - see `menu/README.md`) and the side bars are leaner.
 
+**Second controller** (`gamepad.ts`, off by default): EMULATION > *Second controller*, or by itself for a ROM that carries the text
+`TWO_PADS_MARK`. With two gamepads the first is player 1's; a single one is player 2's; the keys are `PLAYER_TWO_KEYS` (fixed, and a key
+player 1 is bound to stays player 1's). The setting is not saved. Recordings note changes of pad 2 as `P|` lines.
+
 - A side bar is drawn over the picture, as narrow as its content and at most a third of the
   screen, in a compact read-only form (`emulator-panels.css`: no buttons, filters, legend or
   lookup, fewer columns). One panel per side: placing another one there hides the first.

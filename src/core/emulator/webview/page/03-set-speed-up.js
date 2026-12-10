@@ -104,6 +104,8 @@
       if (e.repeat) return;
       const bit = (typeof dynamicKeyToBit !== 'undefined' && dynamicKeyToBit[e.key]) ? dynamicKeyToBit[e.key] : KEY_MAP[e.key];
       if (bit) { keyInput |= bit; e.preventDefault(); return; }
+      const bitTwo = secondPadOn && !e.metaKey && !e.ctrlKey ? EmuPad.playerTwoBit(e.key, SNES_BIT_MASKS) : 0;
+      if (bitTwo) { keyInputTwo |= bitTwo; e.preventDefault(); return; }
       // The Rewind key (Backspace unless rebound; when no pad button is bound to it): tas/03-tas-rewind.js.
       if (e.key === ((typeof userKeyMap !== 'undefined' && userKeyMap.Rewind) || 'Backspace')) { tasRewind(); e.preventDefault(); }
     });
@@ -116,11 +118,12 @@
       if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
       const bit = (typeof dynamicKeyToBit !== 'undefined' && dynamicKeyToBit[e.key]) ? dynamicKeyToBit[e.key] : KEY_MAP[e.key];
       if (bit) keyInput &= ~bit;
+      keyInputTwo &= ~EmuPad.playerTwoBit(e.key, SNES_BIT_MASKS);
     });
     // Focus left the panel (a debugger stop focuses the editor): the key-ups go
     // elsewhere, so release everything instead of holding e.g. Start forever.
-    window.addEventListener('blur', () => { keyInput = 0; });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) keyInput = 0; });
+    window.addEventListener('blur', () => { keyInput = 0; keyInputTwo = 0; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { keyInput = 0; keyInputTwo = 0; } });
 
     function applyLaunchPreset(preset) {
       if (!preset || preset === 'default') return;
@@ -244,6 +247,7 @@
         persistSramIfNeeded();
         if (typeof gameRomReset === 'function') gameRomReset();
         if (typeof emuGateRom === 'function') emuGateRom(romData);
+        secondPadOnBoot(romData);
         romStage('core start begin');
         cdlBeforeRomChange();
         tasSnapshot();   // the session ends here: keep where it stood, so it can be continued

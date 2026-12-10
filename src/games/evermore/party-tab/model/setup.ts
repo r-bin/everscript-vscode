@@ -79,8 +79,19 @@ export interface Member {
     buttons: Record<Button, Action>;
     rings: Ring[];
 }
+/** What decides who loots and whose ring menu opens, with two players. */
+export const RULES = {
+    role: 'Boy or Dog',
+    player: 'Player 1 or 2',
+    everyone: 'Everyone',
+} as const;
+export type Rule = keyof typeof RULES;
+export interface PartyRules { loot: Rule; rings: Rule }
+/** The game's own: the Boy loots, and each opens the menu of the character played. */
+export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role' };
+
 /** `members` always holds four; `players` of them have a pad, and the party shows at least two. */
-export interface PartySetup { players: number; members: Member[] }
+export interface PartySetup { players: number; members: Member[]; rules: PartyRules }
 
 export const MAX_PLAYERS = 4;
 /** The party on screen: every player, and the AI partner when only one plays. */
@@ -90,19 +101,17 @@ export const isHuman = (s: PartySetup, i: number): boolean => i < s.players;
 export const formsFor = (role: Role): FormId[] => (role === 'boy' ? ACTS.map(() => BOY_FORM) : [...VANILLA_DOG]);
 export const ringsFor = (role: Role): Ring[] => (role === 'boy' ? [...RING_IDS] : [...VANILLA_DOG_RINGS]);
 
-/** Pad 1 as in vanilla (Configuration 1); pads 2 and up as docs/2p/features.md proposes. */
+/** Pad 1 as in vanilla (Configuration 1); the others the same, and Start to join. */
 export function buttonsFor(pad: number): Record<Button, Action> {
-    const first = pad === 0;
     return {
-        b: 'attack', a: 'run', y: 'ownRing', x: first ? 'otherRing' : 'none',
-        l: first ? 'sniff' : 'none', r: first ? 'sniff' : 'none',
-        select: 'camera', start: first ? 'none' : 'join',
+        b: 'attack', a: 'run', y: 'ownRing', x: 'otherRing', l: 'sniff', r: 'sniff',
+        select: 'camera', start: pad === 0 ? 'none' : 'join',
     };
 }
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
 const party = (players: number, second: Member = member('dog', 1)): PartySetup =>
-    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)] });
+    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)], rules: { ...VANILLA_RULES } });
 
 /** Bodies of the creature preset, by character record: a different creature as the Dog in each act. */
 const CREATURES: FormId[] = ['dog:10', 'char:89', 'char:98', 'char:62', 'char:85'];
@@ -129,9 +138,11 @@ const isForm = (v: unknown): v is FormId => typeof v === 'string'
 /** A setup from storage: anything missing or unknown becomes its default. */
 export function readSetup(raw: unknown): PartySetup {
     const base = party(1), r = obj(raw), list = Array.isArray(r.members) ? r.members : [];
-    const n = Number(r.players);
+    const n = Number(r.players), rules = obj(r.rules);
+    const rule = (v: unknown): Rule => (Object.keys(RULES).includes(String(v)) ? v as Rule : 'role');
     return {
         players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : 1,
+        rules: { loot: rule(rules.loot), rings: rule(rules.rings) },
         members: base.members.map((d, i) => {
             const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);
             const role: Role = m.role === 'boy' || m.role === 'dog' ? m.role : d.role;

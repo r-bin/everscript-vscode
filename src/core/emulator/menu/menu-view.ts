@@ -228,6 +228,14 @@ ${parts.panelsHtml || ''}
                 <span class="menu-action-pill">[B] Rewind</span>
               </div>
             </div>
+            <div class="menu-row" data-row="9" data-action="toggle-second-pad" title="Player 2: a second gamepad (the only one, while player 1 has the keyboard), or, with player 1 on the arrow keys, I J K L to move, N = B, M = A, B = Y, H = X, U = L, O = R, Y = Select, P = Start. Goes on by itself for a two-player ROM">
+              <div class="menu-row-label"><span class="menu-row-cursor">&gt;</span> Second controller</div>
+              <div class="menu-row-value">
+                <button class="menu-stepper-btn" data-step="-1" type="button">&lt;</button>
+                <span id="menu-val-second-pad" class="menu-pill">OFF</span>
+                <button class="menu-stepper-btn" data-step="1" type="button">&gt;</button>
+              </div>
+            </div>
           </div>
 
           <!-- Tab 6: CONTROLS -->

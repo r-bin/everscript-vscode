@@ -40,6 +40,9 @@
  * when in sync, and a drifted replay is not quietly corrected); without its own state it loads the data.
  * Frames keep counting through a rewind: an event's frame is the number of frames emulated before it.
  *
+ * The second controller (v0.554.0): "P|<hex4>" = what pad 2 holds from this frame on, in the bits of the pad word; 0
+ * until a line says otherwise. It is said again after every Z line, so a replay may start from any state.
+ *
  * Save states (v0.317.0) ride along in the same file as "Z|<base64 of the gzipped saveState() buffer>"
  * lines, at the boundary where the page took them (tas/resume.ts; at most one per STATE_EVERY frames).
  * Replaying ignores them (they change nothing); movieStates() lists them so a tool can start from one
@@ -67,6 +70,7 @@ type MovieEvent =
     | { kind: 'S'; crc: number }
     | { kind: 'T'; crcs: Record<string, number> }
     | { kind: 'W'; addr: number; bytes: number[] }
+    | { kind: 'P'; pad: number }
     | { kind: 'K'; n: number }
     | { kind: 'L'; n: number; data: string };
 type PlacedEvent = MovieEvent & { frame: number };
@@ -133,6 +137,7 @@ const spacesLine = (crcs: Record<string, number>): string => 'T|' + SPACES.map((
 function parseEvent(line: string): MovieEvent | null {
     const parts = line.trim().split('|');
     if (parts[0] === 'R') return { kind: 'R' };
+    if (parts[0] === 'P' && /^[0-9A-F]{4}$/i.test(parts[1] || '')) return { kind: 'P', pad: parseInt(parts[1], 16) };
     if (parts[0] === 'K' && /^\d+$/.test(parts[1] || '')) return { kind: 'K', n: parseInt(parts[1], 10) };
     if (parts[0] === 'L' && /^\d+$/.test(parts[1] || '')) return { kind: 'L', n: parseInt(parts[1], 10), data: parts[2] || '' };
     if (parts[0] === 'S' && /^[0-9A-F]{8}$/i.test(parts[1] || '')) return { kind: 'S', crc: parseInt(parts[1], 16) >>> 0 };
@@ -172,7 +177,7 @@ function movieStates(text: string): { frame: number; data: string; skip: number 
             count += star < 0 ? 1 : Math.max(1, parseInt(line.slice(star + 1), 10) || 1);
             seen = 0;
         } else if (c === 'Z') out.push({ frame: count, data: line.slice(2).trim(), skip: seen });
-        else if ('WRSTKL'.includes(c) && c && parseEvent(line)) seen++;
+        else if ('WRSTKLP'.includes(c) && c && parseEvent(line)) seen++;
     }
     return out;
 }
@@ -221,7 +226,7 @@ function parseMovie(text: string, fileName?: string) {
             const n = star < 0 ? 1 : Math.max(1, parseInt(body.slice(star + 1), 10) || 1);
             for (let i = 0; i < n; i++) { if (count >= pads.length) break; pads[count++] = pad; }
         }
-        else if (c && 'WRSTKL'.includes(c)) {
+        else if (c && 'WRSTKLP'.includes(c)) {
             const ev = parseEvent(line);
             if (ev) events.push({ frame: count, ...ev });
         }

@@ -8,6 +8,9 @@
 //
 // State owned: `_cache` (the pictures, for one ROM buffer).
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { sourceDir } from '../../../platform/source-dir';
 import * as maps from '../maps';
 import { DOG_FORMS, readSetup, ACTS } from './model/setup';
 import type { Ring } from './model/setup';
@@ -76,6 +79,9 @@ function ringIcons(rom: Rom): PartyIndex['rings'] {
     return out;
 }
 
+/** The two-player mode's code, read when a ROM is built. */
+export const twoPlayersAsm = (): string => readFileSync(join(sourceDir(__dirname), 'model', 'two-players.asm'), 'utf8');
+
 /** Play starts in the picked act; an export is the whole game from its beginning. */
 function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
     const target: ExportTarget = msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play';
@@ -84,7 +90,7 @@ function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
         const raw = deps.loadRom();
         if (!raw) throw new Error('Load a Secret of Evermore ROM first (Switch ROM).');
         const act = target === 'play' && Number.isInteger(msg.act) ? Number(msg.act) : null;
-        const { rom, report } = buildPartyRom(raw, readSetup(msg.setup), act);
+        const { rom, report } = buildPartyRom(raw, readSetup(msg.setup), act, twoPlayersAsm());
         reply({ report, saved: deps.deliver(rom, 'party', target) });
     } catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
 }

@@ -1,6 +1,7 @@
 # Evermore multiplayer mod — design draft
 
-**Status: draft for discussion (2026-10-26). Nothing is built yet.** A co-op mod for the US
+**Status: draft for discussion (2026-10-26). Two players are built since v0.554.0, in this repository:
+[two-player-mode.md](../2p/two-player-mode.md).** A co-op mod for the US
 Evermore ROM. It builds on what FuSoYa's *2 Player Edition* v1.02 (`soe102`) showed works and
 fixes what breaks in it. The analysis of that patch: [`soe-2player-patch-analysis.md`](../soe-2player-patch-analysis.md)
 (read its corrections box first). The mod itself would live next to the hotkey hack in the

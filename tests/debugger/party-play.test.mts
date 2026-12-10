@@ -1,5 +1,6 @@
 // Emulator: the Party tab's Play ROM in the bundled snes9x2005 core: each act starts on its own,
-// its creature Dog can be controlled, walks and hurts by touch if its kind does, the Boy keeps his act's colors through weapon changes, and moved buttons and locked rings take effect.
+// its creature Dog can be controlled, walks and hurts by touch if its kind does, the Boy keeps his act's colors through weapon changes, moved buttons and locked rings take effect,
+// and two players have a controller each, under the chosen rules.
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,6 +11,8 @@ const require = createRequire(import.meta.url);
 const path = require('../../dist/games').romPath('evermore');
 const { busU16 } = require('../../dist/platform');
 const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/model/setup');
+const { TWO_PLAYERS_RAM } = require('../../dist/games/evermore/party-tab/model/two-players');
+const ASM = readFileSync(new URL('../../src/games/evermore/party-tab/model/two-players.asm', import.meta.url), 'utf8');
 const { buildPartyRom, MASK, STARTS } = require('../../dist/games/evermore/party-tab/model/rom');
 
 const CORE = join(import.meta.dirname, '../../src/core/emulator/core/snes9x2005-wasm/snes9x_2005.js');
@@ -28,7 +31,7 @@ async function main(): Promise<void> {
     const tap = (pad: number) => { run(6, pad); run(50); };
     const spot = (entity: number) => [word(0x7e0000 + entity + 0x1a), word(0x7e0000 + entity + 0x1c)];
     const start = (setup: object, act: number) => {
-        const { rom } = buildPartyRom(vanilla, setup, act), p = core._my_malloc(rom.length);
+        const { rom } = buildPartyRom(vanilla, setup, act, ASM), p = core._my_malloc(rom.length);
         g.HEAPU8.set(rom, p); core._startWithRom(p, rom.length, 44100); core._my_free(p);
         run(820);
         assert.strictEqual(word(ROOM), STARTS[act].room, `act ${act}: the room`);
@@ -106,6 +109,60 @@ async function main(): Promise<void> {
     start(s, 1);
     tap(MASK.l); assert.strictEqual(word(RING), 0, 'every ring locked: none opens');
     console.log('  ✓ buttons and rings');
+    twoPlayers({ core, word, start });
+}
+
+type Deck = { core: any; word: (a: number) => number; start: (setup: object, act: number) => void };
+/** Two controllers: join, walk apart, each ring its own pad, swap, loot by the rule, leave. */
+function twoPlayers({ core, word, start }: Deck): void {
+    const CTX = 0x7e0000 + TWO_PLAYERS_RAM.ctx, P2 = 0x7e0000 + TWO_PLAYERS_RAM.p2, UP = 0x0800;
+    const run = (n: number, one = 0, two = 0) => { for (let i = 0; i < n; i++) { core._setJoypadInput(one); core._setJoypadInput2(two); core._mainLoop(); } };
+    const x = (e: number) => word(0x7e0000 + e + 0x1a);
+    const poke = (a: number, v: number) => { core._writeMemory(0x7e0000 + a, v & 0xff); core._writeMemory(0x7e0001 + a, v >> 8); };
+    const join = () => { run(5, 0, MASK.start); run(40); };
+    const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
+
+    start(preset('coop'), 1);
+    assert.strictEqual(word(P2), 0, 'the AI has the Dog until Start');
+    join();
+    assert.strictEqual(word(P2), DOG, 'player 2 joins as the Dog');
+    let boy = x(BOY), dog = x(DOG);
+    run(16, LEFT, RIGHT);
+    assert.ok(x(BOY) < boy && x(DOG) > dog, 'they walk apart at once');
+    run(20);
+    run(5, 0, MASK.y); run(60);
+    assert.notStrictEqual(word(RING), 0, 'player 2 opens a ring'); assert.strictEqual(word(CTX), 4);
+    run(5, MASK.y); run(60);
+    assert.strictEqual(word(CTX), 4, "player 1's Y does not close it");
+    run(5, 0, MASK.y); run(80);
+    assert.strictEqual(word(CTX), 0, "player 2's does");
+    join();
+    assert.strictEqual(word(P2), BOY, 'Start again swaps');
+    run(70, 0, MASK.start); run(10);
+    assert.strictEqual(word(P2), 0, 'holding it leaves');
+    console.log('  ✓ two players: join, walk, rings, swap, leave');
+
+    // A gourd north of (392, 215) in the Act 1 room; what it gives are ingredients ($22FF, a byte each).
+    const bag = () => { let n = 0; for (let a = 0x7e22ff; a < 0x7e231d; a++) n += core.readMemory(a); return n; };
+    const loots = (rule: string, who: number, player: number) => {
+        const s = preset('coop');
+        s.rules.loot = rule;
+        start(s, 1);
+        join();
+        const mine = (n: number, pad: number) => (player === 2 ? run(n, 0, pad) : run(n, pad));
+        if ((who === DOG) !== (player === 2)) join(); // swapped characters
+        const lead = word(CONTROLLED), other = who === BOY ? DOG : BOY;
+        poke(lead + 0x1a, lead === who ? 392 : 340); poke(lead + 0x1c, 215); run(150);
+        poke(who + 0x1a, 392); poke(who + 0x1c, 215); poke(other + 0x1a, 340); poke(other + 0x1c, 215); run(10);
+        mine(40, UP); run(3);
+        const before = bag();
+        mine(5, MASK.b); run(160);
+        return bag() > before;
+    };
+    assert.deepStrictEqual([loots('role', BOY, 1), loots('role', DOG, 2), loots('role', DOG, 1)], [true, false, false]);
+    assert.deepStrictEqual([loots('player', DOG, 1), loots('player', BOY, 2)], [true, false]);
+    assert.ok(loots('everyone', DOG, 2));
+    console.log('  ✓ two players: loot by the rule');
 }
 await main();
 process.exit(0);

@@ -1,6 +1,7 @@
 # Progress
 
-**Status 2026-12-10: research done, nothing built.**
+**Status 2026-12-11: two players are built** into the Party tab's ROM, Boy and Dog or two boys, with a shared bag:
+[two-player-mode.md](two-player-mode.md). Open: a playthrough, own data for the second boy, players 3 and 4.
 
 ## Proven
 
@@ -32,19 +33,19 @@ Ring requests queue by themselves; effects overlap; looting is decided by script
 
 1. [ ] **Script allocator with a limit.** With 20 running, refuse or queue. Test: the overflow table in
    [why-soe102-crashes.md](why-soe102-crashes.md) with N = 16, 19, 20 in MesenCE. Useful for every hack, not only this one.
-2. [ ] **Nobody joined = vanilla.** Pad 2 hook only; vanilla recordings replay identically.
-3. [ ] **Boy + dog**: join, leave, Select, dialog owner, one trigger per tick, placement on room entry.
+2. [ ] **Nobody joined = vanilla.** It plays the same; a vanilla recording on the two-player ROM has not been tried.
+3. [x] **Boy + dog**: join, leave, Select, dialog owner, one trigger at a time (v0.554.0). Entering a room is the game's own placement.
 4. [ ] **Trouble spots** as short tests: the inns and pyramid entrance, colosseum, pyramid switches, desert spin, skeleton
    boat, space-station question, swamp boss.
-5. [ ] **Second boy in the dog's place**, steps A–D of [two-boys.md](two-boys.md).
+5. [ ] **Second boy in the dog's place**, steps B–D of [two-boys.md](two-boys.md). The look is built, with the Dog's attack.
 6. [ ] **Players 3 and 4.**
 
 ## Decisions for the owner
 
 | Question | Recommendation |
 |---|---|
-| Tap Start swaps boy/dog, hold Start leaves? | Yes, for pads 2 and up |
-| Who loots by default? | Every boy, not the dog |
+| Tap Start swaps boy/dog, hold Start leaves? | Yes, for pads 2 and up (built so; the button is a choice in the tab) |
+| Who loots by default? | Every boy, not the dog (built so; a rule in the tab) |
 | Alchemy with two boys? | Each learns on their own |
 | What stays shared? | Money, key items, trade goods, charms |
 | Enemy HP with two players? | ×1 by default, ×1.5 and ×2 as options |

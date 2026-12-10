@@ -124,6 +124,7 @@
   "tests/debugger/recorder.test.js",
   "tests/debugger/host-watch.test.js",
   "tests/debugger/click-walk.test.js",
+  "tests/debugger/second-pad.test.mts",
   "tests/debugger/ui-log.test.js",
   "tests/terra/terra-editor-dom.test.js",
   "tests/open-evermore/tree-editor-dom.test.mts"

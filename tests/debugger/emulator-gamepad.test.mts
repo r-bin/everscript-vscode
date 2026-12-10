@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const pad = require('../../dist/core/emulator/gamepad');
+const { TWO_PADS_MARK } = require('../../dist/platform/snes/pads');
 
 let passed = 0, failed = 0;
 function test(name: string, fn: () => void) {
@@ -110,6 +111,18 @@ test('the banner names the pads or says how to wake one', () => {
     assert.match(pad.describePads([]), /press a button/);
     assert.strictEqual(pad.describePads([mk({ id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)' })]), 'Input: Keyboard & Xbox 360 Controller');
     assert.match(pad.describePads([mk({ id: 'USB Gamepad', mapping: '' })]), /USB Gamepad \(raw\)/);
+});
+
+test('the second controller: whose pad is whose, its keys, and the mark of a two-player ROM', () => {
+    assert.deepStrictEqual(pad.splitPads(['a', 'b'], false), { one: ['a', 'b'], two: [] });
+    assert.deepStrictEqual(pad.splitPads(['a'], true), { one: [], two: ['a'] }, 'player 1 has the keyboard');
+    assert.deepStrictEqual(pad.splitPads(['a', 'b', 'c'], true), { one: ['a'], two: ['b', 'c'] });
+    assert.deepStrictEqual(['i', 'N', 'p', 'v'].map((k) => pad.playerTwoBit(k, MASKS)), [MASKS.Up, MASKS.B, MASKS.Start, 0]);
+    const rom = new Uint8Array(64);
+    assert.ok(!pad.wantsTwoPads(rom));
+    rom.set(Buffer.from('E' + TWO_PADS_MARK), 53); // ends on the last byte, after a false start
+    assert.ok(pad.wantsTwoPads(rom));
+    assert.ok(!pad.wantsTwoPads(rom.slice(0, 63)));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

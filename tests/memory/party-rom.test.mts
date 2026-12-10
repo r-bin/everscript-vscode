@@ -9,6 +9,11 @@ const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/mode
 const { BOY_COLORS, BUTTON_AT, buildPartyRom, RING_FLOW } = require('../../dist/games/evermore/party-tab/model/rom');
 const { readDogForms } = require('../../dist/games/evermore/sprites/dog-forms');
 const { busU16 } = require('../../dist/platform');
+const { ruleTables } = require('../../dist/games/evermore/party-tab/model/two-players');
+const { MASK } = require('../../dist/games/evermore/party-tab/model/rom');
+const { wantsTwoPads } = require('../../dist/core/emulator/gamepad');
+const ASM = readFileSync(new URL('../../src/games/evermore/party-tab/model/two-players.asm', import.meta.url), 'utf8');
+const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
 const path = require('../../dist/games').romPath('evermore');
 const skip = path ? false : 'no Evermore ROM';
 const rom: Uint8Array = path ? Uint8Array.from(readFileSync(path)) : new Uint8Array(0);
@@ -58,11 +63,38 @@ test('buttons and rings go where the game reads them', { skip }, () => {
 
 test('every preset builds in every act; a ROM with other code there is refused', { skip }, () => {
     for (const p of PRESETS) for (let act = 0; act < 5; act++) {
-        const { rom: out, report } = buildPartyRom(rom, p.make(), act);
+        const { rom: out, report } = buildPartyRom(rom, p.make(), act, ASM);
         assert.strictEqual(out.length, rom.length);
         assert.strictEqual(report.start?.act ?? 0, act);
+        assert.strictEqual(wantsTwoPads(out), report.players === 2, p.id);
     }
     const other = rom.slice();
     other[BUTTON_AT.sniff & 0x3fffff] ^= 1;
     assert.throws(() => buildPartyRom(other, setup(), null), /unchanged US ROM/);
+});
+
+test('two players: the hooks go in, and code somebody changed is refused', { skip }, () => {
+    const { rom: out, report } = buildPartyRom(rom, preset('coop'), null, ASM);
+    assert.strictEqual(report.players, 2);
+    assert.strictEqual(out[0x00847a], 0x22, 'the pad read calls ours');
+    assert.ok(!wantsTwoPads(rom));
+    const other = rom.slice();
+    other[0x0fd05e] ^= 1;
+    assert.throws(() => buildPartyRom(other, preset('coop'), null, ASM), /unchanged US ROM/);
+});
+
+// Words per character: player 1's Boy, player 1's Dog, player 2's Boy, player 2's Dog.
+test('the rules: loot and rings by role, by player or for everyone', () => {
+    const s = preset('coop'), BOY = 0x4e89, DOG = 0x4f37;
+    const loot = (rule: string, setup = s) => ruleTables({ ...setup, rules: { ...setup.rules, loot: rule } }, MASK).LOOT_RULE;
+    const own = (rule: string, setup = s) => ruleTables({ ...setup, rules: { ...setup.rules, rings: rule } }, MASK).RING_RULE.filter((_: number, i: number) => i % 2 === 0);
+    assert.deepStrictEqual(loot('role'), [BOY, DOG, BOY, DOG]);
+    assert.deepStrictEqual(loot('player'), [BOY, BOY, DOG, DOG]);
+    assert.deepStrictEqual(loot('everyone'), [BOY, BOY, BOY, BOY]);
+    assert.deepStrictEqual(own('role'), [2, 4, 2, 4]);
+    assert.deepStrictEqual(own('player'), [2, 2, 4, 4]);
+    assert.deepStrictEqual(own('everyone'), [2, 2, 2, 2]);
+    const boys = preset('boys');
+    assert.deepStrictEqual(loot('role', boys), [BOY, BOY, BOY, BOY], 'both are Boys');
+    assert.deepStrictEqual(own('role', boys), [2, 2, 2, 2]);
 });

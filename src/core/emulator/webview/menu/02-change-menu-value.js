@@ -67,6 +67,10 @@
             setClickToWalk(delta > 0);
             playMenuSound('click_toggle');
             break;
+          case 9:
+            setSecondPad(delta > 0);
+            playMenuSound('click_toggle');
+            break;
         }
       }
     }
@@ -124,6 +128,10 @@
             break;
           case 5:
             setClickToWalk(!clickToWalk);
+            playMenuSound('click_toggle');
+            break;
+          case 9:
+            setSecondPad(!secondPadOn);
             playMenuSound('click_toggle');
             break;
           case 6:

@@ -1,11 +1,12 @@
 // Ownership: the party setup in the user's ROM: what of it is a change of tables and constants is
 // written in place (no expansion), read against what the US ROM holds there first. The one piece of
-// new code is the Boy's colors per act (`putBoyColors`).
+// new code here is the Boy's colors per act (`putBoyColors`); the two-player mode is two-players.ts.
 // Pure. What stays out is said by `assess.ts` (`Note.play`); where each address comes from: ../README.md.
 
 import { busU16, fixHiromChecksum, hiromFileOffset as fileOf } from '../../../../platform';
-import { BOY_RECOLORS, BUTTONS, CRASHING_BODIES, DOG_FORMS, partySize, VANILLA_DOG } from './setup';
+import { BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_FORMS, partySize, VANILLA_DOG } from './setup';
 import type { Action, Button, FormId, PartySetup, Ring } from './setup';
+import { putTwoPlayers } from './two-players';
 
 /** Button masks in the order of the pad register ($4218). */
 export const MASK: Record<Button, number> = { b: 0x8000, y: 0x4000, select: 0x2000, start: 0x1000, a: 0x0080, x: 0x0040, l: 0x0020, r: 0x0010 };
@@ -28,6 +29,8 @@ const EMPTY_RING = 6;
 
 /** `dog_load_form`'s table: a pointer per form request value, then 40 bytes per form. */
 const FORM_TABLE = 0x8f945d, FORM_SIZE = 40;
+/** The Boy's animations as a character record of their own: Bad Boy's, the Boy with a sword; and the Boy's colors without a weapon. */
+const BOY_BODY = 58, BOY_PALETTE = 0xad0b;
 const CHARACTERS = 0x8eb678, CHARACTER_SIZE = 74;
 /** The form's 15 animation records start here; a character record's fields for the same. */
 const FORM_ANIMS = 0x0a;
@@ -84,6 +87,8 @@ export interface PartyReport {
     /** Acts (index in `ACTS`) whose Dog has another body now, and whose Boy has other colors. */
     dogs: number[]; boys: number[];
     buttons: Button[]; rings: Ring[];
+    /** How many pads play: more than two are left out. */
+    players: number;
     /** Where it starts; null for a new game. */
     start: { act: number; room: number } | null;
 }
@@ -155,9 +160,10 @@ function putBoyColors(rom: Uint8Array, colors: number[]): void {
 /**
  * `vanilla` with what of `setup` the game can do by tables and constants. `act` starts it in that
  * act with the test kit; null leaves the game's beginning alone. Throws on any ROM but the US one.
+ * `twoPlayersAsm` is the text of two-players.asm, needed for more than one player.
  */
-export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null): { rom: Uint8Array; report: PartyReport } {
-    const rom = Uint8Array.from(vanilla), report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], start: null };
+export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null, twoPlayersAsm = ''): { rom: Uint8Array; report: PartyReport } {
+    const rom = Uint8Array.from(vanilla), report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], players: Math.min(2, setup.players), start: null };
     const put = (bus: number, was: number, now: number) => {
         if (busU16(vanilla, bus) !== was) throw new Error('This needs the unchanged US ROM: $' + bus.toString(16).toUpperCase() + ' holds something else.');
         rom.set(word(now), fileOf(bus));
@@ -167,11 +173,14 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     const entryAt = (form: number) => 0x8f0000 | busU16(vanilla, FORM_TABLE + form);
     const entryOf = (form: number) => vanilla.slice(fileOf(entryAt(form)), fileOf(entryAt(form)) + FORM_SIZE);
     const formNumber = (id: FormId) => Number(id.slice(4));
-    const party = setup.members.slice(0, partySize(setup)), dog = party.find((m) => m.role === 'dog');
+    const party = setup.members.slice(0, partySize(setup)), boys = party.filter((m) => m.role === 'boy');
+    // With two boys the second one lives in the Dog's place.
+    const dog = party.find((m) => m.role === 'dog') ?? (party.length === 2 ? boys[1] : undefined);
     dog?.forms.forEach((id, a) => {
-        if (id === VANILLA_DOG[a] || id === 'boy' || CRASHING_BODIES.includes(id)) return;
+        if (id === VANILLA_DOG[a] || CRASHING_BODIES.includes(id)) return;
         const form = formNumber(VANILLA_DOG[a]), own = entryOf(form);
-        const entry = id.startsWith('dog:') ? entryOf(formNumber(id)) : creatureEntry(vanilla, own, Number(id.slice(5)));
+        const entry = id.startsWith('dog:') ? entryOf(formNumber(id)) : creatureEntry(vanilla, own, id === BOY_FORM ? BOY_BODY : Number(id.slice(5)));
+        if (id === BOY_FORM) entry.set(word(BOY_PALETTE), 6);
         // The prologue's form has no picture for the behavior menu; any other act needs one.
         if (!entry[0] && !entry[1]) entry.set(own.subarray(0, 3), 0);
         rom.set(entry, fileOf(entryAt(form)));
@@ -181,7 +190,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     });
 
     // The Boy's body per act, as far as it is his own in other colors.
-    const boy = party.find((m) => m.role === 'boy');
+    const boy = boys[0];
     const colors = [0, ...DOG_FORMS.map(() => 0)];
     boy?.forms.forEach((id, a) => {
         if (!BOY_RECOLORS.includes(id)) return;
@@ -206,10 +215,11 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
             report.rings.push(ring);
         }
     }
-    if (dog && !dog.rings.includes('options')) dogRings = false;
+    if (dog?.role === 'dog' && !dog.rings.includes('options')) dogRings = false;
 
     // Player 1's buttons, whoever is controlled.
-    const pad = setup.members[0].buttons, m = masksOf(pad);
+    // With two pads the game's code keeps its own, and the mode translates each pad before it.
+    const pad = setup.members[0].buttons, own = masksOf(pad), m = setup.players > 1 ? { ...masksOf(buttonsFor(0)), sniff: own.sniff, camera: own.camera } : own;
     put(BUTTON_AT.attack, 0x8000, m.attack); put(BUTTON_AT.attack + 2, 0x0080, m.run);
     put(BUTTON_AT.run, 0x0080, m.run); put(BUTTON_AT.run + 2, 0x8000, m.attack);
     put(BUTTON_AT.boyOwnRing, 0x4000, boyRings ? m.ownRing : 0);
@@ -219,6 +229,8 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     put(BUTTON_AT.sniff, 0x0030, m.sniff);
     put(BUTTON_AT.control, 0x2000, m.camera);
     report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'join' && pad[b] !== 'recast');
+
+    if (setup.players > 1) putTwoPlayers(rom, setup, MASK, twoPlayersAsm);
 
     const start = act === null ? null : STARTS[act];
     if (act !== null && start) {

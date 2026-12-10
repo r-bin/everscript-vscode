@@ -103,7 +103,7 @@ Canonical files: `.agents/skills/<name>/SKILL.md` (Claude Code reads them throug
 - **Evermore data:** `open-evermore`, `open-evermore-modding`, `door-randomizer`, `door-randomizer-tools`, `map-format`, `memory-map`, `map-construction`, `map-entities`,
   `animation-script`, `alchemy-spell-mechanics`, `secret-of-evermore-engine`, `simulation`, `room-lists`
 - **Editor and UI:** `ui-kit`, `input-and-gestures`, `map-editor-rules`, `rooms-tab`, `memory-radar`, `webview-dom-safety`, `grammar-rules`,
-  `debugger-protocol`
+  `debugger-protocol`, `party-tab`
 - **Emulator and RE:** `snes-re`, `code-vfs`, `c-style`, `emulator-subsystem`, `emulator-script-debugging`, `cdl-recorder`,
   `sample-playbacks`, `ghidra-analysis`, `snes-asm-asar-patching`, `recomp`, `reference-emulators`, `replay-testing`
 

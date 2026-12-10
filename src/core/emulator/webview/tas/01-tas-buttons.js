@@ -10,6 +10,8 @@
     let tasSessionFrame = 0;     // frames since power-on
     let tasOverlayOn = false;
     let tasLastPad = 0;
+    let tasPadTwo = 0;           // the second controller as the core has it
+    let tasPadTwoNoted = 0;      // ... and as the recording last said (P line)
     let tasItems = [];
     let tasNotice = '';
     const TAS_CHECK_EVERY = 60;     // WRAM checksum (S line)
@@ -178,6 +180,15 @@
       return true;
     }
 
+    // The second controller for the frames to come; a change is an event of the recording.
+    function tasSetPadTwo(m, pad) {
+      if (pad !== tasPadTwo && typeof m._setJoypadInput2 === 'function') m._setJoypadInput2(pad);
+      tasPadTwo = pad;
+      if (pad === tasPadTwoNoted) return;
+      tasPadTwoNoted = pad;
+      tasRecordEvent('P|' + tasHex(pad, 4));
+    }
+
     // Replay: apply the events recorded at the boundary before that frame runs.
     function tasPlayEvents(m, frame) {
       const list = tasPlay.events.get(frame);
@@ -195,6 +206,8 @@
         } else if (ev.kind === 'R') {
           if (typeof m._softReset === 'function') m._softReset();
           tasRecordEvent('R|soft');
+        } else if (ev.kind === 'P') {
+          tasSetPadTwo(m, ev.pad);
         } else if (ev.kind === 'K' || ev.kind === 'L') {
           tasPlayRewindEvent(m, ev);
         } else if (ev.kind === 'S') {
@@ -273,6 +286,7 @@
       const state = HEAPU8.slice(ptr, ptr + size);
       if (typeof m._my_free === 'function') m._my_free(ptr);
       tasLastSnapshotFrame = tasSessionFrame;
+      if (tasPadTwo) tasPadTwoNoted = -1;   // a continue starts from this state: say again what the second pad holds
       vscodeApi.postMessage({ command: 'tasSnapshot', frame: tasSessionFrame, state: tasB64(state), thumb: tasThumbnail() });
     }
 
@@ -292,6 +306,8 @@
       tasSessionFrame = msg.frame;
       tasLastSnapshotFrame = msg.frame;
       tasLastPad = 0;
+      tasPadTwoNoted = 0;
+      tasSetPadTwo(getModule(), 0);
       tasPendingW = null;
       tasDesync = null;
       tasRec = { frames: msg.count, unsent: 0, lines: [], live: true, cheats: false };
@@ -347,6 +363,8 @@
       tasRewindReset(tasPlay ? tasPlay.nextMarker : 0);
       tasSessionFrame = 0;
       tasLastPad = 0;
+      tasPadTwoNoted = 0;
+      tasSetPadTwo(getModule(), 0);
       tasPendingW = null;
       tasDesync = null;
       tasInstallWriteHook(getModule());

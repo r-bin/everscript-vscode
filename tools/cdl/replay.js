@@ -93,6 +93,7 @@ function run(moviePath, romPath, opts) {
             for (const ev of (events.get(k) || []).slice(k === startFrame ? skipAtStart : 0)) {
                 if (ev.kind === 'W') { lastWrite = k; for (let i = 0; i < ev.bytes.length; i++) M.writeMemory(ev.addr + i, ev.bytes[i]); }
                 else if (ev.kind === 'R') M._softReset();
+                else if (ev.kind === 'P') M._setJoypadInput2(ev.pad);
                 else if (ev.kind === 'K' && opts.rewinds !== 'load' && wanted.has(ev.n)) own.set(ev.n, takeState(M));
                 else if (ev.kind === 'L') {
                     const st = (opts.rewinds !== 'load' && own.get(ev.n)) || require('zlib').gunzipSync(Buffer.from(ev.data, 'base64'));

@@ -32,6 +32,8 @@ higan (2020 nightly) is superseded by ares; bsnes is ares' lineage and unused.
 7. `--testRunner` runs uncapped and pins a core: always start it under `npm run govern --` (`test-discipline` §4) unless the task says to bypass the governor.
 
 ## Traps
+- **MesenCE has no second pad by default.** Start it with `--snes.port2.type=SnesController`; in Lua the port is the *third*
+  argument: `emu.setInput(buttons, 0, 1)`. Checked 2026-12-11 (`docs/2p/two-player-mode.md`).
 - **Our snes9x core runs past `STP`** (it branches instead of stopping), so a stopped CPU never shows there. Break on
   `$8C:E8BC`, `$80:885E` and `$80:885F`, or use MesenCE (`docs/2p/why-soe102-crashes.md`).
 - MesenCE `--testRunner` exited with 255 although the script called `emu.exit(0)`: read the

@@ -24,6 +24,7 @@ export function buildPartyTabHtml(): string {
         '<main class="pty-main">' +
         '<div class="pty-stage" id="pty-stage"></div>' +
         '<div class="pty-board" id="pty-board"><div class="pty-empty">Loading…</div></div>' +
+        '<section class="pty-rules" id="pty-rules" aria-label="Rules for two players" hidden></section>' +
         '<section class="pty-notes" id="pty-notes" aria-live="polite"></section>' +
         '</main>' +
         '<div class="pty-split" id="pty-split" role="separator" aria-orientation="vertical" aria-label="Resize the inspector" tabindex="0" title="Drag to resize, double-click to reset"></div>' +

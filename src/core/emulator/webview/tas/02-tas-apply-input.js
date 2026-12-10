@@ -29,6 +29,7 @@
           if (crcs) tasRecordEvent(tasSpacesLine(crcs));
         }
       }
+      if (!fromMovie) tasSetPadTwo(m, typeof secondJoypad === 'function' ? secondJoypad() : 0);
       tasRewindTick(m);
       m._setJoypadInput(pad);
       tasLastPad = pad;
@@ -106,9 +107,12 @@
       if (!c) return;
       c.style.display = tasOverlayOn && romLoaded ? 'block' : 'none';
       if (!tasOverlayOn || !romLoaded) return;
+      const two = tasPadTwo !== 0 || (typeof secondPadOn !== 'undefined' && secondPadOn);
+      if (c.width !== (two ? 476 : 236)) { c.width = two ? 476 : 236; c.style.width = c.width / 2 + 'px'; }
       const ctx = c.getContext('2d');
       ctx.clearRect(0, 0, c.width, c.height);
       tasDrawPad(ctx, 4, 40, 2, tasLastPad);
+      if (two) tasDrawPad(ctx, 244, 40, 2, tasPadTwo);
       const label = tasPlay ? 'PLAY ' + tasPlay.pos + '/' + tasPlay.count : (tasRec ? 'REC ' : '') + 'F ' + tasSessionFrame;
       ctx.font = 'bold 18px monospace';
       ctx.textBaseline = 'top';

@@ -1,8 +1,8 @@
 // Ownership: the Party tab's HTML: the stage, the act board, the notes and the inspector's three
 // pages, each from the page's state. Pure string building; party-tab.dom.ts owns the state and events.
 
-import { ACTIONS, ACTS, BUTTONS, DOG_FORMS, isHuman, partySize, RINGS, RING_IDS } from '../model/setup';
-import type { Button, FormId, PartySetup } from '../model/setup';
+import { ACTIONS, ACTS, BUTTONS, DOG_FORMS, isHuman, partySize, RINGS, RING_IDS, RULES } from '../model/setup';
+import type { Button, FormId, PartyRules, PartySetup, Rule } from '../model/setup';
 import { assess } from '../model/assess';
 import type { Level, Note } from '../model/assess';
 import type { PartyForm, PartyIndex } from '../model/pictures';
@@ -45,6 +45,30 @@ export function boardHtml(v: View): string {
     }).join('') + '</div>';
 }
 
+/** What each rule comes to, in the player's words. */
+const RULE_TEXT: Record<keyof PartyRules, { title: string; says: Record<Rule, string> }> = {
+    loot: { title: 'Loot depends on', says: {
+        role: 'Whoever plays the Boy opens gourds and picks things up. The Dog does not, as in the game.',
+        player: 'Only player 1 loots, as the Boy or as the Dog.',
+        everyone: 'Both players loot, whoever they play.',
+    } },
+    rings: { title: 'Ring menus depend on', says: {
+        role: "The ring button opens the menu of the character you play, as in the game.",
+        player: "Player 1 always opens the Boy's menus and player 2 the Dog's, whoever they play.",
+        everyone: "The ring button opens the Boy's menus for both players.",
+    } },
+};
+
+/** The rule set; only two players need one. */
+export function rulesHtml(v: View): string {
+    return (Object.keys(RULE_TEXT) as (keyof PartyRules)[]).map((k) => {
+        const now = v.setup.rules[k], t = RULE_TEXT[k];
+        return `<div class="pty-rule"><span class="pty-label" id="pty-rule-${k}">${t.title}</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-${k}">` +
+            (Object.keys(RULES) as Rule[]).map((r) => `<button type="button" class="pty-seg-btn${r === now ? ' is-sel' : ''}" data-pty-rule="${k}:${r}" data-key="rule${k}${r}" aria-pressed="${r === now}" title="${esc(t.says[r])}">${RULES[r]}</button>`).join('') +
+            `</div><span class="pty-hint">${esc(t.says[now])}</span></div>`;
+    }).join('');
+}
+
 const LEVEL: Record<Level, string> = { problem: "Won't play", code: 'New code', data: 'Table change', vanilla: 'In the game' };
 
 const notesOf = (v: View): Note[] => assess(v.setup, (id) => formOf(v, id));
@@ -85,6 +109,9 @@ function formPage(v: View): string {
 }
 
 const LABEL: Record<Button, string> = { b: 'B', a: 'A', y: 'Y', x: 'X', l: 'L', r: 'R', select: 'Select', start: 'Start' };
+
+/** The button player 2 comes in with: Start when none is set (model/two-players.ts). */
+export const joinButton = (v: View): string => LABEL[BUTTONS.find((b) => v.setup.members[1].buttons[b] === 'join') ?? 'start'];
 
 /** A pad drawn from plain shapes; a button that does something is filled. */
 function padSvg(m: PartySetup['members'][number]): string {

@@ -80,7 +80,8 @@ test('locked rings are built; Call Beads and Equipment alone, extra Dogs and oth
     assert.deepStrictEqual(out.map((n) => n.play), [false, true]);
     assert.match(out[0].text, /Call Beads and Equipment/);
     assert.match(out[1].text, /Locked: Weapons/);
-    assert.ok(notes(preset('four')).every((n) => n.play === false));
+    const four = notes(preset('four'));
+    assert.deepStrictEqual(four.map((n) => n.play), [true, false, false, false, false], 'two pads are built, players 3 and 4 are not');
     s.members[1].forms[1] = 'char:105';
     assert.strictEqual(notes(s)[0].level, 'problem');
 });

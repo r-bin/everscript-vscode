@@ -1,6 +1,7 @@
 # Two independent boys
 
 **Yes, this is possible.** Memory is not the problem; the scripts and the save are. Do it in steps that each work alone.
+Built so far (v0.554.0): the Boy's look in the dog's slot, with the Dog's attack and a shared bag ([two-player-mode.md](two-player-mode.md)).
 
 ## What exists once, and what exists per character
 

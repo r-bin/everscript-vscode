@@ -13,6 +13,21 @@
     const PAD_ACTION_MASKS = { 'Rewind': 1, 'Speed': 2 };
 
     function currentPads() { return EmuPad.connectedPads(navigator); }
+    // The second controller: its pads (EmuPad.splitPads) and keys (EmuPad.PLAYER_TWO_KEYS) are player 2's.
+    // On for a ROM that carries the mark, and by the EMULATION row; not saved.
+    let secondPadOn = false;
+    let keyInputTwo = 0;
+    function setSecondPad(on) {
+      secondPadOn = !!on;
+      keyInputTwo = 0;
+      syncMenuValuesFromRuntime();
+    }
+    function secondPadOnBoot(rom) { if (EmuPad.wantsTwoPads(rom)) setSecondPad(true); }
+    function secondJoypad() {
+      if (!secondPadOn || isMenuOpen) return 0;
+      return keyInputTwo | padSnesBits(EmuPad.splitPads(currentPads(), true).two);
+    }
+
     function padSnesBits(pads) { return EmuPad.padBits(pads, userPadMap, SNES_BIT_MASKS, padHats); }
 
     function showPadBanner(pads) {
@@ -71,8 +86,8 @@
         if ((actPressed & PAD_ACTION_MASKS.Speed) && typeof setSpeedUp === 'function') setSpeedUp(!speedUp);
       }
 
-      // When gameplay is active: Start opens the menu if enabled (doing the same as Esc).
-      const isStartHeld = !!(bits & SNES_BIT_MASKS.Start);
+      // When gameplay is active: Start opens the menu if enabled (doing the same as Esc). Player 2's is the game's.
+      const isStartHeld = !!(padSnesBits(EmuPad.splitPads(pads, secondPadOn).one) & SNES_BIT_MASKS.Start);
       if (window.startKeySuppressedUntilRelease || (typeof window.ignoreStartUntil === 'number' && performance.now() < window.ignoreStartUntil)) {
         if (!isStartHeld && (typeof window.ignoreStartUntil !== 'number' || performance.now() >= window.ignoreStartUntil)) {
           window.startKeySuppressedUntilRelease = false;
@@ -94,7 +109,7 @@
     // Held while the menu was open: not sent to the game until released (the B that closes the menu).
     let padHeldInMenu = 0;
     function gamepadJoypad() {
-      const held = padSnesBits(currentPads());
+      const held = padSnesBits(EmuPad.splitPads(currentPads(), secondPadOn).one);
       if (typeof isMenuOpen !== 'undefined' && isMenuOpen) { padHeldInMenu = held; return 0; }
       padHeldInMenu &= held;
       let bits = held & ~padHeldInMenu;
@@ -144,6 +159,7 @@
 
       setPillState('menu-val-focus', keepFocusOnBreak);
       setPillState('menu-val-start-menu', typeof startOpensMenu !== 'undefined' && startOpensMenu);
+      setPillState('menu-val-second-pad', secondPadOn);
       setPillState('menu-val-click-walk', typeof clickToWalk !== 'undefined' && clickToWalk);
       setPillState('menu-val-game-features', typeof gameFeaturesEnabled !== 'undefined' && gameFeaturesEnabled);
       const soundPill = document.getElementById('menu-val-sound');

@@ -6,8 +6,8 @@
 
 import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
 import { ACTS, formsFor, partySize, PRESETS, presetOf, readSetup, ringsFor } from '../model/setup';
-import type { Action, Button, PartySetup, Ring, Role } from '../model/setup';
-import { boardHtml, esc, formListHtml, leftOut, notesHtml, sideHtml, stageHtml } from './party-view.dom';
+import type { Action, Button, PartyRules, PartySetup, Ring, Role, Rule } from '../model/setup';
+import { boardHtml, esc, formListHtml, joinButton, leftOut, notesHtml, rulesHtml, sideHtml, stageHtml } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
 
 const SIDE = { min: 280, max: 560, start: 340 };
@@ -37,6 +37,8 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         $('pty-stage').innerHTML = noRom
             ? `<div class="pty-empty">${esc(noRom)} <button type="button" class="pty-btn" id="pty-switch-rom">Switch ROM…</button></div>` : stageHtml(v);
         $('pty-board').innerHTML = boardHtml(v);
+        $('pty-rules').hidden = v.setup.players < 2;
+        $('pty-rules').innerHTML = rulesHtml(v);
         $('pty-notes').innerHTML = notesHtml(v);
         $('pty-side').innerHTML = sideHtml(v);
         if (key) pane!.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
@@ -59,6 +61,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         else if (t.id === 'pty-undo' && undo) { v.setup = undo; undo = null; changed(); }
         else if (t.id === 'pty-all') { m.forms = m.forms.map(() => m.forms[v.act]); changed(); }
         else if (d.ptyPlayers) { v.setup.players = Number(d.ptyPlayers); changed(); }
+        else if (d.ptyRule) { const [k, r] = d.ptyRule.split(':'); v.setup.rules[k as keyof PartyRules] = r as Rule; changed(); }
         else if (d.ptyMember) { v.sel = Number(d.ptyMember); render(); }
         else if (d.ptyAct) { v.act = Number(d.ptyAct); render(); }
         else if (d.ptyCell) { [v.sel, v.act] = d.ptyCell.split(':').map(Number); v.page = 'form'; render(); }
@@ -123,6 +126,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             const out = leftOut(v), start = msg.report.start;
             status(exportDoneText(msg.target) + (msg.target === 'play' ? '' : ' to ' + msg.saved) +
                 (start ? `: starts in ${ACTS[start.act].name}, no damage taken` : ': a new game') +
+                (msg.report.players > 1 ? '. Player 2 joins with ' + joinButton(v) + ' on the second controller (P on the keyboard)' : '') +
                 (out ? `. ${out === 1 ? 'One choice is' : out + ' choices are'} left out, marked below.` : '.'));
         } else if (msg.command === 'partyCopied') {
             $('pty-copy').textContent = 'Copied';

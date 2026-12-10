@@ -54,6 +54,11 @@ test('frame lines run-length encode and expand; T lines round-trip', () => {
     assert.strictEqual(crcs.sram, 0, 'a cartridge without SRAM checksums as 0');
 });
 
+test('P lines: what the second controller holds, at their frame', () => {
+    const m = movie.parseMovie(movie.evsmvHeader({ rom: 'x', romSha256: '', started: 't' }) + 'F|....\nP|8000\nF|....\nP|0000\nP|zz\nF|....\n', 'a');
+    assert.deepStrictEqual(m.events, [{ frame: 1, kind: 'P', pad: 0x8000 }, { frame: 2, kind: 'P', pad: 0 }]);
+});
+
 test('event lines parse into the boundary they sit on; version 1 movies still load', () => {
     const text = movie.evsmvHeader({ rom: 'x', romSha256: '', started: 't' }) + [
         'W|7E4ECF|00FF', 'F|....', 'F|B...', 'W|7E0010|01', 'R|soft', 'S|0000ABCD', 'F|....',

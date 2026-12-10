@@ -9,6 +9,8 @@
 // ('a<axis>+' / 'a<axis>-') or a hat direction ('h<axis>up' ...), and the cross is also read from the
 // left stick and from any hat, always. getGamepads() can throw (a permissions policy): then no pad.
 
+import { TWO_PADS_MARK } from '../../platform/snes/pads';
+
 /** What the page reads of a Gamepad (navigator.getGamepads()). */
 export interface PadLike {
     readonly id: string;
@@ -137,4 +139,37 @@ export function describePads(pads: ReadonlyArray<PadLike>): string {
     if (!pads.length) return 'Input: Keyboard (no gamepad yet: press a button on it)';
     const names = pads.map((p) => (p.id || 'Gamepad').replace(/\s*\(.*$/, '').slice(0, 28) + (p.mapping === 'standard' ? '' : ' (raw)'));
     return 'Input: Keyboard & ' + names.join(', ');
+}
+
+// ---- the second controller (off unless switched on, or the ROM asks for it)
+
+/** Does the ROM ask for two controllers? */
+export function wantsTwoPads(rom: Uint8Array): boolean {
+    const first = TWO_PADS_MARK.charCodeAt(0);
+    for (let at = rom.indexOf(first); at >= 0; at = rom.indexOf(first, at + 1)) {
+        let k = 1;
+        while (k < TWO_PADS_MARK.length && rom[at + k] === TWO_PADS_MARK.charCodeAt(k)) k++;
+        if (k === TWO_PADS_MARK.length) return true;
+    }
+    return false;
+}
+
+/** Player 2 on the keyboard: the right hand's letters. A key player 1 is bound to stays player 1's. */
+export const PLAYER_TWO_KEYS: Readonly<Record<string, string>> = {
+    Up: 'i', Down: 'k', Left: 'j', Right: 'l', B: 'n', A: 'm', Y: 'b', X: 'h', L: 'u', R: 'o', Select: 'y', Start: 'p',
+};
+
+/** The SNES button bit of a key for player 2; 0 for any other key. */
+export function playerTwoBit(key: string, masks: BitMasks): number {
+    const name = Object.keys(PLAYER_TWO_KEYS).find((n) => PLAYER_TWO_KEYS[n] === key.toLowerCase());
+    return name ? masks[name] : 0;
+}
+
+/**
+ * Who plays on which pad. One player: every pad together. Two: a single pad is player 2's (player 1 has the
+ * keyboard); with more, the first one the browser lists is player 1's.
+ */
+export function splitPads<P>(pads: readonly P[], two: boolean): { one: P[]; two: P[] } {
+    if (!two) return { one: [...pads], two: [] };
+    return pads.length < 2 ? { one: [], two: [...pads] } : { one: [pads[0]], two: pads.slice(1) };
 }
