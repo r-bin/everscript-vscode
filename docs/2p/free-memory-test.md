@@ -33,6 +33,8 @@ one byte on purpose was reported.
 
 ## Rules for using it
 
+The short version; addressing, scripts and a suggested split are in [unused-wram.md](../unused-wram.md).
+
 1. **The boot code clears the range**, at power-on and each time the demo loops back to the logo (`$80:8020`). Set the
    mode's data up after that, and expect zeros there.
 2. **Stay below `$7E:FFFE`.** The game reads that word all the time (`$8F:A162`: the word before the first cell of

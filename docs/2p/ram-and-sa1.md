@@ -25,7 +25,8 @@ busy rooms can hold two enemies fewer.
 | Save memory behind the four slots | ~4.9 KB | High for vanilla; other patches use it too. Slower, and it survives power-off |
 | `$7E:00E6`–`$7E:00FF` | 26 B | Vanilla never reads it. FuSoYa's patch lives here, so avoid it |
 
-Nothing else in the first 8 KB is free. `$7E:28D0`–`$7E:28FF`, suggested by the old analysis, is in use.
+Nothing else in the first 8 KB is free. Just above it, `$7E:2559`–`$7E:2833` (731 B) is. All free ranges and how to reach
+them: [unused-wram.md](../unused-wram.md). `$7E:28D0`–`$7E:28FF`, suggested by the old analysis, is in use.
 
 ## What SA-1 would change
 

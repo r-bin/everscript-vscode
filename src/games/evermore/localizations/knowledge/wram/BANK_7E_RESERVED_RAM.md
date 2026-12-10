@@ -8,4 +8,4 @@ evidence: ["cdl: 0 hits in vanilla attract/gameplay traces", "MesenCE: no read o
 ---
 20.5 KB unallocated work RAM buffer ($7E:AE00..$7E:FFFD) in Bank $7E (unused to our knowledge).
 
-> **Note**: Unused (to our knowledge: no recorded code reads or writes it). The boot code clears it at power-on and whenever the demo loops back to the logo. Free for hacks within the tested play: docs/2p/free-memory-test.md.
+> **Note**: Unused (to our knowledge: no recorded code reads or writes it). The boot code clears it at power-on and whenever the demo loops back to the logo. Free for hacks within the tested play: docs/2p/free-memory-test.md. Scripts reach it as save variables (16-bit offset from `$2258`); limits and uses: docs/unused-wram.md.

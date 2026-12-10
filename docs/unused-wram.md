@@ -1,69 +1,135 @@
-# Unused WRAM in Secret of Evermore (US)
+# Free WRAM in Secret of Evermore (US): what there is and how to use it
 
-Which WRAM the vanilla US game never seems to use, so that hacks can keep their own state
-there. **Only `$7E:ADFE–FFFD` has been tested** (2026-12-10, guard pattern: [2p/free-memory-test.md](2p/free-memory-test.md)).
-The rest is not proven free: it comes from what was recorded while
-playing (the CDL library), plus one static check. Treat each range as a candidate until a hack
-has run the stored playbacks with a guard pattern in it (see "Confirming a range" below).
+Where a hack can keep its own state in work RAM, what limits that memory has, and what it is good for. Vanilla US ROM
+only; PAL and the prototype are not covered ([evermore-releases.md](evermore-releases.md)). Tested 2026-12-10.
 
-Measured 2026-10-26 from the vanilla US CDL library
-(`cdl-library/79e7738630fff5699217ef58ecc421bc8fcbcd89/wram.flags`, recorded up to
-2026-10-25). Other releases (PAL, the prototype) are not covered (`docs/evermore-releases.md`).
+## What is free
 
-## Summary
-
-| | Bytes no recorded code touched |
-|---|---|
-| `$7E:0000–1FFF` (mirrored low RAM, direct page, stack) | **0**: nothing free |
-| `$7E:2000–FFFF` | ~28.6 KB |
-| `$7F:0000–FFFF` | ~19.4 KB |
-| **Total** | **~46.9 KB** (47,455 bytes counting only blocks of 16+ bytes) |
-| …in blocks of 64+ bytes | ~41 KB |
-| …in blocks of 256+ bytes | ~38 KB |
-
-"Untouched" means the byte's `wram.flags` entry is 0: no CPU read or write, no DMA/HDMA, no
-`$2180` port access, no script access. The boot code's DMA zeroing of both banks
-(`docs/disassembly/engine-core/boot-reset.md`, phase C) runs before recording starts, so
-every untouched byte holds `$00` after a reset.
-
-**Stale for `$7F`:** by 2026-11-08 the library had seen more play, and the biggest `$7F` gaps shrank (`$7F:8200–9743`: largest
-unbroken piece now 794 bytes; `$7F:DED0–E9AB`: 1,378). `$7E:ADFE–FFFD` is unchanged. Recount before using any `$7F` range.
-
-## Candidate blocks (128 bytes or more)
-
-Confidence is our own estimate:
-- **medium**: one large unbroken gap at the end of a known structure.
-- **low**: a gap inside a region whose use depends on the room, the enemies or the effects, so
-  content nobody played while recording may fill it.
-
-| Range | Size | Confidence | Notes |
+| Range | Size | State | Best for |
 |---|---|---|---|
-| `$7E:ADFE–FFFD` | 20,992 (20.5 KB) | high, tested | Starts right after the OAM mirror (`$7E:ABDE–ADFD`, `knowledge/wram/LOW_OAM_TABLE_BUF.md`) and runs to the top of the bank. The best candidate. See the `$7E:FFFE` note below. |
-| `$7F:8200–9743` | 5,444 | low | Inside bank `$7F`'s graphics and room buffers; a bigger room or tileset may reach it. |
-| `$7F:9750–9CE3` | 1,428 | low | Same region; a few used bytes separate it from the block above. |
-| `$7F:9CE6–9E8B` | 422 | low | Same region. |
-| `$7F:9EB0–9FFF` | 336 | low | Same region; ends on a 4 KB boundary. |
-| `$7F:C6C0–C7FF` | 320 | low | After the tile palette at `$7F:C300`. |
-| `$7F:D000–D12D` | 302 | low | |
-| `$7F:D130–D4CF` | 928 | low | |
-| `$7F:D4D2–D71D` | 588 | low | |
-| `$7F:D79E–D81D` | 128 | low | |
-| `$7F:D8ED–DA89` | 413 | low | |
-| `$7F:DA8C–DC1D` | 402 | low | |
-| `$7F:DED0–E9AB` | 2,780 | low | |
-| `$7F:E9AE–EE75` | 1,224 | low | |
-| `$7E:8000–A897` | 19 gaps of 135–628 bytes | low | Scattered between used bytes of the tilemap cache, the OBJ tile cache (`$7E:96A5`, `$7E:9727`) and other per-room tables. Probably unused slots of tables that are not always full. Avoid. |
-| `$7E:A8A0–AA50` | 433 | low | Just below the OAM mirror. |
+| `$7E:ADFE–FFFD` | 20,992 (20.5 KB) | tested | big or long-lived data: buffers, logs, copies of player data |
+| `$7E:2559–2833` | 731 | tested, less | tables and variables that code reads with short addresses |
+| `$7E:00E6–00FF` | 26 | tested, less | a few values used many times per frame |
+| `$7E:2834–28FB` | 200 | **in use**: script scratch, wiped on every room load | values that only matter inside one room |
+| Bank `$7F`, scattered | ~5.7 KB in pieces of 260–1,378 | **untested**, shrinking | avoid, see [below](#bank-7f-avoid) |
 
-The `$7E:8000–A897` gaps: `8000–80BD`, `813B–8266`, `86C8–8848`, `8AE0–8BDA`, `8C27–8D2B`,
-`8D32–8FA5`, `8FC7–906C`, `90EB–91E3`, `9247–9396`, `939B–953F`, `98B8–993E`, `9943–99FE`,
-`9A25–9AD7`, `9E3A–9F41`, `9F8E–A07E`, `A228–A2ED`, `A35E–A3ED`, `A3F2–A5F8`, `A7C6–A897`.
+"Tested" means: filled with a pattern, the game played on, the pattern stayed intact and the rest of memory did not change.
+The 20.5 KB were tested most: in MesenCE, and at 40 points of a 7-hour playthrough
+([2p/free-memory-test.md](2p/free-memory-test.md)). The two small ranges were tested on our snes9x core only: 22,942 frames
+from power-on (9 rooms) and 20 points of the same playthrough (21 rooms). In all 394 save states of that playthrough
+(108 rooms) all three ranges are zero.
 
-### `$7E:FFFE–FFFF`
+No test covers rooms, bosses or spells that nobody recorded.
 
-The last word of bank `$7E` is **read as a word by the script VM** (`wram.flags` = `$29`:
-READ | WORD | SCRIPT), and written only when the boot code clears RAM. MesenCE also shows a reader in engine code,
-`$8F:A162`: it loads `$7E:FFFE,X`, the word before entry X of `$7F:0000`, so X = 0 lands here. Keep it at `$0000`. Do not extend a hack's block over it.
+## Restrictions
+
+### For all three ranges
+
+- **Cleared at boot**, at power-on and again each time the demo loops back to the logo (`$80:8020`). They start as zeros.
+- **Kept across room loads** in the tests.
+- **Not saved.** A save slot copies only six blocks ([growable-items.md](todo/growable-items.md)), and these ranges are not
+  among them. Loading a save does not reset them either as far as we know, so a hack should set its values up itself after
+  a load.
+- **Not reserved.** Two hacks that pick the same address break each other. Known users: FuSoYa's 2-player patch
+  (`$E6–$FF`), our door-walk test harness (`$25FA–25FF`), and the [door randomizer's plan](plans/door-randomizer.md),
+  which names the big range.
+
+### How code reaches them
+
+| | `$00E6–00FF` | `$2559–2833` | `$ADFE–FFFD` |
+|---|---|---|---|
+| Direct page (`LDA $E6`) | yes, if the direct page register is 0 | no | no |
+| Short address (`LDA $2600`), data bank `$7E` | yes | yes | yes |
+| Short address, data bank `$00`/`$80` and other banks with the low-RAM mirror | yes | **no** | no |
+| Long address (`LDA $7EB000`) | yes | yes | yes |
+
+Only the first 8 KB (`$0000–1FFF`) are mirrored into other banks. Everything above needs the bank, in one of two ways:
+
+1. **Long address.** One byte and one cycle more than a short one. Works for `LDA STA ADC SBC CMP AND ORA EOR`, plain or with
+   `,X`. `INC DEC STZ LDX LDY STX STY BIT TSB TRB` and `,Y` have no long form.
+2. **Data bank `$7E`.** Set it once for the routine and restore it after:
+
+   ```asm
+   PHB
+   PEA $7E7E : PLB : PLB
+   LDY $B000,X          ; short addresses now mean bank $7E
+   INC $B002
+   PLB
+   ```
+
+   In between, short addresses no longer reach ROM tables or the hardware registers. The first 8 KB stay reachable.
+
+Vanilla code can't be moved there by changing an address if it uses direct page, or short addresses with another data bank. Such a place needs a
+hook. A hook changes the timing, so recordings made on vanilla stop matching ([sample playbacks](../.agents/skills/sample-playbacks/SKILL.md)).
+
+### How event scripts reach them
+
+**Scripts can use all of it above `$2258` as ordinary variables**, with no new code. The interpreter runs with data bank
+`$7E` and takes a 16-bit offset from `$2258`, so offset `$8DA8` is `$7E:B000`.
+
+Tested in MesenCE with a patched ROM: a script wrote a word to `$7E:B000` (opcode `$18`) and read it back (expression
+`$09`), and the next room's enter script still read the same value.
+
+- **Flags don't reach it.** A flag is a 16-bit bit number, so it ends at `$2258 + $1FFF` = `$7E:4257`. `$2559–2833` works,
+  the big range does not; use a byte or word there and mask it.
+- `$E6–$FF` lies below `$2258`. The offset might wrap around to it; not tested.
+- Not tested: whether the Everscript compiler accepts these addresses in source code.
+
+### Edges
+
+- **`$7E:FFFE–FFFF` is not free.** The game reads it constantly and expects 0: the script interpreter, and
+  engine code at `$8F:A162`, which loads `$7E:FFFE,X` (the word before entry X of `$7F:0000`, so X = 0 lands here). End a
+  block at `$FFFD`, and don't write a word to `$FFFD`.
+- `$7E:ADFD` and below is the sprite table sent to the PPU every frame. Start at `$AE00` to keep a small distance.
+- **DMA can't copy RAM to RAM.** Use `MVN` (7 cycles per byte): 500 bytes take about 8 % of a frame, calculated. DMA from
+  here to video memory works as from any RAM.
+- **The SA-1 can't see it**, as with all WRAM.
+
+## What to put where
+
+| Idea | Place | Why |
+|---|---|---|
+| Extra players' bag, alchemy and stats ([2p](2p/two-boys.md)) | big range | 514 bytes each, copied to the vanilla addresses when that player's ring or script needs them. Vanilla code stays untouched |
+| Pad state and owner for pads 2–4 | `$E6–$FF`, or the big range if FuSoYa's patch must fit too | read many times per frame |
+| Variables that last over several rooms (randomizer portals, quest counters) | big range | scripts read and write them directly; the scratch at `$2834` is wiped |
+| A few extra story flags for one session | `$2559–2833` | the only tested place that flag commands reach |
+| Queue for scripts when all 20 slots are taken | big range | a slot is 79 bytes, so ten waiting ones are under 1 KB |
+| Copy of a graphic or tilemap to change before upload | big range | one full tilemap is 2 KB; DMA can read it |
+| Debug log (script calls, damage rolls) as a ring buffer | big range | 16 bytes × 512 entries = 8 KB |
+| Anything that must survive power-off | save RAM, not here | about 4.9 KB behind the four slots are unused by vanilla |
+
+None of these is built. A suggested split of the big range, so that hacks can be combined (a proposal, nothing enforces it):
+
+| Range | Size | For |
+|---|---|---|
+| `$AE00–BDFF` | 4 KB | multiplayer |
+| `$BE00–CDFF` | 4 KB | variables for scripts and the randomizer |
+| `$CE00–EDFF` | 8 KB | buffers with a short life |
+| `$EE00–FFFD` | 4.5 KB | debugging, or spare |
+
+In an Open Evermore tree, place variables through its `wram` kind instead of picking a number, so clashes are found at build time.
+
+### Checklist for a new user of this memory
+
+1. Note the range in the table above, in the same commit.
+2. Set the values up after boot, and again after loading a save.
+3. Keep any extra work off while the hack is inactive, so vanilla recordings still match.
+4. Replay 01 in MesenCE and compare memory outside the block.
+
+## Bank `$7F`: avoid
+
+Recounted 2026-12-10 from the coverage log (recorded up to 2026-11-08). Untouched pieces of 256 bytes or more:
+
+| Range | Size | Range | Size |
+|---|---|---|---|
+| `$7F:8200–8339` | 314 | `$7F:DA8C–DC1D` | 402 |
+| `$7F:865B–880F` | 437 | `$7F:DEEA–E44B` | 1,378 |
+| `$7F:89A8–8CC1` | 794 | `$7F:E6D4–E80D` | 314 |
+| `$7F:8D6E–9018` | 683 | `$7F:E8A8–E9AB` | 260 |
+| `$7F:C6C0–C7FF` | 320 | `$7F:EA2A–ED6D` | 836 |
+
+They sit inside graphics and room buffers, so a bigger room may fill them. In October the first block still counted
+5,444 bytes in one piece; two more weeks of recorded play broke it up. The same happened to the gaps at `$7E:8000–A897`.
 
 ## Evidence and its limits
 
@@ -71,18 +137,17 @@ READ | WORD | SCRIPT), and written only when the boot code clears RAM. MesenCE a
    bosses, alchemy effects, menus or endings that nobody played are missing. Bank `$91`'s
    effect handlers, for example, were never recorded (`cdl-recorder` skill). A large gap is more
    convincing than a small one, but neither is proof.
-2. **Static check (done, partial).** No executed long-addressed instruction (`op $7E/$7F:xxxx`,
+2. **Static check (partial).** No executed long-addressed instruction (`op $7E/$7F:xxxx`,
    opcodes `$0F`, `$1F` … `$FF`, at an `EXT_OPCODE_HEAD` byte of `rom.ext`) targets any block above. The check
    cannot see absolute addressing with DB = `$7E`/`$7F`, indexed or indirect accesses, DMA
    destinations, or code that was never recorded.
 3. **Dynamic structures.** Some WRAM is a pool or buffer whose fill level depends on the
-   content (OBJ tile cache, decompression scratch, the script VM stack). The 20 KB block could
-   be the unreached top of such a buffer. Nothing recorded points that way, but the static check
-   cannot rule it out.
+   content (OBJ tile cache, decompression scratch). This is what shrank the bank `$7F` gaps. The 20 KB block could in
+   theory be the unreached top of such a buffer; no test points that way.
 
 ## Confirming a range
 
-Before a hack relies on a range:
+For a range not marked "tested" above, before a hack relies on it:
 
 1. In a test build, fill the range with a guard pattern at boot, after the DMA zeroing.
 2. Run the stored vanilla playbacks against it (`sample-playbacks` skill). Compare the guard
@@ -91,8 +156,8 @@ Before a hack relies on a range:
 3. Search unrecorded code too: absolute stores while DB = `$7E`/`$7F`, and DMA writes to
    `$2180` with `$2181–$2183` in the range.
 
-Once a range has passed, record it as a knowledge entry (`knowledge/wram/`, kind `buffer`, name
-`FREE_…`), with the playbacks used as evidence, and update this page.
+Once a range has passed, note the recordings used as evidence in its knowledge entry (`knowledge/wram/`) and update this
+page. Traps of the method: [2p/free-memory-test.md](2p/free-memory-test.md#repeating-it).
 
 ## Reproducing the numbers
 

@@ -90,6 +90,10 @@ binary operator pops the saved value and combines it with the current one. So `a
 | `$5A` / `$5B` | 0 | shop routines (`$8E:9FA8`, `$8E:9EBE`) on the current value; a small result code |
 | `$5C` | 0 | 1 when the entity in the current value has more HP (+`$2A`) than its last damage (+`$76`) |
 
+**Save and temp offsets reach the rest of bank `$7E`.** The offset is a full word and the data bank is `$7E`: offset `$8DA8` from
+`$2258` is `$7E:B000`, for reads (`$06`-`$09`) and writes (opcode `$18`). Checked in MesenCE, 2026-12-10. A flag's bit number
+ends at `$2258 + $1FFF`. What is free there: [unused-wram.md](../unused-wram.md).
+
 `$19`, `$2F` and `$5D`-`$5F` branch to themselves and hang the game. `$70`-`$7F` index past
 the table.
 

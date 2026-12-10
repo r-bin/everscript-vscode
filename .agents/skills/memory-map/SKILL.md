@@ -69,5 +69,5 @@ The WRAM memory map is split into two 64 KB bank tables with 100% byte continuit
 - Measured layout (not assumed): the CDL export (`cdl-recorder` skill) — `structs.json` (record
   bases, strides, fields), `enums.json` (values written), `ram.asm` (readers and writers),
   `functions.json` (ranges each routine touches). Only what was played is recorded.
-- WRAM that the recorded play never touched (~47 KB, best block `$7E:ADFE–FFFD`), and why it is
-  not yet proven free: `docs/unused-wram.md`.
+- Free WRAM (tested: `$7E:ADFE–FFFD`, `$2559–2833`, `$E6–FF`), how code and scripts reach it, its limits and
+  uses: `docs/unused-wram.md`.
