@@ -24,6 +24,7 @@ const PAGES: Record<string, [string, string, boolean?]> = {
     'routes-tab': ['src/games/evermore/routes/webview/routes-tab.dom.ts', 'RoutesTab'],
     'world-tab': ['src/games/evermore/world-tab/webview/world-tab.dom.ts', 'WorldTab'],
     'dark-forest-tab': ['src/games/evermore/dark-forest/webview/dark-forest-tab.dom.ts', 'DarkForestTab'],
+    'party-tab': ['src/games/evermore/party-tab/webview/party-tab.dom.ts', 'PartyTab'],
     'code-tab': ['src/games/evermore/code-tab/webview/code-tab.dom.ts', 'CodeTab'],
     'wram-view': ['src/games/evermore/memory/webview/wram-view.dom.ts', 'WramView'],
 };

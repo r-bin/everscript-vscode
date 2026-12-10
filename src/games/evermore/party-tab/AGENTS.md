@@ -1,0 +1,26 @@
+# src/games/evermore/party-tab — agent rules
+
+Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [README.md](README.md).
+
+## Owns
+- The radar panel's **Party** tab: the setup model, its notes, the `party*` messages, the pane and `webview/`.
+
+## Dependencies
+- Libraries only: `../maps`, `../localizations`. `.depcruise.js` rule `party-tab-no-features`.
+- The character list and the Dog-form pictures (both from `../sprites`), storage and clipboard are injected by `radar-open.ts`.
+
+## State owned
+- `host.ts`: `_cache` (pictures for one ROM buffer). The setup: the extension's global storage, key `everscript.partySetup`.
+- `webview/party-tab.dom.ts`: `v` (setup, selection, act, page, search) and `undo`.
+
+## Invariants
+- The tab changes no ROM and says so ("Sketch only"). If it ever builds one, it uses the shared Export button and
+  the notes must say which choices the build leaves out.
+- `model/` has no ROM, DOM or Node dependency: the page bundles it.
+- A stored setup is only ever read through `readSetup`; a new field needs its default there.
+- Notes repeat what `docs/2p/` and the knowledge entries found. When those change, change `assess.ts`; never add a claim only here.
+- Creatures are named by the ROM at runtime; presets hold record ids.
+
+## Tests
+- `tests/memory/party-setup.test.mts` — unit: presets, reading a stored setup, notes, the host without a ROM.
+- `tests/memory/party-tab.test.mts` — DOM, answered by the real host. `PARTY_TAB_SHOT=<dir outside the repo>` saves screenshots.

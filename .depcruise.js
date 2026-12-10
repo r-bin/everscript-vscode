@@ -139,6 +139,14 @@ module.exports = {
     },
 
     {
+      name: 'party-tab-no-features',
+      comment: 'The Party tab draws through maps; characters and Dog pictures are injected by radar-open.ts.',
+      severity: 'error',
+      from: { path: '^src/games/evermore/party-tab/' },
+      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|scripts-tab|data-tab|routes|world-tab|dark-forest|code-tab)/' },
+    },
+
+    {
       name: 'code-tab-no-imports',
       comment: 'The Code tab reads soe://rom/code/ only, through the read and open extension.js injects; it imports only itself and core/webview/.',
       severity: 'error',

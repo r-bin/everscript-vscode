@@ -12,6 +12,7 @@ import { handlesScriptsMessage, handleScriptsMessage } from './scripts-tab';
 import { handlesDataMessage, handleDataMessage } from './data-tab';
 import { handlesRoutesMessage, handleRoutesMessage } from './routes';
 import { handlesWorldMessage, handleWorldMessage } from './world-tab';
+import { handlesPartyMessage, handlePartyMessage } from './party-tab';
 import { handlesForestMessage, handleForestMessage, findCompiler } from './dark-forest';
 import { handlesCodeMessage, handleCodeMessage } from './code-tab';
 import { handlesEditorMessage, handleEditorMessage } from './rooms/editor-host';
@@ -272,6 +273,18 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                 deliver: deliverRom,
                 // The forest made in the game is Everscript: the configured repository's compiler, else a sibling checkout.
                 compiler: () => findCompiler(getExtConfig().repoPath, getExtConfig().pythonPath, _ws ?? undefined),
+            });
+        } else if (handlesPartyMessage(msg.command)) {
+            // The Party tab (src/games/evermore/party-tab/README.md): a sketch kept in the extension's storage.
+            const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+            handlePartyMessage(msg, {
+                post: (m) => radar.panel?.webview.postMessage(m),
+                loadRom: () => romReaders.loadRomBuffer(_ws, ''),
+                characters: (rom) => getSpritesBundle(rom).characters ?? [],
+                dogPicture: dogFormIcon,
+                load: () => context.globalState.get('everscript.partySetup'),
+                save: (setup) => { context.globalState.update('everscript.partySetup', setup); },
+                copy: (text) => { vscode.env.clipboard.writeText(text); },
             });
         } else if (handlesCodeMessage(msg.command)) {
             // The Code tab (src/games/evermore/code-tab/README.md): every known routine, read from

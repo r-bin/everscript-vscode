@@ -1,0 +1,133 @@
+// Ownership: what a party setup is: who is in it, the form each one wears per act, the buttons of
+// each pad and the ring menus each one may open; its defaults, presets and the reader of a stored
+// one. Pure (no ROM, no DOM): the host and the page both use it. Vanilla's facts and their evidence: ../README.md.
+
+/** The two roles the game's scripts know. They decide who loots, talks and sniffs, whatever the body looks like. */
+export type Role = 'boy' | 'dog';
+/** A body: the Boy, a Dog form by its request value (`dog:2`-`dog:12`), or a character record (`char:89`). */
+export type FormId = string;
+
+export const ACTS = [
+    { id: 'podunk', name: 'Podunk', label: 'Prologue' },
+    { id: 'prehistoria', name: 'Prehistoria', label: 'Act 1' },
+    { id: 'antiqua', name: 'Antiqua', label: 'Act 2' },
+    { id: 'gothica', name: 'Gothica', label: 'Act 3' },
+    { id: 'omnitopia', name: 'Omnitopia', label: 'Act 4' },
+] as const;
+
+/** The Dog's form request values (`DOG_FORM_REQUEST`, knowledge wram/DOG_FORM_REQUEST.md). */
+export const DOG_FORMS = [
+    { form: 2, name: 'Wolf' },
+    { form: 4, name: 'Wolf with stick' },
+    { form: 6, name: 'Greyhound' },
+    { form: 8, name: 'Poodle' },
+    { form: 10, name: 'Podunk dog' },
+    { form: 12, name: 'Toaster' },
+] as const;
+
+export const BOY_FORM: FormId = 'boy';
+/** The form each act's rooms ask for, in `ACTS` order. */
+export const VANILLA_DOG: readonly FormId[] = ['dog:10', 'dog:2', 'dog:6', 'dog:8', 'dog:12'];
+
+export const BUTTONS = ['b', 'a', 'y', 'x', 'l', 'r', 'select', 'start'] as const;
+export type Button = typeof BUTTONS[number];
+
+export const ACTIONS = {
+    none: 'Nothing',
+    attack: 'Attack, talk, check',
+    run: 'Run',
+    ownRing: 'Open own ring menu',
+    otherRing: "Open partner's ring menu",
+    sniff: 'Send the Dog sniffing',
+    camera: 'Take control / the camera',
+    join: 'Join, swap, leave',
+    recast: 'Cast the last spell again',
+} as const;
+export type Action = keyof typeof ACTIONS;
+
+export const RINGS = {
+    weapons: 'Weapons',
+    alchemy: 'Alchemy',
+    items: 'Items',
+    beads: 'Call Beads',
+    armor: 'Equipment',
+    options: 'Options',
+} as const;
+export type Ring = keyof typeof RINGS;
+export const RING_IDS = Object.keys(RINGS) as Ring[];
+/** What the Dog's ring leads to in vanilla: its options, and the collars behind Equipment. */
+export const VANILLA_DOG_RINGS: readonly Ring[] = ['armor', 'options'];
+
+export interface Member {
+    role: Role;
+    /** One body per act, in `ACTS` order. */
+    forms: FormId[];
+    buttons: Record<Button, Action>;
+    rings: Ring[];
+}
+/** `members` always holds four; `players` of them have a pad, and the party shows at least two. */
+export interface PartySetup { players: number; members: Member[] }
+
+export const MAX_PLAYERS = 4;
+/** The party on screen: every player, and the AI partner when only one plays. */
+export const partySize = (s: PartySetup): number => Math.max(2, s.players);
+export const isHuman = (s: PartySetup, i: number): boolean => i < s.players;
+
+export const formsFor = (role: Role): FormId[] => (role === 'boy' ? ACTS.map(() => BOY_FORM) : [...VANILLA_DOG]);
+export const ringsFor = (role: Role): Ring[] => (role === 'boy' ? [...RING_IDS] : [...VANILLA_DOG_RINGS]);
+
+/** Pad 1 as in vanilla (Configuration 1); pads 2 and up as docs/2p/features.md proposes. */
+export function buttonsFor(pad: number): Record<Button, Action> {
+    const first = pad === 0;
+    return {
+        b: 'attack', a: 'run', y: 'ownRing', x: first ? 'otherRing' : 'none',
+        l: first ? 'sniff' : 'none', r: first ? 'sniff' : 'none',
+        select: 'camera', start: first ? 'none' : 'join',
+    };
+}
+
+const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
+const party = (players: number, second: Member = member('dog', 1)): PartySetup =>
+    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)] });
+
+/** Bodies of the creature preset, by character record: a different creature as the Dog in each act. */
+const CREATURES: FormId[] = ['dog:10', 'char:89', 'char:98', 'char:62', 'char:85'];
+
+export const PRESETS = [
+    { id: 'vanilla', name: 'Vanilla', tip: 'One player; the AI plays the partner', make: () => party(1) },
+    { id: 'coop', name: 'Boy and Dog co-op', tip: 'Two players with the vanilla pair', make: () => party(2) },
+    { id: 'boys', name: 'Two boys', tip: "A second boy in the Dog's place", make: () => party(2, member('boy', 1)) },
+    { id: 'creatures', name: 'Creature Dog', tip: 'One player; the Dog is another creature in every act', make: () => party(1, member('dog', 1, [...CREATURES])) },
+    { id: 'four', name: 'Four players', tip: 'The Dog and three boys', make: () => party(4) },
+] as const;
+
+/** The preset a setup equals, or null once anything was changed. */
+export function presetOf(s: PartySetup): string | null {
+    // `readSetup` gives both sides one key and ring order.
+    const text = (x: PartySetup) => JSON.stringify(readSetup(x)), own = text(s);
+    return PRESETS.find((p) => text(p.make()) === own)?.id ?? null;
+}
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? v as Record<string, unknown> : {});
+const isForm = (v: unknown): v is FormId => typeof v === 'string'
+    && (v === BOY_FORM || DOG_FORMS.some((f) => v === 'dog:' + f.form) || /^char:\d{1,3}$/.test(v));
+
+/** A setup from storage: anything missing or unknown becomes its default. */
+export function readSetup(raw: unknown): PartySetup {
+    const base = party(1), r = obj(raw), list = Array.isArray(r.members) ? r.members : [];
+    const n = Number(r.players);
+    return {
+        players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : 1,
+        members: base.members.map((d, i) => {
+            const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);
+            const role: Role = m.role === 'boy' || m.role === 'dog' ? m.role : d.role;
+            const fallback = formsFor(role), buttons = buttonsFor(i);
+            for (const b of BUTTONS) if (Object.keys(ACTIONS).includes(String(pads[b]))) buttons[b] = pads[b] as Action;
+            return {
+                role, buttons,
+                forms: ACTS.map((_, a) => (isForm(forms[a]) ? forms[a] : fallback[a])),
+                rings: Array.isArray(m.rings) ? RING_IDS.filter((x) => (m.rings as unknown[]).includes(x)) : ringsFor(role),
+            };
+        }),
+    };
+}

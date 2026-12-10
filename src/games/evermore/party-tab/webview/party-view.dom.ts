@@ -1,0 +1,120 @@
+// Ownership: the Party tab's HTML: the stage, the act board, the notes and the inspector's three
+// pages, each from the page's state. Pure string building; party-tab.dom.ts owns the state and events.
+
+import { ACTIONS, ACTS, BUTTONS, DOG_FORMS, isHuman, partySize, RINGS, RING_IDS } from '../model/setup';
+import type { Button, FormId, PartySetup } from '../model/setup';
+import { assess } from '../model/assess';
+import type { Level } from '../model/assess';
+import type { PartyForm, PartyIndex } from '../model/pictures';
+
+export type Page = 'form' | 'buttons' | 'rings';
+export interface View { setup: PartySetup; index: PartyIndex | null; sel: number; act: number; page: Page; query: string }
+
+export const esc = (s: unknown): string => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const formOf = (v: View, id: FormId): PartyForm | null => v.index?.forms.find((f) => f.id === id) ?? null;
+/** A body's name; without a ROM only the party's own bodies have one. */
+const formName = (v: View, id: FormId): string => formOf(v, id)?.name ?? (id === 'boy' ? 'Boy' : (DOG_FORMS.find((f) => id === 'dog:' + f.form)?.name ?? 'Creature #' + id.slice(5)));
+const who = (v: View, i: number): string => (isHuman(v.setup, i) ? 'Player ' + (i + 1) : 'AI partner');
+const badge = (v: View, i: number): string => `<span class="pty-pad pty-pad-${isHuman(v.setup, i) ? i + 1 : 'ai'}">${isHuman(v.setup, i) ? 'P' + (i + 1) : 'AI'}</span>`;
+const sprite = (v: View, id: FormId): string => {
+    const f = formOf(v, id);
+    return f ? `<img class="pty-sprite" src="${f.uri}" alt="">` : '<span class="pty-nosprite" aria-hidden="true">?</span>';
+};
+const members = (v: View): number[] => Array.from({ length: partySize(v.setup) }, (_, i) => i);
+
+/** The party standing in a room of the picked act. */
+export function stageHtml(v: View): string {
+    const scene = v.index?.scenes[v.act];
+    return (scene ? `<img class="pty-scene" src="${scene.uri}" alt="">` : '') +
+        '<div class="pty-cast">' + members(v).map((i) => {
+            const id = v.setup.members[i].forms[v.act];
+            return `<button type="button" class="pty-actor${i === v.sel ? ' is-sel' : ''}" data-pty-member="${i}" data-key="actor${i}" aria-pressed="${i === v.sel}" aria-label="${esc(who(v, i) + ': ' + formName(v, id))}">` +
+                badge(v, i) + sprite(v, id) + '</button>';
+        }).join('') + '</div>' +
+        `<span class="pty-place">${esc(ACTS[v.act].label + ' · ' + (scene?.room ?? ACTS[v.act].name))}</span>`;
+}
+
+/** Who (rows) wears what in which act (columns). */
+export function boardHtml(v: View): string {
+    const head = ACTS.map((a, k) => `<button type="button" class="pty-act${k === v.act ? ' is-sel' : ''}" data-pty-act="${k}" data-key="act${k}" aria-pressed="${k === v.act}"><b>${a.name}</b><span>${a.label}</span></button>`).join('');
+    return '<div class="pty-grid"><span></span>' + head + members(v).map((i) => {
+        const m = v.setup.members[i];
+        return `<button type="button" class="pty-who${i === v.sel ? ' is-sel' : ''}" data-pty-member="${i}" data-key="who${i}" aria-pressed="${i === v.sel}">${badge(v, i)}<span><b>${who(v, i)}</b><small>${m.role === 'boy' ? 'Boy role' : 'Dog role'}</small></span></button>` +
+            m.forms.map((id, k) => `<button type="button" class="pty-cell${i === v.sel && k === v.act ? ' is-sel' : ''}" data-pty-cell="${i}:${k}" data-key="cell${i}:${k}" aria-pressed="${i === v.sel && k === v.act}" aria-label="${esc(`${who(v, i)} in ${ACTS[k].name}: ${formName(v, id)}`)}">` +
+                `<span class="pty-pic">${sprite(v, id)}</span><span class="pty-name">${esc(formName(v, id))}</span></button>`).join('');
+    }).join('') + '</div>';
+}
+
+const LEVEL: Record<Level, string> = { problem: "Won't play", code: 'New code', data: 'Table change', vanilla: 'In the game' };
+
+export function notesHtml(v: View): string {
+    const notes = assess(v.setup, (id) => formOf(v, id));
+    return '<h3 class="pty-h">What this would take</h3><ul class="pty-notelist">' + notes.map((n) =>
+        `<li class="pty-note"><span class="pty-level pty-level-${n.level}">${LEVEL[n.level]}</span><span>` +
+        (n.member === null ? '' : `<button type="button" class="pty-link" data-pty-member="${n.member}">${who(v, n.member)}</button> `) +
+        esc(n.text) + (n.doc ? ` <code class="pty-doc">${esc(n.doc)}</code>` : '') + '</span></li>').join('') + '</ul>';
+}
+
+/** The bodies to pick from; apart from the rest, so typing in the search keeps its field. */
+export function formListHtml(v: View): string {
+    const forms = v.index?.forms ?? [], q = v.query.trim().toLowerCase(), cur = v.setup.members[v.sel].forms[v.act];
+    const hits = forms.filter((f) => !q || f.name.toLowerCase().includes(q) || f.tag === q || f.tag === '#' + q);
+    if (!hits.length) return '<div class="pty-empty">' + (forms.length ? 'No body matches.' : 'Load a ROM to see the bodies.') + '</div>';
+    return (['Party', 'Creatures', 'People'] as const).map((g) => {
+        const list = hits.filter((f) => f.group === g);
+        return list.length ? `<h4 class="pty-h4">${g}</h4><div class="pty-forms">` + list.map((f) =>
+            `<button type="button" class="pty-form${f.id === cur ? ' is-sel' : ''}" data-pty-form="${f.id}" data-key="form${f.id}" aria-pressed="${f.id === cur}" title="${esc(f.name + (f.tag ? ' ' + f.tag : ''))}">` +
+            `<span class="pty-pic">${sprite(v, f.id)}</span><span class="pty-name">${esc(f.name)}</span></button>`).join('') + '</div>' : '';
+    }).join('');
+}
+
+function formPage(v: View): string {
+    const m = v.setup.members[v.sel], seg = (role: string, label: string, tip: string) =>
+        `<button type="button" class="pty-seg-btn${m.role === role ? ' is-sel' : ''}" data-pty-role="${role}" data-key="role${role}" aria-pressed="${m.role === role}" title="${tip}">${label}</button>`;
+    return '<div class="pty-row"><span class="pty-label">Role</span><div class="pty-seg" role="group" aria-label="Role">' +
+        seg('boy', 'Boy', 'Opens chests, talks to people, uses weapons') + seg('dog', 'Dog', 'Sniffs out ingredients, bites') + '</div></div>' +
+        `<p class="pty-hint">${m.role === 'boy' ? 'Talks, opens chests and uses weapons.' : 'Sniffs out ingredients and bites. Does not talk or open chests.'} The body below is only the look.</p>` +
+        `<div class="pty-row"><span class="pty-label">Body in ${ACTS[v.act].name}</span><button type="button" class="pty-btn" id="pty-all" data-key="all" title="Wear this body from the prologue to the end">Use in every act</button></div>` +
+        `<input class="pty-input" id="pty-search" data-key="search" type="text" placeholder="Filter bodies…" aria-label="Filter bodies" autocomplete="off" spellcheck="false" value="${esc(v.query)}">` +
+        `<div id="pty-forms">${formListHtml(v)}</div>`;
+}
+
+const LABEL: Record<Button, string> = { b: 'B', a: 'A', y: 'Y', x: 'X', l: 'L', r: 'R', select: 'Select', start: 'Start' };
+
+/** A pad drawn from plain shapes; a button that does something is filled. */
+function padSvg(m: PartySetup['members'][number]): string {
+    const on = (b: Button) => `class="pty-key${m.buttons[b] === 'none' ? '' : ' is-on'}" data-pty-key="${b}"`;
+    const face = (b: Button, x: number, y: number) => `<g ${on(b)}><circle cx="${x}" cy="${y}" r="13"/><text x="${x}" y="${y + 4}">${LABEL[b]}</text></g>`;
+    const bar = (b: Button, x: number, y: number, w: number, h: number) => `<g ${on(b)}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}"/><text x="${x + w / 2}" y="${y + h / 2 + 3.5}">${LABEL[b]}</text></g>`;
+    return '<svg class="pty-padsvg" viewBox="0 -8 300 146" aria-hidden="true">' + bar('l', 40, -6, 66, 18) + bar('r', 194, -6, 66, 18) +
+        '<rect class="pty-shell" x="4" y="16" width="292" height="118" rx="59"/>' +
+        '<path class="pty-dpad" d="M54 50h16v17h17v16H70v17H54V83H37V67h17z"/>' +
+        bar('select', 104, 78, 42, 16) + bar('start', 152, 78, 42, 16) +
+        face('x', 236, 48) + face('y', 209, 75) + face('a', 263, 75) + face('b', 236, 102) + '</svg>';
+}
+
+function buttonsPage(v: View): string {
+    if (!isHuman(v.setup, v.sel)) return '<div class="pty-empty">The AI plays this one, so there is no pad. Raise the number of players to give it one.</div>';
+    const m = v.setup.members[v.sel];
+    return padSvg(m) + '<div class="pty-keys">' + BUTTONS.map((b) =>
+        `<label class="pty-keylabel" for="pty-key-${b}">${LABEL[b]}</label><select class="pty-select" id="pty-key-${b}" data-key="key${b}" data-pty-button="${b}">` +
+        Object.entries(ACTIONS).map(([id, name]) => `<option value="${id}"${m.buttons[b] === id ? ' selected' : ''}>${esc(name)}</option>`).join('') + '</select>').join('') + '</div>';
+}
+
+/** The menus as the game draws a ring: around whoever opens it. */
+function ringsPage(v: View): string {
+    const m = v.setup.members[v.sel];
+    return '<p class="pty-hint">Click a menu to allow or lock it.</p><div class="pty-ring"><div class="pty-ringcenter">' + sprite(v, m.forms[v.act]) + '</div>' +
+        RING_IDS.map((r, k) => {
+            const on = m.rings.includes(r), icon = v.index?.rings[r];
+            return `<button type="button" class="pty-ringitem pty-at-${k}${on ? ' is-on' : ''}" data-pty-ring="${r}" data-key="ring${r}" aria-pressed="${on}" title="${RINGS[r]}: ${on ? 'allowed' : 'locked'}">` +
+                (icon ? `<img src="${icon}" alt="">` : '') + `<span>${RINGS[r]}</span></button>`;
+        }).join('') + '</div>';
+}
+
+export function sideHtml(v: View): string {
+    const tab = (id: Page, label: string) => `<button type="button" role="tab" class="pty-tab${v.page === id ? ' is-sel' : ''}" data-pty-page="${id}" data-key="page${id}" aria-selected="${v.page === id}">${label}</button>`;
+    return `<div class="pty-sidehead">${badge(v, v.sel)}<b>${who(v, v.sel)}</b></div>` +
+        '<div class="pty-tabs" role="tablist" aria-label="What to set">' + tab('form', 'Character') + tab('buttons', 'Buttons') + tab('rings', 'Ring Menus') + '</div>' +
+        '<div class="pty-page">' + (v.page === 'form' ? formPage(v) : v.page === 'buttons' ? buttonsPage(v) : ringsPage(v)) + '</div>';
+}

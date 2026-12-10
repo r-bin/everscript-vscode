@@ -15,6 +15,7 @@ import { buildDataTabHtml } from '../data-tab';
 import { buildRoutesTabHtml } from '../routes';
 import { buildWorldTabHtml } from '../world-tab';
 import { buildDarkForestTabHtml } from '../dark-forest';
+import { buildPartyTabHtml } from '../party-tab';
 import { buildCodeTabHtml } from '../code-tab';
 import * as radarWebview from './webview';
 import { shellFrameHtml } from '../../../core/map-editor/shell/frame';
@@ -33,6 +34,7 @@ export const RADAR_TABS: readonly TabItem[] = [
     { id: 'routes', label: 'Routes', icon: 'routes', tooltip: 'Playthrough routes, progression steps, and item checks' },
     { id: 'world', label: 'World', icon: 'world', tooltip: 'World room connections, exits, entrances, cutscene chains, and door-randomizer graph' },
     { id: 'forest', label: 'Forest', icon: 'forest', tooltip: 'The Dark Forest maze: its cells drawn as their templates, generated mazes, Play' },
+    { id: 'party', label: 'Party', icon: 'party', tooltip: 'Sketch a party: players, a body per act, pad buttons and ring menus' },
     { id: 'code', label: 'Code', icon: 'code', tooltip: 'Every known routine: asm with comments, callers and calls, its C' },
 ];
 
@@ -134,7 +136,7 @@ function renderRadarHtml(
         '\nvar SPRITES_ANIMATIONS=' + JSON.stringify(spritesBundle?.animations || []).replace(/<\/script>/gi, '<\\/script>') + ';' +
         '\nvar SPRITES_STAT_NAMES=' + JSON.stringify(spritesBundle?.statNames || {}).replace(/<\/script>/gi, '<\\/script>') + ';';
 
-    const js = radarWebview.buildMainJs({ jsData, roomsData, scalingData, spritesData, tabStripJs: radarWebview.tabStripJs, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs: radarWebview.romJs, musicJs: radarWebview.musicJs, scriptsJs: radarWebview.scriptsJs, dataJs: radarWebview.dataJs, routesJs: radarWebview.routesJs, worldJs: radarWebview.worldJs, forestJs: radarWebview.forestJs, codeJs: radarWebview.codeJs, wramJs: radarWebview.wramJs });
+    const js = radarWebview.buildMainJs({ jsData, roomsData, scalingData, spritesData, tabStripJs: radarWebview.tabStripJs, roomsJs, scalingJs, spritesJs, docsJs, rngJs, romJs: radarWebview.romJs, musicJs: radarWebview.musicJs, scriptsJs: radarWebview.scriptsJs, dataJs: radarWebview.dataJs, routesJs: radarWebview.routesJs, worldJs: radarWebview.worldJs, forestJs: radarWebview.forestJs, partyJs: radarWebview.partyJs, codeJs: radarWebview.codeJs, wramJs: radarWebview.wramJs });
 
     // ── Rooms tab HTML ──────────────────────────────────────────────────────
     const roomsTabHtml =
@@ -202,6 +204,7 @@ function renderRadarHtml(
         buildRoutesTabHtml() +
         buildWorldTabHtml() +
         buildDarkForestTabHtml() +
+        buildPartyTabHtml() +
         buildCodeTabHtml() +
         '<script>' + js + '<\/script></body></html>';
 }

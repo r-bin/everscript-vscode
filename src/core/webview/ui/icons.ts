@@ -14,6 +14,7 @@ export type UiIconName =
     | 'routes'
     | 'world'
     | 'forest'
+    | 'party'
     | 'code'
     | 'chevron-left'
     | 'chevron-right'
@@ -80,6 +81,12 @@ const ICON_PATHS: Record<UiIconName, string> = {
     forest:
         '<path d="M8 2L4.25 7h2.25L3.5 11.25h9L9.5 7h2.25z"/>' +
         '<path d="M8 11.25V14"/>',
+    // Game pad
+    party:
+        '<rect x="1.5" y="4.5" width="13" height="7.5" rx="3.75"/>' +
+        '<path d="M5.25 6.75v3M3.75 8.25h3"/>' +
+        '<circle cx="10" cy="9.25" r="0.8" fill="currentColor" stroke="none"/>' +
+        '<circle cx="12" cy="7.25" r="0.8" fill="currentColor" stroke="none"/>',
     // Code brackets
     code:
         '<path d="M5.5 4.5L2.25 8l3.25 3.5M10.5 4.5L13.75 8l-3.25 3.5M9 3.5l-2 9"/>',

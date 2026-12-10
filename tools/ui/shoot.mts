@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 
 const RADAR_TABS = [
     'radar', 'rooms', 'sprites', 'scaling', 'docs', 'rng',
-    'music', 'scripts', 'data', 'routes', 'world', 'forest', 'code',
+    'music', 'scripts', 'data', 'routes', 'world', 'forest', 'party', 'code',
 ] as const;
 
 const VS_THEMES: Record<'dark' | 'light', string> = {
