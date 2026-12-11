@@ -82,6 +82,7 @@ with the same scene on the vanilla value before calling anything broken. Recipes
 
 - Names are ours (D3/D4, `docs/cleanup.md`): rename by file name plus every reference (no `rename` action yet).
 - WRAM a new id needs beyond vanilla's space: a `temp[]` cell, wiped on every room load, not saved (`open-evermore` skill).
+- Repainting a character (a skin): `tools/skins/skins.mts`, the `character-skins` skill.
 - Share nothing ROM-derived: no tree, no ROM. A BPS patch is planned (`docs/open-evermore/tool.md` §1).
 - Something only another game would need, or an Evermore fact in a generic file: `docs/todo/game-agnostic-open-rom.md`.
 - What you learn about the game (an address, a field) goes into a knowledge entry (`game-knowledge` skill).

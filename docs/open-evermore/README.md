@@ -33,6 +33,7 @@ keeps that plan's reasoning (gates, codecs, placement rules, fast ROM by heat) a
 | [extending.md](extending.md) | how easy five kinds of new content are today (a Dog form, Act 0 Dog poses, Laser, a formula, items) and what blocks each |
 | [demos.md](demos.md) | playable demos (`purple_raptor`, `heal_999`, `turd_ball`, `brians_room_blue`, `cheat_menu`), overlay format, and headless MesenCE verification |
 | [cheat-menu.md](cheat-menu.md) | the cheat menu demo: controls, categories, the WRAM each writes |
+| [skins.md](skins.md) | character skins (`tools/skins/`): a character's frames as sprite sheets with boundaries, painted sheets imported back into the blocks; the import rule, the Boy measured, the round-trip proof |
 | [code.md](code.md) | code (S9): every recorded routine a file at its vanilla address (C0), what `_base/` still holds (measured), the hazards of moving a routine, the export labelled by explode, steps C0-C6 |
 | [roadmap.md](roadmap.md) | the road to 10/10: the rules (one kind per folder, typed names, named entries, no derived data), what still breaks them, the order of work |
 
