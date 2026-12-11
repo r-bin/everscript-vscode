@@ -50,6 +50,19 @@ the dog for the engine. It takes over saving, following, cutscene walks and revi
 in the place where a script asks "who is the acting character?" was enough to let player 2 loot. The dog returns by
 itself in scenes without the boy. Enemies take about a third less damage while player 2 is in the game.
 
+## How they handle palettes
+
+Nobody gets more than the SNES's 8 sprite palettes ([who has which](../entities/palettes.md#who-has-which-palette)); each avoids needing one.
+
+| Project | Colours of the extra player | Cost |
+|---|---|---|
+| FuSoYa | None: Boy and Dog keep theirs | Nothing |
+| Casual Run | The blue reflection takes an unused palette, or the Boy's colours when none is free | Enemies may have one less; its readme calls crowded rooms untested |
+| The second hero | His own, in the Dog's palette, since he replaces the Dog. Checked every frame | Nothing; its notes list a moment in Dog colours when he falls |
+| Ours | The Boy's or a creature's colours in the Boy's and the Dog's palettes | Nothing |
+
+(Their public readmes, read 2026-12-11; not measured in their ROMs.)
+
 ## Crash reports from players
 
 There are few, and none names a cause.

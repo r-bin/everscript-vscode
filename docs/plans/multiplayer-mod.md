@@ -202,7 +202,7 @@ for the boy and the dog. Enemies share slots 4, 5, 0, 1 and 2: the allocator `$9
 already holding the same palette, then takes a free one, then steals one
 ([`enemies-and-palettes.md`](../enemies-and-palettes.md) §2,
 [`character-properties.md`](../entities/character-properties.md) `+$09`). Slot 3 is in neither
-list; what holds it is not known yet.
+list: it holds effects with their own colours and the target cursor ([`palettes.md`](../entities/palettes.md)).
 
 What that means here:
 
@@ -215,8 +215,8 @@ What that means here:
 
 **Proposal for ported characters: one shared "guest" palette.** When the mod is built, the tool
 fits all guest characters chosen for the build into **one** set of 15 colours (a joint
-quantisation from the user's own ROMs). It takes slot 3 if that turns out to be free, otherwise
-one enemy slot, permanently. Up to four players then cost at most one slot, and enemy
+quantisation from the user's own ROMs). It takes
+one enemy slot, permanently (slot 3 is not free). Up to four players then cost at most one slot, and enemy
 variety drops by at most one palette. The fallbacks are worse. One slot per guest costs the
 enemies up to two slots. Recolouring each guest onto the boy's or the dog's palette makes them
 look wrong. Swapping palettes mid-frame with HDMA breaks as soon as two sprites overlap
@@ -279,7 +279,7 @@ one seam to keep open now.
 
 | # | Phase | Done when |
 |---|---|---|
-| 0 | Free WRAM confirmed; `$0F42` readers listed; multitap in our core; enemy palette slots used per room measured, slot 3's owner found | Guard-pattern playbacks pass; readers and palette use documented |
+| 0 | Free WRAM confirmed; `$0F42` readers listed; multitap in our core; enemy palette slots used per room measured | Guard-pattern playbacks pass; readers and palette use documented |
 | 1 | 2 players, boy + dog, join/leave, protagonist on Select, dialog owner | §2 holds; the soe102 trouble-spot movies pass |
 | 2 | Group camera, room-entry placement, edge arrows | Trouble-spot movies + a full playback with a random pad 2 |
 | 3 | Per-player ring state, queued rings | Ring spam in the watchdog run never sticks |

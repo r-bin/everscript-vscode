@@ -468,18 +468,20 @@ ring_other:
 ring_ruled:
     rts
 
-; Carry set: the partner's ring menu may be opened. Not the other player's, unless the rule says so;
-; with the AI as the partner, as in the game. Any DB, keeps X and Y.
+; Carry set: the partner button may open the other character's ring menu. With the AI as the partner, as
+; in the game; while both play, as PARTNER_RING says for who acts: the Dog's player has the Boy's menu,
+; because casting again while he still casts (the 8-cast) goes only through it. Any DB, keeps X and Y.
 partner_ring:
     lda.l $7E0000+P2
     beq partner_ring_free
-    lda.l PARTNER_RING
-    beq partner_ring_shut
+    phx
+    jsr actor_index
+    lda.l PARTNER_RING,x
+    plx
+    cmp.w #1            ; carry set: allowed
+    rts
 partner_ring_free:
     sec
-    rts
-partner_ring_shut:
-    clc
     rts
 
 ; In an open ring the partner button changes to the other character's. Replaces `lda $05AB : bit #1`

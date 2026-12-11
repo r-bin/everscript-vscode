@@ -21,10 +21,21 @@ The buttons are the Party tab's and can be changed per player. Until player 2 jo
 | Rule | Boy or Dog (default, as in the game) | Player 1 or 2 | Everyone |
 |---|---|---|---|
 | **Loot** | Whoever plays the Boy | Player 1, as either character | Both |
-| **Ring menus** | The ring button opens the menu of the character you play, the partner button nothing | Player 1 has the Boy's, player 2 the Dog's, as either character; the partner button nothing | Both have the Boy's; the partner button has the Dog's |
+| **Ring menus** | The ring button opens the menu of the character you play, the partner button the Boy's for the Dog's player, and nothing for the Boy's | Player 1 has the Boy's, player 2 the Dog's, as either character; the partner button nothing | Both have the Boy's; the partner button has the Dog's |
 
-The partner button (X) is dead only while both play, in the field and inside an open menu, so nobody opens the other player's menu.
-Until player 2 joins it opens the AI partner's menu, as in the game.
+While both play, the partner button (X) opens nobody's menu but the Boy's, and that only for the Dog's player (by the default rule).
+The same holds inside an open menu. Until player 2 joins it opens the AI partner's menu, as in the game.
+
+**The 8-cast.** While the Boy casts, his own ring button does nothing. The Dog's X still opens his menu, because the Dog's code asks only
+whether the Boy is dead or held, so the Dog's player can stack spells until the 8 effect slots are full. The Boy is the caster; the pad
+that opened the menu chooses. With player rules, player 1 does it with the ring button while playing the Dog; with two boys, the second boy does.
+
+| Ten tries in a row with Heal | Menus opened | Spells alive at once |
+|---|---|---|
+| The game, as the Boy (Y) | 1 | 1 |
+| The game, as the Dog (X) | 10 | 8, the rest refused |
+| Two players, the Boy's player (Y) | 1 | 1 |
+| Two players, the Dog's player (X), with the Boy standing or walking | 10 | 8, the rest refused |
 
 Loot means gourds, pots, chests and ingredients on the ground: every script that goes through the three loot scripts. Scripts
 that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer. Two boys count as Boys both.
@@ -68,7 +79,7 @@ On each change, what the game used up of the old pad is noted in that player's o
 | `$8E:E426` | Field loop: joypad matcher (Select) | Join, swap, leave, and Select per pad |
 | `$8E:E4F7` | Entering a room resets the room's state | Nobody acts |
 | `$8E:E520`, `$8E:E53F` | Open the ring in `$05A7` | Its buttons are the asker's |
-| `$8E:AE59` | In an open ring, X changes to the other character's | Not while both play, unless menus are for everyone |
+| `$8E:AE59` | In an open ring, X changes to the other character's | While both play only as `PARTNER_RING` allows, by who acts |
 | `$8C:CF44` | The script allocator marks slot X as running | Notes who started it |
 | `$8C:D011`, `$8C:D01B` | The scheduler: before and after one script's turn | Switches the pads around the turn |
 | `$8C:E5A5` | Opcode `$98` gives control to a character | The camera moves; the script goes on as nobody's |
@@ -94,7 +105,7 @@ Nothing is saved: after power-on player 2 presses Start again.
 
 | Test | Result |
 |---|---|
-| Join, walk apart, ring per pad, X not opening the other player's menu, swap, leave, loot by each rule (`tests/debugger/party-play.test.mts`) | Pass, our snes9x core |
+| Join, walk apart, ring per pad, X not opening the Dog's menu, the 8-cast, swap, leave, loot by each rule (`tests/debugger/party-play.test.mts`) | Pass, our snes9x core |
 | All 24 loot cases: 3 rules × Boy and Dog / two boys × player × character | As in the table above |
 | A sign read by player 2 | Only player 2's B turns the page; same number of presses as with one player |
 | 144,000 frames of random presses on both pads, acts 1–4, stop instructions watched | No stop, no hang |

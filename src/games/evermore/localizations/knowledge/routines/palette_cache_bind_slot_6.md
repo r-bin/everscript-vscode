@@ -12,3 +12,6 @@ see: ["routines/load_sprite_palette.md","routines/animation_script_bind_palette_
 tags: ["palette","cgram","sprite","cache"]
 ---
 Caches and loads CGRAM palette for slot 6. Compares input palette index in A against cache slot `$7E:127E`. If changed, updates cache, sets target slot `X = $06`, and commits via `load_sprite_palette` (`$90:CF3A`).
+
+"Slot 6" is the byte offset: it is **sprite palette 3**, which the enemy allocator (`$90:CD80`) never hands out. Two users: animation
+scripts that bring their own colours (`$90:882D`) and, by loading it directly, the target cursor (`$8C:88CC`). One palette at a time.

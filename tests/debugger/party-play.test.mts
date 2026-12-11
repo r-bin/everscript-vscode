@@ -195,6 +195,31 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual([word(CTX), word(OWNER)], [2, DOG], 'menus for everyone: X still opens the other one');
     console.log('  ✓ two players: join, walk, rings, swap, leave');
 
+    // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
+    const casts = (two: boolean, button: number) => {
+        start(preset('coop'), 1);
+        join();
+        const mine = (n: number, pad: number) => (two ? run(n, 0, pad) : run(n, pad));
+        const open = () => (word(RING) & 0x8000) !== 0;
+        // The start's "no damage" bit hides the party from healing spells.
+        for (const e of [BOY, DOG]) poke(e + 0x10, word(0x7e0010 + e) & ~2);
+        let opened = 0;
+        for (let k = 0; k < 8; k++) {
+            mine(3, button);
+            for (let i = 0; i < 20 && !open(); i++) mine(1, 0);
+            if (!open()) continue;
+            assert.strictEqual(word(OWNER), BOY);
+            mine(30, 0);
+            if (!opened++) for (let i = 0; i < 3; i++) { mine(5, UP); mine(45, 0); }
+            mine(4, MASK.b); mine(25, 0); mine(4, MASK.b);
+            for (let i = 0; i < 60 && open(); i++) mine(1, 0);
+        }
+        return [opened, [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => word(0x7e3364 + 0x40 * i + 0x14)).length];
+    };
+    assert.deepStrictEqual(casts(true, MASK.x), [8, 8], "the Dog's player stacks eight spells of the Boy's");
+    assert.strictEqual(casts(false, MASK.y)[0], 1, "the Boy's own button waits for his cast");
+    console.log('  ✓ two players: the 8-cast');
+
     // Off the screen: up, where the Act 1 room goes on.
     const top = () => (word(0x7e0000 + DOG + 0x1c) - word(0x7e2405)) << 16 >> 16;
     for (const leash of [false, true]) {

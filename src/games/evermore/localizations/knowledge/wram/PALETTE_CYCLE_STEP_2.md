@@ -6,4 +6,7 @@ tags: [palette]
 confidence: verified
 evidence: ["cdl", "disasm"]
 ---
-Animated palette cycle channel 2 step / state register ($90:CC1A, $90:D494).
+The palette address sprite palette 3 carries: the word at byte offset 6 of the slot table at `$7E:1278`. Written by animations with
+their own colours (`$90:CE78`); the target cursor loads its colours there and clears the word (`$8C:88CC`).
+
+Previously believed: step of a palette cycle.

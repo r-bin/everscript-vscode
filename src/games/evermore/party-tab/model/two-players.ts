@@ -79,8 +79,9 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         LAYOUT_CHANGED: layout.map((l) => Number(l.some(([from, to]) => to !== (from === 0x2000 || from === 0x1000 ? 0 : from === 0x10 ? 0x20 : from)))),
         LAYOUT: layout.flat(2),
         RING_RULE: who.flatMap(([p, dog]) => rings(setup.rules.rings, p, dog)),
-        // While both play, the partner button opens nothing of the other player's.
-        PARTNER_RING: [Number(setup.rules.rings === 'everyone')],
+        // While both play: nobody opens the Dog's menu from outside, but the Dog's player has the Boy's,
+        // as in the game. Casting again while the Boy still casts (the 8-cast) goes only through it.
+        PARTNER_RING: who.map(([, dog]) => Number(setup.rules.rings === 'everyone' || (setup.rules.rings === 'role' && dog && !twoBoys))),
         LOOT_RULE: who.map(([p, dog]) => loots(setup.rules.loot, p, dog)),
         CAMERA_BUTTON: pads.map((pad) => maskOf(pad, 'camera', mask)),
         // Without a button for it player 2 could never come in.

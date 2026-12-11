@@ -50,8 +50,23 @@ That is the glitch: the fifth distinct palette lives in a slot that the next
 thing needing one (an alchemy effect, a heal) will take, and whatever was
 wearing it keeps the new colours.
 
-The other three slots (offsets 6, 12, 14) are not in either list. In the
-trace, offsets 12 and 14 belong to the Boy and the Dog.
+The other three slots (offsets 6, 12, 14) are not in either list.
+
+## Who has which palette
+
+All 16 palettes of the SNES, 16 colours each (colour 0 of a sprite palette is transparent):
+
+| Palette | Who |
+|---|---|
+| Background 0 | Text, menus and the HUD, as four palettes of 4 colours |
+| Background 1-7 | The room's tile families |
+| Sprite 0, 1, 4, 5 | Enemies and people, one slot per distinct palette. A boss with two palettes takes 0 and 1 for itself (`$90:CCF6`) |
+| Sprite 2 | The fifth enemy palette, taken back by any spell that brings its own colours (`$90:CE92`) |
+| Sprite 3 | One at a time: animations that bring their own colours (`$90:882D` -> `$90:CE78`) and the target cursor (`$8C:88CC`, which empties the slot's word) |
+| Sprite 6 | The Boy |
+| Sprite 7 | The Dog |
+
+Slots 6 and 7 are also where a spell recolours the Boy or the Dog (`$91:C5EE`).
 
 ## So, how many enemies can you add?
 
@@ -104,11 +119,9 @@ in the room's list is free to add.
 
 ## What is not covered
 
-- **When a slot is released.** The allocator only ever reuses or steals here;
-  nothing observed says a slot is cleared when the last user of it dies, so
-  the counts above are a budget, not a live simulation.
-- **What reserves offsets 6, 12 and 14.** `$7E1432` is a mask of reserved
-  slots read at `$90CE20`; the trace shows the Boy and Dog holding 12 and 14,
-  but nothing here proves those three are always unavailable.
+- **When a slot is released:** only when the next new palette needs one. `$90:CE20` then empties 0, 1, 4 and 5 where no
+  living character uses them, so dead enemies do not count. `$7E1432` protects 0 and 1 while a two-palette boss has them.
+- **Is sprite palette 3 ever idle for a whole room?** An own colour for a second boy could live there only if no
+  effect or cursor needs it at that time.
 - **The effect palettes.** Which effects take the shared slot, and when, would
   need a trace of casting alchemy in a busy room.

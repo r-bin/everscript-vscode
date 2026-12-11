@@ -8,10 +8,10 @@ name: palette_steal_slot_4
 title: Evict and steal sprite palette slot 4 when dynamic pool is exhausted
 confidence: confirmed
 tags: [sprites, palettes, eviction, cgram]
-evidence: ["disasm: overwrites slot 4 entry in $7E:0DE0 with new asset ID; invokes queue_cgram_palette_dma ($80:8640) to upload 16 colors into CGRAM palette 12 during VBLANK", "trace: executed when dynamic sprite palette capacity is exceeded"]
+evidence: ["disasm: compares A with $7E:127C; if it differs, $90:CEB6 gives users of the slot their own palette back, stores A, loads the colours with X = 4 ($90:CF3A) (re-read v0.556.1)", "cdl: callers $8C:E61F, $91:C5E5, $91:C61E"]
 see: [docs/disassembly/entities/palette-allocator.md, routines/sprite_palette_allocator.md]
 ---
-Evicts slot 4 from the dynamic palette pool when all slots are occupied,
-overwriting `$7E:0DE0 + 4*2` with the incoming palette asset ID and queueing
-a 16-color CGRAM DMA transfer via `$80:8640`.
-Full disassembly and clean C reconstruction: `docs/disassembly/entities/palette-allocator.md`.
+Puts the palette in A into byte offset 4 of `$7E:1278`, which is **sprite palette 2**, whoever uses it. The enemy allocator does this for
+the fifth distinct palette, spells do it for their own colours. If it already holds that palette nothing is loaded.
+
+Previously believed: slot 4 of `$7E:0DE0`, CGRAM palette 12.

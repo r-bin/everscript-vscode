@@ -42,7 +42,7 @@ data. The SA-1 work so far: [`docs/sa1/`](../sa1/uses.md).
 ## Other limits, before RAM runs out
 
 - **Palettes:** 8 for all sprites; boy and dog hold two. Two boys can share one, but then look alike. An own colour costs
-  the enemies one palette. Measure how many rooms use all five first.
+  nothing in the Dog's place, otherwise the enemies one palette. Measure how many rooms use all five first.
 - **Sprites per line:** four players next to each other plus enemies will flicker.
 - **Pads:** more than two need a multitap. MesenCE supports it, our snes9x core does not.
 - **ROM space:** 2.5 KB was enough for FuSoYa. Any 4 MB ROM has plenty. Place the code through Open Evermore, not at a

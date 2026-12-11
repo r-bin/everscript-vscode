@@ -98,7 +98,12 @@ test('the rules: loot and rings by role, by player or for everyone', () => {
     assert.deepStrictEqual(own('role'), [2, 4, 2, 4]);
     assert.deepStrictEqual(own('player'), [2, 2, 4, 4]);
     assert.deepStrictEqual(own('everyone'), [2, 2, 2, 2]);
+    const partner = (rule: string, setup = s) => ruleTables({ ...setup, rules: { ...setup.rules, rings: rule } }, MASK).PARTNER_RING;
+    assert.deepStrictEqual(partner('role'), [0, 1, 0, 1], "the Dog's player has the Boy's menu, for the 8-cast");
+    assert.deepStrictEqual(partner('player'), [0, 0, 0, 0]);
+    assert.deepStrictEqual(partner('everyone'), [1, 1, 1, 1]);
     const boys = preset('boys');
+    assert.deepStrictEqual(partner('role', boys), [0, 0, 0, 0]);
     assert.deepStrictEqual(loot('role', boys), [BOY, BOY, BOY, BOY], 'both are Boys');
     assert.deepStrictEqual(own('role', boys), [2, 2, 2, 2]);
 });

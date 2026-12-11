@@ -36,7 +36,8 @@ The body is a look: the Boy, one of the Dog's six forms, or any character record
 formulas, ingredients, consumables, the Jaguar Ring, no damage) and loads a room that gives control by itself (`STARTS`). The
 prologue is a new game. "No damage" is the friendly bit (`+$10` `$0002`), which also stops its owner's contact damage
 (`$8F:B564`, `$8F:B5C2`), so a start with the kit skips those two tests (`FRIENDLY_TOUCH`): Rimsala, Mini-Taur or a slime as the
-Dog hurts by touch. The selector for `$4000` ("takes no damage") is no way around it: the room's enter script clears it. **Export IPS / ROM** never change the beginning. Everything is written in place: 3 MB stay 3 MB,
+Dog hurts by touch. The same bit makes spells that go to the party (Heal, Cure) find no target in a Play start
+(`target_candidate_filter`); Flash on enemies works, and an exported ROM has no such bit. The selector for `$4000` ("takes no damage") is no way around it: the room's enter script clears it. **Export IPS / ROM** never change the beginning. Everything is written in place: 3 MB stay 3 MB,
 and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the unchanged US one is refused.
 
 | In the ROM | How |

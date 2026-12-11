@@ -16,7 +16,8 @@ words at `$1278` (byte offset = 2 × slot). First it reuses a slot that already 
 address, checking offsets 8, `$A`, 0, 2, 4 (slots 4, 5, 0, 1, 2). Then it frees slots nobody uses
 any more (`$90:CE20`), takes the first free one among offsets 8, `$A`, 0, 2, loads the colours
 (`$90:CF3A`), or steals one (`$90:CE92`). Slots 6 and 7 (offsets `$C`, `$E`) belong to the Boy
-(`$0A2F`) and the Dog (`$0A79`), and slot 3 is never handed out here. A record with a second palette
+(`$0A2F`) and the Dog (`$0A79`), and slot 3 is never handed out here
+(effects and the target cursor use it, `$90:CE78`). A record with a second palette
 (`+$0B`) skips this and takes slots 0 and 1 itself (`$90:CCF6`).
 
 Previously believed: slots 0 and 1 are pinned for the Boy and Dog and slots 2..7 are dynamic; the

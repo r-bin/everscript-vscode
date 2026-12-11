@@ -28,6 +28,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   never branch on a rule in the `.asm`.
 - Find the **one** place where the game asks the question (loot: three script operands; rings: the request word `$05A9`, and `$8E:AE59` inside an open ring).
   If there are many, the rule is not ready to build: say so in a note with `play: false`.
+- The 8-cast must work under the default rules: the Dog's player opens the Boy's menu (`PARTNER_RING`). Never close that way in.
 - Scripts that ask the same question for another reason must keep the true answer.
 
 ## The two-player code (`two-players.asm`)
@@ -62,5 +63,6 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 - Run `npm run build:ts` first; tests read `dist/`.
 - In a script test, place characters by writing `+$1A`/`+$1C` of `$7E:4E89` (Boy) and `$7E:4F37` (Dog), the camera's character first, and
   wait for the camera: with `leash` a player off screen is walked back by the AI and ignores its pad.
+- A Play start's "no damage" bit hides the party from Heal and Cure: clear `$0002` in `+$10` of both to test them.
 - Our snes9x core does not stop at a crash. Break on `$8C:E8BC`, `$80:885E`, `$80:885F`, or repeat it in MesenCE, which needs its
   second pad switched on (`reference-emulators` skill).

@@ -6,9 +6,7 @@
   - `palette_steal_slot_4`: `$90:CE92` – `$90:CEB0`
 - **CPU State**: 16-bit A/X (`REP #$30`), Data Bank `$7E` / `$90`
 - **WRAM Core Addresses**:
-  - `$7E:0DE0` – `$7E:0DF7`: Sprite palette assignment table (slots 0..7, corresponding to SNES CGRAM palettes 8..15 / colors 128..255).
-  - `$7E:0DF8`: Frame age / LRU eviction counter.
-  - `$7E:0DFA`: Palette upload queue pointer for VBLANK DMA.
+  - `$7E:1278` – `$7E:1287`: the palette address each slot carries, a word per slot 0..7 (CGRAM palettes 8..15).
   - Entity slot offset `+0x24`: Palette assignment index (bits 9..11 in OAM attribute word).
 
 ---
@@ -23,13 +21,13 @@ flowchart TD
     Allocator --> MatchCheck["Search Loaded Palettes: palette_free_slot_search ($90:CDAF)"]
     
     MatchCheck --> IsLoaded{"Identical Palette Already in Slot?"}
-    IsLoaded -->|Yes| ReuseSlot["Reuse Existing Slot (2..7) -> Increment Ref Count"]
-    IsLoaded -->|No| FindEmpty{"Any Free Slot Available? (Ref Count == 0)"}
+    IsLoaded -->|Yes| ReuseSlot["Reuse it (slots 4, 5, 0, 1, 2)"]
+    IsLoaded -->|No| FindEmpty{"Slot 4, 5, 0 or 1 without a living user?"}
     
-    FindEmpty -->|Yes| LoadSlot["Allocate Free Slot -> Queue DMA Upload ($7E:0DFA)"]
+    FindEmpty -->|Yes| LoadSlot["Allocate Free Slot -> Queue DMA Upload"]
     FindEmpty -->|No (Exhausted)| StealSlot["palette_steal_slot_4 ($90:CE92)"]
 
-    StealSlot --> EvictLRU["Evict Oldest Unpinned Dynamic Slot (Slot 4 / LRU)"]
+    StealSlot --> EvictLRU["Take slot 2 (byte offset 4), always"]
     EvictLRU --> Overwrite["Overwrite Palette -> Queue DMA Upload"]
     
     ReuseSlot --> Assign["Assign Palette Index (0..7) to Entity Offset +0x24"]
@@ -38,18 +36,19 @@ flowchart TD
 ```
 
 ### 1. Dedicated vs Dynamic Palette Slots
-- **Slot 0 & Slot 1**: Permanently pinned for the Boy (`Slot 0`) and Dog companion (`Slot 1`). They are never evicted or stolen.
-- **Slots 2 & 3**: Typically reserved for recurring combat projectiles (bazooka rockets, alchemical spell particles).
-- **Slots 4, 5, 6, 7**: Dynamic allocation pool for roaming enemies, bosses, and room NPCs.
+The slot table is `$7E:1278`, a word per slot (corrected v0.556.1; this page named other slots and `$7E:0DE0` before).
+- **Slots 6 and 7** belong to the Boy and the Dog.
+- **Slots 4, 5, 0, 1** are handed out to enemies and people, in this order; **slot 2** is the one that gets stolen.
+- **Slot 3** is never handed out here: effects and the target cursor load it ([palettes.md](../../entities/palettes.md)).
 
 ### 2. Free Slot Search & Deduplication (`$90:CDAF`)
-- Compares the entity's 16-bit palette asset ID against the active entries in `$7E:0DE0`.
-- If an exact match is already loaded, reuses that slot and bumps its reference counter.
-- If not loaded, checks for any slot with a reference counter of zero.
+- Compares the entity's 16-bit palette asset ID against the active entries in `$7E:1278`.
+- If an exact match is already loaded, reuses that slot.
+- If not loaded, empties the slots no living character uses (`$90:CE20`) and takes the first empty one of 4, 5, 0, 1.
 
 ### 3. Slot 4 Stealing & LRU Eviction (`$90:CE92`)
-- When a new enemy spawns and all 6 dynamic palette slots are occupied, the allocator executes `palette_steal_slot_4`.
-- Evicts slot 4 (or the slot with the lowest timestamp in `$7E:0DF8`), overwriting its 16 color values in CGRAM shadow RAM and queueing a VBLANK DMA transfer via `$80:8616`.
+- When a new enemy spawns and these are all in use, the allocator executes `palette_steal_slot_4`.
+- Takes byte offset 4, which is slot 2, overwriting its 16 color values in CGRAM shadow RAM and queueing a VBLANK DMA transfer via `$80:8616`.
 
 ---
 

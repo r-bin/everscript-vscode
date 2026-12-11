@@ -25,7 +25,8 @@ Ring requests queue by themselves; effects overlap; looting is decided by script
 - [ ] Cause of the reported freeze at the swamp boss
 - [ ] Guard pattern through a whole playthrough in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day)
 - [ ] Which scripts check whether a formula is already known?
-- [ ] How many rooms use all five enemy palettes, and what owns palette 3?
+- [ ] How many rooms use all five enemy palettes in play? (By their enter scripts, 7 of 128 list more than four. Palette 3 belongs to
+  effects and the target cursor: [palettes.md](../entities/palettes.md).)
 - [ ] Frame time of a full room with 3–4 players
 - [ ] Highest number of scripts over a whole playthrough (no long recording stayed in sync)
 
