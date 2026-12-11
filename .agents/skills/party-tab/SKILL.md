@@ -14,7 +14,7 @@ players, [two-player-mode.md](../../../docs/2p/two-player-mode.md) (play, rules,
 A choice of the setup is one fact told four times. Change them together:
 
 1. `model/setup.ts`: the field, its vanilla default, and reading it in `readSetup` (a stored setup may be older or broken).
-2. `model/rom.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
+2. `model/rom.ts`, `model/boy-body.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
 3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
 4. `webview/party-view.dom.ts`: the control, and its one-line explanation in plain words.
 
@@ -40,7 +40,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   skip by hand: one too many hung the boot. To find a bad hook, take hooks out of `HOOKS` one at a time.
 - One script at a time per interaction: two loot or sign scripts share the words they pass on (`partner_acts`).
 - The game's script allocator overwrites a running script when all 20 slots are in use; leave slots free.
-- The empty ROM ends at `TWO_PLAYERS.end`; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
+- The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
   [unused-wram.md](../../../docs/unused-wram.md).
 - Derive everything from the game. Never read or copy the older two-player patches (`AGENTS.md` §0.1).
 
@@ -61,6 +61,6 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 
 - Run `npm run build:ts` first; tests read `dist/`.
 - In a script test, place characters by writing `+$1A`/`+$1C` of `$7E:4E89` (Boy) and `$7E:4F37` (Dog), the camera's character first, and
-  wait for the camera: a player off screen is walked back by the AI and ignores its pad.
+  wait for the camera: with `leash` a player off screen is walked back by the AI and ignores its pad.
 - Our snes9x core does not stop at a crash. Break on `$8C:E8BC`, `$80:885E`, `$80:885F`, or repeat it in MesenCE, which needs its
   second pad switched on (`reference-emulators` skill).

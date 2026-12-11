@@ -30,7 +30,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
     const theDog = size === 2 && !dogs ? 1 : party.findIndex((m) => m.role === 'dog');
 
     if (!boys) add('problem', null, 'Nobody is the Boy. The scripts move the Boy and wait for him hundreds of times, so the story would stop.', 'docs/2p/features.md');
-    if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, the camera follows one of them, and a text answers to whoever started it.', 'docs/2p/two-player-mode.md', true);
+    if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, the camera follows one of them, and a text answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true);
     if (s.players > 1 && (s.rules.loot !== 'role' || s.rules.rings !== 'role')) add('code', null, 'Own rules for looting and ring menus.', 'docs/2p/two-player-mode.md', true);
     if (s.players > 2) add('code', null, `Players 3 ${s.players > 3 ? 'and 4 have' : 'has'} no character: the game knows two.`, 'docs/2p/two-boys.md');
     if (s.players > 2) add('code', null, 'More than 2 pads need a multitap. The built-in emulator has none yet.', 'docs/plans/multiplayer-mod.md');
@@ -56,7 +56,8 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
                 continue;
             }
             if (!asDog) {
-                add('code', i, `${name} as the Boy in ${where}: every weapon loads the Boy's own animations, so this body would have no weapon swings.`, 'knowledge: boy_load_weapon');
+                if (CRASHING_BODIES.includes(form)) add('problem', i, `${name} in ${where}: drawn in segments, which the Boy cannot be. The ROM keeps the Boy there.`);
+                else add('code', i, `${name} as the Boy in ${where}: only the look. Weapons, speed and strength stay the Boy's, and a swing shows this body's attack. The small portrait stays the Boy's face.${f && f.palettes > 1 ? ' Drawn with two palettes; the Boy has one.' : ''}`, 'knowledge: boy_load_weapon', i === theBoy);
                 continue;
             }
             if (form === BOY_FORM) {

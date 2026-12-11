@@ -14,11 +14,12 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `webview/party-tab.dom.ts`: `v` (setup, selection, act, page, search) and `undo`.
 
 ## Invariants
-- `model/rom.ts` writes tables and constants in place and checks what it replaces. Its only new code is `putBoyColors` and `two-players.asm`, in ROM no recording reads;
+- `model/rom.ts` writes tables and constants in place and checks what it replaces. Its only new code is `boy-body.asm` and `two-players.asm`, in ROM no recording reads (`model/patch.ts`);
   never take a `BANK*_PAD_*` knowledge entry as free space without checking the CDL (many are live code). What it leaves out is
   said by a note with `play: false`: change `rom.ts` and `assess.ts` together.
 - `two-players.asm`: no reader of the pad changes; code that acts for somebody switches `CTX` and puts it back. A new hook goes into
   `HOOKS` (with the bytes it replaces) and into `docs/2p/two-player-mode.md`. Nothing from other two-player patches (rule 1).
+- `boy-body.asm` changes pictures and colors, never an animation script or a record: the game must play on exactly as with the Boy.
 - The vanilla setup without a start builds the vanilla ROM byte for byte.
 - `model/` has no ROM, DOM or Node dependency: the page bundles it.
 - A stored setup is only ever read through `readSetup`; a new field needs its default there.

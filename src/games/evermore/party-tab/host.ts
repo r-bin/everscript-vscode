@@ -17,6 +17,7 @@ import type { Ring } from './model/setup';
 import { FORM_ANIMATIONS } from './model/assess';
 import type { PartyForm, PartyIndex } from './model/pictures';
 import { buildPartyRom } from './model/rom';
+import type { PartyAsm } from './model/rom';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
 import { sceneOf } from './scenes';
 
@@ -79,8 +80,11 @@ function ringIcons(rom: Rom): PartyIndex['rings'] {
     return out;
 }
 
-/** The two-player mode's code, read when a ROM is built. */
-export const twoPlayersAsm = (): string => readFileSync(join(sourceDir(__dirname), 'model', 'two-players.asm'), 'utf8');
+/** The code that goes into the ROM, read when one is built. */
+export function partyAsm(): PartyAsm {
+    const text = (file: string) => readFileSync(join(sourceDir(__dirname), 'model', file), 'utf8');
+    return { boyBody: text('boy-body.asm'), twoPlayers: text('two-players.asm') };
+}
 
 /** Play starts in the picked act; an export is the whole game from its beginning. */
 function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
@@ -90,7 +94,7 @@ function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
         const raw = deps.loadRom();
         if (!raw) throw new Error('Load a Secret of Evermore ROM first (Switch ROM).');
         const act = target === 'play' && Number.isInteger(msg.act) ? Number(msg.act) : null;
-        const { rom, report } = buildPartyRom(raw, readSetup(msg.setup), act, twoPlayersAsm());
+        const { rom, report } = buildPartyRom(raw, readSetup(msg.setup), act, partyAsm());
         reply({ report, saved: deps.deliver(rom, 'party', target) });
     } catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
 }

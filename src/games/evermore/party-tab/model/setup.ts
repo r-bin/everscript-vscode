@@ -91,7 +91,11 @@ export interface PartyRules { loot: Rule; rings: Rule }
 export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role' };
 
 /** `members` always holds four; `players` of them have a pad, and the party shows at least two. */
-export interface PartySetup { players: number; members: Member[]; rules: PartyRules }
+export interface PartySetup {
+    players: number; members: Member[]; rules: PartyRules;
+    /** With two players: whoever leaves the screen walks back on their own, as the AI partner does. */
+    leash: boolean;
+}
 
 export const MAX_PLAYERS = 4;
 /** The party on screen: every player, and the AI partner when only one plays. */
@@ -111,7 +115,7 @@ export function buttonsFor(pad: number): Record<Button, Action> {
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
 const party = (players: number, second: Member = member('dog', 1)): PartySetup =>
-    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)], rules: { ...VANILLA_RULES } });
+    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)], rules: { ...VANILLA_RULES }, leash: false });
 
 /** Bodies of the creature preset, by character record: a different creature as the Dog in each act. */
 const CREATURES: FormId[] = ['dog:10', 'char:89', 'char:98', 'char:62', 'char:85'];
@@ -143,6 +147,7 @@ export function readSetup(raw: unknown): PartySetup {
     return {
         players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : 1,
         rules: { loot: rule(rules.loot), rings: rule(rules.rings) },
+        leash: r.leash === true,
         members: base.members.map((d, i) => {
             const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);
             const role: Role = m.role === 'boy' || m.role === 'dog' ? m.role : d.role;

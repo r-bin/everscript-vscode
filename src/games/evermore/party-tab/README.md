@@ -2,8 +2,8 @@
 
 The radar panel's **Party** tab, an experiment: sketch a party and see it. How many players, which
 role each has, the body each wears per act, what every pad button does, which ring menus each may
-open, and the rules two players share. Its Export button builds what of the setup the game can do with changed tables, one short
-routine (the Boy's colors) and, for two players, the two-player code, and the notes mark what the ROM leaves out. The co-op part: how it plays and every hook in
+open, and the rules two players share. Its Export button builds what of the setup the game can do with changed tables, the Boy's
+body and, for two players, the two-player code, and the notes mark what the ROM leaves out. The co-op part: how it plays and every hook in
 [two-player-mode.md](../../../../docs/2p/two-player-mode.md), the research in [docs/2p/](../../../../docs/2p/README.md).
 
 | Part | What |
@@ -11,7 +11,7 @@ routine (the Boy's colors) and, for two players, the two-player code, and the no
 | Header | Players 1-4 · Start from (presets: Vanilla, Boy and Dog co-op, Two boys, Creature Dog, Four players) with Undo · Copy JSON · the shared Export button |
 | Stage | The party at 2x in a real room of the picked act. Click one to select it |
 | Board | Rows are party members, columns are acts; each cell is the body worn there. With one player the second row is the AI partner |
-| Rules | With two or more players: what looting and the ring menus depend on (Boy or Dog, as in the game; Player 1 or 2; Everyone) |
+| Rules | With two or more players: what looting and the ring menus depend on (Boy or Dog, as in the game; Player 1 or 2; Everyone), and what happens off the screen (keep control, the default; or walk back) |
 | What this would take | One note per difference from vanilla: in the game / table change / new code / won't play, and whether the built ROM has it |
 | Inspector | **Character** (role, body in the picked act, search by name or `#id`, Use in every act), **Buttons** (pad drawing and one list per button), **Ring Menus** (six menus on a ring; click to allow or lock) |
 
@@ -42,13 +42,14 @@ and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the uncha
 | In the ROM | How |
 |---|---|
 | The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack |
-| Bad Boy as the Boy, per act | He is the Boy in other colors (`BOY_RECOLORS`). Vanilla takes the Boy's colors from his weapon, at two places (armed, unarmed). Both now ask a short routine in empty ROM (`$81:9BDC`, `BOY_COLORS`) that looks the palette up by `DOG_FORM_INDEX`, the act; a new Dog form makes the Boy choose again. A script's `WEAPON_PALETTE` (dark rooms) still comes first |
+| Any body for the Boy, per act | Only where he is drawn (`$8F:C6C7`) each picture of his becomes the body's pose: standing, walking, attacking or hurt, by the mode word `+$16` and his facing. His own animation scripts keep running, so speed, weapons, strikes, cutscenes and waits are the game's, and bodies that cannot walk as the Dog can walk here. His pictures are `$CA:0003`-`$CB:17DC` and nobody else's, so that range tells them apart. `boy-body.ts` reads the poses from the ROM; with two players and many different bodies it keeps fewer of them |
+| The Boy's colors, per act | Vanilla takes them from his weapon, at two places (armed, unarmed). Both now look them up by `DOG_FORM_INDEX`, the act; a new Dog form makes him choose again. A body's palette always wins; for Bad Boy, who is only the Boy in other colors (`BOY_RECOLORS`), a script's `WEAPON_PALETTE` (dark rooms) comes first |
 | Player 1's buttons | The two configuration tables and the masks inside the input code (`BUTTON_AT`) |
 | Locked rings | Their place in `RING_FLOWS` becomes the empty debug ring; with none left the ring button's mask is 0 |
-| Two players | 1.7 KB in the same empty ROM, 21 hooks. Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
+| Two players | 1.8 KB in the same empty ROM, 21 hooks. Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
 | A second boy | The Boy's record and colors in the Dog's forms; stats, attack and sniffing stay the Dog's |
 
-Left out: players 3 and 4, any other body for the Boy (the weapons and the scripts play his own animations), more rings for the Dog, Equipment or Call Beads locked
+Left out: players 3 and 4, Tar Skull and Salabog as the Boy (they are drawn in segments), the small portrait of another body, more rings for the Dog, Equipment or Call Beads locked
 alone, the recast action. Every character record was played as the Act 1 Dog in the bundled core (v0.552.0):
 Tar Skull and Salabog stop the game and are refused (`CRASHING_BODIES`), 27 do not move (`cannotWalk`), the rest
 follow, bite and can be controlled.

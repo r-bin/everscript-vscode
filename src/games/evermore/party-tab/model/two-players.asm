@@ -209,6 +209,8 @@ tick_whose:
     sta.w WHO
     cpy.w LEADER
     beq drive_who
+    lda.l LEASH         ; 0: a player off screen keeps the pad
+    beq tick_visible
     jsr on_screen
     bcs tick_visible
     lda.w AWAY          ; off screen: walks back by the game's own following

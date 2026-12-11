@@ -26,3 +26,9 @@ Two places, both run by the per-tick check `$8F:92EF`: here from the weapon's en
 reloads when `$1434` (the weapon loaded last) differs from `EQUIPPED_WEAPON`, so writing `$FFFF` there, or asking for the
 weapon again through `$2441`, makes him choose again. Record 58 (Bad Boy) has the same animations as weapon entries 2-4:
 he is the Boy in another palette. The Party tab (v0.553.0) gives the Boy his colors per act at these two places.
+
+## The Boy's pictures (2026-12-11)
+Every main sprite his animation scripts name lies in `$CA:0003`-`$CB:17DC` (945 sprites; scripts `$C7:0DDF`-`$C7:33EB`), and no other script names
+one from there (scan of all 783 animations). So his picture can be told from any other by its address. All characters are drawn at
+`$8F:C6C5` (`sprite_sorting_canopy_occlusion_and`), from `+$06` (sprite) and `+$09` (the second one, mostly the shadow). The Party tab swaps the
+Boy's picture there and leaves his scripts alone.

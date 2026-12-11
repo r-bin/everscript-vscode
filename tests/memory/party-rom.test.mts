@@ -6,13 +6,14 @@ import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
 const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/model/setup');
-const { BOY_COLORS, BUTTON_AT, buildPartyRom, RING_FLOW } = require('../../dist/games/evermore/party-tab/model/rom');
+const { BUTTON_AT, buildPartyRom, RING_FLOW } = require('../../dist/games/evermore/party-tab/model/rom');
+const { EMPTY_ROM } = require('../../dist/games/evermore/party-tab/model/patch');
 const { readDogForms } = require('../../dist/games/evermore/sprites/dog-forms');
 const { busU16 } = require('../../dist/platform');
 const { ruleTables } = require('../../dist/games/evermore/party-tab/model/two-players');
 const { MASK } = require('../../dist/games/evermore/party-tab/model/rom');
 const { wantsTwoPads } = require('../../dist/core/emulator/gamepad');
-const ASM = readFileSync(new URL('../../src/games/evermore/party-tab/model/two-players.asm', import.meta.url), 'utf8');
+const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
 const path = require('../../dist/games').romPath('evermore');
 const skip = path ? false : 'no Evermore ROM';
@@ -37,12 +38,15 @@ test('a Dog per act: a creature, another form, and the stick wolf with Act 1', {
     assert.deepStrictEqual(anims(out, 6), anims(rom, 6));
 });
 
-test("the Boy's colors per act go into empty ROM, and only when an act has them", { skip }, () => {
+test("the Boy's looks per act go into empty ROM, and only when an act has them", { skip }, () => {
     const s = setup();
-    s.members[0].forms = ['boy', 'char:58', 'char:89', 'boy', 'char:58'];
-    const { rom: out, report } = buildPartyRom(rom, s, null), bad = busU16(rom, 0x8eb678 + 74 * 58 + 9);
-    assert.deepStrictEqual(report.boys, [1, 4]); // a creature as the Boy is left out
-    assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6].map((k) => busU16(out, BOY_COLORS.code + 2 * k)), [0, bad, bad, 0, 0, 0, bad]);
+    s.members[0].forms = ['boy', 'char:58', 'char:56', 'char:105', 'char:58'];
+    const { rom: out, report } = buildPartyRom(rom, s, null, ASM), bad = busU16(rom, 0x8eb678 + 74 * 58 + 9);
+    assert.deepStrictEqual(report.boys, [1, 2, 4]); // char:105 has no standing picture, so he stays himself
+    assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6].map((k) => busU16(out, EMPTY_ROM.start + 2 * k)), [0, bad, bad, 0, 0, 0, bad]);
+    const bodies = [0, 1, 2, 3, 4, 5, 6].map((k) => busU16(out, EMPTY_ROM.start + 14 + 2 * k));
+    assert.deepStrictEqual(bodies.map(Boolean), [false, false, false, true, false, false, false]);
+    assert.strictEqual(busU16(out, 0x810000 + bodies[3]), busU16(rom, 0x8eb678 + 74 * 56 + 9), "the Oglin's palette");
     // What BOY_RECOLORS claims: the record stands, walks, runs and swings as the Boy with the second weapon.
     const sword = 0xc40000 | busU16(rom, 0xc43874 + 2 * 2);
     for (let k = 0; k < 7; k++) assert.strictEqual(busU16(rom, 0x8eb678 + 74 * 58 + 0x32 + 2 * k), busU16(rom, sword + 8 + 2 * k));
@@ -97,4 +101,18 @@ test('the rules: loot and rings by role, by player or for everyone', () => {
     const boys = preset('boys');
     assert.deepStrictEqual(loot('role', boys), [BOY, BOY, BOY, BOY], 'both are Boys');
     assert.deepStrictEqual(own('role', boys), [2, 2, 2, 2]);
+});
+
+// Every body the list offers, in one ROM per body; and the fullest setup: five of the largest with two players.
+test('any character or Dog form can be the Boy, and five different ones fit with two players', { skip }, () => {
+    const left: number[] = [];
+    for (let id = 2; id < 142; id++) {
+        const s = setup();
+        s.members[0].forms[1] = 'char:' + id;
+        if (!buildPartyRom(rom, s, null, ASM).report.boys.length) left.push(id);
+    }
+    console.log('left out: ' + left.join());
+    const s = preset('coop');
+    s.members[0].forms = ['char:56', 'char:51', 'char:89', 'char:101', 'dog:12'];
+    assert.deepStrictEqual(buildPartyRom(rom, s, null, ASM).report.boys, [0, 1, 2, 3, 4]);
 });

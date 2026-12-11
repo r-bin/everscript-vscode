@@ -136,11 +136,15 @@ async function main(): Promise<void> {
             assert.strictEqual(await rule.getAttribute('aria-pressed'), 'false');
             await rule.click();
             assert.strictEqual(await rule.getAttribute('aria-pressed'), 'true');
+            const back = page.locator('[data-pty-leash="on"]');
+            assert.strictEqual(await back.getAttribute('aria-pressed'), 'false', 'nobody is walked back unless asked for');
+            await back.click();
             await shot('party-dark-rules');
             await page.locator('#pty-play').click();
             await pump();
             assert.strictEqual(saved[0].rules.loot, 'player');
             assert.strictEqual(saved[0].rules.rings, 'role');
+            assert.strictEqual(saved[0].leash, true);
             assert.match(await page.locator('#pty-status').innerText(), /Player 2 joins with Start/);
             assert.strictEqual(built.length, 1);
             assert.deepStrictEqual(errors, []);

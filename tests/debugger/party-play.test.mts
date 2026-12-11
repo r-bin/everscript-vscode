@@ -1,5 +1,5 @@
 // Emulator: the Party tab's Play ROM in the bundled snes9x2005 core: each act starts on its own,
-// its creature Dog can be controlled, walks and hurts by touch if its kind does, the Boy keeps his act's colors through weapon changes, moved buttons and locked rings take effect,
+// its creature Dog can be controlled, walks and hurts by touch if its kind does, the Boy keeps his act's colors through weapon changes and plays the same in another body, moved buttons and locked rings take effect,
 // and two players have a controller each, under the chosen rules.
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ const path = require('../../dist/games').romPath('evermore');
 const { busU16 } = require('../../dist/platform');
 const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/model/setup');
 const { TWO_PLAYERS_RAM } = require('../../dist/games/evermore/party-tab/model/two-players');
-const ASM = readFileSync(new URL('../../src/games/evermore/party-tab/model/two-players.asm', import.meta.url), 'utf8');
+const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 const { buildPartyRom, MASK, STARTS } = require('../../dist/games/evermore/party-tab/model/rom');
 
 const CORE = join(import.meta.dirname, '../../src/core/emulator/core/snes9x2005-wasm/snes9x_2005.js');
@@ -97,6 +97,24 @@ async function main(): Promise<void> {
     const from = spot(BOY); run(40, LEFT); run(40, 0x0400); assert.notDeepStrictEqual(spot(BOY), from, 'he still walks');
     console.log("  ✓ the Boy's colors");
 
+    // Another body is only a look: the same pad gives the same steps, swings and animation scripts, and none of his pictures.
+    const plays = (form: string) => {
+        const t = readSetup(null), out: number[][] = [], shown = new Set<number>();
+        t.members[0].forms[1] = form;
+        start(t, 1);
+        for (const [n, pad] of [[30, LEFT], [30, 0x0400], [30, RIGHT | MASK.a], [30, 0], [4, MASK.b], [40, 0], [120, MASK.b], [60, 0], [1500, 0]]) {
+            for (let i = 0; i < n; i++) { run(1, pad); const p = at(BOY, 6); shown.add(core.readMemory(p + 2) << 16 | word(p)); }
+            out.push([...spot(BOY), word(at(BOY, 3)), word(at(BOY, 0x2e))]);
+        }
+        const own = [...shown].filter((p) => p >= 0xca0003 && p <= 0xcb17dc).length;
+        return { out, own, kinds: shown.size };
+    };
+    const himself = plays('boy'), oglin = plays('char:56');
+    assert.deepStrictEqual(oglin.out, himself.out, 'the Oglin plays as the Boy');
+    assert.ok(himself.own > 10 && oglin.own === 0 && oglin.kinds > 10, `pictures: ${JSON.stringify([himself.own, oglin.own, oglin.kinds])}`);
+    assert.strictEqual(word(COLOR), colorOf(56));
+    console.log('  ✓ the Boy as an Oglin');
+
     const s = readSetup(null);
     Object.assign(s.members[0].buttons, { select: 'none', start: 'camera', y: 'none', l: 'ownRing' });
     start(s, 1);
@@ -141,6 +159,20 @@ function twoPlayers({ core, word, start }: Deck): void {
     run(70, 0, MASK.start); run(10);
     assert.strictEqual(word(P2), 0, 'holding it leaves');
     console.log('  ✓ two players: join, walk, rings, swap, leave');
+
+    // Off the screen: up, where the Act 1 room goes on.
+    const top = () => (word(0x7e0000 + DOG + 0x1c) - word(0x7e2405)) << 16 >> 16;
+    for (const leash of [false, true]) {
+        start({ ...preset('coop'), leash }, 1);
+        join();
+        let highest = 999;
+        for (let i = 0; i < 400; i++) { run(1, 0, UP); highest = Math.min(highest, top()); }
+        if (leash) { assert.ok(highest > -30, `walked back (${highest})`); continue; }
+        assert.ok(highest < -100, `walks on off screen (${highest})`);
+        run(5, 0, MASK.select); run(120);
+        assert.ok(word(CONTROLLED) === DOG && top() > 0, 'Select brings the camera over');
+    }
+    console.log('  ✓ two players: off the screen');
 
     // A gourd north of (392, 215) in the Act 1 room; what it gives are ingredients ($22FF, a byte each).
     const bag = () => { let n = 0; for (let a = 0x7e22ff; a < 0x7e231d; a++) n += core.readMemory(a); return n; };

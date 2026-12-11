@@ -66,7 +66,14 @@ export function rulesHtml(v: View): string {
         return `<div class="pty-rule"><span class="pty-label" id="pty-rule-${k}">${t.title}</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-${k}">` +
             (Object.keys(RULES) as Rule[]).map((r) => `<button type="button" class="pty-seg-btn${r === now ? ' is-sel' : ''}" data-pty-rule="${k}:${r}" data-key="rule${k}${r}" aria-pressed="${r === now}" title="${esc(t.says[r])}">${RULES[r]}</button>`).join('') +
             `</div><span class="pty-hint">${esc(t.says[now])}</span></div>`;
-    }).join('');
+    }).join('') + leashHtml(v.setup.leash);
+}
+
+function leashHtml(on: boolean): string {
+    const choice = (value: boolean, label: string) => `<button type="button" class="pty-seg-btn${value === on ? ' is-sel' : ''}" data-pty-leash="${value ? 'on' : 'off'}" data-key="leash${value}" aria-pressed="${value === on}">${label}</button>`;
+    return '<div class="pty-rule"><span class="pty-label" id="pty-rule-leash">Off the screen</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-leash">' +
+        choice(false, 'Keep control') + choice(true, 'Walk back') + '</div><span class="pty-hint">' +
+        (on ? 'A player who leaves the screen loses control and walks back to the other one.' : 'A player may leave the screen and keeps control. The camera button brings the view over.') + '</span></div>';
 }
 
 const LEVEL: Record<Level, string> = { problem: "Won't play", code: 'New code', data: 'Table change', vanilla: 'In the game' };

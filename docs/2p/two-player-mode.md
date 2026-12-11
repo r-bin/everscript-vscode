@@ -31,7 +31,8 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
 - **Doors and step-on events** follow the camera's character, as in the game. Press Select first.
 - **One text or sign at a time.** While one player reads, the other walks and fights, but B at a sign waits.
 - **One ring menu at a time.** It pauses the game. Only the pad that opened it answers.
-- **Off screen** a character walks back by itself, with the game's own companion AI, until it is in view again.
+- **Off screen** a player keeps control and walks on unseen, up to the room's walls; Select brings the camera over. With the tab's
+  *Off the screen: Walk back* (`leash`, off by default) the game's companion AI walks the character back into view instead.
 - **The second boy** is the Boy's look in the Dog's record: the Dog's stats, attack and sniffing. He shares the Boy's bag, weapons
   and formulas ([two-boys.md](two-boys.md) steps B–E are not built).
 - **Loot for everyone with a real Dog**: the Dog is held while the text shows, but has no bending animation.
@@ -81,7 +82,7 @@ The hook of *active* answers there by the rule, and by the truth everywhere else
 |---|---|
 | `$7E:AE00–AE2D` | The mode's words; names and meaning at the top of the `.asm` |
 | `$7E:B000–B62B` | A word per script slot: slot address + `$8704` |
-| ROM `$81:9CDC–A757` | Tables and code, in filler no recording reads. It begins with the text `EVS:PADS=2`, which makes the built-in emulator switch on its second controller |
+| ROM from `$81:9BDC` | Tables and code (1.8 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it. It begins with the text `EVS:PADS=2`, which makes the built-in emulator switch on its second controller |
 
 Nothing is saved: after power-on player 2 presses Start again.
 

@@ -1,0 +1,96 @@
+// Ownership: the Boy's body per act in the party ROM: other colors, or the pictures of any character or
+// Dog form drawn over his own animations. Reads the poses from the ROM and writes boy-body.asm, its
+// tables and its hooks. Pure: the caller reads the .asm. Why it works this way: ../README.md.
+
+import { busU16 } from '../../../../platform';
+import { facingScript } from '../../maps/animation-table';
+import { runAnimation } from '../../maps/animation-vm';
+import type { VmFrame } from '../../maps/animation-vm';
+import { assemble, EMPTY_ROM, fill, jsl, nops, patch, word } from './patch';
+
+/** The animations a body is read from (records in bank $C4; 0 for none), and its palette (bank $90). */
+export interface BodySource { palette: number; stand: number; walk: number; attack: number; hurt: number }
+/** By `DOG_FORM_INDEX` / 2, the act: a palette for the Boy's own pictures, and a body. */
+export interface BoyLooks { colors: number[]; bodies: (BodySource | null)[] }
+
+const FACINGS = [0, 4, 8, 12];
+/** Poses per facing in the table, and how many different ones to use: fewer when the empty ROM gets short. */
+const ROOM = { stand: 4, walk: 8, attack: 4 } as const;
+type Detail = { stand: number; walk: number; attack: number };
+const DETAILS: readonly Detail[] = [ROOM, { stand: 2, walk: 4, attack: 4 }, { stand: 1, walk: 4, attack: 2 }, { stand: 1, walk: 2, attack: 2 }, { stand: 1, walk: 2, attack: 1 }];
+/** `sprite` and `sprite2`, the two pictures a character is drawn from. */
+type Pose = [number, number];
+const poseOf = (f: VmFrame): Pose => [f.sprite ?? 0, f.sprite2 ?? 0];
+const same = (a: Pose, b: Pose): boolean => a[0] === b[0] && a[1] === b[1];
+/** At most `n` of a cycle's poses, spread evenly. */
+const spread = (list: Pose[], n: number): Pose[] => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.floor(i * list.length / n)]));
+
+const framesOf = (rom: Uint8Array, record: number, facing: number): VmFrame[] =>
+    (record ? runAnimation(rom, facingScript(rom, record, facing), facing).frames.filter((f) => f.sprite) : []);
+const cycle = (frames: VmFrame[]): Pose[] => frames.map(poseOf).filter((p, i, all) => !i || !same(p, all[i - 1]));
+
+/** Drawing back, the hit, the pose after it, and the end. A swing with more pictures goes round again. */
+function swing(frames: VmFrame[], n: number): Pose[] {
+    if (!frames.length) return [];
+    const list = cycle(frames), hitFrame = frames.find((f) => f.strikeBox || f.spawns.length);
+    if (!hitFrame) return spread(list, n);
+    const hit = list.findIndex((p) => same(p, poseOf(hitFrame)));
+    return n === 1 ? [list[hit]] : n === 2 ? [list[0], list[hit]] : [list[0], list[hit], list[Math.min(hit + 1, list.length - 1)], list[list.length - 1]];
+}
+
+/** A body as boy-body.asm reads it, or null when it has no standing picture (bodies drawn in segments). */
+export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = ROOM): number[] | null {
+    const facings = FACINGS.map((f) => {
+        const walk = spread(cycle(framesOf(rom, src.walk, f)), detail.walk), standing = spread(cycle(framesOf(rom, src.stand, f)), detail.stand);
+        // Hedgadillo stands in his hole, out of sight.
+        const stand = standing.length ? standing : walk.slice(0, 1);
+        const or = (list: Pose[]) => (list.length ? list : stand);
+        return { stand, walk: or(walk), attack: or(swing(framesOf(rom, src.attack, f), detail.attack)), hurt: or(cycle(framesOf(rom, src.hurt, f))) };
+    });
+    if (facings.some((f) => !f.stand.length)) return null;
+    const standing = Math.max(...facings.map((f) => f.stand.length)), walking = Math.max(...facings.map((f) => f.walk.length));
+    const poses = facings.flatMap((f) => [[f.stand, ROOM.stand], [f.walk, ROOM.walk], [f.attack, ROOM.attack], [f.hurt, 1]].flatMap(([list, n]) =>
+        Array.from({ length: n as number }, (_, i) => (list as Pose[])[i % (list as Pose[]).length])));
+    // Pictures of one character lie in one bank or two; the second ones (shadows) all in one, put first.
+    const second = poses.find((p) => p[1]), banks = [...new Set([...(second ? [second[1] >> 16] : []), ...poses.map((p) => p[0] >> 16)])];
+    if (banks.length > 2 || poses.some((p) => p[1] && p[1] >> 16 !== banks[0])) return null;
+    const pictures: Pose[] = [];
+    const index = poses.map((p) => {
+        let at = pictures.findIndex((q) => same(p, q));
+        if (at < 0) at = pictures.push(p) - 1;
+        return at | (p[0] >> 16 === banks[0] ? 0 : 0x80);
+    });
+    return [...word(src.palette), ...word(standing), ...word(walking), 0, banks[0], 0, banks[1] ?? banks[0],
+        ...index, ...pictures.flatMap((p) => [...word(p[0]), ...word(p[1])])];
+}
+
+/** Where the Boy is drawn, and where his colors are chosen: with a weapon, without one, and when the act changes. */
+const HOOKS: readonly [bus: number, was: number[], label: string, rest: number[]][] = [
+    [0x8fc6c7, jsl(0x8fc773), 'body_draw', []],
+    [0x8f8246, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 4, 0xbf, 0x04, 0x00, 0xc4], 'colors_armed', [0x80, 9, ...nops(9)]],
+    [0x8f9342, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 3, 0xa9, 0x0b, 0xad], 'colors_unarmed', [0x80, 8, ...nops(8)]],
+    [0x8f9471, [0x8e, 0x63, 0x23, 0x9c, 0x43, 0x24], 'form_load', nops(2)],
+];
+
+/** Writes the looks into `rom` at `at` in the empty ROM. */
+export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number): void {
+    const symbols = new Map<string, number>(), tables = 2 * (looks.colors.length + looks.bodies.length);
+    symbols.set('COLORS', at);
+    symbols.set('BODIES', at + 2 * looks.colors.length);
+    const code = assemble('boy-body.asm', asm, at + tables, symbols), from = at + tables + code.length;
+    let data: number[] = [], pointers: number[] = [];
+    for (const detail of DETAILS) {
+        const placed = new Map<string, number>();
+        data = [];
+        pointers = looks.bodies.map((src) => {
+            const table = src && bodyTable(rom, src, detail);
+            if (!table) return 0;
+            const key = table.join();
+            if (!placed.has(key)) { placed.set(key, from + data.length); data.push(...table); }
+            return placed.get(key)! & 0xffff;
+        });
+        if (from + data.length <= EMPTY_ROM.end) break;
+    }
+    fill(rom, at, [...looks.colors, ...pointers].flatMap(word).concat(code, data), 'So many different bodies for the Boy');
+    for (const [bus, was, label, rest] of HOOKS) patch(rom, bus, was, [...jsl(symbols.get(label)!), ...rest]);
+}

@@ -62,6 +62,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         else if (t.id === 'pty-all') { m.forms = m.forms.map(() => m.forms[v.act]); changed(); }
         else if (d.ptyPlayers) { v.setup.players = Number(d.ptyPlayers); changed(); }
         else if (d.ptyRule) { const [k, r] = d.ptyRule.split(':'); v.setup.rules[k as keyof PartyRules] = r as Rule; changed(); }
+        else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
         else if (d.ptyMember) { v.sel = Number(d.ptyMember); render(); }
         else if (d.ptyAct) { v.act = Number(d.ptyAct); render(); }
         else if (d.ptyCell) { [v.sel, v.act] = d.ptyCell.split(':').map(Number); v.page = 'form'; render(); }
