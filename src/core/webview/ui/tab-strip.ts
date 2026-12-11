@@ -12,7 +12,15 @@ export interface TabItem {
     paneId?: string;
 }
 
+/** A button at the strip's right end, outside the tabs (`ui:tabaction` / `onAction` in tab-strip.dom.ts). */
+export interface TabAction {
+    id: string;
+    icon: UiIconName;
+    tooltip: string;
+}
+
 export interface TabStripOptions {
+    actions?: readonly TabAction[];
     id?: string;
     active?: string;
     ariaLabel?: string;
@@ -40,11 +48,17 @@ export function tabStripHtml(items: readonly TabItem[], opts: TabStripOptions = 
         );
     }).join('');
 
+    const actions = (opts.actions ?? []).map((a) =>
+        `<button type="button" class="ui-tabs-action" data-ui-tabs-action="${escapeHtml(a.id)}" ` +
+        `aria-label="${escapeHtml(a.tooltip)}" title="${escapeHtml(a.tooltip)}">${uiIconSvg(a.icon)}</button>`,
+    ).join('');
+
     return (
         `<div class="ui-tabs tabs${extra}" data-ui-tabs="1"${idAttr}>` +
         `<button type="button" class="ui-tabs-scroll ui-tabs-prev" data-ui-tabs-scroll="-1" aria-label="Scroll tabs left" title="Scroll tabs left" hidden>${uiIconSvg('chevron-left', 'ui-tabs-chevron')}</button>` +
         `<div class="ui-tabs-track" role="tablist" aria-label="${escapeHtml(ariaLabel)}">${buttons}</div>` +
         `<button type="button" class="ui-tabs-scroll ui-tabs-next" data-ui-tabs-scroll="1" aria-label="Scroll tabs right" title="Scroll tabs right" hidden>${uiIconSvg('chevron-right', 'ui-tabs-chevron')}</button>` +
+        actions +
         '</div>'
     );
 }

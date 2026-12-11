@@ -286,6 +286,7 @@ __CODE_JS__
     UiTabStrip.mountTabStrip(document.getElementById('radar-tabs'), {
       active: t,
       onChange: function (tab) { if (vs) vs.postMessage({ command: 'tabChange', tab: tab }); },
+      onAction: function (id) { if (vs && id === 'reload') vs.postMessage({ command: 'reloadAndReopenTab' }); },
     });
   } else {
     document.querySelectorAll('.tab').forEach(function(b){b.classList.remove('is-sel','tab-active');});

@@ -6,6 +6,8 @@ export interface MountTabStripOptions {
     active?: string;
     paneContainer?: HTMLElement | null;
     onChange?: (id: string, previousId: string | null) => void;
+    /** A click on one of the strip's action buttons (TabStripOptions.actions). */
+    onAction?: (id: string) => void;
 }
 
 export interface ActivateTabOptions {
@@ -17,6 +19,7 @@ export interface ActivateTabOptions {
 interface TabStripState {
     paneContainer?: HTMLElement | null;
     onChange?: (id: string, previousId: string | null) => void;
+    onAction?: (id: string) => void;
     updateOverflow: () => void;
 }
 
@@ -118,6 +121,7 @@ export function mountTabStrip(root: HTMLElement | null, opts: MountTabStripOptio
     };
     state.paneContainer = opts.paneContainer;
     state.onChange = opts.onChange;
+    state.onAction = opts.onAction;
     stripStates.set(root, state);
 
     if (!root.dataset.uiTabStripBound) {
@@ -141,6 +145,12 @@ export function mountTabStrip(root: HTMLElement | null, opts: MountTabStripOptio
                     }
                     state.updateOverflow();
                 }
+                return;
+            }
+
+            const actionBtn = raw.closest<HTMLElement>('[data-ui-tabs-action]');
+            if (actionBtn && root.contains(actionBtn)) {
+                state.onAction?.(actionBtn.dataset.uiTabsAction || '');
                 return;
             }
 

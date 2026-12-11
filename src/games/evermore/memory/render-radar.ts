@@ -168,12 +168,13 @@ function renderRadarHtml(
         '</div>' +
         '</div>';
 
+    const RELOAD_ACTION = { id: 'reload', icon: 'refresh', tooltip: 'Reload the window and reopen this tab' } as const;
     const initialTab = activeTab === 'rom' ? 'radar' : (activeTab || 'radar');
 
     // ── Assemble full page ──────────────────────────────────────────────────
     return '<!doctype html><html><head><meta charset="utf-8"><style>' + css + '</style></head>' +
         '<body class="hrest">' +
-        tabStripHtml(RADAR_TABS, { id: 'radar-tabs', active: initialTab, ariaLabel: 'Evermore tools' }) +
+        tabStripHtml(RADAR_TABS, { id: 'radar-tabs', active: initialTab, ariaLabel: 'Evermore tools', actions: [RELOAD_ACTION] }) +
         // Memory: one tab, six address spaces under its own bar (memory/webview/wram-view.dom.ts).
         '<div class="tab-pane mem-pane" data-tab="radar">' +
         '<div class="mem-subbar" role="group">' +

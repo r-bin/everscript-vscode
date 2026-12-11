@@ -1,4 +1,4 @@
-// Ownership: the everscript.reloadAndReopenTab command — the ⟳ button in the Memory Radar's title bar.
+// Ownership: the everscript.reloadAndReopenTab command — the ⟳ button at the right end of the Memory Radar's tab strip.
 // It remembers the radar's tab and document, reloads the window, and reopens the radar on that tab
 // once the extension starts again (the radar has no webview serializer, so VS Code would drop it).
 

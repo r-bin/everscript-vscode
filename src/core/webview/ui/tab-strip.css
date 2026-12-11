@@ -120,6 +120,27 @@
   border-left: 1px solid var(--ui-line);
 }
 
+.ui-tabs-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--ui-line);
+  background: transparent;
+  color: var(--ui-fg-dim);
+  cursor: pointer;
+  transition: color var(--ui-t-fast) var(--ui-ease), background-color var(--ui-t-fast) var(--ui-ease);
+}
+
+.ui-tabs-action:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+
+.ui-tabs-action:hover,
 .ui-tabs-scroll:hover {
   color: var(--ui-fg);
   background: var(--ui-bg-hover);

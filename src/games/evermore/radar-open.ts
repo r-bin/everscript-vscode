@@ -156,6 +156,8 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
             radar.pinned = false;
         } else if (msg.command === 'tabChange') {
             radar.activeTab = msg.tab || 'radar';
+        } else if (msg.command === 'reloadAndReopenTab') {
+            void vscode.commands.executeCommand('everscript.reloadAndReopenTab');
         } else if (msg.command === 'saveUiPref' && typeof msg.key === 'string') {
             const prefs: Record<string, unknown> = { ...context.globalState.get<Record<string, unknown>>(ROOMS_UI_PREFS_KEY, {}) };
             prefs[msg.key] = msg.value;

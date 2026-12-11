@@ -22,7 +22,8 @@ export type UiIconName =
     | 'shuffle'
     | 'sliders'
     | 'stats'
-    | 'templates';
+    | 'templates'
+    | 'refresh';
 
 const ICON_PATHS: Record<UiIconName, string> = {
     // IC chip
@@ -117,6 +118,10 @@ const ICON_PATHS: Record<UiIconName, string> = {
         '<rect x="9" y="2.5" width="4.5" height="4.5" rx="0.75"/>' +
         '<rect x="2.5" y="9" width="4.5" height="4.5" rx="0.75"/>' +
         '<rect x="9" y="9" width="4.5" height="4.5" rx="0.75"/>',
+    // Circular arrow / reload
+    refresh:
+        '<path d="M13 8a5 5 0 1 1-1.46-3.54"/>' +
+        '<path d="M11.75 2v2.75H9"/>',
 };
 
 /** Render a monochrome 14x14 Codicon-style SVG icon (`stroke="currentColor"`). */

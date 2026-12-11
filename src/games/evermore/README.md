@@ -8,7 +8,7 @@ Rules: [AGENTS.md](AGENTS.md). Every folder below has its own `AGENTS.md` and `R
 | `variants.json`, `variant-resolver.ts` | — | Table addresses per release (`docs/evermore-variants.md`) |
 | `extension.js` | wiring | Everything Evermore registers in VS Code: the radar, language, debugger, `soe://`, emulator half |
 | `radar-panel.js`, `radar-open.js` | wiring | The Memory Radar's state and helpers; opening it and routing its page's messages |
-| `radar-reload.ts` | wiring | The radar's ⟳ title-bar button: reload the window and reopen the radar on the same tab |
+| `radar-reload.ts` | wiring | The ⟳ button at the right end of the radar's tab strip: reload the window and reopen the radar on the same tab |
 | `rom-readers.ts`, `radar-utils.ts` | library | ROM reads for rooms and characters; Everscript parsing for the radar |
 | `maps/` | library | Room format: decode, encode, render, collision, sprites, animation (TypeScript) |
 | `script/`, `script-vm/`, `simulation/` | library | The legacy script decoder; its replacement written from the game; symbolic runs of scripts (TypeScript) |
