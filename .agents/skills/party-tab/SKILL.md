@@ -26,7 +26,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
 
 - `ruleTables` turns a rule into one word per character: player 1's Boy and Dog, player 2's Boy and Dog. The code only looks up;
   never branch on a rule in the `.asm`.
-- Find the **one** place where the game asks the question (loot: three script operands; rings: the request word `$05A9`).
+- Find the **one** place where the game asks the question (loot: three script operands; rings: the request word `$05A9`, and `$8E:AE59` inside an open ring).
   If there are many, the rule is not ready to build: say so in a note with `play: false`.
 - Scripts that ask the same question for another reason must keep the true answer.
 

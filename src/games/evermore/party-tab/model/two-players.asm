@@ -461,10 +461,38 @@ ring_other:
     eor.w #6
     bit.w RING_NEW
     beq ring_ruled
+    jsr partner_ring
+    bcc ring_ruled
     lda.l RING_RULE+2,x
     jsr ring_request
 ring_ruled:
     rts
+
+; Carry set: the partner's ring menu may be opened. Not the other player's, unless the rule says so;
+; with the AI as the partner, as in the game. Any DB, keeps X and Y.
+partner_ring:
+    lda.l $7E0000+P2
+    beq partner_ring_free
+    lda.l PARTNER_RING
+    beq partner_ring_shut
+partner_ring_free:
+    sec
+    rts
+partner_ring_shut:
+    clc
+    rts
+
+; In an open ring the partner button changes to the other character's. Replaces `lda $05AB : bit #1`
+; at $8E:AE59; Z clear: not now.
+ring_switch:
+    jsr partner_ring
+    bcc ring_stays
+    lda.l $7E05AB
+    bit.w #$0001
+    rtl
+ring_stays:
+    lda.w #1
+    rtl
 
 ; Asks for the ring A (2 the Boy's, 4 the Dog's, 0 none) when its character is free. Keeps X.
 ring_request:

@@ -32,6 +32,7 @@ const HOOKS: readonly Hook[] = [
     [0x8ee426, jsl(0x8cf121), 'field_pads', jsl],
     [0x8ee520, jsl(0x8ea091), 'ring_open', jsl],
     [0x8ee53f, jsl(0x8ea091), 'ring_open', jsl],
+    [0x8eae59, [0xad, 0xab, 0x05, 0x89, 0x01, 0x00, 0xd0, 0x21], 'ring_switch', (c) => [...jsl(c), ...nops(2), 0xd0, 0x21]],
     [0x8ee4f7, jsl(0x908e90), 'room_enter', jsl],
     // The script engine.
     [0x8ccf44, [0xa9, 0x02, 0x00, 0x9d, 0x03, 0x00], 'slot_new', (c) => [...jsl(c), ...nops(2)]],
@@ -78,6 +79,8 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         LAYOUT_CHANGED: layout.map((l) => Number(l.some(([from, to]) => to !== (from === 0x2000 || from === 0x1000 ? 0 : from === 0x10 ? 0x20 : from)))),
         LAYOUT: layout.flat(2),
         RING_RULE: who.flatMap(([p, dog]) => rings(setup.rules.rings, p, dog)),
+        // While both play, the partner button opens nothing of the other player's.
+        PARTNER_RING: [Number(setup.rules.rings === 'everyone')],
         LOOT_RULE: who.map(([p, dog]) => loots(setup.rules.loot, p, dog)),
         CAMERA_BUTTON: pads.map((pad) => maskOf(pad, 'camera', mask)),
         // Without a button for it player 2 could never come in.

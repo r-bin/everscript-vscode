@@ -1,7 +1,7 @@
 ; Ownership: the Boy's body in the Party tab's ROM: another palette per act (Bad Boy), or any other
 ; character's pictures. The Boy's own animation scripts keep running, so his speed, weapons, strikes,
-; cutscenes and waits are the game's; only where he is drawn, each picture of his becomes the body's
-; pose for what he does. boy-body.ts assembles this file and writes the tables and hooks.
+; cutscenes and waits are the game's; where he is drawn, each picture of his becomes the body's pose
+; for what he does, and a body that slides in its attack slides him too. boy-body.ts assembles this file and writes the tables and hooks.
 ; Entered with A/X/Y 16 bits, data bank $7E (the palette hooks: any bank that mirrors low RAM).
 
 BOY = $4E89
@@ -21,13 +21,18 @@ BODY = $AE30
 KIND = $AE32            ; what he does: offset of its poses
 STEP = $AE34            ; which of them
 POSE = $AE36
+SLID = $AE38            ; not 0: this swing has been through the attack's poses once
 
 ; A body in this bank: +0 palette, +2 how many standing poses, +4 how many walking ones, +6 and +8
 ; picture banks (high byte, as the bank word is read one byte low), +10 a byte per pose, then the poses.
 BANKS = 6
 POSES = 10
-PER_FACING = 17         ; 4 standing, 8 walking, 4 attacking, 1 hurt
-PICTURES = 78           ; POSES + 4 * PER_FACING
+; From boy-body.ts (`layoutOf`), as many bodies get fewer poses: per facing the standing ones, then at
+; WALKS, ATTACKS (4) and HURT the others, at STEPS the step of each attacking one; PER_FACING is the
+; length of it all and PICTURES the offset behind the four facings.
+
+; The game's own
+DITHER = $0F36          ; 0, 3, 1, 2 by turns: a step of n is n / 4 pixels on average
 
 ; Replaces the call of entity_sprite_depth where a character is drawn ($8F:C6C7). Y = the character.
 body_draw:
@@ -65,15 +70,15 @@ body_picture:           ; a new picture of the Boy: the script went one step on
 body_walks:
     lda.l $810004,x
     tax
-    lda.w #4
+    lda.w #WALKS
     bra body_kind
 body_attacks:
     ldx.w #4
-    lda.w #12
+    lda.w #ATTACKS
     bra body_kind
 body_hurt:
     ldx.w #1
-    lda.w #16
+    lda.w #HURT
 body_kind:              ; A = first pose, X = how many
     cmp.w KIND
     beq body_goes_on
@@ -87,6 +92,7 @@ body_goes_on:
     bcs body_pose
 body_again:
     stz.w STEP
+    inc.w SLID
 body_pose:
     lda.w $0022,y
     and.w #$000E
@@ -125,6 +131,54 @@ body_bank:
     sta.w $000A,y       ; no second picture
 body_done:
     jml $8FC773
+
+; Replaces the call of a character's animation tick ($8F:B05F). The Boy's script knows nothing of the
+; body's slide, so he is moved here, as the `step` command of the body's own attack would: by the
+; game's mover, walls and all. Once per swing, and never while a script holds him. Y = the character.
+body_tick:
+    cpy.w #BOY
+    bne body_ticked
+    lda.w $0016,y
+    and.w #$0031        ; attacking, and neither hurt nor casting
+    cmp.w #$0010
+    beq body_swings
+    stz.w SLID
+body_ticked:
+    jml $9080D2
+body_swings:
+    lda.w SLID
+    bne body_ticked
+    lda.w KIND
+    cmp.w #ATTACKS      ; not drawn attacking yet
+    bne body_ticked
+    lda.w $0010,y
+    bit.w #$0020
+    bne body_ticked
+    ldx.w DOG_FORM_INDEX
+    lda.l BODIES,x
+    beq body_ticked
+    sta.w BODY
+    lda.w $0022,y
+    sta.b $04
+    and.w #$000E
+    tax
+    lda.l FACINGS,x
+    clc
+    adc.w STEP
+    adc.w BODY
+    tax
+    lda.l $810000+POSES+STEPS,x
+    and.w #$00FF
+    beq body_ticked
+    clc
+    adc.w DITHER
+    lsr a
+    lsr a
+    sta.b $02
+    jsl $8FAD51
+    ldy.b $4C
+    bra body_ticked
+
 FACINGS:                ; by the facing at +$22, diagonals as the game turns them
     dw 0,PER_FACING,PER_FACING,PER_FACING,PER_FACING*2,PER_FACING*3,PER_FACING*3,PER_FACING*3
 

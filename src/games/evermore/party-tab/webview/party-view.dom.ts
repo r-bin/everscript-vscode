@@ -53,9 +53,9 @@ const RULE_TEXT: Record<keyof PartyRules, { title: string; says: Record<Rule, st
         everyone: 'Both players loot, whoever they play.',
     } },
     rings: { title: 'Ring menus depend on', says: {
-        role: "The ring button opens the menu of the character you play, as in the game.",
-        player: "Player 1 always opens the Boy's menus and player 2 the Dog's, whoever they play.",
-        everyone: "The ring button opens the Boy's menus for both players.",
+        role: "The ring button opens the menu of the character you play. Nobody opens the other player's.",
+        player: "Player 1 always opens the Boy's menus and player 2 the Dog's, whoever they play. Nobody opens the other player's.",
+        everyone: "The ring button opens the Boy's menus for both players, and the partner button the Dog's.",
     } },
 };
 

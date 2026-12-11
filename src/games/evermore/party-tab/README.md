@@ -42,11 +42,12 @@ and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the uncha
 | In the ROM | How |
 |---|---|
 | The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack |
-| Any body for the Boy, per act | Only where he is drawn (`$8F:C6C7`) each picture of his becomes the body's pose: standing, walking, attacking or hurt, by the mode word `+$16` and his facing. His own animation scripts keep running, so speed, weapons, strikes, cutscenes and waits are the game's, and bodies that cannot walk as the Dog can walk here. His pictures are `$CA:0003`-`$CB:17DC` and nobody else's, so that range tells them apart. `boy-body.ts` reads the poses from the ROM; with two players and many different bodies it keeps fewer of them |
+| Any body for the Boy, per act | Only where he is drawn (`$8F:C6C7`) each picture of his becomes the body's pose: standing, walking, attacking or hurt, by the mode word `+$16` and his facing. His own animation scripts keep running, so speed, weapons, strikes, cutscenes and waits are the game's, and bodies that cannot walk as the Dog can walk here. His pictures are `$CA:0003`-`$CB:17DC` and nobody else's, so that range tells them apart. A creature's slide is `step` commands in its own attack script, which does not run here, so
+`$8F:B05F` (the animation tick) moves the Boy by it: per attacking pose the mean step of the creature's script, through the game's mover, once per swing and not while a script holds him. Hops are not copied. `boy-body.ts` reads the poses from the ROM; with two players and many different bodies it keeps fewer of them |
 | The Boy's colors, per act | Vanilla takes them from his weapon, at two places (armed, unarmed). Both now look them up by `DOG_FORM_INDEX`, the act; a new Dog form makes him choose again. A body's palette always wins; for Bad Boy, who is only the Boy in other colors (`BOY_RECOLORS`), a script's `WEAPON_PALETTE` (dark rooms) comes first |
 | Player 1's buttons | The two configuration tables and the masks inside the input code (`BUTTON_AT`) |
 | Locked rings | Their place in `RING_FLOWS` becomes the empty debug ring; with none left the ring button's mask is 0 |
-| Two players | 1.8 KB in the same empty ROM, 21 hooks. Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
+| Two players | 1.8 KB in the same empty ROM, 22 hooks. Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
 | A second boy | The Boy's record and colors in the Dog's forms; stats, attack and sniffing stay the Dog's |
 
 Left out: players 3 and 4, Tar Skull and Salabog as the Boy (they are drawn in segments), the small portrait of another body, more rings for the Dog, Equipment or Call Beads locked

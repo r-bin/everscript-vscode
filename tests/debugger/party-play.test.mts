@@ -16,6 +16,8 @@ const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 const { buildPartyRom, MASK, STARTS } = require('../../dist/games/evermore/party-tab/model/rom');
 
 const CORE = join(import.meta.dirname, '../../src/core/emulator/core/snes9x2005-wasm/snes9x_2005.js');
+/** A creature that stands still in its attack. */
+const STILL = 60;
 const RIGHT = 0x0100, LEFT = 0x0200, ROOM = 0x7e0adb, CONTROLLED = 0x7e0f42, RING = 0x7e05a9, BOY = 0x4e89, DOG = 0x4f37;
 
 async function main(): Promise<void> {
@@ -97,7 +99,7 @@ async function main(): Promise<void> {
     const from = spot(BOY); run(40, LEFT); run(40, 0x0400); assert.notDeepStrictEqual(spot(BOY), from, 'he still walks');
     console.log("  ✓ the Boy's colors");
 
-    // Another body is only a look: the same pad gives the same steps, swings and animation scripts, and none of his pictures.
+    // Another body is a look and the slide of its attack. Without a slide, the same pad gives the same steps, swings and animation scripts, and none of his pictures.
     const plays = (form: string) => {
         const t = readSetup(null), out: number[][] = [], shown = new Set<number>();
         t.members[0].forms[1] = form;
@@ -109,11 +111,26 @@ async function main(): Promise<void> {
         const own = [...shown].filter((p) => p >= 0xca0003 && p <= 0xcb17dc).length;
         return { out, own, kinds: shown.size };
     };
-    const himself = plays('boy'), oglin = plays('char:56');
-    assert.deepStrictEqual(oglin.out, himself.out, 'the Oglin plays as the Boy');
-    assert.ok(himself.own > 10 && oglin.own === 0 && oglin.kinds > 10, `pictures: ${JSON.stringify([himself.own, oglin.own, oglin.kinds])}`);
-    assert.strictEqual(word(COLOR), colorOf(56));
-    console.log('  ✓ the Boy as an Oglin');
+    const himself = plays('boy'), still = plays('char:' + STILL);
+    assert.deepStrictEqual(still.out, himself.out, 'a body without a slide plays as the Boy');
+    assert.ok(himself.own > 10 && still.own === 0 && still.kinds > 10, `pictures: ${JSON.stringify([himself.own, still.own, still.kinds])}`);
+    assert.strictEqual(word(COLOR), colorOf(STILL));
+    console.log('  ✓ the Boy in another body');
+
+    // A body that slides in its attack slides him too: once per swing, every swing, along his facing.
+    const slides = (form: string, pad: number): number[] => {
+        const t = readSetup(null);
+        t.members[0].forms[1] = form;
+        start(t, 1);
+        poke(REQUEST, 2); run(60);
+        run(6, pad); run(40);
+        return [0, 1, 2].map(() => { const [x, y] = spot(BOY); run(4, MASK.b); run(76); const [x2, y2] = spot(BOY); return Math.abs(x2 - x) + Math.abs(y2 - y); });
+    };
+    for (const pad of [RIGHT, 0x0400]) {
+        assert.deepStrictEqual(slides('boy', pad), [0, 0, 0], 'his own swing with this sword stands still');
+        for (const d of slides('char:56', pad)) assert.ok(d >= 12 && d <= 22, `the Oglin slides, once: ${d}`);
+    }
+    console.log('  ✓ the Oglin slides into his attack');
 
     const s = readSetup(null);
     Object.assign(s.members[0].buttons, { select: 'none', start: 'camera', y: 'none', l: 'ownRing' });
@@ -154,10 +171,28 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(CTX), 4, "player 1's Y does not close it");
     run(5, 0, MASK.y); run(80);
     assert.strictEqual(word(CTX), 0, "player 2's does");
+    // Player 1's partner button: not player 2's menu, from the field or from inside the own one.
+    const OWNER = 0x7e05a7;
+    run(5, MASK.x); run(60);
+    assert.strictEqual(word(CTX), 0, "X does not open player 2's menu");
+    run(5, MASK.y); run(60);
+    assert.strictEqual(word(OWNER), BOY); assert.strictEqual(word(CTX), 2, 'Y opens the own one');
+    run(5, MASK.x); run(60);
+    assert.strictEqual(word(OWNER), BOY, 'X does not change over to the other one');
+    run(5, MASK.y); run(80);
+    assert.strictEqual(word(CTX), 0, 'closed');
     join();
     assert.strictEqual(word(P2), BOY, 'Start again swaps');
     run(70, 0, MASK.start); run(10);
     assert.strictEqual(word(P2), 0, 'holding it leaves');
+    run(5, MASK.x); run(60);
+    assert.deepStrictEqual([word(CTX), word(OWNER)], [2, BOY], "with the AI as the partner, X opens the partner's menu");
+    const shared = preset('coop');
+    shared.rules.rings = 'everyone';
+    start(shared, 1);
+    join();
+    run(5, MASK.x); run(60);
+    assert.deepStrictEqual([word(CTX), word(OWNER)], [2, DOG], 'menus for everyone: X still opens the other one');
     console.log('  ✓ two players: join, walk, rings, swap, leave');
 
     // Off the screen: up, where the Act 1 room goes on.

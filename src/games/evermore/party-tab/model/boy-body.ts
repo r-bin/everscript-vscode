@@ -1,5 +1,5 @@
 // Ownership: the Boy's body per act in the party ROM: other colors, or the pictures of any character or
-// Dog form drawn over his own animations. Reads the poses from the ROM and writes boy-body.asm, its
+// Dog form drawn over his own animations, with the slide of its attack. Reads the poses from the ROM and writes boy-body.asm, its
 // tables and its hooks. Pure: the caller reads the .asm. Why it works this way: ../README.md.
 
 import { busU16 } from '../../../../platform';
@@ -14,10 +14,17 @@ export interface BodySource { palette: number; stand: number; walk: number; atta
 export interface BoyLooks { colors: number[]; bodies: (BodySource | null)[] }
 
 const FACINGS = [0, 4, 8, 12];
-/** Poses per facing in the table, and how many different ones to use: fewer when the empty ROM gets short. */
-const ROOM = { stand: 4, walk: 8, attack: 4 } as const;
+/** Poses a swing goes through, whatever the detail; and where the poses begin in a body's table. */
+const SWING = 4, POSES = 10;
+/** How many different poses to use per facing: fewer when the empty ROM gets short. */
 type Detail = { stand: number; walk: number; attack: number };
-const DETAILS: readonly Detail[] = [ROOM, { stand: 2, walk: 4, attack: 4 }, { stand: 1, walk: 4, attack: 2 }, { stand: 1, walk: 2, attack: 2 }, { stand: 1, walk: 2, attack: 1 }];
+const FULL: Detail = { stand: 4, walk: 8, attack: 4 };
+const DETAILS: readonly Detail[] = [FULL, { stand: 2, walk: 4, attack: 4 }, { stand: 1, walk: 4, attack: 2 }, { stand: 1, walk: 2, attack: 2 }, { stand: 1, walk: 2, attack: 1 }];
+/** Where each kind of pose sits in a facing, for boy-body.asm. */
+const layoutOf = (d: Detail): Record<string, number> => {
+    const WALKS = d.stand, ATTACKS = WALKS + d.walk, HURT = ATTACKS + SWING, STEPS = HURT + 1, PER_FACING = STEPS + SWING;
+    return { WALKS, ATTACKS, HURT, STEPS, PER_FACING, PICTURES: POSES + FACINGS.length * PER_FACING };
+};
 /** `sprite` and `sprite2`, the two pictures a character is drawn from. */
 type Pose = [number, number];
 const poseOf = (f: VmFrame): Pose => [f.sprite ?? 0, f.sprite2 ?? 0];
@@ -38,18 +45,38 @@ function swing(frames: VmFrame[], n: number): Pose[] {
     return n === 1 ? [list[hit]] : n === 2 ? [list[0], list[hit]] : [list[0], list[hit], list[Math.min(hit + 1, list.length - 1)], list[list.length - 1]];
 }
 
+/**
+ * The `step` of each attacking pose, by `swing`'s four: how fast the body's own attack slides while it shows
+ * (an Oglin's 5 at the hit, then 2). No character steps back here.
+ */
+function steps(frames: VmFrame[]): number[] {
+    const runs: { pose: Pose; ticks: number; step: number; hit: boolean }[] = [];
+    for (const f of frames) {
+        const last = runs[runs.length - 1], hit = !!f.strikeBox || f.spawns.length > 0;
+        if (last && same(last.pose, poseOf(f))) { last.ticks += f.ticks; last.step += f.step; last.hit ||= hit; }
+        else runs.push({ pose: poseOf(f), ticks: f.ticks, step: f.step, hit });
+    }
+    const n = runs.length, hit = runs.findIndex((r) => r.hit);
+    const mean = (from: number, to: number): number => {
+        const part = runs.slice(Math.min(from, n - 1), Math.max(to, from + 1, 1)), ticks = part.reduce((t, r) => t + r.ticks, 0);
+        return ticks ? Math.min(127, Math.max(0, Math.round(part.reduce((t, r) => t + r.step, 0) / ticks))) : 0;
+    };
+    if (hit < 0) return [0, 1, 2, 3].map((k) => mean(Math.floor(k * n / 4), Math.floor((k + 1) * n / 4)));
+    return [mean(0, hit), mean(hit, hit + 1), mean(hit + 1, hit + 2), mean(hit + 2, n)];
+}
+
 /** A body as boy-body.asm reads it, or null when it has no standing picture (bodies drawn in segments). */
-export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = ROOM): number[] | null {
+export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = FULL): number[] | null {
     const facings = FACINGS.map((f) => {
         const walk = spread(cycle(framesOf(rom, src.walk, f)), detail.walk), standing = spread(cycle(framesOf(rom, src.stand, f)), detail.stand);
         // Hedgadillo stands in his hole, out of sight.
         const stand = standing.length ? standing : walk.slice(0, 1);
         const or = (list: Pose[]) => (list.length ? list : stand);
-        return { stand, walk: or(walk), attack: or(swing(framesOf(rom, src.attack, f), detail.attack)), hurt: or(cycle(framesOf(rom, src.hurt, f))) };
+        return { stand, walk: or(walk), attack: or(swing(framesOf(rom, src.attack, f), detail.attack)), hurt: or(cycle(framesOf(rom, src.hurt, f))), steps: steps(framesOf(rom, src.attack, f)) };
     });
     if (facings.some((f) => !f.stand.length)) return null;
     const standing = Math.max(...facings.map((f) => f.stand.length)), walking = Math.max(...facings.map((f) => f.walk.length));
-    const poses = facings.flatMap((f) => [[f.stand, ROOM.stand], [f.walk, ROOM.walk], [f.attack, ROOM.attack], [f.hurt, 1]].flatMap(([list, n]) =>
+    const poses = facings.flatMap((f) => [[f.stand, detail.stand], [f.walk, detail.walk], [f.attack, SWING], [f.hurt, 1]].flatMap(([list, n]) =>
         Array.from({ length: n as number }, (_, i) => (list as Pose[])[i % (list as Pose[]).length])));
     // Pictures of one character lie in one bank or two; the second ones (shadows) all in one, put first.
     const second = poses.find((p) => p[1]), banks = [...new Set([...(second ? [second[1] >> 16] : []), ...poses.map((p) => p[0] >> 16)])];
@@ -60,13 +87,15 @@ export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = ROO
         if (at < 0) at = pictures.push(p) - 1;
         return at | (p[0] >> 16 === banks[0] ? 0 : 0x80);
     });
+    const perFacing = index.length / FACINGS.length;
     return [...word(src.palette), ...word(standing), ...word(walking), 0, banks[0], 0, banks[1] ?? banks[0],
-        ...index, ...pictures.flatMap((p) => [...word(p[0]), ...word(p[1])])];
+        ...facings.flatMap((f, i) => [...index.slice(i * perFacing, (i + 1) * perFacing), ...f.steps]), ...pictures.flatMap((p) => [...word(p[0]), ...word(p[1])])];
 }
 
-/** Where the Boy is drawn, and where his colors are chosen: with a weapon, without one, and when the act changes. */
+/** Where the Boy is drawn and his animation runs, and where his colors are chosen: with a weapon, without one, and when the act changes. */
 const HOOKS: readonly [bus: number, was: number[], label: string, rest: number[]][] = [
     [0x8fc6c7, jsl(0x8fc773), 'body_draw', []],
+    [0x8fb05f, jsl(0x9080d2), 'body_tick', []],
     [0x8f8246, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 4, 0xbf, 0x04, 0x00, 0xc4], 'colors_armed', [0x80, 9, ...nops(9)]],
     [0x8f9342, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 3, 0xa9, 0x0b, 0xad], 'colors_unarmed', [0x80, 8, ...nops(8)]],
     [0x8f9471, [0x8e, 0x63, 0x23, 0x9c, 0x43, 0x24], 'form_load', nops(2)],
@@ -77,9 +106,11 @@ export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: n
     const symbols = new Map<string, number>(), tables = 2 * (looks.colors.length + looks.bodies.length);
     symbols.set('COLORS', at);
     symbols.set('BODIES', at + 2 * looks.colors.length);
-    const code = assemble('boy-body.asm', asm, at + tables, symbols), from = at + tables + code.length;
-    let data: number[] = [], pointers: number[] = [];
+    let code: number[] = [], data: number[] = [], pointers: number[] = [];
     for (const detail of DETAILS) {
+        for (const [name, value] of Object.entries(layoutOf(detail))) symbols.set(name, value);
+        code = assemble('boy-body.asm', asm, at + tables, symbols);
+        const from = at + tables + code.length;
         const placed = new Map<string, number>();
         data = [];
         pointers = looks.bodies.map((src) => {

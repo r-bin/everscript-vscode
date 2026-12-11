@@ -57,7 +57,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
             }
             if (!asDog) {
                 if (CRASHING_BODIES.includes(form)) add('problem', i, `${name} in ${where}: drawn in segments, which the Boy cannot be. The ROM keeps the Boy there.`);
-                else add('code', i, `${name} as the Boy in ${where}: only the look. Weapons, speed and strength stay the Boy's, and a swing shows this body's attack. The small portrait stays the Boy's face.${f && f.palettes > 1 ? ' Drawn with two palettes; the Boy has one.' : ''}`, 'knowledge: boy_load_weapon', i === theBoy);
+                else add('code', i, `${name} as the Boy in ${where}: the look, and the slide of its attack if it has one. Weapons, speed and strength stay the Boy's. The small portrait stays the Boy's face.${f && f.palettes > 1 ? ' Drawn with two palettes; the Boy has one.' : ''}`, 'knowledge: boy_load_weapon', i === theBoy);
                 continue;
             }
             if (form === BOY_FORM) {
