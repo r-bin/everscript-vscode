@@ -5,7 +5,7 @@
   "release": "us",
   "description": "A full-screen cheat menu in the style of the alchemy screen: hold L and R in the field. Ten categories, written to WRAM at once; names, descriptions and icons are the game's own.",
   "transforms": [
-    { "op": "copyFiles" },
+    { "op": "copyFiles", "from": "../../../../src/games/evermore/play-start/cheat-menu" },
     {
       "op": "replaceText",
       "target": "code/room_enter_pre_roll_wait_and_entity_spawn.asm",

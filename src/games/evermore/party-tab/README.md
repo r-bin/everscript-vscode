@@ -8,12 +8,12 @@ body and, for two players, the two-player code, and the notes mark what the ROM 
 
 | Part | What |
 |---|---|
-| Header | Players 1-4 · Start from (presets: Vanilla, Boy and Dog co-op, Two boys, Creature Dog, Four players) with Undo · Copy JSON · the shared Export button |
+| Header | Controls (Vanilla, Camera, Own: what Select, X and the partner's ring button do) · Party (Custom or a preset) with Undo · Copy JSON · the shared build button (`play-start`: starts and extras) |
 | Stage | The party at 2x in a real room of the picked act. Click one to select it |
 | Board | Rows are party members, columns are acts; each cell is the body worn there. With one player the second row is the AI partner |
-| Rules | With two or more players: what looting and the ring menus depend on (Boy or Dog, as in the game; Player 1 or 2; Everyone), what the partner's ring button does (Partner steers, the default; You steer; Only the Boy's; Nothing), and what happens off the screen (keep control, the default; or walk back) |
+| Rules (inspector page) | For both players: what looting and the ring menus depend on (Boy or Dog, as in the game; Player 1 or 2; Everyone), what the partner's ring button does (Partner steers, the default; You steer; Only the Boy's; Nothing), and what happens off the screen (keep control, the default; or walk back) |
 | What this would take | One note per difference from vanilla: in the game / table change / new code / won't play, and whether the built ROM has it |
-| Inspector | **Character** (role, body in the picked act, search by name or `#id`, Use in every act), **Buttons** (pad drawing and one list per button), **Ring Menus** (six menus on a ring; click to allow or lock) |
+| Inspector | **Character** (role, body in the picked act, search by name or `#id`), **Buttons** (pad drawing and one list per button), **Ring Menus** (six menus on a ring; click to allow or lock) |
 
 **Role and body are apart.** The role (Boy or Dog) is what the scripts see: who talks, loots, sniffs.
 The body is a look: the Boy, one of the Dog's six forms, or any character record.
@@ -32,13 +32,15 @@ The body is a look: the Boy, one of the Dog's six forms, or any character record
 
 ## The built ROM
 
-**▶ Play** starts in the picked act: the intro's first code (`$92:E0CA`) hands out a test kit (every weapon, three
-formulas, ingredients, consumables, the Jaguar Ring, no damage) and loads a room that gives control by itself (`STARTS`). The
-prologue is a new game. "No damage" is the friendly bit (`+$10` `$0002`), which also stops its owner's contact damage
+The build button offers every Evermore build menu's starts and extras (`../play-start/README.md`). A start
+other than Vanilla begins in the act on the stage's terms: the intro's first code (`$92:E0CA`) hands out a test kit
+(every weapon, three formulas, ingredients, consumables, no damage) and the act's Dog form (`DOG_FORM_REQUEST`), then
+play-start adds the Jaguar Ring and loads the room. Without a pick (the emulator tests) the build starts in the act's
+own first room instead (`STARTS`). "No damage" is the friendly bit (`+$10` `$0002`), which also stops its owner's contact damage
 (`$8F:B564`, `$8F:B5C2`), so a start with the kit skips those two tests (`FRIENDLY_TOUCH`): Rimsala, Mini-Taur or a slime as the
 Dog hurts by touch. The same bit makes spells that go to the party (Heal, Cure) find no target in a Play start
-(`target_candidate_filter`); Flash on enemies works, and an exported ROM has no such bit. The selector for `$4000` ("takes no damage") is no way around it: the room's enter script clears it. **Export IPS / ROM** never change the beginning. Everything is written in place: 3 MB stay 3 MB
-(except two players with so many different bodies that they need a 4th), and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the unchanged US one is refused.
+(`target_candidate_filter`); Flash on enemies works. The selector for `$4000` ("takes no damage") is no way around it: the room's enter script clears it. Everything is written in place: 3 MB stay 3 MB
+(except two players with so many different bodies that they need a 4th), and the vanilla setup with the Vanilla start and no extras gives the vanilla ROM byte for byte. Any ROM but the unchanged US one is refused.
 
 | In the ROM | How |
 |---|---|

@@ -31,6 +31,7 @@ import { compileForestOnce, forestEvsBody } from './evs-compile';
 import type { EvsCompiler } from './evs-compile';
 import type { BoySpritePicture, FullRoomPicture, OobMapPicture, RoomPictures, TemplateCollisionGrid, TemplatePicture, TemplateVariation } from './render';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
+import { withPlayMenu } from '../play-start/host';
 
 type Rom = Uint8Array;
 export interface ForestDeps {
@@ -247,7 +248,8 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             const cfg = configOf(modeOf(msg.mode), difficulty, msg);
             const source = forestEvsSource(rom, forestEvsBody(), cfg);
             compileForestOnce(source, compiler).then(({ ips, cached }) => {
-                const { rom: built, report } = buildDynamicForestRom(rom, ips, cfg, { enemies: msg.enemies !== false });
+                const { rom: dynamicRom, report } = buildDynamicForestRom(rom, ips, cfg, { enemies: msg.enemies !== false });
+                const built = withPlayMenu(dynamicRom, msg);
                 const where = deps.deliver(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'), target);
                 reply('forestPlayed', { dynamic: report, staged: where, cached });
             }).catch((e) => { if (!/a newer Play replaced/.test(errorText(e))) reply('forestPlayed', { error: errorText(e) }); });
@@ -256,13 +258,15 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             const cells = new Map((msg.cells as [number, number][]) ?? []);
             const exits = Array.isArray(msg.exits) ? (msg.exits as Exit[]) : forest.exits;
             const owls = owlModeOf(msg);
-            const { rom: built, report } = buildForestRom(rom, { cells, exits }, {
+            const { rom: forestRom, report } = buildForestRom(rom, { cells, exits }, {
                 seed: Number(msg.seed) || 0,
                 enemies: msg.enemies !== false,
                 invincible: msg.invincible !== false,
                 owls,
                 difficulty,
             });
+            // The build menu's start and extras (play-start).
+            const built = withPlayMenu(forestRom, msg);
             const where = deps.deliver(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'), target);
             reply('forestPlayed', { report, staged: where });
         }

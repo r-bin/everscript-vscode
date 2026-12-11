@@ -1,7 +1,8 @@
 // Ownership: the map editor's draft messages that build a ROM — the draft handed over as JSON, its
 // collision, and the Export button's three targets: Play (mapPlayRom / mapPlayImported) and Export
 // (mapExportRom / mapExportImported with `target` 'rom' or 'ips': written into the extension's exports
-// folder by core/roms/export.ts, that folder opened). editor-host.ts dispatches; `ctx` is described there.
+// folder by core/roms/export.ts, that folder opened), each with the build menu's start and extras
+// (play-start). editor-host.ts dispatches; `ctx` is described there.
 
 import * as vscode from 'vscode';
 import { errorText } from './editor-host-types';
@@ -15,6 +16,7 @@ import { buildOwnRoomExportRom, verifyOwnRoomExport } from './rendering/rom-expo
 import type { EditorContext, EditorMessage } from './editor-host-types';
 import { missingRomText } from '../../../platform/roms/library';
 import { exportBuiltRom } from '../../../core/roms/export';
+import { withPlayMenu } from '../play-start/host';
 
 /** Write an export of `rom` (built from `base`, the user's ROM at `basePath`) and say so in the channel and a toast. */
 function writeExport(ctx: EditorContext, ch: vscode.OutputChannel, msg: EditorMessage, rom: Uint8Array, base: Uint8Array, basePath: string | null, mapName: string): { path: string; target: 'rom' | 'ips' } {
@@ -68,7 +70,7 @@ const ROM_HANDLERS: Record<string, EditorHandler> = {
                 const romBuf = romReaders.loadRomBuffer(_ws, '');
                 if (!romBuf) throw new Error('Failed to load ROM buffer from ' + romPath);
                 ch.appendLine('  Building custom room 0x15 blob and patching intro jump...');
-                const { rom, report } = buildExportRom(romBuf, draft);
+                const built = buildExportRom(romBuf, draft), report = built.report, rom = withPlayMenu(built.rom, msg);
                 ch.appendLine(`  Compiled successfully: ${report.blobBytes} bytes at $${report.blobAddress.toString(16).toUpperCase()}`);
                 ch.appendLine(`  Metatiles: ${report.metatiles}, animated channels: ${report.animated}`);
 
@@ -122,7 +124,7 @@ const ROM_HANDLERS: Record<string, EditorHandler> = {
             const romBuf = romReaders.loadRomBuffer(_ws, '');
             if (!romBuf) throw new Error('Failed to load ROM buffer from ' + romPath);
             ch.appendLine('  Building custom room 0x15 blob and patching intro jump...');
-            const { rom, report } = buildExportRom(romBuf, draft);
+            const built = buildExportRom(romBuf, draft), report = built.report, rom = withPlayMenu(built.rom, msg);
             ch.appendLine(`  Compiled successfully: ${report.blobBytes} bytes at $${report.blobAddress.toString(16).toUpperCase()}`);
             ch.appendLine(`  Metatiles: ${report.metatiles}, animated channels: ${report.animated}`);
 
@@ -175,7 +177,7 @@ function buildImportedRom(msg: EditorMessage, ctx: EditorContext, ch: vscode.Out
     verifyOwnRoomExport(built.rom, parts.shown);
     ch.appendLine(`  Compiled and checked: ${built.report.blobBytes} bytes at $${built.report.blobAddress.toString(16).toUpperCase()}; `
         + `graphic ids ${built.report.graphicIds.join('-')} and families ${built.report.familyIds[0]}-${built.report.familyIds[built.report.familyIds.length - 1]} repointed; the other game's step-on and B-trigger events left out`);
-    return { ...built, draft: { widthTiles: parts.room.widthTiles, heightTiles: parts.room.heightTiles, stepOn: [], bTrigger: [] } };
+    return { ...built, rom: withPlayMenu(built.rom, msg.play || {}), draft: { widthTiles: parts.room.widthTiles, heightTiles: parts.room.heightTiles, stepOn: [], bTrigger: [] } };
 }
 
 const IMPORTED_HANDLERS: Record<string, EditorHandler> = {

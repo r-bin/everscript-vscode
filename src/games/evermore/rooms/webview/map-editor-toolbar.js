@@ -112,14 +112,14 @@ function editHeadActsHtml() {
 
 /**
  * The Export button (core/webview/ui/export-button.dom.ts; picks handled in map-editor-rom-export.js):
- * Play in emulator by default, or Export IPS patch / Export ROM into the extension's exports folder.
+ * what to make, and every Evermore build menu's starts and extras (`PLAY_MENU`, play-start/menu.ts).
  */
 function editExportButtonHtml() {
   if (typeof exportButtonHtml !== 'function') return '';
-  return exportButtonHtml('rg-export', {
+  return exportButtonHtml('rg-export', Object.assign({}, typeof PLAY_MENU === 'object' ? PLAY_MENU : {}, {
     tip: 'A playable ROM: this custom map (or converted room) in Brian’s room (0x15), entered straight from the intro',
     disabled: typeof _romExportBusy !== 'undefined' && _romExportBusy,
-  });
+  }));
 }
 
 /** Redraw the name line's actions — the lock's icon follows the draft. */

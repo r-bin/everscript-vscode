@@ -5,6 +5,7 @@
 
 import { exportButtonHtml } from '../../../core/webview/ui/export-button';
 import { uiIconSvg } from '../../../core/webview/ui/icons';
+import { PLAY_MENU } from '../play-start/menu';
 
 function buildWorldTabHtml(): string {
     return (
@@ -30,7 +31,7 @@ function buildWorldTabHtml(): string {
         '<div class="wld-top-actions">' +
         `<button type="button" class="wld-icon-btn" id="wld-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="World map summary, legend, and shortcuts" title="World map summary, legend, and shortcuts">${uiIconSvg('info')}</button>` +
         '<button type="button" class="wld-btn" id="wld-export" data-wld-export="1" title="Export evermore-door-graph.json">Export JSON</button>' +
-        exportButtonHtml('wld-play', { tip: 'Build the 4 MB ROM with this wiring (Vanilla: every door through the 4th MB, as in vanilla)' }) +
+        exportButtonHtml('wld-play', { tip: 'The 4 MB ROM with this wiring (Vanilla: every door through the 4th MB, as in vanilla). Vanilla starts a new game', ...PLAY_MENU, pick: { start: 'vanilla' } }) +
         '</div>' +
         '</header>' +
         '<div class="wld-body" id="wld-body">' +

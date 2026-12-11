@@ -10,7 +10,7 @@ import type { Action, Button, PartnerButton, PartySetup, Rule } from './setup';
 const BOY = 0x4e89, DOG = 0x4f37;
 
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
-export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, away: 0xae14, latch: 0xae3a, slots: 0xb000 } as const;
+export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, away: 0xae14, latch: 0xae3a, ai1: 0xae4e, slots: 0xb000 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -97,6 +97,8 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         PARTNER_RING: who.map(([p, dog]) => PARTNER[partner](p, dog)),
         LOOT_RULE: who.map(([p, dog]) => loots(setup.rules.loot, p, dog)),
         CAMERA_BUTTON: pads.map((pad) => maskOf(pad, 'camera', mask)),
+        // Hands the own character to the AI and takes it back; player 2's also joins.
+        AI_BUTTON: pads.map((pad) => maskOf(pad, 'ai', mask)),
         // Without a button for it player 2 could never come in.
         JOIN_BUTTON: [maskOf(two.buttons, 'join', mask) || mask.start],
         LEASH: [Number(setup.leash)],

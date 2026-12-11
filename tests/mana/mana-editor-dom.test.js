@@ -123,7 +123,7 @@ async function main() {
     await page.click('li[data-import="som-80"]');
     await page.waitForTimeout(3000);
     check('a converted room shows the Boy\'s start marker', await page.locator('#rg-svg .rg-start').count() === 1);
-    await page.evaluate(() => { const b = document.querySelector('[data-ui-export-go="rg-export"]'); if (b) b.click(); });
+    await page.evaluate(() => { const t = document.querySelector('[data-ui-export="rg-export"] [data-ui-export-target="play"]'); if (t) t.click(); const b = document.querySelector('[data-ui-export-go="rg-export"]'); if (b) b.click(); });
     await page.waitForTimeout(3000);
     const play = played[played.length - 1];
     check('Play in emulator builds the converted map as a ROM, entered at the marker', !!play && play.msg.roomId === 0x1080
@@ -140,7 +140,7 @@ async function main() {
         await page.mouse.up();
         await page.waitForTimeout(300);
     }
-    await page.evaluate(() => { const b = document.querySelector('[data-ui-export-go="rg-export"]'); if (b) b.click(); });
+    await page.evaluate(() => { const t = document.querySelector('[data-ui-export="rg-export"] [data-ui-export-target="play"]'); if (t) t.click(); const b = document.querySelector('[data-ui-export-go="rg-export"]'); if (b) b.click(); });
     await page.waitForTimeout(3000);
     const moved = played[played.length - 1];
     check('dragging the Boy moves where Play enters', !!boy && played.length >= 2 && moved.msg.start.x === play.msg.start.x + 2 && moved.msg.start.y === play.msg.start.y,

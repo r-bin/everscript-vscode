@@ -1,27 +1,70 @@
-// Ownership: the shared Export button's markup — pure, safe in the host and the page. The page side
-// (picking, the menu, binding) is export-button.dom.ts; the host side src/core/roms/export.ts.
+// Ownership: the shared build button's markup — pure, safe in the host and the page. The button opens
+// a popup, one line per choice: what to make (Export ROM by default, an IPS patch, or Play in the
+// emulator), where the game starts and the extras (on/off), both only when the tab offers them, and one
+// button that builds. Game-neutral: a game passes its own starts and extras (Evermore: play-start's
+// PLAY_MENU). The page side (opening, picking, binding) is export-button.dom.ts; the host side
+// src/core/roms/export.ts.
 
 export type ExportTarget = 'play' | 'ips' | 'rom';
+/** What the button builds until something else is picked. */
+export const DEFAULT_TARGET: ExportTarget = 'rom';
 
 export const EXPORT_LABEL: Record<ExportTarget, string> = { play: '▶ Play', ips: 'Export IPS', rom: 'Export ROM' };
 export const EXPORT_ITEMS: [ExportTarget, string, string][] = [
-    ['play', '▶ Play in emulator', 'Build the ROM and start it in the emulator panel'],
-    ['ips', 'Export IPS patch', 'Build the ROM, save an IPS patch against your ROM in the Everscript exports folder, and open it'],
     ['rom', 'Export ROM', 'Build the ROM, save it in the Everscript exports folder, and open it'],
+    ['ips', 'Export IPS patch', 'Build the ROM, save an IPS patch against your ROM in the Everscript exports folder, and open it'],
+    ['play', '▶ Play in emulator', 'Build the ROM and start it in the emulator panel'],
 ];
+
+/** A start a tab offers: its id, its name, and one line about it (the tooltip). */
+export interface ExportStart { id: string; name: string; tip?: string }
+/** An extra a tab offers: on unless `off`. */
+export interface ExportExtra { id: string; name: string; tip?: string; off?: boolean }
+/** Everything the popup was set to when the build button was pressed: `extras` by id. */
+export interface ExportPick { target: ExportTarget; start?: string; extras?: Record<string, boolean> }
+export interface ExportOptions {
+    /** What gets built, shown on the button. */
+    tip?: string;
+    disabled?: boolean;
+    /** The choices now (the page keeps them per button). */
+    pick?: Partial<ExportPick>;
+    /** Where the game may start; the first is the default. None: the row is not shown. */
+    starts?: readonly ExportStart[];
+    /** On/off choices: none, the row is not shown. */
+    extras?: readonly ExportExtra[];
+}
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 
-/** The split button for `id` (unique in the page): the main part runs `target`, the ▾ menu picks another. `tip` says what gets built. */
-export function exportButtonHtml(id: string, opts: { tip?: string; disabled?: boolean; target?: ExportTarget } = {}): string {
-    const t = opts.target ?? 'play';
-    const dis = opts.disabled ? ' disabled' : '';
-    const tip = (opts.tip ? opts.tip + '\n' : '') + (EXPORT_ITEMS.find((i) => i[0] === t)?.[2] ?? '');
+/** The choices `opts` leads to: the given ones where valid, the defaults otherwise. */
+export function exportPick(opts: ExportOptions): ExportPick {
+    const p = opts.pick ?? {}, target = EXPORT_ITEMS.some((i) => i[0] === p.target) ? p.target! : DEFAULT_TARGET;
+    const starts = opts.starts ?? [], extras = opts.extras ?? [];
+    return {
+        target,
+        ...(starts.length ? { start: starts.some((s) => s.id === p.start) ? p.start : starts[0].id } : {}),
+        ...(extras.length ? { extras: Object.fromEntries(extras.map((e) => [e.id, p.extras?.[e.id] ?? !e.off])) } : {}),
+    };
+}
+
+/** One line of a group: a radio or a checkbox and its name; what it means is the tooltip. */
+function option(type: 'radio' | 'checkbox', name: string, attr: string, value: string, on: boolean, title: string, tip: string): string {
+    return `<label class="ui-export-opt"${tip ? ` title="${esc(tip)}"` : ''}><input type="${type}" name="${esc(name)}" ${attr}="${esc(value)}"${on ? ' checked' : ''}>${esc(title)}</label>`;
+}
+
+/** The button for `id` (unique in the page) and its popup; `opts.tip` (what gets built) is its tooltip. */
+export function exportButtonHtml(id: string, opts: ExportOptions = {}): string {
+    const pick = exportPick(opts), dis = opts.disabled ? ' disabled' : '';
+    const group = (title: string, body: string) => `<fieldset class="ui-export-group"><legend class="ui-export-h">${esc(title)}</legend>${body}</fieldset>`;
+    const outputs = EXPORT_ITEMS.map(([k, label, tip]) => option('radio', `ui-export-target-${id}`, 'data-ui-export-target', k, k === pick.target, label, tip)).join('');
+    const starts = (opts.starts ?? []).map((s) => option('radio', `ui-export-start-${id}`, 'data-ui-export-start', s.id, s.id === pick.start, s.name, s.tip ?? '')).join('');
+    const extras = (opts.extras ?? []).map((e) => option('checkbox', `ui-export-extra-${id}-${e.id}`, 'data-ui-export-extra', e.id, !!pick.extras?.[e.id], e.name, e.tip ?? '')).join('');
     return `<span class="ui-export" data-ui-export="${esc(id)}">` +
-        `<button type="button" class="ui-export-main" id="${esc(id)}" data-ui-export-go="${esc(id)}" title="${esc(tip)}"${dis}>${esc(EXPORT_LABEL[t])}</button>` +
-        `<button type="button" class="ui-export-caret" data-ui-export-menu="${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="more ways to export" title="Choose what the button does: play, export an IPS patch or export the ROM"${dis}>▾</button>` +
-        `<span class="ui-export-menu" role="menu" hidden>` +
-        EXPORT_ITEMS.map(([k, label, itemTip]) => `<button type="button" role="menuitem" class="ui-export-item${k === t ? ' is-current' : ''}" data-ui-export-pick="${k}" title="${esc(itemTip)}">${esc(label)}</button>`).join('') +
+        `<button type="button" class="ui-export-main" id="${esc(id)}" data-ui-export-menu="${esc(id)}" aria-haspopup="dialog" aria-expanded="false" title="${esc(opts.tip ?? '')}"${dis}>` +
+        `<span class="ui-export-label">${esc(EXPORT_LABEL[pick.target])}</span><span class="ui-export-caret" aria-hidden="true">▾</span></button>` +
+        `<span class="ui-export-panel" role="dialog" aria-label="Build" hidden>` +
+        group('Make', outputs) + (starts ? group('Start in', starts) : '') + (extras ? group('Extras', extras) : '') +
+        `<button type="button" class="ui-export-go" data-ui-export-go="${esc(id)}"${dis}>${esc(EXPORT_LABEL[pick.target])}</button>` +
         `</span></span>`;
 }
 

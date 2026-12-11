@@ -61,6 +61,7 @@ const pages = [
     ['the language index', () => req('dist/games/evermore/language/workspace-index.js').loadIndex(ROOT)],
     ['the Asar export kit (platform/cdl/asar-build.ts copies it)', () => { for (const f of ['build.sh', 'build-cdl.js']) fs.readFileSync(path.join(ROOT, 'src/platform/cdl/asar-kit', f)); }],
     ['the music engine', () => req('src/games/evermore/music/engine/spc-engine.js')],
+    ['the build menu\'s code (play-start: the cheat menu, the held extras)', () => req('dist/games/evermore/play-start/host.js').cheatMenu()],
 ];
 for (const [name, run] of pages) {
     test(`reads nothing the package leaves out: ${name}`, () => {

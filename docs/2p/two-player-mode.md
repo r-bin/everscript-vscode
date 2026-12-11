@@ -12,10 +12,12 @@ hooks). Derived from the US ROM alone; nothing comes from another patch. Address
 | Player 2, inside | Tap Start while standing | Swaps the two characters, when both stand free |
 | Player 2, inside | A direction, then Start | Leaves at once; the Dog's AI walks on that way ([below](#handing-the-dog-to-the-ai)) |
 | Player 2, inside | Hold Start for a second | Leaves; the AI takes over, player 1 gets the camera |
-| Either | Select | The camera goes to the own character |
+| Either | Select (*Camera* controls) | The camera goes to the own character |
+| Player 1 | Select (*Vanilla* controls, the default) | Hands the own character to the AI and takes it back; the camera goes to player 2 meanwhile. Before player 2 joins it switches characters as in the game |
+| Player 2 | Select (*Vanilla* controls) | Joins and leaves, like Start |
 | Either | The other buttons | As in the game, for the own character |
 
-The buttons are the Party tab's and can be changed per player. Until player 2 joins the game plays as with one player.
+The buttons are the Party tab's and can be changed per player; its Controls presets (Vanilla, Camera, Own) set Select, X and the partner's ring button together. Until player 2 joins the game plays as with one player.
 
 ### The rules
 
@@ -134,7 +136,7 @@ The hook of *active* answers there by the rule, and by the truth everywhere else
 
 | Where | What |
 |---|---|
-| `$7E:AE00–AE2D`, `$7E:AE3A–AE4D` | The mode's words; names and meaning at the top of the `.asm` |
+| `$7E:AE00–AE2D`, `$7E:AE3A–AE4F` | The mode's words; names and meaning at the top of the `.asm` (`AI1`, `$AE4E`: player 1's character handed to the AI) |
 | `$7E:B000–B62B` | A word per script slot: slot address + `$8704` |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. It begins with the text `EVS:PADS=2`, which makes the built-in emulator switch on its second controller |
 

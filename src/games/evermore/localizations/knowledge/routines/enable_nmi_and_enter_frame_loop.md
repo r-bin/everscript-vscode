@@ -13,3 +13,10 @@ see: [src/games/evermore/localizations/knowledge/routines/reset_handler.md, know
 The reset code's last step. Because NMI is switched on just after vblank began, hardware fires the first
 NMI immediately; an emulator that only delivers NMI at the start of vblank misses it and runs one NMI
 behind from then on (SecretOfEvermoreRecomp docs/imperfections/late-nmi.md).
+
+## Which buttons skip the logo
+The word it pushes (`PEA $0000` here, `PEA $F0F0` from `title_screen_push_f0f0_and_fade` on the soft-reset path) is
+popped into the abort mask `$0E69` ($80:B5E8) that `poll_title_input_and_signal_abort` tests: after power-on no button
+skips the logo, after a soft reset A, B, X, Y, Select and Start do. It also decides whether the held buttons are
+acknowledged first (`PLX : PHX : BEQ`). Not tied to a save: the save gate of the intro skip is in room `0x31`
+(`GAMEPLAY_FLAGS_22EA` bit `0x04`).

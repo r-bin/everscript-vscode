@@ -1,0 +1,20 @@
+# src/games/evermore/play-start — agent rules
+
+Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [README.md](README.md).
+
+## Owns
+- What a built Evermore ROM starts with: the starts, the intro skip, the cheat menu, the held extras; the menu they are offered in (`PLAY_MENU`).
+
+## Dependencies
+- `platform/` only (`snes/asm65816`, the HiROM helpers). `menu.ts` imports nothing: pages bundle it.
+- Used by the Party, World and Dark Forest hosts and the map editor host (`rooms/editor-host-rom.ts`), each through `withPlayMenu` or `applyPlay`.
+
+## Invariants
+- Every Evermore build button offers `PLAY_MENU` and calls `withPlayMenu` (or `applyPlay` with its prelude): a new extra goes in `menu.ts`, `applyPlay` and the README, never into one tab.
+- Vanilla start with every extra off leaves the ROM byte for byte (the cheat menu and the holds only add a 4th MB).
+- Each patch checks the bytes it replaces (`patch`); added code lives in the 4th MB's last bank: the cheat menu from $FF:0000, `holds.asm` from $FF:F000.
+- `holds.asm` ends in `play_holds_next`, the routine the field loop called before: keep it chainable.
+
+## Tests
+- `tests/debugger/play-start.test.mts` — emulator: the intro skip, the Jaguar Ring, the held extras (no clip through a jungle wall) with the cheat menu behind them.
+- `tests/memory/party-rom.test.mts` — the intro-skip bytes; `tests/memory/party-tab.test.mts` — the popup.

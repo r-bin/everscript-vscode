@@ -10,6 +10,8 @@ import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
 import { EMPTY_ROM, word } from './patch';
 import { putTwoPlayers } from './two-players';
+import { applyPlay, START_ROOMS, writeStart } from '../../play-start';
+import type { CheatMenu, PlayPick } from '../../play-start';
 
 /** Button masks in the order of the pad register ($4218). */
 export const MASK: Record<Button, number> = { b: 0x8000, y: 0x4000, select: 0x2000, start: 0x1000, a: 0x0080, x: 0x0040, l: 0x0020, r: 0x0010 };
@@ -39,8 +41,6 @@ const CHARACTERS = 0x8eb678, CHARACTER_SIZE = 74;
 const FORM_ANIMS = 0x0a;
 const FIELD = { palette: 0x09, reach: 0x13, stand: 0x32, walk: 0x34, run: 0x36, attack: 0x38, knockback: 0x40 } as const;
 
-/** The intro's first script code. A start in an act replaces it; nothing else enters there. */
-const INTRO_FIRST_CODE = 0x92e0ca;
 /**
  * Rooms that hand over control on their own when entered first, in `ACTS` order, with a spot in 8px
  * units (their enter scripts may move the party). The prologue is the new game itself.
@@ -60,6 +60,11 @@ export const STARTS: readonly ({ room: number; x: number; y: number } | null)[] 
 const FRIENDLY_TOUCH = [0x8fb56a, 0x8fb5c8] as const;
 const BNE_OUT = 0x1bd0, NOPS = 0xeaea;
 
+/** What the build menu asked for (`play-start`), and the cheat menu's code when it is wanted. */
+export interface PartyPlay { pick: PlayPick; cheats: CheatMenu | null }
+/** The Dog's form request (`DOG_FORM_REQUEST`): a start outside the act's rooms still gets the act's Dog. */
+const DOG_FORM_REQUEST = 0x2443;
+
 /** `write_word addr, value`. */
 const write = (addr: number, value: number): number[] => [0x18, ...word(addr - 0x2258), 0x84, ...word(value)];
 
@@ -70,7 +75,6 @@ function testKit(): number[] {
         ...write(0x2441, 8),                                             // the Laser Lance in hand
         ...write(0x2258, 0x8040), ...write(0x225a, 0x0004),              // Cure, Flash, Heal
         ...write(0x0ad2, 0x1e0c), ...write(0x0ad4, 0xff24),              // ... on the alchemy ring, as 2 x formula
-        ...write(0x2262, 0x0002),                                        // the Jaguar Ring: running
     ];
     for (let a = 0x2315; a < 0x231d; a += 2) out.push(...write(a, 0x0202)); // consumables
     for (let a = 0x22ff; a < 0x2315; a += 2) out.push(...write(a, 0x1414)); // ingredients
@@ -85,11 +89,13 @@ export interface PartyReport {
     players: number;
     /** Where it starts; null for a new game. */
     start: { act: number; room: number } | null;
+    /** The cheat menu is in. */
+    cheats: boolean;
 }
 
 /** The masks player 1's buttons give, by action; several buttons may share one. */
 export function masksOf(buttons: Record<Button, Action>): Record<Action, number> {
-    const out = { none: 0, attack: 0, run: 0, ownRing: 0, otherRing: 0, sniff: 0, camera: 0, join: 0, recast: 0 };
+    const out = { none: 0, attack: 0, run: 0, ownRing: 0, otherRing: 0, sniff: 0, camera: 0, join: 0, ai: 0, recast: 0 };
     for (const b of BUTTONS) out[buttons[b]] |= MASK[b];
     // Taking control compares the whole pad, so only one button can do it.
     const first = BUTTONS.find((b) => buttons[b] === 'camera');
@@ -126,13 +132,15 @@ function bodySource(rom: Uint8Array, id: FormId): BodySource {
 }
 
 /**
- * `vanilla` with what of `setup` the game can do by tables and constants. `act` starts it in that
- * act with the test kit; null leaves the game's beginning alone. Throws on any ROM but the US one.
+ * `vanilla` with what of `setup` the game can do by tables and constants. `act` is the act it is played in.
+ * `play` is the build menu's pick: its start gets the test kit and the act's Dog, 'vanilla' leaves the beginning
+ * alone. Without `play` (the emulator tests) the game begins in the act's own room with the kit; with a null `act`,
+ * nothing is handed out. Throws on any ROM but the US one.
  * `asm` holds the texts of boy-body.asm and two-players.asm, needed for another body and for a second player.
  */
-export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null, asm: PartyAsm): { rom: Uint8Array; report: PartyReport } {
+export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null, asm: PartyAsm, play: PartyPlay | null = null): { rom: Uint8Array; report: PartyReport } {
     let rom: Uint8Array = Uint8Array.from(vanilla);
-    const report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], players: Math.min(2, setup.players), start: null };
+    const report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], players: Math.min(2, setup.players), start: null, cheats: false };
     const put = (bus: number, was: number, now: number) => {
         if (busU16(vanilla, bus) !== was) throw new Error('This needs the unchanged US ROM: $' + bus.toString(16).toUpperCase() + ' holds something else.');
         rom.set(word(now), fileOf(bus));
@@ -160,7 +168,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
 
     // The Boy's body per act: his own in other colors, or somebody else's pictures.
     const boy = boys[0];
-    const looks: BoyLooks = { colors: [0, ...DOG_FORMS.map(() => 0)], bodies: [null, ...DOG_FORMS.map(() => null)] };
+    const looks: BoyLooks = { colors: [0, ...DOG_FORMS.map(() => 0)], bodies: [null, ...DOG_FORMS.map(() => null)], bodySpeed: setup.bodySpeed };
     boy?.forms.forEach((id, a) => {
         if (id === BOY_FORM) return;
         const source = bodySource(vanilla, id), recolor = BOY_RECOLORS.includes(id);
@@ -193,7 +201,9 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
 
     // Player 1's buttons, whoever is controlled.
     // With two pads the game's code keeps its own, and the mode translates each pad before it.
-    const pad = setup.members[0].buttons, own = masksOf(pad), m = setup.players > 1 ? { ...masksOf(buttonsFor(0)), sniff: own.sniff, camera: own.camera } : own;
+    // Alone, before player 2 joins, the button that hands a character to the AI switches characters as in the game.
+    const pad = setup.members[0].buttons, own = masksOf(pad), alone = own.camera === NO_CHORD && own.ai ? masksOf({ ...pad, [BUTTONS.find((b) => pad[b] === 'ai')!]: 'camera' }).camera : own.camera;
+    const m = setup.players > 1 ? { ...masksOf(buttonsFor(0)), sniff: own.sniff, camera: alone } : own;
     put(BUTTON_AT.attack, 0x8000, m.attack); put(BUTTON_AT.attack + 2, 0x0080, m.run);
     put(BUTTON_AT.run, 0x0080, m.run); put(BUTTON_AT.run + 2, 0x8000, m.attack);
     put(BUTTON_AT.boyOwnRing, 0x4000, boyRings ? m.ownRing : 0);
@@ -202,14 +212,21 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     put(BUTTON_AT.boyOtherRing, 0x0040, dogRings ? m.otherRing : 0);
     put(BUTTON_AT.sniff, 0x0030, m.sniff);
     put(BUTTON_AT.control, 0x2000, m.camera);
-    report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'join' && pad[b] !== 'recast');
+    report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'join' && pad[b] !== 'ai' && pad[b] !== 'recast');
 
-    const start = act === null ? null : STARTS[act];
+    const start = act === null ? null : !play ? STARTS[act] : play.pick.start === 'vanilla' ? null : START_ROOMS[play.pick.start];
+    let prelude: number[] = [];
     if (act !== null && start) {
         // Contact always has the party on one side, and the bit still protects it: only the party gains.
         for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS);
-        rom.set([...testKit(), 0x22, start.x, start.y, start.room, 0x00, 0x00], fileOf(INTRO_FIRST_CODE));
+        // Outside the act's own rooms, the act's Dog is asked for.
+        prelude = [...testKit(), ...(play ? write(DOG_FORM_REQUEST, Number(VANILLA_DOG[act].slice(4))) : [])];
+        if (!play) writeStart(rom, start, prelude);
         report.start = { act, room: start.room };
+    }
+    if (play) {
+        rom = applyPlay(rom, play.pick, play.cheats, prelude);
+        report.cheats = play.pick.cheats && !!play.cheats;
     }
     fixHiromChecksum(rom);
     return { rom, report };

@@ -5,6 +5,7 @@
 
 import { exportButtonHtml } from '../../../core/webview/ui/export-button';
 import { uiIconSvg } from '../../../core/webview/ui/icons';
+import { PLAY_MENU } from '../play-start/menu';
 
 function glyphSvg(paths: string): string {
     return (
@@ -147,7 +148,7 @@ export function buildDarkForestTabHtml(): string {
         '</div>' +
         '<div class="dfo-top-actions">' +
         `<button type="button" class="dfo-icon-btn" id="dfo-info-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="How this algorithm and room 0x22 work" title="How this algorithm and room 0x22 work">${uiIconSvg('info')}</button>` +
-        exportButtonHtml('dfo-play', { tip: 'Build an extended ROM with these settings; starts in the save-point room before the forest' }) +
+        exportButtonHtml('dfo-play', { tip: 'An extended ROM with these settings; Vanilla starts in the save-point room before the forest', ...PLAY_MENU, pick: { start: 'vanilla' } }) +
         '</div>' +
         '</header>' +
         '<div class="dfo-body" id="dfo-body">' +

@@ -11,7 +11,11 @@ import { assemble, EMPTY_ROM, fill, FOURTH_MB, jsl, nops, patch, word } from './
 /** The animations a body is read from (records in bank $C4; 0 for none), and its palette (bank $90). */
 export interface BodySource { palette: number; stand: number; walk: number; attack: number; hurt: number }
 /** By `DOG_FORM_INDEX` / 2, the act: a palette for the Boy's own pictures, and a body. */
-export interface BoyLooks { colors: number[]; bodies: (BodySource | null)[] }
+export interface BoyLooks {
+    colors: number[]; bodies: (BodySource | null)[];
+    /** A body's walk moves the Boy at its own step (`body_walk_step`); otherwise at his. */
+    bodySpeed?: boolean;
+}
 
 const FACINGS = [0, 4, 8, 12];
 /** Poses a swing goes through, whatever the detail; and where the poses begin in a body's table. */
@@ -22,8 +26,8 @@ const FULL: Detail = { stand: 4, walk: 8, attack: 4 };
 const DETAILS: readonly Detail[] = [FULL, { stand: 2, walk: 4, attack: 4 }, { stand: 1, walk: 4, attack: 2 }, { stand: 1, walk: 2, attack: 2 }, { stand: 1, walk: 2, attack: 1 }];
 /** Where each kind of pose sits in a facing, for boy-body.asm. */
 const layoutOf = (d: Detail): Record<string, number> => {
-    const WALKS = d.stand, ATTACKS = WALKS + d.walk, HURT = ATTACKS + SWING, STEPS = HURT + 1, PER_FACING = STEPS + SWING;
-    return { WALKS, ATTACKS, HURT, STEPS, PER_FACING, PICTURES: POSES + FACINGS.length * PER_FACING };
+    const WALKS = d.stand, ATTACKS = WALKS + d.walk, HURT = ATTACKS + SWING, STEPS = HURT + 1, WALK_STEP = STEPS + SWING, PER_FACING = WALK_STEP + 1;
+    return { WALKS, ATTACKS, HURT, STEPS, WALK_STEP, PER_FACING, PICTURES: POSES + FACINGS.length * PER_FACING };
 };
 /** `sprite` and `sprite2`, the two pictures a character is drawn from. */
 type Pose = [number, number];
@@ -65,6 +69,17 @@ function steps(frames: VmFrame[]): number[] {
     return [mean(0, hit), mean(hit, hit + 1), mean(hit + 1, hit + 2), mean(hit + 2, n)];
 }
 
+/**
+ * The body's walking speed: the mean `step` per tick of its walk script (the Boy's spear walk: 6 to 8).
+ * 0 for a body that does not move by itself: the Boy keeps his own step then.
+ */
+export function walkStep(rom: Uint8Array, record: number, facing: number): number {
+    if (!record) return 0;
+    const frames = runAnimation(rom, facingScript(rom, record, facing), facing).frames;
+    const ticks = frames.reduce((t, f) => t + f.ticks, 0), steps = frames.reduce((t, f) => t + Math.max(0, f.step), 0);
+    return ticks ? Math.min(127, Math.round(steps / ticks)) : 0;
+}
+
 /** A body as boy-body.asm reads it, or null when it has no standing picture (bodies drawn in segments). */
 export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = FULL): number[] | null {
     const facings = FACINGS.map((f) => {
@@ -72,7 +87,7 @@ export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = FUL
         // Hedgadillo stands in his hole, out of sight.
         const stand = standing.length ? standing : walk.slice(0, 1);
         const or = (list: Pose[]) => (list.length ? list : stand);
-        return { stand, walk: or(walk), attack: or(swing(framesOf(rom, src.attack, f), detail.attack)), hurt: or(cycle(framesOf(rom, src.hurt, f))), steps: steps(framesOf(rom, src.attack, f)) };
+        return { stand, walk: or(walk), attack: or(swing(framesOf(rom, src.attack, f), detail.attack)), hurt: or(cycle(framesOf(rom, src.hurt, f))), steps: steps(framesOf(rom, src.attack, f)), walkStep: walkStep(rom, src.walk, f) };
     });
     if (facings.some((f) => !f.stand.length)) return null;
     const standing = Math.max(...facings.map((f) => f.stand.length)), walking = Math.max(...facings.map((f) => f.walk.length));
@@ -89,7 +104,7 @@ export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = FUL
     });
     const perFacing = index.length / FACINGS.length;
     return [...word(src.palette), ...word(standing), ...word(walking), 0, banks[0], 0, banks[1] ?? banks[0],
-        ...facings.flatMap((f, i) => [...index.slice(i * perFacing, (i + 1) * perFacing), ...f.steps]), ...pictures.flatMap((p) => [...word(p[0]), ...word(p[1])])];
+        ...facings.flatMap((f, i) => [...index.slice(i * perFacing, (i + 1) * perFacing), ...f.steps, f.walkStep]), ...pictures.flatMap((p) => [...word(p[0]), ...word(p[1])])];
 }
 
 /** Where the Boy is drawn and his animation runs, and where his colors are chosen: with a weapon, without one, and when the act changes. */
@@ -100,6 +115,8 @@ const HOOKS: readonly [bus: number, was: number[], label: string, rest: number[]
     [0x8f9342, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 3, 0xa9, 0x0b, 0xad], 'colors_unarmed', [0x80, 8, ...nops(8)]],
     [0x8f9471, [0x8e, 0x63, 0x23, 0x9c, 0x43, 0x24], 'form_load', nops(2)],
 ];
+/** The `step` command of the animation scripts (`$90:866C`), where it hands the distance to the mover: only with `bodySpeed`. */
+const WALK_HOOK: readonly [bus: number, was: number[], label: string, rest: number[]] = [0x908678, [0x85, 0x02, 0xb9, 0x22, 0x00], 'body_walk_step', nops(1)];
 
 /**
  * Writes the looks into `rom` at `at` in the empty ROM. When not even the fewest poses fit there, behind the
@@ -138,6 +155,6 @@ function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number, e
     }
     if (!fits) return false;
     fill(rom, at, [...looks.colors, ...pointers].flatMap(word).concat(code, data), 'The Boy\'s bodies', end);
-    for (const [bus, was, label, rest] of HOOKS) patch(rom, bus, was, [...jsl(symbols.get(label)!), ...rest]);
+    for (const [bus, was, label, rest] of looks.bodySpeed ? [...HOOKS, WALK_HOOK] : HOOKS) patch(rom, bus, was, [...jsl(symbols.get(label)!), ...rest]);
     return true;
 }

@@ -29,8 +29,9 @@ BANKS = 6
 POSES = 10
 ; BODY_BANK, the bank this code and the bodies lie in, is boy-body.ts's too.
 ; From boy-body.ts (`layoutOf`), as many bodies get fewer poses: per facing the standing ones, then at
-; WALKS, ATTACKS (4) and HURT the others, at STEPS the step of each attacking one; PER_FACING is the
-; length of it all and PICTURES the offset behind the four facings.
+; WALKS, ATTACKS (4) and HURT the others, at STEPS the step of each attacking one, at WALK_STEP the
+; body's walking step (0: it does not walk); PER_FACING is the length of it all and PICTURES the offset
+; behind the four facings.
 
 ; The game's own
 DITHER = $0F36          ; 0, 3, 1, 2 by turns: a step of n is n / 4 pixels on average
@@ -179,6 +180,54 @@ body_swings:
     jsl $8FAD51
     ldy.b $4C
     bra body_ticked
+
+; Replaces `sta $02 : lda $0022,y` of the animation command `step` ($90:8678), written only when the
+; setup asks for the body's speed. A = the script's distance, (n + dither) / 4. While the player walks
+; the Boy (not running, swinging, hurt or held by a script), a body that walks takes its own step instead.
+; Returns A = the facing, as the code it replaces. DB=7E, Y = the character; keeps X and Y.
+body_walk_step:
+    cpy.w #BOY
+    bne walk_own
+    pha
+    lda.w $0016,y
+    and.w #$003D        ; walking, and nothing else
+    cmp.w #$0004
+    bne walk_kept
+    lda.w $0010,y
+    bit.w #$0020        ; a script holds him: its walks keep their time
+    bne walk_kept
+    phx
+    ldx.w DOG_FORM_INDEX
+    lda.l BODIES,x
+    beq walk_none
+    sta.w BODY
+    lda.w $0022,y
+    and.w #$000E
+    tax
+    lda.l FACINGS,x
+    clc
+    adc.w BODY
+    tax
+    lda.l BODY_BANK+POSES+WALK_STEP,x
+    and.w #$00FF
+    beq walk_none
+    clc
+    adc.w DITHER
+    lsr a
+    lsr a
+    plx
+    sta.b $02
+    pla                 ; the script's own distance
+    bra walk_facing
+walk_none:
+    plx
+walk_kept:
+    pla
+walk_own:
+    sta.b $02
+walk_facing:
+    lda.w $0022,y
+    rtl
 
 FACINGS:                ; by the facing at +$22, diagonals as the game turns them
     dw 0,PER_FACING,PER_FACING,PER_FACING,PER_FACING*2,PER_FACING*3,PER_FACING*3,PER_FACING*3

@@ -205,7 +205,7 @@ const EDITOR_SHELL_JS_FILES = [
 function loadRoomsJs() {
   return MAP_VIEW_JS_FILES.map(function(f) { return loadFile(path.join(MAP_VIEW_DIR, f)); })
     .concat(EDITOR_CORE_JS_FILES.map(function(f) { return loadFile(path.join(EDITOR_CORE_DIR, f)); }))
-    .concat([pageBundle('shell-frame'), pageBundle('script-highlight'), pageBundle('export-button')])   // markup: page frame, rail, header, canvas column, pill, status bar, tab strip (core/map-editor/shell/frame.ts)
+    .concat([pageBundle('shell-frame'), pageBundle('script-highlight'), pageBundle('export-button'), pageBundle('play-menu')])   // markup: page frame, rail, header, canvas column, pill, status bar, tab strip (core/map-editor/shell/frame.ts)
     .concat(EDITOR_SHELL_JS_FILES.map(function(f) { return loadFile(path.join(EDITOR_SHELL_DIR, f)); }))
     .concat(ROOMS_JS_FILES.map(function(f) { return loadFile(path.join(roomsDir, f)); }))
     .join('\n');

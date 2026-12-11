@@ -2,7 +2,7 @@
 
 An Open Evermore demo ([demos.md](demos.md)) that adds a full-screen cheat menu to Evermore (US 1.0), in the style of
 the game's alchemy screen. One new routine file,
-[cheat_menu.asm](../../tools/open-evermore/demos/cheat_menu/files/code/cheat_menu.asm), and one changed line of the
+[cheat_menu.asm](../../src/games/evermore/play-start/cheat-menu/code/cheat_menu.asm), and one changed line of the
 field loop. The engine calls it uses: [full-screen-menus.md](../disassembly/ui/full-screen-menus.md).
 
 ## Controls

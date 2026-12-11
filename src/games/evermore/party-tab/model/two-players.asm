@@ -52,6 +52,7 @@ LAST_X = $AE42          ; where the Boy and the Dog were a frame ago
 LAST_Y = $AE46
 BOX = $AE4A
 WALKED = $AE4C          ; counts down from the last frame player 2 held a direction
+AI1 = $AE4E             ; not 0: player 1 handed the own character to the AI, which follows player 2's
 SLOT_CTX = $B000 - SLOTS ; a word per script slot, indexed by the slot's own address
 
 HOLD_TO_LEAVE = 60
@@ -209,7 +210,9 @@ party_tick:
     lda.w P2
     bne tick_joined
     cpy.w LEADER
-    bne follow
+    beq tick_alone
+    jmp follow
+tick_alone:
     lda.w #2
     bra drive
 tick_joined:
@@ -220,7 +223,21 @@ tick_joined:
 tick_whose:
     sta.w WHO
     cpy.w LEADER
+    bne tick_partner
+    cmp.w #2
+    bne drive_who
+    lda.w AI1           ; a script gave player 1's character the camera: it is played again
     beq drive_who
+    stz.w AI1
+    jsr drop_target
+    bra drive_who
+tick_partner:
+    cmp.w #2
+    bne tick_leash
+    lda.w AI1
+    beq tick_leash
+    jmp follow
+tick_leash:
     lda.l LEASH         ; 0: a player off screen keeps the pad
     beq tick_visible
     jsr on_screen
@@ -904,6 +921,7 @@ step_jumped:
     stz.w ARMED,x
 step_walked:
     lda.w AWAY
+    ora.w AI1
     beq step_plays
     stz.w ARMED,x       ; the AI walks it back
     lda.w #$FFFF
@@ -1110,8 +1128,12 @@ field_pads:
     jsr note_used
     dec.w BUSY
     jsr join_button
+    jsr ai_buttons
+    bcs camera_done     ; acted: the game's own Select must not see that press as well
     lda.w P2
     beq pads_vanilla
+    lda.w AI1           ; the AI has player 1's character: it cannot have the camera
+    bne camera_two
     lda.w T1
     and.l CAMERA_BUTTON
     beq camera_two
@@ -1211,7 +1233,9 @@ join_released:
     bmi join_waits
     lda.w P2
     beq join_waits
-    ; a tap: swap, when both can be controlled
+    ; a tap: swap, when both can be controlled and player 1's is not the AI's
+    lda.w AI1
+    bne join_waits
     lda.w BOY+$10
     ora.w DOG+$10
     bit.w #$1021
@@ -1256,6 +1280,11 @@ leave:
     lda.w P2
     eor.w #OTHER
     tay
+    lda.w AI1           ; player 1 gets the own character back
+    beq leave_camera
+    stz.w AI1
+    jsr drop_target
+leave_camera:
     jsr camera_switch   ; player 1 keeps the own character, when it can have the camera
     stz.w P2
     jsr latch_load
@@ -1295,6 +1324,58 @@ hand_over:
     ldy.w #DOG
     jsl $90811B         ; entity_set_flag_0040, then starts the animation
 handed_over:
+    rts
+
+; The button that hands the own character to the AI and takes it back (`AI_BUTTON`, Select in the
+; vanilla controls). The AI follows the other player's character as the game's partner does, leash and
+; all; nobody switches characters. Player 2's comes in and leaves by it. Player 1's works while both
+; play: player 2 gets the camera. DB=7E. Carry set: it acted.
+ai_buttons:
+    lda.w T2
+    and.l AI_BUTTON+2
+    beq ai_one
+    trb.w T2
+    lda.w P2
+    bne ai_two_leaves
+    jsr join
+    sec
+    rts
+ai_two_leaves:
+    jsr leave
+    sec
+    rts
+ai_one:
+    lda.w P2
+    beq ai_done
+    lda.w T1
+    and.l AI_BUTTON
+    beq ai_done
+    trb.w T1
+    lda.w AI1
+    bne ai_one_back
+    ldy.w P2            ; the camera to player 2's character first; a held scene refuses it
+    jsr camera_switch
+    lda.w LEADER
+    cmp.w P2
+    bne ai_done
+    eor.w #OTHER
+    tay
+    jsr follow_anchor
+    inc.w AI1
+    jsr stop_charging
+    bra ai_acted
+ai_one_back:
+    stz.w AI1
+    lda.w P2
+    eor.w #OTHER
+    tay
+    jsr drop_target
+ai_acted:
+    jsr chime
+    sec
+    rts
+ai_done:
+    clc
     rts
 
 ; Neither goes on charging an attack the other pad began.

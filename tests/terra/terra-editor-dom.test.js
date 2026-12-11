@@ -133,7 +133,7 @@ async function main() {
     const objects = await tab('object');
     check('the Object tab lists the map change', /#0/.test(objects), objects.slice(0, 300));
     check('a converted room shows the Boy\'s start marker', await page.locator('#rg-svg .rg-start').count() === 1);
-    await page.evaluate(() => { const b = document.querySelector('[data-ui-export-go="rg-export"]'); if (b) b.click(); });
+    await page.evaluate(() => { const t = document.querySelector('[data-ui-export="rg-export"] [data-ui-export-target="play"]'); if (t) t.click(); const b = document.querySelector('[data-ui-export-go="rg-export"]'); if (b) b.click(); });
     await page.waitForTimeout(3000);
     const play = played[played.length - 1];
     check('Play in emulator builds the converted room as a ROM, entered at the marker', !!play && play.msg.roomId === 0x200a

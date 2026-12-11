@@ -10,10 +10,12 @@ import { runInThisContext } from 'node:vm';
 const require = createRequire(import.meta.url);
 const path = require('../../dist/games').romPath('evermore');
 const { busU16 } = require('../../dist/platform');
-const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/model/setup');
+const { PRESETS, vanillaSetup, withControls } = require('../../dist/games/evermore/party-tab/model/setup');
+const { walkStep } = require('../../dist/games/evermore/party-tab/model/boy-body');
 const { TWO_PLAYERS_RAM } = require('../../dist/games/evermore/party-tab/model/two-players');
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 const { buildPartyRom, MASK, STARTS } = require('../../dist/games/evermore/party-tab/model/rom');
+const { cheatMenu } = require('../../dist/games/evermore/play-start/host');
 
 const CORE = join(import.meta.dirname, '../../src/core/emulator/core/snes9x2005-wasm/snes9x_2005.js');
 /** A creature that stands still in its attack. */
@@ -32,12 +34,42 @@ async function main(): Promise<void> {
     const run = (frames: number, pad = 0) => { for (let i = 0; i < frames; i++) { core._setJoypadInput(pad); core._mainLoop(); } };
     const tap = (pad: number) => { run(6, pad); run(50); };
     const spot = (entity: number) => [word(0x7e0000 + entity + 0x1a), word(0x7e0000 + entity + 0x1c)];
-    const start = (setup: object, act: number) => {
-        const { rom } = buildPartyRom(vanilla, setup, act, ASM), p = core._my_malloc(rom.length);
+    const boot = (setup: object, act: number, play?: object) => {
+        const { rom } = buildPartyRom(vanilla, setup, act, ASM, play), p = core._my_malloc(rom.length);
         g.HEAPU8.set(rom, p); core._startWithRom(p, rom.length, 44100); core._my_free(p);
         run(820);
+    };
+    const start = (setup: object, act: number) => {
+        boot(setup, act);
         assert.strictEqual(word(ROOM), STARTS[act].room, `act ${act}: the room`);
     };
+
+    // The build menu's starts: each room gives control, with the act's Dog; and the cheat menu opens on L and R.
+    const FORM_INDEX = 0x7e2363, L_R = MASK.l | MASK.r;
+    start(vanillaSetup(), 2);
+    const form = word(FORM_INDEX);
+    for (const [where, room] of [['brian', 0x15], ['jungle', 0x5b]] as const) {
+        boot(vanillaSetup(), 2, { pick: { start: where, cheats: true, skipIntro: true }, cheats: cheatMenu() });
+        assert.strictEqual(word(ROOM), room, `${where}: the room`);
+        assert.strictEqual(word(FORM_INDEX), form, `${where}: the act's Dog`);
+        const from = spot(BOY);
+        run(30, RIGHT); run(30, 0x0400);
+        assert.notDeepStrictEqual(spot(BOY), from, `${where}: the Boy walks`);
+        console.log(`  ✓ starts in ${where} (${spot(BOY)})`);
+    }
+    const LEVEL = 0x7e0add, PAGE_ROW = 0x7e0d0d;
+    const levels = () => [1, 2, 3].map((w) => core.readMemory(LEVEL + 2 * w + 1));
+    const before = levels();
+    run(10, L_R); run(90);
+    run(5, 0x0400); run(30);
+    assert.strictEqual(word(PAGE_ROW), 1, 'the cheat menu is open: Down picks the next row');
+    run(5, MASK.x); run(60);
+    assert.ok(levels().every((l, w) => l > before[w]), `X: every weapon to its highest level (${before} → ${levels()})`);
+    run(5, MASK.y); run(120);
+    const back = spot(BOY);
+    run(30, RIGHT);
+    assert.notDeepStrictEqual(spot(BOY), back, 'Y leaves: the Boy walks again');
+    console.log('  ✓ the cheat menu');
 
     const creatures = PRESETS.find((p: { id: string }) => p.id === 'creatures').make();
     for (let act = 1; act < 5; act++) {
@@ -55,7 +87,7 @@ async function main(): Promise<void> {
     const ENEMIES = 0x7e3ddf, at = (entity: number, field: number) => 0x7e0000 + entity + field;
     const put = (a: number, v: number) => { core._writeMemory(a, v & 0xff); core._writeMemory(a + 1, v >> 8); };
     for (const [id, name] of [[82, 'Mini-Taur'], [85, 'Rimsala']]) {
-        const touch = readSetup(null);
+        const touch = vanillaSetup();
         touch.members[1].forms[1] = `char:${id}`;
         start(touch, 1);
         tap(MASK.select);
@@ -84,7 +116,7 @@ async function main(): Promise<void> {
     const poke = (a: number, v: number) => { core._writeMemory(a, v & 0xff); core._writeMemory(a + 1, v >> 8); };
     const colorOf = (id: number) => busU16(vanilla, 0x8eb678 + 74 * id + 9), bad = colorOf(58);
     const weaponColor = (w: number) => busU16(vanilla, 0xc40000 + busU16(vanilla, 0xc43874 + w) + 4);
-    const bodies = readSetup(null);
+    const bodies = vanillaSetup();
     bodies.members[0].forms[1] = 'char:58';
     start(bodies, 1);
     assert.strictEqual(word(COLOR), bad, 'armed');
@@ -100,8 +132,8 @@ async function main(): Promise<void> {
     console.log("  ✓ the Boy's colors");
 
     // Another body is a look and the slide of its attack. Without a slide, the same pad gives the same steps, swings and animation scripts, and none of his pictures.
-    const plays = (form: string) => {
-        const t = readSetup(null), out: number[][] = [], shown = new Set<number>();
+    const plays = (form: string, bodySpeed = false) => {
+        const t = { ...vanillaSetup(), bodySpeed }, out: number[][] = [], shown = new Set<number>();
         t.members[0].forms[1] = form;
         start(t, 1);
         for (const [n, pad] of [[30, LEFT], [30, 0x0400], [30, RIGHT | MASK.a], [30, 0], [4, MASK.b], [40, 0], [120, MASK.b], [60, 0], [1500, 0]]) {
@@ -117,9 +149,24 @@ async function main(): Promise<void> {
     assert.strictEqual(word(COLOR), colorOf(STILL));
     console.log('  ✓ the Boy in another body');
 
+    // The body's walking speed: the same walk down covers what the body's own walk would.
+    const DOWN = 0x0400, walkOf = (id: number) => busU16(vanilla, 0x8eb678 + 74 * id + 0x34);
+    const walked = (form: string, bodySpeed: boolean) => {
+        const t = { ...vanillaSetup(), bodySpeed };
+        t.members[0].forms[1] = form;
+        start(t, 1);
+        run(8, DOWN);
+        const y0 = spot(BOY)[1]; run(40, DOWN); return spot(BOY)[1] - y0;
+    };
+    const own = walked('boy', true), slow = 4, want = walkStep(vanilla, walkOf(slow), 0), got = walked('char:' + slow, true);
+    assert.strictEqual(walked('char:' + slow, false), own, "with the Boy's speed a body walks as he does");
+    assert.ok(want < 4 && Math.abs(got - 40 * want / 4) <= 3, `a step of ${want}: ${got} px in 40 frames, the Boy ${own}`);
+    assert.strictEqual(walked('char:23', true), own, 'a body without a walking step leaves him his own');
+    console.log(`  ✓ the body's walking speed (${got} px against his ${own})`);
+
     // A body that slides in its attack slides him too: once per swing, every swing, along his facing.
     const slides = (form: string, pad: number): number[] => {
-        const t = readSetup(null);
+        const t = vanillaSetup();
         t.members[0].forms[1] = form;
         start(t, 1);
         poke(REQUEST, 2); run(60);
@@ -132,7 +179,7 @@ async function main(): Promise<void> {
     }
     console.log('  ✓ the Oglin slides into his attack');
 
-    const s = readSetup(null);
+    const s: any = vanillaSetup();
     Object.assign(s.members[0].buttons, { select: 'none', start: 'camera', y: 'none', l: 'ownRing' });
     start(s, 1);
     tap(MASK.select); assert.strictEqual(word(CONTROLLED), BOY, 'Select does nothing');
@@ -173,6 +220,8 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(CTX), 0, "player 2's does");
     // The partner button: the partner's menu, with the partner's pad; inside it, back again.
     const OWNER = 0x7e05a7, ring = () => [word(OWNER), word(CTX)];
+    start(withControls(preset('coop'), 'camera'), 1);
+    join();
     run(5, MASK.x); run(60);
     assert.deepStrictEqual(ring(), [DOG, 4], "player 1's X opens the Dog's menu for player 2");
     run(5, MASK.y); run(60);
@@ -274,7 +323,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     // Off the screen: east, where the Act 2 room goes on.
     const along = () => (x(DOG) - word(0x7e2401)) << 16 >> 16;
     for (const leash of [false, true]) {
-        start({ ...preset('coop'), leash }, 2);
+        start({ ...withControls(preset('coop'), 'camera'), leash }, 2);
         join();
         let farthest = 0;
         for (let i = 0; i < 400; i++) { run(1, 0, RIGHT); farthest = Math.max(farthest, along()); }
@@ -284,6 +333,30 @@ function twoPlayers({ core, word, start }: Deck): void {
         assert.ok(word(CONTROLLED) === DOG && along() < 256, 'Select brings the camera over');
     }
     console.log('  ✓ two players: off the screen');
+
+    // The vanilla controls: Select hands the own character to the AI and takes it back; nobody switches.
+    const AI1 = 0x7e0000 + TWO_PLAYERS_RAM.ai1;
+    start(preset('coop'), 2);
+    run(5, 0, MASK.select); run(40);
+    assert.strictEqual(word(P2), DOG, "player 2's Select joins");
+    run(5, MASK.select); run(40);
+    assert.deepStrictEqual([word(AI1), word(CONTROLLED), word(P2)], [1, DOG, DOG], "player 1's Select: the AI has the Boy, player 2 the camera");
+    boy = x(BOY);
+    run(120, 0, RIGHT); run(60);
+    assert.ok(x(BOY) > boy + 40, `the Boy follows the Dog (${boy} → ${x(BOY)})`);
+    boy = x(BOY);
+    run(60, LEFT);
+    assert.ok(Math.abs(x(BOY) - boy) < 24, "player 1's pad does not move him");
+    run(5, MASK.select); run(40);
+    assert.strictEqual(word(AI1), 0, 'Select again takes him back');
+    boy = x(BOY);
+    run(40, LEFT);
+    assert.ok(x(BOY) < boy - 20, 'and player 1 walks him');
+    assert.strictEqual(word(CONTROLLED), DOG, 'nobody switched characters');
+    run(5, MASK.select); run(40);
+    run(5, 0, MASK.select); run(40);
+    assert.deepStrictEqual([word(P2), word(AI1), word(CONTROLLED)], [0, 0, BOY], 'player 2 leaves by Select: player 1 has the Boy back');
+    console.log('  ✓ two players: Select hands the own character to the AI');
 
     // A gourd north of (392, 215) in the Act 1 room; what it gives are ingredients ($22FF, a byte each).
     const bag = () => { let n = 0; for (let a = 0x7e22ff; a < 0x7e231d; a++) n += core.readMemory(a); return n; };

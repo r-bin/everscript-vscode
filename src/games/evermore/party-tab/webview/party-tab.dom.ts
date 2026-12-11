@@ -5,9 +5,9 @@
 // calls PartyTab.setupPartyTab(post, activeTab) inside its own script.
 
 import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
-import { ACTS, formsFor, partySize, PRESETS, presetOf, readSetup, ringsFor } from '../model/setup';
+import { ACTS, controlsOf, formsFor, partySize, PRESETS, presetOf, readSetup, ringsFor, TAB_PLAYERS, withControls } from '../model/setup';
 import type { Action, Button, PartySetup, Ring, Role } from '../model/setup';
-import { boardHtml, esc, formListHtml, joinButton, leftOut, notesHtml, rulesHtml, sideHtml, stageHtml } from './party-view.dom';
+import { boardHtml, esc, formListHtml, joinButton, leftOut, notesHtml, sideHtml, stageHtml } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
 
 const SIDE = { min: 280, max: 560, start: 340 };
@@ -27,8 +27,9 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         // The regions are rebuilt, so the control that had the focus gets it back by its key.
         const key = pane!.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset?.key : undefined;
         v.sel = Math.min(v.sel, partySize(v.setup) - 1);
-        pane!.querySelectorAll<HTMLElement>('[data-pty-players]').forEach((b) => {
-            const on = Number(b.dataset.ptyPlayers) === v.setup.players;
+        const controls = controlsOf(v.setup);
+        pane!.querySelectorAll<HTMLElement>('[data-pty-controls]').forEach((b) => {
+            const on = b.dataset.ptyControls === controls;
             b.classList.toggle('is-sel', on);
             b.setAttribute('aria-pressed', String(on));
         });
@@ -37,8 +38,6 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         $('pty-stage').innerHTML = noRom
             ? `<div class="pty-empty">${esc(noRom)} <button type="button" class="pty-btn" id="pty-switch-rom">Switch ROM…</button></div>` : stageHtml(v);
         $('pty-board').innerHTML = boardHtml(v);
-        $('pty-rules').hidden = v.setup.players < 2;
-        $('pty-rules').innerHTML = rulesHtml(v);
         $('pty-notes').innerHTML = notesHtml(v);
         $('pty-side').innerHTML = sideHtml(v);
         if (key) pane!.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
@@ -59,10 +58,10 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (t.id === 'pty-switch-rom') post({ command: 'switchRom' });
         else if (t.id === 'pty-copy') post({ command: 'partyCopy', setup: v.setup });
         else if (t.id === 'pty-undo' && undo) { v.setup = undo; undo = null; changed(); }
-        else if (t.id === 'pty-all') { m.forms = m.forms.map(() => m.forms[v.act]); changed(); }
-        else if (d.ptyPlayers) { v.setup.players = Number(d.ptyPlayers); changed(); }
+        else if (d.ptyControls) { undo = v.setup; v.setup = withControls(v.setup, d.ptyControls); changed(); }
         else if (d.ptyRule) { const [k, r] = d.ptyRule.split(':'); Object.assign(v.setup.rules, { [k]: r }); changed(); }
         else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
+        else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed === 'body'; changed(); }
         else if (d.ptyMember) { v.sel = Number(d.ptyMember); render(); }
         else if (d.ptyAct) { v.act = Number(d.ptyAct); render(); }
         else if (d.ptyCell) { [v.sel, v.act] = d.ptyCell.split(':').map(Number); v.page = 'form'; render(); }
@@ -79,7 +78,8 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         const t = ev.target as HTMLSelectElement;
         if (t.id === 'pty-preset') {
             const p = PRESETS.find((x) => x.id === t.value);
-            if (p) { undo = v.setup; v.setup = p.make(); changed(); } else render();
+            // The party changes; the controls and rules stay.
+            if (p) { undo = v.setup; v.setup = { ...p.make(), rules: v.setup.rules, leash: v.setup.leash, bodySpeed: v.setup.bodySpeed }; v.setup.members.forEach((m, i) => { m.buttons = undo!.members[i].buttons; }); changed(); } else render();
         } else if (t.dataset.ptyButton) { v.setup.members[v.sel].buttons[t.dataset.ptyButton as Button] = t.value as Action; changed(); }
     });
     pane.addEventListener('input', (ev) => {
@@ -87,11 +87,13 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (t.id === 'pty-search') { v.query = t.value; $('pty-forms').innerHTML = formListHtml(v); }
     });
 
-    bindExportButton('pty-play', (target) => {
+    let started = '';
+    bindExportButton('pty-play', (target, pick) => {
         if (!loaded || !v.index) return;
         setExportButtonBusy('pty-play', true);
         status('Building the ROM…');
-        post({ command: 'partyPlay', target, setup: v.setup, act: v.act });
+        started = pick.start ?? 'brian';
+        post({ command: 'partyPlay', target, setup: v.setup, act: v.act, start: started, ...pick.extras });
     });
     setExportButtonBusy('pty-play', true);
 
@@ -116,7 +118,8 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (!msg) return;
         if (msg.command === 'partyIndex') {
             loaded = true;
-            v.setup = readSetup(msg.setup);
+            // The tab is for two players; a setup stored with another number gets two.
+            v.setup = { ...readSetup(msg.setup), players: TAB_PLAYERS };
             v.index = msg.rom ? { forms: msg.forms, rings: msg.rings, scenes: msg.scenes } : null;
             noRom = msg.rom ? '' : msg.error ? 'The ROM could not be read: ' + msg.error : 'Load a Secret of Evermore ROM to see the party.';
             setExportButtonBusy('pty-play', !v.index);
@@ -125,8 +128,10 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             setExportButtonBusy('pty-play', !v.index);
             if (msg.error) { status(`${msg.target === 'play' ? 'Play' : 'Export'} failed: ${msg.error}`, true); return; }
             const out = leftOut(v), start = msg.report.start;
+            const where = started === 'jungle' ? 'the east jungle' : "Brian's room";
             status(exportDoneText(msg.target) + (msg.target === 'play' ? '' : ' to ' + msg.saved) +
-                (start ? `: starts in ${ACTS[start.act].name}, no damage taken` : ': a new game') +
+                (start ? `: starts in ${where} with ${ACTS[start.act].name}'s Dog, no damage taken` : ': a new game') +
+                (msg.report.cheats ? '. Hold L and R for the cheat menu' : '') +
                 (msg.report.players > 1 ? '. Player 2 joins with ' + joinButton(v) + ' on the second controller (P on the keyboard)' : '') +
                 (out ? `. ${out === 1 ? 'One choice is' : out + ' choices are'} left out, marked below.` : '.'));
         } else if (msg.command === 'partyCopied') {

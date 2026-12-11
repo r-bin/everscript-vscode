@@ -16,6 +16,7 @@ import { identifyEvermoreVariant } from '../variant-resolver';
 import { runDoorRandomizer, seedView, type DoorRandoResult } from '../door-randomizer';
 import { renderWorldMapThumbnail, type RenderedWorldMap } from './map-render';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
+import { withPlayMenu } from '../play-start/host';
 
 type RawRom = Buffer | Uint8Array;
 type Rom = Uint8Array;
@@ -167,7 +168,9 @@ export function handleWorldMessage(msg: { command: string; [k: string]: unknown 
             } else {
                 if (!deps.deliver) throw new Error('No emulator to play in.');
                 const res = randomize(entry.rom, msg);
-                const staged = deps.deliver(res.image, String(msg.name || 'evermore-doors').replace(/[^\w.-]+/g, '_'), target);
+                // The build menu's start and extras (play-start).
+                const image = withPlayMenu(res.image, msg);
+                const staged = deps.deliver(image, String(msg.name || 'evermore-doors').replace(/[^\w.-]+/g, '_'), target);
                 deps.post({ command: answer, staged, target, seed: res.chaos ? res.seed : undefined });
             }
         } catch (err) {

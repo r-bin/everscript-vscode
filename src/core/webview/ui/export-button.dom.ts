@@ -1,23 +1,23 @@
-// Ownership: the shared Export button — one split button wherever a tab builds a ROM (Dark Forest,
-// World, the map editor). The main part runs the chosen target (Play in emulator by default); the ▾
-// menu only picks another (nothing is built), and the main part then shows and runs that one. The host side is
-// src/core/roms/export.ts. Styles: export-button.css.
+// Ownership: the shared build button — one wherever a tab builds a ROM (Party, Dark Forest, World, the
+// map editors). The button opens a popup with the choices (export-button.ts draws it); its build
+// button runs them. The host side is src/core/roms/export.ts. Styles: export-button.css.
 //
-//   exportButtonHtml(id, { tip })    the markup, labelled with the id's current target
-//   bindExportButton(id, run)        `run(target)` on a click; one delegated listener for the page
-//   setExportButtonBusy(id, busy)    disables both parts while the host builds
+//   exportButtonHtml(id, opts)        the markup, with the choices last made for the id
+//   bindExportButton(id, run)         `run(target, pick)` when the popup's build button is pressed
+//   setExportButtonBusy(id, busy)     disables the button while the host builds
 //
-// The menu is position: fixed under the ▾, so a bar's overflow never clips it; Escape, an outside
-// click or a pick closes it. State owned: the registry on `globalThis.__uiExportButtons` (shared by
-// every bundle that includes this file: one listener, one chosen target per id).
+// The popup is position: fixed under the button, so a bar's overflow never clips it; Escape or a click
+// outside closes it. State owned: the registry on `globalThis.__uiExportButtons` (shared by every
+// bundle that includes this file: one listener, one set of choices per id).
 
-import { EXPORT_ITEMS, EXPORT_LABEL, exportButtonHtml as pureHtml } from './export-button';
-import type { ExportTarget } from './export-button';
+import { EXPORT_LABEL, exportButtonHtml as pureHtml, exportPick } from './export-button';
+import type { ExportOptions, ExportPick, ExportTarget } from './export-button';
 
-export type { ExportTarget };
+export type { ExportOptions, ExportPick, ExportTarget };
 export { exportDoneText } from './export-button';
 
-interface Registry { listening: boolean; chosen: Record<string, ExportTarget>; run: Record<string, (t: ExportTarget) => void> }
+type Run = (target: ExportTarget, pick: ExportPick) => void;
+interface Registry { listening: boolean; chosen: Record<string, Partial<ExportPick>>; run: Record<string, Run> }
 
 function registry(): Registry {
     const g = globalThis as unknown as { __uiExportButtons?: Registry };
@@ -25,77 +25,94 @@ function registry(): Registry {
     return g.__uiExportButtons;
 }
 
-/** The split button for `id` (unique in the page), labelled with the target last picked for it. */
-export function exportButtonHtml(id: string, opts: { tip?: string; disabled?: boolean } = {}): string {
-    return pureHtml(id, { ...opts, target: registry().chosen[id] ?? 'play' });
+/** The button for `id` (unique in the page), showing the choices last made for it. */
+export function exportButtonHtml(id: string, opts: ExportOptions = {}): string {
+    return pureHtml(id, { ...opts, pick: { ...opts.pick, ...registry().chosen[id] } });
 }
 
-function closeMenus(except?: Element | null): void {
-    document.querySelectorAll<HTMLElement>('.ui-export-menu').forEach((m) => {
-        if (m === except) return;
-        m.hidden = true;
-        m.parentElement?.querySelector('.ui-export-caret')?.setAttribute('aria-expanded', 'false');
+function closePanels(except?: Element | null): void {
+    document.querySelectorAll<HTMLElement>('.ui-export-panel').forEach((p) => {
+        if (p === except) return;
+        p.hidden = true;
+        p.parentElement?.querySelector('.ui-export-main')?.setAttribute('aria-expanded', 'false');
     });
 }
 
-/** Repaint every copy of `id`'s button in place (label, tooltip, current item) after a pick. */
-function relabel(id: string): void {
-    const t = registry().chosen[id] ?? 'play';
+/** The choices as the popup of `root` shows them now. */
+function read(root: HTMLElement): ExportPick {
+    const checked = (attr: string) => root.querySelector<HTMLInputElement>(`[${attr}]:checked`)?.getAttribute(attr) ?? undefined;
+    const extras = [...root.querySelectorAll<HTMLInputElement>('[data-ui-export-extra]')].map((e) => [e.dataset.uiExportExtra!, e.checked] as const);
+    const target = (checked('data-ui-export-target') ?? 'rom') as ExportTarget;
+    return { target, ...(checked('data-ui-export-start') ? { start: checked('data-ui-export-start') } : {}), ...(extras.length ? { extras: Object.fromEntries(extras) } : {}) };
+}
+
+/** Every copy of `id`'s button names what it builds now. */
+function relabel(id: string, target: ExportTarget): void {
     document.querySelectorAll<HTMLElement>(`[data-ui-export="${CSS.escape(id)}"]`).forEach((root) => {
-        const main = root.querySelector<HTMLButtonElement>('.ui-export-main');
-        if (main) { main.textContent = EXPORT_LABEL[t]; main.title = main.title.replace(/[^\n]*$/, EXPORT_ITEMS.find((i) => i[0] === t)?.[2] ?? ''); }
-        root.querySelectorAll<HTMLElement>('[data-ui-export-pick]').forEach((b) => b.classList.toggle('is-current', b.dataset.uiExportPick === t));
+        const label = root.querySelector('.ui-export-label'), go = root.querySelector('.ui-export-go');
+        if (label) label.textContent = EXPORT_LABEL[target];
+        if (go) go.textContent = EXPORT_LABEL[target];
     });
+}
+
+function open(root: HTMLElement, button: HTMLElement): void {
+    const panel = root.querySelector<HTMLElement>('.ui-export-panel');
+    if (!panel) return;
+    const opening = panel.hidden;
+    closePanels(panel);
+    panel.hidden = !opening;
+    button.setAttribute('aria-expanded', String(opening));
+    if (!opening) return;
+    const r = button.getBoundingClientRect();
+    panel.style.top = `${Math.round(r.bottom + 4)}px`;
+    panel.style.left = `${Math.round(Math.max(4, Math.min(r.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - 4)))}px`;
+    panel.style.maxHeight = `${Math.max(160, window.innerHeight - r.bottom - 12)}px`;
+    (panel.querySelector<HTMLElement>('input:checked') ?? panel.querySelector<HTMLElement>('.ui-export-go'))?.focus();
 }
 
 function onClick(ev: MouseEvent): void {
-    const el = (ev.target as Element | null)?.closest<HTMLElement>('[data-ui-export-go],[data-ui-export-menu],[data-ui-export-pick]');
-    if (!el) { closeMenus(); return; }
-    const root = el.closest<HTMLElement>('[data-ui-export]');
-    const id = root?.dataset.uiExport;
-    if (!root || !id) return;
-    const reg = registry();
-    if (el.dataset.uiExportMenu !== undefined) {
-        const menu = root.querySelector<HTMLElement>('.ui-export-menu');
-        if (!menu) return;
-        const open = menu.hidden;
-        closeMenus(menu);
-        menu.hidden = !open;
-        el.setAttribute('aria-expanded', String(open));
-        if (open) {
-            const r = root.getBoundingClientRect();
-            menu.style.top = `${Math.round(r.bottom + 2)}px`;
-            menu.style.left = `${Math.round(Math.max(4, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 4)))}px`;
-            menu.querySelector<HTMLElement>('.is-current')?.focus();
-        }
-        return;
-    }
-    let target: ExportTarget = reg.chosen[id] ?? 'play';
-    if (el.dataset.uiExportPick) {
-        target = el.dataset.uiExportPick as ExportTarget;
-        reg.chosen[id] = target;
-        closeMenus();
-        relabel(id);
-        (root.querySelector('.ui-export-main') as HTMLElement | null)?.focus();
-        return;                                   // a pick chooses; the main part runs it
-    }
-    if ((root.querySelector('.ui-export-main') as HTMLButtonElement | null)?.disabled) return;
-    reg.run[id]?.(target);
+    const target = ev.target as Element | null;
+    const root = target?.closest<HTMLElement>('[data-ui-export]');
+    if (!root) { closePanels(); return; }
+    const id = root.dataset.uiExport!, el = target!.closest<HTMLElement>('[data-ui-export-menu],[data-ui-export-go]');
+    if (!el) return;                                       // inside the popup: its inputs report through 'change'
+    if (el.dataset.uiExportMenu !== undefined) { if (!(el as HTMLButtonElement).disabled) open(root, el); return; }
+    if ((el as HTMLButtonElement).disabled) return;
+    const pick = root.querySelector('.ui-export-panel') ? read(root) : exportPick({ pick: registry().chosen[id] });
+    registry().chosen[id] = pick;
+    closePanels();
+    registry().run[id]?.(pick.target, pick);
 }
 
-/** Call `run(target)` when `id`'s button is used. Rebinding replaces the handler; markup may be redrawn freely. */
-export function bindExportButton(id: string, run: (target: ExportTarget) => void): void {
+function onChange(ev: Event): void {
+    const root = (ev.target as Element | null)?.closest<HTMLElement>('[data-ui-export]');
+    if (!root || !(ev.target as Element).closest('.ui-export-panel')) return;
+    const id = root.dataset.uiExport!, pick = read(root);
+    registry().chosen[id] = pick;
+    relabel(id, pick.target);
+}
+
+/** Call `run(target, pick)` when `id`'s popup builds. Rebinding replaces the handler; markup may be redrawn freely. */
+export function bindExportButton(id: string, run: Run): void {
     const reg = registry();
     reg.run[id] = run;
     if (reg.listening) return;
     reg.listening = true;
     document.addEventListener('click', onClick);
-    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeMenus(); });
+    document.addEventListener('change', onChange);
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Escape') return;
+        const open = document.querySelector<HTMLElement>('.ui-export-panel:not([hidden])');
+        if (!open) return;
+        closePanels();
+        open.parentElement?.querySelector<HTMLElement>('.ui-export-main')?.focus();
+    });
 }
 
 /** Disable (or enable) `id`'s button while a build runs. */
 export function setExportButtonBusy(id: string, busy: boolean): void {
     document.querySelectorAll<HTMLElement>(`[data-ui-export="${CSS.escape(id)}"]`).forEach((root) => {
-        root.querySelectorAll<HTMLButtonElement>('.ui-export-main,.ui-export-caret').forEach((b) => { b.disabled = busy; });
+        root.querySelectorAll<HTMLButtonElement>('.ui-export-main,.ui-export-go').forEach((b) => { b.disabled = busy; });
+        if (busy) closePanels();
     });
 }

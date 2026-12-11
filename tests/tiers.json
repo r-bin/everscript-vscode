@@ -131,6 +131,7 @@
  ],
  "emulator": [
   "tests/debugger/party-play.test.mts",
+  "tests/debugger/play-start.test.mts",
   "tests/memory/music-tab.test.js",
   "tests/memory/dark-forest-walk.test.mts",
   "tests/debugger/script-debug-hook.test.js",

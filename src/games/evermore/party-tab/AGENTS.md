@@ -6,7 +6,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - The radar panel's **Party** tab: the setup model, its notes, the `party*` messages, the pane and `webview/`.
 
 ## Dependencies
-- Libraries only: `../maps`, `../localizations`. `.depcruise.js` rule `party-tab-no-features`.
+- Libraries only: `../maps`, `../localizations`, `../play-start` (the build menu's starts and extras). `.depcruise.js` rule `party-tab-no-features`.
 - The character list and the Dog-form pictures (both from `../sprites`), storage, clipboard and the ROM's delivery are injected by `radar-open.ts`.
 
 ## State owned
@@ -20,7 +20,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `two-players.asm`: no reader of the pad changes; code that acts for somebody switches `CTX` and puts it back. A new hook goes into
   `HOOKS` (with the bytes it replaces) and into `docs/2p/two-player-mode.md`. Nothing from other two-player patches (rule 1).
 - `boy-body.asm` changes pictures and colors and adds the slide of the body's attack, never an animation script or a record: a body without a slide plays exactly as the Boy.
-- The vanilla setup without a start builds the vanilla ROM byte for byte.
+- The vanilla setup with the Vanilla start and no extras builds the vanilla ROM byte for byte.
 - `model/` has no ROM, DOM or Node dependency: the page bundles it.
 - A stored setup is only ever read through `readSetup`; a new field needs its default there.
 - Notes repeat what `docs/2p/` and the knowledge entries found. When those change, change `assess.ts`; never add a claim only here.

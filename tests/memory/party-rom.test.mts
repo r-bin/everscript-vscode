@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { PRESETS, readSetup } = require('../../dist/games/evermore/party-tab/model/setup');
+const { PRESETS, vanillaSetup } = require('../../dist/games/evermore/party-tab/model/setup');
 const { BUTTON_AT, buildPartyRom, RING_FLOW } = require('../../dist/games/evermore/party-tab/model/rom');
 const { EMPTY_ROM } = require('../../dist/games/evermore/party-tab/model/patch');
 const { readDogForms } = require('../../dist/games/evermore/sprites/dog-forms');
@@ -18,7 +18,7 @@ const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).
 const path = require('../../dist/games').romPath('evermore');
 const skip = path ? false : 'no Evermore ROM';
 const rom: Uint8Array = path ? Uint8Array.from(readFileSync(path)) : new Uint8Array(0);
-const setup = () => readSetup(null);
+const setup = () => vanillaSetup();
 const anims = (r: Uint8Array, form: number) => readDogForms(r)[form / 2 - 1].anims.map((a: { animRec: number }) => a.animRec);
 
 test('the vanilla setup is the vanilla ROM, checksum included', { skip }, () => {
@@ -106,7 +106,7 @@ test('the rules: loot and rings by role, by player or for everyone', () => {
     assert.deepStrictEqual(partner('nothing'), [0, 0, 0, 0]);
     const boys = preset('boys');
     assert.deepStrictEqual(partner('handOver', 'role', boys), [3, 3, 3, 3], 'two boys: from the field only');
-    assert.deepStrictEqual(ruleTables(boys, MASK).RING_RULE, [2, 2, 2, 2, 2, 2, 2, 2], "each calls up the other's own menu, the Boy's");
+    assert.deepStrictEqual(ruleTables({ ...boys, rules: { ...boys.rules, partner: 'handOver' } }, MASK).RING_RULE, [2, 2, 2, 2, 2, 2, 2, 2], "each calls up the other's own menu, the Boy's");
     assert.deepStrictEqual(loot('role', boys), [BOY, BOY, BOY, BOY], 'both are Boys');
     assert.deepStrictEqual(own('role', boys), [2, 2, 2, 2]);
 });
@@ -125,4 +125,23 @@ test('any character or Dog form can be the Boy, and five different ones fit with
     const big = buildPartyRom(rom, s, null, ASM);
     assert.deepStrictEqual(big.report.boys, [0, 1, 2, 3, 4]);
     assert.strictEqual(big.rom.length, 0x400000, 'the only case that needs a 4th MB');
+});
+
+test("the build menu's starts and the cheat menu: with two players and a 4th MB of bodies, all fit", { skip }, () => {
+    const { cheatMenu } = require('../../dist/games/evermore/play-start/host');
+    const { CHEAT_MENU_AT } = require('../../dist/games/evermore/play-start');
+    const s = preset('coop');
+    s.members[0].forms = ['char:56', 'char:51', 'char:89', 'char:101', 'dog:12'];
+    const { rom: out, report } = buildPartyRom(rom, s, 2, ASM, { pick: { start: 'brian', cheats: true, skipIntro: true }, cheats: cheatMenu() });
+    assert.strictEqual(out.length, 0x400000);
+    assert.deepStrictEqual([report.cheats, report.start], [true, { act: 2, room: 0x15 }]);
+    assert.notStrictEqual(out[0x300000], 0x57, 'the bodies in the 4th MB stay');
+    assert.notStrictEqual(out[CHEAT_MENU_AT & 0x3fffff], 0xff, 'the menu in its last bank');
+    assert.ok(busU16(out, 0x928084) > 0xe0ca - 0x8000, 'Brian has an enter script, behind the start');
+    for (const start of ['jungle', 'vanilla']) assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM, { pick: { start, cheats: false, skipIntro: true }, cheats: null }), start);
+    assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM), "the act's own room (the emulator tests)");
+    const plain = buildPartyRom(rom, setup(), 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }).rom;
+    assert.ok(Buffer.from(plain).equals(Buffer.from(rom)), 'a new game without the extras is vanilla');
+    const skip = buildPartyRom(rom, setup(), 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: true }, cheats: null }).rom;
+    assert.deepStrictEqual([...skip.subarray(0x12e4ab, 0x12e4b1)], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00], 'Start skips the intro: the no-save jump goes nowhere');
 });

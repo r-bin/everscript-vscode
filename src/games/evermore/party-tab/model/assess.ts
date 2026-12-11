@@ -57,7 +57,12 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
             }
             if (!asDog) {
                 if (CRASHING_BODIES.includes(form)) add('problem', i, `${name} in ${where}: drawn in segments, which the Boy cannot be. The ROM keeps the Boy there.`);
-                else add('code', i, `${name} as the Boy in ${where}: the look, and the slide of its attack if it has one. Weapons, speed and strength stay the Boy's. The small portrait stays the Boy's face.${f && f.palettes > 1 ? ' Drawn with two palettes; the Boy has one.' : ''}`, 'knowledge: boy_load_weapon', i === theBoy);
+                else {
+                    const speed = !s.bodySpeed ? "Weapons, speed and strength stay the Boy's."
+                        : cannotWalk(form) ? "It does not walk, so he walks at his own speed. Weapons and strength stay the Boy's."
+                            : "He walks at its speed (the steps of its walk); running, weapons and strength stay the Boy's.";
+                    add('code', i, `${name} as the Boy in ${where}: the look, and the slide of its attack if it has one. ${speed} The small portrait stays the Boy's face.${f && f.palettes > 1 ? ' Drawn with two palettes; the Boy has one.' : ''}`, 'knowledge: boy_load_weapon', i === theBoy);
+                }
                 continue;
             }
             if (form === BOY_FORM) {
@@ -91,25 +96,32 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         if (!used.includes('attack')) add('problem', i, 'No attack button. The same button talks and opens chests.');
         if (m.rings.length && !used.includes('ownRing')) add('problem', i, 'Has ring menus but no button that opens them.');
         if (!m.rings.length && used.includes('ownRing')) add('problem', i, 'Has a ring menu button but no ring menu.');
-        if (s.players > 1 && i > 0 && !used.includes('join')) add('problem', i, 'No button to join or leave.');
+        if (s.players > 1 && i > 0 && !used.includes('join') && !used.includes('ai')) add('problem', i, 'No button to join or leave.');
         const changed = BUTTONS.filter((b) => m.buttons[b] !== wired[b]);
         // Control Prefs' Configuration 2 swaps exactly these two.
         const isConfig2 = changed.length === 2 && m.buttons.a === 'attack' && m.buttons.b === 'run';
         const name = (b: string) => (b.length > 1 ? b[0].toUpperCase() + b.slice(1) : b.toUpperCase());
         if (i === 0) {
-            const isNew = (b: typeof changed[number]) => m.buttons[b] === 'join' || m.buttons[b] === 'recast';
+            const isNew = (b: typeof changed[number]) => m.buttons[b] === 'join' || m.buttons[b] === 'recast' || m.buttons[b] === 'ai';
             const moved = changed.filter((b) => !isNew(b)), fresh = changed.filter(isNew);
             if (isConfig2) add('vanilla', i, 'Attack on A and run on B is Configuration 2 in Control Prefs.', 'knowledge: ACTION_BUTTON, RUN_BUTTON');
             else if (moved.length) add('data', i, `Own buttons (${moved.map(name).join(', ')}): numbers in the game's input code. Inside a menu the buttons stay as they are.`, 'knowledge: ACTION_BUTTON, RUN_BUTTON');
-            for (const b of fresh) add('code', i, `${name(b)}: "${ACTIONS[m.buttons[b]]}" is not in the game.`);
+            for (const b of fresh.filter((x) => m.buttons[x] !== 'ai')) add('code', i, `${name(b)}: "${ACTIONS[m.buttons[b]]}" is not in the game.`);
             const control = BUTTONS.filter((b) => m.buttons[b] === 'camera');
             if (control.length > 1) add('code', i, `Taking control on ${list(control.map(name))}: the game knows one button for it.`, 'knowledge: joypad_sequence_matcher');
         } else {
-            const fresh = changed.filter((b) => m.buttons[b] === 'recast'), moved = changed.filter((b) => m.buttons[b] !== 'recast');
+            const fresh = changed.filter((b) => m.buttons[b] === 'recast'), moved = changed.filter((b) => m.buttons[b] !== 'recast' && m.buttons[b] !== 'ai');
             if (moved.length) add('code', i, `Own buttons (${moved.map(name).join(', ')}): translated before the game reads them. Inside a menu the buttons stay as they are.`, 'docs/2p/two-player-mode.md', i === 1);
             if (fresh.length) add('code', i, `${list(fresh.map(name))}: "${ACTIONS.recast}" is not in the game.`);
         }
     });
+    // The button that hands a character to the AI: one note for both pads.
+    const key = (b: string) => (b.length > 1 ? b[0].toUpperCase() + b.slice(1) : b.toUpperCase());
+    const toAi = party.map((m, i) => (isHuman(s, i) ? BUTTONS.filter((b) => m.buttons[b] === 'ai').map(key) : []));
+    if (toAi.some((x) => x.length)) {
+        const same = toAi[0].join() === toAi[1]?.join(), who = same ? list(toAi[0]) : toAi.map((x, i) => (x.length ? `${list(x)} (player ${i + 1})` : '')).filter(Boolean).join(' and ');
+        add('code', same ? null : toAi[0].length ? 0 : 1, `${who} hands your character to the AI, which follows the other one and walks back to it like the game's partner; pressed again, you take it back. Nobody switches characters. Player 2 also joins with it. Alone, before player 2 joins, it switches characters as in the game.`, 'docs/2p/two-player-mode.md', s.players > 1);
+    }
     const casters = party.filter((m, i) => isHuman(s, i) && m.rings.includes('alchemy')).length;
     if (casters > 1) add('code', null, `${casters} players can cast. Effects may overlap, but only one ring is open at a time: the game pauses while someone chooses.`, 'docs/2p/casting-and-targeting.md', s.players === 2);
     if (!out.length) add('vanilla', null, 'This is the game as it is.');

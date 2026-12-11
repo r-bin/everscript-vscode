@@ -1257,7 +1257,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         }
     });
 
-    bindExportButton('dfo-play', (target: ExportTarget) => {
+    bindExportButton('dfo-play', (target: ExportTarget, pick) => {
         const m = current();
         if (!m || st.pending || building !== null) return;
         const invincible = invincibleCheck().checked;
@@ -1267,6 +1267,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             const sm = shiftMode();
             post({
                 command: 'forestPlay',
+                start: pick.start, ...pick.extras,
                 target,
                 mode: MODE[st.algo as Exclude<Algo, 'vanilla'>],
                 difficulty: st.level,
@@ -1286,6 +1287,7 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
         const name = st.algo === 'vanilla' ? 'dark-forest-vanilla' : `dark-forest-${st.algo}-${st.level}` + (m.seed !== null ? '-' + m.seed : '');
         post({
             command: 'forestPlay',
+            start: pick.start, ...pick.extras,
             target,
             cells: m.cells,
             exits: m.exits,

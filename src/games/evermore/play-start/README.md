@@ -1,0 +1,35 @@
+# play-start — what every Evermore build menu offers
+
+Every Evermore button that builds a ROM (Party, World, Dark Forest, the map editor with its Mana and Terranigma
+conversions) opens the same popup (`core/webview/ui/export-button.ts`): what to make, where the game starts, and the
+extras. This folder is the Evermore side of that popup.
+
+| File | What |
+|---|---|
+| `menu.ts` | The starts and the extras (`PLAY_MENU`) and how a page's message is read back (`playPick`). No imports: page bundles use it (`tools/bundle-pages.mts` `play-menu` for the map editor's plain-JS page). |
+| `index.ts` | The ROM side, pure: `writeStart`, `letStartSkipIntro`, `addCheatMenu`, `addHolds`, and `applyPlay`, which does what a pick asks. |
+| `host.ts` | Node: reads the cheat menu and `holds.asm` and resolves their names; `withPlayMenu(rom, msg)` is what a host calls. |
+| `holds.asm` | The held extras, set again every field frame. |
+| `cheat-menu/code/cheat_menu.asm` | The cheat menu (docs/open-evermore/cheat-menu.md), also an Open Evermore demo. |
+
+## Starts
+A start replaces the intro's first script ($92:E0CA, room `0x61`'s enter script) with `load_map`. Before it:
+what the tab hands out (Party: its test kit and the act's Dog), then the Jaguar Ring (`<0x2262, 0x02> = 1`: the run
+step tests that bit at $90:82AB and walks without it). Brian's room (`0x15`) has no enter script in the game, so it
+gets one behind the start (unfreeze, fade in). *Vanilla* writes nothing: a new game, or the room the tab's own build
+starts in (Dark Forest: the save-point room; World and Dark Forest default to it).
+
+## Extras
+- **Cheat menu** (on): hold L and R in the field. In the last bank of a 4th MB, $FF:0000, called from the field loop
+  ($8E:E543 `jsl per_frame_field_tick` becomes `jsl cheat_menu_hook`).
+- **Start skips the intro** (on): the game lets Start skip the 1965 intro only when a save exists. At power-on
+  `main_loop_entry` sets `$22EA` bit `0x04` when no slot is valid; room `0x31`'s enter script arms the skip (bit `0x08`
+  on, bit `0x20` off) only when that bit is clear (`if (<0x22ea, 0x04>) goto $92:E4BD` at $92:E4AB), and
+  `per_frame_field_tick` turns a held Start into bit `0x20` while bit `0x08` is set ($8E:E42A). The patch sets that
+  jump's distance to 0. Checked in the emulator: Start then leads to the name entry, as with a save
+  (`tests/debugger/play-start.test.mts`). Facts: knowledge `wram/GAMEPLAY_FLAGS_22EA.md`.
+- **Invincible**, **No clip**, **Atlas glitch** (off): `holds.asm`, at $FF:F000, chained before whatever the field
+  loop calls (the cheat menu's hook or the tick). It sets, for the Boy ($7E:4E89) and the Dog ($7E:4F37): `+$10`
+  bit `$02` (invincible), `+$11` bit `$04` (no clip), and for the Atlas glitch the stat words `$0A3F/$0A41`,
+  `$0A89/$0A8B`, `+$A0/+$A2` = `$EFFF` with `+$14` bit `$08` — the same holds as the emulator's CHEATS
+  (`emulator/webview/bottom-bar/01b-cheats.js`). Every frame, because the game rebuilds them.

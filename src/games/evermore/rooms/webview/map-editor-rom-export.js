@@ -105,8 +105,12 @@ function editExportRom(target) {
   romExportSend('mapExportRom', t === 'ips' ? 'building the ROM for the IPS patch…' : 'building the ROM…', t);
 }
 
+/** The build menu's start and extras as the host reads them (play-start/menu.ts `playPick`). */
+var _romExportPick = {};
+
 /** The Export button's pick (`rg-export`, map-editor-toolbar.js): play, or export an IPS patch or the ROM. */
-function editExportTarget(target) {
+function editExportTarget(target, pick) {
+  _romExportPick = Object.assign({ start: pick && pick.start }, pick && pick.extras);
   if (target === 'ips' || target === 'rom') editExportRom(target);
   else editPlayRom();
 }
@@ -137,7 +141,7 @@ function romExportSend(command, busyNote, target) {
   romExportSetBusy(true);
   editNote(busyNote);
   renderEditChrome();
-  vs.postMessage({ command: command, target: target || 'play', name: m ? m.name : 'custom map', draft: draft });
+  vs.postMessage(Object.assign({ command: command, target: target || 'play', name: m ? m.name : 'custom map', draft: draft }, _romExportPick));
 }
 
 /**
@@ -154,7 +158,7 @@ function romExportImported(command, busyNote, target) {
   editNote(busyNote + (d.undo && d.undo.length ? ' (the converted map as it is: changes made here are not in it)' : ''));
   renderEditChrome();
   vs.postMessage({ command: command === 'mapPlayRom' ? 'mapPlayImported' : 'mapExportImported', target: target || 'play', roomId: d.roomId,
-    name: room && room.name ? room.name : 'converted map', start: d.start ? { x: d.start.x, y: d.start.y } : null });
+    name: room && room.name ? room.name : 'converted map', start: d.start ? { x: d.start.x, y: d.start.y } : null, play: _romExportPick });
   return true;
 }
 

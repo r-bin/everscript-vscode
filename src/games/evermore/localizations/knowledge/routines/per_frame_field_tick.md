@@ -15,3 +15,8 @@ Bumps the 32-bit frame counter $0B19, runs the per-frame subsystems, then map ef
 ## Widescreen notes
 
 Liveness candidate for the widescreen gate: runs once per field frame, also while dialogue is open (dialogue routines call it) and in Mode 7 flight, so on its own it proves 'field is drawn', not 'player in control' (asm read 2026-11-09).
+
+## Start skip
+Right after the joypad sequence matcher it tests `$22EA` bit `0x08`: while that is set and Start (`$0104` bit `$1000`)
+is held, it sets `$22EA` bit `0x20`, the flag the intro and showcase scripts read as "Start pressed" ($8E:E42A–E446).
+Bit `0x08` is armed by the scripts themselves; in the 1965 intro (room `0x31`) only when a save exists (`GAMEPLAY_FLAGS_22EA`).

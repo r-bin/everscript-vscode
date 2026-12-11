@@ -7,7 +7,7 @@ import { assess } from '../model/assess';
 import type { Level, Note } from '../model/assess';
 import type { PartyForm, PartyIndex } from '../model/pictures';
 
-export type Page = 'form' | 'buttons' | 'rings';
+export type Page = 'form' | 'buttons' | 'rings' | 'rules';
 export interface View { setup: PartySetup; index: PartyIndex | null; sel: number; act: number; page: Page; query: string }
 
 export const esc = (s: unknown): string => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -65,14 +65,21 @@ const RULE_TEXT: { [K in keyof PartyRules]: { title: string; names: Record<Party
     } },
 };
 
-/** The rule set; only two players need one. */
-export function rulesHtml(v: View): string {
-    return (Object.keys(RULE_TEXT) as (keyof PartyRules)[]).map((k) => {
+/** What both players share: looting, ring menus, the partner button, the screen's edge, a body's speed. */
+function rulesPage(v: View): string {
+    return '<p class="pty-hint">For both players.</p>' + (Object.keys(RULE_TEXT) as (keyof PartyRules)[]).map((k) => {
         const now: string = v.setup.rules[k], t: { title: string; names: Record<string, string>; says: Record<string, string> } = RULE_TEXT[k];
         return `<div class="pty-rule"><span class="pty-label" id="pty-rule-${k}">${t.title}</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-${k}">` +
             Object.keys(t.names).map((r) => `<button type="button" class="pty-seg-btn${r === now ? ' is-sel' : ''}" data-pty-rule="${k}:${r}" data-key="rule${k}${r}" aria-pressed="${r === now}" title="${esc(t.says[r])}">${t.names[r]}</button>`).join('') +
             `</div><span class="pty-hint">${esc(t.says[now])}</span></div>`;
-    }).join('') + leashHtml(v.setup.leash);
+    }).join('') + leashHtml(v.setup.leash) + speedHtml(v.setup.bodySpeed);
+}
+
+function speedHtml(on: boolean): string {
+    const choice = (value: boolean, label: string) => `<button type="button" class="pty-seg-btn${value === on ? ' is-sel' : ''}" data-pty-speed="${value ? 'body' : 'boy'}" data-key="speed${value}" aria-pressed="${value === on}">${label}</button>`;
+    return '<div class="pty-rule"><span class="pty-label" id="pty-rule-speed">Walking speed</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-speed">' +
+        choice(true, "The body's") + choice(false, "The Boy's") + '</div><span class="pty-hint">' +
+        (on ? 'The Boy in another body walks as fast as that creature walks. Running stays his own.' : 'The Boy walks at his own speed, whatever body he wears.') + '</span></div>';
 }
 
 function leashHtml(on: boolean): string {
@@ -116,7 +123,7 @@ function formPage(v: View): string {
     return '<div class="pty-row"><span class="pty-label">Role</span><div class="pty-seg" role="group" aria-label="Role">' +
         seg('boy', 'Boy', 'Opens chests, talks to people, uses weapons') + seg('dog', 'Dog', 'Sniffs out ingredients, bites') + '</div></div>' +
         `<p class="pty-hint">${m.role === 'boy' ? 'Talks, opens chests and uses weapons.' : 'Sniffs out ingredients and bites. Does not talk or open chests.'} The body below is only the look.</p>` +
-        `<div class="pty-row"><span class="pty-label">Body in ${ACTS[v.act].name}</span><button type="button" class="pty-btn" id="pty-all" data-key="all" title="Wear this body from the prologue to the end">Use in every act</button></div>` +
+        `<div class="pty-row"><span class="pty-label">Body in ${ACTS[v.act].name}</span></div>` +
         `<input class="pty-input" id="pty-search" data-key="search" type="text" placeholder="Filter bodies…" aria-label="Filter bodies" autocomplete="off" spellcheck="false" value="${esc(v.query)}">` +
         `<div id="pty-forms">${formListHtml(v)}</div>`;
 }
@@ -159,7 +166,8 @@ function ringsPage(v: View): string {
 
 export function sideHtml(v: View): string {
     const tab = (id: Page, label: string) => `<button type="button" role="tab" class="pty-tab${v.page === id ? ' is-sel' : ''}" data-pty-page="${id}" data-key="page${id}" aria-selected="${v.page === id}">${label}</button>`;
-    return `<div class="pty-sidehead">${badge(v, v.sel)}<b>${who(v, v.sel)}</b></div>` +
-        '<div class="pty-tabs" role="tablist" aria-label="What to set">' + tab('form', 'Character') + tab('buttons', 'Buttons') + tab('rings', 'Ring Menus') + '</div>' +
-        '<div class="pty-page">' + (v.page === 'form' ? formPage(v) : v.page === 'buttons' ? buttonsPage(v) : ringsPage(v)) + '</div>';
+    const head = v.page === 'rules' ? '<b>Both players</b>' : `${badge(v, v.sel)}<b>${who(v, v.sel)}</b>`;
+    return `<div class="pty-sidehead">${head}</div>` +
+        '<div class="pty-tabs" role="tablist" aria-label="What to set">' + tab('form', 'Character') + tab('buttons', 'Buttons') + tab('rings', 'Ring Menus') + tab('rules', 'Rules') + '</div>' +
+        '<div class="pty-page">' + (v.page === 'form' ? formPage(v) : v.page === 'buttons' ? buttonsPage(v) : v.page === 'rings' ? ringsPage(v) : rulesPage(v)) + '</div>';
 }

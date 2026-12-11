@@ -162,12 +162,12 @@ export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { comman
             newSeed(); sd.mode = 'chaos'; generate();
         }
     });
-    bindExportButton('wld-play', (target) => {
+    bindExportButton('wld-play', (target, pick) => {
         if (sd.pending) return;
         const chaos = sd.mode === 'chaos';
         const seed = Number(seedInput()?.value) >>> 0;
         sd.pending = true; sd.note = 'Building the ROM…'; syncBar(pane);
-        hooks.post({ command: 'worldSeedPlay', target, chaos, seed, ...options(), name: chaos ? `evermore-doors-chaos-${seed}` : 'evermore-doors' });
+        hooks.post({ command: 'worldSeedPlay', target, start: pick.start, ...pick.extras, chaos, seed, ...options(), name: chaos ? `evermore-doors-chaos-${seed}` : 'evermore-doors' });
     });
     seedInput()?.addEventListener('change', () => { sd.mode = 'chaos'; generate(); });
 

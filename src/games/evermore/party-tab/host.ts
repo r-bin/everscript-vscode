@@ -4,7 +4,7 @@
 //   page -> partyInit             host -> partyIndex { setup, rom, forms, rings, scenes }
 //   page -> partySave { setup }   host keeps it (read back through `readSetup`)
 //   page -> partyCopy { setup }   host -> partyCopied
-//   page -> partyPlay { setup, act, target }   host -> partyPlayed { report, saved, target } | { error, target }
+//   page -> partyPlay { setup, act, target, start, cheats }   host -> partyPlayed { report, saved, target } | { error, target }
 //
 // State owned: `_cache` (the pictures, for one ROM buffer).
 
@@ -18,6 +18,8 @@ import { FORM_ANIMATIONS } from './model/assess';
 import type { PartyForm, PartyIndex } from './model/pictures';
 import { buildPartyRom } from './model/rom';
 import type { PartyAsm } from './model/rom';
+import { cheatMenu } from '../play-start/host';
+import { playPick } from '../play-start/menu';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
 import { sceneOf } from './scenes';
 
@@ -86,15 +88,16 @@ export function partyAsm(): PartyAsm {
     return { boyBody: text('boy-body.asm'), twoPlayers: text('two-players.asm') };
 }
 
-/** Play starts in the picked act; an export is the whole game from its beginning. */
+/** Builds for the act on the stage, as the build menu asks (play-start). */
 function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
     const target: ExportTarget = msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play';
     const reply = (body: object) => deps.post({ command: 'partyPlayed', target, ...body });
     try {
         const raw = deps.loadRom();
         if (!raw) throw new Error('Load a Secret of Evermore ROM first (Switch ROM).');
-        const act = target === 'play' && Number.isInteger(msg.act) ? Number(msg.act) : null;
-        const { rom, report } = buildPartyRom(raw, readSetup(msg.setup), act, partyAsm());
+        const act = Number.isInteger(msg.act) ? Number(msg.act) : 1;
+        const pick = playPick(msg);
+        const { rom, report } = buildPartyRom(raw, readSetup(msg.setup), act, partyAsm(), { pick, cheats: cheatMenu() });
         reply({ report, saved: deps.deliver(rom, 'party', target) });
     } catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
 }

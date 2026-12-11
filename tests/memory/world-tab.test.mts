@@ -35,7 +35,7 @@ const deps = (rom: Buffer | null, posted: object[]) => ({
     post: (m: object) => posted.push(m),
     loadRom: () => rom,
     saveJson: () => true,
-    play: (image: Uint8Array, name: string) => { played.push({ name, size: image.length }); return `/staged/${name}.sfc`; },
+    deliver: (image: Uint8Array, name: string) => { played.push({ name, size: image.length }); return `/staged/${name}.sfc`; },
 });
 
 function syntheticGraph(): WorldGraph {
@@ -858,9 +858,12 @@ async function dom(rom: Buffer | null) {
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-seed-connection.png') });
 
             await page.click('#wld-play');
+            assert.ok(await page.locator('[data-ui-export="wld-play"] [data-ui-export-start="vanilla"]').isChecked(), 'the seed starts as a new game');
+            await page.locator('[data-ui-export="wld-play"] [data-ui-export-target="play"]').check();
+            await page.locator('[data-ui-export="wld-play"] .ui-export-go').click();
             await pump();
             assert.deepStrictEqual(played.at(-1), { name: 'evermore-doors-chaos-42', size: 0x400000 }, 'Play stages the 4 MB seed ROM');
-            assert.ok((await page.textContent('#wld-seed-note'))?.includes('Playing seed 42'));
+            assert.ok((await page.textContent('#wld-seed-note'))?.includes('Playing: seed 42'));
 
             await page.click('[data-wld-rando="vanilla"]');
             await pump();
