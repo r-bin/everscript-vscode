@@ -2,7 +2,7 @@
   "name": "everscript",
   "displayName": "Everscript",
   "description": "Syntax highlighting, hover docs, and completions for Everscript (.evs) — the Secret of Evermore ROM scripting language",
-  "version": "0.557.0",
+  "version": "0.558.0",
   "publisher": "rbin",
   "main": "./bundle/extension.js",
   "engines": {
@@ -31,7 +31,9 @@
     "onMcpCollection:everscript-soe",
     "onCommand:everscript.switchRom",
     "onCommand:everscript.addRom",
-    "onCommand:everscript.cdlRecorder"
+    "onCommand:everscript.cdlRecorder",
+    "onCommand:everscript.reloadAndReopenTab",
+    "onStartupFinished"
   ],
   "categories": [
     "Programming Languages",
@@ -294,6 +296,12 @@
         "title": "Everscript: Open Memory Radar"
       },
       {
+        "command": "everscript.reloadAndReopenTab",
+        "title": "Reload Window and Reopen This Tab",
+        "category": "Everscript",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "everscript.exportRoomMaps",
         "title": "Export Room Maps as PNG",
         "category": "Everscript"
@@ -400,6 +408,11 @@
         }
       ],
       "editor/title": [
+        {
+          "when": "activeWebviewPanelId == 'everscriptRadar'",
+          "command": "everscript.reloadAndReopenTab",
+          "group": "navigation"
+        },
         {
           "when": "resourceScheme == soe && (editorLangId == markdown || activeCustomEditorId == 'vscode.markdown.preview.editor')",
           "command": "everscript.toggleSoeMarkdown",

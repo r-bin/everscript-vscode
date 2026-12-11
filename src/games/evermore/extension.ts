@@ -12,6 +12,7 @@ import { renderRadarHtml } from './memory/render-radar';
 import { radarDetectScope, radarAnalyzeScope } from './memory/scope-analysis';
 import { radar, getRadarMap, invalidateRadarMap, getRadarEnums, invalidateRadarEnums, invalidateRoomCaches, getSpritesBundle, getExtConfig, radarItemIcons, refreshRadar, RadarCodeLensProvider, radarImportedRooms } from './radar-panel';
 import { openMemoryRadar } from './radar-open';
+import { registerRadarReload } from './radar-reload';
 import { registerDebugger } from './debugger/inline-adapter';
 import { registerSoeResources } from './resources';
 import { createImportedRooms } from './imports';
@@ -305,6 +306,7 @@ function activate(context: vscode.ExtensionContext): void {
         if (event.affectsConfiguration('everscript.repoPath')) syncDerivedSettingsFromRepoPath().catch(() => {});
     }));
 
+    registerRadarReload(context);
     registerBuildAndRun(context, { getExtConfig, openEmulatorPanel, romPathFor: roms.romPathFor, invalidateRoomCaches });
 }
 
