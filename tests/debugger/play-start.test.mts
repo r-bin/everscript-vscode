@@ -1,7 +1,7 @@
 // Emulator: the build menu's "Start skips the intro" (play-start letStartSkipIntro). The game begins in the 1965
 // intro (room 0x31) straight from power-on, so no save is found: unpatched, Start does nothing there and the intro
 // goes on to the mansion grounds; patched, Start arms the game's own skip (`<0x22ea, 0x20>`) and the intro stays put
-// until the name entry, as it does in the game with a save. Every start hands out the Jaguar Ring, and the held extras (invincible, no
+// until the name entry, as it does in the game with a save. The Jaguar Ring extra lets the Boy run, and the held extras (invincible, no
 // clip, the Atlas glitch) stay set in the field with the cheat menu still behind them.
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -51,14 +51,13 @@ async function main(): Promise<void> {
     assert.ok(!on.rooms.has(MANSION), 'patched: the intro is skipped');
     console.log('  ✓ Start skips the intro without a save');
 
-    const rom = Uint8Array.from(vanilla);
-    writeStart(rom, START_ROOMS.brian);
+    const rom = applyPlay(vanilla, { start: 'brian', cheats: false, skipIntro: false, jaguar: true }, cheatMenu());
     const p = core._my_malloc(rom.length);
     g.HEAPU8.set(rom, p); core._startWithRom(p, rom.length, 44100); core._my_free(p);
     for (let f = 0; f < 820; f++) { core._setJoypadInput(0); core._mainLoop(); }
     assert.strictEqual(word(ROOM), START_ROOMS.brian.room, "Brian's room");
     assert.strictEqual(core.readMemory(0x7e2262) & 0x02, 0x02, 'the Jaguar Ring: the Boy can run');
-    console.log("  ✓ a start hands out the Jaguar Ring");
+    console.log("  ✓ the Jaguar Ring");
 
     // The east jungle: a wall a few pixels above the start.
     const boot = (holds: boolean) => {

@@ -28,11 +28,7 @@ export const INTRO_FIRST_CODE = 0x92e0ca;
 const BRIAN_ENTER = 0x928084;
 /** Script commands: unfreeze the Boy and the Dog, fade in; end. */
 const UNFREEZE_FADE_IN = [0xc1, 0x26], END = 0x00;
-/**
- * `<0x2262, 0x02> = 1` (set_flag, bit (0x2262 - 0x2258) * 8 + 1): the Jaguar Ring. The run step tests it at
- * $90:82AB and walks without it (knowledge/wram/RUN_BUTTON.md); every start has it, so the Boy can run.
- */
-const JAGUAR_RING = [0x0c, 0x51, 0x00, 0xb1];
+
 /** `load_map x, y, room` (the room a word). */
 const loadMap = (at: StartRoom): number[] => [0x22, at.x, at.y, at.room, 0x00];
 
@@ -45,11 +41,11 @@ function patch(rom: Uint8Array, bus: number, was: readonly number[], now: readon
 }
 
 /**
- * The game begins in `at` instead of the intro: `prelude` (script bytes: what to hand out first), the Jaguar Ring, then the room.
+ * The game begins in `at` instead of the intro: `prelude` (script bytes: what to hand out first), then the room.
  * Brian's room gets an enter script of its own, behind the start, unless the build gave it one.
  */
 export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly number[] = []): void {
-    const start = [...prelude, ...JAGUAR_RING, ...loadMap(at), END];
+    const start = [...prelude, ...loadMap(at), END];
     rom.set(start, fileOf(INTRO_FIRST_CODE));
     if (at.room !== START_ROOMS.brian.room) return;
     if (rom.subarray(fileOf(BRIAN_ENTER), fileOf(BRIAN_ENTER) + 3).some(Boolean)) return;
@@ -73,16 +69,18 @@ export function letStartSkipIntro(rom: Uint8Array): void {
 /**
  * A build with what its menu asked for: the start (with `prelude` before it), the intro skip, the cheat menu and the
  * held extras (`code`: needed for those two). A build that already begins in Brian's room (the map editor puts the
- * edited room there) keeps its spot for `brian`. Returns the ROM: `rom`, or a 4 MB copy for the added code.
+ * edited room there) keeps its spot for `brian`. Returns a new ROM: `rom` is never changed (a host may keep it, as
+ * the World tab keeps its seed, and build from it again).
  */
-export function applyPlay(rom: Uint8Array, pick: PlayPick, code: PlayCode | null, prelude: readonly number[] = []): Uint8Array {
+export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | null, prelude: readonly number[] = []): Uint8Array {
+    const rom = Uint8Array.from(source);
     const intro = rom.subarray(fileOf(INTRO_FIRST_CODE), fileOf(INTRO_FIRST_CODE) + 5);
     const inBrians = intro[0] === 0x22 && intro[3] === START_ROOMS.brian.room && intro[4] === 0;
     if (pick.start !== 'vanilla' && !(pick.start === 'brian' && inBrians && !prelude.length)) writeStart(rom, START_ROOMS[pick.start], prelude);
     if (pick.skipIntro && rom[fileOf(INTRO_SKIP_GATE) + 4] === 0x0c) letStartSkipIntro(rom);
     let out = pick.cheats && code ? addCheatMenu(rom, code) : rom;
-    const held = { flags: (pick.invincible ? HOLD_INVINCIBLE : 0) | (pick.noclip ? HOLD_NOCLIP : 0), atlas: !!pick.atlas };
-    if (code && (held.flags || held.atlas)) out = addHolds(out, code, held);
+    const held = { flags: (pick.invincible ? HOLD_INVINCIBLE : 0) | (pick.noclip ? HOLD_NOCLIP : 0), atlas: !!pick.atlas, ring: pick.jaguar === true };
+    if (code && (held.flags || held.atlas || held.ring)) out = addHolds(out, code, held);
     return out;
 }
 
@@ -141,15 +139,16 @@ const HOLD_INVINCIBLE = 0x0002, HOLD_NOCLIP = 0x0400;
 export const HOLDS_AT = 0xfff000;
 
 /**
- * The held extras (holds.asm): set again every field frame for the Boy and the Dog. Chained before whatever the field
+ * The held extras (holds.asm): set again every field frame (the Jaguar Ring; for the Boy and the Dog the rest). Chained before whatever the field
  * loop calls now (the cheat menu's hook or the game's tick). Returns the ROM, with a 4th MB when it had none.
  */
-export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number; atlas: boolean }): Uint8Array {
+export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number; atlas: boolean; ring?: boolean }): Uint8Array {
     const next = fieldTickNow(rom);
     const { bytes, labels } = assemble('holds.asm', code.holds, HOLDS_AT, (name) => name === 'play_holds_next' ? next : code.resolve(name));
     const set = (label: string, v: number) => { const o = labels.get(label)! - HOLDS_AT; bytes[o] = v & 0xff; bytes[o + 1] = v >> 8; };
     set('holds_flags', held.flags);
     set('holds_atlas', held.atlas ? 1 : 0);
+    set('holds_ring', held.ring ? 1 : 0);
     const out = intoMb4(rom, bytes, HOLDS_AT, BANK - (HOLDS_AT & 0xffff), 'The held extras');
     patch(out, FIELD_TICK_CALL, jsl(next), jsl(labels.get('play_holds')!));
     return out;

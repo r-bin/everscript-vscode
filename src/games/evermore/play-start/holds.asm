@@ -1,9 +1,9 @@
-; The build menu's held extras (play-start index.ts `addHolds`): invincibility, no clip and the Atlas glitch, set
-; again every field frame for the Boy and the Dog, the way the emulator's CHEATS hold them
+; The build menu's held extras (play-start index.ts `addHolds`): the Jaguar Ring, and invincibility, no clip and the
+; Atlas glitch for the Boy and the Dog, set again every field frame, the way the emulator's CHEATS hold them
 ; (games/evermore/emulator/webview/bottom-bar/01b-cheats.js), since the game rebuilds them (a level up, new gear,
 ; a room change). The field loop calls play_holds instead of its tick; play_holds ends in the routine that call
 ; had before (the cheat menu's hook or per_frame_field_tick), whose rtl returns to the field loop.
-; The build writes the two words at the end: holds_flags and holds_atlas. Registers: any on entry, kept by php/plp.
+; The build writes the words at the end: holds_flags, holds_atlas, holds_ring. Registers: any on entry, kept by php/plp.
 
 ; the party's entity records: the Boy at $7E:4E89, the Dog at $7E:4F37 (knowledge/wram/ENTITY_PLAYER_BOY.md)
 !boy_flags = $7E4E99    ; +$10 FLAGS_1 (bit $02 invincible) and +$11 FLAGS_2 (bit $04 no clip), as one word
@@ -18,6 +18,12 @@
 play_holds:
     php
     rep #$30
+    lda.l holds_ring
+    beq ph_flags
+    lda.l $7E2262           ; the Jaguar Ring: $2262 bit $02, which the run step tests at $90:82AB
+    ora.w #$0002            ; (knowledge/wram/RUN_BUTTON.md); without it the Boy walks
+    sta.l $7E2262
+ph_flags:
     lda.l holds_flags
     beq ph_atlas
     ora.l !boy_flags
@@ -51,3 +57,5 @@ holds_flags:
     dw $0000                ; OR mask for +$10/+$11: $0002 invincible, $0400 no clip
 holds_atlas:
     dw $0000                ; not 0: hold the Atlas glitch
+holds_ring:
+    dw $0000                ; not 0: hold the Jaguar Ring

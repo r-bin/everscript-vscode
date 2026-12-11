@@ -129,6 +129,7 @@ async function main(): Promise<void> {
             assert.ok(await panel.locator('[data-ui-export-start="brian"]').isChecked());
             assert.ok(await panel.locator('[data-ui-export-extra="cheats"]').isChecked());
             assert.ok(await panel.locator('[data-ui-export-extra="skipIntro"]').isChecked());
+            assert.ok(await panel.locator('[data-ui-export-extra="jaguar"]').isChecked());
             assert.strictEqual(await panel.locator('[data-ui-export-start]').count(), 3, 'the starts of every build menu, no act of its own');
             await shot('party-dark-popup');
             await page.keyboard.press('Escape');
@@ -142,6 +143,7 @@ async function main(): Promise<void> {
             await panel.locator('[data-ui-export-target="play"]').check();
             await panel.locator('[data-ui-export-start="jungle"]').check();
             await panel.locator('[data-ui-export-extra="cheats"]').uncheck();
+            await panel.locator('[data-ui-export-extra="jaguar"]').uncheck();
             assert.strictEqual(await page.locator('#pty-play .ui-export-label').innerText(), '▶ Play', 'the button names what it builds');
             await panel.locator('.ui-export-go').click();
             assert.ok(await page.locator('#pty-play').isDisabled());
@@ -150,7 +152,7 @@ async function main(): Promise<void> {
             assert.strictEqual(built[1].target, 'play');
             assert.match(await page.locator('#pty-status').innerText(), /^Playing: starts in the east jungle with Gothica's Dog, no damage taken\. Player 2 joins/);
             assert.notDeepStrictEqual(built[0].r.length, 0);
-            assert.ok(built[0].r.length > built[1].r.length, 'the cheat menu takes a 4th MB');
+            assert.ok(built[0].r.length > built[1].r.length, 'the cheat menu and the Jaguar Ring take a 4th MB');
             await page.locator('#pty-play').click();
             await panel.locator('[data-ui-export-start="vanilla"]').check();
             await panel.locator('.ui-export-go').click();

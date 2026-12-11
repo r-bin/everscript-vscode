@@ -142,6 +142,13 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM), "the act's own room (the emulator tests)");
     const plain = buildPartyRom(rom, setup(), 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }).rom;
     assert.ok(Buffer.from(plain).equals(Buffer.from(rom)), 'a new game without the extras is vanilla');
+    // A host may keep a 4 MB ROM and build from it again (the World tab's seed): the build works on a copy.
+    const { applyPlay } = require('../../dist/games/evermore/play-start');
+    const seed = new Uint8Array(0x400000).fill(0xff); seed.set(rom);
+    const pick = { start: 'vanilla', cheats: true, skipIntro: true, jaguar: true, atlas: true };
+    const once = applyPlay(seed, pick, cheatMenu());
+    assert.ok(Buffer.from(seed.subarray(0x3f0000)).every((b) => b === 0xff), 'the kept ROM is not changed');
+    assert.ok(Buffer.from(applyPlay(seed, pick, cheatMenu())).equals(Buffer.from(once)), 'a second build from it is the same');
     const skip = buildPartyRom(rom, setup(), 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: true }, cheats: null }).rom;
     assert.deepStrictEqual([...skip.subarray(0x12e4ab, 0x12e4b1)], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00], 'Start skips the intro: the no-save jump goes nowhere');
 });

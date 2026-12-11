@@ -14,12 +14,13 @@ extras. This folder is the Evermore side of that popup.
 
 ## Starts
 A start replaces the intro's first script ($92:E0CA, room `0x61`'s enter script) with `load_map`. Before it:
-what the tab hands out (Party: its test kit and the act's Dog), then the Jaguar Ring (`<0x2262, 0x02> = 1`: the run
-step tests that bit at $90:82AB and walks without it). Brian's room (`0x15`) has no enter script in the game, so it
+what the tab hands out (Party: its test kit and the act's Dog). Brian's room (`0x15`) has no enter script in the game, so it
 gets one behind the start (unfreeze, fade in). *Vanilla* writes nothing: a new game, or the room the tab's own build
 starts in (Dark Forest: the save-point room; World and Dark Forest default to it).
 
 ## Extras
+`applyPlay` builds a copy: the World tab keeps its seed's ROM and builds from it again for each Play.
+
 - **Cheat menu** (on): hold L and R in the field. In the last bank of a 4th MB, $FF:0000, called from the field loop
   ($8E:E543 `jsl per_frame_field_tick` becomes `jsl cheat_menu_hook`).
 - **Start skips the intro** (on): the game lets Start skip the 1965 intro only when a save exists. At power-on
@@ -28,6 +29,8 @@ starts in (Dark Forest: the save-point room; World and Dark Forest default to it
   `per_frame_field_tick` turns a held Start into bit `0x20` while bit `0x08` is set ($8E:E42A). The patch sets that
   jump's distance to 0. Checked in the emulator: Start then leads to the name entry, as with a save
   (`tests/debugger/play-start.test.mts`). Facts: knowledge `wram/GAMEPLAY_FLAGS_22EA.md`.
+- **Jaguar Ring** (on): `$2262` bit `$02`, which the run step tests at $90:82AB (without it the Boy walks), held by
+  `holds.asm` like the extras below, so it works from every start, Vanilla included.
 - **Invincible**, **No clip**, **Atlas glitch** (off): `holds.asm`, at $FF:F000, chained before whatever the field
   loop calls (the cheat menu's hook or the tick). It sets, for the Boy ($7E:4E89) and the Dog ($7E:4F37): `+$10`
   bit `$02` (invincible), `+$11` bit `$04` (no clip), and for the Atlas glitch the stat words `$0A3F/$0A41`,
