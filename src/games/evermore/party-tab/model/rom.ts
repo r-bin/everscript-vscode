@@ -1,5 +1,5 @@
 // Ownership: the party setup in the user's ROM: what of it is a change of tables and constants is
-// written in place (no expansion), read against what the US ROM holds there first. New code is in
+// written in place, read against what the US ROM holds there first. New code is in
 // boy-body.ts (the Boy's body per act) and two-players.ts.
 // Pure. What stays out is said by `assess.ts` (`Note.play`); where each address comes from: ../README.md.
 
@@ -131,7 +131,8 @@ function bodySource(rom: Uint8Array, id: FormId): BodySource {
  * `asm` holds the texts of boy-body.asm and two-players.asm, needed for another body and for a second player.
  */
 export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null, asm: PartyAsm): { rom: Uint8Array; report: PartyReport } {
-    const rom = Uint8Array.from(vanilla), report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], players: Math.min(2, setup.players), start: null };
+    let rom: Uint8Array = Uint8Array.from(vanilla);
+    const report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], players: Math.min(2, setup.players), start: null };
     const put = (bus: number, was: number, now: number) => {
         if (busU16(vanilla, bus) !== was) throw new Error('This needs the unchanged US ROM: $' + bus.toString(16).toUpperCase() + ' holds something else.');
         rom.set(word(now), fileOf(bus));
@@ -172,7 +173,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         report.boys.push(a);
     });
     const free = setup.players > 1 ? putTwoPlayers(rom, setup, MASK, asm.twoPlayers, EMPTY_ROM.start) : EMPTY_ROM.start;
-    if (report.boys.length) putBoyLooks(rom, looks, asm.boyBody, free);
+    if (report.boys.length) rom = putBoyLooks(rom, looks, asm.boyBody, free);
 
     // The ring menus. A locked ring becomes the empty one; with none left, the buttons stay dead.
     let boyRings = true, dogRings = true;

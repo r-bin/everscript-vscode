@@ -28,7 +28,8 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   never branch on a rule in the `.asm`.
 - Find the **one** place where the game asks the question (loot: three script operands; rings: the request word `$05A9`, and `$8E:AE59` inside an open ring).
   If there are many, the rule is not ready to build: say so in a note with `play: false`.
-- The 8-cast must work under the default rules: the Dog's player opens the Boy's menu (`PARTNER_RING`). Never close that way in.
+- The 8-cast must work under the default rules: the Dog's X calls up the Boy's menu while he casts (`PARTNER_RING`). Never close that way in.
+- Who starts a menu, text or scene steers it. The one exception is X with *Partner steers*, which hands over.
 - Scripts that ask the same question for another reason must keep the true answer.
 
 ## The two-player code (`two-players.asm`)
@@ -39,6 +40,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
 - Entry state: A/X/Y 16 bits, direct page 0. Know the data bank at your hook: `DB=7E` routines need `phb : pea $7E7E : plb : plb`.
 - A hook must replace whole instructions and return with the registers and flags the next one reads. Count the bytes of a
   skip by hand: one too many hung the boot. To find a bad hook, take hooks out of `HOOKS` one at a time.
+- The game's word for "in which step-on box" (`$2429`) is kept per character (`LATCH`); a script's turn sees its own player's.
 - One script at a time per interaction: two loot or sign scripts share the words they pass on (`partner_acts`).
 - The game's script allocator overwrites a running script when all 20 slots are in use; leave slots free.
 - The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and

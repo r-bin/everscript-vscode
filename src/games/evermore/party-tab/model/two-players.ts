@@ -5,12 +5,12 @@
 import { TWO_PADS_MARK } from '../../../../platform/snes/pads';
 import { assemble, fill, jml, jsl, nops, patch, word } from './patch';
 import { BOY_FORM, BOY_RECOLORS, BUTTONS } from './setup';
-import type { Action, Button, PartySetup, Rule } from './setup';
+import type { Action, Button, PartnerButton, PartySetup, Rule } from './setup';
 
 const BOY = 0x4e89, DOG = 0x4f37;
 
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
-export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, away: 0xae14, slots: 0xb000 } as const;
+export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, away: 0xae14, latch: 0xae3a, slots: 0xb000 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -33,7 +33,12 @@ const HOOKS: readonly Hook[] = [
     [0x8ee520, jsl(0x8ea091), 'ring_open', jsl],
     [0x8ee53f, jsl(0x8ea091), 'ring_open', jsl],
     [0x8eae59, [0xad, 0xab, 0x05, 0x89, 0x01, 0x00, 0xd0, 0x21], 'ring_switch', (c) => [...jsl(c), ...nops(2), 0xd0, 0x21]],
+    [0x8eae79, jsl(0x808597), 'ring_handed', jsl],
     [0x8ee4f7, jsl(0x908e90), 'room_enter', jsl],
+    [0x8cdb9c, jsl(0x908e90), 'room_enter', jsl],
+    // Step-on boxes: 33 bytes, the call and a branch over the rest; and the wait for one to be left.
+    [0x8fb06d, [0xac, 0x42, 0x0f, 0xb9, 0x10, 0x00], 'step_on', (c) => [...jsl(c), 0x80, 0x1b]],
+    [0x8cd05c, [0xad, 0x29, 0x24, 0xd9, 0x05, 0x00], 'step_left', (c) => [...jsl(c), ...nops(2)]],
     // The script engine.
     [0x8ccf44, [0xa9, 0x02, 0x00, 0x9d, 0x03, 0x00], 'slot_new', (c) => [...jsl(c), ...nops(2)]],
     [0x8cd011, [0x86, 0x80, 0x84, 0x7e], 'slot_turn', jsl],
@@ -64,10 +69,19 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
     const dogs = setup.members.slice(0, 2).filter((m) => m.role === 'dog');
     const boyRing = one.rings.some((r) => r !== 'armor' && r !== 'beads') || one.role === 'dog' ? 2 : 0;
     const dogRing = dogs.length && !dogs[0].rings.includes('options') ? 0 : 4;
-    const rings = (rule: Rule, player: number, dog: boolean): number[] => {
-        const own = rule === 'role' ? (dog && !twoBoys ? dogRing : boyRing)
-            : rule === 'player' ? (player ? dogRing : boyRing) : boyRing;
-        return [own, own === boyRing ? dogRing : boyRing];
+    const { rings, partner } = setup.rules;
+    const opensBoys = (player: number, dog: boolean): boolean => (rings === 'role' ? !dog || twoBoys : rings === 'player' ? !player : true);
+    // Two boys by role both have the Boy's menus, so the partner's are the Boy's as well: handed over, his second player gets those.
+    const sameMenus = rings === 'role' && twoBoys;
+    const ringRule = (player: number, dog: boolean): number[] => {
+        const own = opensBoys(player, dog);
+        return [own ? boyRing : dogRing, own && !(sameMenus && partner === 'handOver') ? dogRing : boyRing];
+    };
+    const PARTNER: Record<PartnerButton, (player: number, dog: boolean) => number> = {
+        handOver: () => (sameMenus ? 3 : 2),
+        steer: () => 1,
+        boyOnly: (player, dog) => Number(!opensBoys(player, dog)),
+        nothing: () => 0,
     };
     const loots = (rule: Rule, player: number, dog: boolean): number =>
         (rule === 'role' ? !dog || twoBoys : rule === 'player' ? !player : true) ? BOY : DOG;
@@ -78,10 +92,9 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         // Select and Start mean nothing to the control code, and R is as good as L there.
         LAYOUT_CHANGED: layout.map((l) => Number(l.some(([from, to]) => to !== (from === 0x2000 || from === 0x1000 ? 0 : from === 0x10 ? 0x20 : from)))),
         LAYOUT: layout.flat(2),
-        RING_RULE: who.flatMap(([p, dog]) => rings(setup.rules.rings, p, dog)),
-        // While both play: nobody opens the Dog's menu from outside, but the Dog's player has the Boy's,
-        // as in the game. Casting again while the Boy still casts (the 8-cast) goes only through it.
-        PARTNER_RING: who.map(([, dog]) => Number(setup.rules.rings === 'everyone' || (setup.rules.rings === 'role' && dog && !twoBoys))),
+        RING_RULE: who.flatMap(([p, dog]) => ringRule(p, dog)),
+        // While both play: 0 nothing, 1 who pressed steers, 2 the partner steers, 3 as 2 but not inside an open ring.
+        PARTNER_RING: who.map(([p, dog]) => PARTNER[partner](p, dog)),
         LOOT_RULE: who.map(([p, dog]) => loots(setup.rules.loot, p, dog)),
         CAMERA_BUTTON: pads.map((pad) => maskOf(pad, 'camera', mask)),
         // Without a button for it player 2 could never come in.

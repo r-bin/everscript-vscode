@@ -136,6 +136,8 @@ async function main(): Promise<void> {
             assert.strictEqual(await rule.getAttribute('aria-pressed'), 'false');
             await rule.click();
             assert.strictEqual(await rule.getAttribute('aria-pressed'), 'true');
+            assert.strictEqual(await page.locator('[data-pty-rule="partner:handOver"]').getAttribute('aria-pressed'), 'true');
+            await page.locator('[data-pty-rule="partner:nothing"]').click();
             const back = page.locator('[data-pty-leash="on"]');
             assert.strictEqual(await back.getAttribute('aria-pressed'), 'false', 'nobody is walked back unless asked for');
             await back.click();
@@ -144,6 +146,7 @@ async function main(): Promise<void> {
             await pump();
             assert.strictEqual(saved[0].rules.loot, 'player');
             assert.strictEqual(saved[0].rules.rings, 'role');
+            assert.strictEqual(saved[0].rules.partner, 'nothing');
             assert.strictEqual(saved[0].leash, true);
             assert.match(await page.locator('#pty-status').innerText(), /Player 2 joins with Start/);
             assert.strictEqual(built.length, 1);

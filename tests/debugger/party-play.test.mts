@@ -171,14 +171,14 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(CTX), 4, "player 1's Y does not close it");
     run(5, 0, MASK.y); run(80);
     assert.strictEqual(word(CTX), 0, "player 2's does");
-    // Player 1's partner button: not player 2's menu, from the field or from inside the own one.
-    const OWNER = 0x7e05a7;
+    // The partner button: the partner's menu, with the partner's pad; inside it, back again.
+    const OWNER = 0x7e05a7, ring = () => [word(OWNER), word(CTX)];
     run(5, MASK.x); run(60);
-    assert.strictEqual(word(CTX), 0, "X does not open player 2's menu");
+    assert.deepStrictEqual(ring(), [DOG, 4], "player 1's X opens the Dog's menu for player 2");
     run(5, MASK.y); run(60);
-    assert.strictEqual(word(OWNER), BOY); assert.strictEqual(word(CTX), 2, 'Y opens the own one');
-    run(5, MASK.x); run(60);
-    assert.strictEqual(word(OWNER), BOY, 'X does not change over to the other one');
+    assert.deepStrictEqual(ring(), [DOG, 4], "player 1's pad does nothing in it");
+    run(5, 0, MASK.x); run(60);
+    assert.deepStrictEqual(ring(), [BOY, 2], "player 2's X hands over to the Boy's and player 1");
     run(5, MASK.y); run(80);
     assert.strictEqual(word(CTX), 0, 'closed');
     join();
@@ -187,25 +187,39 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(P2), 0, 'holding it leaves');
     run(5, MASK.x); run(60);
     assert.deepStrictEqual([word(CTX), word(OWNER)], [2, BOY], "with the AI as the partner, X opens the partner's menu");
-    const shared = preset('coop');
-    shared.rules.rings = 'everyone';
-    start(shared, 1);
+    const partner = (rule: string, rings = 'role') => {
+        const s = preset('coop');
+        Object.assign(s.rules, { partner: rule, rings });
+        return s;
+    };
+    start(partner('steer', 'everyone'), 1);
     join();
     run(5, MASK.x); run(60);
-    assert.deepStrictEqual([word(CTX), word(OWNER)], [2, DOG], 'menus for everyone: X still opens the other one');
+    assert.deepStrictEqual(ring(), [DOG, 2], 'You steer: X opens the other one, with the own pad');
+    start(partner('boyOnly'), 1);
+    join();
+    run(5, MASK.x); run(60);
+    assert.strictEqual(word(CTX), 0, "Only the Boy's: player 1's X does not open the Dog's menu");
+    run(5, MASK.y); run(60); run(5, MASK.x); run(60);
+    assert.deepStrictEqual(ring(), [BOY, 2], 'nor from inside the own one');
+    start(partner('nothing'), 1);
+    join();
+    run(5, MASK.x); run(60); run(5, 0, MASK.x); run(60);
+    assert.strictEqual(word(CTX), 0, 'Nothing: X is dead');
     console.log('  ✓ two players: join, walk, rings, swap, leave');
 
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
-    const casts = (two: boolean, button: number) => {
-        start(preset('coop'), 1);
+    // `opens` presses the ring button, `steers` chooses the spell.
+    const casts = (rule: string, opens: number, steers: number, button: number) => {
+        start(partner(rule), 1);
         join();
-        const mine = (n: number, pad: number) => (two ? run(n, 0, pad) : run(n, pad));
+        const as = (player: number) => (n: number, pad: number) => (player === 2 ? run(n, 0, pad) : run(n, pad)), mine = as(steers);
         const open = () => (word(RING) & 0x8000) !== 0;
         // The start's "no damage" bit hides the party from healing spells.
         for (const e of [BOY, DOG]) poke(e + 0x10, word(0x7e0010 + e) & ~2);
         let opened = 0;
         for (let k = 0; k < 8; k++) {
-            mine(3, button);
+            as(opens)(3, button);
             for (let i = 0; i < 20 && !open(); i++) mine(1, 0);
             if (!open()) continue;
             assert.strictEqual(word(OWNER), BOY);
@@ -216,21 +230,58 @@ function twoPlayers({ core, word, start }: Deck): void {
         }
         return [opened, [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => word(0x7e3364 + 0x40 * i + 0x14)).length];
     };
-    assert.deepStrictEqual(casts(true, MASK.x), [8, 8], "the Dog's player stacks eight spells of the Boy's");
-    assert.strictEqual(casts(false, MASK.y)[0], 1, "the Boy's own button waits for his cast");
+    assert.deepStrictEqual(casts('handOver', 2, 1, MASK.x), [8, 8], "the Dog's player calls the menu up, the Boy's casts: eight spells");
+    assert.deepStrictEqual(casts('boyOnly', 2, 2, MASK.x), [8, 8], "the Dog's player stacks eight spells of the Boy's alone");
+    assert.strictEqual(casts('handOver', 1, 1, MASK.y)[0], 1, "the Boy's own button waits for his cast");
     console.log('  ✓ two players: the 8-cast');
 
-    // Off the screen: up, where the Act 1 room goes on.
-    const top = () => (word(0x7e0000 + DOG + 0x1c) - word(0x7e2405)) << 16 >> 16;
+    // Doors: Act 2's start is beside one at x < 32, y 128-192 ($12F), where the camera's character is not.
+    const DOOR = 0x7e0adb, HERE = STARTS[2].room, LATCH = 0x7e0000 + TWO_PLAYERS_RAM.latch;
+    start(preset('coop'), 2);
+    join();
+    for (let i = 0; i < 200 && word(DOOR) === HERE; i++) run(1, 0, LEFT);
+    assert.notStrictEqual(word(DOOR), HERE, 'player 2 walks through a door');
+    const there = word(DOOR);
+    run(400);
+    assert.strictEqual(word(DOOR), there, 'and nobody is thrown back');
+    assert.deepStrictEqual([word(CONTROLLED), word(P2), word(CTX)], [BOY, DOG, 0], 'player 1 keeps the camera');
+    // A direction, then Start: the AI takes the Dog and walks on, into the same box, and sets nothing off.
+    start(preset('coop'), 2);
+    join();
+    run(3, 0, LEFT); run(4); run(5, 0, MASK.start);
+    assert.strictEqual(word(P2), 0, 'handed over at once');
+    run(150);
+    assert.ok(x(DOG) < 32 && word(DOOR) === HERE, `the Dog stands in the door (${x(DOG)}) and it stays shut`);
+    join();
+    run(60);
+    assert.deepStrictEqual([word(P2), word(DOOR), word(LATCH + 2)], [DOG, HERE, 0x12f], 'taken back there, the door waits until he left it');
+    run(40, 0, RIGHT); run(80, 0, LEFT); run(60);
+    assert.notStrictEqual(word(DOOR), HERE, 'then it opens');
+    console.log('  ✓ two players: doors, and handing over to the AI');
+
+    // The raptors' scene in Act 1: player 2 walks into it, so it holds both and only player 2's B turns its page.
+    const held = () => [BOY, DOG].map((e) => word(0x7e0010 + e) & 0x20);
+    start(preset('coop'), 1);
+    join();
+    run(500, 0, UP);
+    assert.deepStrictEqual(held(), [0x20, 0x20], 'the scene holds both');
+    for (let i = 0; i < 4; i++) { run(5, MASK.b); run(60); }
+    assert.deepStrictEqual(held(), [0x20, 0x20], "player 1's B does nothing in it");
+    run(5, 0, MASK.b); run(60);
+    assert.deepStrictEqual(held(), [0, 0], "player 2's does");
+    console.log('  ✓ two players: a scene answers to who set it off');
+
+    // Off the screen: east, where the Act 2 room goes on.
+    const along = () => (x(DOG) - word(0x7e2401)) << 16 >> 16;
     for (const leash of [false, true]) {
-        start({ ...preset('coop'), leash }, 1);
+        start({ ...preset('coop'), leash }, 2);
         join();
-        let highest = 999;
-        for (let i = 0; i < 400; i++) { run(1, 0, UP); highest = Math.min(highest, top()); }
-        if (leash) { assert.ok(highest > -30, `walked back (${highest})`); continue; }
-        assert.ok(highest < -100, `walks on off screen (${highest})`);
+        let farthest = 0;
+        for (let i = 0; i < 400; i++) { run(1, 0, RIGHT); farthest = Math.max(farthest, along()); }
+        if (leash) { assert.ok(farthest < 290, `walked back (${farthest})`); continue; }
+        assert.ok(farthest > 400, `walks on off screen (${farthest})`);
         run(5, 0, MASK.select); run(120);
-        assert.ok(word(CONTROLLED) === DOG && top() > 0, 'Select brings the camera over');
+        assert.ok(word(CONTROLLED) === DOG && along() < 256, 'Select brings the camera over');
     }
     console.log('  ✓ two players: off the screen');
 

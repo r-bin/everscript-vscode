@@ -27,6 +27,7 @@ SLID = $AE38            ; not 0: this swing has been through the attack's poses 
 ; picture banks (high byte, as the bank word is read one byte low), +10 a byte per pose, then the poses.
 BANKS = 6
 POSES = 10
+; BODY_BANK, the bank this code and the bodies lie in, is boy-body.ts's too.
 ; From boy-body.ts (`layoutOf`), as many bodies get fewer poses: per facing the standing ones, then at
 ; WALKS, ATTACKS (4) and HURT the others, at STEPS the step of each attacking one; PER_FACING is the
 ; length of it all and PICTURES the offset behind the four facings.
@@ -63,12 +64,12 @@ body_picture:           ; a new picture of the Boy: the script went one step on
     bne body_attacks
     bit.w #$000C
     bne body_walks
-    lda.l $810002,x
+    lda.l BODY_BANK+2,x
     tax
     lda.w #0
     bra body_kind
 body_walks:
-    lda.l $810004,x
+    lda.l BODY_BANK+4,x
     tax
     lda.w #WALKS
     bra body_kind
@@ -103,7 +104,7 @@ body_pose:
     adc.w STEP
     adc.w BODY
     tax
-    lda.l $810000+POSES,x
+    lda.l BODY_BANK+POSES,x
     sta.w POSE
     and.w #$0080        ; the second bank
     beq body_bank
@@ -112,10 +113,10 @@ body_bank:
     clc
     adc.w BODY
     tax
-    lda.l $810000+BANKS,x
+    lda.l BODY_BANK+BANKS,x
     sta.w $0007,y
     ldx.w BODY
-    lda.l $810000+BANKS,x
+    lda.l BODY_BANK+BANKS,x
     sta.w $000A,y
     lda.w POSE
     and.w #$007F
@@ -123,9 +124,9 @@ body_bank:
     asl a
     adc.w BODY
     tax
-    lda.l $810000+PICTURES,x
+    lda.l BODY_BANK+PICTURES,x
     sta.w $0006,y
-    lda.l $810002+PICTURES,x
+    lda.l BODY_BANK+2+PICTURES,x
     sta.w $0009,y
     bne body_done
     sta.w $000A,y       ; no second picture
@@ -167,7 +168,7 @@ body_swings:
     adc.w STEP
     adc.w BODY
     tax
-    lda.l $810000+POSES+STEPS,x
+    lda.l BODY_BANK+POSES+STEPS,x
     and.w #$00FF
     beq body_ticked
     clc
@@ -188,7 +189,7 @@ own_colors:
     lda.l BODIES,x
     beq colors_script
     tax
-    lda.l $810000,x
+    lda.l BODY_BANK,x
     rts
 colors_script:
     lda.w SCRIPT_PALETTE

@@ -86,9 +86,17 @@ export const RULES = {
     everyone: 'Everyone',
 } as const;
 export type Rule = keyof typeof RULES;
-export interface PartyRules { loot: Rule; rings: Rule }
-/** The game's own: the Boy loots, and each opens the menu of the character played. */
-export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role' };
+/** What the partner's ring menu button does while both play. Alone with the AI it is always the game's own. */
+export const PARTNER_BUTTONS = {
+    handOver: 'Partner steers',
+    steer: 'You steer',
+    boyOnly: "Only the Boy's",
+    nothing: 'Nothing',
+} as const;
+export type PartnerButton = keyof typeof PARTNER_BUTTONS;
+export interface PartyRules { loot: Rule; rings: Rule; partner: PartnerButton }
+/** The Boy loots and each opens the menu of the character played, as in the game; the partner's menu comes with its player. */
+export const DEFAULT_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'handOver' };
 
 /** `members` always holds four; `players` of them have a pad, and the party shows at least two. */
 export interface PartySetup {
@@ -115,7 +123,7 @@ export function buttonsFor(pad: number): Record<Button, Action> {
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
 const party = (players: number, second: Member = member('dog', 1)): PartySetup =>
-    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)], rules: { ...VANILLA_RULES }, leash: false });
+    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)], rules: { ...DEFAULT_RULES }, leash: false });
 
 /** Bodies of the creature preset, by character record: a different creature as the Dog in each act. */
 const CREATURES: FormId[] = ['dog:10', 'char:89', 'char:98', 'char:62', 'char:85'];
@@ -146,7 +154,10 @@ export function readSetup(raw: unknown): PartySetup {
     const rule = (v: unknown): Rule => (Object.keys(RULES).includes(String(v)) ? v as Rule : 'role');
     return {
         players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : 1,
-        rules: { loot: rule(rules.loot), rings: rule(rules.rings) },
+        rules: {
+            loot: rule(rules.loot), rings: rule(rules.rings),
+            partner: Object.keys(PARTNER_BUTTONS).includes(String(rules.partner)) ? rules.partner as PartnerButton : DEFAULT_RULES.partner,
+        },
         leash: r.leash === true,
         members: base.members.map((d, i) => {
             const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);

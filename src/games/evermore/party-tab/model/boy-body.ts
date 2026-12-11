@@ -6,7 +6,7 @@ import { busU16 } from '../../../../platform';
 import { facingScript } from '../../maps/animation-table';
 import { runAnimation } from '../../maps/animation-vm';
 import type { VmFrame } from '../../maps/animation-vm';
-import { assemble, EMPTY_ROM, fill, jsl, nops, patch, word } from './patch';
+import { assemble, EMPTY_ROM, fill, FOURTH_MB, jsl, nops, patch, word } from './patch';
 
 /** The animations a body is read from (records in bank $C4; 0 for none), and its palette (bank $90). */
 export interface BodySource { palette: number; stand: number; walk: number; attack: number; hurt: number }
@@ -101,11 +101,24 @@ const HOOKS: readonly [bus: number, was: number[], label: string, rest: number[]
     [0x8f9471, [0x8e, 0x63, 0x23, 0x9c, 0x43, 0x24], 'form_load', nops(2)],
 ];
 
-/** Writes the looks into `rom` at `at` in the empty ROM. */
-export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number): void {
+/**
+ * Writes the looks into `rom` at `at` in the empty ROM. When not even the fewest poses fit there, behind the
+ * two-player code with many different bodies, they go into a 4th MB. Returns the ROM: `rom`, or the longer copy.
+ */
+export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number): Uint8Array {
+    if (placeLooks(rom, looks, asm, at, EMPTY_ROM.end)) return rom;
+    const grown = new Uint8Array(FOURTH_MB.size).fill(EMPTY_ROM.filler);
+    grown.set(rom);
+    if (!placeLooks(grown, looks, asm, FOURTH_MB.start, FOURTH_MB.end)) throw new Error('So many different bodies for the Boy do not fit.');
+    return grown;
+}
+
+function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number, end: number): boolean {
     const symbols = new Map<string, number>(), tables = 2 * (looks.colors.length + looks.bodies.length);
     symbols.set('COLORS', at);
     symbols.set('BODIES', at + 2 * looks.colors.length);
+    symbols.set('BODY_BANK', at & 0xff0000);
+    let fits = false;
     let code: number[] = [], data: number[] = [], pointers: number[] = [];
     for (const detail of DETAILS) {
         for (const [name, value] of Object.entries(layoutOf(detail))) symbols.set(name, value);
@@ -120,8 +133,11 @@ export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: n
             if (!placed.has(key)) { placed.set(key, from + data.length); data.push(...table); }
             return placed.get(key)! & 0xffff;
         });
-        if (from + data.length <= EMPTY_ROM.end) break;
+        fits = from + data.length <= end;
+        if (fits) break;
     }
-    fill(rom, at, [...looks.colors, ...pointers].flatMap(word).concat(code, data), 'So many different bodies for the Boy');
+    if (!fits) return false;
+    fill(rom, at, [...looks.colors, ...pointers].flatMap(word).concat(code, data), 'The Boy\'s bodies', end);
     for (const [bus, was, label, rest] of HOOKS) patch(rom, bus, was, [...jsl(symbols.get(label)!), ...rest]);
+    return true;
 }

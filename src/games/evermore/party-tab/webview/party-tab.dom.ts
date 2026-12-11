@@ -6,7 +6,7 @@
 
 import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
 import { ACTS, formsFor, partySize, PRESETS, presetOf, readSetup, ringsFor } from '../model/setup';
-import type { Action, Button, PartyRules, PartySetup, Ring, Role, Rule } from '../model/setup';
+import type { Action, Button, PartySetup, Ring, Role } from '../model/setup';
 import { boardHtml, esc, formListHtml, joinButton, leftOut, notesHtml, rulesHtml, sideHtml, stageHtml } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
 
@@ -61,7 +61,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         else if (t.id === 'pty-undo' && undo) { v.setup = undo; undo = null; changed(); }
         else if (t.id === 'pty-all') { m.forms = m.forms.map(() => m.forms[v.act]); changed(); }
         else if (d.ptyPlayers) { v.setup.players = Number(d.ptyPlayers); changed(); }
-        else if (d.ptyRule) { const [k, r] = d.ptyRule.split(':'); v.setup.rules[k as keyof PartyRules] = r as Rule; changed(); }
+        else if (d.ptyRule) { const [k, r] = d.ptyRule.split(':'); Object.assign(v.setup.rules, { [k]: r }); changed(); }
         else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
         else if (d.ptyMember) { v.sel = Number(d.ptyMember); render(); }
         else if (d.ptyAct) { v.act = Number(d.ptyAct); render(); }

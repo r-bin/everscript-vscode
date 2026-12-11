@@ -1,8 +1,8 @@
 // Ownership: the Party tab's HTML: the stage, the act board, the notes and the inspector's three
 // pages, each from the page's state. Pure string building; party-tab.dom.ts owns the state and events.
 
-import { ACTIONS, ACTS, BUTTONS, DOG_FORMS, isHuman, partySize, RINGS, RING_IDS, RULES } from '../model/setup';
-import type { Button, FormId, PartyRules, PartySetup, Rule } from '../model/setup';
+import { ACTIONS, ACTS, BUTTONS, DOG_FORMS, isHuman, PARTNER_BUTTONS, partySize, RINGS, RING_IDS, RULES } from '../model/setup';
+import type { Button, FormId, PartyRules, PartySetup } from '../model/setup';
 import { assess } from '../model/assess';
 import type { Level, Note } from '../model/assess';
 import type { PartyForm, PartyIndex } from '../model/pictures';
@@ -46,25 +46,31 @@ export function boardHtml(v: View): string {
 }
 
 /** What each rule comes to, in the player's words. */
-const RULE_TEXT: Record<keyof PartyRules, { title: string; says: Record<Rule, string> }> = {
-    loot: { title: 'Loot depends on', says: {
+const RULE_TEXT: { [K in keyof PartyRules]: { title: string; names: Record<PartyRules[K], string>; says: Record<PartyRules[K], string> } } = {
+    loot: { title: 'Loot depends on', names: RULES, says: {
         role: 'Whoever plays the Boy opens gourds and picks things up. The Dog does not, as in the game.',
         player: 'Only player 1 loots, as the Boy or as the Dog.',
         everyone: 'Both players loot, whoever they play.',
     } },
-    rings: { title: 'Ring menus depend on', says: {
-        role: "The ring button opens the menu of the character you play. The Dog's player can also open the Boy's with the partner button, to cast while he is still casting; the Boy's player cannot open the Dog's.",
-        player: "Player 1 always opens the Boy's menus and player 2 the Dog's, whoever they play. Nobody opens the other player's.",
-        everyone: "The ring button opens the Boy's menus for both players, and the partner button the Dog's.",
+    rings: { title: 'Ring menus depend on', names: RULES, says: {
+        role: 'The ring button opens the menu of the character you play.',
+        player: "The ring button opens the Boy's menus for player 1 and the Dog's for player 2, whoever they play.",
+        everyone: "The ring button opens the Boy's menus for both players.",
+    } },
+    partner: { title: "Partner's ring button", names: PARTNER_BUTTONS, says: {
+        handOver: "Opens the partner's menu, and the partner steers it. The Dog's player can call up the Boy's while he still casts, so his player casts again.",
+        steer: "Opens the partner's menu, and you steer it, as the game does with the AI.",
+        boyOnly: "Opens the Boy's menu for the Dog's player, who steers it. The Boy's player cannot open the Dog's.",
+        nothing: "Nobody opens the other player's menu.",
     } },
 };
 
 /** The rule set; only two players need one. */
 export function rulesHtml(v: View): string {
     return (Object.keys(RULE_TEXT) as (keyof PartyRules)[]).map((k) => {
-        const now = v.setup.rules[k], t = RULE_TEXT[k];
+        const now: string = v.setup.rules[k], t: { title: string; names: Record<string, string>; says: Record<string, string> } = RULE_TEXT[k];
         return `<div class="pty-rule"><span class="pty-label" id="pty-rule-${k}">${t.title}</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-${k}">` +
-            (Object.keys(RULES) as Rule[]).map((r) => `<button type="button" class="pty-seg-btn${r === now ? ' is-sel' : ''}" data-pty-rule="${k}:${r}" data-key="rule${k}${r}" aria-pressed="${r === now}" title="${esc(t.says[r])}">${RULES[r]}</button>`).join('') +
+            Object.keys(t.names).map((r) => `<button type="button" class="pty-seg-btn${r === now ? ' is-sel' : ''}" data-pty-rule="${k}:${r}" data-key="rule${k}${r}" aria-pressed="${r === now}" title="${esc(t.says[r])}">${t.names[r]}</button>`).join('') +
             `</div><span class="pty-hint">${esc(t.says[now])}</span></div>`;
     }).join('') + leashHtml(v.setup.leash);
 }

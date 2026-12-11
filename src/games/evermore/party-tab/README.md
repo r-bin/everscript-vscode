@@ -11,7 +11,7 @@ body and, for two players, the two-player code, and the notes mark what the ROM 
 | Header | Players 1-4 · Start from (presets: Vanilla, Boy and Dog co-op, Two boys, Creature Dog, Four players) with Undo · Copy JSON · the shared Export button |
 | Stage | The party at 2x in a real room of the picked act. Click one to select it |
 | Board | Rows are party members, columns are acts; each cell is the body worn there. With one player the second row is the AI partner |
-| Rules | With two or more players: what looting and the ring menus depend on (Boy or Dog, as in the game; Player 1 or 2; Everyone), and what happens off the screen (keep control, the default; or walk back) |
+| Rules | With two or more players: what looting and the ring menus depend on (Boy or Dog, as in the game; Player 1 or 2; Everyone), what the partner's ring button does (Partner steers, the default; You steer; Only the Boy's; Nothing), and what happens off the screen (keep control, the default; or walk back) |
 | What this would take | One note per difference from vanilla: in the game / table change / new code / won't play, and whether the built ROM has it |
 | Inspector | **Character** (role, body in the picked act, search by name or `#id`, Use in every act), **Buttons** (pad drawing and one list per button), **Ring Menus** (six menus on a ring; click to allow or lock) |
 
@@ -37,8 +37,8 @@ formulas, ingredients, consumables, the Jaguar Ring, no damage) and loads a room
 prologue is a new game. "No damage" is the friendly bit (`+$10` `$0002`), which also stops its owner's contact damage
 (`$8F:B564`, `$8F:B5C2`), so a start with the kit skips those two tests (`FRIENDLY_TOUCH`): Rimsala, Mini-Taur or a slime as the
 Dog hurts by touch. The same bit makes spells that go to the party (Heal, Cure) find no target in a Play start
-(`target_candidate_filter`); Flash on enemies works, and an exported ROM has no such bit. The selector for `$4000` ("takes no damage") is no way around it: the room's enter script clears it. **Export IPS / ROM** never change the beginning. Everything is written in place: 3 MB stay 3 MB,
-and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the unchanged US one is refused.
+(`target_candidate_filter`); Flash on enemies works, and an exported ROM has no such bit. The selector for `$4000` ("takes no damage") is no way around it: the room's enter script clears it. **Export IPS / ROM** never change the beginning. Everything is written in place: 3 MB stay 3 MB
+(except two players with so many different bodies that they need a 4th), and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the unchanged US one is refused.
 
 | In the ROM | How |
 |---|---|
@@ -48,7 +48,7 @@ and the vanilla setup gives the vanilla ROM byte for byte. Any ROM but the uncha
 | The Boy's colors, per act | Vanilla takes them from his weapon, at two places (armed, unarmed). Both now look them up by `DOG_FORM_INDEX`, the act; a new Dog form makes him choose again. A body's palette always wins; for Bad Boy, who is only the Boy in other colors (`BOY_RECOLORS`), a script's `WEAPON_PALETTE` (dark rooms) comes first |
 | Player 1's buttons | The two configuration tables and the masks inside the input code (`BUTTON_AT`) |
 | Locked rings | Their place in `RING_FLOWS` becomes the empty debug ring; with none left the ring button's mask is 0 |
-| Two players | 1.8 KB in the same empty ROM, 22 hooks. Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
+| Two players | 2.4 KB in the same empty ROM, 26 hooks. Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
 | A second boy | The Boy's record and colors in the Dog's forms; stats, attack and sniffing stay the Dog's |
 
 Left out: players 3 and 4, Tar Skull and Salabog as the Boy (they are drawn in segments), the small portrait of another body, more rings for the Dog, Equipment or Call Beads locked
@@ -67,5 +67,5 @@ follow, bite and can be controlled.
 | Select switches the character | `knowledge/routines/select_switch_character.md` |
 | The Boy's rings; the Dog has only options, with the collar behind Equipment | `knowledge/routines/RING_FLOWS.md` |
 
-Pads 2 and up have the same buttons, and Start joins, swaps and leaves.
+Pads 2 and up have the same buttons, and Start joins, swaps and leaves; a direction and Start leaves the Dog walking.
 Call Beads are an item in vanilla, not a ring of their own; here they can be locked separately.

@@ -35,7 +35,7 @@ Ring requests queue by themselves; effects overlap; looting is decided by script
 1. [ ] **Script allocator with a limit.** With 20 running, refuse or queue. Test: the overflow table in
    [why-soe102-crashes.md](why-soe102-crashes.md) with N = 16, 19, 20 in MesenCE. Useful for every hack, not only this one.
 2. [ ] **Nobody joined = vanilla.** It plays the same; a vanilla recording on the two-player ROM has not been tried.
-3. [x] **Boy + dog**: join, leave, Select, dialog owner, one trigger at a time (v0.554.0). Entering a room is the game's own placement.
+3. [x] **Boy + dog**: join, leave, Select, dialog owner, one trigger at a time (v0.554.0); doors and step-on areas for both, the partner's menu handed over, the Dog handed to the AI while walking (v0.557.0). Entering a room is the game's own placement.
 4. [ ] **Trouble spots** as short tests: the inns and pyramid entrance, colosseum, pyramid switches, desert spin, skeleton
    boat, space-station question, swamp boss.
 5. [ ] **Second boy in the dog's place**, steps B–D of [two-boys.md](two-boys.md). The look is built, with the Dog's attack.

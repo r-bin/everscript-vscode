@@ -1,7 +1,7 @@
 # How others did it
 
 Described in our own words from the public readmes, change logs and the behaviour of the patched ROMs. No code or tables
-are taken from them: none of the three repositories states a licence that would allow it.
+are taken from them: none of the repositories states a licence that would allow it.
 
 ## Overview
 
@@ -10,6 +10,7 @@ are taken from them: none of the three repositories states a licence that would 
 | FuSoYa, *2 Player Edition* 1.02 (2004–2009) | 2 | Boy or dog | Only the camera character can use exits and events; "wrong player" bugs; the crash in [why-soe102-crashes.md](why-soe102-crashes.md) |
 | [Casual Run](https://github.com/andrewclunn/Secret-of-Evermore-Casual-Run) 2.5 (2026) | 3 | FuSoYa's mode, plus a third "reflection" of the boy | The reflection has no menus, no spells, no talking; it inherits FuSoYa's crash |
 | [A second hero instead of the dog](https://github.com/Silentfan86/SoE-A-second-hero-instead-of-the-dog) beta 1 (2026), on Casual Run 2.0 | 2 | A second boy, living in the dog's slot | HP, defence and experience stay the dog's; people still talk to a dog; cutscenes untested |
+| [Souls of Evermore](https://github.com/NumDog/souls-of-evermore) (NumDog, 2026), for the German ROM | 2 | Boy or dog, or Nina once she is in the team | Its notes do not say what player 2 cannot do |
 | [2 Player + MSU-1](https://www.zeldix.net/t2129-secret-of-evermore-2-player-msu-1) (Conn, 2021) | 2 | FuSoYa's mode | Merge only |
 
 ## FuSoYa's 2 Player Edition
@@ -49,6 +50,21 @@ the dog for the engine. It takes over saving, following, cutscene walks and revi
 **The most useful result of all three:** the dog's slot can carry a second boy without rewriting the scripts. One change
 in the place where a script asks "who is the acting character?" was enough to let player 2 loot. The dog returns by
 itself in scenes without the boy. Enemies take about a third less damage while player 2 is in the game.
+
+## Souls of Evermore
+
+A large fan mod (8 MB, a patch for the German ROM; closed, no licence stated). **The dog stays.** Nina, Satoshi's daughter, is a *third*
+character with a bow, her own HP and level, normally played by the AI.
+
+| Question | What its notes say |
+|---|---|
+| Two players? | Yes, since v1101: Start on controller 2 plays the Boy or the Dog, or Nina with her bow when she is in the team |
+| AI | Nina takes orders: fight freely, or stay and shoot. If the Boy dies, control goes to her |
+| Select | Switches without the dog too (v1060) |
+| Labels | Its home page is said to show 1P and 2P over the characters and to give player 2's character back to the AI after 10 idle seconds, until Start (from a summary of the page, not checked) |
+| Menus, texts, doors and step-on events with two players | Not described |
+
+Ideas for us: the 1P/2P labels, and the idle timeout. (Its German readme, change log and home page, read 2026-12-11; its ROM and code were not looked at.)
 
 ## How they handle palettes
 
