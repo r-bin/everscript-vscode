@@ -1,7 +1,7 @@
 ---
 addr: C43E3A
-end: C45999
-size: 7008
+end: C44A75
+size: 3132
 kind: table
 category: 🎞️
 name: ANIMATION_RECORDS

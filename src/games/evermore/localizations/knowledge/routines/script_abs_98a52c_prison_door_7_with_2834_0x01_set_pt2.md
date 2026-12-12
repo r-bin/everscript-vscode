@@ -1,7 +1,7 @@
 ---
 addr: 98A52C
-end: 98A5EC
-size: 193
+end: 98A56D
+size: 66
 kind: script
 category: 📜
 name: script_abs_98a52c_prison_door_7_with_2834_0x01_set_pt2

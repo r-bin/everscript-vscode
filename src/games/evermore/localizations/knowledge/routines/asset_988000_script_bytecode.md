@@ -1,7 +1,7 @@
 ---
 addr: 988000
-end: 988728
-size: 1833
+end: 98819A
+size: 411
 kind: script
 category: 📜
 name: asset_988000_script_bytecode

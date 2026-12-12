@@ -1,7 +1,7 @@
 ---
 addr: 988729
-size: 5260
-end: 989BB4
+size: 1309
+end: 988C45
 kind: script
 name: exit_to_dog_maze_below
 title: Ivor Tower kitchen — the Dog drops into the maze below

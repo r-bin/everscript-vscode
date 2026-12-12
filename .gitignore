@@ -55,3 +55,6 @@ standalone-c-rom/assets.c
 *.mmo
 
 
+
+# snesrecomp tier-2 discovery captures a test run may drop in the working folder
+/tier2_*.jsonl

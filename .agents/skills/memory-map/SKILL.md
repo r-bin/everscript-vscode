@@ -40,6 +40,10 @@ Every 64 KB file bank *n* appears twice: whole at `$(C0+n):0000–FFFF`, upper h
 - **SA-1 (8 MB):** `tools/sa1/convert.mts`, `docs/sa1/port.md`. The bytes are there twice: LoROM-packed for
   `$80–$BF:8000+` (file `0x200000+`), linear for `$C0–$FF` (file `0x400000+`). A patch must write both copies.
 - PAL releases move things: US addresses do not apply to them (`docs/evermore-releases.md`).
+- **ROM map (`data/rom-map.md` + `knowledge/routines/`) is contiguous** (`check-maps.mts`). `tools/generate-rom-map.mts`
+  clamps an entry to the next one and files every gap as `BANK*_PAD_*` "confirmed padding" without reading the bytes; in
+  script banks those gaps are bytecode, and each run narrows more. Don't run it to fix parity: narrow by hand, read the bytes,
+  file a non-filler gap as unnamed (`script_988215`, v0.565.1), add both mirror rows.
 
 ## WRAM (`$7E0000–$7FFFFF`, 128 KB zero-gap layout)
 
