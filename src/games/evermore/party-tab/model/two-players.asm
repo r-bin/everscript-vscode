@@ -7,14 +7,12 @@
 ; CTX values: 0 both pads merged (nobody in particular), 2 player 1, 4 player 2.
 ; Entered with A/X/Y 16 bits and direct page 0. "DB=7E" marks a routine that needs data bank $7E.
 
-BOY = $4E89
-DOG = $4F37
+; BOY, DOG and LEADER come from evermore.asm, the header every Evermore patch shares.
 OTHER = $01BE           ; BOY eor DOG
 
 ; The game's own words
 HELD = $0EC6
 TRIG = $0104
-LEADER = $0F42          ; the camera and the doors follow this character
 RINGS = $05A9           ; ring requests: 2 the Boy's, 4 the Dog's
 SCRIPT_BUSY = $1436     ; a script runs: the field tick inside it is a wait (text, menu)
 SLOTS = $28FC

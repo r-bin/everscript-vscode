@@ -83,6 +83,8 @@ Writing 65c816 assembly without crashing the SNES requires strict adherence to r
   2. Use `NOP` (`$EA`) padding if the replacement takes fewer bytes than the original instructions.
 
 ### 3.4 More traps (hit by the hotkey hack, everscript `hacks/hotkeys/`)
+- **A branch to a bare number is wrong in Asar 1.90**: `bra $C10020` takes the low byte as the distance. Branch to a
+  label or `name+$off`. More Asar dialect traps, and the shared headers to include: the `asar-export` skill.
 - **Never start a script from the NMI.** The old `patches/hotkeys.asm` did (`$80:84A3`); an NMI
   landing while the main loop used DP `$26-$28` or the run list corrupted them. Start scripts from
   the main loop the way Select does (`routines/select_switch_character.md`: `$8C:CE5C` / `$8C:CF18` + `$8C:CE86`).

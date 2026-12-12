@@ -20,12 +20,12 @@ import { withPlayMenu } from '../play-start/host';
 import { evermoreAsar, extrasText } from '../play-start/asar';
 import { playPick } from '../play-start/menu';
 import { journaled } from '../../../platform/snes/patch-journal';
-import type { PatchPiece } from '../../../platform/snes/asar-patch';
+import type { PatchFeature, PatchPiece } from '../../../platform/snes/asar-patch';
 
 /** Write an export of `rom` (built from `base`, the user's ROM at `basePath`) and say so in the channel and a toast. */
-function writeExport(ctx: EditorContext, ch: vscode.OutputChannel, msg: EditorMessage, rom: Uint8Array, base: Uint8Array, basePath: string | null, mapName: string, pieces: PatchPiece[] = []): { path: string; target: 'rom' | 'ips' | 'asm' } {
+function writeExport(ctx: EditorContext, ch: vscode.OutputChannel, msg: EditorMessage, rom: Uint8Array, base: Uint8Array, basePath: string | null, mapName: string, pieces: PatchPiece[] = [], features: PatchFeature[] = []): { path: string; target: 'rom' | 'ips' | 'asm' } {
     const target = fileTargetOf(msg.target);
-    const asar = evermoreAsar(`Map editor: "${mapName}" in Brian's room (0x15)`, ['Built by the Everscript map editor.', extrasText(playPick(msg))], pieces);
+    const asar = evermoreAsar(`Map editor: "${mapName}" in Brian's room (0x15)`, ['Built by the Everscript map editor.', extrasText(playPick(msg))], pieces, features);
     const file = exportBuiltRom({ rom, base, basePath, name: String(mapName), target, storageDir: ctx.context.globalStorageUri?.fsPath, asar });
     ch.appendLine(`  [SUCCESS] ${FILE_NAME[target]} saved to: ${file}`);
     return { path: file, target };
@@ -77,11 +77,11 @@ const ROM_HANDLERS: Record<string, EditorHandler> = {
                 const romBuf = romReaders.loadRomBuffer(_ws, '');
                 if (!romBuf) throw new Error('Failed to load ROM buffer from ' + romPath);
                 ch.appendLine('  Building custom room 0x15 blob and patching intro jump...');
-                const { value: { report, rom }, pieces } = journaled(() => { const built = buildExportRom(romBuf, draft); return { report: built.report, rom: withPlayMenu(built.rom, msg) }; });
+                const { value: { report, rom }, pieces, features } = journaled(() => { const built = buildExportRom(romBuf, draft); return { report: built.report, rom: withPlayMenu(built.rom, msg) }; });
                 ch.appendLine(`  Compiled successfully: ${report.blobBytes} bytes at $${report.blobAddress.toString(16).toUpperCase()}`);
                 ch.appendLine(`  Metatiles: ${report.metatiles}, animated channels: ${report.animated}`);
 
-                const out = writeExport(ctx, ch, msg, rom, romBuf, romPath, mapName, pieces);
+                const out = writeExport(ctx, ch, msg, rom, romBuf, romPath, mapName, pieces, features);
                 ctx.post({ ...reply, ...out, report });
                 vscode.window.showInformationMessage(
                     `Exported ${out.target === 'ips' ? 'an IPS patch of ' : out.target === 'asm' ? 'an Asar patch of ' : ''}a ${report.widthTiles}×${report.heightTiles} map into Brian's room (0x15) — `
@@ -213,11 +213,11 @@ const IMPORTED_HANDLERS: Record<string, EditorHandler> = {
             const mapName = msg.name || 'converted map';
             ch.appendLine(`[${new Date().toLocaleTimeString()}] [Export ROM] Building "${mapName}" (converted ${ctx.importedRooms?.game(msg.roomId) ?? 'room'} room)...`);
             try {
-                const { value: built, pieces } = journaled(() => buildImportedRom(msg, ctx, ch));
+                const { value: built, pieces, features } = journaled(() => buildImportedRom(msg, ctx, ch));
                 const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
                 const base = romReaders.loadRomBuffer(_ws, '');
                 if (!base) throw new Error(missingRomText('evermore'));
-                const out = writeExport(ctx, ch, msg, built.rom, base, romReaders.resolveRomPath(_ws, ''), mapName, pieces);
+                const out = writeExport(ctx, ch, msg, built.rom, base, romReaders.resolveRomPath(_ws, ''), mapName, pieces, features);
                 ctx.post({ ...reply, ...out, report: built.report });
             } catch (err) {
                 const error = errorText(err);

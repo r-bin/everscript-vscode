@@ -4,8 +4,8 @@
 // Pure. What stays out is said by `assess.ts` (`Note.play`); where each address comes from: ../README.md.
 
 import { busU16, fixHiromChecksum, hiromFileOffset as fileOf } from '../../../../platform';
-import { notePiece } from '../../../../platform/snes/patch-journal';
-import { ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_FORMS, partySize, VANILLA_DOG } from './setup';
+import { inFeature, notePiece } from '../../../../platform/snes/patch-journal';
+import { ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_FORMS, PARTNER_BUTTONS, partySize, RULES, VANILLA_DOG } from './setup';
 import type { Action, Button, FormId, PartySetup, Ring } from './setup';
 import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
@@ -105,7 +105,19 @@ export function masksOf(buttons: Record<Button, Action>): Record<Action, number>
 }
 
 /** The texts of the tab's .asm files. */
-export interface PartyAsm { boyBody: string; twoPlayers: string }
+/** What the Party tab's ROM is made of, as the switches of its Asar export. */
+const FEATURES = {
+    dogBody: { id: 'DOG_BODY', name: "The Dog's body per act", about: "an act's Dog form becomes another form or a creature (its entry in dog_load_form's table)" },
+    twoPlayers: { id: 'TWO_PLAYERS', name: 'Two players' },
+    boyBody: { id: 'BOY_BODY', name: "The Boy's body per act", about: "his own pictures in other colors, or another character's",
+        fixed: 'BODIES holds addresses of the bodies in its own bank' },
+    rings: { id: 'LOCKED_RINGS', name: 'Locked rings', about: "a ring the Boy may not open becomes the always empty one in the ring flow" },
+    buttons: { id: 'BUTTONS', name: "Player 1's buttons", about: "the masks the game's control code tests, as the tab's button layout" },
+    testKit: { id: 'TOUCH_HURTS', name: 'Touch hurts with the test kit', about: "the act's start makes the party take no damage by the friendly bit; body contact ignores that bit, so a creature Dog's touch still hurts" },
+} as const;
+
+/** The tab's .asm texts, and the names they share with every Evermore patch (play-start asar/evermore.asm). */
+export interface PartyAsm { boyBody: string; twoPlayers: string; shared: ReadonlyMap<string, number> }
 
 /** A creature as a Dog form: the act's own entry with the creature's palette, reach and animations. */
 function creatureEntry(rom: Uint8Array, own: Uint8Array, id: number): Uint8Array {
@@ -155,7 +167,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     const party = setup.members.slice(0, partySize(setup)), boys = party.filter((m) => m.role === 'boy');
     // With two boys the second one lives in the Dog's place.
     const dog = party.find((m) => m.role === 'dog') ?? (party.length === 2 ? boys[1] : undefined);
-    dog?.forms.forEach((id, a) => {
+    inFeature(FEATURES.dogBody, () => dog?.forms.forEach((id, a) => {
         if (id === VANILLA_DOG[a] || CRASHING_BODIES.includes(id)) return;
         const form = formNumber(VANILLA_DOG[a]), own = entryOf(form);
         const entry = id.startsWith('dog:') ? entryOf(formNumber(id)) : creatureEntry(vanilla, own, id === BOY_FORM ? BOY_BODY : Number(id.slice(5)));
@@ -168,7 +180,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         // Act 1's wolf also has a form that carries the stick.
         if (form === 2) { rom.set(entry, fileOf(entryAt(4))); notePiece({ kind: 'data', at: entryAt(4), bytes: [...entry], title: title.replace('form 2', 'form 4, the wolf with the stick,') }); }
         report.dogs.push(a);
-    });
+    }));
 
     // The Boy's body per act: his own in other colors, or somebody else's pictures.
     const boy = boys[0];
@@ -185,14 +197,16 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         }
         report.boys.push(a);
     });
-    const free = setup.players > 1 ? putTwoPlayers(rom, setup, MASK, asm.twoPlayers, EMPTY_ROM.start) : EMPTY_ROM.start;
-    if (report.boys.length) rom = putBoyLooks(rom, looks, asm.boyBody, free);
+    const { loot, rings, partner } = setup.rules;
+    const twoPlayers = { ...FEATURES.twoPlayers, about: `a second pad joins; loot: ${RULES[loot]}, rings: ${RULES[rings]}, partner's ring button: ${PARTNER_BUTTONS[partner]}${setup.leash ? ', on a leash' : ''}` };
+    const free = setup.players > 1 ? inFeature(twoPlayers, () => putTwoPlayers(rom, setup, MASK, asm, EMPTY_ROM.start)) : EMPTY_ROM.start;
+    if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free));
 
     // The ring menus. A locked ring becomes the empty one; with none left, the buttons stay dead.
     let boyRings = true, dogRings = true;
     put(RING_FLOW.boy, 5, 5);
     put(RING_FLOW.dog, 1, 1);
-    if (boy) {
+    if (boy) inFeature(FEATURES.rings, () => {
         const flow = Object.entries(BOY_FLOW) as [Ring, number][];
         boyRings = flow.some(([r]) => boy.rings.includes(r));
         for (const [ring, k] of flow) {
@@ -201,7 +215,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
             put(at, busU16(vanilla, at), EMPTY_RING, `The Boy's ring flow: ${ring} is locked (the always empty ring takes its place)`);
             report.rings.push(ring);
         }
-    }
+    });
     if (dog?.role === 'dog' && !dog.rings.includes('options')) dogRings = false;
 
     // Player 1's buttons, whoever is controlled.
@@ -210,6 +224,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     const pad = setup.members[0].buttons, own = masksOf(pad), alone = own.camera === NO_CHORD && own.ai ? masksOf({ ...pad, [BUTTONS.find((b) => pad[b] === 'ai')!]: 'camera' }).camera : own.camera;
     const m = setup.players > 1 ? { ...masksOf(buttonsFor(0)), sniff: own.sniff, camera: alone } : own;
     const pad1 = (what: string) => `Player 1's buttons: ${what} (a pad mask, $4218 order)`;
+    inFeature(FEATURES.buttons, () => {
     put(BUTTON_AT.attack, 0x8000, m.attack, pad1('attack, configuration 1')); put(BUTTON_AT.attack + 2, 0x0080, m.run, pad1('run, configuration 1'));
     put(BUTTON_AT.run, 0x0080, m.run, pad1('run, configuration 2')); put(BUTTON_AT.run + 2, 0x8000, m.attack, pad1('attack, configuration 2'));
     put(BUTTON_AT.boyOwnRing, 0x4000, boyRings ? m.ownRing : 0, pad1("the Boy's own ring"));
@@ -218,13 +233,14 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     put(BUTTON_AT.boyOtherRing, 0x0040, dogRings ? m.otherRing : 0, pad1("the Dog's ring, from the Boy"));
     put(BUTTON_AT.sniff, 0x0030, m.sniff, pad1('sniff'));
     put(BUTTON_AT.control, 0x2000, m.camera, pad1('switch characters'));
+    });
     report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'join' && pad[b] !== 'ai' && pad[b] !== 'recast');
 
     const start = act === null ? null : !play ? STARTS[act] : play.pick.start === 'vanilla' ? null : START_ROOMS[play.pick.start];
     let prelude: number[] = [];
     if (act !== null && start) {
         // Contact always has the party on one side, and the bit still protects it: only the party gains.
-        for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook');
+        inFeature(FEATURES.testKit, () => { for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook'); });
         // Outside the act's own rooms, the act's Dog is asked for.
         prelude = [...testKit(), ...(play ? write(DOG_FORM_REQUEST, Number(VANILLA_DOG[act].slice(4))) : [])];
         if (!play) writeStart(rom, start, prelude);

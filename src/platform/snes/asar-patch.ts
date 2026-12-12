@@ -1,10 +1,14 @@
 // Ownership: an Asar patch that turns one HiROM image into another, written to be read. A builder hands in
-// what it did as pieces (a hook into the game's own code, new code with its source, a table); every byte no
-// piece explains still goes in, as `db` under the name of the place it changes, so the patch always rebuilds
-// the ROM exactly. How a good export reads: .agents/skills/asar-export/SKILL.md. Hardware facts only, no game.
+// what it did as pieces (a hook into the game's own code, new code with its source, a table), each under the
+// feature the player asked for; the patch puts every feature under a switch, with its settings at the top, and
+// every byte no piece explains still goes in, so the patch with its settings as exported rebuilds the ROM
+// exactly. How a good export reads: .agents/skills/asar-export/SKILL.md. Hardware facts only, no game.
 
-import { decodeAt, formatInstruction } from '../cdl/disasm';
-import { hiromFileOffset } from './hirom';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { sourceDir } from '../source-dir';
+import { fixHiromChecksum, hiromFileOffset } from './hirom';
+import { asInstructions, bus, busColon, commentAbove, dbRows, dwRows, hex, isLabel, readable, spaceOf, textRow, valueText, word } from './asar-pieces';
 
 /** What a builder did, as it wants it told. `at` is a bus address; `bytes` what lands there in the built ROM. */
 export interface PatchPiece {
@@ -21,6 +25,10 @@ export interface PatchPiece {
     /** A data piece: the name its first byte gets, and 2 to write it as words (`dw`). */
     label?: string;
     width?: 1 | 2;
+    /** The feature it belongs to (`PatchFeature.id`); the journal sets it inside `inFeature`. */
+    feature?: string;
+    /** A hook: the M and X flags at its place (P bits $20, $10), when known; the game's code there then reads as instructions. */
+    mx?: number;
 }
 export interface PieceSource {
     file: string;
@@ -31,7 +39,25 @@ export interface PieceSource {
     labels: Record<string, number>;
     /** The bytes the source alone assembles to, when the builder changed some afterwards (a setting in a table). */
     assembled?: readonly number[];
+    /** Labels whose word the build sets from the player's choice, and what it means: each becomes a setting. */
+    settings?: Record<string, string>;
+    /** A symbol naming another feature's code, and its value when that feature is switched off. */
+    otherwise?: Record<string, number>;
 }
+/** What the player asked for, as one switch of the patch. */
+export interface PatchFeature {
+    /** The switch: one upper-case word (`TWO_PLAYERS`). */
+    id: string;
+    name: string;
+    /** One line: what it does, as the player picked it. */
+    about?: string;
+    /** Why its new code cannot move (its tables hold addresses into itself): its place is checked, not free. */
+    fixed?: string;
+}
+/** Room for new code: a setting of the patch, and each feature's place is an offset in one. */
+export interface PatchSpace { name: string; at: number; end: number; about: string }
+/** A header the patch includes (`include/<file>`): the game's shared constants. */
+export interface AsarInclude { file: string; text: string }
 export interface AsarPatchInput {
     /** The first line of the file. */
     title: string;
@@ -42,169 +68,246 @@ export interface AsarPatchInput {
     baseName: string;
     rom: Uint8Array;
     pieces?: readonly PatchPiece[];
+    features?: readonly PatchFeature[];
+    spaces?: readonly PatchSpace[];
+    includes?: readonly AsarInclude[];
     /** A name for a bus address in the game ("per_frame_field_tick+$125"), if one is known. */
     nameAt?: (bus: number) => string | undefined;
+    /** The value of a game name (routine, table, RAM) by our records: the patch defines it in names.asm. */
+    gameName?: (name: string) => number | undefined;
+    /** A name for a RAM word (`lda.w $0EC6` in a comment), if one is known. */
+    ramNameAt?: (addr: number) => string | undefined;
 }
+export interface AsarFile { path: string; text: string }
 
-const hex = (v: number, n: number): string => v.toString(16).toUpperCase().padStart(n, '0');
-const bus = (v: number): string => '$' + hex(v, 6);
 const busOfFile = (f: number): number => 0xc00000 | f;
-const RULE = '; ' + '-'.repeat(100);
+const RULE = '; ' + '-'.repeat(100), BIG = '; ' + '='.repeat(100);
+const HEADER_SUM = 0xffdc;
 
-/** `bytes` as `db` rows of 16. */
-function dbRows(bytes: readonly number[], indent = '    '): string[] {
-    const out: string[] = [];
-    for (let i = 0; i < bytes.length; i += 16) out.push(indent + 'db ' + bytes.slice(i, i + 16).map((b) => '$' + hex(b, 2)).join(','));
-    return out;
-}
-
-/** `bytes` as `dw` rows of 8 words. */
-function dwRows(bytes: readonly number[], indent = '    '): string[] {
-    const words = Array.from({ length: bytes.length >> 1 }, (_, i) => bytes[2 * i] | bytes[2 * i + 1] << 8), out: string[] = [];
-    for (let i = 0; i < words.length; i += 8) out.push(indent + 'dw ' + words.slice(i, i + 8).map((w) => '$' + hex(w, 4)).join(','));
-    return out;
-}
-
-/**
- * The instructions in `bytes` at `at`, as words for a comment: a call or jump to a named place by its name. Immediates
- * whose width depends on the M/X flags are unknown here, so the rest is shown as bytes from the first of them.
- */
-function readable(bytes: readonly number[], at: number, nameAt: (bus: number) => string | undefined): string {
-    const parts: string[] = [];
-    for (let i = 0; i < bytes.length;) {
-        const ins = decodeAt(bytes, i, 0x30, 0);
-        if (!ins || ins.mode === 'immM' || ins.mode === 'immX') { parts.push('bytes ' + bytes.slice(i).map((b) => hex(b, 2)).join(' ')); break; }
-        parts.push(formatInstruction(ins, at + i, (t) => { const n = nameAt(t); return n && !n.includes('+') ? n : bus(t); }) ?? `${ins.mnemonic.toLowerCase()} ...`);
-        i += ins.len;
-    }
-    // Runs of nop read as one.
-    return parts.join(' : ').replace(/(?:nop(?: : |$))+/g, (m) => { const n = m.split('nop').length - 1; return n > 1 ? `nop x${n}${m.endsWith(' : ') ? ' : ' : ''}` : m; });
-}
-
-/** The comment lines right above `label:` in a source, without their `;`: what the code there is for. */
-function commentAbove(text: string, label: string): string[] {
-    const lines = text.split('\n'), at = lines.findIndex((l) => l.startsWith(label + ':'));
-    const out: string[] = [];
-    for (let i = at - 1; i >= 0 && /^\s*;/.test(lines[i]); i--) out.unshift(lines[i].replace(/^\s*;\s?/, ''));
-    return out;
-}
-
-/** Asar namespace of a source: its file name as a word. */
-const spaceOf = (file: string): string => file.replace(/\.[^.]*$/, '').replace(/\W+/g, '_');
-
-/** The patch text. Throws only on input that cannot be one (a piece outside the ROM). */
-export function asarPatch(x: AsarPatchInput): string {
-    const { base, rom } = x, pieces = (x.pieces ?? []).filter((p) => p.bytes.length && p.bytes.every((b, i) => rom[hiromFileOffset(p.at) + i] === b));
+/** The patch: `<stem>.asm` first, then its includes. Throws only on input that cannot be one (a piece outside the ROM). */
+export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
+    const { base, rom } = x, all = x.pieces ?? [], spaces = x.spaces ?? [];
+    const alive = (p: PatchPiece) => p.bytes.length > 0 && p.bytes.every((b, i) => rom[hiromFileOffset(p.at) + i] === b);
+    // A hook another feature later wrote over stays: it is the game's code path while that feature is off.
+    const overtaken = new Map<PatchPiece, PatchPiece>();
+    const pieces = all.filter((p, i) => {
+        if (alive(p)) return true;
+        const q = p.kind === 'hook' && p.feature ? all.slice(i + 1).find((o) => o.kind === 'hook' && o.feature && o.feature !== p.feature && o.at === p.at && o.bytes.length === p.bytes.length && alive(o)) : undefined;
+        if (q) overtaken.set(p, q);
+        return !!q;
+    });
     const nameAt = (a: number) => x.nameAt?.(a) ?? (hiromFileOffset(a) >= 0xffb0 && hiromFileOffset(a) < 0x10000 ? 'the cartridge header' : undefined);
-    // Where each label of a source lands, for hooks: `space_label`.
-    const target = new Map<number, { name: string; about: string[] }>();
-    for (const p of pieces) if (p.source) for (const [l, a] of Object.entries(p.source.labels)) if (!target.has(a)) target.set(a, { name: `${spaceOf(p.source.file)}_${l}`, about: commentAbove(p.source.text, l) });
-    // Names of the tables, for the code that reads them.
-    const tableAt = new Map<number, string>();
-    for (const p of pieces) if (p.kind === 'data' && p.label) tableAt.set(p.at, p.label);
-    const said = (b: readonly number[], a: number) => readable(b, a, nameAt);
+    const includes = x.includes ?? [], defined = new Map<string, number>();
+    for (const inc of includes) for (const m of inc.text.matchAll(/^([A-Za-z_]\w*)\s*=\s*\$([0-9A-Fa-f]+)\b/gm)) defined.set(m[1], parseInt(m[2], 16));
 
-    const out: string[] = [];
-    out.push(`; ${x.title}`, ';');
-    for (const l of x.about ?? []) out.push(`; ${l}`);
-    if (x.about?.length) out.push(';');
-    out.push(`; Applies to an unchanged ${x.baseName} ROM, with Asar 1.9:`, ';     asar --fix-checksum=off this.asm rom.sfc', ';',
-        '; The builder already wrote the header checksum (last section); --fix-checksum=off keeps it.',
-        `; Hooks change the game's own code; everything they reach is new code or data in space the game leaves empty.`, '');
-    out.push('hirom', '');
+    // Features in the order the build declared them; pieces of none go last, without a switch.
+    const features: PatchFeature[] = [...(x.features ?? [])];
+    for (const p of pieces) if (p.feature && !features.some((f) => f.id === p.feature)) features.push({ id: p.feature, name: p.feature });
+    const groups = [...features.map((f) => ({ f: f as PatchFeature | null, list: pieces.filter((p) => p.feature === f.id) })), { f: null, list: pieces.filter((p) => !p.feature || !features.some((f) => f.id === p.feature)) }].filter((g) => g.list.length);
+    const featureName = (id: string) => features.find((f) => f.id === id)?.name ?? id;
 
-    // A larger ROM: the new part, filled as the builder filled it.
+    // Each feature's place in each space it uses: `!<ID>_AT`, the lowest address of its pieces there.
+    const places: { feature: string; space: PatchSpace; define: string; at: number; end: number }[] = [];
+    for (const g of groups) {
+        if (!g.f) continue;
+        for (const s of spaces) {
+            const inside = g.list.filter((p) => p.kind !== 'hook' && p.at >= s.at && p.at < s.end);
+            if (!inside.length) continue;
+            const define = `${g.f.id}_AT${places.some((pl) => pl.feature === g.f!.id) ? '_' + s.name : ''}`;
+            places.push({ feature: g.f.id, space: s, define, at: Math.min(...inside.map((p) => p.at)), end: Math.max(...inside.map((p) => p.at + p.bytes.length)) });
+        }
+    }
+    const placeOf = (a: number) => places.find((pl) => a >= pl.at && a < pl.end);
+    /** An address in a feature's new code, by its place setting: it moves with the feature. */
+    const relative = (a: number): string | null => { const pl = placeOf(a); return pl ? `!${pl.define}${a > pl.at ? '+$' + hex(a - pl.at, 4) : ''}` : null; };
+
+    // The names the patch takes from the game, for names.asm; and where each source label lands, for hooks.
+    const tableAt = new Map<number, string>(), tableNames = new Set<string>();
+    for (const p of pieces) if (p.kind === 'data' && p.label) { tableAt.set(p.at, p.label); tableNames.add(p.label); }
+    const used = new Map<string, number>();
+    const useName = (n: string, v: number): boolean => {
+        if (!isLabel(n) || tableNames.has(n) || (defined.has(n) && defined.get(n) !== v) || (used.has(n) && used.get(n) !== v)) return false;
+        if (!defined.has(n)) used.set(n, v);
+        return true;
+    };
+    /** A game address as `name+$off`, defined in names.asm; null when it has no usable name. */
+    const named = (a: number): string | null => {
+        const n = nameAt(a), m = n && /^(\w+)(?:\+\$([0-9A-F]+))?$/.exec(n);
+        if (!m) return null;
+        const off = m[2] ? parseInt(m[2], 16) : 0;
+        return useName(m[1], a - off) ? n! : null;
+    };
+    const target = new Map<number, { name: string; about: string[]; feature?: string }>();
+    for (const p of pieces) if (p.source) for (const [l, a] of Object.entries(p.source.labels)) if (!target.has(a)) target.set(a, { name: `${spaceOf(p.source.file)}_${l}`, about: commentAbove(p.source.text, l), feature: p.feature });
+
+    // Settings: the switches, the spaces and places, and the words the player's choices set.
+    const settings: { group: string; lines: string[] }[] = [];
+    const setting = (group: string, line: string) => { const g = settings.find((s) => s.group === group) ?? settings[settings.push({ group, lines: [] }) - 1]; g.lines.push(line); };
+    const pad = (s: string, n = 32) => s.padEnd(n - 1) + ' ';
+    for (const g of groups) if (g.f) setting('What goes in: 1 puts a feature in, 0 leaves the game\'s own code and data there', `${pad(`!${g.f.id} = 1`)}; ${g.f.name}`);
+    const usedSpaces = spaces.filter((s) => places.some((pl) => pl.space === s));
+    for (const s of usedSpaces) {
+        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${s.name} = ${bus(s.at)}`)}; ${s.about}`);
+        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${s.name}_END = ${bus(s.end)}`)}; new code must not pass it`);
+    }
+    for (const pl of places) {
+        const fixed = features.find((f) => f.id === pl.feature)?.fixed;
+        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${pl.define} = !${pl.space.name}${pl.at > pl.space.at ? '+$' + hex(pl.at - pl.space.at, 4) : ''}`)}; ${featureName(pl.feature)}${fixed ? ` (fixed: ${fixed})` : ''}`);
+    }
+    const settingName = new Set<string>();
+    const choice = (feature: string | undefined, name: string, value: string, why: string): string => {
+        const n = settingName.has(name) && feature ? `${feature}_${name}` : name;
+        settingName.add(n);
+        setting(`${feature ? featureName(feature) : 'Other'}: the choices`, `${pad(`!${n} = ${value}`)}; ${why.split('\n')[0]}`);
+        return n;
+    };
+
+    const body: string[] = [];
+    const out = (...l: string[]) => body.push(...l);
+    const head = (p: PatchPiece, why = p.why) => { out(`; ${p.title}`); for (const l of (why ?? '').split('\n').filter(Boolean)) out(`; ${l}`); };
+    const covered = new Uint8Array(rom.length);
+    const mark = (p: PatchPiece) => covered.fill(1, hiromFileOffset(p.at), hiromFileOffset(p.at) + p.bytes.length);
+
+    // A larger ROM: the new part, filled as the builder filled it; only when a feature that uses it is in.
     let filler: number | null = null;
     if (rom.length > base.length) {
-        const tail = rom.subarray(base.length);
         const counts = new Map<number, number>();
-        for (const b of tail) counts.set(b, (counts.get(b) ?? 0) + 1);
+        for (const b of rom.subarray(base.length)) counts.set(b, (counts.get(b) ?? 0) + 1);
         filler = [...counts].sort((a, b) => b[1] - a[1])[0][0];
-        out.push(RULE, `; The ROM grows from ${base.length >> 20 || base.length / 0x100000} MB to ${rom.length / 0x100000} MB; the new part starts empty ($${hex(filler, 2)}).`, RULE,
-            `fillbyte $${hex(filler, 2)}`);
-        // Asar fills one bank at a time.
         const first = busOfFile(base.length), last = busOfFile(rom.length - 1);
-        if (!(base.length & 0xffff) && !(rom.length & 0xffff)) {
-            for (let b = first >> 16; b <= last >> 16; b++) out.push(`org $${hex(b, 2)}0000 : fill $10000`);
-            out.push('');
-        } else out.push(`org ${bus(first)}`, `    fill $${hex(rom.length - base.length, 6)}`, '');
+        const users = groups.filter((g) => g.list.some((p) => p.at >= first));
+        const when = users.length && users.every((g) => g.f) ? users.map((g) => '!' + g.f!.id).join(' || ') : null;
+        out(BIG, `; The ROM grows from ${base.length / 0x100000} MB to ${rom.length / 0x100000} MB${users.length ? ` (for ${users.map((g) => g.f?.name ?? 'other changes').join(', ')})` : ''}; the new part starts as $${hex(filler, 2)}.`, BIG);
+        if (when) out(`if ${when}`);
+        if (!(base.length & 0xffff) && !(rom.length & 0xffff)) out(`    %hirom_grow($${hex(first >> 16, 2)}, $${hex(last >> 16, 2)}, $${hex(filler, 2)})`);
+        else out(`    fillbyte $${hex(filler, 2)}`, `    org ${bus(first)}`, `    fill $${hex(rom.length - base.length, 6)}`);
+        if (when) out('endif');
+        out('');
     }
     const was = (f: number): number => (f < base.length ? base[f] : filler ?? 0);
 
-    const covered = new Uint8Array(rom.length);
-    const section = (title: string) => out.push(RULE, `; ${title}`, RULE, '');
-    const head = (p: PatchPiece) => { out.push(`; ${p.title}`); for (const l of (p.why ?? '').split('\n').filter(Boolean)) out.push(`; ${l}`); };
-    const mark = (p: PatchPiece) => covered.fill(1, hiromFileOffset(p.at), hiromFileOffset(p.at) + p.bytes.length);
+    let lastHook = '';
+    const hookLines = (p: PatchPiece) => {
+        const f = hiromFileOffset(p.at), old = Array.from({ length: p.bytes.length }, (_, i) => was(f + i));
+        const jump = (p.bytes[0] === 0x22 || p.bytes[0] === 0x5c) && p.bytes.length >= 4 ? p.bytes[1] | p.bytes[2] << 8 | p.bytes[3] << 16 : null;
+        const to = jump === null ? undefined : target.get(jump);
+        // Without a reason of its own, a hook says what its target's source says about it; once for hooks in a row with the same.
+        const why = p.why || !to?.about.length ? p.why : to.about.join('\n'), said = `${p.title}\n${why}`;
+        if (said === lastHook) out(`; ${p.title} (as above)`); else head(p, why);
+        lastHook = said;
+        const where = nameAt(p.at);
+        out(`;   ${where ? `in ${where}, ` : ''}was: ${readable(old, p.at, p.mx, nameAt, x.ramNameAt)}`);
+        const later = overtaken.get(p);
+        if (later) out(`;   ${featureName(later.feature!)} writes its own hook here later, which wins while !${later.feature} is 1.`);
+        const site = named(p.at);
+        out(`org ${site ?? bus(p.at)}${site ? `    ; ${busColon(p.at)}` : ''}`);
+        let rest = p.bytes;
+        if (jump !== null) {
+            out(`    ${p.bytes[0] === 0x22 ? 'jsl' : 'jml'} ${to?.name ?? named(jump) ?? bus(jump)}`);
+            rest = p.bytes.slice(4);
+        }
+        const at = p.at + p.bytes.length - rest.length;
+        if (rest.length) out(...(asInstructions(rest, at, p.mx, named) ?? dbRows(rest).map((r, i) => i ? r : `${r}    ; ${readable(rest, at, p.mx, nameAt, x.ramNameAt)}`)));
+        out('');
+        if (!later) mark(p);
+    };
 
-    const hooks = pieces.filter((p) => p.kind === 'hook'), code = pieces.filter((p) => p.kind === 'code'), data = pieces.filter((p) => p.kind === 'data');
-    if (hooks.length) {
-        section(`Hooks: where the game's own code changes (${hooks.length})`);
-        for (const p of hooks) {
-            const f = hiromFileOffset(p.at), old = Array.from({ length: p.bytes.length }, (_, i) => was(f + i));
-            const jump = (p.bytes[0] === 0x22 || p.bytes[0] === 0x5c) && p.bytes.length >= 4 ? p.bytes[1] | p.bytes[2] << 8 | p.bytes[3] << 16 : null;
-            const to = jump === null ? undefined : target.get(jump);
-            // Without a reason of its own, a hook says what its target's source says about it.
-            head(p.why || !to?.about.length ? p : { ...p, why: to.about.join('\n') });
-            const where = nameAt(p.at);
-            out.push(`;   ${where ? `in ${where}, ` : ''}was: ${said(old, p.at)}`, `org ${bus(p.at)}`);
-            // A jump into new code by its label; the rest of what it covers as it is.
-            let rest = p.bytes;
-            if (jump !== null) {
-                out.push(`    ${p.bytes[0] === 0x22 ? 'jsl' : 'jml'} ${to?.name ?? bus(jump)}`);
-                rest = p.bytes.slice(4);
+    /** A source's names from outside: the builder's layout, other features' code (by their places), game names to names.asm. */
+    const outsideNames = (p: PatchPiece, s: PieceSource): string[] => {
+        const lines: string[] = [];
+        for (const [n, v] of Object.entries(s.symbols).sort((a, b) => a[1] - b[1])) {
+            if (tableAt.get(v) === n || defined.get(n) === v) continue;
+            if (x.gameName?.(n) === v && useName(n, v)) continue;
+            const rel = relative(v), owner = placeOf(v)?.feature, label = target.get(v)?.name;
+            if (rel && owner && owner !== p.feature) {
+                const alt = s.otherwise?.[n];
+                if (alt === undefined) { lines.push(`assert !${owner}, "${p.title} needs ${featureName(owner)}"`, `${n} = ${rel}${label ? `    ; ${label}` : ''}`); continue; }
+                lines.push(`if !${owner}`, `    ${n} = ${rel}${label ? `    ; ${label}, in ${featureName(owner)}` : ''}`, 'else', `    ${n} = ${named(alt) ?? bus(alt)}`, 'endif');
+            } else if (rel) lines.push(`${n} = ${rel}`);
+            else {
+                // A game routine by its name (names.asm holds values only, which Asar lets a name take).
+                const game = v >= 0x800000 ? named(v) : null;
+                if (game === n) continue;
+                lines.push(`${n} = ${game && !game.includes('+') ? game : `$${hex(v, v > 0xffff ? 6 : v > 0xff ? 4 : 2)}`}`);
             }
-            if (rest.length && rest.every((b) => b === 0xea)) out.push('    ' + Array(rest.length).fill('nop').join(' : '));
-            else if (rest.length) out.push(...dbRows(rest).map((r, i) => i ? r : `${r}    ; ${said(rest, p.at + p.bytes.length - rest.length)}`));
-            out.push('');
-            mark(p);
         }
-    }
-    if (code.length) {
-        section(`New code (${code.length})`);
-        for (const p of code) {
+        return lines;
+    };
+
+    /** A code piece; false when it leaves the assembly pc elsewhere than its end (builder-set words). */
+    const codeLines = (p: PatchPiece): boolean => {
+        const s = p.source!;
+        const ns = spaceOf(s.file), labels = Object.entries(s.labels).sort((a, b) => a[1] - b[1]);
+        out(`;   from ${s.file}`, `namespace ${ns}`);
+        const names = outsideNames(p, s);
+        if (names.length) out('; The builder\'s layout, and what the code takes from other features:', ...names, '');
+        out(s.text.replace(/\s+$/, ''), '');
+        // The player's choices: a setting each, written over the label.
+        const asm = s.assembled ?? p.bytes, set = new Uint8Array(p.bytes.length);
+        let moved = false;
+        for (const [l, why] of Object.entries(s.settings ?? {})) {
+            const at = s.labels[l], k = labels.findIndex(([n]) => n === l);
+            if (at === undefined) continue;
+            const o = at - p.at, size = Math.min(2, (labels[k + 1]?.[1] ?? p.at + p.bytes.length) - at);
+            const v = size === 2 ? word(p.bytes, o) : p.bytes[o];
+            const n = choice(p.feature, l.toUpperCase(), valueText(v, size), why);
+            out(`org ${l}`, `    ${size === 2 ? 'dw' : 'db'} !${n}`);
+            set.fill(1, o, o + size);
+            moved = true;
+        }
+        // Other bytes the builder set after assembling: by the label they sit under.
+        for (let i = 0; i < p.bytes.length; i++) {
+            if (asm[i] === p.bytes[i] || set[i]) continue;
+            let j = i;
+            while (j < p.bytes.length && asm[j] !== p.bytes[j] && !set[j]) j++;
+            const a = p.at + i, under = labels.filter(([, v]) => v <= a).pop();
+            out(`org ${under ? under[0] + (a > under[1] ? `+${a - under[1]}` : '') : bus(a)}    ; set by the builder`, ...dbRows(p.bytes.slice(i, j)));
+            moved = true;
+            i = j;
+        }
+        out('namespace off');
+        return !moved;
+    };
+
+    const dataLines = (p: PatchPiece) => {
+        if (p.label) out(`${p.label}:`);
+        if (p.label && p.width === 2 && p.bytes.length === 2 && p.feature) out(`    dw !${choice(p.feature, p.label, valueText(word(p.bytes, 0), 2), p.why ?? p.title)}`);
+        else if (p.width === 2 && !(p.bytes.length & 1)) out(...dwRows(p.bytes));
+        else out(...[textRow(p.bytes) ?? dbRows(p.bytes)].flat());
+    };
+
+    for (const g of groups) {
+        const f = g.f, hooks = g.list.filter((p) => p.kind === 'hook'), rest = g.list.filter((p) => p.kind !== 'hook').sort((a, b) => a.at - b.at);
+        out(BIG, `; ${f ? `${f.name}    (!${f.id})` : 'Other changes'}`, ...(f?.about ? [`; ${f.about}`] : []), BIG);
+        if (f) out(`if !${f.id}`, '');
+        for (const pl of places.filter((q) => q.feature === f?.id)) if (f?.fixed) out(`assert !${pl.define} == ${bus(pl.at)}, "${f.name} stays at ${bus(pl.at)}: ${f.fixed}"`, '');
+        lastHook = '';
+        if (hooks.length) { out(RULE, `; Hooks: where the game's own code changes (${hooks.length})`, RULE, ''); hooks.forEach(hookLines); }
+        if (rest.length) out(RULE, `; New code and data (${rest.length})`, RULE, '');
+        let pc: number | null = null;
+        rest.forEach((p, i) => {
             head(p);
-            const s = p.source;
-            if (!s) {
-                out.push(`org ${bus(p.at)}`, ...dbRows(p.bytes), '');
-                mark(p);
-                continue;
-            }
-            // A table the patch defines by name is found by that name (Asar looks outside the namespace).
-            const ns = spaceOf(s.file), names = Object.entries(s.symbols).filter(([n, v]) => tableAt.get(v) !== n).sort((a, b) => a[1] - b[1]);
-            out.push(`;   from ${s.file}`, `namespace ${ns}`);
-            if (names.length) {
-                out.push('; What the code takes from outside: the game\'s routines and RAM, and the builder\'s layout.');
-                for (const [n, v] of names) {
-                    // New code elsewhere in this patch: named by its label (Asar sets no label to another).
-                    const other = target.get(v);
-                    const note = other && !other.name.startsWith(ns + '_') ? `${other.name}, in this patch` : v >= 0x800000 ? nameAt(v) : undefined;
-                    out.push(`${n} = $${hex(v, v > 0xffff ? 6 : v > 0xff ? 4 : 2)}${note ? `    ; ${note}` : ''}`);
-                }
-            }
-            out.push(`org ${bus(p.at)}`, '', s.text.replace(/\s+$/, ''), '');
-            // What the builder set after assembling: by the label it sits under.
-            const asm = s.assembled ?? p.bytes, labels = Object.entries(s.labels).sort((a, b) => a[1] - b[1]);
-            for (let i = 0; i < p.bytes.length; i++) {
-                if (asm[i] === p.bytes[i]) continue;
-                let j = i;
-                while (j < p.bytes.length && asm[j] !== p.bytes[j]) j++;
-                const a = p.at + i, under = labels.filter(([, v]) => v <= a).pop();
-                out.push(`org ${under ? under[0] + (a > under[1] ? `+${a - under[1]}` : '') : bus(a)}    ; set by the builder`, ...dbRows(p.bytes.slice(i, j)));
-                i = j;
-            }
-            out.push('namespace off', '');
+            if (p.at !== pc) out(`org ${relative(p.at) ?? named(p.at) ?? bus(p.at)}${relative(p.at) || named(p.at) ? `    ; ${busColon(p.at)}` : ''}`);
+            const ends = p.kind === 'code' && p.source ? codeLines(p) : (dataLines(p), true);
+            pc = ends ? p.at + p.bytes.length : null;
             mark(p);
-        }
+            // The end of a run in a space: it must not run past it.
+            const pl = placeOf(p.at), next = rest[i + 1];
+            if (pl && (!next || next.at !== p.at + p.bytes.length || placeOf(next.at) !== pl)) {
+                if (pc === null) out(`org !${pl.define}+$${hex(p.at + p.bytes.length - pl.at, 4)}`);
+                out(`warnpc !${pl.space.name}_END`);
+                pc = p.at + p.bytes.length;
+            }
+            out('');
+        });
+        if (f) out(`endif    ; ${f.name}`, '');
     }
-    if (data.length) {
-        section(`Tables and data (${data.length})`);
-        for (const p of data) {
-            head(p);
-            const rows = p.width === 2 && !(p.bytes.length & 1) ? dwRows(p.bytes) : dbRows(p.bytes);
-            out.push(`org ${bus(p.at)}`, ...(p.label ? [`${p.label}:`] : []), ...rows, '');
-            mark(p);
-        }
-    }
+
+    // The header checksum: Asar writes it, when the builder's is the standard one.
+    const summed = Uint8Array.from(rom);
+    fixHiromChecksum(summed);
+    const standard = [0, 1, 2, 3].every((i) => summed[HEADER_SUM + i] === rom[HEADER_SUM + i]);
+    if (standard) covered.fill(1, HEADER_SUM, HEADER_SUM + 4);
 
     // Whatever no piece told: every changed run, under the name of its place.
     const runs: [number, number][] = [];
@@ -216,11 +319,49 @@ export function asarPatch(x: AsarPatchInput): string {
         f = e;
     }
     if (runs.length) {
-        section(`Other changed bytes (${runs.length} places the builder did not describe)`);
+        out(BIG, `; Other changed bytes (${runs.length} places the builder did not describe)`, BIG, '');
         for (const [f, e] of runs) {
             const a = busOfFile(f), name = nameAt(a);
-            out.push(`; ${name ?? 'unnamed'}: ${e - f} byte${e - f > 1 ? 's' : ''}`, `org ${bus(a)}`, ...dbRows(Array.from(rom.subarray(f, e))), '');
+            out(`; ${name ?? 'unnamed'}: ${e - f} byte${e - f > 1 ? 's' : ''}`, `org ${bus(a)}`, ...dbRows(Array.from(rom.subarray(f, e))), '');
         }
     }
-    return out.join('\n');
+
+    // The top: what it is, what it does, how to apply it; then the settings and the includes.
+    const top: string[] = [`; ${x.title}`, ';'];
+    for (const l of x.about ?? []) top.push(`; ${l}`);
+    if (x.about?.length) top.push(';');
+    const switched = groups.filter((g) => g.f);
+    if (switched.length) {
+        top.push('; What it does (each is a switch under Settings):');
+        for (const g of switched) top.push(`;   - ${g.f!.name}${g.f!.about ? `: ${g.f!.about}` : ''}    (!${g.f!.id})`);
+        top.push(';');
+    }
+    const files = includes.map((i) => i.file), grows = rom.length > base.length && !(base.length & 0xffff) && !(rom.length & 0xffff);
+    top.push(`; Applies to an unchanged ${x.baseName} ROM, with Asar 1.9 and the include folder beside this file:`,
+        `;     asar ${standard ? '' : '--fix-checksum=off '}${stem}.asm rom.sfc`,
+        `; With the settings as exported it gives the ROM the tab built, byte for byte. ${standard ? 'Asar writes the header checksum.' : 'The builder wrote the header checksum (last section).'}`,
+        `; Hooks change the game's own code; everything they reach is new code or data in space the game leaves empty.`, '');
+    if (settings.length) {
+        top.push(BIG, '; Settings', BIG);
+        for (const s of settings) top.push(`; -- ${s.group}`, ...s.lines, '');
+    }
+    top.push('hirom');
+    if (grows) top.push('incsrc "include/hirom.asm"        ; growing the ROM');
+    for (const file of files) top.push(`incsrc "include/${file}"`);
+    if (used.size) top.push('incsrc "include/names.asm"        ; the game\'s routines and RAM this patch uses');
+    top.push('');
+
+    const result: AsarFile[] = [{ path: `${stem}.asm`, text: [...top, ...body].join('\n') + '\n' }];
+    if (grows) result.push({ path: 'include/hirom.asm', text: readFileSync(join(sourceDir(__dirname), 'asar', 'hirom.asm'), 'utf8') });
+    for (const inc of includes) result.push({ path: `include/${inc.file}`, text: inc.text });
+    if (used.size) result.push({ path: 'include/names.asm', text: namesFile(used, x.baseName) });
+    return result;
+}
+
+/** names.asm: the game's names the patch uses, one line each, by address. */
+function namesFile(used: Map<string, number>, baseName: string): string {
+    const lines = [`; ${baseName}: the routines, tables and RAM the patch beside this file uses, by our own names`,
+        '; (Everscript\'s knowledge entries). Generated with the patch: only what it needs. Values only.', ''];
+    for (const [n, v] of [...used].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))) lines.push(`${n} = $${hex(v, v > 0xffff ? 6 : 4)}`);
+    return lines.join('\n') + '\n';
 }

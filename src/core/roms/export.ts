@@ -1,8 +1,8 @@
 // Ownership: what a tab's Export button does with a ROM it built (the shared button:
 // src/core/webview/export-button.ts). Play stays the caller's (it knows what to hand the emulator);
 // Export ROM, Export IPS patch and Export Asar patch write the file into one export folder beside the user's
-// own ROM and open that folder with the file selected (the Asar patch also opens in the editor: it is meant to
-// be read). No save dialog: the button prepares everything. Game-neutral; the game hands in the build's pieces
+// own ROM and open that folder with the file selected. The Asar patch is a folder of its own (the patch and its
+// include/ headers) and also opens in the editor: it is meant to be read. No save dialog: the button prepares everything. Game-neutral; the game hands in the build's pieces
 // and how to name its addresses (platform/snes/asar-patch.ts).
 
 
@@ -38,19 +38,21 @@ const EXT = { rom: '.sfc', ips: '.ips', asm: '.asm' } as const;
 /** Write the export, open its folder with the file selected, and return the file's path. */
 export function exportBuiltRom(x: RomExport): string {
     const stem = x.name.replace(/[^\w.-]+/g, '_') || 'export';
-    const bytes = x.target === 'ips' ? ipsDiff(x.base, x.rom)
-        : x.target === 'asm' ? new TextEncoder().encode(asarPatch({ title: stem, baseName: 'base', ...x.asar, base: x.base, rom: x.rom }) + '\n')
-            : x.rom;
-    const file = stem + EXT[x.target];
+    // An Asar patch: the patch and its includes, in a folder named after it.
+    const files: { path: string; bytes: Uint8Array }[] = x.target === 'asm'
+        ? asarPatch({ title: stem, baseName: 'base', ...x.asar, base: x.base, rom: x.rom }, stem).map((f) => ({ path: path.join(stem, f.path), bytes: new TextEncoder().encode(f.text) }))
+        : [{ path: stem + EXT[x.target], bytes: x.target === 'ips' ? ipsDiff(x.base, x.rom) : x.rom }];
     const dirs = [x.storageDir ? path.join(x.storageDir, EXPORT_FOLDER) : null, path.join(os.tmpdir(), 'everscript-' + EXPORT_FOLDER)];
     let lastError: unknown = null;
     for (const dir of dirs) {
         if (!dir) continue;
-        const target = path.join(dir, file);
-        if (x.basePath && path.resolve(target) === path.resolve(x.basePath)) throw new Error('refusing to overwrite the ROM the export is built from');
+        const target = path.join(dir, files[0].path);
+        if (x.basePath && files.some((f) => path.resolve(dir, f.path) === path.resolve(x.basePath!))) throw new Error('refusing to overwrite the ROM the export is built from');
         try {
-            fs.mkdirSync(dir, { recursive: true });
-            fs.writeFileSync(target, bytes);
+            for (const f of files) {
+                fs.mkdirSync(path.dirname(path.join(dir, f.path)), { recursive: true });
+                fs.writeFileSync(path.join(dir, f.path), f.bytes);
+            }
         } catch (e) { lastError = e; continue; }
         void vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(target));
         if (x.target === 'asm') void vscode.window.showTextDocument(vscode.Uri.file(target), { preview: false });

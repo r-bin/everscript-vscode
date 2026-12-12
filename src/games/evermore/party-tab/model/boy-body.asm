@@ -4,7 +4,7 @@
 ; for what he does, and a body that slides in its attack slides him too. boy-body.ts assembles this file and writes the tables and hooks.
 ; Entered with A/X/Y 16 bits, data bank $7E (the palette hooks: any bank that mirrors low RAM).
 
-BOY = $4E89
+; BOY comes from evermore.asm, the header every Evermore patch shares.
 DOG_FORM_INDEX = $2363  ; stands for the act
 DOG_FORM_REQUEST = $2443
 SCRIPT_PALETTE = $23CD  ; a dark room's colors for the Boy

@@ -4,6 +4,7 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 
 ## Owns
 - What a built Evermore ROM starts with: the starts, the intro skip, the cheat menu, the held extras; the menu they are offered in (`PLAY_MENU`).
+- The Asar export's Evermore side (`asar.ts`) and `asar/evermore.asm`, the constants every Evermore patch includes and every tab assembles against.
 
 ## Dependencies
 - `platform/` only (`snes/asm65816`, the HiROM helpers). `menu.ts` imports nothing: pages bundle it.
@@ -14,6 +15,7 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - Vanilla start with every extra off leaves the ROM byte for byte (the cheat menu and the holds only add a 4th MB).
 - Each patch checks the bytes it replaces (`patch`); added code lives in the 4th MB's last bank: the cheat menu from $FF:0000, `holds.asm` from $FF:F000.
 - `holds.asm` ends in `play_holds_next`, the routine the field loop called before: keep it chainable.
+- Each extra is built inside `inFeature` (one switch of the Asar export); `asar/evermore.asm` changes only with the TS constants it mirrors (`tests/tools/evermore-asar-header.test.mts`). Skill: `asar-export`.
 
 ## Tests
 - `tests/debugger/play-start.test.mts` — emulator: the intro skip, the Jaguar Ring, the held extras (no clip through a jungle wall) with the cheat menu behind them.

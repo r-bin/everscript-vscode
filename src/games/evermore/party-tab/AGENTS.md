@@ -19,6 +19,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
   said by a note with `play: false`: change `rom.ts` and `assess.ts` together.
 - `two-players.asm`: no reader of the pad changes; code that acts for somebody switches `CTX` and puts it back. A new hook goes into
   `HOOKS` (with the bytes it replaces) and into `docs/2p/two-player-mode.md`. Nothing from other two-player patches (rule 1).
+- Each checkbox's writes run inside `inFeature` (`FEATURES` in `model/rom.ts`): one switch of the Asar export. The .asm files take shared names (BOY, DOG, LEADER) from `play-start/asar/evermore.asm` (`PartyAsm.shared`), never their own copy.
 - `boy-body.asm` changes pictures and colors and adds the slide of the body's attack, never an animation script or a record: a body without a slide plays exactly as the Boy.
 - The vanilla setup with the Vanilla start and no extras builds the vanilla ROM byte for byte.
 - `model/` has no ROM, DOM or Node dependency: the page bundles it.

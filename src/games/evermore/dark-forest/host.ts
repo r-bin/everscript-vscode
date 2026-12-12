@@ -253,11 +253,11 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             const cfg = configOf(modeOf(msg.mode), difficulty, msg);
             const source = forestEvsSource(rom, forestEvsBody(), cfg);
             compileForestOnce(source, compiler).then(({ ips, cached }) => {
-                const { value: { report, built }, pieces } = journaled(() => {
+                const { value: { report, built }, pieces, features } = journaled(() => {
                     const { rom: dynamicRom, report } = buildDynamicForestRom(rom, ips, cfg, { enemies: msg.enemies !== false });
                     return { report, built: withPlayMenu(dynamicRom, msg) };
                 });
-                const asar = evermoreAsar('Dark Forest: the maze made in the game', ['Built by the Everscript Dark Forest tab (the forest generator in Everscript).', extrasText(playPick(msg))], pieces);
+                const asar = evermoreAsar('Dark Forest: the maze made in the game', ['Built by the Everscript Dark Forest tab (the forest generator in Everscript).', extrasText(playPick(msg))], pieces, features);
                 const where = deps.deliver(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'), target, asar);
                 reply('forestPlayed', { dynamic: report, staged: where, cached });
             }).catch((e) => { if (!/a newer Play replaced/.test(errorText(e))) reply('forestPlayed', { error: errorText(e) }); });
@@ -266,7 +266,7 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
             const cells = new Map((msg.cells as [number, number][]) ?? []);
             const exits = Array.isArray(msg.exits) ? (msg.exits as Exit[]) : forest.exits;
             const owls = owlModeOf(msg);
-            const { value: { report, built }, pieces } = journaled(() => {
+            const { value: { report, built }, pieces, features } = journaled(() => {
                 const { rom: forestRom, report } = buildForestRom(rom, { cells, exits }, {
                     seed: Number(msg.seed) || 0,
                     enemies: msg.enemies !== false,
@@ -277,7 +277,7 @@ export function handleForestMessage(msg: { command: string; [k: string]: unknown
                 // The build menu's start and extras (play-start).
                 return { report, built: withPlayMenu(forestRom, msg) };
             });
-            const asar = evermoreAsar(`Dark Forest: maze seed ${Number(msg.seed) || 0}`, ['Built by the Everscript Dark Forest tab.', extrasText(playPick(msg))], pieces);
+            const asar = evermoreAsar(`Dark Forest: maze seed ${Number(msg.seed) || 0}`, ['Built by the Everscript Dark Forest tab.', extrasText(playPick(msg))], pieces, features);
             const where = deps.deliver(built, String(msg.name || 'dark-forest').replace(/[^\w.-]+/g, '_'), target, asar);
             reply('forestPlayed', { report, staged: where });
         }

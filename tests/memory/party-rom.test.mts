@@ -153,10 +153,10 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     assert.deepStrictEqual([...skip.subarray(0x12e4ab, 0x12e4b1)], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00], 'Start skips the intro: the no-save jump goes nowhere');
 });
 
-test('the Asar export of a two-player build with bodies, the cheat menu and the holds rebuilds it byte for byte', { skip: skip || asarSkip() }, () => {
+test('the Asar export of a two-player build with bodies, the cheat menu and the holds rebuilds it byte for byte; each switch off still assembles', { skip: skip || asarSkip() }, () => {
     const { spawnSync } = require('node:child_process');
-    const { mkdtempSync, writeFileSync } = require('node:fs');
-    const { join } = require('node:path');
+    const { mkdirSync, mkdtempSync, writeFileSync } = require('node:fs');
+    const { dirname, join } = require('node:path');
     const { cheatMenu } = require('../../dist/games/evermore/play-start/host');
     const { journaled } = require('../../dist/platform/snes/patch-journal');
     const { asarPatch } = require('../../dist/platform/snes/asar-patch');
@@ -164,20 +164,32 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const s = preset('coop');
     s.members[0].forms = ['char:56', 'char:51', 'char:89', 'char:101', 'dog:12'];
     const pick = { start: 'brian', cheats: true, skipIntro: true, jaguar: true, invincible: true };
-    const { value: { rom: out }, pieces } = journaled(() => buildPartyRom(rom, s, 2, ASM, { pick, cheats: cheatMenu() }));
-    const text: string = asarPatch({ ...evermoreAsar('Party', [], pieces), base: rom, rom: out });
-    assert.match(text, /\n; Hooks: where the game's own code changes \(\d+\)/);
-    assert.match(text, /namespace two_players\n/);
+    const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, s, 2, ASM, { pick, cheats: cheatMenu() }));
+    const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party');
+    const text = files[0].text;
+    assert.deepStrictEqual(features.map((f: { id: string }) => f.id), ['DOG_BODY', 'TWO_PLAYERS', 'BOY_BODY', 'LOCKED_RINGS', 'BUTTONS', 'TOUCH_HURTS', 'START', 'SKIP_INTRO', 'CHEAT_MENU', 'HOLDS']);
+    assert.match(text, /\n!TWO_PLAYERS = 1 +; Two players\n/, 'every feature is a switch');
+    assert.match(text, /\n!TWO_PLAYERS_AT = !FREE_SPACE +; Two players\n/, 'and a place in the free space');
+    assert.match(text, /\nif !TWO_PLAYERS\n[^]*namespace two_players\n/);
     assert.match(text, /\nLAYOUT:\n    dw /, 'the rules are named tables');
-    assert.match(text, /in per_frame_field_tick\+\$8, was: jsl /, 'hooks say where they are, by our names');
-    const other = /Other changed bytes \((\d+) places/.exec(text);
-    assert.ok(!other || Number(other[1]) <= 1, 'only the header checksum is left undescribed');
-    const dir = mkdtempSync(join(require('node:os').tmpdir(), 'party-asar-'));
-    writeFileSync(join(dir, 'p.asm'), text);
-    writeFileSync(join(dir, 'r.sfc'), rom);
-    const r = spawnSync('asar', ['--fix-checksum=off', join(dir, 'p.asm'), join(dir, 'r.sfc')], { encoding: 'utf8', timeout: 60_000 });
-    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-    assert.ok(Buffer.from(readFileSync(join(dir, 'r.sfc'))).equals(Buffer.from(out)));
+    assert.match(text, /\n!LEASH = 0 /, 'a one-word rule is a setting');
+    assert.match(text, /in per_frame_field_tick\+\$8, was: jsl joypad_sequence_matcher\norg per_frame_field_tick\+\$8    ; \$8E:E426\n/, 'hooks say where they are, by our names');
+    assert.match(text, /\nif !CHEAT_MENU\n    play_holds_next = !CHEAT_MENU_AT/, 'the held extras chain to the cheat menu only when it is in');
+    assert.match(text, /\n;     asar party\.asm rom\.sfc\n/, "Asar writes the checksum");
+    assert.doesNotMatch(text, /Other changed bytes/, 'every byte is told');
+    const apply = (edit: (t: string) => string) => {
+        const dir = mkdtempSync(join(require('node:os').tmpdir(), 'party-asar-'));
+        for (const f of files) { mkdirSync(dirname(join(dir, f.path)), { recursive: true }); writeFileSync(join(dir, f.path), f === files[0] ? edit(f.text) : f.text); }
+        writeFileSync(join(dir, 'r.sfc'), rom);
+        const r = spawnSync('asar', [join(dir, 'party.asm'), join(dir, 'r.sfc')], { encoding: 'utf8', timeout: 60_000 });
+        assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+        return readFileSync(join(dir, 'r.sfc'));
+    };
+    assert.ok(Buffer.from(apply((t) => t)).equals(Buffer.from(out)));
+    const ids = [...text.matchAll(/^!(\w+) = 1 +; /gm)].map((m) => m[1]);
+    for (const id of ids) apply((t) => t.replace(`!${id} = 1 `, `!${id} = 0 `));
+    const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));
+    assert.ok(Buffer.from(none).equals(Buffer.from(rom)), 'every switch off: the unchanged ROM');
 });
 
 test("a body's run: its walk times the Boy's run over his walk; no running keeps the walk", { skip }, () => {

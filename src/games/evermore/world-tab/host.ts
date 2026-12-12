@@ -172,12 +172,12 @@ export function handleWorldMessage(msg: { command: string; [k: string]: unknown 
                 deps.post({ command: answer, view });
             } else {
                 if (!deps.deliver) throw new Error('No emulator to play in.');
-                const { value: { res, image }, pieces } = journaled(() => {
+                const { value: { res, image }, pieces, features } = journaled(() => {
                     const res = randomize(entry.rom, msg);
                     // The build menu's start and extras (play-start).
                     return { res, image: withPlayMenu(res.image, msg) };
                 });
-                const asar = evermoreAsar(`World: ${res.chaos ? `door seed ${res.seed}` : 'vanilla doors through the 4th MB'}`, ['Built by the Everscript World tab (door randomizer).', extrasText(playPick(msg))], pieces);
+                const asar = evermoreAsar(`World: ${res.chaos ? `door seed ${res.seed}` : 'vanilla doors through the 4th MB'}`, ['Built by the Everscript World tab (door randomizer).', extrasText(playPick(msg))], pieces, features);
                 const staged = deps.deliver(image, String(msg.name || 'evermore-doors').replace(/[^\w.-]+/g, '_'), target, asar);
                 deps.post({ command: answer, staged, target, seed: res.chaos ? res.seed : undefined });
             }

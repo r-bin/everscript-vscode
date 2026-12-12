@@ -4,7 +4,7 @@
 // the host reads the cheat menu's .asm and its names (host.ts). Facts and evidence: README.md.
 
 import { hiromFileOffset as fileOf } from '../../../platform';
-import { assembleTold, notePiece } from '../../../platform/snes/patch-journal';
+import { assembleTold, inFeature, notePiece } from '../../../platform/snes/patch-journal';
 
 import { PLAY_STARTS } from './menu';
 import type { PlayPick } from './menu';
@@ -57,7 +57,7 @@ export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly num
     // A script pointer: the offset from $92:8000, three bytes.
     const offset = enter - 0x928000;
     patch(rom, BRIAN_ENTER, [0, 0, 0], [offset & 0xff, (offset >> 8) & 0xff, offset >> 16]);
-    notePiece({ kind: 'data', at: BRIAN_ENTER, bytes: [offset & 0xff, (offset >> 8) & 0xff, offset >> 16], title: "Brian's room's enter script pointer: to the script above",
+    notePiece({ kind: 'data', at: BRIAN_ENTER, bytes: [offset & 0xff, (offset >> 8) & 0xff, offset >> 16], title: "Brian's room's enter script pointer: to its new enter script, behind the start",
         why: 'Script pointers are three bytes, the offset from $92:8000.' });
 }
 
@@ -83,11 +83,15 @@ export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | n
     const rom = Uint8Array.from(source);
     const intro = rom.subarray(fileOf(INTRO_FIRST_CODE), fileOf(INTRO_FIRST_CODE) + 5);
     const inBrians = intro[0] === 0x22 && intro[3] === START_ROOMS.brian.room && intro[4] === 0;
-    if (pick.start !== 'vanilla' && !(pick.start === 'brian' && inBrians && !prelude.length)) writeStart(rom, START_ROOMS[pick.start], prelude);
-    if (pick.skipIntro && rom[fileOf(INTRO_SKIP_GATE) + 4] === 0x0c) letStartSkipIntro(rom);
-    let out = pick.cheats && code ? addCheatMenu(rom, code) : rom;
+    if (pick.start !== 'vanilla' && !(pick.start === 'brian' && inBrians && !prelude.length)) {
+        const name = PLAY_STARTS.find((s) => s.id === pick.start)?.name ?? pick.start;
+        inFeature({ id: 'START', name: `Start: ${name}`, about: `a new game begins in ${name} instead of the intro${prelude.length ? ', after the tab\'s script hands things out' : ''}` },
+            () => writeStart(rom, START_ROOMS[pick.start as keyof typeof START_ROOMS], prelude));
+    }
+    if (pick.skipIntro && rom[fileOf(INTRO_SKIP_GATE) + 4] === 0x0c) inFeature({ id: 'SKIP_INTRO', name: 'Start skips the intro', about: 'also without a save' }, () => letStartSkipIntro(rom));
+    let out = pick.cheats && code ? inFeature({ id: 'CHEAT_MENU', name: 'Cheat menu', about: 'hold L and R in the field' }, () => addCheatMenu(rom, code)) : rom;
     const held = { flags: (pick.invincible ? HOLD_INVINCIBLE : 0) | (pick.noclip ? HOLD_NOCLIP : 0), atlas: !!pick.atlas, ring: pick.jaguar === true };
-    if (code && (held.flags || held.atlas || held.ring)) out = addHolds(out, code, held);
+    if (code && (held.flags || held.atlas || held.ring)) out = inFeature({ id: 'HOLDS', name: 'Held extras', about: `${heldText(held)}, set again every field frame` }, () => addHolds(out, code, held));
     return out;
 }
 
@@ -148,6 +152,9 @@ export function addCheatMenu(rom: Uint8Array, menu: CheatMenu): Uint8Array {
 
 /** The held extras' bits (holds.asm `holds_flags`): +$10 bit $02 invincible, +$11 bit $04 no clip, as one word. */
 const HOLD_INVINCIBLE = 0x0002, HOLD_NOCLIP = 0x0400;
+/** The held extras in words. */
+const heldText = (held: { flags: number; atlas: boolean; ring?: boolean }): string =>
+    [held.ring && 'the Jaguar Ring', held.flags & HOLD_INVINCIBLE && 'invincible', held.flags & HOLD_NOCLIP && 'no clip', held.atlas && 'the Atlas glitch'].filter(Boolean).join(', ');
 /** Where holds.asm goes: the end of the cheat menu's bank. */
 export const HOLDS_AT = 0xfff000;
 
@@ -163,9 +170,14 @@ export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number;
     set('holds_atlas', held.atlas ? 1 : 0);
     set('holds_ring', held.ring ? 1 : 0);
     const out = intoMb4(rom, bytes, HOLDS_AT, BANK - (HOLDS_AT & 0xffff), 'The held extras');
-    const asked = [held.ring && 'the Jaguar Ring', held.flags & HOLD_INVINCIBLE && 'invincible', held.flags & HOLD_NOCLIP && 'no clip', held.atlas && 'the Atlas glitch'].filter(Boolean).join(', ');
-    notePiece({ kind: 'code', at: HOLDS_AT, bytes: [...bytes], source, title: `The held extras (${asked}): set again every field frame`,
-        why: 'The game rebuilds these bits and stats, so holding them once is not enough. holds_flags, holds_atlas and holds_ring say which.' });
+    const told = {
+        ...source,
+        settings: { holds_flags: 'bits for the Boy and the Dog: $0002 invincible, $0400 no clip', holds_atlas: '1: the Atlas glitch (stats overflowed, invincible)', holds_ring: '1: the Jaguar Ring (run without it in the inventory)' },
+        // Chained before the cheat menu: without it, the game's tick.
+        otherwise: (next === FIELD_TICK ? {} : { play_holds_next: FIELD_TICK }) as Record<string, number>,
+    };
+    notePiece({ kind: 'code', at: HOLDS_AT, bytes: [...bytes], source: told, title: `The held extras (${heldText(held)}): set again every field frame`,
+        why: 'The game rebuilds these bits and stats, so holding them once is not enough.' });
     hookFieldTick(out, next, labels.get('play_holds')!, 'play_holds sets the extras, then goes on to what the loop called before (play_holds_next).');
     return out;
 }

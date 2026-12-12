@@ -9,6 +9,7 @@ import type { VmFrame } from '../../maps/animation-vm';
 import { notePiece } from '../../../../platform/snes/patch-journal';
 import type { PieceSource } from '../../../../platform/snes/asar-patch';
 import { assembleSource, EMPTY_ROM, fill, FOURTH_MB, jsl, nops, patch, word } from './patch';
+import type { PartyAsm } from './rom';
 
 /** The animations a body is read from (records in bank $C4; 0 for none), and its palette (bank $90). */
 export interface BodySource { palette: number; stand: number; walk: number; attack: number; hurt: number }
@@ -143,7 +144,7 @@ const WALK_HOOK: readonly [bus: number, was: number[], label: string, rest: numb
  * Writes the looks into `rom` at `at` in the empty ROM. When not even the fewest poses fit there, behind the
  * two-player code with many different bodies, they go into a 4th MB. Returns the ROM: `rom`, or the longer copy.
  */
-export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number): Uint8Array {
+export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number): Uint8Array {
     if (placeLooks(rom, looks, asm, at, EMPTY_ROM.end)) return rom;
     const grown = new Uint8Array(FOURTH_MB.size).fill(EMPTY_ROM.filler);
     grown.set(rom);
@@ -151,8 +152,8 @@ export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: n
     return grown;
 }
 
-function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number, end: number): boolean {
-    const symbols = new Map<string, number>(), tables = 2 * (looks.colors.length + looks.bodies.length);
+function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number, end: number): boolean {
+    const symbols = new Map<string, number>(asm.shared), tables = 2 * (looks.colors.length + looks.bodies.length);
     symbols.set('COLORS', at);
     symbols.set('BODIES', at + 2 * looks.colors.length);
     symbols.set('BODY_BANK', at & 0xff0000);
@@ -160,7 +161,7 @@ function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number, e
     let code: number[] = [], data: number[] = [], pointers: number[] = [], source: PieceSource | null = null;
     for (const detail of DETAILS) {
         for (const [name, value] of Object.entries(layoutOf(detail))) symbols.set(name, value);
-        ({ code, source } = assembleSource('boy-body.asm', asm, at + tables, symbols));
+        ({ code, source } = assembleSource('boy-body.asm', asm.boyBody, at + tables, symbols));
         const from = at + tables + code.length;
         const placed = new Map<string, number>();
         data = [];
@@ -185,7 +186,7 @@ function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: string, at: number, e
         why: 'Read from the ROM by boy-body.ts (bodyTable); the layout is the one boy-body.asm names (WALKS, ATTACKS, HURT, STEPS, WALK_STEP, RUN_STEP).' });
     for (const [bus, was, label, rest] of looks.bodySpeed ? [...HOOKS, WALK_HOOK] : HOOKS) {
         patch(rom, bus, was, [...jsl(symbols.get(label)!), ...rest]);
-        notePiece({ kind: 'hook', at: bus, bytes: [...jsl(symbols.get(label)!), ...rest], title: `The Boy's body: to ${label}` });
+        notePiece({ kind: 'hook', at: bus, bytes: [...jsl(symbols.get(label)!), ...rest], title: `The Boy's body: to ${label}`, mx: 0 });
     }
     return true;
 }

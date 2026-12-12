@@ -12,6 +12,7 @@
   "tests/tools/heat-govern.test.mts",
   "tests/tools/ips.test.mts",
   "tests/tools/asar-patch.test.mts",
+  "tests/tools/evermore-asar-header.test.mts",
   "tests/tools/skins.test.mts",
   "tests/tools/c-to-rom-manifest.test.mts",
   "tests/memory/activation.test.js",

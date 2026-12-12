@@ -23,7 +23,7 @@ import { playPick } from '../play-start/menu';
 import { exportTargetOf } from '../../../core/webview/ui/export-button';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
 import { journaled } from '../../../platform/snes/patch-journal';
-import { evermoreAsar, extrasText } from '../play-start/asar';
+import { evermoreAsar, evermoreHeader, extrasText } from '../play-start/asar';
 import type { AsarPatchInput } from '../../../platform/snes/asar-patch';
 
 import { sceneOf } from './scenes';
@@ -91,7 +91,7 @@ function ringIcons(rom: Rom): PartyIndex['rings'] {
 /** The code that goes into the ROM, read when one is built. */
 export function partyAsm(): PartyAsm {
     const text = (file: string) => readFileSync(join(sourceDir(__dirname), 'model', file), 'utf8');
-    return { boyBody: text('boy-body.asm'), twoPlayers: text('two-players.asm') };
+    return { boyBody: text('boy-body.asm'), twoPlayers: text('two-players.asm'), shared: evermoreHeader().values };
 }
 
 /** Builds for the act on the stage, as the build menu asks (play-start). */
@@ -104,9 +104,9 @@ function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
         const act = Number.isInteger(msg.act) ? Number(msg.act) : 1;
         const pick = playPick(msg);
         const setup = readSetup(msg.setup);
-        const { value: { rom, report }, pieces } = journaled(() => buildPartyRom(raw, setup, act, partyAsm(), { pick, cheats: cheatMenu() }));
+        const { value: { rom, report }, pieces, features } = journaled(() => buildPartyRom(raw, setup, act, partyAsm(), { pick, cheats: cheatMenu() }));
         const about = [`Built by the Everscript Party tab: ${Math.min(2, setup.players)} player${setup.players > 1 ? 's' : ''}, played in ${ACTS[act]?.name ?? 'act ' + act}.`, extrasText(pick)];
-        reply({ report, saved: deps.deliver(rom, 'party', target, evermoreAsar('Party: the party set up in the Party tab', about, pieces)) });
+        reply({ report, saved: deps.deliver(rom, 'party', target, evermoreAsar('Party: the party set up in the Party tab', about, pieces, features)) });
     } catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
 }
 

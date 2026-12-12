@@ -7,6 +7,7 @@ import { notePiece } from '../../../../platform/snes/patch-journal';
 import { assembleSource, fill, jml, jsl, nops, patch, word } from './patch';
 import { BOY_FORM, BOY_RECOLORS, BUTTONS } from './setup';
 import type { Action, Button, PartnerButton, PartySetup, Rule } from './setup';
+import type { PartyAsm } from './rom';
 
 const BOY = 0x4e89, DOG = 0x4f37;
 
@@ -124,24 +125,25 @@ const TABLE_WHY: Record<string, string> = {
 };
 
 /** Writes the two-player mode into `rom` at `start` in the empty ROM (hook sites untouched so far); returns the first address after it. */
-export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: string, start: number): number {
+export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: PartyAsm, start: number): number {
     // The mark tells the built-in emulator to use a second controller.
-    const symbols = new Map<string, number>(), data = Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0));
+    const symbols = new Map<string, number>(asm.shared), data = Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0));
     for (const [name, words] of Object.entries(ruleTables(setup, mask))) {
         symbols.set(name, start + data.length);
         data.push(...words.flatMap(word));
     }
-    const { code, source } = assembleSource('two-players.asm', asm, start + data.length, symbols);
+    const { code, source } = assembleSource('two-players.asm', asm.twoPlayers, start + data.length, symbols);
     const end = fill(rom, start, [...data, ...code], 'The two-player code');
     notePiece({ kind: 'data', at: start, bytes: Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0)), title: `Two players: the mark "${TWO_PADS_MARK.replace(/\0+$/, '')}"`,
         why: 'Tells an emulator to plug in a second pad. The tables after it are the rules and the pad layouts, one per name; the code reads them.' });
     for (const [name, words] of Object.entries(ruleTables(setup, mask)))
         notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name] });
     notePiece({ kind: 'code', at: start + data.length, bytes: code, source, title: 'Two players: the code (docs/2p/two-player-mode.md)',
-        why: 'In the empty ROM at $81:9BDC. The tables above are its names from outside.' });
+        why: 'The tables above are its names from outside.' });
     for (const [bus, was, label, now] of HOOKS) {
         patch(rom, bus, was, now(symbols.get(label)!));
-        notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `Two players: to ${label}` });
+        // Every hook site runs with A, X and Y 16 bits (two-players.asm).
+        notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `Two players: to ${label}`, mx: 0 });
     }
     return end;
 }
