@@ -41,8 +41,7 @@
 
   // DOM Elements
   var script = (typeof window !== 'undefined' && window.SpritesScript) || null;
-  var charFilters = document.getElementById('sp-char-filters');
-  var searchInput = document.getElementById('sp-search');
+  var railEl = document.getElementById('sp-rail') || document.querySelector('.sp-rail');
   var listEl = document.getElementById('sp-list');
 
   var canvas = document.getElementById('sp-canvas');
@@ -108,66 +107,34 @@
       '<span class="sp-li-idx">' + escHtml(index) + '</span></span>';
   }
 
-  // ── Search & Filters ────────────────────────────────────────────────────────
-  if (searchInput) {
-    searchInput.addEventListener('input', function() { renderList(); });
-  }
-
-  if (charFilters) {
-    charFilters.querySelectorAll('.sp-filter-chip').forEach(function(chip) {
-      chip.addEventListener('click', function() {
-        charFilters.querySelectorAll('.sp-filter-chip').forEach(function(c) { c.classList.remove('sp-active'); });
-        chip.classList.add('sp-active');
-        charFilter = chip.dataset.filter || 'all';
-        renderList();
-      });
-    });
-  }
-
-  // ── Render List ─────────────────────────────────────────────────────────────
+  // ── Render List (shared UiCharacterPicker) ──────────────────────────────────
   function renderList() {
-    if (!listEl) return;
-    listEl.innerHTML = '';
-    var q = (searchInput && searchInput.value ? searchInput.value.toLowerCase().trim() : '');
-
-    var chipAll = document.querySelector('.sp-filter-chip[data-filter="all"]');
+    if (!railEl || typeof UiCharacterPicker === 'undefined') return;
     var chars = getCharacters();
-    if (chipAll && chars && chars.length) {
-      chipAll.textContent = 'All (' + chars.length + ')';
-    }
-
-    if (!chars || chars.length === 0) {
-      var emptyEl = document.createElement('div');
-      emptyEl.className = 'sp-empty-notice';
-      emptyEl.innerHTML = '<strong>No characters loaded.</strong><br><span style="opacity:0.75">No Secret of Evermore ROM in the ROM library. Add your own with Everscript: Switch ROM.</span>';
-      listEl.appendChild(emptyEl);
-      return;
-    }
-
-    chars.forEach(function(c) {
-      if (!c) return;
+    var items = chars.filter(Boolean).map(function(c) {
       var disp = c.disposition || {};
-      if (charFilter === 'enemies' && !disp.hostile) return;
-      if (charFilter === 'npcs' && disp.hostile) return;
-      if (charFilter === 'heroes' && c.id !== 0 && c.id !== 1) return;
-
-      var nameStr = (c.name || '').toLowerCase();
-      var idStr = String(c.id);
-      var snesStr = (c.snesHex || '').toLowerCase();
-
-      if (q && !nameStr.includes(q) && idStr !== q.replace(/^#/, '') && !snesStr.includes(q)) return;
-
-      var li = document.createElement('li');
-      li.className = 'sp-list-item' + (c.id === selectedCharId ? ' sp-selected' : '') + (c.noVisuals ? ' sp-li-novis' : '');
-      li.dataset.id = String(c.id);
-      li.title = (c.snesHex ? 'Record ' + c.snesHex : '') + (c.noVisuals ? '\nNo visuals: none of its own animations shows a sprite (death is the shared dust puff)' : '');
-      // Two square boxes per row, filled or empty, so every name starts at the same x.
-      var box = function(src, title) { return '<span class="sp-li-thumb" title="' + title + '">' + (src ? '<img src="' + src + '" alt="">' : '') + '</span>'; };
-      var thumbs = '<span class="sp-li-thumbs">' + box(c.thumbs && c.thumbs.s, 'south') + box(c.thumbs && c.thumbs.e, 'east') + '</span>';
-      li.innerHTML = thumbs + twoLineHtml(c.name || '#' + c.id, '#' + c.id, c.noVisuals ? '<span class="sp-li-tag">no visuals</span>' : '');
-
-      li.addEventListener('click', function() { selectCharacter(c.id); });
-      listEl.appendChild(li);
+      var cat = (c.id === 0 || c.id === 1) ? 'hero' : (disp.hostile ? 'enemy' : 'npc');
+      return {
+        id: String(c.id),
+        index: c.id,
+        indexLabel: '#' + c.id,
+        name: c.name || '#' + c.id,
+        category: cat,
+        thumbs: [c.thumbs && c.thumbs.s || null, c.thumbs && c.thumbs.e || null],
+        tip: (c.snesHex ? 'Record ' + c.snesHex : '') + (c.noVisuals ? '\nNo visuals: none of its own animations shows a sprite (death is the shared dust puff)' : ''),
+        tag: c.noVisuals ? 'no visuals' : '',
+        searchText: c.snesHex || '',
+        dim: !!c.noVisuals,
+      };
+    });
+    UiCharacterPicker.renderCharacterPicker(railEl, {
+      items: items,
+      selectedId: String(selectedCharId),
+      layout: 'list',
+      filter: charFilter,
+      noItemsText: 'No characters loaded. No Secret of Evermore ROM in the ROM library. Add your own with Everscript: Switch ROM.',
+      onFilterChange: function(f) { charFilter = f; },
+      onPick: function(item) { selectCharacter(Number(item.id)); },
     });
   }
 
@@ -186,10 +153,8 @@
     if (c.id !== prevCharId) setHomePalette(0);
 
     // Update list selection highlight
-    if (listEl) {
-      listEl.querySelectorAll('.sp-list-item').forEach(function(el) {
-        el.classList.toggle('sp-selected', parseInt(el.dataset.id) === selectedCharId);
-      });
+    if (railEl && typeof UiCharacterPicker !== 'undefined') {
+      UiCharacterPicker.selectCharacterPickerItem(railEl, String(selectedCharId));
     }
 
     // Header info

@@ -1309,6 +1309,12 @@ endif
     lda.w P2
     eor.w #OTHER
     sta.w P2
+if CAMERA
+else
+    eor.w #OTHER        ; camera stays on player 1 when no camera button is set
+    tay
+    jsr camera_switch
+endif
     jsr stop_charging
     bra chime
 

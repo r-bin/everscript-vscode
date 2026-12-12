@@ -8,6 +8,8 @@ import type { FormId, Ring } from './setup';
 export interface PaletteEntry { index: number; addr: number; addrHex: string; owners: string[]; colors: number[] }
 export interface PartyForm extends FormFacts {
     id: FormId;
+    charIndex: number;
+    category: 'hero' | 'enemy' | 'npc';
     group: 'Party' | 'Creatures' | 'People';
     uri: string;
     tag: string;

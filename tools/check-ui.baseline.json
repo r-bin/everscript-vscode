@@ -307,7 +307,7 @@
    "hex": 34
   },
   "src/games/evermore/sprites/webview/sprites-view/01-state.js": {
-   "inlineStyle": 2
+   "inlineStyle": 1
   },
   "src/games/evermore/sprites/webview/sprites-view/04-palettes.js": {
    "inlineStyle": 3

@@ -1,14 +1,16 @@
-// Ownership: the Party tab's page: state, shared palette picker mounting, live sprite recoloring,
-// dual splitters, compact blurred overlay drawers, and events.
-// HTML builders live in party-view.dom.ts; ROM pictures arrive via `partyIndex` (../host.ts).
+// Ownership: the Party tab's page: state, shared Character & Palette picker mounting, live sprite
+// recoloring, dual splitters, compact blurred overlay drawers, and events.
+// HTML builders live in party-view.dom.ts; ROM data arrives via `partyIndex` (../host.ts).
 // Bundled by tools/bundle-pages.mts as dist/webview/party-tab.js (global PartyTab).
 
 import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
-import { renderIndexedSprite, renderPalettePicker, resetPalettePickerFilter } from '../../../../core/webview/ui/palette-picker.dom';
+import { renderCharacterPicker } from '../../../../core/webview/ui/character-picker.dom';
+import type { CharacterFilter, CharacterItem } from '../../../../core/webview/ui/character-picker';
+import { renderIndexedSprite, renderPalettePicker } from '../../../../core/webview/ui/palette-picker.dom';
 import type { PaletteItem } from '../../../../core/webview/ui/palette-picker';
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, PRESETS, readSetup, ringsFor, setMemberForm, TAB_PLAYERS, VANILLA_DOG, withRuleSet, withSelect } from '../model/setup';
-import type { Action, Button, PartyRules, PartySetup, Ring, Role, RuleSet } from '../model/setup';
-import { actsHtml, esc, formListHtml, formOf, infoPopHtml, joinButton, leftOut, normalizePage, notesOf, rulesHtml, sideHtml, stageHtml } from './party-view.dom';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, PRESETS, readSetup, ringsFor, ruleSetOf, setMemberForm, TAB_PLAYERS, VANILLA_DOG, withRuleSet, withSelect } from '../model/setup';
+import type { Action, Button, PartyRules, Ring, Role, RuleSet } from '../model/setup';
+import { boardHtml, esc, formOf, infoPopHtml, joinButton, leftOut, notesOf, rulesHtml, sideHtml, stageHtml, usesBoyColors } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
 
 const LEFT = { min: 210, max: 360, start: 256 };
@@ -21,10 +23,12 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     if (!pane || !pane.dataset || pane.dataset.ptyBound) return;
     pane.dataset.ptyBound = '1';
     const $ = (id: string) => document.getElementById(id)!;
-    const v: View = { setup: readSetup(null), index: null, sel: 1, act: 1, page: 'form', query: '' };
-    let undo: PartySetup | null = null, requested = false, loaded = false, noRom = '';
+    const v: View = { setup: readSetup(null), index: null, sel: 1, act: 1, page: 'form' };
+    let requested = false, loaded = false, noRom = '';
     let compact = false, openDrawer: 'left' | 'right' | null = null, infoOpen = false;
     let leftW = LEFT.start, sideW = SIDE.start;
+    let charFilter: CharacterFilter = 'all', charQuery = '';
+    let palFilter: 'default' | 'all' = 'default', palQuery = '';
 
     function syncLayout(): void {
         const w = pane!.getBoundingClientRect().width;
@@ -54,6 +58,14 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         applyDrawers();
     }
 
+    function updateInfo(): void {
+        const notes = notesOf(v), problems = notes.filter((n) => n.level === 'problem').length;
+        const infoBtn = $('pty-info');
+        infoBtn.textContent = problems ? `⚠ ${problems}` : notes.length > 1 ? `ⓘ ${notes.length}` : 'ⓘ';
+        infoBtn.classList.toggle('is-warn', problems > 0);
+        if (infoOpen) $('pty-info-pop').innerHTML = infoPopHtml(v);
+    }
+
     function setInfo(open: boolean): void {
         infoOpen = open;
         const pop = $('pty-info-pop'), btn = $('pty-info');
@@ -69,11 +81,9 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     function recolorSprites(): void {
         pane!.querySelectorAll<HTMLImageElement>('img[data-pty-recolor]').forEach((img) => {
             const [mi, ai] = img.dataset.ptyRecolor!.split(':').map(Number);
-            const m = v.setup.members[mi];
-            const formId = m?.forms[ai];
-            const f = formId ? formOf(v, formId) : null;
+            const m = v.setup.members[mi], formId = m?.forms[ai], f = formId ? formOf(v, formId) : null;
             if (!f?.indexed) return;
-            const colors = m.role === 'boy' && mi === 0 ? v.setup.boyColors : v.setup.dogColors[ai];
+            const colors = usesBoyColors(v.setup, mi) ? v.setup.boyColors : v.setup.dogColors[ai];
             if (!colors) return;
             const count = formId === BOY_FORM ? BOY_COLOR_COUNT : DOG_COLOR_COUNT;
             const uri = renderIndexedSprite(f.indexed, colors, f.baseColors, count);
@@ -81,16 +91,24 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         });
     }
 
+    function renderCenter(): void {
+        $('pty-stage').innerHTML = noRom
+            ? `<div class="pty-empty">${esc(noRom)} <button type="button" class="pty-btn" id="pty-switch-rom">Switch ROM…</button></div>`
+            : stageHtml(v);
+        $('pty-board').innerHTML = boardHtml(v);
+        recolorSprites();
+    }
+
     function defaultPalAddrs(): Set<number> {
         const out = new Set<number>();
         const m = v.setup.members[v.sel], formId = m.forms[v.act], f = formOf(v, formId);
         if (f?.palAddr) out.add(f.palAddr & 0xffff);
-        if (m.role === 'boy' && formId === BOY_FORM && v.index?.palettes && v.index.colors) {
+        if (formId === BOY_FORM && v.index?.palettes && v.index.colors) {
             const known = new Set([...v.index.colors.all.map((c) => c.join()), v.index.colors.badBoy.join()]);
             for (const p of v.index.palettes) {
                 if (known.has(p.colors.slice(0, BOY_COLOR_COUNT).join())) out.add(p.addr & 0xffff);
             }
-        } else if (v.index?.forms) {
+        } else if (formId.startsWith('dog:') && v.index?.forms) {
             for (const form of v.index.forms) {
                 if (form.id.startsWith('dog:') && form.palAddr) out.add(form.palAddr & 0xffff);
             }
@@ -98,13 +116,54 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         return out;
     }
 
+    function mountCharacters(): void {
+        const mount = document.getElementById('pty-char-mount');
+        if (!mount) return;
+        const m = v.setup.members[v.sel];
+        const items: CharacterItem[] = (v.index?.forms ?? []).map((f) => ({
+            id: f.id,
+            index: f.charIndex,
+            indexLabel: f.tag || `#${Math.floor(f.charIndex)}`,
+            name: f.name,
+            category: f.category,
+            thumbs: [f.uri],
+            tip: `${f.name} (${f.tag || '#' + Math.floor(f.charIndex)})`,
+            searchText: f.id,
+        }));
+        renderCharacterPicker(mount, {
+            items,
+            selectedId: m.forms[v.act],
+            layout: 'grid',
+            filter: charFilter,
+            query: charQuery,
+            placeholder: 'Search name or #index…',
+            noItemsText: 'Load a ROM to see the bodies.',
+            emptyText: 'No characters match.',
+            onFilterChange: (f) => { charFilter = f; },
+            onQueryChange: (q) => { charQuery = q; },
+            onPick: (item) => {
+                setMemberForm(v.setup.members[v.sel], v.act, item.id);
+                // Keep custom colors at matching length if switching between Boy (11) and custom body (15).
+                if (usesBoyColors(v.setup, v.sel) && v.setup.boyColors) {
+                    const f = formOf(v, item.id);
+                    const need = item.id === BOY_FORM ? BOY_COLOR_COUNT : DOG_COLOR_COUNT;
+                    if (v.setup.boyColors.length !== need) {
+                        const base = f?.baseColors ?? v.index?.colors?.own ?? Array(15).fill(0);
+                        v.setup.boyColors = Array.from({ length: need }, (_, i) => v.setup.boyColors![i] ?? base[i] ?? 0);
+                    }
+                }
+                changed();
+            },
+        });
+    }
+
     function mountPalettes(): void {
         const mount = document.getElementById('pty-pal-mount');
         if (!mount || !v.index?.palettes) return;
         const m = v.setup.members[v.sel], formId = m.forms[v.act], f = formOf(v, formId);
-        const isBoyMain = m.role === 'boy' && v.sel === 0;
+        const isBoyColors = usesBoyColors(v.setup, v.sel);
         const count = formId === BOY_FORM ? BOY_COLOR_COUNT : DOG_COLOR_COUNT;
-        const custom = isBoyMain ? v.setup.boyColors : v.setup.dogColors[v.act];
+        const custom = isBoyColors ? v.setup.boyColors : v.setup.dogColors[v.act];
         const fallback = f?.baseColors ?? v.index.colors?.own ?? Array(15).fill(0);
         const activeColors = custom ?? fallback.slice(0, count);
         const defaults = defaultPalAddrs();
@@ -124,18 +183,18 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
 
         const saveColors = (next: number[] | null, commit: boolean) => {
             const trimmed = next ? next.slice(0, count) : null;
-            if (isBoyMain) v.setup.boyColors = trimmed;
+            if (isBoyColors) v.setup.boyColors = trimmed;
             else if (m.role === 'boy') ACTS.forEach((_, a) => { v.setup.dogColors[a] = trimmed ? [...trimmed] : null; });
             else v.setup.dogColors[v.act] = trimmed;
+
+            v.setup.ruleSet = ruleSetOf(v.setup);
+            renderCenter();
             if (commit) {
-                changed();
-            } else {
-                // Live drag: update stage & act strip sprites immediately without rebuilding DOM.
-                $('pty-stage').innerHTML = noRom
-                    ? `<div class="pty-empty">${esc(noRom)} <button type="button" class="pty-btn" id="pty-switch-rom">Switch ROM…</button></div>`
-                    : stageHtml(v);
-                $('pty-acts').innerHTML = actsHtml(v);
-                recolorSprites();
+                post({ command: 'partySave', setup: v.setup });
+                $('pty-rules').innerHTML = rulesHtml(v);
+                updateInfo();
+                // Update picker selection/swatches in place so "All" filter and scroll stay untouched.
+                mountPalettes();
             }
         };
 
@@ -147,7 +206,11 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             baseColors: fallback,
             sprite: f?.indexed ?? null,
             hasCustom: !!custom,
-            swatchTip: isBoyMain ? 'Body colors 1–11 (applies across all equipped weapons)' : 'Character colors 1–15',
+            filter: palFilter,
+            query: palQuery,
+            swatchTip: formId === BOY_FORM ? 'Body colors 1–11 (applies across all equipped weapons)' : 'Character colors 1–15',
+            onFilterChange: (f) => { palFilter = f; },
+            onQueryChange: (q) => { palQuery = q; },
             onPickPalette: (item) => saveColors(item.colors, true),
             onChangeColors: (colors, commit) => saveColors(colors, commit),
             onReset: () => saveColors(null, true),
@@ -159,24 +222,13 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         const activeEl = document.activeElement as HTMLElement | null;
         const key = activeEl && pane!.contains(activeEl) ? activeEl.dataset?.key : undefined;
         v.sel = Math.min(1, Math.max(0, v.sel));
-        v.page = normalizePage(v);
-        $('pty-undo').hidden = !undo;
-
-        const notes = notesOf(v), problems = notes.filter((n) => n.level === 'problem').length;
-        const infoBtn = $('pty-info');
-        infoBtn.textContent = problems ? `⚠ ${problems}` : notes.length > 1 ? `ⓘ ${notes.length}` : 'ⓘ';
-        infoBtn.classList.toggle('is-warn', problems > 0);
-        if (infoOpen) $('pty-info-pop').innerHTML = infoPopHtml(v);
-
-        $('pty-stage').innerHTML = noRom
-            ? `<div class="pty-empty">${esc(noRom)} <button type="button" class="pty-btn" id="pty-switch-rom">Switch ROM…</button></div>`
-            : stageHtml(v);
-        $('pty-acts').innerHTML = actsHtml(v);
+        updateInfo();
+        renderCenter();
         $('pty-rules').innerHTML = rulesHtml(v);
         $('pty-side').innerHTML = sideHtml(v);
         applyDrawers();
+        mountCharacters();
         mountPalettes();
-        recolorSprites();
         if (key) pane!.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
     }
 
@@ -187,7 +239,11 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         line.classList.toggle('is-err', error);
     }
 
-    function changed(): void { post({ command: 'partySave', setup: v.setup }); render(); }
+    function changed(): void {
+        v.setup.ruleSet = ruleSetOf(v.setup);
+        post({ command: 'partySave', setup: v.setup });
+        render();
+    }
 
     pane.addEventListener('click', (ev) => {
         const t = (ev.target as Element).closest<HTMLElement>('button, [data-pty-key]');
@@ -198,10 +254,10 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         else if (t.id === 'pty-toggle-right') setDrawer('right');
         else if (t.id === 'pty-info') setInfo(!infoOpen);
         else if (t.id === 'pty-info-close') setInfo(false);
-        else if (t.id === 'pty-undo' && undo) { v.setup = undo; undo = null; changed(); }
-        else if (d.ptyRuleset && d.ptyRuleset !== v.setup.ruleSet) {
-            undo = v.setup;
-            v.setup = withRuleSet(v.setup, d.ptyRuleset as RuleSet);
+        else if (d.ptyRuleset) {
+            const set = d.ptyRuleset as RuleSet;
+            if (set === 'custom' && v.setup.ruleSet === 'custom') return;
+            v.setup = withRuleSet(v.setup, set);
             changed();
         } else if (d.ptyRuleLoot || d.ptyRuleRings) {
             const k: keyof PartyRules = d.ptyRuleLoot ? 'loot' : 'rings';
@@ -211,28 +267,23 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         else if (d.ptyWalk) { v.setup.walkOn = d.ptyWalk === 'on'; changed(); }
         else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed !== 'boy'; v.setup.bodyRuns = d.ptySpeed !== 'walk'; changed(); }
         else if (d.ptyMember) {
-            const nextSel = Number(d.ptyMember);
-            const switched = nextSel !== v.sel;
-            v.sel = nextSel;
-            if (switched) {
-                const mount = document.getElementById('pty-pal-mount');
-                if (mount) resetPalettePickerFilter(mount);
-            }
+            v.sel = Number(d.ptyMember);
             if (t.closest('#pty-info-pop')) setInfo(false);
             if (compact && t.closest('.pty-stage')) openDrawer = 'right';
             render();
         } else if (d.ptyAct) {
             v.act = Number(d.ptyAct);
-            v.sel = 1;
-            const mount = document.getElementById('pty-pal-mount');
-            if (mount) resetPalettePickerFilter(mount);
+            render();
+        } else if (d.ptyCell) {
+            const [mi, ai] = d.ptyCell.split(':').map(Number);
+            v.sel = mi;
+            v.act = ai;
+            v.page = 'form';
+            if (compact) openDrawer = 'right';
             render();
         } else if (d.ptyPage) {
             v.page = d.ptyPage as Page;
             render();
-        } else if (d.ptyForm) {
-            setMemberForm(m, v.act, d.ptyForm);
-            changed();
         } else if (d.ptyResetBody) {
             setMemberForm(m, v.act, m.role === 'boy' ? BOY_FORM : VANILLA_DOG[v.act]);
             changed();
@@ -265,9 +316,16 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (t.id === 'pty-preset') {
             const p = PRESETS.find((x) => x.id === t.value), was = v.setup;
             if (!p) { render(); return; }
-            undo = was;
-            v.setup = withRuleSet({ ...p.make(), rules: was.rules, leash: was.leash, bodySpeed: was.bodySpeed, bodyRuns: was.bodyRuns, boyColors: was.boyColors, dogColors: was.dogColors }, was.ruleSet);
-            v.setup.members.forEach((m, i) => { m.buttons = was.members[i].buttons; });
+            const next = p.make();
+            next.rules = { ...was.rules };
+            next.leash = was.leash;
+            next.walkOn = was.walkOn;
+            next.bodySpeed = was.bodySpeed;
+            next.bodyRuns = was.bodyRuns;
+            next.boyColors = was.boyColors;
+            next.dogColors = was.dogColors;
+            next.members.forEach((m, i) => { m.buttons = { ...was.members[i].buttons }; });
+            v.setup = next;
             changed();
         } else if (t.dataset.ptySelectMenu) {
             v.setup = withSelect(v.setup, t.value as Action);
@@ -279,11 +337,6 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             v.setup.members[v.sel].buttons[t.dataset.ptyButton as Button] = t.value as Action;
             changed();
         }
-    });
-
-    pane.addEventListener('input', (ev) => {
-        const t = ev.target as HTMLInputElement;
-        if (t.id === 'pty-search') { v.query = t.value; $('pty-forms').innerHTML = formListHtml(v); }
     });
 
     let started = '';

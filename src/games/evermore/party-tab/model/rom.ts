@@ -191,8 +191,12 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     const origPal = (a: number) => busU16(vanilla, entryAt(formNumber(VANILLA_DOG[a])) + 6);
     const party = setup.members.slice(0, partySize(setup)), boys = party.filter((m) => m.role === 'boy');
     // With two boys the second one lives in the Dog's place.
+    const boy = boys[0];
     const dog = party.find((m) => m.role === 'dog') ?? (party.length === 2 ? boys[1] : undefined);
-    const writtenPals = new Set<number>(setup.dogColors.flatMap((c, a) => (c && dog ? [origPal(a)] : [])));
+    const writtenPals = new Set<number>([
+        ...setup.dogColors.flatMap((c, a) => (c && dog ? [origPal(a)] : [])),
+        ...(setup.boyColors && boy ? [BOY_PALETTE] : []),
+    ]);
     inFeature(FEATURES.dogBody, () => dog?.forms.forEach((id, a) => {
         if (id === VANILLA_DOG[a] || CRASHING_BODIES.includes(id)) return;
         const form = formNumber(VANILLA_DOG[a]), own = entryOf(form);
@@ -245,12 +249,14 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     });
 
     // The Boy's body per act: his own in other colors, or somebody else's pictures.
-    const boy = boys[0];
+    const hasCustomBoyBody = !!boy?.forms.some((id) => id !== BOY_FORM);
+    const colors = setup.boyColors;
     const looks: BoyLooks = { colors: [0, ...DOG_FORMS.map(() => 0)], bodies: [null, ...DOG_FORMS.map(() => null)], bodySpeed: setup.bodySpeed,
         gait: { walk: busU16(vanilla, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.walk), run: setup.bodyRuns ? busU16(vanilla, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.run) : 0 } };
     boy?.forms.forEach((id, a) => {
         if (id === BOY_FORM) return;
         const source = bodySource(vanilla, id), recolor = BOY_RECOLORS.includes(id);
+        if (colors) source.palette = BOY_PALETTE;
         if (!recolor && !bodyTable(vanilla, source)) return;
         const form = formNumber(VANILLA_DOG[a]);
         // The stick wolf's rooms are Act 1 too.
@@ -267,15 +273,26 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     const free = setup.players > 1 ? inFeature(twoPlayers, () => putTwoPlayers(rom, setup, MASK, asm, EMPTY_ROM.start)) : EMPTY_ROM.start;
     if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free));
 
-    // The Boy's colors: written over his own palettes, so every weapon keeps its colors.
-    const colors = setup.boyColors;
+    // P1's colors: when wearing Boy, overwrite colors 1-11 across all 8 palettes (weapon colors stay);
+    // when wearing a custom body, write up to 15 colors into $90:AD0B (pointed to by `looks` above).
     if (colors && boy) inFeature(FEATURES.boyColors, () => {
+        if (hasCustomBoyBody) {
+            const at = PALETTE_BANK + BOY_PALETTE;
+            const len = Math.min(DOG_COLOR_COUNT, colors.length);
+            const old = Array.from({ length: len }, (_, i) => busU16(vanilla, at + 2 * (i + 1)));
+            if (!old.every((c, i) => c === colors[i])) {
+                colors.slice(0, len).forEach((c, i) => put(at + 2 * (i + 1), old[i], c));
+                notePiece({ kind: 'data', at: at + 2, bytes: colors.slice(0, len).flatMap(word), width: 2, title: `P1's custom body colors 1-${len} ($90:${BOY_PALETTE.toString(16).toUpperCase()})` });
+            }
+            return;
+        }
+        const len = Math.min(BOY_COLOR_COUNT, colors.length);
         for (const palette of boyPalettes(vanilla)) {
             const at = PALETTE_BANK + palette;
             const old = bodyColors(vanilla, palette);
             if (old.every((c, i) => c === colors[i])) continue;
-            colors.forEach((c, i) => put(at + 2 * (i + 1), old[i], c));
-            notePiece({ kind: 'data', at: at + 2, bytes: colors.flatMap(word), width: 2, title: `The Boy's colors 1-11 in his palette $90:${palette.toString(16).toUpperCase()}` });
+            colors.slice(0, len).forEach((c, i) => put(at + 2 * (i + 1), old[i], c));
+            notePiece({ kind: 'data', at: at + 2, bytes: colors.slice(0, len).flatMap(word), width: 2, title: `The Boy's colors 1-11 in his palette $90:${palette.toString(16).toUpperCase()}` });
         }
     });
 
@@ -297,8 +314,8 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
 
     // Player 1's buttons, whoever is controlled.
     // With two pads the game's code keeps its own, and the mode translates each pad before it.
-    // Alone, before player 2 joins, the button that hands a character to the AI switches characters as in the game.
-    const pad = setup.members[0].buttons, own = masksOf(pad), alone = own.camera === NO_CHORD && own.ai ? masksOf({ ...pad, [BUTTONS.find((b) => pad[b] === 'ai')!]: 'camera' }).camera : own.camera;
+    // Alone, before player 2 joins, the AI button (or vanilla Select when camera is P1-only) switches characters as in the game.
+    const pad = setup.members[0].buttons, own = masksOf(pad), alone = own.camera === NO_CHORD ? (own.ai ? masksOf({ ...pad, [BUTTONS.find((b) => pad[b] === 'ai')!]: 'camera' }).camera : MASK.select) : own.camera;
     const m = setup.players > 1 ? { ...masksOf(buttonsFor(0)), sniff: own.sniff, camera: alone } : own;
     const pad1 = (what: string) => `Player 1's buttons: ${what} (a pad mask, $4218 order)`;
     inFeature(FEATURES.buttons, () => {

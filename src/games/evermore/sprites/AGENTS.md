@@ -30,7 +30,7 @@ Existing exceptions (do not add more):
 - Do not port or copy code, tables or layouts from the third-party tools the root `AGENTS.md` names; derive
   from the ROM with a test (guide §3.8).
 - Keep each file under the Max LOC listed in the README's file table.
-- `webview/` load order: `palette-picker` bundle (`core/webview/ui/palette-picker.dom.ts`), `sprites-lazy.js`, `sprites-script.js`, `sprites-motion.js`,
+- `webview/` load order: `palette-picker` and `character-picker` bundles (`core/webview/ui/`), `sprites-lazy.js`, `sprites-script.js`, `sprites-motion.js`,
   then `sprites-view.js` (`src/games/evermore/memory/webview/index.ts`).
 
 ## Tests

@@ -106,31 +106,32 @@ function formsOf(rom: Rom, characters: PartyCharacter[], dogPicture: PartyDeps['
     if (boyUri) {
         const palAddr = boyChar?.weapons?.[0]?.paletteAddr || BOY_PALETTE;
         out.push({
-            id: 'boy', group: 'Party', name: 'Boy', tag: '', uri: boyUri, missing: [], palettes: 1,
+            id: 'boy', charIndex: 0, category: 'hero', group: 'Party', name: 'Boy', tag: '#0', uri: boyUri, missing: [], palettes: 1,
             palAddr, baseColors: maps.paletteBgr(rom, palAddr), indexed: encodeIndexed(rom, charRestingSprite(rom, BOY)),
         });
     }
-    for (const f of DOG_FORMS) {
+    DOG_FORMS.forEach((f, idx) => {
         const uri = dogPicture(rom, f.form);
-        if (!uri) continue;
+        if (!uri) return;
         const { sprite, palAddr } = dogRestingSprite(rom, f.form);
         out.push({
-            id: 'dog:' + f.form, group: 'Party', name: f.name, tag: '', uri, missing: [], palettes: 1,
+            id: 'dog:' + f.form, charIndex: 1 + idx * 0.01, category: 'hero', group: 'Party', name: f.name, tag: '#1', uri, missing: [], palettes: 1,
             palAddr, baseColors: maps.paletteBgr(rom, palAddr), indexed: encodeIndexed(rom, sprite),
         });
-    }
+    });
     for (const c of characters) {
         const uri = c.id === BOY || c.id === DOG ? null : picture(c);
         if (!uri) continue;
         const has = new Set((c.anims ?? []).map((a) => a.purpose));
         const palAddr = c.stats?.palette ?? maps.characterPaletteAddress(rom, c.id);
+        const hostile = !!c.disposition?.hostile;
         out.push({
-            id: 'char:' + c.id, group: c.disposition?.hostile ? 'Creatures' : 'People', name: c.name, tag: '#' + c.id, uri,
+            id: 'char:' + c.id, charIndex: c.id, category: hostile ? 'enemy' : 'npc', group: hostile ? 'Creatures' : 'People', name: c.name, tag: '#' + c.id, uri,
             missing: FORM_ANIMATIONS.filter((x) => !has.has(x)), palettes: c.stats?.palette2 ? 2 : 1,
             palAddr, baseColors: palAddr ? maps.paletteBgr(rom, palAddr) : undefined, indexed: encodeIndexed(rom, charRestingSprite(rom, c.id)),
         });
     }
-    return out;
+    return out.sort((a, b) => a.charIndex - b.charIndex);
 }
 
 function ringIcons(rom: Rom): PartyIndex['rings'] {

@@ -274,17 +274,20 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(CTX), 0, 'Nothing: X is dead');
     console.log('  ✓ two players: join, walk, rings, swap, leave');
 
-    // The Vanilla rule set, the least code: X opens the partner's menu for the own pad, Start while walking swaps, Select takes the camera.
+    // The Vanilla rule set, the least code: X opens the partner's menu for the own pad, Start while walking swaps, camera only follows P1.
     start(withRuleSet(preset('coop'), 'vanilla'), 1);
     join();
     run(5, MASK.x); run(60);
     assert.deepStrictEqual(ring(), [DOG, 2], "Vanilla: player 1's X opens the Dog's menu, steered by player 1");
     run(5, MASK.y); run(80);
     assert.strictEqual(word(CTX), 0, 'and player 1 closes it');
+    run(5, 0, MASK.select); run(60);
+    assert.strictEqual(word(CONTROLLED), BOY, 'Vanilla: player 2 Select does not take the camera away from P1');
     run(3, 0, LEFT); run(4); run(5, 0, MASK.start); run(40);
     assert.strictEqual(word(P2), BOY, 'Start while walking swaps, nobody leaves');
+    assert.strictEqual(word(CONTROLLED), DOG, 'camera stays on player 1 (now the Dog)');
     run(5, MASK.select); run(60);
-    assert.strictEqual(word(CONTROLLED), DOG, "player 1's Select takes the camera to the own character, now the Dog");
+    assert.strictEqual(word(CONTROLLED), DOG, 'Select stays on player 1 in Vanilla');
     console.log('  ✓ two players: the Vanilla rule set');
 
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.

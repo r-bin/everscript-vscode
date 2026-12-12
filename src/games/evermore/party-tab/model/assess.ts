@@ -33,7 +33,13 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
     if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera follows one of them, and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true);
     if (s.players > 1 && (Object.keys(VANILLA_RULES) as (keyof PartyRules)[]).some((k) => s.rules[k] !== VANILLA_RULES[k])) add('code', null, 'Own rules for looting, ring menus or the partner button.', 'docs/2p/two-player-mode.md', true);
     if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength, bite and sniffing. Scripts still see the Dog.", 'docs/2p/two-boys.md', true);
-    if (s.boyColors && boys) add('data', theBoy, "The Boy's own colors, in every act: written over his palettes (one without a weapon, one per kind of weapon), so each weapon keeps its colors. A dark room still darkens him as in the game.", 'knowledge: BOY_WEAPON_TABLE', true);
+    if (s.boyColors && boys) {
+        const customBoy = party[theBoy]?.forms[0] !== BOY_FORM;
+        add('data', theBoy, customBoy
+            ? "P1's own colors on the chosen body: written into $90:AD0B so the body wears this palette."
+            : "The Boy's own colors, in every act: written over his palettes (one without a weapon, one per kind of weapon), so each weapon keeps its colors. A dark room still darkens him as in the game.",
+            'knowledge: BOY_WEAPON_TABLE', true);
+    }
     const coloredDogActs = ACTS.filter((_, a) => s.dogColors?.[a]).map((a) => a.name);
     if (coloredDogActs.length && theDog >= 0) add('data', theDog, `The Dog's own colors in ${list(coloredDogActs)}: written over that act's Dog palette in bank $90.`, 'knowledge: dog_load_form', true);
     if (dogs > 1) add('code', null, `${dogs} Dogs: the game has one Dog record and one form at a time, so they would share it.`, 'docs/2p/features.md');

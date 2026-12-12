@@ -12,12 +12,12 @@ hooks). Derived from the US ROM alone; nothing comes from another patch. Address
 | Player 2, inside | Tap Start while standing | Swaps the two characters, when both stand free |
 | Player 2, inside | A direction, then Start (Default; Vanilla: a tap, it swaps) | Leaves at once; the Dog's AI walks on that way ([below](#handing-the-dog-to-the-ai)) |
 | Player 2, inside | Hold Start for a second | Leaves; the AI takes over, player 1 gets the camera |
-| Either | Select (*Vanilla* rule set) | The camera goes to the own character, as in the game |
+| Either | Select (*Vanilla* rule set) | Does nothing; camera stays with player 1 (including after Start swaps characters) |
 | Player 1 | Select (*Default* rule set) | Hands the own character to the AI and takes it back; the camera goes to player 2 meanwhile. Before player 2 joins it switches characters as in the game |
 | Player 2 | Select (*Default* rule set) | Joins and leaves, like Start |
 | Either | The other buttons | As in the game, for the own character |
 
-The tab's rule set decides the rest: **Vanilla** is the game's rules and minimal two-player code (X opens the partner's menu and you steer it; Dog bodies and character colors can still be themed), **Default** adds convenience features (Select hands to the AI, the partner steers the menu X opens, a direction and Start leaves), **Custom** unlocks experimental choices (rules, roles, single Boy body, buttons per player, locked rings). Until player 2 joins the game plays as with one player.
+The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (camera follows P1 only, X opens the partner's menu and you steer it), **Default** resets to convenience features (Select hands to the AI, the partner steers the menu X opens, a direction and Start leaves), and **Custom** reflects any modified rule, body, palette, button, or ring. Until player 2 joins the game plays as with one player.
 
 ### Only the code a setup uses
 

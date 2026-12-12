@@ -16,12 +16,16 @@ export interface PalettePickerOptions {
     baseColors?: readonly number[];
     sprite?: IndexedSprite | null;
     hasCustom?: boolean;
+    filter?: 'default' | 'all';
+    query?: string;
     swatchTip?: string;
     ids?: PalettePickerIds;
     emptyText?: string;
     onPickPalette?: (item: PaletteItem) => void;
     onChangeColors?: (colors: number[], commit: boolean) => void;
     onReset?: () => void;
+    onFilterChange?: (filter: 'default' | 'all') => void;
+    onQueryChange?: (query: string) => void;
 }
 
 interface RootState {
@@ -110,7 +114,8 @@ function bindRoot(root: HTMLElement): void {
         if (d.uiPalFilter === 'default' || d.uiPalFilter === 'all') {
             if (st.filter === d.uiPalFilter) return;
             st.filter = d.uiPalFilter;
-            renderPalettePicker(root, st.opts);
+            st.opts.onFilterChange?.(st.filter);
+            renderPalettePicker(root, { ...st.opts, filter: st.filter, query: st.query });
         } else if (d.uiPal === 'reset') {
             st.opts.onReset?.();
         } else if (d.uiPalTile !== undefined) {
@@ -136,6 +141,7 @@ function bindRoot(root: HTMLElement): void {
         if (!st || !(t instanceof HTMLInputElement)) return;
         if (t.dataset.uiPal === 'search') {
             st.query = t.value;
+            st.opts.onQueryChange?.(st.query);
             renderGridOnly(root, st);
         } else if (t.dataset.uiPalSwatch !== undefined) {
             emitColor(t, false);
@@ -153,6 +159,7 @@ function renderGridOnly(root: HTMLElement, st: RootState): void {
     const grid = root.querySelector<HTMLElement>('[data-ui-pal="grid"]');
     const status = root.querySelector<HTMLElement>('[data-ui-pal="status"]');
     if (!grid) return;
+    const scroll = grid.scrollTop;
 
     const defaults = opts.items.filter((p) => p.isDefault);
     let base = st.filter === 'default' && defaults.length ? defaults : opts.items;
@@ -183,6 +190,7 @@ function renderGridOnly(root: HTMLElement, st: RootState): void {
             `<span class="ui-pal-name">${escHtml(p.label)}</span>` +
             `</button>`;
     }).join('');
+    grid.scrollTop = scroll;
 }
 
 /**
@@ -197,8 +205,8 @@ export function renderPalettePicker(root: HTMLElement, opts: PalettePickerOption
     }
     const prev = ROOT_STATE.get(root);
     const st: RootState = {
-        filter: prev?.filter ?? 'default',
-        query: prev?.query ?? '',
+        filter: opts.filter ?? prev?.filter ?? 'default',
+        query: opts.query ?? prev?.query ?? '',
         opts,
         shown: [],
     };

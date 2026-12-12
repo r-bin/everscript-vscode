@@ -1,28 +1,26 @@
 # party-tab/ — Party tab
 
-The radar panel's **Party** tab: configure a two-player party with a rule set (Vanilla, Default, Custom),
-shared two-player rules, Dog bodies per act, Boy/Dog colors via the shared `UiPalettePicker` (`core/webview/ui/palette-picker.*`),
-and in Custom: roles, a single body for the Boy, pad buttons, and ring menus. Its Export button builds what of the setup the game can do with changed tables, the Boy's
+The radar panel's **Party** tab: configure a two-player party with non-locking rule set presets (Vanilla, Default, Custom),
+shared two-player rules, Dog bodies per act, a single Boy body, Boy/Dog/custom-body colors via the shared `UiPalettePicker` (`core/webview/ui/palette-picker.*`),
+index-ordered body selection via `UiCharacterPicker` (`core/webview/ui/character-picker.*`), roles, pad buttons, and ring menus. Its Export button builds what of the setup the game can do with changed tables, the Boy's
 body and the two-player code, and the header `ⓘ` popover marks what the ROM leaves out. The co-op part: how it plays and every hook in
 [two-player-mode.md](../../../../docs/2p/two-player-mode.md), the research in [docs/2p/](../../../../docs/2p/README.md).
 
 | Part | What |
 |---|---|
-| Header | Slim bar: compact drawer toggles (`Settings`, `P1`/`P2`), `Undo` (when active), build-notes `ⓘ` popover, and the shared build button (`play-start`: starts and extras) |
-| General settings (left) | **Rule set** (`Vanilla` / `Default` / `Custom`), **Preset**, and rules (read-only summary in Vanilla/Default; single-line controls in Custom). Collapses into a blurred overlay drawer below 1050 px |
-| Center stage | Full-bleed crisp room backdrop of the picked act with clickable `P1` and `P2` sprites in live colors |
-| 5-act strip | Bottom row of the five acts showing P2's body in each act; clicking switches the stage act and selects P2 |
-| Player settings (right) | `P1` / `P2` switcher, then rule-set-appropriate tabs (`Colors` for Boy in Vanilla/Default; `Body` + `Colors` for Dog; `Character` + `Colors` + `Buttons` + `Rings` in Custom), with no inline prose (details in hover tooltips). Collapses into a blurred overlay drawer below 1050 px |
+| Header | Slim bar: compact drawer toggles (`Settings`, `P1`/`P2`), build-notes `ⓘ` popover, and the shared build button (`play-start`: starts and extras) |
+| General settings (left) | **Rule set** (`Vanilla` / `Default` / `Custom`), **Preset**, and rules (always identical and editable across rule sets, zero inline prose; explanations in hover tooltips). Collapses into a blurred overlay drawer below 1050 px |
+| Center stage | Full-bleed crisp room backdrop anchored on the walkable clearing with fixed-position clickable `P1` and `P2` sprites in live colors |
+| 2-row board | Rows are P1 and P2, columns are the 5 acts; Boy role spans all 5 acts in a single cell, Dog role has 5 per-act cells |
+| Player settings (right) | `P1` / `P2` switcher and 4 consistent tabs (`Character` + `Colors` + `Buttons` + `Rings`), using shared `UiCharacterPicker` (index-ordered) and `UiPalettePicker` (11 colors for Boy, 15 for Dog/custom body). Collapses into a blurred overlay drawer below 1050 px |
 
-**Rule sets** (`RULE_SETS`, `withRuleSet`, `allowed` in `model/setup.ts`) lock experimental features and reset them when picked;
-Undo brings the setup back. The aim: the user controls how experimental the ROM is while still being able to swap the Dog or theme characters in 1–2 clicks.
+**Rule sets** (`RULE_SETS`, `withRuleSet`, `ruleSetOf` in `model/setup.ts`) act as one-click reset presets (`Vanilla` / `Default`) and reflect whether the setup was customized (`Custom`) without locking any control.
 
-| | Vanilla | Default | Custom |
+| | Vanilla (reset) | Default (reset) | Custom |
 |---|---|---|---|
-| Rules | The game's: Select takes the camera, X opens the partner's menu and you steer, Start while walking swaps | Convenience: Select hands to the AI, partner steers X, direction + Start leaves | Any |
-| The Dog's bodies | Any (per act) | Any (per act) | Any (per act) |
-| Character colors | Boy (1–11, all weapons) & Dog (1–15, per act) | Boy & Dog | Boy & Dog |
-| The Boy's single body, roles, buttons, ring menus | The game's | The game's | Any (Boy body uses `boy-body.asm`) |
+| Camera & Rules | Camera follows P1 only (Select does not switch; Start swap keeps camera on P1), X opens partner's menu steered by you, Start+dir swaps | Select hands to AI, partner steers X, direction + Start leaves | Any modified rule |
+| Bodies & Colors | Game bodies and colors (Boy single body, Dog per act) | Game bodies and colors | Any custom body or palette (e.g. pink Raptor) |
+| Roles, buttons, ring menus | Game defaults | Game defaults | Any |
 
 A stored setup without a rule set (older than v0.565.0) reads as Custom, so nothing in it is lost.
 
@@ -58,7 +56,7 @@ Dog hurts by touch; only a build whose Dog has a creature's body gets that chang
 | The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack |
 | Any body for the Boy, per act | Only where he is drawn (`$8F:C6C7`) each picture of his becomes the body's pose: standing, walking, attacking or hurt, by the mode word `+$16` and his facing. His own animation scripts keep running, so speed, weapons, strikes, cutscenes and waits are the game's, and bodies that cannot walk as the Dog can walk here. His pictures are `$CA:0003`-`$CB:17DC` and nobody else's, so that range tells them apart. A creature's slide is `step` commands in its own attack script, which does not run here, so
 `$8F:B05F` (the animation tick) moves the Boy by it: per attacking pose the mean step of the creature's script, through the game's mover, once per swing and not while a script holds him. Hops are not copied. Speed (Rules): *the body's* replaces the `step` command's distance (`$90:8678`) while the player walks (mode `$04`) or runs (`$0C`): its walk step, and running that times the Boy's run over his walk (Bad Boy's records: 10.5 against 6.5 quarter-pixels a tick, 1.6x); *no running* (purist) moves him at the body's walk either way; *the Boy's* writes no hook. `boy-body.ts` reads the poses from the ROM; with two players and many different bodies it keeps fewer of them |
-| The Boy's colors | One set for the whole game: colors 1-11 of each of his palettes in bank `$90` (unarmed `$AD0B` and the one per weapon kind, `BOY_WEAPON_TABLE` +4: eight in all) are written over; 12-14, the weapon's, stay. No code. Dark rooms use the game's own dark palettes (`SCRIPT_PALETTE`), so there he looks as in the game |
+| The Boy's colors | One set for the whole game: colors 1-11 of each of his palettes in bank `$90` (unarmed `$AD0B` and the one per weapon kind, `BOY_WEAPON_TABLE` +4: eight in all) are written over; 12-14, the weapon's, stay. When P1 wears a custom body (`boy-body.asm`), up to 15 colors go into `$90:AD0B` and the body reads that palette. Dark rooms use the game's own dark palettes (`SCRIPT_PALETTE`), so there he looks as in the game |
 | The Dog's colors | Per act: colors 1-15 of that act's Dog palette in bank `$90` (`dog_load_form` +6, plus Act 1's stick wolf if distinct). When paired with a custom body in the same act, `entry + 6` is pointed at that act's palette slot so other acts and wild enemies are unaffected |
 | The Boy's colors with a body, per act (Custom) | Vanilla takes them from his weapon, at two places (armed, unarmed). Both now look them up by `DOG_FORM_INDEX`, the act; a new Dog form makes him choose again. A body's palette always wins; for Bad Boy, who is only the Boy in other colors (`BOY_RECOLORS`), a script's `WEAPON_PALETTE` (dark rooms) comes first |
 | Player 1's buttons | The two configuration tables and the masks inside the input code (`BUTTON_AT`) |

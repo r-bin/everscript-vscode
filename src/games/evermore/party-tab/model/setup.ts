@@ -103,29 +103,20 @@ export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role'
 export const RECOMMENDED_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'handOver' };
 
 /**
- * How much of the game a setup may change:
- * *Vanilla*: the game's rules and minimal 2P code, while still letting the user swap the Dog or theme characters.
- * *Default*: convenience features on top of Vanilla (Select hands to AI, Partner steers X, direction+Start leaves).
- * *Custom*: experimental choices — rules, buttons, ring menus, roles, and other bodies for the Boy.
+ * Rule sets act as one-click presets and reflect whether the current setup matches them;
+ * every setting stays editable at all times.
  */
 export const RULE_SETS = {
-    vanilla: { name: 'Vanilla', tip: "The game's rules and minimal two-player code (Select takes the camera, you steer X). Still allows Dog bodies and character colors" },
-    default: { name: 'Default', tip: 'Vanilla plus convenience: Select hands to the AI, partner steers the menu X opens, direction + Start leaves' },
-    custom: { name: 'Custom', tip: 'Experimental: custom loot/ring rules, button remapping, locked rings, swapped roles, and other bodies for the Boy' },
+    vanilla: { name: 'Vanilla', tip: 'Reset to minimal two-player rules (camera follows P1 only, game bodies and buttons)' },
+    default: { name: 'Default', tip: 'Reset to recommended convenience rules (Select hands to AI, partner steers X, direction + Start leaves)' },
+    custom: { name: 'Custom', tip: 'Modified rules, bodies, palettes, buttons, or rings' },
 } as const;
 export type RuleSet = keyof typeof RULE_SETS;
 export const RULE_SET_IDS = Object.keys(RULE_SETS) as RuleSet[];
 
-/** What a rule set lets the page change. */
-export interface Allowed { rules: boolean; dogBody: boolean; colors: boolean; boyBody: boolean; roles: boolean; buttons: boolean; rings: boolean }
-export function allowed(set: RuleSet): Allowed {
-    const custom = set === 'custom';
-    return { rules: custom, dogBody: true, colors: true, boyBody: custom, roles: custom, buttons: custom, rings: custom };
-}
-
 /** The Boy's colors 1-11 (BGR555), written over each of his palettes; 12-14 are the weapon's and stay. */
 export const BOY_COLOR_COUNT = 11;
-/** The Dog's colors 1-15 (BGR555), written over an act's Dog palette in bank $90. */
+/** The Dog's colors 1-15 (BGR555), written over an act's Dog palette in bank $90 (and custom Boy bodies). */
 export const DOG_COLOR_COUNT = 15;
 
 /** Two-player party setup (`members` always holds 2: P1 and P2). */
@@ -140,9 +131,9 @@ export interface PartySetup {
     bodySpeed: boolean;
     /** With `bodySpeed`: he runs as much faster than that walk as the Boy runs faster than his own. False (purist): running moves him at the body's walk. */
     bodyRuns: boolean;
-    /** The Boy's colors 1-11 in every act (`BOY_COLOR_COUNT`), or null for his own. */
+    /** P1's custom colors (11 for Boy's body, 15 for a custom body), or null for own. */
     boyColors: number[] | null;
-    /** The Dog's colors 1-15 per act (`DOG_COLOR_COUNT`, in `ACTS` order), or null for the form's own. */
+    /** P2's colors 1-15 per act (`DOG_COLOR_COUNT`, in `ACTS` order), or null for the form's own. */
     dogColors: (number[] | null)[];
     /** With two players: player 2's join button, pressed while walking, leaves, and the Dog walks on. */
     walkOn: boolean;
@@ -169,8 +160,8 @@ export function buttonsFor(pad: number): Record<Button, Action> {
         select: 'camera', start: pad === 0 ? 'none' : 'join',
     };
 }
-/** What Select does in each rule set but Custom, where it is the pad's own choice. */
-const SELECT: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'camera', default: 'ai' };
+/** What Select does in Vanilla (P1 camera only -> none) and Default (AI toggle). */
+const SELECT: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'none', default: 'ai' };
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
 const emptyDogColors = (): (number[] | null)[] => ACTS.map(() => null);
@@ -178,7 +169,7 @@ const emptyDogColors = (): (number[] | null)[] => ACTS.map(() => null);
 const bare = (players: number, second: Member = member('dog', 1)): PartySetup => ({
     ruleSet: 'vanilla',
     players,
-    members: [member('boy', 0), second],
+    members: [{ ...member('boy', 0), buttons: { ...buttonsFor(0), select: SELECT.vanilla } }, second.role === 'dog' && second.buttons.select === 'camera' ? { ...second, buttons: { ...second.buttons, select: SELECT.vanilla } } : second],
     rules: { ...VANILLA_RULES },
     leash: false,
     bodySpeed: true,
@@ -187,51 +178,97 @@ const bare = (players: number, second: Member = member('dog', 1)): PartySetup =>
     dogColors: emptyDogColors(),
     walkOn: false,
 });
+
 /** The game as it is: one player, the AI plays the partner. Builds the vanilla ROM byte for byte. */
-export const vanillaSetup = (): PartySetup => bare(1);
+export const vanillaSetup = (): PartySetup => {
+    const s = bare(1);
+    s.members[0].buttons.select = 'camera';
+    s.members[1].buttons.select = 'camera';
+    return s;
+};
 
 const copy = (s: PartySetup): PartySetup => JSON.parse(JSON.stringify(s)) as PartySetup;
 
-/**
- * `s` under the rule set `set`: what the set does not let change goes back to what the set says.
- * Vanilla & Default keep the Dog's bodies and character colors while locking experimental rules, roles,
- * Boy bodies, buttons, and ring locks; Custom keeps everything.
- */
-export function withRuleSet(s: PartySetup, set: RuleSet): PartySetup {
-    const out = copy(s);
-    out.ruleSet = set;
-    if (set === 'custom') return out;
-    out.rules = { ...(set === 'vanilla' ? VANILLA_RULES : RECOMMENDED_RULES) };
-    out.leash = false;
-    out.walkOn = set === 'default';
-    out.bodySpeed = true;
-    out.bodyRuns = true;
-    const p2Forms = out.members[1].role === 'dog' ? out.members[1].forms : formsFor('dog');
-    out.members = [
+const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySetup => ({
+    ruleSet: set,
+    players,
+    members: [
         { role: 'boy', forms: formsFor('boy'), buttons: { ...buttonsFor(0), select: SELECT[set] }, rings: ringsFor('boy') },
-        { role: 'dog', forms: p2Forms, buttons: { ...buttonsFor(1), select: SELECT[set] }, rings: ringsFor('dog') },
-    ];
-    return out;
+        { role: 'dog', forms: formsFor('dog'), buttons: { ...buttonsFor(1), select: SELECT[set] }, rings: ringsFor('dog') },
+    ],
+    rules: { ...(set === 'vanilla' ? VANILLA_RULES : RECOMMENDED_RULES) },
+    leash: false,
+    walkOn: set === 'default',
+    bodySpeed: true,
+    bodyRuns: true,
+    boyColors: null,
+    dogColors: emptyDogColors(),
+});
+
+const signature = (s: PartySetup): string => JSON.stringify({
+    members: s.members.map((m) => ({
+        role: m.role,
+        forms: m.forms,
+        buttons: BUTTONS.map((b) => m.buttons[b]),
+        rings: m.rings,
+    })),
+    rules: {
+        loot: s.rules.loot,
+        rings: s.rules.rings,
+        partner: s.rules.partner,
+    },
+    leash: s.leash,
+    walkOn: s.walkOn,
+    bodySpeed: s.bodySpeed,
+    bodyRuns: s.bodyRuns,
+    boyColors: s.boyColors,
+    dogColors: s.dogColors,
+});
+
+const VANILLA_SIG = signature(resetForSet('vanilla', TAB_PLAYERS));
+const DEFAULT_SIG = signature(resetForSet('default', TAB_PLAYERS));
+
+/** Which rule set `s` matches (`vanilla`, `default`, or `custom` if anything was modified). */
+export function ruleSetOf(s: PartySetup): RuleSet {
+    const sig = signature(s);
+    if (sig === VANILLA_SIG) return 'vanilla';
+    if (sig === DEFAULT_SIG) return 'default';
+    return 'custom';
 }
 
-/** `s` with Select doing `action` on both pads (a rule of Custom). */
+/**
+ * Applies `set` as a reset preset (`vanilla` / `default`) or marks `s` as `custom` without discarding edits.
+ */
+export function withRuleSet(s: PartySetup, set: RuleSet): PartySetup {
+    if (set === 'custom') return { ...copy(s), ruleSet: 'custom' };
+    return resetForSet(set, s.players);
+}
+
+/** `s` with Select doing `action` on both pads. */
 export function withSelect(s: PartySetup, action: Action): PartySetup {
     const out = copy(s);
     out.members.forEach((m) => { m.buttons.select = action; });
+    out.ruleSet = ruleSetOf(out);
     return out;
 }
 
 /** Two players under a rule set. */
-const party = (set: RuleSet, second?: Member): PartySetup => withRuleSet(bare(TAB_PLAYERS, second), set);
+const party = (set: Exclude<RuleSet, 'custom'>, second?: Member): PartySetup => {
+    const base = resetForSet(set, TAB_PLAYERS);
+    if (!second) return base;
+    base.members[1] = second;
+    base.ruleSet = ruleSetOf(base);
+    return base;
+};
 
 /** Bodies of the creature preset, by character record: a different creature as the Dog in each act. */
 const CREATURES: FormId[] = ['dog:10', 'char:89', 'char:98', 'char:62', 'char:85'];
 
-/** Who is in the party and what they wear, and the rule sets that allow it. */
+/** Who is in the party and what they wear. */
 export const PRESETS = [
     { id: 'coop', name: 'Boy and Dog', tip: 'The vanilla pair, one player each', sets: RULE_SET_IDS, make: () => party('default') },
-    { id: 'creatures', name: 'Creature Dog', tip: 'The Dog is another creature in every act', sets: RULE_SET_IDS, make: () => party('default', member('dog', 1, [...CREATURES])) },
-    { id: 'boys', name: 'Two boys', tip: "A second boy in the Dog's place", sets: ['custom'] as RuleSet[], make: () => party('custom', member('boy', 1)) },
+    { id: 'creatures', name: 'Creature Dog', tip: 'The Dog is another creature in every act', sets: RULE_SET_IDS, make: () => party('default', { ...member('dog', 1, [...CREATURES]), buttons: { ...buttonsFor(1), select: SELECT.default } }) },
+    { id: 'boys', name: 'Two boys', tip: "A second boy in the Dog's place", sets: RULE_SET_IDS, make: () => party('default', { ...member('boy', 1), buttons: { ...buttonsFor(1), select: SELECT.default } }) },
 ] as const;
 
 /** The preset a setup's party equals (roles, bodies, ring menus), or null once any of it was changed. */
@@ -246,14 +283,17 @@ const isForm = (v: unknown): v is FormId => typeof v === 'string'
     && (v === BOY_FORM || DOG_FORMS.some((f) => v === 'dog:' + f.form) || /^char:\d{1,3}$/.test(v));
 const isColor = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0x7fff;
 
-/** A setup from storage: anything missing or unknown becomes its default, and the rule set's locks hold. */
+/** A setup from storage: anything missing or unknown becomes its default, without stripping edits. */
 export function readSetup(raw: unknown): PartySetup {
     const base = bare(1), r = obj(raw), list = Array.isArray(r.members) ? r.members : [];
     const n = Number(r.players), rules = obj(r.rules);
     const rule = (v: unknown): Rule => (Object.keys(RULES).includes(String(v)) ? v as Rule : 'role');
     if (raw === null || raw === undefined) return party('default');
-    const set: RuleSet = RULE_SET_IDS.includes(r.ruleSet as RuleSet) ? r.ruleSet as RuleSet : 'custom';
-    const colors = Array.isArray(r.boyColors) && r.boyColors.length === BOY_COLOR_COUNT && r.boyColors.every(isColor) ? [...r.boyColors as number[]] : null;
+    const colors = Array.isArray(r.boyColors)
+        && (r.boyColors.length === BOY_COLOR_COUNT || r.boyColors.length === DOG_COLOR_COUNT)
+        && r.boyColors.every(isColor)
+        ? [...r.boyColors as number[]]
+        : null;
     const rawDogColors = Array.isArray(r.dogColors) ? r.dogColors : [];
     const dogColors = ACTS.map((_, a) => {
         const entry = rawDogColors[a];
@@ -271,13 +311,13 @@ export function readSetup(raw: unknown): PartySetup {
         }
         return {
             role,
-            buttons,
             forms: resolved,
+            buttons,
             rings: Array.isArray(m.rings) ? RING_IDS.filter((x) => (m.rings as unknown[]).includes(x)) : ringsFor(role),
         };
     };
-    return withRuleSet({
-        ruleSet: set,
+    const out: PartySetup = {
+        ruleSet: 'custom',
         players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : TAB_PLAYERS,
         rules: {
             loot: rule(rules.loot), rings: rule(rules.rings),
@@ -290,5 +330,7 @@ export function readSetup(raw: unknown): PartySetup {
         boyColors: colors,
         dogColors,
         members: [readMember(base.members[0], 0), readMember(base.members[1], 1)],
-    }, set);
+    };
+    out.ruleSet = ruleSetOf(out);
+    return out;
 }

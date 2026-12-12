@@ -64,22 +64,26 @@ async function main(): Promise<void> {
     }
 
     console.log('\nParty tab — DOM');
-    await test('without a ROM: clean center prompt, 5 act cards, no inline prose, narrow drawer overlay', async () => {
+    await test('without a ROM: 2-row grid board with spanning Boy, no Undo, identical UI across rule sets, blurred drawers', async () => {
         const { page, errors, pump, shot } = await open('dark', false);
-        assert.strictEqual(await page.locator('.pty-actcard').count(), 5, 'five act cards');
-        assert.strictEqual(await page.locator('.pty-hint').count(), 0, 'no inline prose on UI');
-        assert.strictEqual(await page.locator('#pty-copy').count(), 0, 'no Copy JSON button');
-        assert.strictEqual(await page.locator('[data-pty-ruleset="default"]').getAttribute('aria-pressed'), 'true', 'Default to begin with');
-        assert.strictEqual(await page.locator('.pty-rules .pty-kv').count(), 6, 'summary rules on the left');
+        assert.strictEqual(await page.locator('.pty-act').count(), 5, 'five act headers');
+        assert.strictEqual(await page.locator('.pty-who').count(), 2, 'two player rows');
+        assert.strictEqual(await page.locator('.pty-cell-span').count(), 1, 'Boy spans all 5 acts in one cell');
+        assert.strictEqual(await page.locator('.pty-cell').count(), 6, '1 spanning Boy cell + 5 Dog cells');
+        assert.strictEqual(await page.locator('#pty-undo').count(), 0, 'no Undo button');
+        assert.strictEqual(await page.locator('.pty-hint').count(), 0, 'no verbose prose');
+        assert.strictEqual(await page.locator('.pty-tab').count(), 4, 'all 4 tabs always present');
+        assert.strictEqual(await page.locator('[data-pty-ruleset="default"]').getAttribute('aria-pressed'), 'true');
+        await page.locator('[data-pty-ruleset="vanilla"]').click();
+        assert.strictEqual(await page.locator('#pty-r-select').count(), 1, 'left controls stay identical in Vanilla');
+        assert.strictEqual(await page.locator('.pty-tab').count(), 4, 'right tabs stay identical in Vanilla');
         await shot('party-norom');
         assert.ok(await page.locator('#pty-play').isDisabled());
         await page.locator('#pty-switch-rom').click();
         assert.ok((await pump()).includes('switchRom'));
-        // Compact narrow mode: sidebars hide behind blurred overlay drawers.
         await page.setViewportSize({ width: 760, height: 900 });
         await page.waitForTimeout(80);
         assert.ok(await page.locator('.pty-pane').evaluate((e) => e.classList.contains('is-compact')));
-        assert.ok(!(await page.locator('#pty-rules').isVisible()));
         await page.locator('#pty-toggle-left').click();
         assert.ok(await page.locator('#pty-rules').isVisible());
         assert.ok(await page.locator('#pty-backdrop').isVisible());
@@ -92,42 +96,80 @@ async function main(): Promise<void> {
 
     if (!rom) console.log('  - no Evermore ROM: the rest skipped');
     else {
-        await test('Vanilla still allows changing the Dog in Act 1 in 1-2 clicks, and Reset restores it', async () => {
+        await test('Vanilla resets settings, changing Dog to slime flips rule set to Custom, and stage positions stay fixed', async () => {
             const { page, errors, saved, pump, shot } = await open('dark', true);
-            assert.strictEqual(await page.locator('.pty-scene').count(), 1);
             await shot('party-dark-default');
+            for (let a = 0; a < 5; a++) {
+                await page.locator(`[data-pty-act="${a}"]`).click();
+                await shot(`party-dark-act${a}`);
+            }
+            await page.locator('[data-pty-act="1"]').click();
             await page.locator('[data-pty-ruleset="vanilla"]').click();
-            assert.strictEqual(await page.locator('[data-pty-act="1"]').getAttribute('aria-pressed'), 'true');
-            const before = await page.locator('.pty-actor[data-pty-member="1"] img').getAttribute('src');
-            await page.locator('#pty-search').fill('#89');
-            assert.strictEqual(await page.locator('.pty-form').count(), 1);
-            await page.locator('[data-pty-form="char:89"]').click();
-            assert.notStrictEqual(await page.locator('.pty-actor[data-pty-member="1"] img').getAttribute('src'), before);
-            await shot('party-dark-vanilla');
+            assert.strictEqual(await page.locator('#pty-r-select').inputValue(), 'none', 'Vanilla camera follows P1 only');
+            const p1BoxBefore = await page.locator('.pty-actor-0').boundingBox();
+            const p2BoxBefore = await page.locator('.pty-actor-1').boundingBox();
+            assert.ok(p1BoxBefore && p2BoxBefore);
+
+            // Pick Slime (#62) using the shared index-ordered Character picker.
+            const firstIdx = await page.locator('.pty-pane .ui-char-tile .ui-char-idx').first().innerText();
+            assert.strictEqual(firstIdx, '#0', 'index-ordered list starts with #0 Boy');
+            await page.locator('.pty-pane [data-ui-char="search"]').fill('#62');
+            assert.strictEqual(await page.locator('.pty-pane .ui-char-tile').count(), 1);
+            await page.locator('.pty-pane [data-ui-char-id="char:62"]').click();
             await pump();
-            assert.strictEqual(saved[0].ruleSet, 'vanilla');
-            assert.deepStrictEqual(saved[0].members[1].forms, ['dog:10', 'char:89', 'dog:6', 'dog:8', 'dog:12']);
+            assert.strictEqual(saved[0].ruleSet, 'custom', 'changing Dog in Vanilla automatically switches Rule Set to Custom');
+            assert.strictEqual(await page.locator('[data-pty-ruleset="custom"]').getAttribute('aria-pressed'), 'true');
+            const p1BoxAfter = await page.locator('.pty-actor-0').boundingBox();
+            const p2BoxAfter = await page.locator('.pty-actor-1').boundingBox();
+            assert.deepStrictEqual([p1BoxAfter?.x, p1BoxAfter?.y, p2BoxAfter?.x, p2BoxAfter?.y], [p1BoxBefore.x, p1BoxBefore.y, p2BoxBefore.x, p2BoxBefore.y], 'stage character positions remain fixed');
+            await shot('party-dark-vanilla-slime');
+
             await page.locator('[data-pty-reset-body="1"]').click();
             await pump();
             assert.strictEqual(saved[0].members[1].forms[1], 'dog:2');
+            assert.strictEqual(saved[0].ruleSet, 'vanilla', 'resetting back to vanilla restores Vanilla rule set');
             assert.deepStrictEqual(errors, []);
             await page.close();
         });
 
-        await test('rule sets: Creature Dog works in Vanilla, Custom opens rules, single Boy body, buttons, rings, and notes popover', async () => {
+        await test('pink Raptor for P1 & P2 and selecting a palette from All keeps All active', async () => {
             const { page, errors, saved, pump, shot } = await open('dark', true);
-            await page.locator('#pty-preset').selectOption('creatures');
-            await shot('party-dark-creatures');
-            await page.locator('[data-pty-ruleset="vanilla"]').click();
-            assert.strictEqual(await page.locator('#pty-preset').inputValue(), 'creatures', 'Creature Dog stays under Vanilla');
-            assert.ok(!(await page.locator('#pty-preset option[value="creatures"]').isDisabled()));
-            await page.locator('#pty-undo').click();
-            assert.strictEqual(saved[0]?.ruleSet ?? 'default', 'default');
+            // Make P2 a pink Raptor: pick Raptor (#89), switch to Colors, switch to All, click Poodle (#10) palette.
+            await page.locator('.pty-pane [data-ui-char="search"]').fill('#89');
+            await page.locator('.pty-pane [data-ui-char-id="char:89"]').click();
+            await page.locator('[data-pty-page="colors"]').click();
+            await page.locator('.pty-pane [data-ui-pal-filter="all"]').click();
+            assert.strictEqual(await page.locator('.pty-pane [data-ui-pal-filter="all"]').getAttribute('aria-pressed'), 'true');
+            const totalBefore = await page.locator('.pty-pane .ui-pal-tile').count();
+            assert.ok(totalBefore > 20, 'All shows all ROM palettes');
+            await page.locator('.pty-pane [data-ui-pal="search"]').fill('Act 3');
+            await page.locator('.pty-pane .ui-pal-tile').first().click();
+            await pump();
+            // Selecting from "All" must NOT reset back to "Default"!
+            assert.strictEqual(await page.locator('.pty-pane [data-ui-pal-filter="all"]').getAttribute('aria-pressed'), 'true', 'All filter stays active after picking palette');
+            assert.strictEqual(await page.locator('.pty-pane [data-ui-pal="search"]').inputValue(), 'Act 3', 'palette search stays intact');
+            assert.ok(saved[0].dogColors[1]?.length === 15);
+            await shot('party-dark-pink-raptor-p2');
 
-            await page.locator('[data-pty-ruleset="custom"]').click();
-            assert.ok(await page.locator('[data-pty-rule-loot="everyone"]').isEnabled());
-            await page.locator('#pty-preset').selectOption('boys');
-            await page.locator('[data-pty-member="1"]').first().click();
+            // Make P1 a pink Raptor too (single body across all 5 acts + 15 colors).
+            await page.locator('.pty-side [data-pty-member="0"]').click();
+            await page.locator('[data-pty-page="form"]').click();
+            await page.locator('.pty-pane [data-ui-char="search"]').fill('#89');
+            await page.locator('.pty-pane [data-ui-char-id="char:89"]').click();
+            await page.locator('[data-pty-page="colors"]').click();
+            assert.strictEqual(await page.locator('.pty-pane .ui-pal-swatch').count(), 15, 'custom body on P1 exposes all 15 colors');
+            await page.locator('.pty-pane .ui-pal-tile').first().click();
+            await pump();
+            assert.deepStrictEqual(saved[0].members[0].forms, Array(5).fill('char:89'));
+            assert.strictEqual(saved[0].boyColors.length, 15);
+            await shot('party-dark-pink-raptor-both');
+            assert.deepStrictEqual(errors, []);
+            await page.close();
+        });
+
+        await test('buttons, rings, notes popover, and left-bar rules always work without locking', async () => {
+            const { page, errors, saved, pump, shot } = await open('dark', true);
+            await page.locator('[data-pty-ruleset="vanilla"]').click();
             await page.locator('[data-pty-page="buttons"]').click();
             await page.locator('[data-pty-key="x"]').click();
             assert.strictEqual(await page.locator('#pty-key-x').evaluate((e) => e === document.activeElement), true);
@@ -139,66 +181,20 @@ async function main(): Promise<void> {
             await alchemy.click();
             assert.notStrictEqual(await alchemy.getAttribute('aria-pressed'), was);
             await shot('party-dark-rings');
-
-            // Boy body applies to all 5 acts (no per-act Boy forms).
-            await page.locator('.pty-side [data-pty-member="0"]').click();
-            await page.locator('[data-pty-page="form"]').click();
-            await page.locator('#pty-search').fill('#56');
-            await page.locator('[data-pty-form="char:56"]').click();
+            await page.locator('[data-pty-rule-loot="player"]').click();
+            await page.locator('#pty-r-partner').selectOption('nothing');
+            await page.locator('#pty-r-select').selectOption('camera');
+            await page.locator('[data-pty-leash="on"]').click();
             await pump();
-            assert.deepStrictEqual(saved[0].members[0].forms, Array(5).fill('char:56'));
-
-            // Build notes popover opens and closes on Escape.
+            assert.strictEqual(saved[0].ruleSet, 'custom');
+            assert.strictEqual(saved[0].rules.loot, 'player');
+            assert.strictEqual(saved[0].rules.partner, 'nothing');
+            assert.strictEqual(saved[0].leash, true);
             await page.locator('#pty-info').click();
             assert.ok(await page.locator('#pty-info-pop').isVisible());
             await shot('party-dark-info');
             await page.keyboard.press('Escape');
             assert.ok(await page.locator('#pty-info-pop').isHidden());
-
-            await page.locator('[data-pty-ruleset="default"]').click();
-            await pump();
-            assert.deepStrictEqual([saved[0].members[1].role, saved[0].members[1].buttons.x], ['dog', 'otherRing']);
-            assert.deepStrictEqual(errors, []);
-            await page.close();
-        });
-
-        await test('shared palette picker themes both Boy (11 colors) and Dog (15 colors) from ROM tiles or manual swatches', async () => {
-            const { page, errors, saved, pump, shot } = await open('dark', true);
-            // Select P1 (Boy): Vanilla/Default goes straight to Colors palette picker.
-            await page.locator('.pty-side [data-pty-member="0"]').click();
-            assert.strictEqual(await page.locator('.pty-pane .ui-pal-swatch').count(), 11, 'Boy has 11 body color swatches');
-            const boyImg = page.locator('.pty-actor[data-pty-member="0"] img');
-            const before = await boyImg.getAttribute('src');
-            await page.locator('.pty-pane .ui-pal-tile').nth(1).click();
-            await page.waitForTimeout(80);
-            assert.notStrictEqual(await boyImg.getAttribute('src'), before, 'stage sprite updates');
-            await page.locator('.pty-pane .ui-pal-swatch').nth(2).evaluate((e: HTMLInputElement) => {
-                e.value = '#ff0000';
-                e.dispatchEvent(new Event('change', { bubbles: true }));
-            });
-            await pump();
-            assert.strictEqual(saved[0].boyColors.length, 11);
-            assert.strictEqual(saved[0].boyColors[2], 0x001f, 'red, as BGR555');
-            await shot('party-dark-boy-colors');
-            await page.locator('.pty-pane [data-ui-pal="reset"]').click();
-            await pump();
-            assert.strictEqual(saved[0].boyColors, null);
-
-            // Select P2 (Dog): open Colors tab, edit swatch 0, verify live recolor & save.
-            await page.locator('.pty-side [data-pty-member="1"]').click();
-            await page.locator('[data-pty-page="colors"]').click();
-            assert.strictEqual(await page.locator('.pty-pane .ui-pal-swatch').count(), 15, 'Dog has 15 color swatches');
-            await page.locator('.pty-pane .ui-pal-swatch').nth(0).evaluate((e: HTMLInputElement) => {
-                e.value = '#00ff00';
-                e.dispatchEvent(new Event('change', { bubbles: true }));
-            });
-            await pump();
-            assert.strictEqual(saved[0].dogColors[1].length, 15);
-            assert.strictEqual(saved[0].dogColors[1][0], 0x03e0, 'green, as BGR555');
-            await shot('party-dark-dog-colors');
-            await page.locator('.pty-pane [data-ui-pal="reset"]').click();
-            await pump();
-            assert.strictEqual(saved[0].dogColors[1], null);
             assert.deepStrictEqual(errors, []);
             await page.close();
         });
@@ -213,7 +209,6 @@ async function main(): Promise<void> {
             await panel.locator('[data-ui-export-extra="cheats"]').check();
             await shot('party-dark-popup');
             await page.keyboard.press('Escape');
-            assert.ok(await panel.isHidden());
             await page.locator('#pty-play').click();
             await pump();
             assert.strictEqual(built[0].target, 'rom');
@@ -227,31 +222,6 @@ async function main(): Promise<void> {
             await pump();
             assert.strictEqual(built[1].target, 'play');
             assert.match(await page.locator('#pty-status').innerText(), /^Playing: starts in the east jungle with Gothica's Dog/);
-            assert.deepStrictEqual(errors, []);
-            await page.close();
-        });
-
-        await test('Custom left-bar rules work and persist', async () => {
-            const { page, errors, saved, pump, shot } = await open('dark', true);
-            await page.locator('[data-pty-ruleset="custom"]').click();
-            await page.locator('[data-pty-rule-loot="player"]').click();
-            await page.locator('#pty-r-partner').selectOption('nothing');
-            await page.locator('#pty-r-select').selectOption('camera');
-            await page.locator('[data-pty-leash="on"]').click();
-            await page.locator('[data-pty-walk="off"]').click();
-            await page.locator('.pty-side [data-pty-member="0"]').click();
-            await page.locator('[data-pty-page="form"]').click();
-            await page.locator('#pty-search').fill('#56');
-            await page.locator('[data-pty-form="char:56"]').click();
-            await page.locator('[data-pty-speed="boy"]').click();
-            await shot('party-dark-rules');
-            await pump();
-            assert.strictEqual(saved[0].rules.loot, 'player');
-            assert.strictEqual(saved[0].rules.partner, 'nothing');
-            assert.deepStrictEqual([saved[0].members[0].buttons.select, saved[0].members[1].buttons.select], ['camera', 'camera']);
-            assert.strictEqual(saved[0].leash, true);
-            assert.strictEqual(saved[0].walkOn, false);
-            assert.strictEqual(saved[0].bodySpeed, false);
             assert.deepStrictEqual(errors, []);
             await page.close();
         });

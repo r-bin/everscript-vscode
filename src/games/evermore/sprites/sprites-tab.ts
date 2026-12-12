@@ -4,6 +4,7 @@
 // Stats, Script, Chunks, Palettes.
 
 import { palettePickerHtml } from '../../../core/webview/ui/palette-picker';
+import { characterPickerHtml } from '../../../core/webview/ui/character-picker';
 
 /**
  * Build the HTML string for the Characters tab pane.
@@ -14,19 +15,12 @@ function buildSpritesTabHtml(): string {
 <div class="tab-pane" data-tab="sprites" style="display:none">
   <div class="sp-panels">
     <!-- Left rail: Search + Characters -->
-    <div class="sp-rail">
-      <div class="sp-search-wrap">
-        <input type="text" id="sp-search" class="sp-input" placeholder="Search name, #index or $addr..." autocomplete="off" spellcheck="false" />
-      </div>
-
-      <div class="sp-filter-bar" id="sp-char-filters">
-        <button class="sp-filter-chip sp-active" data-filter="all">All</button>
-        <button class="sp-filter-chip" data-filter="enemies">Enemies</button>
-        <button class="sp-filter-chip" data-filter="npcs">NPCs</button>
-        <button class="sp-filter-chip" data-filter="heroes">Heroes</button>
-      </div>
-
-      <div class="sp-list" id="sp-list"></div>
+    <div class="sp-rail" id="sp-rail">
+      ${characterPickerHtml({
+          ids: { search: 'sp-search', filters: 'sp-char-filters', list: 'sp-list' },
+          layout: 'list',
+          placeholder: 'Search name, #index or $addr...',
+      })}
     </div>
 
     <!-- Resizable Splitter -->

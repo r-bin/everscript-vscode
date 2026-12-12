@@ -222,6 +222,25 @@ test("the Dog's colors go over that act's palette in bank $90 without bleeding i
     assert.deepStrictEqual(got2, origWolf, 'Act 2 copied Wolf keeps vanilla Wolf colors');
 });
 
+test("pink Raptor on P1: custom Boy body + 15-color palette in $90:AD0B without tinting Second Boy", { skip }, () => {
+    const { EMPTY_ROM } = require('../../dist/games/evermore/party-tab/model/patch');
+    const s = preset('boys');
+    s.members[0].forms = Array(5).fill('char:89');
+    const pink = Array.from({ length: 15 }, (_, i) => 0x7c1f - i);
+    s.boyColors = pink;
+    const out = buildPartyRom(rom, s, null, ASM).rom;
+    const gotBoyPal = Array.from({ length: 15 }, (_, i) => busU16(out, 0x90ad0b + 2 * (i + 1)));
+    assert.deepStrictEqual(gotBoyPal, pink, 'P1 custom body palette written to $90:AD0B');
+    const boyBodyPtr = busU16(out, EMPTY_ROM.start + 14 + 2);
+    assert.notStrictEqual(boyBodyPtr, 0);
+    // Second Boy (dog slot) has no dogColors and keeps vanilla $90:AD0B copied into Act 1 Dog slot.
+    const dogAct1Pal = busU16(out, (0x8f0000 | busU16(out, 0x8f945d + 2)) + 6);
+    assert.notStrictEqual(dogAct1Pal, 0xad0b, 'Second Boy redirected away from overwritten $90:AD0B');
+    const gotSecondBoy = Array.from({ length: 15 }, (_, i) => busU16(out, 0x900000 + dogAct1Pal + 2 * (i + 1)));
+    const vanillaBoy = Array.from({ length: 15 }, (_, i) => busU16(rom, 0x90ad0b + 2 * (i + 1)));
+    assert.deepStrictEqual(gotSecondBoy, vanillaBoy, 'Second Boy keeps vanilla Boy colors');
+});
+
 test('every combination of the two-player parts assembles, and a part left out leaves nothing behind', () => {
     const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
     const { PARTS } = require('../../dist/games/evermore/party-tab/model/two-players');
