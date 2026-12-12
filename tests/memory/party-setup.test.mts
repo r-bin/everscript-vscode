@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { allowed, PRESETS, partySize, presetOf, readSetup, RULE_SET_IDS, vanillaSetup, VANILLA_DOG, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
+const { allowed, PRESETS, partySize, presetOf, readSetup, RULE_SET_IDS, setMemberForm, vanillaSetup, VANILLA_DOG, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
 const { assess } = require('../../dist/games/evermore/party-tab/model/assess');
 const { handlePartyMessage, handlesPartyMessage } = require('../../dist/games/evermore/party-tab');
 
@@ -26,33 +26,38 @@ test('vanilla needs nothing; an empty storage reads as two players under the Def
     assert.strictEqual(s.rules.partner, 'handOver');
     assert.strictEqual(s.walkOn, true);
     assert.deepStrictEqual(s.members[1].forms, [...VANILLA_DOG]);
+    assert.deepStrictEqual(s.dogColors, [null, null, null, null, null]);
     assert.ok(!notes(s).some((n) => n.level === 'problem'));
 });
 
-test("a rule set locks what it does not allow: Vanilla resets everything to the game's, Default keeps the Dog's bodies and the Boy's colors", () => {
+test("Vanilla & Default keep Dog bodies and character colors while locking experimental rules, roles, Boy bodies, buttons, and rings", () => {
     const s = PRESETS.find((p: { id: string }) => p.id === 'boys').make();
-    Object.assign(s, { leash: true, walkOn: true, boyColors: Array(11).fill(31) });
+    Object.assign(s, { leash: true, walkOn: true, boyColors: Array(11).fill(31), dogColors: [Array(15).fill(12), null, null, null, null] });
     s.rules.loot = 'everyone';
-    s.members[0].forms[2] = 'char:56';
+    setMemberForm(s.members[0], 2, 'char:56');
+    assert.deepStrictEqual(s.members[0].forms, Array(5).fill('char:56'), 'Boy uses one body across all acts');
     s.members[0].buttons.b = 'run';
     s.members[0].rings = ['items'];
     const v = withRuleSet(s, 'vanilla');
     assert.deepStrictEqual([v.members[0].role, v.members[1].role], ['boy', 'dog']);
     assert.deepStrictEqual(v.members[0].forms, ['boy', 'boy', 'boy', 'boy', 'boy']);
     assert.deepStrictEqual(v.members[1].forms, [...VANILLA_DOG]);
-    assert.deepStrictEqual([v.rules, v.leash, v.walkOn, v.boyColors], [{ loot: 'role', rings: 'role', partner: 'steer' }, false, false, null]);
+    assert.deepStrictEqual([v.rules, v.leash, v.walkOn], [{ loot: 'role', rings: 'role', partner: 'steer' }, false, false]);
+    assert.deepStrictEqual(v.boyColors, Array(11).fill(31), 'character colors stay in Vanilla');
+    assert.deepStrictEqual(v.dogColors[0], Array(15).fill(12));
     assert.deepStrictEqual([v.members[0].buttons.b, v.members[0].buttons.select, v.members[1].buttons.select], ['attack', 'camera', 'camera'], "the game's buttons: Select takes the camera");
     assert.strictEqual(v.members[0].rings.length, 6);
+
     const c = withRuleSet(PRESETS.find((p: { id: string }) => p.id === 'creatures').make(), 'default');
     c.boyColors = Array(11).fill(31);
-    c.members[0].forms[1] = 'char:56';
+    setMemberForm(c.members[0], 1, 'char:56');
     const d = withRuleSet(c, 'default');
     assert.strictEqual(d.members[0].forms[1], 'boy', "the Boy's body is Custom's");
     assert.strictEqual(presetOf(d), 'creatures', "the Dog's bodies stay");
     assert.deepStrictEqual(d.boyColors, Array(11).fill(31), "and so do the Boy's colors");
-    assert.strictEqual(presetOf(withRuleSet(d, 'vanilla')), 'coop');
+    assert.strictEqual(presetOf(withRuleSet(d, 'vanilla')), 'creatures', 'Creature Dog stays under Vanilla too');
     assert.deepStrictEqual(withRuleSet(s, 'custom'), { ...s, ruleSet: 'custom' }, 'Custom keeps everything');
-    assert.deepStrictEqual(RULE_SET_IDS.map((id: string) => Object.values(allowed(id)).filter(Boolean).length), [0, 2, 7]);
+    assert.deepStrictEqual(RULE_SET_IDS.map((id: string) => Object.values(allowed(id)).filter(Boolean).length), [2, 2, 7]);
     // Storage: the locks hold, and a setup stored before rule sets keeps everything.
     assert.strictEqual(readSetup({ ...JSON.parse(JSON.stringify(s)), ruleSet: 'vanilla' }).leash, false);
     assert.strictEqual(readSetup({ ...JSON.parse(JSON.stringify(s)), ruleSet: undefined }).leash, true);
@@ -67,12 +72,17 @@ test('every preset survives storage and is recognized under the rule sets it nam
     }
 });
 
-test('a broken setup falls back per field', () => {
-    const s = readSetup({ players: 9, members: [{ role: 'cat', forms: ['char:89', 'dog:3', 7], buttons: { b: 'toString', a: 'attack' }, rings: ['items', 'nope'] }] });
+test('a broken setup falls back per field and normalizes Boy body + dogColors', () => {
+    const s = readSetup({
+        players: 9,
+        dogColors: [Array(15).fill(31), [1, 2]],
+        members: [{ role: 'cat', forms: ['char:89', 'dog:3', 7], buttons: { b: 'toString', a: 'attack' }, rings: ['items', 'nope'] }],
+    });
     assert.strictEqual(s.players, 2);
-    assert.strictEqual(s.members.length, 4);
+    assert.strictEqual(s.members.length, 2);
     assert.strictEqual(s.members[0].role, 'boy');
-    assert.deepStrictEqual(s.members[0].forms, ['char:89', 'boy', 'boy', 'boy', 'boy']);
+    assert.deepStrictEqual(s.members[0].forms, Array(5).fill('char:89'));
+    assert.deepStrictEqual(s.dogColors, [Array(15).fill(31), null, null, null, null]);
     assert.strictEqual(s.members[0].buttons.b, 'attack');
     assert.strictEqual(s.members[0].buttons.a, 'attack');
     assert.deepStrictEqual(s.members[0].rings, ['items']);
@@ -99,6 +109,8 @@ test("Bad Boy is the Boy in other colors and is built, and so is another body fo
     const colored = { ...vanillaSetup(), boyColors: Array(11).fill(0x7fff) };
     assert.deepStrictEqual(notes(colored).map((n) => [n.level, n.member, n.play]), [['data', 0, true]], "the Boy's colors are a table change");
     assert.strictEqual(readSetup({ boyColors: [1, 2] }).boyColors, null, 'eleven colors or none');
+    const dogColored = { ...vanillaSetup(), dogColors: [null, Array(15).fill(0x001f), null, null, null] };
+    assert.deepStrictEqual(notes(dogColored).map((n) => [n.level, n.member, n.play]), [['data', 1, true]], "the Dog's colors are a table change");
 });
 
 test('choices that would not play are problems, listed first', () => {
@@ -118,28 +130,24 @@ test("attack on A and run on B is the game's own Configuration 2", () => {
     assert.deepStrictEqual(notes(s).map((n) => [n.level, n.play]), [['code', false], ['data', true]]);
 });
 
-test('locked rings are built; Call Beads and Equipment alone, extra Dogs and other pads are not', () => {
+test('locked rings are built; Call Beads and Equipment alone and extra Dogs are not', () => {
     const s = vanillaSetup();
     s.members[0].rings = ['alchemy', 'items', 'options'];
     const out = notes(s);
     assert.deepStrictEqual(out.map((n) => n.play), [false, true]);
     assert.match(out[0].text, /Call Beads and Equipment/);
     assert.match(out[1].text, /Locked: Weapons/);
-    const four = notes({ ...vanillaSetup(), players: 4 });
-    assert.deepStrictEqual(four.map((n) => n.play), [true, false, false, false, false], 'two pads are built, players 3 and 4 are not');
     s.members[1].forms[1] = 'char:105';
     assert.strictEqual(notes(s)[0].level, 'problem');
 });
 
 test('the host keeps a cleaned setup and answers without a ROM', () => {
-    const posted: any[] = [], saved: any[] = [], copied: string[] = [];
-    const deps = { post: (m: object) => posted.push(m), loadRom: () => null, characters: () => [], dogPicture: () => null, load: () => saved[0], save: (s: object) => saved.unshift(s), copy: (t: string) => copied.push(t) };
+    const posted: any[] = [], saved: any[] = [];
+    const deps = { post: (m: object) => posted.push(m), loadRom: () => null, characters: () => [], dogPicture: () => null, load: () => saved[0], save: (s: object) => saved.unshift(s), deliver: () => '' };
     assert.ok(handlesPartyMessage('partyInit') && !handlesPartyMessage('worldInit'));
     handlePartyMessage({ command: 'partySave', setup: { ...preset('creatures'), junk: 1 } }, deps);
     assert.ok(!('junk' in saved[0]));
     handlePartyMessage({ command: 'partyInit' }, deps);
     assert.strictEqual(posted[0].rom, false);
     assert.strictEqual(presetOf(posted[0].setup), 'creatures');
-    handlePartyMessage({ command: 'partyCopy', setup: preset('boys') }, deps);
-    assert.strictEqual(presetOf(readSetup(JSON.parse(copied[0]))), 'boys');
 });

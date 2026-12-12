@@ -201,7 +201,8 @@
       animOpt = Object.assign({}, animOpt, { paletteAddr: c.weapons[selectedWeaponId].paletteAddr });
     }
     if (homePalette) animOpt = Object.assign({}, animOpt, { paletteAddr: homePalette });
-    if (paletteOverride) animOpt = Object.assign({}, animOpt, { paletteAddr: paletteOverride, paletteForced: true });
+    if (paletteCustomColors) animOpt = Object.assign({}, animOpt, { customColors: paletteCustomColors, paletteForced: true });
+    else if (paletteOverride) animOpt = Object.assign({}, animOpt, { paletteAddr: paletteOverride, paletteForced: true });
     requestedRecord = animOpt.animRec || 0;
     var target = targetRequest(c);
     if (target) animOpt = Object.assign({}, animOpt, { target: target });

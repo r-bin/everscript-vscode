@@ -101,6 +101,12 @@ export function paletteAt(rom: Uint8Array, address: number): Array<[number, numb
     return out;
 }
 
+/** Colors 1-15 (BGR555 words) at `address` in bank $90. */
+export function paletteBgr(rom: Uint8Array, address: number): number[] {
+    const bank = getPaletteBankSnes(rom);
+    return Array.from({ length: 15 }, (_, i) => read16At(rom, bank | ((address + 2 * (i + 1)) & 0xffff)));
+}
+
 export interface CharacterDisposition {
     /** The raw +$05 word. */
     flags: number;

@@ -6,7 +6,7 @@ import { getMapName } from '../localizations';
 import type { Scene } from './model/pictures';
 
 /** A strip's size, and how far above its bottom edge the party stands. */
-const SCENE = { width: 640, height: 136, floor: 28 };
+const SCENE = { width: 640, height: 236, floor: 52 };
 /** In `ACTS` order: the room, and the open spot (picture pixels) the middle of the party stands on. */
 const SPOTS = [
     { room: 0x32, x: 320, y: 188 },

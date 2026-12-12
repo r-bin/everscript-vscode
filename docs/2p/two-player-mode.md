@@ -17,10 +17,7 @@ hooks). Derived from the US ROM alone; nothing comes from another patch. Address
 | Player 2 | Select (*Default* rule set) | Joins and leaves, like Start |
 | Either | The other buttons | As in the game, for the own character |
 
-The tab's rule set decides the rest: **Vanilla** is the least code that lets two play (the game's buttons, rules and bodies;
-X opens the partner's menu and you steer it), **Default** our recommendation (Select hands to the AI, the partner steers the
-menu X opens, a direction and Start leaves), **Custom** every choice, the buttons per player included. Until player 2 joins the
-game plays as with one player.
+The tab's rule set decides the rest: **Vanilla** is the game's rules and minimal two-player code (X opens the partner's menu and you steer it; Dog bodies and character colors can still be themed), **Default** adds convenience features (Select hands to the AI, the partner steers the menu X opens, a direction and Start leaves), **Custom** unlocks experimental choices (rules, roles, single Boy body, buttons per player, locked rings). Until player 2 joins the game plays as with one player.
 
 ### Only the code a setup uses
 

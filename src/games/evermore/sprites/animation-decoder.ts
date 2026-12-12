@@ -15,6 +15,7 @@ import { targetFor, buildTarget, hitTicks, DEFAULT_DISTANCE, OUT_OF_REACH_ABOVE,
 import { assetRelations } from './asset-relations';
 import { readAllCharacters } from './character-model';
 import { hexLower } from '../../../platform';
+import { bgr555 } from '../../../platform/snes/tiles';
 import type { VmFrame, VmStrike } from '../maps/animation-vm-types';
 
 type Rom = Uint8Array;
@@ -22,7 +23,7 @@ type Colours = Array<[number, number, number]>;
 /** Which animation to play: a record offset, a key, or the Sprites tab's option object. */
 interface AnimOpt {
     key?: string; label?: string; category?: string; animRec?: number; scriptAddr?: number; offset?: number;
-    paletteAddr?: number; paletteForced?: boolean; oneShot?: boolean;
+    paletteAddr?: number; paletteForced?: boolean; customColors?: number[]; oneShot?: boolean;
     target?: { on?: boolean; character?: number | null; distance?: number; paletteAddr?: number; name?: string };
 }
 type AnimArg = AnimOpt | string | number;
@@ -131,7 +132,10 @@ function renderAnimation(rom: Rom, characterId: number, animOpt: AnimArg = {}, r
     // A palette the viewer picked wins; then one the script loads itself (command 0x4b).
     const optObj: AnimOpt = typeof animOpt === 'object' ? animOpt : {};
     const paletteAddr = optObj.paletteForced ? optObj.paletteAddr : run.palette || optObj.paletteAddr;
-    const colours = paletteAddr ? paletteAt(rom, paletteAddr) : characterPalette(rom, characterId);
+    const hasCustomColors = Array.isArray(optObj.customColors) && optObj.customColors.length === 15;
+    const colours: Colours = hasCustomColors
+        ? [[0, 0, 0], ...optObj.customColors!.map(bgr555)]
+        : (paletteAddr ? paletteAt(rom, paletteAddr) : characterPalette(rom, characterId));
     // Harry and Vigor draw some chunks with their second palette (+0x0B).
     const colours2 = secondPalette(rom, characterId);
 

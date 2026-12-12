@@ -1,0 +1,167 @@
+/* Shared palette picker (palette-picker.ts / palette-picker.dom.ts), strictly on --ui-* tokens. */
+.ui-pal-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-3);
+  min-width: 0;
+}
+
+.ui-pal-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22px, 1fr));
+  gap: var(--ui-s-1);
+}
+
+.ui-pal-swatch {
+  width: 100%;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg);
+  cursor: pointer;
+}
+
+.ui-pal-swatch:hover {
+  border-color: var(--ui-focus);
+}
+
+.ui-pal-swatch:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+
+.ui-pal-swatch::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.ui-pal-swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: var(--ui-r-sm);
+}
+
+.ui-pal-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-s-2);
+  min-width: 0;
+}
+
+.ui-pal-seg {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-sm);
+  overflow: hidden;
+}
+
+.ui-pal-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ui-fg);
+  padding: 3px var(--ui-s-3);
+  font-size: var(--ui-fs-sm);
+  cursor: pointer;
+}
+
+.ui-pal-seg-btn + .ui-pal-seg-btn {
+  border-left: 1px solid var(--ui-line-strong);
+}
+
+.ui-pal-seg-btn:hover:not(.is-sel) {
+  background: var(--ui-bg-hover);
+}
+
+.ui-pal-seg-btn.is-sel {
+  background: var(--ui-bg-sel);
+  color: var(--ui-fg-sel);
+}
+
+.ui-pal-search {
+  flex: 1;
+  min-width: 0;
+  padding: 3px var(--ui-s-3);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-sm);
+  background: var(--vscode-input-background, var(--ui-bg));
+  color: var(--ui-fg);
+  font-size: var(--ui-fs-sm);
+}
+
+.ui-pal-reset {
+  flex-shrink: 0;
+  padding: 3px var(--ui-s-3);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-btn2-bg, transparent);
+  color: var(--ui-btn2-fg, var(--ui-fg));
+  font-size: var(--ui-fs-sm);
+  cursor: pointer;
+}
+
+.ui-pal-reset:hover:not(:disabled) {
+  border-color: var(--ui-focus);
+}
+
+.ui-pal-reset:disabled {
+  cursor: default;
+  color: var(--ui-fg-faint);
+}
+
+.ui-pal-status {
+  font-size: var(--ui-fs-xs);
+  color: var(--ui-fg-dim);
+}
+
+.ui-pal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: var(--ui-s-2);
+}
+
+.ui-pal-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-s-1);
+  padding: var(--ui-s-2);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-raised);
+  color: var(--ui-fg);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.ui-pal-tile:hover {
+  background: var(--ui-bg-hover);
+  border-color: var(--ui-line-strong);
+}
+
+.ui-pal-tile.is-sel {
+  border-color: var(--ui-focus);
+  box-shadow: inset 0 0 0 1px var(--ui-focus);
+  background: var(--ui-accent-soft);
+}
+
+.ui-pal-tile img {
+  image-rendering: pixelated;
+  max-width: 48px;
+  max-height: 48px;
+  object-fit: contain;
+}
+
+.ui-pal-idx {
+  font-family: var(--ui-mono);
+  font-size: var(--ui-fs-xs);
+  color: var(--ui-fg-dim);
+}
+
+.ui-pal-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-fs-xs);
+  color: var(--ui-fg);
+}

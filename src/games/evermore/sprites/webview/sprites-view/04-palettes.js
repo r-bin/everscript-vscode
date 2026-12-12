@@ -12,17 +12,15 @@
 
   // ── All palettes ────────────────────────────────────────────────────────────
   var paletteOverride = 0;        // a palette chosen from the grid, until the character changes
+  var paletteCustomColors = null; // 15 BGR555 colors edited manually, until reset or character changes
   var keepPlayback = false;       // the next reply only recolours: keep frame and tick
   var paletteOverrideChar = -1;
-  var paletteFilter = 'default';  // 'default' (character/animation/shadow palettes) or 'all'
   var lastPaletteGrid = [];
+  var paletteLiveTimer = 0;
   var palettePanel = document.getElementById('sp-palette-panel');
   var paletteGrid = document.getElementById('sp-palette-grid');
   var paletteStatus = document.getElementById('sp-palette-status');
   var btnPalettes = document.getElementById('sp-btn-palettes');
-  var btnPaletteOwn = document.getElementById('sp-btn-palette-own');
-  var btnPalDefault = document.getElementById('sp-btn-pal-default');
-  var btnPalAll = document.getElementById('sp-btn-pal-all');
 
   function requestPaletteGrid() {
     var cur = currentAnimData && currentAnimData.frames[currentFrameIdx];
@@ -38,52 +36,70 @@
     if (vsApi) vsApi.postMessage({ command: 'getPaletteGrid', characterId: selectedCharId, sprite: sprite });
   }
 
+  function currentPaletteColors(grid) {
+    if (paletteCustomColors && paletteCustomColors.length === 15) return paletteCustomColors;
+    var activeAddr = paletteOverride || (currentAnimData && currentAnimData.paletteAddr ? (currentAnimData.paletteAddr & 0xffff) : 0);
+    var match = grid.find(function(p) { return (p.addr & 0xffff) === (activeAddr & 0xffff); });
+    if (match && match.colors && match.colors.length === 15) return match.colors;
+    var def = grid.find(function(p) { return p.isDefault && p.colors && p.colors.length === 15; }) || grid[0];
+    return (def && def.colors) ? def.colors : Array(15).fill(0);
+  }
+
   function renderPaletteGrid(grid) {
-    if (!paletteGrid) return;
     lastPaletteGrid = grid || [];
-    paletteGrid.innerHTML = '';
-
-    if (btnPalDefault) btnPalDefault.classList.toggle('sp-active', paletteFilter === 'default');
-    if (btnPalAll) btnPalAll.classList.toggle('sp-active', paletteFilter === 'all');
-
-    var items = paletteFilter === 'default'
-      ? lastPaletteGrid.filter(function(p) { return p.isDefault; })
-      : lastPaletteGrid;
-    if (paletteFilter === 'default' && (!items || !items.length)) items = lastPaletteGrid;
-
-    if (paletteStatus) {
-      paletteStatus.textContent = items.length + (paletteFilter === 'default' ? ' default palettes' : ' palettes') + ' · click to play in one';
-    }
-
-    items.forEach(function(p) {
-      var tile = document.createElement('div');
-      tile.className = 'sp-pal-tile' + (p.addr === paletteOverride ? ' sp-active' : '');
-      tile.title = '#' + p.index + ' (' + p.addrHex + ') — ' + p.owners.join(', ');
-      tile.innerHTML = '<img src="' + p.png + '" alt=""><span class="sp-pal-tile-idx">#' + p.index + '</span><span>' + escHtml(p.owners[0] || '') + '</span>';
-      tile.addEventListener('click', function() {
-        paletteOverride = p.addr;
+    if (!palettePanel || typeof UiPalettePicker === 'undefined') return;
+    var items = lastPaletteGrid.map(function(p) {
+      return {
+        id: String(p.addr),
+        index: p.index,
+        addrHex: p.addrHex,
+        label: p.owners[0] || ('#' + p.index),
+        tip: '#' + p.index + ' (' + p.addrHex + ') — ' + p.owners.join(', '),
+        png: p.png,
+        colors: p.colors || [],
+        isDefault: !!p.isDefault,
+      };
+    });
+    UiPalettePicker.renderPalettePicker(palettePanel, {
+      items: items,
+      selectedId: paletteCustomColors ? null : (paletteOverride ? String(paletteOverride) : null),
+      colors: currentPaletteColors(lastPaletteGrid),
+      editableCount: 15,
+      hasCustom: !!(paletteOverride || paletteCustomColors),
+      swatchTip: 'Edit each color manually',
+      onPickPalette: function(item) {
+        var picked = lastPaletteGrid.find(function(p) { return String(p.addr) === item.id; });
+        if (!picked) return;
+        paletteOverride = picked.addr;
+        paletteCustomColors = null;
         paletteOverrideChar = selectedCharId;
-        paletteGrid.querySelectorAll('.sp-pal-tile').forEach(function(t) { t.classList.remove('sp-active'); });
-        tile.classList.add('sp-active');
-        keepPlayback = true;            // a recolour, not a new animation: stay on this frame
+        keepPlayback = true;
         loadCurrentAnimation();
         var pc = getCharacters().find(function(x) { return x.id === selectedCharId; });
         if (pc) renderAnimGrid(pc);
-      });
-      paletteGrid.appendChild(tile);
-    });
-  }
-
-  if (btnPalDefault) {
-    btnPalDefault.addEventListener('click', function() {
-      paletteFilter = 'default';
-      renderPaletteGrid(lastPaletteGrid);
-    });
-  }
-  if (btnPalAll) {
-    btnPalAll.addEventListener('click', function() {
-      paletteFilter = 'all';
-      renderPaletteGrid(lastPaletteGrid);
+        renderPaletteGrid(lastPaletteGrid);
+      },
+      onChangeColors: function(colors, commit) {
+        paletteCustomColors = colors;
+        paletteOverride = 0;
+        keepPlayback = true;
+        clearTimeout(paletteLiveTimer);
+        if (commit) {
+          loadCurrentAnimation();
+          renderPaletteGrid(lastPaletteGrid);
+        } else {
+          paletteLiveTimer = setTimeout(loadCurrentAnimation, 60);
+        }
+      },
+      onReset: function() {
+        paletteOverride = 0;
+        paletteCustomColors = null;
+        keepPlayback = true;
+        loadCurrentAnimation();
+        var pc = getCharacters().find(function(x) { return x.id === selectedCharId; });
+        if (pc) renderAnimGrid(pc);
+        renderPaletteGrid(lastPaletteGrid);
+      },
     });
   }
 
@@ -99,13 +115,6 @@
     b.addEventListener('click', function() { setSideTab(b.dataset.side); });
   });
   var paletteGridFor = -1;          // the character the grid was last drawn for
-
-  if (btnPaletteOwn) btnPaletteOwn.addEventListener('click', function() {
-    paletteOverride = 0;
-    if (paletteGrid) paletteGrid.querySelectorAll('.sp-pal-tile').forEach(function(t) { t.classList.remove('sp-active'); });
-    keepPlayback = true;
-    loadCurrentAnimation();
-  });
 
   if (typeof ResizeObserver === 'function' && canvas && canvas.parentElement) {
     new ResizeObserver(function() { drawFrame(); }).observe(canvas.parentElement);

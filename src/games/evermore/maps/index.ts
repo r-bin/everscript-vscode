@@ -140,8 +140,8 @@ export {
     resolveCharacterSprite, characterAnimation, strikeBoxes, characterStrikeBoxes,
 } from './character-animation';
 export {
-    characterPalette, characterPaletteAddress, characterDisposition, enemiesAt, characterHitbox,
-    entitiesCollide, FACING_SOUTH,
+    animationScript, characterPalette, characterPaletteAddress, characterDisposition, enemiesAt, characterHitbox,
+    entitiesCollide, paletteBgr, FACING_SOUTH,
 } from './character-record';
 export {
     renderItemIcon, lootIconId, alchemyIconId, iconEntry, ICON_ID_LAST, ALCHEMY_FORMULAS,

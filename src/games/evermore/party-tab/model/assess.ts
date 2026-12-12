@@ -32,11 +32,10 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
     if (!boys) add('problem', null, 'Nobody is the Boy. The scripts move the Boy and wait for him hundreds of times, so the story would stop.', 'docs/2p/features.md');
     if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera follows one of them, and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true);
     if (s.players > 1 && (Object.keys(VANILLA_RULES) as (keyof PartyRules)[]).some((k) => s.rules[k] !== VANILLA_RULES[k])) add('code', null, 'Own rules for looting, ring menus or the partner button.', 'docs/2p/two-player-mode.md', true);
-    if (s.players > 2) add('code', null, `Players 3 ${s.players > 3 ? 'and 4 have' : 'has'} no character: the game knows two.`, 'docs/2p/two-boys.md');
-    if (s.players > 2) add('code', null, 'More than 2 pads need a multitap. The built-in emulator has none yet.', 'docs/plans/multiplayer-mod.md');
-    if (size > 2) add('code', null, `${size - 2} more than the two characters the engine knows: extra records, hidden in cutscenes, with colors taken from the enemies.`, 'docs/2p/two-boys.md');
     if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength, bite and sniffing. Scripts still see the Dog.", 'docs/2p/two-boys.md', true);
     if (s.boyColors && boys) add('data', theBoy, "The Boy's own colors, in every act: written over his palettes (one without a weapon, one per kind of weapon), so each weapon keeps its colors. A dark room still darkens him as in the game.", 'knowledge: BOY_WEAPON_TABLE', true);
+    const coloredDogActs = ACTS.filter((_, a) => s.dogColors?.[a]).map((a) => a.name);
+    if (coloredDogActs.length && theDog >= 0) add('data', theDog, `The Dog's own colors in ${list(coloredDogActs)}: written over that act's Dog palette in bank $90.`, 'knowledge: dog_load_form', true);
     if (dogs > 1) add('code', null, `${dogs} Dogs: the game has one Dog record and one form at a time, so they would share it.`, 'docs/2p/features.md');
 
     party.forEach((m, i) => {
@@ -52,18 +51,19 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         const alike = new Map<string, string[]>();
         for (const [form, acts] of foreign) {
             const f = facts(form), name = f?.name ?? (form.startsWith('char:') ? 'Creature #' + form.slice(5) : form), where = list(acts);
+            const allActs = acts.length === ACTS.length;
             if (!asDog && BOY_RECOLORS.includes(form)) {
-                add('code', i, `${name} as the Boy in ${where}: the Boy in other colors, whatever he holds. A short routine picks them by act; every weapon takes these colors too.`, 'knowledge: boy_load_weapon', i === theBoy);
+                add('code', i, `${name} as the Boy${allActs ? '' : ' in ' + where}: the Boy in other colors, whatever he holds. A short routine picks them; every weapon takes these colors too.`, 'knowledge: boy_load_weapon', i === theBoy);
                 continue;
             }
             if (!asDog) {
-                if (CRASHING_BODIES.includes(form)) add('problem', i, `${name} in ${where}: drawn in segments, which the Boy cannot be. The ROM keeps the Boy there.`);
+                if (CRASHING_BODIES.includes(form)) add('problem', i, `${name}${allActs ? '' : ' in ' + where}: drawn in segments, which the Boy cannot be. The ROM keeps the Boy.`);
                 else {
                     const speed = !s.bodySpeed ? "Weapons, speed and strength stay the Boy's."
                         : cannotWalk(form) ? "It does not walk, so he walks at his own speed. Weapons and strength stay the Boy's."
                             : s.bodyRuns ? "He walks at its speed (the steps of its walk) and runs faster by as much as the Boy does; weapons and strength stay the Boy's."
                                 : "He walks at its speed (the steps of its walk), and running does not make him faster; weapons and strength stay the Boy's.";
-                    add('code', i, `${name} as the Boy in ${where}: the look, and the slide of its attack if it has one. ${speed} The small portrait stays the Boy's face.${f && f.palettes > 1 ? ' Drawn with two palettes; the Boy has one.' : ''}`, 'knowledge: boy_load_weapon', i === theBoy);
+                    add('code', i, `${name} as the Boy${allActs ? '' : ' in ' + where}: the look, and the slide of its attack if it has one. ${speed} The small portrait stays the Boy's face.${f && f.palettes > 1 ? ' Drawn with two palettes; the Boy has one.' : ''}`, 'knowledge: boy_load_weapon', i === theBoy);
                 }
                 continue;
             }

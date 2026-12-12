@@ -1,6 +1,7 @@
-// Ownership: what a party setup is: who is in it, the form each one wears per act, the buttons of
-// each pad and the ring menus each one may open; its defaults, presets and the reader of a stored
-// one. Pure (no ROM, no DOM): the host and the page both use it. Vanilla's facts and their evidence: ../README.md.
+// Ownership: what a party setup is: who is in it, the form each one wears (one for the Boy, one per
+// act for the Dog), the buttons of each pad and the ring menus each one may open; its defaults,
+// presets and the reader of a stored one. Pure (no ROM, no DOM): the host and the page both use it.
+// Vanilla's facts and their evidence: ../README.md.
 
 /** The two roles the game's scripts know. They decide who loots, talks and sniffs, whatever the body looks like. */
 export type Role = 'boy' | 'dog';
@@ -75,7 +76,7 @@ export const VANILLA_DOG_RINGS: readonly Ring[] = ['armor', 'options'];
 
 export interface Member {
     role: Role;
-    /** One body per act, in `ACTS` order. */
+    /** One body per act, in `ACTS` order (a Boy role uses one body across every act). */
     forms: FormId[];
     buttons: Record<Button, Action>;
     rings: Ring[];
@@ -102,32 +103,37 @@ export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role'
 export const RECOMMENDED_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'handOver' };
 
 /**
- * How much of the game a setup may change, and so how much new code its ROM gets. *Vanilla*: the least
- * code that lets two play, nothing else. *Default*: our recommendation, and the looks that are only tables.
- * *Custom*: every choice, the Boy's bodies (much new code) included.
+ * How much of the game a setup may change:
+ * *Vanilla*: the game's rules and minimal 2P code, while still letting the user swap the Dog or theme characters.
+ * *Default*: convenience features on top of Vanilla (Select hands to AI, Partner steers X, direction+Start leaves).
+ * *Custom*: experimental choices — rules, buttons, ring menus, roles, and other bodies for the Boy.
  */
 export const RULE_SETS = {
-    vanilla: { name: 'Vanilla', tip: "The least new code that lets two play: the game's buttons, rules and bodies. Select takes the camera" },
-    default: { name: 'Default', tip: "Our recommendation: Select hands your character to the AI, the partner steers the menu X opens. The Dog's bodies and the Boy's colors can change" },
-    custom: { name: 'Custom', tip: "Every choice: rules, buttons, ring menus, roles, and other bodies for the Boy, which take much new code" },
+    vanilla: { name: 'Vanilla', tip: "The game's rules and minimal two-player code (Select takes the camera, you steer X). Still allows Dog bodies and character colors" },
+    default: { name: 'Default', tip: 'Vanilla plus convenience: Select hands to the AI, partner steers the menu X opens, direction + Start leaves' },
+    custom: { name: 'Custom', tip: 'Experimental: custom loot/ring rules, button remapping, locked rings, swapped roles, and other bodies for the Boy' },
 } as const;
 export type RuleSet = keyof typeof RULE_SETS;
 export const RULE_SET_IDS = Object.keys(RULE_SETS) as RuleSet[];
 
 /** What a rule set lets the page change. */
-export interface Allowed { rules: boolean; dogBody: boolean; boyColors: boolean; boyBody: boolean; roles: boolean; buttons: boolean; rings: boolean }
+export interface Allowed { rules: boolean; dogBody: boolean; colors: boolean; boyBody: boolean; roles: boolean; buttons: boolean; rings: boolean }
 export function allowed(set: RuleSet): Allowed {
-    const custom = set === 'custom', vanilla = set === 'vanilla';
-    return { rules: custom, dogBody: !vanilla, boyColors: !vanilla, boyBody: custom, roles: custom, buttons: custom, rings: custom };
+    const custom = set === 'custom';
+    return { rules: custom, dogBody: true, colors: true, boyBody: custom, roles: custom, buttons: custom, rings: custom };
 }
 
 /** The Boy's colors 1-11 (BGR555), written over each of his palettes; 12-14 are the weapon's and stay. */
 export const BOY_COLOR_COUNT = 11;
+/** The Dog's colors 1-15 (BGR555), written over an act's Dog palette in bank $90. */
+export const DOG_COLOR_COUNT = 15;
 
-/** `members` always holds four; `players` of them have a pad, and the party shows at least two. */
+/** Two-player party setup (`members` always holds 2: P1 and P2). */
 export interface PartySetup {
     ruleSet: RuleSet;
-    players: number; members: Member[]; rules: PartyRules;
+    players: number;
+    members: [Member, Member];
+    rules: PartyRules;
     /** With two players: whoever leaves the screen walks back on their own, as the AI partner does. */
     leash: boolean;
     /** The Boy in another body walks at that body's speed (its walk script's steps), not his own. */
@@ -136,21 +142,27 @@ export interface PartySetup {
     bodyRuns: boolean;
     /** The Boy's colors 1-11 in every act (`BOY_COLOR_COUNT`), or null for his own. */
     boyColors: number[] | null;
+    /** The Dog's colors 1-15 per act (`DOG_COLOR_COUNT`, in `ACTS` order), or null for the form's own. */
+    dogColors: (number[] | null)[];
     /** With two players: player 2's join button, pressed while walking, leaves, and the Dog walks on. */
     walkOn: boolean;
 }
 
-export const MAX_PLAYERS = 4;
-/** The tab is for two players; the model still builds one (the vanilla ROM) and more. */
+export const MAX_PLAYERS = 2;
 export const TAB_PLAYERS = 2;
-/** The party on screen: every player, and the AI partner when only one plays. */
-export const partySize = (s: PartySetup): number => Math.max(2, s.players);
+export const partySize = (s: PartySetup): number => Math.min(MAX_PLAYERS, Math.max(2, s.players));
 export const isHuman = (s: PartySetup, i: number): boolean => i < s.players;
 
 export const formsFor = (role: Role): FormId[] => (role === 'boy' ? ACTS.map(() => BOY_FORM) : [...VANILLA_DOG]);
 export const ringsFor = (role: Role): Ring[] => (role === 'boy' ? [...RING_IDS] : [...VANILLA_DOG_RINGS]);
 
-/** Pad 1 as in vanilla (Configuration 1); the others the same, and Start to join. */
+/** Sets a member's body: the Boy wears one body across all acts; the Dog can wear a different one per act. */
+export function setMemberForm(m: Member, act: number, form: FormId): void {
+    if (m.role === 'boy') m.forms = ACTS.map(() => form);
+    else m.forms[act] = form;
+}
+
+/** Pad 1 as in vanilla (Configuration 1); Pad 2 the same, and Start to join. */
 export function buttonsFor(pad: number): Record<Button, Action> {
     return {
         b: 'attack', a: 'run', y: 'ownRing', x: 'otherRing', l: 'sniff', r: 'sniff',
@@ -161,9 +173,19 @@ export function buttonsFor(pad: number): Record<Button, Action> {
 const SELECT: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'camera', default: 'ai' };
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
+const emptyDogColors = (): (number[] | null)[] => ACTS.map(() => null);
+
 const bare = (players: number, second: Member = member('dog', 1)): PartySetup => ({
-    ruleSet: 'vanilla', players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)],
-    rules: { ...VANILLA_RULES }, leash: false, bodySpeed: true, bodyRuns: true, boyColors: null, walkOn: false,
+    ruleSet: 'vanilla',
+    players,
+    members: [member('boy', 0), second],
+    rules: { ...VANILLA_RULES },
+    leash: false,
+    bodySpeed: true,
+    bodyRuns: true,
+    boyColors: null,
+    dogColors: emptyDogColors(),
+    walkOn: false,
 });
 /** The game as it is: one player, the AI plays the partner. Builds the vanilla ROM byte for byte. */
 export const vanillaSetup = (): PartySetup => bare(1);
@@ -171,25 +193,24 @@ export const vanillaSetup = (): PartySetup => bare(1);
 const copy = (s: PartySetup): PartySetup => JSON.parse(JSON.stringify(s)) as PartySetup;
 
 /**
- * `s` under the rule set `set`: what the set does not let change goes back to what the set says. Vanilla resets
- * everything but the players; Default keeps the Dog's bodies and the Boy's colors; Custom keeps everything.
+ * `s` under the rule set `set`: what the set does not let change goes back to what the set says.
+ * Vanilla & Default keep the Dog's bodies and character colors while locking experimental rules, roles,
+ * Boy bodies, buttons, and ring locks; Custom keeps everything.
  */
 export function withRuleSet(s: PartySetup, set: RuleSet): PartySetup {
     const out = copy(s);
     out.ruleSet = set;
     if (set === 'custom') return out;
-    const can = allowed(set);
     out.rules = { ...(set === 'vanilla' ? VANILLA_RULES : RECOMMENDED_RULES) };
     out.leash = false;
     out.walkOn = set === 'default';
     out.bodySpeed = true;
     out.bodyRuns = true;
-    if (!can.boyColors) out.boyColors = null;
-    out.members = out.members.map((m, i) => {
-        const role: Role = i === 1 ? 'dog' : 'boy';
-        const forms = role === 'dog' && can.dogBody && m.role === 'dog' ? m.forms : formsFor(role);
-        return { role, forms, buttons: { ...buttonsFor(i), select: SELECT[set] }, rings: ringsFor(role) };
-    });
+    const p2Forms = out.members[1].role === 'dog' ? out.members[1].forms : formsFor('dog');
+    out.members = [
+        { role: 'boy', forms: formsFor('boy'), buttons: { ...buttonsFor(0), select: SELECT[set] }, rings: ringsFor('boy') },
+        { role: 'dog', forms: p2Forms, buttons: { ...buttonsFor(1), select: SELECT[set] }, rings: ringsFor('dog') },
+    ];
     return out;
 }
 
@@ -209,13 +230,12 @@ const CREATURES: FormId[] = ['dog:10', 'char:89', 'char:98', 'char:62', 'char:85
 /** Who is in the party and what they wear, and the rule sets that allow it. */
 export const PRESETS = [
     { id: 'coop', name: 'Boy and Dog', tip: 'The vanilla pair, one player each', sets: RULE_SET_IDS, make: () => party('default') },
-    { id: 'creatures', name: 'Creature Dog', tip: 'The Dog is another creature in every act', sets: ['default', 'custom'] as RuleSet[], make: () => party('default', member('dog', 1, [...CREATURES])) },
+    { id: 'creatures', name: 'Creature Dog', tip: 'The Dog is another creature in every act', sets: RULE_SET_IDS, make: () => party('default', member('dog', 1, [...CREATURES])) },
     { id: 'boys', name: 'Two boys', tip: "A second boy in the Dog's place", sets: ['custom'] as RuleSet[], make: () => party('custom', member('boy', 1)) },
 ] as const;
 
 /** The preset a setup's party equals (roles, bodies, ring menus), or null once any of it was changed. */
 export function presetOf(s: PartySetup): string | null {
-    // `readSetup` gives both sides one key and ring order.
     const text = (x: PartySetup) => JSON.stringify(readSetup(x).members.map((m) => [m.role, m.forms, m.rings]));
     const own = text(s);
     return PRESETS.find((p) => text(p.make()) === own)?.id ?? null;
@@ -231,11 +251,31 @@ export function readSetup(raw: unknown): PartySetup {
     const base = bare(1), r = obj(raw), list = Array.isArray(r.members) ? r.members : [];
     const n = Number(r.players), rules = obj(r.rules);
     const rule = (v: unknown): Rule => (Object.keys(RULES).includes(String(v)) ? v as Rule : 'role');
-    // Nothing stored yet: two players under Default.
     if (raw === null || raw === undefined) return party('default');
-    // Stored before there were rule sets: everything stays as it was.
     const set: RuleSet = RULE_SET_IDS.includes(r.ruleSet as RuleSet) ? r.ruleSet as RuleSet : 'custom';
     const colors = Array.isArray(r.boyColors) && r.boyColors.length === BOY_COLOR_COUNT && r.boyColors.every(isColor) ? [...r.boyColors as number[]] : null;
+    const rawDogColors = Array.isArray(r.dogColors) ? r.dogColors : [];
+    const dogColors = ACTS.map((_, a) => {
+        const entry = rawDogColors[a];
+        return Array.isArray(entry) && entry.length === DOG_COLOR_COUNT && entry.every(isColor) ? [...entry as number[]] : null;
+    });
+    const readMember = (d: Member, i: number): Member => {
+        const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);
+        const role: Role = m.role === 'boy' || m.role === 'dog' ? m.role : d.role;
+        const fallback = formsFor(role), buttons = buttonsFor(i);
+        for (const b of BUTTONS) if (Object.keys(ACTIONS).includes(String(pads[b]))) buttons[b] = pads[b] as Action;
+        let resolved = ACTS.map((_, a) => (isForm(forms[a]) ? forms[a] : fallback[a]));
+        if (role === 'boy') {
+            const single = resolved.find((f) => f !== BOY_FORM) ?? BOY_FORM;
+            resolved = ACTS.map(() => single);
+        }
+        return {
+            role,
+            buttons,
+            forms: resolved,
+            rings: Array.isArray(m.rings) ? RING_IDS.filter((x) => (m.rings as unknown[]).includes(x)) : ringsFor(role),
+        };
+    };
     return withRuleSet({
         ruleSet: set,
         players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : TAB_PLAYERS,
@@ -248,16 +288,7 @@ export function readSetup(raw: unknown): PartySetup {
         bodySpeed: r.bodySpeed !== false,
         bodyRuns: r.bodyRuns !== false,
         boyColors: colors,
-        members: base.members.map((d, i) => {
-            const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);
-            const role: Role = m.role === 'boy' || m.role === 'dog' ? m.role : d.role;
-            const fallback = formsFor(role), buttons = buttonsFor(i);
-            for (const b of BUTTONS) if (Object.keys(ACTIONS).includes(String(pads[b]))) buttons[b] = pads[b] as Action;
-            return {
-                role, buttons,
-                forms: ACTS.map((_, a) => (isForm(forms[a]) ? forms[a] : fallback[a])),
-                rings: Array.isArray(m.rings) ? RING_IDS.filter((x) => (m.rings as unknown[]).includes(x)) : ringsFor(role),
-            };
-        }),
+        dogColors,
+        members: [readMember(base.members[0], 0), readMember(base.members[1], 1)],
     }, set);
 }

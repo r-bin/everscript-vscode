@@ -37,7 +37,7 @@
         currentAnimData = data.animation;
         // A script that loads a palette leaves the character in it, as the game does (+0x75).
         var loaded = currentAnimData && currentAnimData.scriptPalette ? parseInt(currentAnimData.scriptPalette.slice(1), 16) : 0;
-        if (loaded && !paletteOverride && loaded !== homePalette) {
+        if (loaded && !paletteOverride && !paletteCustomColors && loaded !== homePalette) {
           setHomePalette(loaded);
           var hc = getCharacters().find(function(x) { return x.id === selectedCharId; });
           if (hc) renderAnimGrid(hc);

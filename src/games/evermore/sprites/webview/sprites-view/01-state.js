@@ -202,8 +202,10 @@
     if (idEl) idEl.textContent = '#' + c.id;
     if (nameEl) { nameEl.textContent = c.name || '#' + c.id; nameEl.title = c.snesHex ? 'Record ' + c.snesHex : ''; }
     paletteOverride = 0;
+    paletteCustomColors = null;
     paletteOverrideChar = c.id;
-    if (paletteGrid) paletteGrid.querySelectorAll('.sp-pal-tile').forEach(function(t) { t.classList.remove('sp-active'); });
+    if (typeof UiPalettePicker !== 'undefined' && palettePanel) UiPalettePicker.resetPalettePickerFilter(palettePanel);
+    if (paletteGrid) paletteGrid.querySelectorAll('.sp-pal-tile, .ui-pal-tile').forEach(function(t) { t.classList.remove('sp-active', 'is-sel'); });
     if (badgeEl) {
       var disp = c.disposition || {};
       badgeEl.textContent = c.id === 0 || c.id === 1 ? 'Hero' : (disp.label || '');

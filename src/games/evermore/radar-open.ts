@@ -23,7 +23,7 @@ import { exportBuiltRom } from '../../core/roms/export';
 import type { ExportTarget } from '../../core/webview/ui/export-button';
 import { readRomCharacters, readRomHitLookup, detectScaleEnemies } from './rom-readers';
 import { renderRadarHtml } from './memory/render-radar';
-import { renderAnimation, dogFormIcon, dogPortrait } from './sprites';
+import { renderAnimation, dogFormIcon, dogPortrait, listPalettes } from './sprites';
 import { radarDetectScope, radarAnalyzeScope } from './memory/scope-analysis';
 import { radar, getMapExportChannel, getRadarMap, getRadarEnums, getSpritesBundle, getExtConfig, radarItemIcons, refreshRadar, ROOMS_UI_PREFS_KEY, radarImportedRooms, radarRoomRom } from './radar-panel';
 
@@ -285,9 +285,9 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                 loadRom: () => romReaders.loadRomBuffer(_ws, ''),
                 characters: (rom) => getSpritesBundle(rom).characters ?? [],
                 dogPicture: dogFormIcon,
+                palettes: (rom) => listPalettes(getSpritesBundle(rom).characters ?? [], rom),
                 load: () => context.globalState.get('everscript.partySetup'),
                 save: (setup) => { context.globalState.update('everscript.partySetup', setup); },
-                copy: (text) => { vscode.env.clipboard.writeText(text); },
                 deliver: deliverRom,
             });
         } else if (handlesCodeMessage(msg.command)) {

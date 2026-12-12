@@ -7,7 +7,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 
 ## Dependencies
 - Libraries only: `../maps`, `../localizations`, `../play-start` (the build menu's starts and extras). `.depcruise.js` rule `party-tab-no-features`.
-- The character list and the Dog-form pictures (both from `../sprites`), storage, clipboard and the ROM's delivery are injected by `radar-open.ts`.
+- The character list, the Dog-form pictures and the ROM palette list (`listPalettes`, all from `../sprites`), storage and the ROM's delivery are injected by `radar-open.ts`.
 
 ## State owned
 - `host.ts`: `_cache` (pictures for one ROM buffer). The setup: the extension's global storage, key `everscript.partySetup`.
@@ -20,7 +20,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `two-players.asm`: no reader of the pad changes; code that acts for somebody switches `CTX` and puts it back. A new hook goes into
   `HOOKS` (with the bytes it replaces) and into `docs/2p/two-player-mode.md`. Nothing from other two-player patches (rule 1).
   Code not every setup runs is a part (`if NAME` block, `PARTS`/`partsOf`, its hooks marked): the Vanilla rule set builds the core alone.
-- Every choice belongs to a rule set (`allowed`, `withRuleSet`): Vanilla adds nothing but two players, Default only tables, Custom the rest.
+- Every choice belongs to a rule set (`allowed`, `withRuleSet`): Vanilla uses minimal 2P rules while allowing Dog bodies and character colors; Default adds convenience features (`Select` AI toggle, partner steers X, direction+Start walks on); Custom unlocks experimental choices (rules, roles, Boy single body, buttons, rings).
 - Each checkbox's writes run inside `inFeature` (`FEATURES` in `model/rom.ts`): one switch of the Asar export. The .asm files take shared names (BOY, DOG, LEADER) from `play-start/asar/evermore.asm` (`PartyAsm.shared`), never their own copy.
 - `boy-body.asm` changes pictures and colors and adds the slide of the body's attack, never an animation script or a record: a body without a slide plays exactly as the Boy.
 - The vanilla setup with the Vanilla start and no extras builds the vanilla ROM byte for byte.

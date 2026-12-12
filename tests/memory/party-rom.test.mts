@@ -206,6 +206,22 @@ test("the Boy's colors go over each of his palettes, and each weapon keeps its o
     }
 });
 
+test("the Dog's colors go over that act's palette in bank $90 without bleeding into other acts", { skip }, () => {
+    const s = setup(), colors = Array.from({ length: 15 }, (_, i) => 0x0421 * (i + 1));
+    s.members[1].forms[1] = 'char:89';
+    s.members[1].forms[2] = 'dog:2';
+    s.dogColors[1] = colors;
+    const out = buildPartyRom(rom, s, null).rom;
+    const act1Pal = busU16(out, (0x8f0000 | busU16(out, 0x8f945d + 2)) + 6);
+    const act2Pal = busU16(out, (0x8f0000 | busU16(out, 0x8f945d + 6)) + 6);
+    const got1 = Array.from({ length: 15 }, (_, i) => busU16(out, 0x900000 + act1Pal + 2 * (i + 1)));
+    const got2 = Array.from({ length: 15 }, (_, i) => busU16(out, 0x900000 + act2Pal + 2 * (i + 1)));
+    const origWolfPal = busU16(rom, 0x8f0000 | busU16(rom, 0x8f945d + 2) + 6);
+    const origWolf = Array.from({ length: 15 }, (_, i) => busU16(rom, 0x900000 + origWolfPal + 2 * (i + 1)));
+    assert.deepStrictEqual(got1, colors, 'Act 1 creature Dog uses the custom 15 colors');
+    assert.deepStrictEqual(got2, origWolf, 'Act 2 copied Wolf keeps vanilla Wolf colors');
+});
+
 test('every combination of the two-player parts assembles, and a part left out leaves nothing behind', () => {
     const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
     const { PARTS } = require('../../dist/games/evermore/party-tab/model/two-players');

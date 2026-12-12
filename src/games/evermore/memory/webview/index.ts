@@ -217,6 +217,7 @@ export const css = loadFile(path.join(coreWebviewDir, 'ui', 'tokens.css')) + '\n
     + loadFile(path.join(coreWebviewDir, 'shared-tabs.css')) + '\n'
     + loadFile(path.join(coreWebviewDir, 'ui', 'tab-strip.css')) + '\n'
     + loadFile(path.join(coreWebviewDir, 'ui', 'export-button.css')) + '\n'
+    + loadFile(path.join(coreWebviewDir, 'ui', 'palette-picker.css')) + '\n'
     + loadFile(path.join(roomsDir, 'map-editor-theme.css')) + '\n'
     + loadFile(path.join(EDITOR_SHELL_DIR, 'shell-tabs.css')) + '\n'
     + loadFile(path.join(EDITOR_SHELL_DIR, 'shell-canvas.css')) + '\n'
@@ -243,7 +244,7 @@ export const css = loadFile(path.join(coreWebviewDir, 'ui', 'tokens.css')) + '\n
 export const tabStripJs = pageBundle('tab-strip');
 export function scalingJs() { return loadScalingJs(); }
 export function roomsJs() { return loadRoomsJs(); }
-export function spritesJs() { return loadFile(path.join(spritesDir, 'sprites-lazy.js')) + '\n' + loadFile(path.join(spritesDir, 'sprites-script.js')) + '\n' + loadFile(path.join(spritesDir, 'sprites-motion.js')) + '\n' + spritesViewJs(); }
+export function spritesJs() { return pageBundle('palette-picker') + '\n' + loadFile(path.join(spritesDir, 'sprites-lazy.js')) + '\n' + loadFile(path.join(spritesDir, 'sprites-script.js')) + '\n' + loadFile(path.join(spritesDir, 'sprites-motion.js')) + '\n' + spritesViewJs(); }
 export const docsJs = loadFile(path.join(docsDir, 'docs-tab.js'));
 export const rngJs = loadFile(path.join(docsDir, 'rng-tab.js'));
 export const romJs = ['rom-tab.js', 'rom-bus-map.js', 'rom-bus-view.js', 'rom-compare.js', 'rom-init.js']

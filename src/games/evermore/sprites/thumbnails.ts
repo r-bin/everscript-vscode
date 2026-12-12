@@ -1,7 +1,7 @@
 // Ownership: small preview images for the Sprites tab — a character's resting pose per
 // facing, and one sprite shown in every palette the game's characters use. Pure.
 
-import { animationScript, characterPalette, paletteAt, paletteAddresses, FACING_SOUTH } from '../maps/character-record';
+import { animationScript, characterPalette, paletteAt, paletteAddresses, paletteBgr, FACING_SOUTH } from '../maps/character-record';
 import { runAnimation } from '../maps/animation-vm';
 import { facingScript } from '../maps/animation-table';
 import { readSpriteInfo, composeSprite, decodeSpriteBlock } from '../maps/sprites';
@@ -131,6 +131,7 @@ function renderInPalettes(
             index: idx >= 0 ? idx : 0,
             owners: p.owners,
             png,
+            colors: paletteBgr(rom, p.addr),
             isDefault: defaultAddrs ? defaultAddrs.has(p.addr & 0xffff) : false,
         };
     });

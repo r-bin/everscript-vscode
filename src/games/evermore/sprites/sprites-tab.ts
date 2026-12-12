@@ -3,6 +3,8 @@
 // and the seek bar. Right: Animations (Default: the character's own; All: every record, played on it),
 // Stats, Script, Chunks, Palettes.
 
+import { palettePickerHtml } from '../../../core/webview/ui/palette-picker';
+
 /**
  * Build the HTML string for the Characters tab pane.
  * @returns {string} HTML string
@@ -199,15 +201,19 @@ function buildSpritesTabHtml(): string {
 
         <!-- Every palette: the current frame recoloured, click to apply -->
         <div class="sp-palette-panel sp-side-pane" data-side="palettes" id="sp-palette-panel" style="display:none">
-          <div class="sp-col-title">
-            <div class="sp-pal-filter-group" id="sp-pal-filter-group">
-              <button class="sp-chip-btn sp-active" id="sp-btn-pal-default" data-pal-filter="default">Default</button>
-              <button class="sp-chip-btn" id="sp-btn-pal-all" data-pal-filter="all">All</button>
-            </div>
-            <span class="sp-col-sub" id="sp-palette-status"></span>
-            <button class="sp-chip-btn" id="sp-btn-palette-own" title="Back to the character's own palette">Own palette</button>
-          </div>
-          <div class="sp-palette-grid" id="sp-palette-grid"></div>
+          ${palettePickerHtml({
+              ids: {
+                  filterGroup: 'sp-pal-filter-group',
+                  btnDefault: 'sp-btn-pal-default',
+                  btnAll: 'sp-btn-pal-all',
+                  btnOwn: 'sp-btn-palette-own',
+                  status: 'sp-palette-status',
+                  grid: 'sp-palette-grid',
+                  swatches: 'sp-palette-swatches',
+                  search: 'sp-palette-search',
+              },
+              swatchTip: 'Edit each color manually',
+          })}
         </div>
 
         <!-- Animation script: the bytecode behind the playing animation -->
