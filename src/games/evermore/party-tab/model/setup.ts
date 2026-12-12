@@ -106,6 +106,8 @@ export interface PartySetup {
     leash: boolean;
     /** The Boy in another body walks at that body's speed (its walk script's steps), not his own. */
     bodySpeed: boolean;
+    /** With `bodySpeed`: he runs as much faster than that walk as the Boy runs faster than his own. False (purist): running moves him at the body's walk. */
+    bodyRuns: boolean;
 }
 
 export const MAX_PLAYERS = 4;
@@ -128,7 +130,7 @@ export function buttonsFor(pad: number): Record<Button, Action> {
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
 const bare = (players: number, second: Member = member('dog', 1)): PartySetup =>
-    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)], rules: { ...DEFAULT_RULES }, leash: false, bodySpeed: true });
+    ({ players, members: [member('boy', 0), second, member('boy', 2), member('boy', 3)], rules: { ...DEFAULT_RULES }, leash: false, bodySpeed: true, bodyRuns: true });
 /** The game as it is: one player, the AI plays the partner. Builds the vanilla ROM byte for byte. */
 export const vanillaSetup = (): PartySetup => bare(1);
 
@@ -197,6 +199,7 @@ export function readSetup(raw: unknown): PartySetup {
         },
         leash: r.leash === true,
         bodySpeed: r.bodySpeed !== false,
+        bodyRuns: r.bodyRuns !== false,
         members: base.members.map((d, i) => {
             const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);
             const role: Role = m.role === 'boy' || m.role === 'dog' ? m.role : d.role;

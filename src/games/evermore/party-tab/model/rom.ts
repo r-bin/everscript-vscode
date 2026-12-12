@@ -4,7 +4,8 @@
 // Pure. What stays out is said by `assess.ts` (`Note.play`); where each address comes from: ../README.md.
 
 import { busU16, fixHiromChecksum, hiromFileOffset as fileOf } from '../../../../platform';
-import { BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_FORMS, partySize, VANILLA_DOG } from './setup';
+import { notePiece } from '../../../../platform/snes/patch-journal';
+import { ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_FORMS, partySize, VANILLA_DOG } from './setup';
 import type { Action, Button, FormId, PartySetup, Ring } from './setup';
 import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
@@ -141,9 +142,10 @@ function bodySource(rom: Uint8Array, id: FormId): BodySource {
 export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null, asm: PartyAsm, play: PartyPlay | null = null): { rom: Uint8Array; report: PartyReport } {
     let rom: Uint8Array = Uint8Array.from(vanilla);
     const report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], players: Math.min(2, setup.players), start: null, cheats: false };
-    const put = (bus: number, was: number, now: number) => {
+    const put = (bus: number, was: number, now: number, title = '', kind: 'data' | 'hook' = 'data') => {
         if (busU16(vanilla, bus) !== was) throw new Error('This needs the unchanged US ROM: $' + bus.toString(16).toUpperCase() + ' holds something else.');
         rom.set(word(now), fileOf(bus));
+        if (title && now !== was) notePiece({ kind, at: bus, bytes: word(now), title });
     };
 
     // The Dog's body per act: its form's entry is replaced where it stands.
@@ -161,14 +163,17 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         // The prologue's form has no picture for the behavior menu; any other act needs one.
         if (!entry[0] && !entry[1]) entry.set(own.subarray(0, 3), 0);
         rom.set(entry, fileOf(entryAt(form)));
+        const title = `The Dog's form ${form} (${ACTS[a].name}) becomes ${id}: its 40-byte entry in dog_load_form's table (palette, reach, 15 animations)`;
+        notePiece({ kind: 'data', at: entryAt(form), bytes: [...entry], title });
         // Act 1's wolf also has a form that carries the stick.
-        if (form === 2) rom.set(entry, fileOf(entryAt(4)));
+        if (form === 2) { rom.set(entry, fileOf(entryAt(4))); notePiece({ kind: 'data', at: entryAt(4), bytes: [...entry], title: title.replace('form 2', 'form 4, the wolf with the stick,') }); }
         report.dogs.push(a);
     });
 
     // The Boy's body per act: his own in other colors, or somebody else's pictures.
     const boy = boys[0];
-    const looks: BoyLooks = { colors: [0, ...DOG_FORMS.map(() => 0)], bodies: [null, ...DOG_FORMS.map(() => null)], bodySpeed: setup.bodySpeed };
+    const looks: BoyLooks = { colors: [0, ...DOG_FORMS.map(() => 0)], bodies: [null, ...DOG_FORMS.map(() => null)], bodySpeed: setup.bodySpeed,
+        gait: { walk: busU16(vanilla, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.walk), run: setup.bodyRuns ? busU16(vanilla, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.run) : 0 } };
     boy?.forms.forEach((id, a) => {
         if (id === BOY_FORM) return;
         const source = bodySource(vanilla, id), recolor = BOY_RECOLORS.includes(id);
@@ -193,7 +198,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         for (const [ring, k] of flow) {
             if (boy.rings.includes(ring)) continue;
             const at = RING_FLOW.boy + 2 + 2 * k;
-            put(at, busU16(vanilla, at), EMPTY_RING);
+            put(at, busU16(vanilla, at), EMPTY_RING, `The Boy's ring flow: ${ring} is locked (the always empty ring takes its place)`);
             report.rings.push(ring);
         }
     }
@@ -204,21 +209,22 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     // Alone, before player 2 joins, the button that hands a character to the AI switches characters as in the game.
     const pad = setup.members[0].buttons, own = masksOf(pad), alone = own.camera === NO_CHORD && own.ai ? masksOf({ ...pad, [BUTTONS.find((b) => pad[b] === 'ai')!]: 'camera' }).camera : own.camera;
     const m = setup.players > 1 ? { ...masksOf(buttonsFor(0)), sniff: own.sniff, camera: alone } : own;
-    put(BUTTON_AT.attack, 0x8000, m.attack); put(BUTTON_AT.attack + 2, 0x0080, m.run);
-    put(BUTTON_AT.run, 0x0080, m.run); put(BUTTON_AT.run + 2, 0x8000, m.attack);
-    put(BUTTON_AT.boyOwnRing, 0x4000, boyRings ? m.ownRing : 0);
-    put(BUTTON_AT.dogOtherRing, 0x0040, boyRings ? m.otherRing : 0);
-    put(BUTTON_AT.dogOwnRing, 0x4000, dogRings ? m.ownRing : 0);
-    put(BUTTON_AT.boyOtherRing, 0x0040, dogRings ? m.otherRing : 0);
-    put(BUTTON_AT.sniff, 0x0030, m.sniff);
-    put(BUTTON_AT.control, 0x2000, m.camera);
+    const pad1 = (what: string) => `Player 1's buttons: ${what} (a pad mask, $4218 order)`;
+    put(BUTTON_AT.attack, 0x8000, m.attack, pad1('attack, configuration 1')); put(BUTTON_AT.attack + 2, 0x0080, m.run, pad1('run, configuration 1'));
+    put(BUTTON_AT.run, 0x0080, m.run, pad1('run, configuration 2')); put(BUTTON_AT.run + 2, 0x8000, m.attack, pad1('attack, configuration 2'));
+    put(BUTTON_AT.boyOwnRing, 0x4000, boyRings ? m.ownRing : 0, pad1("the Boy's own ring"));
+    put(BUTTON_AT.dogOtherRing, 0x0040, boyRings ? m.otherRing : 0, pad1("the Boy's ring, from the Dog"));
+    put(BUTTON_AT.dogOwnRing, 0x4000, dogRings ? m.ownRing : 0, pad1("the Dog's own ring"));
+    put(BUTTON_AT.boyOtherRing, 0x0040, dogRings ? m.otherRing : 0, pad1("the Dog's ring, from the Boy"));
+    put(BUTTON_AT.sniff, 0x0030, m.sniff, pad1('sniff'));
+    put(BUTTON_AT.control, 0x2000, m.camera, pad1('switch characters'));
     report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'join' && pad[b] !== 'ai' && pad[b] !== 'recast');
 
     const start = act === null ? null : !play ? STARTS[act] : play.pick.start === 'vanilla' ? null : START_ROOMS[play.pick.start];
     let prelude: number[] = [];
     if (act !== null && start) {
         // Contact always has the party on one side, and the bit still protects it: only the party gains.
-        for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS);
+        for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook');
         // Outside the act's own rooms, the act's Dog is asked for.
         prelude = [...testKit(), ...(play ? write(DOG_FORM_REQUEST, Number(VANILLA_DOG[act].slice(4))) : [])];
         if (!play) writeStart(rom, start, prelude);

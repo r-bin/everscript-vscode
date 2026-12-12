@@ -30,7 +30,7 @@ POSES = 10
 ; BODY_BANK, the bank this code and the bodies lie in, is boy-body.ts's too.
 ; From boy-body.ts (`layoutOf`), as many bodies get fewer poses: per facing the standing ones, then at
 ; WALKS, ATTACKS (4) and HURT the others, at STEPS the step of each attacking one, at WALK_STEP the
-; body's walking step (0: it does not walk); PER_FACING is the length of it all and PICTURES the offset
+; body's walking step (0: it does not walk) and at RUN_STEP, the byte after, its running one; PER_FACING is the length of it all and PICTURES the offset
 ; behind the four facings.
 
 ; The game's own
@@ -183,16 +183,21 @@ body_swings:
 
 ; Replaces `sta $02 : lda $0022,y` of the animation command `step` ($90:8678), written only when the
 ; setup asks for the body's speed. A = the script's distance, (n + dither) / 4. While the player walks
-; the Boy (not running, swinging, hurt or held by a script), a body that walks takes its own step instead.
+; or runs the Boy (not swinging, hurt or held by a script), a body that walks takes its own step instead:
+; its walk, or running its run step (boy-body.ts `runStep`: the walk scaled as the Boy's run is, or
+; the walk again for no running).
 ; Returns A = the facing, as the code it replaces. DB=7E, Y = the character; keeps X and Y.
 body_walk_step:
     cpy.w #BOY
     bne walk_own
     pha
     lda.w $0016,y
-    and.w #$003D        ; walking, and nothing else
+    and.w #$003D        ; walking ($04) or running ($0C), and nothing else
     cmp.w #$0004
+    beq walk_moves
+    cmp.w #$000C
     bne walk_kept
+walk_moves:
     lda.w $0010,y
     bit.w #$0020        ; a script holds him: its walks keep their time
     bne walk_kept
@@ -205,6 +210,14 @@ body_walk_step:
     and.w #$000E
     tax
     lda.l FACINGS,x
+    clc
+    adc.w BODY
+    sta.w BODY
+    lda.w $0016,y
+    and.w #$0008        ; running: RUN_STEP, the byte after WALK_STEP
+    lsr a
+    lsr a
+    lsr a
     clc
     adc.w BODY
     tax

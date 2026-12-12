@@ -53,7 +53,7 @@ LAST_Y = $AE46
 BOX = $AE4A
 WALKED = $AE4C          ; counts down from the last frame player 2 held a direction
 AI1 = $AE4E             ; not 0: player 1 handed the own character to the AI, which follows player 2's
-SLOT_CTX = $B000 - SLOTS ; a word per script slot, indexed by the slot's own address
+SLOT_CTX = $B000-SLOTS ; a word per script slot, indexed by the slot's own address
 
 HOLD_TO_LEAVE = 60
 WALKING = 20            ; the join button this soon after a direction hands over a walking character

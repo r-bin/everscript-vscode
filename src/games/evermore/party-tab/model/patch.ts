@@ -1,9 +1,9 @@
 // Ownership: writing into the party ROM: bytes over bytes that must be the US ROM's, and the tab's
 // .asm files assembled for the place they go to. Pure.
 
-import { encode, measure } from '../../../../platform/snes/asm65816';
 import { hiromFileOffset as fileOf } from '../../../../platform';
-import type { AsmError } from '../../../../platform/snes/asm65816';
+import { assembleTold } from '../../../../platform/snes/patch-journal';
+import type { PieceSource } from '../../../../platform/snes/asar-patch';
 
 export const word = (v: number): number[] => [v & 0xff, (v >> 8) & 0xff];
 export const long = (bus: number): number[] => [...word(bus), bus >> 16];
@@ -32,9 +32,12 @@ export function fill(rom: Uint8Array, bus: number, bytes: readonly number[], wha
 
 /** `asm` assembled for `at`; adds its labels to `symbols`. */
 export function assemble(file: string, asm: string, at: number, symbols: Map<string, number>): number[] {
-    const errors: AsmError[] = [], measured = measure(file, asm, errors);
-    for (const [label, offset] of measured.labels) symbols.set(label, at + offset);
-    const code = encode(measured, at, (name) => symbols.get(name), errors);
-    if (errors.length) throw new Error(errors.map((e) => `${e.file}:${e.line}: ${e.message}`).join('\n'));
-    return [...code];
+    return assembleSource(file, asm, at, symbols).code;
+}
+
+/** `assemble`, with the source as an Asar export tells it: the names it took from `symbols` and the labels it defines. */
+export function assembleSource(file: string, asm: string, at: number, symbols: Map<string, number>): { code: number[]; source: PieceSource } {
+    const told = assembleTold(file, asm, at, (name) => symbols.get(name));
+    for (const [label, bus] of told.labels) symbols.set(label, bus);
+    return { code: told.bytes, source: { file, text: asm, symbols: told.symbols, labels: Object.fromEntries(told.labels) } };
 }

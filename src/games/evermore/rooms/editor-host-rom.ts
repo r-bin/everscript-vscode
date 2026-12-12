@@ -17,14 +17,21 @@ import type { EditorContext, EditorMessage } from './editor-host-types';
 import { missingRomText } from '../../../platform/roms/library';
 import { exportBuiltRom } from '../../../core/roms/export';
 import { withPlayMenu } from '../play-start/host';
+import { evermoreAsar, extrasText } from '../play-start/asar';
+import { playPick } from '../play-start/menu';
+import { journaled } from '../../../platform/snes/patch-journal';
+import type { PatchPiece } from '../../../platform/snes/asar-patch';
 
 /** Write an export of `rom` (built from `base`, the user's ROM at `basePath`) and say so in the channel and a toast. */
-function writeExport(ctx: EditorContext, ch: vscode.OutputChannel, msg: EditorMessage, rom: Uint8Array, base: Uint8Array, basePath: string | null, mapName: string): { path: string; target: 'rom' | 'ips' } {
-    const target = msg.target === 'ips' ? 'ips' : 'rom';
-    const file = exportBuiltRom({ rom, base, basePath, name: String(mapName), target, storageDir: ctx.context.globalStorageUri?.fsPath });
-    ch.appendLine(`  [SUCCESS] ${target === 'ips' ? 'IPS patch' : 'ROM'} saved to: ${file}`);
+function writeExport(ctx: EditorContext, ch: vscode.OutputChannel, msg: EditorMessage, rom: Uint8Array, base: Uint8Array, basePath: string | null, mapName: string, pieces: PatchPiece[] = []): { path: string; target: 'rom' | 'ips' | 'asm' } {
+    const target = fileTargetOf(msg.target);
+    const asar = evermoreAsar(`Map editor: "${mapName}" in Brian's room (0x15)`, ['Built by the Everscript map editor.', extrasText(playPick(msg))], pieces);
+    const file = exportBuiltRom({ rom, base, basePath, name: String(mapName), target, storageDir: ctx.context.globalStorageUri?.fsPath, asar });
+    ch.appendLine(`  [SUCCESS] ${FILE_NAME[target]} saved to: ${file}`);
     return { path: file, target };
 }
+const fileTargetOf = (t: unknown): 'rom' | 'ips' | 'asm' => (t === 'ips' || t === 'asm' ? t : 'rom');
+const FILE_NAME = { rom: 'ROM', ips: 'IPS patch', asm: 'Asar patch' } as const;
 
 const ROM_HANDLERS: Record<string, EditorHandler> = {
     mapEditDraft(msg, ctx) {
@@ -52,7 +59,7 @@ const ROM_HANDLERS: Record<string, EditorHandler> = {
         // extension's exports folder, never over the vanilla ROM.
         // See docs/map-format/rom-export.md.
         (async () => {
-            const reply = { command: 'mapExportRomDone', target: msg.target === 'ips' ? 'ips' : 'rom' };
+            const reply = { command: 'mapExportRomDone', target: fileTargetOf(msg.target) };
             const ch = ctx.exportChannel();
             ch.show(true);
             const draft = msg.draft || {};
@@ -70,14 +77,14 @@ const ROM_HANDLERS: Record<string, EditorHandler> = {
                 const romBuf = romReaders.loadRomBuffer(_ws, '');
                 if (!romBuf) throw new Error('Failed to load ROM buffer from ' + romPath);
                 ch.appendLine('  Building custom room 0x15 blob and patching intro jump...');
-                const built = buildExportRom(romBuf, draft), report = built.report, rom = withPlayMenu(built.rom, msg);
+                const { value: { report, rom }, pieces } = journaled(() => { const built = buildExportRom(romBuf, draft); return { report: built.report, rom: withPlayMenu(built.rom, msg) }; });
                 ch.appendLine(`  Compiled successfully: ${report.blobBytes} bytes at $${report.blobAddress.toString(16).toUpperCase()}`);
                 ch.appendLine(`  Metatiles: ${report.metatiles}, animated channels: ${report.animated}`);
 
-                const out = writeExport(ctx, ch, msg, rom, romBuf, romPath, mapName);
+                const out = writeExport(ctx, ch, msg, rom, romBuf, romPath, mapName, pieces);
                 ctx.post({ ...reply, ...out, report });
                 vscode.window.showInformationMessage(
-                    `Exported ${out.target === 'ips' ? 'an IPS patch of ' : ''}a ${report.widthTiles}×${report.heightTiles} map into Brian's room (0x15) — `
+                    `Exported ${out.target === 'ips' ? 'an IPS patch of ' : out.target === 'asm' ? 'an Asar patch of ' : ''}a ${report.widthTiles}×${report.heightTiles} map into Brian's room (0x15) — `
                     + `${report.blobBytes} bytes at $${report.blobAddress.toString(16).toUpperCase()}. `
                     + (report.animated ? `${report.animated} animated tile${report.animated === 1 ? '' : 's'}. ` : '')
                     + (report.stillAnimated ? `${report.stillAnimated} more stay still (42 animations is the most a vanilla room runs). ` : '')
@@ -200,17 +207,17 @@ const IMPORTED_HANDLERS: Record<string, EditorHandler> = {
     },
     mapExportImported(msg, ctx) {
         (async () => {
-            const reply = { command: 'mapExportRomDone', target: msg.target === 'ips' ? 'ips' : 'rom' };
+            const reply = { command: 'mapExportRomDone', target: fileTargetOf(msg.target) };
             const ch = ctx.exportChannel();
             ch.show(true);
             const mapName = msg.name || 'converted map';
             ch.appendLine(`[${new Date().toLocaleTimeString()}] [Export ROM] Building "${mapName}" (converted ${ctx.importedRooms?.game(msg.roomId) ?? 'room'} room)...`);
             try {
-                const built = buildImportedRom(msg, ctx, ch);
+                const { value: built, pieces } = journaled(() => buildImportedRom(msg, ctx, ch));
                 const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
                 const base = romReaders.loadRomBuffer(_ws, '');
                 if (!base) throw new Error(missingRomText('evermore'));
-                const out = writeExport(ctx, ch, msg, built.rom, base, romReaders.resolveRomPath(_ws, ''), mapName);
+                const out = writeExport(ctx, ch, msg, built.rom, base, romReaders.resolveRomPath(_ws, ''), mapName, pieces);
                 ctx.post({ ...reply, ...out, report: built.report });
             } catch (err) {
                 const error = errorText(err);

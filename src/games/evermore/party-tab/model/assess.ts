@@ -60,7 +60,8 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
                 else {
                     const speed = !s.bodySpeed ? "Weapons, speed and strength stay the Boy's."
                         : cannotWalk(form) ? "It does not walk, so he walks at his own speed. Weapons and strength stay the Boy's."
-                            : "He walks at its speed (the steps of its walk); running, weapons and strength stay the Boy's.";
+                            : s.bodyRuns ? "He walks at its speed (the steps of its walk) and runs faster by as much as the Boy does; weapons and strength stay the Boy's."
+                                : "He walks at its speed (the steps of its walk), and running does not make him faster; weapons and strength stay the Boy's.";
                     add('code', i, `${name} as the Boy in ${where}: the look, and the slide of its attack if it has one. ${speed} The small portrait stays the Boy's face.${f && f.palettes > 1 ? ' Drawn with two palettes; the Boy has one.' : ''}`, 'knowledge: boy_load_weapon', i === theBoy);
                 }
                 continue;

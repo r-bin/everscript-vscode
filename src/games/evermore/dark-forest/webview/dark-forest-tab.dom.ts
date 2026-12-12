@@ -3,7 +3,7 @@
 // inspector, pan & pinch-to-zoom viewport, in-game Room 0x22 step-through, Test Maze, and ⓘ popover.
 // Bundled by tools/bundle-pages.mts as dist/webview/dark-forest-tab.js (global DarkForestTab).
 
-import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
+import { bindExportButton, exportDoneText, exportTargetOf, isFileTarget, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
 import type { ExportTarget } from '../../../../core/webview/ui/export-button.dom';
 import type { Maze, Side } from '../model/maze';
 import {
@@ -1421,10 +1421,10 @@ function setupDarkForestTab(post: (msg: object) => void, activeTab: string): voi
             render();
         } else if (msg.command === 'forestPlayed') {
             stopBuilding();
-            const done = exportDoneText(msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play');
-            const where = msg.target === 'ips' || msg.target === 'rom' ? ` to <code>${esc(msg.staged)}</code>` : '';
+            const done = exportDoneText(exportTargetOf(msg.target));
+            const where = isFileTarget(msg.target) ? ` to <code>${esc(msg.staged)}</code>` : '';
             if (msg.error) {
-                st.play = `${msg.target === 'ips' || msg.target === 'rom' ? 'Export' : 'Play'} failed: ${esc(msg.error)}`;
+                st.play = `${isFileTarget(msg.target) ? 'Export' : 'Play'} failed: ${esc(msg.error)}`;
                 st.playWarn = true;
             } else if (msg.dynamic) {
                 const d = msg.dynamic;

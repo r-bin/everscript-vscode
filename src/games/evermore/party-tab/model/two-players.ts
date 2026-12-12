@@ -3,7 +3,8 @@
 // What each hook site does in the game, and the evidence: docs/2p/two-player-mode.md.
 
 import { TWO_PADS_MARK } from '../../../../platform/snes/pads';
-import { assemble, fill, jml, jsl, nops, patch, word } from './patch';
+import { notePiece } from '../../../../platform/snes/patch-journal';
+import { assembleSource, fill, jml, jsl, nops, patch, word } from './patch';
 import { BOY_FORM, BOY_RECOLORS, BUTTONS } from './setup';
 import type { Action, Button, PartnerButton, PartySetup, Rule } from './setup';
 
@@ -107,6 +108,21 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
     };
 }
 
+/** What each of `ruleTables` holds, for the Asar export. "By character": player 1's Boy, Dog, player 2's Boy, Dog. */
+const TABLE_WHY: Record<string, string> = {
+    LAYOUT_CHANGED: 'Per pad: 1 when its buttons differ from the game\'s, so the code translates them.',
+    LAYOUT: 'Per pad, per button: its mask in the pad word, and the action\'s mask the control code expects.',
+    RING_RULE: 'By character: the ring request its own ring button makes, then its partner\'s (2 the Boy\'s rings, 4 the Dog\'s, 0 none).',
+    PARTNER_RING: 'By character, while both play: 0 nothing, 1 who pressed steers, 2 the partner steers, 3 as 2 but not inside an open ring.',
+    LOOT_RULE: 'By character: who loots for it (the Boy\'s or the Dog\'s record address).',
+    CAMERA_BUTTON: 'Per pad: the mask of the button that switches characters (0: none).',
+    AI_BUTTON: 'Per pad: the mask of the button that hands the own character to the AI and takes it back.',
+    JOIN_BUTTON: 'The mask of the button player 2 joins with.',
+    LEASH: '1: a player who leaves the screen walks back to the other one.',
+    FIRST_IS_DOG: '1: player 1 plays the Dog and player 2 the Boy.',
+    DOG_HAS_BOY_BODY: '1: the Dog\'s place wears the Boy\'s body, so it is drawn and steered as a boy.',
+};
+
 /** Writes the two-player mode into `rom` at `start` in the empty ROM (hook sites untouched so far); returns the first address after it. */
 export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: string, start: number): number {
     // The mark tells the built-in emulator to use a second controller.
@@ -115,8 +131,17 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         symbols.set(name, start + data.length);
         data.push(...words.flatMap(word));
     }
-    const code = assemble('two-players.asm', asm, start + data.length, symbols);
+    const { code, source } = assembleSource('two-players.asm', asm, start + data.length, symbols);
     const end = fill(rom, start, [...data, ...code], 'The two-player code');
-    for (const [bus, was, label, now] of HOOKS) patch(rom, bus, was, now(symbols.get(label)!));
+    notePiece({ kind: 'data', at: start, bytes: Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0)), title: `Two players: the mark "${TWO_PADS_MARK.replace(/\0+$/, '')}"`,
+        why: 'Tells an emulator to plug in a second pad. The tables after it are the rules and the pad layouts, one per name; the code reads them.' });
+    for (const [name, words] of Object.entries(ruleTables(setup, mask)))
+        notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name] });
+    notePiece({ kind: 'code', at: start + data.length, bytes: code, source, title: 'Two players: the code (docs/2p/two-player-mode.md)',
+        why: 'In the empty ROM at $81:9BDC. The tables above are its names from outside.' });
+    for (const [bus, was, label, now] of HOOKS) {
+        patch(rom, bus, was, now(symbols.get(label)!));
+        notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `Two players: to ${label}` });
+    }
     return end;
 }

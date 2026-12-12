@@ -152,3 +152,45 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     const skip = buildPartyRom(rom, setup(), 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: true }, cheats: null }).rom;
     assert.deepStrictEqual([...skip.subarray(0x12e4ab, 0x12e4b1)], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00], 'Start skips the intro: the no-save jump goes nowhere');
 });
+
+test('the Asar export of a two-player build with bodies, the cheat menu and the holds rebuilds it byte for byte', { skip: skip || asarSkip() }, () => {
+    const { spawnSync } = require('node:child_process');
+    const { mkdtempSync, writeFileSync } = require('node:fs');
+    const { join } = require('node:path');
+    const { cheatMenu } = require('../../dist/games/evermore/play-start/host');
+    const { journaled } = require('../../dist/platform/snes/patch-journal');
+    const { asarPatch } = require('../../dist/platform/snes/asar-patch');
+    const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
+    const s = preset('coop');
+    s.members[0].forms = ['char:56', 'char:51', 'char:89', 'char:101', 'dog:12'];
+    const pick = { start: 'brian', cheats: true, skipIntro: true, jaguar: true, invincible: true };
+    const { value: { rom: out }, pieces } = journaled(() => buildPartyRom(rom, s, 2, ASM, { pick, cheats: cheatMenu() }));
+    const text: string = asarPatch({ ...evermoreAsar('Party', [], pieces), base: rom, rom: out });
+    assert.match(text, /\n; Hooks: where the game's own code changes \(\d+\)/);
+    assert.match(text, /namespace two_players\n/);
+    assert.match(text, /\nLAYOUT:\n    dw /, 'the rules are named tables');
+    assert.match(text, /in per_frame_field_tick\+\$8, was: jsl /, 'hooks say where they are, by our names');
+    const other = /Other changed bytes \((\d+) places/.exec(text);
+    assert.ok(!other || Number(other[1]) <= 1, 'only the header checksum is left undescribed');
+    const dir = mkdtempSync(join(require('node:os').tmpdir(), 'party-asar-'));
+    writeFileSync(join(dir, 'p.asm'), text);
+    writeFileSync(join(dir, 'r.sfc'), rom);
+    const r = spawnSync('asar', ['--fix-checksum=off', join(dir, 'p.asm'), join(dir, 'r.sfc')], { encoding: 'utf8', timeout: 60_000 });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(Buffer.from(readFileSync(join(dir, 'r.sfc'))).equals(Buffer.from(out)));
+});
+
+test("a body's run: its walk times the Boy's run over his walk; no running keeps the walk", { skip }, () => {
+    const { runStep, walkStep } = require('../../dist/games/evermore/party-tab/model/boy-body');
+    const boy = (f: number) => busU16(rom, 0x8eb678 + 74 * 58 + f), gait = { walk: boy(0x34), run: boy(0x36) };
+    const walk = busU16(rom, 0x8eb678 + 74 * 89 + 0x34);
+    for (const facing of [0, 4, 8, 12]) {
+        const w = walkStep(rom, walk, facing), r = runStep(rom, walk, facing, gait);
+        assert.ok(r >= Math.round(w * 1.4) && r <= Math.round(w * 1.8) + 1, `facing ${facing}: walk ${w}, run ${r}`);
+        assert.strictEqual(runStep(rom, walk, facing, { ...gait, run: 0 }), w, 'no running: the walk');
+    }
+});
+
+function asarSkip(): string | false {
+    try { require('node:child_process').execFileSync('asar', ['--version'], { stdio: 'ignore' }); return false; } catch { return 'asar is not on the PATH'; }
+}

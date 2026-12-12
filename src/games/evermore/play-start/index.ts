@@ -3,9 +3,8 @@
 // a save, and the cheat menu (hold L and R). Pure:
 // the host reads the cheat menu's .asm and its names (host.ts). Facts and evidence: README.md.
 
-import { encode, measure } from '../../../platform/snes/asm65816';
-import type { AsmError } from '../../../platform/snes/asm65816';
 import { hiromFileOffset as fileOf } from '../../../platform';
+import { assembleTold, notePiece } from '../../../platform/snes/patch-journal';
 
 import { PLAY_STARTS } from './menu';
 import type { PlayPick } from './menu';
@@ -47,13 +46,19 @@ function patch(rom: Uint8Array, bus: number, was: readonly number[], now: readon
 export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly number[] = []): void {
     const start = [...prelude, ...loadMap(at), END];
     rom.set(start, fileOf(INTRO_FIRST_CODE));
+    notePiece({ kind: 'data', at: INTRO_FIRST_CODE, bytes: start, title: `The start: the intro's first script becomes load_map room $${at.room.toString(16).toUpperCase()} (x ${at.x}, y ${at.y})`,
+        why: `Event script bytes over the intro's first script ($92:E0CA, room $61's enter script); nothing else enters there.${prelude.length ? `\nThe first ${prelude.length} bytes hand out what the tab asks for before the room loads.` : ''}\nload_map is opcode $22: x, y, room as a word; $00 ends the script.` });
     if (at.room !== START_ROOMS.brian.room) return;
     if (rom.subarray(fileOf(BRIAN_ENTER), fileOf(BRIAN_ENTER) + 3).some(Boolean)) return;
     const enter = INTRO_FIRST_CODE + start.length;
     rom.set([...UNFREEZE_FADE_IN, END], fileOf(enter));
+    notePiece({ kind: 'data', at: enter, bytes: [...UNFREEZE_FADE_IN, END], title: "Brian's room's enter script: unfreeze the Boy and the Dog, fade in",
+        why: 'The room has none in the game, so it would never hand over control. Script bytes $C1 $26 (unfreeze, fade in), $00 (end).' });
     // A script pointer: the offset from $92:8000, three bytes.
     const offset = enter - 0x928000;
     patch(rom, BRIAN_ENTER, [0, 0, 0], [offset & 0xff, (offset >> 8) & 0xff, offset >> 16]);
+    notePiece({ kind: 'data', at: BRIAN_ENTER, bytes: [offset & 0xff, (offset >> 8) & 0xff, offset >> 16], title: "Brian's room's enter script pointer: to the script above",
+        why: 'Script pointers are three bytes, the offset from $92:8000.' });
 }
 
 /**
@@ -64,6 +69,8 @@ export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly num
 const INTRO_SKIP_GATE = 0x92e4ab;
 export function letStartSkipIntro(rom: Uint8Array): void {
     patch(rom, INTRO_SKIP_GATE, [0x08, 0x85, 0x92, 0x04, 0x0c, 0x00], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00]);
+    notePiece({ kind: 'data', at: INTRO_SKIP_GATE + 4, bytes: [0x00, 0x00], title: 'Start skips the intro without a save: one jump distance becomes 0',
+        why: "Room $31's enter script arms the skip only when a save exists: if (<0x22ea, 0x04>) goto $92:E4BD at $92:E4AB.\nWith distance 0 the jump lands on the next command, so the arming always runs." });
 }
 
 /**
@@ -96,13 +103,17 @@ const MB4 = 0x400000, BANK = 0x10000;
 const FIELD_TICK_CALL = 0x8ee543, FIELD_TICK = 0x8ee41e;
 const jsl = (bus: number): number[] => [0x22, ...word(bus), bus >> 16];
 
-/** `asm` assembled at `at`: its bytes and labels. Throws on the first errors. */
-function assemble(file: string, asm: string, at: number, resolve: (name: string) => number | undefined): { bytes: Uint8Array; labels: Map<string, number> } {
-    const errors: AsmError[] = [], measured = measure(file, asm, errors), labels = new Map<string, number>();
-    for (const [label, offset] of measured.labels) labels.set(label, at + offset);
-    const bytes = encode(measured, at, (name) => labels.get(name) ?? resolve(name), errors);
-    if (errors.length) throw new Error(errors.slice(0, 5).map((e) => `${e.file}:${e.line}: ${e.message}`).join('\n'));
-    return { bytes: Uint8Array.from(bytes), labels };
+/** `asm` assembled at `at`: its bytes and labels, and its source as an Asar export tells it. Throws on the first errors. */
+function assemble(file: string, asm: string, at: number, resolve: (name: string) => number | undefined) {
+    const told = assembleTold(file, asm, at, resolve);
+    const source = { file, text: asm, symbols: told.symbols, labels: Object.fromEntries(told.labels), assembled: told.bytes };
+    return { bytes: Uint8Array.from(told.bytes), labels: told.labels, source };
+}
+
+/** The field loop's call now goes to `to`. */
+function hookFieldTick(rom: Uint8Array, was: number, to: number, why: string): void {
+    patch(rom, FIELD_TICK_CALL, jsl(was), jsl(to));
+    notePiece({ kind: 'hook', at: FIELD_TICK_CALL, bytes: jsl(to), title: 'The field loop calls the new code first', why });
 }
 
 /** `rom` with a 4th MB (a copy filled with $FF), and `bytes` written at `at` there when that space is unused. */
@@ -127,9 +138,11 @@ function fieldTickNow(rom: Uint8Array): number {
 
 /** The cheat menu (hold L and R in the field) written into `rom` when it has 4 MB, else into a 4 MB copy; returns that ROM. Throws when its space is in use. */
 export function addCheatMenu(rom: Uint8Array, menu: CheatMenu): Uint8Array {
-    const { bytes, labels } = assemble('cheat_menu.asm', menu.asm, CHEAT_MENU_AT, menu.resolve);
+    const { bytes, labels, source } = assemble('cheat_menu.asm', menu.asm, CHEAT_MENU_AT, menu.resolve);
     const out = intoMb4(rom, bytes, CHEAT_MENU_AT, HOLDS_AT - CHEAT_MENU_AT, 'The cheat menu');
-    patch(out, FIELD_TICK_CALL, jsl(FIELD_TICK), jsl(labels.get('cheat_menu_hook')!));
+    notePiece({ kind: 'code', at: CHEAT_MENU_AT, bytes: [...bytes], source, title: 'The cheat menu: hold L and R in the field',
+        why: "In the last bank of the 4th MB, which no other build uses. Its hook runs the game's field tick as before when the menu is closed." });
+    hookFieldTick(out, FIELD_TICK, labels.get('cheat_menu_hook')!, "cheat_menu_hook opens the menu on L+R, then runs the game's per-frame field tick.");
     return out;
 }
 
@@ -144,12 +157,15 @@ export const HOLDS_AT = 0xfff000;
  */
 export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number; atlas: boolean; ring?: boolean }): Uint8Array {
     const next = fieldTickNow(rom);
-    const { bytes, labels } = assemble('holds.asm', code.holds, HOLDS_AT, (name) => name === 'play_holds_next' ? next : code.resolve(name));
+    const { bytes, labels, source } = assemble('holds.asm', code.holds, HOLDS_AT, (name) => name === 'play_holds_next' ? next : code.resolve(name));
     const set = (label: string, v: number) => { const o = labels.get(label)! - HOLDS_AT; bytes[o] = v & 0xff; bytes[o + 1] = v >> 8; };
     set('holds_flags', held.flags);
     set('holds_atlas', held.atlas ? 1 : 0);
     set('holds_ring', held.ring ? 1 : 0);
     const out = intoMb4(rom, bytes, HOLDS_AT, BANK - (HOLDS_AT & 0xffff), 'The held extras');
-    patch(out, FIELD_TICK_CALL, jsl(next), jsl(labels.get('play_holds')!));
+    const asked = [held.ring && 'the Jaguar Ring', held.flags & HOLD_INVINCIBLE && 'invincible', held.flags & HOLD_NOCLIP && 'no clip', held.atlas && 'the Atlas glitch'].filter(Boolean).join(', ');
+    notePiece({ kind: 'code', at: HOLDS_AT, bytes: [...bytes], source, title: `The held extras (${asked}): set again every field frame`,
+        why: 'The game rebuilds these bits and stats, so holding them once is not enough. holds_flags, holds_atlas and holds_ring say which.' });
+    hookFieldTick(out, next, labels.get('play_holds')!, 'play_holds sets the extras, then goes on to what the loop called before (play_holds_next).');
     return out;
 }

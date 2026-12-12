@@ -164,6 +164,21 @@ async function main(): Promise<void> {
     assert.strictEqual(walked('char:23', true), own, 'a body without a walking step leaves him his own');
     console.log(`  ✓ the body's walking speed (${got} px against his ${own})`);
 
+    // Running (the Jaguar Ring held, A in configuration 1): the body runs faster than it walks by as much as the Boy does; no running keeps its walk.
+    const ran = (form: string, bodySpeed: boolean, bodyRuns: boolean) => {
+        const t = { ...vanillaSetup(), bodySpeed, bodyRuns };
+        t.members[0].forms[1] = form;
+        start(t, 1);
+        poke(0x7e2262, word(0x7e2262) | 0x0002);
+        run(8, DOWN);
+        const y0 = spot(BOY)[1]; run(12, DOWN | MASK.a); return spot(BOY)[1] - y0;
+    };
+    const boyRun = ran('boy', true, true), bodyRun = ran('char:' + slow, true, true), purist = ran('char:' + slow, true, false);
+    assert.ok(boyRun > own * 12 / 40 * 1.3, `the Boy runs: ${boyRun} px in 12 frames, walks ${own} in 40`);
+    assert.ok(Math.abs(purist - got * 12 / 40) <= 2, `no running: the body's walk (${purist} px in 12 frames, ${got} in 40)`);
+    assert.ok(Math.abs(bodyRun / purist - boyRun / (own * 12 / 40)) < 0.45, `the body runs as much faster: ${bodyRun} against ${purist}; the Boy ${boyRun} against ${own * 12 / 40}`);
+    console.log(`  ✓ the body's run (${bodyRun} px against its walk ${purist}; the Boy ${boyRun})`);
+
     // A body that slides in its attack slides him too: once per swing, every swing, along his facing.
     const slides = (form: string, pad: number): number[] => {
         const t = vanillaSetup();

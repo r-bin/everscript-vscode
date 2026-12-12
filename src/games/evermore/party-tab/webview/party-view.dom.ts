@@ -72,14 +72,23 @@ function rulesPage(v: View): string {
         return `<div class="pty-rule"><span class="pty-label" id="pty-rule-${k}">${t.title}</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-${k}">` +
             Object.keys(t.names).map((r) => `<button type="button" class="pty-seg-btn${r === now ? ' is-sel' : ''}" data-pty-rule="${k}:${r}" data-key="rule${k}${r}" aria-pressed="${r === now}" title="${esc(t.says[r])}">${t.names[r]}</button>`).join('') +
             `</div><span class="pty-hint">${esc(t.says[now])}</span></div>`;
-    }).join('') + leashHtml(v.setup.leash) + speedHtml(v.setup.bodySpeed);
+    }).join('') + leashHtml(v.setup.leash) + speedHtml(v.setup);
 }
 
-function speedHtml(on: boolean): string {
-    const choice = (value: boolean, label: string) => `<button type="button" class="pty-seg-btn${value === on ? ' is-sel' : ''}" data-pty-speed="${value ? 'body' : 'boy'}" data-key="speed${value}" aria-pressed="${value === on}">${label}</button>`;
-    return '<div class="pty-rule"><span class="pty-label" id="pty-rule-speed">Walking speed</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-speed">' +
-        choice(true, "The body's") + choice(false, "The Boy's") + '</div><span class="pty-hint">' +
-        (on ? 'The Boy in another body walks as fast as that creature walks. Running stays his own.' : 'The Boy walks at his own speed, whatever body he wears.') + '</span></div>';
+type Speed = 'body' | 'walk' | 'boy';
+const SPEEDS: Record<Speed, [label: string, tip: string, says: string]> = {
+    body: ["The body's", 'Walks at the body\'s speed; runs that much faster, as much as the Boy runs faster than he walks',
+        'The Boy in another body walks as fast as that creature walks, and runs faster by as much as the Boy would.'],
+    walk: ['No running', 'Purist: the body\'s walk, and the run button does not make it faster',
+        'The Boy in another body walks as fast as that creature walks. Running does not make him faster.'],
+    boy: ["The Boy's", 'Walks and runs at the Boy\'s own speed', 'The Boy walks and runs at his own speed, whatever body he wears.'],
+};
+
+function speedHtml(s: { bodySpeed: boolean; bodyRuns: boolean }): string {
+    const on: Speed = !s.bodySpeed ? 'boy' : s.bodyRuns ? 'body' : 'walk';
+    return '<div class="pty-rule"><span class="pty-label" id="pty-rule-speed">Speed</span><div class="pty-seg" role="group" aria-labelledby="pty-rule-speed">' +
+        (Object.keys(SPEEDS) as Speed[]).map((k) => `<button type="button" class="pty-seg-btn${k === on ? ' is-sel' : ''}" data-pty-speed="${k}" data-key="speed${k}" aria-pressed="${k === on}" title="${esc(SPEEDS[k][1])}">${SPEEDS[k][0]}</button>`).join('') +
+        `</div><span class="pty-hint">${SPEEDS[on][2]}</span></div>`;
 }
 
 function leashHtml(on: boolean): string {
@@ -97,7 +106,7 @@ export const leftOut = (v: View): number => notesOf(v).filter((n) => n.play === 
 
 export function notesHtml(v: View): string {
     const notes = notesOf(v);
-    return '<h3 class="pty-h">What this would take</h3><ul class="pty-notelist">' + notes.map((n) =>
+    return '<ul class="pty-notelist">' + notes.map((n) =>
         `<li class="pty-note"><span class="pty-level pty-level-${n.level}">${LEVEL[n.level]}</span><span>` +
         (n.member === null ? '' : `<button type="button" class="pty-link" data-pty-member="${n.member}">${who(v, n.member)}</button> `) +
         esc(n.text) + (n.play === undefined ? '' : ` <span class="pty-inplay${n.play ? ' is-in' : ''}">${n.play ? 'In the ROM' : 'Left out of the ROM'}</span>`) +

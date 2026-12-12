@@ -20,7 +20,12 @@ import { buildPartyRom } from './model/rom';
 import type { PartyAsm } from './model/rom';
 import { cheatMenu } from '../play-start/host';
 import { playPick } from '../play-start/menu';
+import { exportTargetOf } from '../../../core/webview/ui/export-button';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
+import { journaled } from '../../../platform/snes/patch-journal';
+import { evermoreAsar, extrasText } from '../play-start/asar';
+import type { AsarPatchInput } from '../../../platform/snes/asar-patch';
+
 import { sceneOf } from './scenes';
 
 type Rom = Uint8Array;
@@ -42,7 +47,8 @@ interface PartyDeps {
     save(setup: object): void;
     copy(text: string): void;
     /** Play the ROM, or write it or its IPS patch; returns the file. */
-    deliver(rom: Uint8Array, name: string, target: ExportTarget): string;
+    /** `asar`: what the build told, for an Asar patch. */
+    deliver(rom: Uint8Array, name: string, target: ExportTarget, asar?: Partial<Omit<AsarPatchInput, 'base' | 'rom'>>): string;
 }
 
 /** Ring item ids whose icon stands for each menu (knowledge routines/RING_MENU_ICON_TABLE.md): a sword, the flask, a petal, the bead, the armor, the actions. */
@@ -90,15 +96,17 @@ export function partyAsm(): PartyAsm {
 
 /** Builds for the act on the stage, as the build menu asks (play-start). */
 function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
-    const target: ExportTarget = msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play';
+    const target = exportTargetOf(msg.target);
     const reply = (body: object) => deps.post({ command: 'partyPlayed', target, ...body });
     try {
         const raw = deps.loadRom();
         if (!raw) throw new Error('Load a Secret of Evermore ROM first (Switch ROM).');
         const act = Number.isInteger(msg.act) ? Number(msg.act) : 1;
         const pick = playPick(msg);
-        const { rom, report } = buildPartyRom(raw, readSetup(msg.setup), act, partyAsm(), { pick, cheats: cheatMenu() });
-        reply({ report, saved: deps.deliver(rom, 'party', target) });
+        const setup = readSetup(msg.setup);
+        const { value: { rom, report }, pieces } = journaled(() => buildPartyRom(raw, setup, act, partyAsm(), { pick, cheats: cheatMenu() }));
+        const about = [`Built by the Everscript Party tab: ${Math.min(2, setup.players)} player${setup.players > 1 ? 's' : ''}, played in ${ACTS[act]?.name ?? 'act ' + act}.`, extrasText(pick)];
+        reply({ report, saved: deps.deliver(rom, 'party', target, evermoreAsar('Party: the party set up in the Party tab', about, pieces)) });
     } catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
 }
 

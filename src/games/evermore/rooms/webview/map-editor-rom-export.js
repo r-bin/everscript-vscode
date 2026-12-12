@@ -99,10 +99,10 @@ function romExportPayload(why) {
   };
 }
 
-/** Export: ask the host for a file — `target` 'rom' (default) or 'ips'. */
+/** Export: ask the host for a file — `target` 'rom' (default), 'ips' or 'asm' (an Asar patch). */
 function editExportRom(target) {
-  var t = target === 'ips' ? 'ips' : 'rom';
-  romExportSend('mapExportRom', t === 'ips' ? 'building the ROM for the IPS patch…' : 'building the ROM…', t);
+  var t = target === 'ips' || target === 'asm' ? target : 'rom';
+  romExportSend('mapExportRom', t === 'ips' ? 'building the ROM for the IPS patch…' : t === 'asm' ? 'building the ROM for the Asar patch…' : 'building the ROM…', t);
 }
 
 /** The build menu's start and extras as the host reads them (play-start/menu.ts `playPick`). */
@@ -111,7 +111,7 @@ var _romExportPick = {};
 /** The Export button's pick (`rg-export`, map-editor-toolbar.js): play, or export an IPS patch or the ROM. */
 function editExportTarget(target, pick) {
   _romExportPick = Object.assign({ start: pick && pick.start }, pick && pick.extras);
-  if (target === 'ips' || target === 'rom') editExportRom(target);
+  if (target === 'ips' || target === 'rom' || target === 'asm') editExportRom(target);
   else editPlayRom();
 }
 if (typeof bindExportButton === 'function') bindExportButton('rg-export', editExportTarget);
@@ -169,6 +169,6 @@ function applyRomExportDone(msg) {
   if (msg.error) editNote('export failed: ' + msg.error);
   else if (msg.cancelled) editNote('export cancelled');
   else if (msg.played) editNote('running ' + msg.played + (msg.tempPath ? ' [' + msg.tempPath + ']' : '') + ' in the emulator — the game starts in this map');
-  else editNote((msg.target === 'ips' ? 'IPS patch' : 'ROM') + ' exported to ' + msg.path + ' — the game starts in this map; the folder is open');
+  else editNote((msg.target === 'ips' ? 'IPS patch' : msg.target === 'asm' ? 'Asar patch' : 'ROM') + ' exported to ' + msg.path + ' — the game starts in this map; the folder is open');
   renderEditChrome();
 }

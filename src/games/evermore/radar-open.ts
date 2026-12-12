@@ -43,13 +43,13 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
         require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
         return filePath;
     };
-    /** The Forest, World and Party tabs' Export button: play, or write an IPS patch / ROM into the extension's exports folder and open it. */
-    const deliverRom = (rom: Uint8Array, name: string, target: ExportTarget): string => {
+    /** The Forest, World and Party tabs' Export button: play, or write an IPS or Asar patch / ROM into the extension's exports folder and open it. */
+    const deliverRom = (rom: Uint8Array, name: string, target: ExportTarget, asar?: Parameters<typeof exportBuiltRom>[0]['asar']): string => {
         if (target === 'play') return playRom(rom, name);
         const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
         const base = romReaders.loadRomBuffer(ws, '');
         if (!base) throw new Error('No Secret of Evermore ROM is set up (Switch ROM).');
-        return exportBuiltRom({ rom, base, basePath: romReaders.resolveRomPath(ws, ''), name, target, storageDir: context.globalStorageUri?.fsPath });
+        return exportBuiltRom({ rom, base, basePath: romReaders.resolveRomPath(ws, ''), name, target, storageDir: context.globalStorageUri?.fsPath, asar });
     };
     // Another game's ROM opens that game's view (multi-game.md §6: one command, any game).
     if (gameViews.openSelectedGameView(undefined, 'evermore')) return;

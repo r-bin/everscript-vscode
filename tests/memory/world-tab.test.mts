@@ -857,10 +857,10 @@ async function dom(rom: Buffer | null) {
             assert.ok(/connection #\d+/.test(panel) && panel.includes('Workarounds') && panel.includes('Now'), 'connection panel shows the seed wiring');
             if (process.env.WORLD_TAB_SHOT) await page.screenshot({ path: join(process.env.WORLD_TAB_SHOT, 'world-seed-connection.png') });
 
-            await page.click('#wld-play');
+            await page.click('[data-ui-export-menu="wld-play"]');
             assert.ok(await page.locator('[data-ui-export="wld-play"] [data-ui-export-start="vanilla"]').isChecked(), 'the seed starts as a new game');
             await page.locator('[data-ui-export="wld-play"] [data-ui-export-target="play"]').check();
-            await page.locator('[data-ui-export="wld-play"] .ui-export-go').click();
+            await page.locator('#wld-play').click();
             await pump();
             assert.deepStrictEqual(played.at(-1), { name: 'evermore-doors-chaos-42', size: 0x400000 }, 'Play stages the 4 MB seed ROM');
             assert.ok((await page.textContent('#wld-seed-note'))?.includes('Playing: seed 42'));

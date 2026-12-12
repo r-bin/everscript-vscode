@@ -8,7 +8,7 @@
 import type { ConnectionProof, SeedConnection, SeedEdge, SeedMode, SeedView } from '../../door-randomizer/seed-types';
 import type { WorldEdge, WorldGraph, WorldNode } from '../../script-model/world-graph-types';
 import { RANDOMISABLE_POOLS, randoExclusions } from './world-layout.dom';
-import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
+import { bindExportButton, exportDoneText, exportTargetOf, isFileTarget, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
 
 type RandoMode = 'vanilla' | 'chaos';
 
@@ -184,9 +184,9 @@ export function bindSeedBar(pane: HTMLElement, hooks: SeedHooks): (msg: { comman
         }
         if (msg.command === 'worldSeedPlayed') {
             sd.pending = false;
-            const exported = msg.target === 'ips' || msg.target === 'rom';
+            const exported = isFileTarget(msg.target);
             sd.note = msg.error ? `<span class="wld-warn">${exported ? 'Export' : 'Play'} failed: ${esc(msg.error)}</span>`
-                : `${exportDoneText(exported ? msg.target as 'ips' | 'rom' : 'play')}: ${msg.seed !== undefined ? `seed ${msg.seed}` : 'vanilla doors (every door through the 4th MB)'} · ${esc(msg.staged ?? '')}`;
+                : `${exportDoneText(exportTargetOf(msg.target))}: ${msg.seed !== undefined ? `seed ${msg.seed}` : 'vanilla doors (every door through the 4th MB)'} · ${esc(msg.staged ?? '')}`;
             syncBar(pane);
             return true;
         }

@@ -1,18 +1,24 @@
-// Ownership: the shared build button's markup — pure, safe in the host and the page. The button opens
-// a popup, one line per choice: what to make (Export ROM by default, an IPS patch, or Play in the
-// emulator), where the game starts and the extras (on/off), both only when the tab offers them, and one
-// button that builds. Game-neutral: a game passes its own starts and extras (Evermore: play-start's
+// Ownership: the shared build button's markup — pure, safe in the host and the page. A split button: its
+// label builds what is chosen, its caret opens the choices, one line each: what to make (Export ROM by
+// default, an IPS or Asar patch, or Play in the emulator), where the game starts and the extras (on/off),
+// both only when the tab offers them. Pick, then press the label: the popup has no build button of its own. Game-neutral: a game passes its own starts and extras (Evermore: play-start's
 // PLAY_MENU). The page side (opening, picking, binding) is export-button.dom.ts; the host side
 // src/core/roms/export.ts.
 
-export type ExportTarget = 'play' | 'ips' | 'rom';
+export type ExportTarget = 'play' | 'ips' | 'rom' | 'asm';
+/** The targets that write a file (all but Play). */
+export type FileTarget = Exclude<ExportTarget, 'play'>;
+/** A target from a page's message: a file target, else Play. */
+export const exportTargetOf = (raw: unknown): ExportTarget => (raw === 'ips' || raw === 'rom' || raw === 'asm' ? raw : 'play');
+export const isFileTarget = (t: unknown): t is FileTarget => t === 'ips' || t === 'rom' || t === 'asm';
 /** What the button builds until something else is picked. */
 export const DEFAULT_TARGET: ExportTarget = 'rom';
 
-export const EXPORT_LABEL: Record<ExportTarget, string> = { play: '▶ Play', ips: 'Export IPS', rom: 'Export ROM' };
+export const EXPORT_LABEL: Record<ExportTarget, string> = { play: '▶ Play', ips: 'Export IPS', rom: 'Export ROM', asm: 'Export Asar' };
 export const EXPORT_ITEMS: [ExportTarget, string, string][] = [
     ['rom', 'Export ROM', 'Build the ROM, save it in the Everscript exports folder, and open it'],
     ['ips', 'Export IPS patch', 'Build the ROM, save an IPS patch against your ROM in the Everscript exports folder, and open it'],
+    ['asm', 'Export Asar patch', 'Build the ROM and write it as a readable Asar patch against your ROM: the hooks, the new code from its source, the tables, each with what it does'],
     ['play', '▶ Play in emulator', 'Build the ROM and start it in the emulator panel'],
 ];
 
@@ -60,13 +66,13 @@ export function exportButtonHtml(id: string, opts: ExportOptions = {}): string {
     const starts = (opts.starts ?? []).map((s) => option('radio', `ui-export-start-${id}`, 'data-ui-export-start', s.id, s.id === pick.start, s.name, s.tip ?? '')).join('');
     const extras = (opts.extras ?? []).map((e) => option('checkbox', `ui-export-extra-${id}-${e.id}`, 'data-ui-export-extra', e.id, !!pick.extras?.[e.id], e.name, e.tip ?? '')).join('');
     return `<span class="ui-export" data-ui-export="${esc(id)}">` +
-        `<button type="button" class="ui-export-main" id="${esc(id)}" data-ui-export-menu="${esc(id)}" aria-haspopup="dialog" aria-expanded="false" title="${esc(opts.tip ?? '')}"${dis}>` +
-        `<span class="ui-export-label">${esc(EXPORT_LABEL[pick.target])}</span><span class="ui-export-caret" aria-hidden="true">▾</span></button>` +
+        `<button type="button" class="ui-export-main" id="${esc(id)}" data-ui-export-go="${esc(id)}" title="${esc(opts.tip ?? '')}"${dis}>` +
+        `<span class="ui-export-label">${esc(EXPORT_LABEL[pick.target])}</span></button>` +
+        `<button type="button" class="ui-export-caret" data-ui-export-menu="${esc(id)}" aria-haspopup="dialog" aria-expanded="false" aria-label="What to build" title="What to build: the output, the start, the extras"${dis}>▾</button>` +
         `<span class="ui-export-panel" role="dialog" aria-label="Build" hidden>` +
         group('Make', outputs) + (starts ? group('Start in', starts) : '') + (extras ? group('Extras', extras) : '') +
-        `<button type="button" class="ui-export-go" data-ui-export-go="${esc(id)}"${dis}>${esc(EXPORT_LABEL[pick.target])}</button>` +
         `</span></span>`;
 }
 
 /** What a finished target is called in a note. */
-export const exportDoneText = (t: ExportTarget): string => (t === 'ips' ? 'Exported the IPS patch' : t === 'rom' ? 'Exported the ROM' : 'Playing');
+export const exportDoneText = (t: ExportTarget): string => (t === 'ips' ? 'Exported the IPS patch' : t === 'rom' ? 'Exported the ROM' : t === 'asm' ? 'Exported the Asar patch' : 'Playing');

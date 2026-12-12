@@ -16,6 +16,11 @@ import { identifyEvermoreVariant } from '../variant-resolver';
 import { runDoorRandomizer, seedView, type DoorRandoResult } from '../door-randomizer';
 import { renderWorldMapThumbnail, type RenderedWorldMap } from './map-render';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
+import { exportTargetOf } from '../../../core/webview/ui/export-button';
+import { journaled } from '../../../platform/snes/patch-journal';
+import type { AsarPatchInput } from '../../../platform/snes/asar-patch';
+import { evermoreAsar, extrasText } from '../play-start/asar';
+import { playPick } from '../play-start/menu';
 import { withPlayMenu } from '../play-start/host';
 
 type RawRom = Buffer | Uint8Array;
@@ -26,7 +31,7 @@ export interface WorldHostDeps {
     loadRom(): Buffer | Uint8Array | null;
     saveJson(content: string, defaultName: string): Promise<boolean> | boolean;
     /** Hand the built `rom` to `target` (the emulator, an IPS patch, a ROM file); returns the file written. */
-    deliver?(rom: Uint8Array, name: string, target: ExportTarget): string;
+    deliver?(rom: Uint8Array, name: string, target: ExportTarget, asar?: Partial<Omit<AsarPatchInput, 'base' | 'rom'>>): string;
 }
 
 const COMMANDS = new Set(['worldInit', 'worldExport', 'worldRenderMap', 'worldEdgeScript', 'worldDoors', 'worldSeedGenerate', 'worldSeedPlay']);
@@ -157,7 +162,7 @@ function contractFor(variant: string, graph: WorldGraph, edge: WorldEdge, rom: R
 export function handleWorldMessage(msg: { command: string; [k: string]: unknown }, deps: WorldHostDeps): void {
     if (msg.command === 'worldSeedGenerate' || msg.command === 'worldSeedPlay') {
         const answer = msg.command === 'worldSeedGenerate' ? 'worldSeed' : 'worldSeedPlayed';
-        const target: ExportTarget = msg.target === 'ips' || msg.target === 'rom' ? msg.target : 'play';
+        const target = exportTargetOf(msg.target);
         const entry = ensureCache(deps);
         if (!entry) { deps.post({ command: answer, target, error: 'No Secret of Evermore ROM is set up (Switch ROM).' }); return; }
         try {
@@ -167,10 +172,13 @@ export function handleWorldMessage(msg: { command: string; [k: string]: unknown 
                 deps.post({ command: answer, view });
             } else {
                 if (!deps.deliver) throw new Error('No emulator to play in.');
-                const res = randomize(entry.rom, msg);
-                // The build menu's start and extras (play-start).
-                const image = withPlayMenu(res.image, msg);
-                const staged = deps.deliver(image, String(msg.name || 'evermore-doors').replace(/[^\w.-]+/g, '_'), target);
+                const { value: { res, image }, pieces } = journaled(() => {
+                    const res = randomize(entry.rom, msg);
+                    // The build menu's start and extras (play-start).
+                    return { res, image: withPlayMenu(res.image, msg) };
+                });
+                const asar = evermoreAsar(`World: ${res.chaos ? `door seed ${res.seed}` : 'vanilla doors through the 4th MB'}`, ['Built by the Everscript World tab (door randomizer).', extrasText(playPick(msg))], pieces);
+                const staged = deps.deliver(image, String(msg.name || 'evermore-doors').replace(/[^\w.-]+/g, '_'), target, asar);
                 deps.post({ command: answer, staged, target, seed: res.chaos ? res.seed : undefined });
             }
         } catch (err) {

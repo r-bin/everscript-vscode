@@ -61,7 +61,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         else if (d.ptyControls) { undo = v.setup; v.setup = withControls(v.setup, d.ptyControls); changed(); }
         else if (d.ptyRule) { const [k, r] = d.ptyRule.split(':'); Object.assign(v.setup.rules, { [k]: r }); changed(); }
         else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
-        else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed === 'body'; changed(); }
+        else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed !== 'boy'; v.setup.bodyRuns = d.ptySpeed !== 'walk'; changed(); }
         else if (d.ptyMember) { v.sel = Number(d.ptyMember); render(); }
         else if (d.ptyAct) { v.act = Number(d.ptyAct); render(); }
         else if (d.ptyCell) { [v.sel, v.act] = d.ptyCell.split(':').map(Number); v.page = 'form'; render(); }
@@ -79,7 +79,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (t.id === 'pty-preset') {
             const p = PRESETS.find((x) => x.id === t.value);
             // The party changes; the controls and rules stay.
-            if (p) { undo = v.setup; v.setup = { ...p.make(), rules: v.setup.rules, leash: v.setup.leash, bodySpeed: v.setup.bodySpeed }; v.setup.members.forEach((m, i) => { m.buttons = undo!.members[i].buttons; }); changed(); } else render();
+            if (p) { undo = v.setup; v.setup = { ...p.make(), rules: v.setup.rules, leash: v.setup.leash, bodySpeed: v.setup.bodySpeed, bodyRuns: v.setup.bodyRuns }; v.setup.members.forEach((m, i) => { m.buttons = undo!.members[i].buttons; }); changed(); } else render();
         } else if (t.dataset.ptyButton) { v.setup.members[v.sel].buttons[t.dataset.ptyButton as Button] = t.value as Action; changed(); }
     });
     pane.addEventListener('input', (ev) => {
