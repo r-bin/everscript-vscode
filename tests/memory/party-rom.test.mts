@@ -167,19 +167,20 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, s, 2, ASM, { pick, cheats: cheatMenu() }));
     const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party');
     const text = files[0].text;
-    assert.deepStrictEqual(features.map((f: { id: string }) => f.id), ['DOG_BODY', 'TWO_PLAYERS', 'BOY_BODY', 'LOCKED_RINGS', 'BUTTONS', 'TOUCH_HURTS', 'START', 'SKIP_INTRO', 'CHEAT_MENU', 'HOLDS']);
+    assert.deepStrictEqual(features.map((f: { id: string }) => f.id), ['DOG_BODY', 'TWO_PLAYERS', 'BOY_BODY', 'LOCKED_RINGS', 'BUTTONS', 'START', 'SKIP_INTRO', 'CHEAT_MENU', 'HOLDS'], "no touch damage: the Dog's bodies are his own");
     assert.match(text, /\n!TWO_PLAYERS = 1 +; Two players\n/, 'every feature is a switch');
     assert.match(text, /\n!TWO_PLAYERS_AT = !FREE_SPACE +; Two players\n/, 'and a place in the free space');
     assert.match(text, /\nif !TWO_PLAYERS\n[^]*namespace two_players\n/);
-    assert.match(text, /\nLAYOUT:\n    dw /, 'the rules are named tables');
-    assert.match(text, /\n!LEASH = 0 /, 'a one-word rule is a setting');
+    assert.match(text, /\nRING_RULE:\n    dw /, 'the rules are named tables');
+    assert.doesNotMatch(text, /\nLAYOUT:/, 'and only those the code reads');
+    assert.match(text, /\n!JOIN_BUTTON = \$1000 /, 'a one-word rule is a setting');
     assert.match(text, /in per_frame_field_tick\+\$8, was: jsl joypad_sequence_matcher\norg per_frame_field_tick\+\$8    ; \$8E:E426\n/, 'hooks say where they are, by our names');
     assert.match(text, /\nif !CHEAT_MENU\n    play_holds_next = !CHEAT_MENU_AT/, 'the held extras chain to the cheat menu only when it is in');
     assert.match(text, /\n;     asar party\.asm rom\.sfc\n/, "Asar writes the checksum");
     assert.doesNotMatch(text, /Other changed bytes/, 'every byte is told');
-    const apply = (edit: (t: string) => string) => {
+    const apply = (edit: (t: string) => string, which = files) => {
         const dir = mkdtempSync(join(require('node:os').tmpdir(), 'party-asar-'));
-        for (const f of files) { mkdirSync(dirname(join(dir, f.path)), { recursive: true }); writeFileSync(join(dir, f.path), f === files[0] ? edit(f.text) : f.text); }
+        for (const f of which) { mkdirSync(dirname(join(dir, f.path)), { recursive: true }); writeFileSync(join(dir, f.path), f === which[0] ? edit(f.text) : f.text); }
         writeFileSync(join(dir, 'r.sfc'), rom);
         const r = spawnSync('asar', [join(dir, 'party.asm'), join(dir, 'r.sfc')], { encoding: 'utf8', timeout: 60_000 });
         assert.strictEqual(r.status, 0, r.stdout + r.stderr);
@@ -187,9 +188,37 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     };
     assert.ok(Buffer.from(apply((t) => t)).equals(Buffer.from(out)));
     const ids = [...text.matchAll(/^!(\w+) = 1 +; /gm)].map((m) => m[1]);
+    vanillaExport(apply, rom);
     for (const id of ids) apply((t) => t.replace(`!${id} = 1 `, `!${id} = 0 `));
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));
     assert.ok(Buffer.from(none).equals(Buffer.from(rom)), 'every switch off: the unchanged ROM');
+});
+
+test("the Boy's colors go over each of his palettes, and each weapon keeps its own", { skip }, () => {
+    const { boyPalettes, bodyColors } = require('../../dist/games/evermore/party-tab/model/rom');
+    const s = setup(), colors = Array.from({ length: 11 }, (_, i) => 0x0421 * (i + 3));
+    s.boyColors = colors;
+    const out = buildPartyRom(rom, s, null).rom, palettes = boyPalettes(rom);
+    assert.strictEqual(palettes.length, 8, 'unarmed and seven for the weapons');
+    for (const p of palettes) {
+        assert.deepStrictEqual(bodyColors(out, p), colors);
+        for (const k of [12, 13, 14, 15]) assert.strictEqual(busU16(out, 0x900000 + p + 2 * k), busU16(rom, 0x900000 + p + 2 * k), 'the weapon\'s colors stay');
+    }
+});
+
+test('every combination of the two-player parts assembles, and a part left out leaves nothing behind', () => {
+    const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
+    const { PARTS } = require('../../dist/games/evermore/party-tab/model/two-players');
+    const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON', 'JOIN_BUTTON'];
+    const mark: Record<string, string> = { AI: 'AI1', LEASH: 'on_screen', WALK_ON: 'hand_over', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy' };
+    for (let m = 0; m < 1 << PARTS.length; m++) {
+        const on = new Set<string>(PARTS.filter((_: string, i: number) => m & (1 << i))), text: string = selectBlocks(ASM.twoPlayers, on);
+        const symbols = new Map<string, number>(ASM.shared);
+        tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
+        assembleSource('two-players.asm', text, 0x819d00, symbols);
+        for (const [part, name] of Object.entries(mark)) if (!on.has(part)) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `${name} without ${part}`);
+    }
+    assert.throws(() => selectBlocks('if A\nnop', new Set()), /without endif/);
 });
 
 test("a body's run: its walk times the Boy's run over his walk; no running keeps the walk", { skip }, () => {
@@ -202,6 +231,25 @@ test("a body's run: its walk times the Boy's run over his walk; no running keeps
         assert.strictEqual(runStep(rom, walk, facing, { ...gait, run: 0 }), w, 'no running: the walk');
     }
 });
+
+/** The Vanilla rule set with a Vanilla start: two players and nothing else, told in a short patch that rebuilds it. */
+function vanillaExport(apply: (edit: (t: string) => string, files?: { path: string; text: string }[]) => Buffer, base: Uint8Array): void {
+    const { journaled } = require('../../dist/platform/snes/patch-journal');
+    const { asarPatch } = require('../../dist/platform/snes/asar-patch');
+    const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
+    const { readSetup, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
+    const s = withRuleSet(readSetup(null), 'vanilla');
+    const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(base, s, 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }));
+    const files = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base, rom: out }, 'party'), text: string = files[0].text;
+    assert.deepStrictEqual([...new Set(pieces.map((p: { feature?: string }) => p.feature))], ['TWO_PLAYERS']);
+    assert.match(text, /Hooks: where the game's own code changes \(21\)/);
+    assert.match(text, /- Two players: a second pad joins +\(/, "the game's rules are not spelled out");
+    for (const word of ['AI1', 'LAYOUT', 'LEASH', 'LOOT_RULE', 'PARTNER_RING', 'hand_over', 'on_screen', 'operand_boy', 'body', 'bodies', 'touch', 'FIRST_IS_DOG', 'if NAME'])
+        assert.ok(!new RegExp(`\\b${word}\\b`, 'i').test(text), `no ${word} in the vanilla export`);
+    assert.ok(!text.includes(';;'), 'nor the notes on the source');
+    assert.ok(text.split('\n').length < 1250, `short (${text.split('\n').length} lines)`);
+    assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'and it rebuilds the ROM');
+}
 
 function asarSkip(): string | false {
     try { require('node:child_process').execFileSync('asar', ['--version'], { stdio: 'ignore' }); return false; } catch { return 'asar is not on the PATH'; }

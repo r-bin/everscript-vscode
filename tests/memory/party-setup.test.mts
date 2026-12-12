@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { CONTROLS, controlsOf, PRESETS, partySize, presetOf, readSetup, vanillaSetup, VANILLA_DOG, withControls } = require('../../dist/games/evermore/party-tab/model/setup');
+const { allowed, PRESETS, partySize, presetOf, readSetup, RULE_SET_IDS, vanillaSetup, VANILLA_DOG, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
 const { assess } = require('../../dist/games/evermore/party-tab/model/assess');
 const { handlePartyMessage, handlesPartyMessage } = require('../../dist/games/evermore/party-tab');
 
@@ -12,35 +12,57 @@ type Note = { level: string; member: number | null; text: string; play?: boolean
 const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
 const notes = (setup: object, facts: object | null = null): Note[] => assess(setup, () => facts);
 
-test('vanilla needs nothing; an empty storage reads as two players with the vanilla controls', () => {
+test('vanilla needs nothing; an empty storage reads as two players under the Default rule set', () => {
     const one = vanillaSetup();
     assert.strictEqual(partySize(one), 2);
+    assert.strictEqual(one.ruleSet, 'vanilla');
     assert.deepStrictEqual(notes(one).map((n) => n.level), ['vanilla']);
     const s = readSetup(undefined);
     assert.strictEqual(s.players, 2);
+    assert.strictEqual(s.ruleSet, 'default');
     assert.strictEqual(presetOf(s), 'coop');
-    assert.strictEqual(controlsOf(s), 'vanilla');
     assert.strictEqual(s.members[0].buttons.select, 'ai');
     assert.strictEqual(s.members[1].buttons.start, 'join');
-    assert.strictEqual(s.rules.partner, 'steer');
-    assert.strictEqual(s.bodySpeed, true);
+    assert.strictEqual(s.rules.partner, 'handOver');
+    assert.strictEqual(s.walkOn, true);
     assert.deepStrictEqual(s.members[1].forms, [...VANILLA_DOG]);
     assert.ok(!notes(s).some((n) => n.level === 'problem'));
 });
 
-test('controls and party are two choices: each keeps the other', () => {
-    for (const c of CONTROLS) {
-        const s = withControls(PRESETS.find((p: { id: string }) => p.id === 'boys').make(), c.id);
-        assert.strictEqual(controlsOf(s), c.id);
-        assert.strictEqual(presetOf(s), 'boys');
-        assert.strictEqual(controlsOf(readSetup(JSON.parse(JSON.stringify(s)))), c.id);
-    }
+test("a rule set locks what it does not allow: Vanilla resets everything to the game's, Default keeps the Dog's bodies and the Boy's colors", () => {
+    const s = PRESETS.find((p: { id: string }) => p.id === 'boys').make();
+    Object.assign(s, { leash: true, walkOn: true, boyColors: Array(11).fill(31) });
+    s.rules.loot = 'everyone';
+    s.members[0].forms[2] = 'char:56';
+    s.members[0].buttons.b = 'run';
+    s.members[0].rings = ['items'];
+    const v = withRuleSet(s, 'vanilla');
+    assert.deepStrictEqual([v.members[0].role, v.members[1].role], ['boy', 'dog']);
+    assert.deepStrictEqual(v.members[0].forms, ['boy', 'boy', 'boy', 'boy', 'boy']);
+    assert.deepStrictEqual(v.members[1].forms, [...VANILLA_DOG]);
+    assert.deepStrictEqual([v.rules, v.leash, v.walkOn, v.boyColors], [{ loot: 'role', rings: 'role', partner: 'steer' }, false, false, null]);
+    assert.deepStrictEqual([v.members[0].buttons.b, v.members[0].buttons.select, v.members[1].buttons.select], ['attack', 'camera', 'camera'], "the game's buttons: Select takes the camera");
+    assert.strictEqual(v.members[0].rings.length, 6);
+    const c = withRuleSet(PRESETS.find((p: { id: string }) => p.id === 'creatures').make(), 'default');
+    c.boyColors = Array(11).fill(31);
+    c.members[0].forms[1] = 'char:56';
+    const d = withRuleSet(c, 'default');
+    assert.strictEqual(d.members[0].forms[1], 'boy', "the Boy's body is Custom's");
+    assert.strictEqual(presetOf(d), 'creatures', "the Dog's bodies stay");
+    assert.deepStrictEqual(d.boyColors, Array(11).fill(31), "and so do the Boy's colors");
+    assert.strictEqual(presetOf(withRuleSet(d, 'vanilla')), 'coop');
+    assert.deepStrictEqual(withRuleSet(s, 'custom'), { ...s, ruleSet: 'custom' }, 'Custom keeps everything');
+    assert.deepStrictEqual(RULE_SET_IDS.map((id: string) => Object.values(allowed(id)).filter(Boolean).length), [0, 2, 7]);
+    // Storage: the locks hold, and a setup stored before rule sets keeps everything.
+    assert.strictEqual(readSetup({ ...JSON.parse(JSON.stringify(s)), ruleSet: 'vanilla' }).leash, false);
+    assert.strictEqual(readSetup({ ...JSON.parse(JSON.stringify(s)), ruleSet: undefined }).leash, true);
 });
 
-test('every preset survives storage and is recognized; none of them is unplayable', () => {
+test('every preset survives storage and is recognized under the rule sets it names; none of them is unplayable', () => {
     for (const p of PRESETS) {
         const back = readSetup(JSON.parse(JSON.stringify(p.make())));
         assert.strictEqual(presetOf(back), p.id);
+        for (const set of p.sets) assert.strictEqual(presetOf(withRuleSet(back, set)), p.id, `${p.id} under ${set}`);
         assert.ok(!notes(back).some((n) => n.level === 'problem'), p.id);
     }
 });
@@ -74,6 +96,9 @@ test("Bad Boy is the Boy in other colors and is built, and so is another body fo
     assert.deepStrictEqual(notes(s).map((n) => [n.member, n.play, /other colors/.test(n.text)]), [[0, undefined, false], [0, true, true], [0, true, false]]);
     assert.strictEqual(readSetup({}).leash, false);
     assert.strictEqual(readSetup({ leash: true }).leash, true);
+    const colored = { ...vanillaSetup(), boyColors: Array(11).fill(0x7fff) };
+    assert.deepStrictEqual(notes(colored).map((n) => [n.level, n.member, n.play]), [['data', 0, true]], "the Boy's colors are a table change");
+    assert.strictEqual(readSetup({ boyColors: [1, 2] }).boyColors, null, 'eleven colors or none');
 });
 
 test('choices that would not play are problems, listed first', () => {

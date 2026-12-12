@@ -5,7 +5,7 @@
 
 import { busU16, fixHiromChecksum, hiromFileOffset as fileOf } from '../../../../platform';
 import { inFeature, notePiece } from '../../../../platform/snes/patch-journal';
-import { ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_FORMS, PARTNER_BUTTONS, partySize, RULES, VANILLA_DOG } from './setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_FORMS, PARTNER_BUTTONS, partySize, RULES, VANILLA_DOG } from './setup';
 import type { Action, Button, FormId, PartySetup, Ring } from './setup';
 import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
@@ -38,6 +38,28 @@ const FORM_TABLE = 0x8f945d, FORM_SIZE = 40;
 /** The Boy's animations as a character record of their own: Bad Boy's, the Boy with a sword; and the Boy's colors without a weapon. */
 const BOY_BODY = 58, BOY_PALETTE = 0xad0b;
 const CHARACTERS = 0x8eb678, CHARACTER_SIZE = 74;
+/** The Boy's weapons (knowledge BOY_WEAPON_TABLE): 15 entries of 36 bytes, +4 the palette he wears with it (bank $90). */
+const WEAPONS = 0xc438e6, WEAPON_COUNT = 15, WEAPON_SIZE = 36, PALETTE_BANK = 0x900000;
+
+/** The Boy's palettes: the one without a weapon, then each weapon's, once each (eight in the US ROM). */
+export function boyPalettes(rom: Uint8Array): number[] {
+    const out = [BOY_PALETTE];
+    for (let w = 0; w < WEAPON_COUNT; w++) {
+        const p = busU16(rom, WEAPONS + WEAPON_SIZE * w + 4);
+        if (!out.includes(p)) out.push(p);
+    }
+    return out;
+}
+/** Colors 1-11 of a palette in bank $90 (`BOY_COLOR_COUNT`): the Boy's body, without the weapon's 12-14. */
+export const bodyColors = (rom: Uint8Array, palette: number): number[] =>
+    Array.from({ length: BOY_COLOR_COUNT }, (_, i) => busU16(rom, PALETTE_BANK + palette + 2 * (i + 1)));
+/** The Boy's own colors (unarmed), Bad Boy's (a recolor of him), and those of each of his palettes. */
+export function boyColorSets(rom: Uint8Array): { own: number[]; badBoy: number[]; all: number[][] } {
+    return {
+        own: bodyColors(rom, BOY_PALETTE), badBoy: bodyColors(rom, busU16(rom, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.palette)),
+        all: boyPalettes(rom).map((p) => bodyColors(rom, p)),
+    };
+}
 /** The form's 15 animation records start here; a character record's fields for the same. */
 const FORM_ANIMS = 0x0a;
 const FIELD = { palette: 0x09, reach: 0x13, stand: 0x32, walk: 0x34, run: 0x36, attack: 0x38, knockback: 0x40 } as const;
@@ -113,6 +135,7 @@ const FEATURES = {
         fixed: 'BODIES holds addresses of the bodies in its own bank' },
     rings: { id: 'LOCKED_RINGS', name: 'Locked rings', about: "a ring the Boy may not open becomes the always empty one in the ring flow" },
     buttons: { id: 'BUTTONS', name: "Player 1's buttons", about: "the masks the game's control code tests, as the tab's button layout" },
+    boyColors: { id: 'BOY_COLORS', name: "The Boy's colors", about: "colors 1-11 of each of his palettes (unarmed and one per kind of weapon) become the chosen ones; 12-14, the weapon's, stay" },
     testKit: { id: 'TOUCH_HURTS', name: 'Touch hurts with the test kit', about: "the act's start makes the party take no damage by the friendly bit; body contact ignores that bit, so a creature Dog's touch still hurts" },
 } as const;
 
@@ -198,9 +221,24 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         report.boys.push(a);
     });
     const { loot, rings, partner } = setup.rules;
-    const twoPlayers = { ...FEATURES.twoPlayers, about: `a second pad joins; loot: ${RULES[loot]}, rings: ${RULES[rings]}, partner's ring button: ${PARTNER_BUTTONS[partner]}${setup.leash ? ', on a leash' : ''}` };
+    // What differs from the game's rules, in words; nothing when nothing does.
+    const differs = [loot !== 'role' && `loot: ${RULES[loot]}`, rings !== 'role' && `rings: ${RULES[rings]}`,
+        partner !== 'steer' && `partner's ring button: ${PARTNER_BUTTONS[partner]}`, setup.leash && 'on a leash'].filter(Boolean);
+    const twoPlayers = { ...FEATURES.twoPlayers, about: 'a second pad joins' + (differs.length ? '; ' + differs.join(', ') : '') };
     const free = setup.players > 1 ? inFeature(twoPlayers, () => putTwoPlayers(rom, setup, MASK, asm, EMPTY_ROM.start)) : EMPTY_ROM.start;
     if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free));
+
+    // The Boy's colors: written over his own palettes, so every weapon keeps its colors.
+    const colors = setup.boyColors;
+    if (colors && boy) inFeature(FEATURES.boyColors, () => {
+        for (const palette of boyPalettes(vanilla)) {
+            const at = PALETTE_BANK + palette;
+            const old = bodyColors(vanilla, palette);
+            if (old.every((c, i) => c === colors[i])) continue;
+            colors.forEach((c, i) => put(at + 2 * (i + 1), old[i], c));
+            notePiece({ kind: 'data', at: at + 2, bytes: colors.flatMap(word), width: 2, title: `The Boy's colors 1-11 in his palette $90:${palette.toString(16).toUpperCase()}` });
+        }
+    });
 
     // The ring menus. A locked ring becomes the empty one; with none left, the buttons stay dead.
     let boyRings = true, dogRings = true;
@@ -240,7 +278,9 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     let prelude: number[] = [];
     if (act !== null && start) {
         // Contact always has the party on one side, and the bit still protects it: only the party gains.
-        inFeature(FEATURES.testKit, () => { for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook'); });
+        // Only a Dog in a creature's body hurts by touch, so only then is it needed.
+        if (dog?.forms.some((id) => !id.startsWith('dog:') && !CRASHING_BODIES.includes(id)))
+            inFeature(FEATURES.testKit, () => { for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook'); });
         // Outside the act's own rooms, the act's Dog is asked for.
         prelude = [...testKit(), ...(play ? write(DOG_FORM_REQUEST, Number(VANILLA_DOG[act].slice(4))) : [])];
         if (!play) writeStart(rom, start, prelude);

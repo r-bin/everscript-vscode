@@ -13,7 +13,8 @@ players, [two-player-mode.md](../../../docs/2p/two-player-mode.md) (play, rules,
 
 A choice of the setup is one fact told four times. Change them together:
 
-1. `model/setup.ts`: the field, its vanilla default, and reading it in `readSetup` (a stored setup may be older or broken).
+1. `model/setup.ts`: the field, its vanilla default, reading it in `readSetup` (a stored setup may be older or broken), and which
+   rule set allows it (`allowed`, `withRuleSet`: Vanilla nothing, Default tables only, Custom new code).
 2. `model/rom.ts`, `model/boy-body.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
 3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
 4. `webview/party-view.dom.ts`: the control, and its one-line explanation in plain words.
@@ -43,6 +44,9 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
 - The game's word for "in which step-on box" (`$2429`) is kept per character (`LATCH`); a script's turn sees its own player's.
 - One script at a time per interaction: two loot or sign scripts share the words they pass on (`partner_acts`).
 - The game's script allocator overwrites a running script when all 20 slots are in use; leave slots free.
+- Code only some setups run goes into a part: an `if NAME` block (`else`, `if A|B`, nesting), `PARTS` and `partsOf`, and `HOOKS`'
+  fifth field. `selectBlocks` drops the rest and the `;;` notes, so neither ROM nor Asar export has it; a table only a dropped part
+  reads stays out too. The party-rom test assembles every combination and checks the Vanilla export names no other part.
 - The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
   [unused-wram.md](../../../docs/unused-wram.md).
 - Derive everything from the game. Never read or copy the older two-player patches (`AGENTS.md` §0.1).

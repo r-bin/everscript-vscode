@@ -4,7 +4,7 @@
 
 import { TWO_PADS_MARK } from '../../../../platform/snes/pads';
 import { notePiece } from '../../../../platform/snes/patch-journal';
-import { assembleSource, fill, jml, jsl, nops, patch, word } from './patch';
+import { assembleSource, fill, jml, jsl, nops, patch, selectBlocks, word } from './patch';
 import { BOY_FORM, BOY_RECOLORS, BUTTONS } from './setup';
 import type { Action, Button, PartnerButton, PartySetup, Rule } from './setup';
 import type { PartyAsm } from './rom';
@@ -17,8 +17,8 @@ export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, away: 0
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
 
-/** Every hook: its address, the bytes the US ROM has there, and the bytes that replace them. */
-type Hook = [bus: number, was: number[], label: string, now: (code: number) => number[]];
+/** Every hook: its address, the bytes the US ROM has there, the bytes that replace them, and the part (`PARTS`) it belongs to, if not the core. */
+type Hook = [bus: number, was: number[], label: string, now: (code: number) => number[], part?: Part];
 const HOOKS: readonly Hook[] = [
     // NMI: the pad read. 47 bytes: the call, and a branch over the rest.
     [0x80847a, [0xad, 0xc6, 0x0e, 0x4d, 0x04, 0x01], 'nmi_pads', (c) => [...jsl(c), 0x80, 0x29]],
@@ -34,8 +34,8 @@ const HOOKS: readonly Hook[] = [
     [0x8ee426, jsl(0x8cf121), 'field_pads', jsl],
     [0x8ee520, jsl(0x8ea091), 'ring_open', jsl],
     [0x8ee53f, jsl(0x8ea091), 'ring_open', jsl],
-    [0x8eae59, [0xad, 0xab, 0x05, 0x89, 0x01, 0x00, 0xd0, 0x21], 'ring_switch', (c) => [...jsl(c), ...nops(2), 0xd0, 0x21]],
-    [0x8eae79, jsl(0x808597), 'ring_handed', jsl],
+    [0x8eae59, [0xad, 0xab, 0x05, 0x89, 0x01, 0x00, 0xd0, 0x21], 'ring_switch', (c) => [...jsl(c), ...nops(2), 0xd0, 0x21], 'PARTNER'],
+    [0x8eae79, jsl(0x808597), 'ring_handed', jsl, 'PARTNER'],
     [0x8ee4f7, jsl(0x908e90), 'room_enter', jsl],
     [0x8cdb9c, jsl(0x908e90), 'room_enter', jsl],
     // Step-on boxes: 33 bytes, the call and a branch over the rest; and the wait for one to be left.
@@ -49,9 +49,9 @@ const HOOKS: readonly Hook[] = [
     [0x8cef34, [0xad, 0x42, 0x0f, 0x85, 0x02], 'operand_active', (c) => [...jsl(c), 0xea]],
     [0x8cef3e, [0xad, 0x42, 0x0f, 0xf0, 0x06, 0x49, 0x89, 0x4e, 0x49, 0x37, 0x4f, 0x85, 0x02], 'operand_inactive', (c) => [...jsl(c), 0x80, 0x07, ...nops(7)]],
     [0x8cef5e, [0xad, 0x42, 0x0f, 0xcd, 0x40, 0x0f], 'operand_on_dog', (c) => [...jsl(c), ...nops(2)]],
-    [0x8cef20, [0xad, 0x3e, 0x0f, 0x85, 0x02], 'operand_boy', (c) => [...jsl(c), 0xea]],
-    [0x8cdb1b, [0xa9, 0x01, 0x00, 0x80, 0x11], 'freeze_looter', (c) => [...jml(c), 0xea]],
-    [0x8cdac5, [0xa9, 0x01, 0x00, 0x80, 0x11], 'unfreeze_looter', (c) => [...jml(c), 0xea]],
+    [0x8cef20, [0xad, 0x3e, 0x0f, 0x85, 0x02], 'operand_boy', (c) => [...jsl(c), 0xea], 'TWO_BOYS'],
+    [0x8cdb1b, [0xa9, 0x01, 0x00, 0x80, 0x11], 'freeze_looter', (c) => [...jml(c), 0xea], 'LOOT'],
+    [0x8cdac5, [0xa9, 0x01, 0x00, 0x80, 0x11], 'unfreeze_looter', (c) => [...jml(c), 0xea], 'LOOT'],
 ];
 
 const maskOf = (pad: Record<Button, Action>, action: Action, mask: Record<Button, number>): number =>
@@ -66,7 +66,6 @@ const looksLikeBoy = (forms: readonly string[]): boolean => forms.every((f) => f
  */
 export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Record<string, number[]> {
     const [one, two] = setup.members;
-    const firstIsDog = one.role === 'dog' && two.role === 'boy';
     const twoBoys = one.role === 'boy' && two.role === 'boy';
     const dogs = setup.members.slice(0, 2).filter((m) => m.role === 'dog');
     const boyRing = one.rings.some((r) => r !== 'armor' && r !== 'beads') || one.role === 'dog' ? 2 : 0;
@@ -103,10 +102,30 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         AI_BUTTON: pads.map((pad) => maskOf(pad, 'ai', mask)),
         // Without a button for it player 2 could never come in.
         JOIN_BUTTON: [maskOf(two.buttons, 'join', mask) || mask.start],
-        LEASH: [Number(setup.leash)],
-        FIRST_IS_DOG: [Number(firstIsDog)],
-        DOG_HAS_BOY_BODY: [Number(looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms))],
     };
+}
+
+/** The parts of two-players.asm (its `if` blocks) a setup runs; everything else stays out of the ROM. */
+export const PARTS = ['LAYOUT', 'LEASH', 'CAMERA', 'AI', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'WALK_ON'] as const;
+export type Part = typeof PARTS[number];
+
+export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Part> {
+    const t = ruleTables(setup, mask), [one, two] = setup.members;
+    const twoBoys = one.role === 'boy' && two.role === 'boy', dogs = setup.members.slice(0, 2).filter((m) => m.role === 'dog');
+    // By role, as in the game, each character loots for itself, and the Dog never does.
+    const loot = t.LOOT_RULE.some((who, k) => who !== (k % 2 ? DOG : BOY));
+    const on: [Part, boolean][] = [
+        ['LAYOUT', t.LAYOUT_CHANGED.some(Boolean)],
+        ['LEASH', setup.leash],
+        ['CAMERA', t.CAMERA_BUTTON.some(Boolean)],
+        ['AI', t.AI_BUTTON.some(Boolean)],
+        ['PARTNER', setup.rules.partner !== 'steer'],
+        ['LOOT', loot],
+        ['TWO_BOYS', loot && looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms)],
+        ['FIRST_IS_DOG', one.role === 'dog' && two.role === 'boy'],
+        ['WALK_ON', setup.walkOn],
+    ];
+    return new Set(on.filter(([, yes]) => yes).map(([part]) => part));
 }
 
 /** What each of `ruleTables` holds, for the Asar export. "By character": player 1's Boy, Dog, player 2's Boy, Dog. */
@@ -116,31 +135,32 @@ const TABLE_WHY: Record<string, string> = {
     RING_RULE: 'By character: the ring request its own ring button makes, then its partner\'s (2 the Boy\'s rings, 4 the Dog\'s, 0 none).',
     PARTNER_RING: 'By character, while both play: 0 nothing, 1 who pressed steers, 2 the partner steers, 3 as 2 but not inside an open ring.',
     LOOT_RULE: 'By character: who loots for it (the Boy\'s or the Dog\'s record address).',
-    CAMERA_BUTTON: 'Per pad: the mask of the button that switches characters (0: none).',
+    CAMERA_BUTTON: 'Per pad: the mask of the button that takes the camera to the own character (0: none).',
     AI_BUTTON: 'Per pad: the mask of the button that hands the own character to the AI and takes it back.',
     JOIN_BUTTON: 'The mask of the button player 2 joins with.',
-    LEASH: '1: a player who leaves the screen walks back to the other one.',
-    FIRST_IS_DOG: '1: player 1 plays the Dog and player 2 the Boy.',
-    DOG_HAS_BOY_BODY: '1: the Dog\'s place wears the Boy\'s body, so it is drawn and steered as a boy.',
 };
 
 /** Writes the two-player mode into `rom` at `start` in the empty ROM (hook sites untouched so far); returns the first address after it. */
 export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: PartyAsm, start: number): number {
     // The mark tells the built-in emulator to use a second controller.
     const symbols = new Map<string, number>(asm.shared), data = Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0));
-    for (const [name, words] of Object.entries(ruleTables(setup, mask))) {
+    const parts = partsOf(setup, mask), text = selectBlocks(asm.twoPlayers, parts);
+    // Only the tables the kept code reads.
+    const tables = Object.entries(ruleTables(setup, mask)).filter(([name]) => new RegExp(`\\b${name}\\b`).test(text.replace(/;.*$/gm, '')));
+    for (const [name, words] of tables) {
         symbols.set(name, start + data.length);
         data.push(...words.flatMap(word));
     }
-    const { code, source } = assembleSource('two-players.asm', asm.twoPlayers, start + data.length, symbols);
+    const { code, source } = assembleSource('two-players.asm', text, start + data.length, symbols);
     const end = fill(rom, start, [...data, ...code], 'The two-player code');
     notePiece({ kind: 'data', at: start, bytes: Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0)), title: `Two players: the mark "${TWO_PADS_MARK.replace(/\0+$/, '')}"`,
-        why: 'Tells an emulator to plug in a second pad. The tables after it are the rules and the pad layouts, one per name; the code reads them.' });
-    for (const [name, words] of Object.entries(ruleTables(setup, mask)))
+        why: 'Tells an emulator to plug in a second pad. The tables after it are the rules, one per name; the code reads them.' });
+    for (const [name, words] of tables)
         notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name] });
     notePiece({ kind: 'code', at: start + data.length, bytes: code, source, title: 'Two players: the code (docs/2p/two-player-mode.md)',
         why: 'The tables above are its names from outside.' });
-    for (const [bus, was, label, now] of HOOKS) {
+    for (const [bus, was, label, now, part] of HOOKS) {
+        if (part && !parts.has(part)) continue;
         patch(rom, bus, was, now(symbols.get(label)!));
         // Every hook site runs with A, X and Y 16 bits (two-players.asm).
         notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `Two players: to ${label}`, mx: 0 });

@@ -1,20 +1,14 @@
-// Ownership: the Party tab's pane scaffold: one header row (the controls of both pads, the party,
-// the build), the stage over the act board on the left, the inspector on the right. Pure; filled by
-// webview/party-tab.dom.ts. The tab is for two players.
+// Ownership: the Party tab's pane scaffold: one header row (the party, the build), then three columns: the
+// rule set and its rules, the stage over the act board and the notes, and the selected character. Pure;
+// filled by webview/party-tab.dom.ts. The tab is for two players.
 
 import { exportButtonHtml } from '../../../core/webview/ui/export-button';
-import { CONTROLS, PRESETS } from './model/setup';
+import { PRESETS } from './model/setup';
 import { PLAY_MENU } from '../play-start/menu';
 
-const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-
 export function buildPartyTabHtml(): string {
-    const controls = CONTROLS.map((c) =>
-        `<button type="button" class="pty-seg-btn" data-pty-controls="${c.id}" aria-pressed="false" title="${esc(c.tip)}">${esc(c.name)}</button>`).join('');
     return '<div class="tab-pane pty-pane" data-tab="party">' +
         '<header class="pty-top">' +
-        '<span class="pty-label" id="pty-controls-label">Controls</span>' +
-        `<div class="pty-seg" role="group" aria-labelledby="pty-controls-label">${controls}</div>` +
         '<label class="pty-label" for="pty-preset">Party</label>' +
         '<select class="pty-select" id="pty-preset"><option value="">Custom</option>' +
         PRESETS.map((p) => `<option value="${p.id}" title="${p.tip}">${p.name}</option>`).join('') + '</select>' +
@@ -25,6 +19,7 @@ export function buildPartyTabHtml(): string {
         '</header>' +
         '<p class="pty-status" id="pty-status" role="status" hidden></p>' +
         '<div class="pty-body" id="pty-body">' +
+        '<aside class="pty-rules" id="pty-rules" aria-label="Rule set and rules"></aside>' +
         '<main class="pty-main">' +
         '<div class="pty-stage" id="pty-stage"></div>' +
         '<div class="pty-board" id="pty-board"><div class="pty-empty">Loading…</div></div>' +

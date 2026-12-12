@@ -10,7 +10,7 @@ import { runInThisContext } from 'node:vm';
 const require = createRequire(import.meta.url);
 const path = require('../../dist/games').romPath('evermore');
 const { busU16 } = require('../../dist/platform');
-const { PRESETS, vanillaSetup, withControls } = require('../../dist/games/evermore/party-tab/model/setup');
+const { PRESETS, vanillaSetup, withRuleSet, withSelect } = require('../../dist/games/evermore/party-tab/model/setup');
 const { walkStep } = require('../../dist/games/evermore/party-tab/model/boy-body');
 const { TWO_PLAYERS_RAM } = require('../../dist/games/evermore/party-tab/model/two-players');
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
@@ -218,6 +218,8 @@ function twoPlayers({ core, word, start }: Deck): void {
     const poke = (a: number, v: number) => { core._writeMemory(0x7e0000 + a, v & 0xff); core._writeMemory(0x7e0001 + a, v >> 8); };
     const join = () => { run(5, 0, MASK.start); run(40); };
     const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
+    // Select takes the camera, and the partner steers the menu X opens.
+    const camera = (s: { rules: object }) => { const out = withSelect(withRuleSet(s, 'custom'), 'camera'); out.rules.partner = 'handOver'; return out; };
 
     start(preset('coop'), 1);
     assert.strictEqual(word(P2), 0, 'the AI has the Dog until Start');
@@ -235,7 +237,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(CTX), 0, "player 2's does");
     // The partner button: the partner's menu, with the partner's pad; inside it, back again.
     const OWNER = 0x7e05a7, ring = () => [word(OWNER), word(CTX)];
-    start(withControls(preset('coop'), 'camera'), 1);
+    start(camera(preset('coop')), 1);
     join();
     run(5, MASK.x); run(60);
     assert.deepStrictEqual(ring(), [DOG, 4], "player 1's X opens the Dog's menu for player 2");
@@ -271,6 +273,19 @@ function twoPlayers({ core, word, start }: Deck): void {
     run(5, MASK.x); run(60); run(5, 0, MASK.x); run(60);
     assert.strictEqual(word(CTX), 0, 'Nothing: X is dead');
     console.log('  ✓ two players: join, walk, rings, swap, leave');
+
+    // The Vanilla rule set, the least code: X opens the partner's menu for the own pad, Start while walking swaps, Select takes the camera.
+    start(withRuleSet(preset('coop'), 'vanilla'), 1);
+    join();
+    run(5, MASK.x); run(60);
+    assert.deepStrictEqual(ring(), [DOG, 2], "Vanilla: player 1's X opens the Dog's menu, steered by player 1");
+    run(5, MASK.y); run(80);
+    assert.strictEqual(word(CTX), 0, 'and player 1 closes it');
+    run(3, 0, LEFT); run(4); run(5, 0, MASK.start); run(40);
+    assert.strictEqual(word(P2), BOY, 'Start while walking swaps, nobody leaves');
+    run(5, MASK.select); run(60);
+    assert.strictEqual(word(CONTROLLED), DOG, "player 1's Select takes the camera to the own character, now the Dog");
+    console.log('  ✓ two players: the Vanilla rule set');
 
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
     // `opens` presses the ring button, `steers` chooses the spell.
@@ -338,7 +353,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     // Off the screen: east, where the Act 2 room goes on.
     const along = () => (x(DOG) - word(0x7e2401)) << 16 >> 16;
     for (const leash of [false, true]) {
-        start({ ...withControls(preset('coop'), 'camera'), leash }, 2);
+        start({ ...camera(preset('coop')), leash }, 2);
         join();
         let farthest = 0;
         for (let i = 0; i < 400; i++) { run(1, 0, RIGHT); farthest = Math.max(farthest, along()); }
@@ -349,7 +364,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     }
     console.log('  ✓ two players: off the screen');
 
-    // The vanilla controls: Select hands the own character to the AI and takes it back; nobody switches.
+    // The Default rule set: Select hands the own character to the AI and takes it back; nobody switches.
     const AI1 = 0x7e0000 + TWO_PLAYERS_RAM.ai1;
     start(preset('coop'), 2);
     run(5, 0, MASK.select); run(40);

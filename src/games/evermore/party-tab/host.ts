@@ -1,7 +1,7 @@
 // Ownership: the Party tab's host side: the bodies, ring icons and backdrops of the user's ROM, and
 // keeping the setup. No VS Code dependency: everything from outside is injected by radar-open.ts.
 //
-//   page -> partyInit             host -> partyIndex { setup, rom, forms, rings, scenes }
+//   page -> partyInit             host -> partyIndex { setup, rom, forms, rings, scenes, colors }
 //   page -> partySave { setup }   host keeps it (read back through `readSetup`)
 //   page -> partyCopy { setup }   host -> partyCopied
 //   page -> partyPlay { setup, act, target, start, cheats }   host -> partyPlayed { report, saved, target } | { error, target }
@@ -16,7 +16,7 @@ import { DOG_FORMS, readSetup, ACTS } from './model/setup';
 import type { Ring } from './model/setup';
 import { FORM_ANIMATIONS } from './model/assess';
 import type { PartyForm, PartyIndex } from './model/pictures';
-import { buildPartyRom } from './model/rom';
+import { boyColorSets, buildPartyRom } from './model/rom';
 import type { PartyAsm } from './model/rom';
 import { cheatMenu } from '../play-start/host';
 import { playPick } from '../play-start/menu';
@@ -128,6 +128,7 @@ export function handlePartyMessage(msg: { command: string; [k: string]: unknown 
                 forms: formsOf(raw, deps.characters(raw) as PartyCharacter[], deps.dogPicture),
                 rings: ringIcons(raw),
                 scenes: ACTS.map((_, a) => sceneOf(raw, a)),
+                colors: boyColorSets(raw),
             } };
         }
         deps.post({ command: 'partyIndex', setup, rom: true, ..._cache.index });

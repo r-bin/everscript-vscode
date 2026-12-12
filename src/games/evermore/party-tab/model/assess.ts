@@ -3,7 +3,7 @@
 // true to rom.ts by tests/memory/party-rom.test.mts). Pure. It repeats findings of docs/2p/ and the Dog-form and ring
 // knowledge entries (named per note in `doc`); it does not research anything itself.
 
-import { ACTIONS, ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, cannotWalk, CRASHING_BODIES, DEFAULT_RULES, isHuman, partySize, RING_IDS, RINGS, VANILLA_DOG, VANILLA_DOG_RINGS, buttonsFor } from './setup';
+import { ACTIONS, ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, cannotWalk, CRASHING_BODIES, VANILLA_RULES, isHuman, partySize, RING_IDS, RINGS, VANILLA_DOG, VANILLA_DOG_RINGS, buttonsFor } from './setup';
 import type { FormId, PartyRules, PartySetup, Ring } from './setup';
 
 /** `vanilla` the game does it; `data` a change of tables; `code` new game code; `problem` does not play as set. */
@@ -31,11 +31,12 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
 
     if (!boys) add('problem', null, 'Nobody is the Boy. The scripts move the Boy and wait for him hundreds of times, so the story would stop.', 'docs/2p/features.md');
     if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera follows one of them, and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true);
-    if (s.players > 1 && (Object.keys(DEFAULT_RULES) as (keyof PartyRules)[]).some((k) => s.rules[k] !== DEFAULT_RULES[k])) add('code', null, 'Own rules for looting, ring menus or the partner button.', 'docs/2p/two-player-mode.md', true);
+    if (s.players > 1 && (Object.keys(VANILLA_RULES) as (keyof PartyRules)[]).some((k) => s.rules[k] !== VANILLA_RULES[k])) add('code', null, 'Own rules for looting, ring menus or the partner button.', 'docs/2p/two-player-mode.md', true);
     if (s.players > 2) add('code', null, `Players 3 ${s.players > 3 ? 'and 4 have' : 'has'} no character: the game knows two.`, 'docs/2p/two-boys.md');
     if (s.players > 2) add('code', null, 'More than 2 pads need a multitap. The built-in emulator has none yet.', 'docs/plans/multiplayer-mod.md');
     if (size > 2) add('code', null, `${size - 2} more than the two characters the engine knows: extra records, hidden in cutscenes, with colors taken from the enemies.`, 'docs/2p/two-boys.md');
     if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength, bite and sniffing. Scripts still see the Dog.", 'docs/2p/two-boys.md', true);
+    if (s.boyColors && boys) add('data', theBoy, "The Boy's own colors, in every act: written over his palettes (one without a weapon, one per kind of weapon), so each weapon keeps its colors. A dark room still darkens him as in the game.", 'knowledge: BOY_WEAPON_TABLE', true);
     if (dogs > 1) add('code', null, `${dogs} Dogs: the game has one Dog record and one form at a time, so they would share it.`, 'docs/2p/features.md');
 
     party.forEach((m, i) => {

@@ -41,3 +41,29 @@ export function assembleSource(file: string, asm: string, at: number, symbols: M
     for (const [label, bus] of told.labels) symbols.set(label, bus);
     return { code: told.bytes, source: { file, text: asm, symbols: told.symbols, labels: Object.fromEntries(told.labels) } };
 }
+
+/**
+ * `asm` with only the parts a build uses: a block `if A` (or `if A|B`, either) ... `else` ... `endif` keeps
+ * the lines of the branch whose names are `on`, and the directives go, so an Asar export shows the code
+ * that is in the ROM and nothing about what is not. Blocks nest. Lines that start with `;;` are notes on the
+ * source file and go too.
+ */
+export function selectBlocks(asm: string, on: ReadonlySet<string>): string {
+    const out: string[] = [], keep: boolean[] = [];
+    const lines = asm.split('\n');
+    lines.forEach((line, n) => {
+        const code = line.replace(/;.*/, '').trim(), open = /^if\s+([A-Z_][A-Z0-9_]*(?:\|[A-Z_][A-Z0-9_]*)*)$/.exec(code);
+        const live = keep.every(Boolean);
+        if (/^\s*;;/.test(line)) return;
+        if (open) keep.push(open[1].split('|').some((name) => on.has(name)));
+        else if (code === 'else') {
+            if (!keep.length) throw new Error(`line ${n + 1}: else without if`);
+            keep.push(!keep.pop());
+        } else if (code === 'endif') {
+            if (!keep.length) throw new Error(`line ${n + 1}: endif without if`);
+            keep.pop();
+        } else if (live) out.push(line);
+    });
+    if (keep.length) throw new Error('an if without endif');
+    return out.join('\n');
+}

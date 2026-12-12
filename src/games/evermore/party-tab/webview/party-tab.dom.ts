@@ -5,9 +5,9 @@
 // calls PartyTab.setupPartyTab(post, activeTab) inside its own script.
 
 import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
-import { ACTS, controlsOf, formsFor, partySize, PRESETS, presetOf, readSetup, ringsFor, TAB_PLAYERS, withControls } from '../model/setup';
-import type { Action, Button, PartySetup, Ring, Role } from '../model/setup';
-import { boardHtml, esc, formListHtml, joinButton, leftOut, notesHtml, sideHtml, stageHtml } from './party-view.dom';
+import { ACTS, allowed, formsFor, partySize, PRESETS, presetOf, readSetup, ringsFor, TAB_PLAYERS, withRuleSet, withSelect } from '../model/setup';
+import type { Action, Button, PartyRules, PartySetup, Ring, Role, RuleSet } from '../model/setup';
+import { bgrOf, boardHtml, esc, formListHtml, hexOf, joinButton, leftOut, notesHtml, rulesHtml, sideHtml, stageHtml } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
 
 const SIDE = { min: 280, max: 560, start: 340 };
@@ -27,19 +27,21 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         // The regions are rebuilt, so the control that had the focus gets it back by its key.
         const key = pane!.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset?.key : undefined;
         v.sel = Math.min(v.sel, partySize(v.setup) - 1);
-        const controls = controlsOf(v.setup);
-        pane!.querySelectorAll<HTMLElement>('[data-pty-controls]').forEach((b) => {
-            const on = b.dataset.ptyControls === controls;
-            b.classList.toggle('is-sel', on);
-            b.setAttribute('aria-pressed', String(on));
-        });
-        ($('pty-preset') as HTMLSelectElement).value = presetOf(v.setup) ?? '';
+        const presets = $('pty-preset') as HTMLSelectElement;
+        // A preset the rule set does not allow cannot be picked.
+        for (const o of Array.from(presets.options)) {
+            const p = PRESETS.find((x) => x.id === o.value);
+            o.disabled = !!p && !p.sets.includes(v.setup.ruleSet);
+        }
+        presets.value = presetOf(v.setup) ?? '';
         $('pty-undo').hidden = !undo;
         $('pty-stage').innerHTML = noRom
             ? `<div class="pty-empty">${esc(noRom)} <button type="button" class="pty-btn" id="pty-switch-rom">Switch ROM…</button></div>` : stageHtml(v);
         $('pty-board').innerHTML = boardHtml(v);
         $('pty-notes').innerHTML = notesHtml(v);
         $('pty-side').innerHTML = sideHtml(v);
+        $('pty-rules').innerHTML = rulesHtml(v);
+        recolor();
         if (key) pane!.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
     }
     /** One line under the header about the ROM being built; empty hides it. */
@@ -51,6 +53,39 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     }
     function changed(): void { post({ command: 'partySave', setup: v.setup }); render(); }
 
+    /** The Boy's pictures in his colors: each of his own colors becomes the setup's (`data-pty-recolor`). */
+    const recolored = new Map<string, string>();
+    function recolor(): void {
+        const to = v.setup.boyColors, from = v.index?.colors?.all;
+        if (!to || !from) return;
+        const rgb = (c: number) => parseInt(hexOf(c).slice(1), 16);
+        // A picture may be drawn in any of his palettes: each one's color i becomes color i.
+        const map = new Map(from.flatMap((palette) => palette.map((c, i) => [rgb(c), rgb(to[i])] as [number, number])));
+        pane!.querySelectorAll<HTMLImageElement>('img[data-pty-recolor]').forEach((img) => {
+            const key = img.src + '|' + to.join();
+            const done = recolored.get(key);
+            if (done) { img.src = done; return; }
+            const source = img.src, picture = new Image();
+            picture.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = picture.naturalWidth; canvas.height = picture.naturalHeight;
+                const g = canvas.getContext('2d');
+                if (!g) return;
+                g.drawImage(picture, 0, 0);
+                const data = g.getImageData(0, 0, canvas.width, canvas.height), px = data.data;
+                for (let i = 0; i < px.length; i += 4) {
+                    const now = map.get((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]);
+                    if (now !== undefined && px[i + 3]) { px[i] = now >> 16; px[i + 1] = (now >> 8) & 255; px[i + 2] = now & 255; }
+                }
+                g.putImageData(data, 0, 0);
+                const uri = canvas.toDataURL();
+                recolored.set(key, uri);
+                pane!.querySelectorAll<HTMLImageElement>('img[data-pty-recolor]').forEach((x) => { if (x.src === source) x.src = uri; });
+            };
+            picture.src = source;
+        });
+    }
+
     pane.addEventListener('click', (ev) => {
         const t = (ev.target as Element).closest<HTMLElement>('button, [data-pty-key]');
         if (!t || !loaded) return;
@@ -58,9 +93,19 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (t.id === 'pty-switch-rom') post({ command: 'switchRom' });
         else if (t.id === 'pty-copy') post({ command: 'partyCopy', setup: v.setup });
         else if (t.id === 'pty-undo' && undo) { v.setup = undo; undo = null; changed(); }
-        else if (d.ptyControls) { undo = v.setup; v.setup = withControls(v.setup, d.ptyControls); changed(); }
-        else if (d.ptyRule) { const [k, r] = d.ptyRule.split(':'); Object.assign(v.setup.rules, { [k]: r }); changed(); }
+        else if (d.ptyRuleset && d.ptyRuleset !== v.setup.ruleSet) { undo = v.setup; v.setup = withRuleSet(v.setup, d.ptyRuleset as RuleSet); changed(); }
+        else if (d.ptyColors) {
+            const sets = v.index?.colors;
+            if (!sets) return;
+            v.setup.boyColors = d.ptyColors === 'own' ? null : d.ptyColors === 'badBoy' ? [...sets.badBoy] : [...(v.setup.boyColors ?? sets.own)];
+            changed();
+        } else if (d.ptyRuleLoot || d.ptyRuleRings || d.ptyRulePartner) {
+            const k: keyof PartyRules = d.ptyRuleLoot ? 'loot' : d.ptyRuleRings ? 'rings' : 'partner';
+            Object.assign(v.setup.rules, { [k]: d.ptyRuleLoot ?? d.ptyRuleRings ?? d.ptyRulePartner });
+            changed();
+        } else if (d.ptySelect) { v.setup = withSelect(v.setup, d.ptySelect as Action); changed(); }
         else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
+        else if (d.ptyWalk) { v.setup.walkOn = d.ptyWalk === 'on'; changed(); }
         else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed !== 'boy'; v.setup.bodyRuns = d.ptySpeed !== 'walk'; changed(); }
         else if (d.ptyMember) { v.sel = Number(d.ptyMember); render(); }
         else if (d.ptyAct) { v.act = Number(d.ptyAct); render(); }
@@ -77,9 +122,18 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     pane.addEventListener('change', (ev) => {
         const t = ev.target as HTMLSelectElement;
         if (t.id === 'pty-preset') {
-            const p = PRESETS.find((x) => x.id === t.value);
-            // The party changes; the controls and rules stay.
-            if (p) { undo = v.setup; v.setup = { ...p.make(), rules: v.setup.rules, leash: v.setup.leash, bodySpeed: v.setup.bodySpeed, bodyRuns: v.setup.bodyRuns }; v.setup.members.forEach((m, i) => { m.buttons = undo!.members[i].buttons; }); changed(); } else render();
+            const p = PRESETS.find((x) => x.id === t.value), was = v.setup;
+            if (!p) { render(); return; }
+            // The party changes; the rule set, the rules, the buttons and the Boy's colors stay.
+            undo = was;
+            v.setup = withRuleSet({ ...p.make(), rules: was.rules, leash: was.leash, bodySpeed: was.bodySpeed, bodyRuns: was.bodyRuns, boyColors: was.boyColors }, was.ruleSet);
+            v.setup.members.forEach((m, i) => { m.buttons = was.members[i].buttons; });
+            changed();
+        } else if (t.dataset.ptyColor && allowed(v.setup.ruleSet).boyColors && v.index?.colors) {
+            const colors = [...(v.setup.boyColors ?? v.index.colors.own)];
+            colors[Number(t.dataset.ptyColor)] = bgrOf(t.value);
+            v.setup.boyColors = colors;
+            changed();
         } else if (t.dataset.ptyButton) { v.setup.members[v.sel].buttons[t.dataset.ptyButton as Button] = t.value as Action; changed(); }
     });
     pane.addEventListener('input', (ev) => {
@@ -120,7 +174,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             loaded = true;
             // The tab is for two players; a setup stored with another number gets two.
             v.setup = { ...readSetup(msg.setup), players: TAB_PLAYERS };
-            v.index = msg.rom ? { forms: msg.forms, rings: msg.rings, scenes: msg.scenes } : null;
+            v.index = msg.rom ? { forms: msg.forms, rings: msg.rings, scenes: msg.scenes, colors: msg.colors } : null;
             noRom = msg.rom ? '' : msg.error ? 'The ROM could not be read: ' + msg.error : 'Load a Secret of Evermore ROM to see the party.';
             setExportButtonBusy('pty-play', !v.index);
             render();
