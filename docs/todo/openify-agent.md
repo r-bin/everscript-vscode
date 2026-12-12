@@ -119,7 +119,7 @@ Do O1–O2 by hand first: an agent built before a second game exists would bake 
   notices. L3/L4 catch it only for what the playbacks reach. Unplayed readers need the CDL and static analysis.
 - **No knowledge crosses games.** The agent may reuse the tool and the method, never "Evermore keeps strings like
   this". Every fact is re-derived from that game's code and running game (AGENTS.md §0.4).
-- **Legal.** No outside tools' tables or layouts (`SoETilesViewer`/`SoEScriptDumper` rule applies to every game's
+- **Legal.** No outside tools' tables or layouts (the third-party tools rule of AGENTS.md applies to every game's
   equivalents); community maps are leads only. Nothing ROM-derived outside `out/`.
 - **Names are the owner's.** The agent proposes names from evidence (what the code does); it never imports names
   from outside sources (D3/D4).
