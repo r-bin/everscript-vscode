@@ -4,6 +4,34 @@ Built in v0.554.0. The [Party tab](../../src/games/evermore/party-tab/README.md)
 or more players. Code: `src/games/evermore/party-tab/model/two-players.asm` (what runs) and `two-players.ts` (rules, layouts,
 hooks). Derived from the US ROM alone; nothing comes from another patch. Addresses are US.
 
+## Why it works this way
+
+Secret of Evermore is a one-player game with a partner the computer plays. Three things in it assume one player, and
+the mode changes only those:
+
+1. **Buttons.** The game reads pad 1, and only pad 1, in some sixty places. Changing all of them would be a lot of
+   changes, each a chance to break something. So none of them changes: the two words they read (`$7E:0EC6` held,
+   `$7E:0104` newly pressed) hold the pad of **whoever acts right now**. Who that is, is `CTX` (`$7E:AE08`):
+
+   | While | Who acts (`CTX`) |
+   |---|---|
+   | A character is moved | Its player |
+   | A ring menu is open | Who pressed the ring button |
+   | A script runs or waits (a text, a chest, a scene) | Who started it, kept per script slot |
+   | Anything else | Nobody: both pads merged |
+
+   On each change, what the game used up of the old pad is noted in that player's own words, so a press counts once.
+2. **The leader.** The game plays one character (the leader, which the camera follows) and gives the other to the
+   companion AI. Many places ask "is this the leader?": who gets the pad, who charges without a limit, who sets off
+   doors, who "the active character" in a script is. Each of these questions now asks about the player instead.
+3. **One thing at a time.** One player can start only one talk, sign or chest at a time, so the game's scripts share
+   words to pass values on, and its script allocator has no limit. Two players could start two at once, so a second
+   one waits.
+
+Everything the mode adds goes into ROM and WRAM the game leaves empty, and it reaches the game's code through
+hooks: a few bytes at a place the game already runs, replaced by a call to the new code. Each hook exists for one of
+the three reasons above ([Hooks](#hooks)).
+
 ## How it plays
 
 | Who | Input | Effect |
@@ -17,7 +45,7 @@ hooks). Derived from the US ROM alone; nothing comes from another patch. Address
 | Player 2 | Select (*Default* rule set) | Joins and leaves, like Start |
 | Either | The other buttons | As in the game, for the own character |
 
-The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (camera follows P1 only, X opens the partner's menu and you steer it), **Default** resets to convenience features (Select hands to the AI, the partner steers the menu X opens, a direction and Start leaves), and **Custom** reflects any modified rule, body, palette, button, or ring. Until player 2 joins the game plays as with one player.
+The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (camera follows P1 only, X opens the partner's menu and you steer it), **Default** resets to convenience features (Select hands to the AI, the partner steers the menu X opens, a direction and Start leaves), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. Until player 2 joins the game plays as with one player.
 
 ### Only the code a setup uses
 
@@ -111,42 +139,71 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
 - **Enemies prefer the camera's character**, as in the game.
 - **Players 3 and 4** are left out.
 
-## The idea
-
-Some sixty places in the game read pad 1 from `$7E:0EC6` (held) and `$7E:0104` (held, minus what was used up). None of them
-changes. Instead those two words hold **the pad of whoever acts right now**. Who acts is `CTX` (`$7E:AE08`):
-
-| While | `CTX` |
-|---|---|
-| A character is controlled | Its player |
-| A ring menu is open | Who pressed the button |
-| A script runs or waits | Who started it, kept per script slot |
-| Anything else | 0: both pads merged |
-
-On each change, what the game used up of the old pad is noted in that player's own words, so a press counts once.
-
 ## Hooks
 
-| Address | What is there | What the mode does |
-|---|---|---|
-| `$80:847A` | NMI: reads pad 1, builds `$0104` | Reads both pads, fills the words for `CTX` |
-| `$8F:D05E`, `$8F:D0A8` | Boy and Dog behaviour: the leader gets the pad, the other the AI | A joined player gets the own pad |
-| `$8F:CC77` | Only the leader charges without a limit | Every player does |
-| `$8F:CE49`, `$8F:CF7B` | B in the control code looks for a B-trigger (`$8F:AC84`) | Waits while the partner's script holds the partner, a text waits, or fewer than 6 script slots are free |
-| `$8F:AC5D` | The talk code starts a character's script (`$8C:CE4D`) | The same test |
-| `$8E:E426` | Field loop: joypad matcher (Select) | Join, swap, leave, and Select per pad |
-| `$8E:AE79` | In an open ring, X was pressed: uses it up | Hands the pad over too, with *Partner steers* (`PARTNER` only) |
-| `$8E:E4F7`, `$8C:DB9C` | Entering a room, or a script loading one, resets the room's state | Nobody acts, and areas wait for who lands in them |
-| `$8F:B06D` | Every frame: is the leader in a step-on area? | Asks for both, each with its own `$2429`; the script belongs to that player |
-| `$8C:D05C` | A script waits until `$2429` changes | Until neither is in there |
-| `$8E:E520`, `$8E:E53F` | Open the ring in `$05A7` | Its buttons are the asker's |
-| `$8E:AE59` | In an open ring, X changes to the other character's | While both play only as `PARTNER_RING` allows, by who acts (`PARTNER` only) |
-| `$8C:CF44` | The script allocator marks slot X as running | Notes who started it |
-| `$8C:D011`, `$8C:D01B` | The scheduler: before and after one script's turn | Switches the pads around the turn |
-| `$8C:E5A5` | Opcode `$98` gives control to a character | The camera moves; the script goes on as nobody's |
-| `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E` | Script operands *active*, *inactive*, *camera on the Dog* | Answer for who acts, not for the camera |
-| `$8C:EF20` | Script operand *boy* | In the loot script: the looter, when it looks like the Boy (`TWO_BOYS` only) |
-| `$8C:DB1B`, `$8C:DAC5` | Freeze and unfreeze the Boy | In the loot scripts: the looter (`LOOT` only) |
+Grouped by what they are for, as in `two-players.ts` (`HOOK_GROUPS`) and the Asar export, which tells each hook's
+reason, when it runs, what the game did there and what happens now. Parts in brackets are in only when the setup needs them
+([above](#only-the-code-a-setup-uses)).
+
+**Each player's buttons reach the game.** The pads come in at one place, and the game decides who acts at two more.
+
+| Address | When the game runs it | The game | Now |
+|---|---|---|---|
+| `$80:847A` | Every frame, in the NMI | Reads pad 1 into `$0EC6` and `$0104` | Reads both pads and fills the words for `CTX` |
+| `$8E:E426` | Every field frame (joypad matcher: Select) | Select switches characters | Join, swap, leave, and Select per pad first |
+| `$8E:E520`, `$8E:E53F` | A ring menu opens (`$05A7`) | Pad 1 steers it | Who asked for it steers it |
+
+**Both characters are played.** Each question "is this the leader?" becomes "does a player move this one?".
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8F:D05E`, `$8F:D0A8` | Every frame, the Boy's and the Dog's behaviour | The leader gets the pad, the other the AI | A joined player gets the own pad |
+| `$8F:CC77` | A character charges its attack | Only the leader charges past 100 % | Every character a player moves does |
+
+**One talk or check at a time.** Two scripts at once would share the words they pass on; the allocator overwrites a
+running script when its 20 slots are full ([why-soe102-crashes.md](why-soe102-crashes.md)).
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8F:CE49`, `$8F:CF7B` | B in the control code looks for a B-trigger (`$8F:AC84`) | Starts its script | Waits while the partner's script holds the partner, a text waits, or fewer than 6 slots are free |
+| `$8F:AC5D` | The talk code starts a character's script (`$8C:CE4D`) | Starts it | The same wait |
+
+**Doors and step-on areas work for both.** Either player may walk into a door; the script then means that player's
+character, wherever the camera is.
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8F:B06D` | Every frame: the step-on area search | Asks for the leader | Asks for both, each with its own `$2429`; the script belongs to that player |
+| `$8C:D05C` | A script waits until `$2429` changes (the desert's wind) | Until the leader left | Until neither is in there |
+| `$8E:E4F7`, `$8C:DB9C` | A room starts (entered, or loaded by a script) | Resets the room's state | Also: nobody acts; who lands in an area waits until leaving it once |
+
+**A script remembers who started it.** Its buttons stay its player's while the other walks on.
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8C:CF44` | The allocator marks slot X as running | Marks it | Notes who started it |
+| `$8C:D011`, `$8C:D01B` | The scheduler: before and after one script's turn | Every script reads pad 1 | The pads are switched around the turn |
+
+**Scripts ask about the right character.** "The active character" was the leader; now it is the script's player's.
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8C:E5A5` | Opcode `$98` gives control to a character | The leader changes | The camera moves; the script goes on as nobody's |
+| `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E` | Script operands *active*, *inactive*, *camera on the Dog* | Answer by the leader | Answer for who acts |
+
+**The partner's ring button inside an open menu** (`PARTNER`). X changes to the other character's menu, as the rule allows.
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8E:AE59` | Every frame in an open ring: X? | Changes when the partner has a menu | While both play, as `PARTNER_RING` says for who acts |
+| `$8E:AE79` | X changed the menu; the press is used up | The same pad steers on | With *Partner steers*, the pad is handed over too |
+
+**Someone else than the Boy loots** (`LOOT`, `TWO_BOYS`). The three loot scripts are the only places that ask.
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8C:DB1B`, `$8C:DAC5` | A loot script freezes and unfreezes the Boy | Holds the Boy | Holds the looter |
+| `$8C:EF20` | Script operand *boy*, in the loot script | The Boy | The looter, when it looks like the Boy (`TWO_BOYS`) |
 
 **Where the loot rule sits.** Ingredients, gourds and the other containers end in three scripts in `$92:A44C–A4E0`. Each asks "is the
 active character the Boy?" once: the operand is fetched with the script pointer (`$82`) at `$92:A450`, `$92:A486` and `$92:A4B7`.
@@ -154,10 +211,12 @@ The hook of *active* answers there by the rule, and by the truth everywhere else
 
 ## Memory
 
+New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)), and new code ROM it never reads.
+
 | Where | What |
 |---|---|
 | `$7E:AE00–AE2D`, `$7E:AE3A–AE4F` | The mode's words; names and meaning at the top of the `.asm` (`AI1`, `$AE4E`: player 1's character handed to the AI) |
-| `$7E:B000–B62B` | A word per script slot: slot address + `$8704` |
+| `$7E:B000–B62B` | A word per script slot (slot address + `$8704`): who started each script |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. It begins with the text `EVS:PADS=2`, which makes the built-in emulator switch on its second controller |
 
 Nothing is saved: after power-on player 2 presses Start again.

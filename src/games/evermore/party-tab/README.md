@@ -1,7 +1,7 @@
 # party-tab/ — Party tab
 
 The radar panel's **Party** tab: configure a two-player party with non-locking rule set presets (Vanilla, Default, Custom),
-shared two-player rules, Dog bodies per act, a single Boy body, Boy/Dog/custom-body colors via the shared `UiPalettePicker` (`core/webview/ui/palette-picker.*`),
+shared two-player rules, Dog bodies per act, the Boy's body in every act or per act (the rule *Boy body*), Boy/Dog/custom-body colors via the shared `UiPalettePicker` (`core/webview/ui/palette-picker.*`),
 index-ordered body selection via `UiCharacterPicker` (`core/webview/ui/character-picker.*`), roles, pad buttons, and ring menus. Its Export button builds what of the setup the game can do with changed tables, the Boy's
 body and the two-player code, and the header `ⓘ` popover marks what the ROM leaves out. The co-op part: how it plays and every hook in
 [two-player-mode.md](../../../../docs/2p/two-player-mode.md), the research in [docs/2p/](../../../../docs/2p/README.md).
@@ -11,15 +11,15 @@ body and the two-player code, and the header `ⓘ` popover marks what the ROM le
 | Header | Slim bar: compact drawer toggles (`Settings`, `P1`/`P2`), build-notes `ⓘ` popover, and the shared build button (`play-start`: starts and extras) |
 | General settings (left) | **Rule set** (`Vanilla` / `Default` / `Custom`), **Preset**, and rules (always identical and editable across rule sets, zero inline prose; explanations in hover tooltips). Collapses into a blurred overlay drawer below 1050 px |
 | Center stage | Full-bleed crisp room backdrop anchored on the walkable clearing with fixed-position clickable `P1` and `P2` sprites in live colors |
-| 2-row board | Rows are P1 and P2, columns are the 5 acts; Boy role spans all 5 acts in a single cell, Dog role has 5 per-act cells |
+| 2-row board | Rows are P1 and P2, columns are the 5 acts; a Boy with one body (*Boy body: All acts*, the default) spans all 5 acts in a single cell, otherwise 5 per-act cells |
 | Player settings (right) | `P1` / `P2` switcher and 4 consistent tabs (`Character` + `Colors` + `Buttons` + `Rings`), using shared `UiCharacterPicker` (index-ordered) and `UiPalettePicker` (11 colors for Boy, 15 for Dog/custom body). Collapses into a blurred overlay drawer below 1050 px |
 
-**Rule sets** (`RULE_SETS`, `withRuleSet`, `ruleSetOf` in `model/setup.ts`) act as one-click reset presets (`Vanilla` / `Default`) and reflect whether the setup was customized (`Custom`) without locking any control.
+**Rule sets** (`RULE_SETS`, `withRuleSet`, `settledRuleSet` in `model/setup.ts`) act as one-click reset presets (`Vanilla` / `Default`) and reflect whether the setup was customized (`Custom`) without locking any control. `Custom` can also be picked by hand: it changes nothing and stays until Vanilla or Default is picked (`customPicked`); reached by an edit, it goes back once the setup equals Vanilla or Default again.
 
 | | Vanilla (reset) | Default (reset) | Custom |
 |---|---|---|---|
 | Camera & Rules | Camera follows P1 only (Select does not switch; Start swap keeps camera on P1), X opens partner's menu steered by you, Start+dir swaps | Select hands to AI, partner steers X, direction + Start leaves | Any modified rule |
-| Bodies & Colors | Game bodies and colors (Boy single body, Dog per act) | Game bodies and colors | Any custom body or palette (e.g. pink Raptor) |
+| Bodies & Colors | Game bodies and colors (Boy one body for all acts, Dog per act) | Game bodies and colors | Any custom body or palette (e.g. pink Raptor), the Boy per act |
 | Roles, buttons, ring menus | Game defaults | Game defaults | Any |
 
 A stored setup without a rule set (older than v0.565.0) reads as Custom, so nothing in it is lost.

@@ -32,6 +32,23 @@ export function textRow(bytes: readonly number[], indent = '    '): string | nul
     return bytes.length >= 4 && bytes.every((b) => b >= 0x20 && b < 0x7f && b !== 0x22) ? `${indent}db "${String.fromCharCode(...bytes)}"` : null;
 }
 
+/** SNES colors (BGR555 words) as `dw rgb(red, green, blue)` rows of four; `rgb` is include/colors.asm's. */
+export function colorRows(bytes: readonly number[], indent = '    '): string[] {
+    const out: string[] = [], rgb = (c: number) => `rgb(${c & 31}, ${c >> 5 & 31}, ${c >> 10 & 31})`;
+    for (let i = 0; i + 1 < bytes.length; i += 8) out.push(indent + 'dw ' + Array.from({ length: Math.min(4, (bytes.length - i) >> 1) }, (_, k) => rgb(word(bytes, i + 2 * k))).join(', '));
+    return out;
+}
+
+/** `text` as comment lines of at most `width`: the first starts with `lead`, the rest are indented under it. */
+export function commentWrap(text: string, lead = '', width = 110): string[] {
+    const room = width - 2 - lead.length, words = text.split(/\s+/).filter(Boolean), lines: string[] = [];
+    for (const w of words) {
+        const last = lines.length - 1;
+        if (last >= 0 && lines[last].length + 1 + w.length <= room) lines[last] += ' ' + w; else lines.push(w);
+    }
+    return lines.map((l, i) => `; ${i ? ' '.repeat(lead.length) : lead}${l}`);
+}
+
 /** A word Asar takes as a label. */
 export const isLabel = (name: string): boolean => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
 

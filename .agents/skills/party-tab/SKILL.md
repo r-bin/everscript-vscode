@@ -13,8 +13,9 @@ players, [two-player-mode.md](../../../docs/2p/two-player-mode.md) (play, rules,
 
 A choice of the setup is one fact told four times. Change them together:
 
-1. `model/setup.ts`: the field, its vanilla default, reading it in `readSetup` (a stored setup may be older or broken), and updating `resetForSet` / `ruleSetOf` (`Vanilla` resets to minimal 2P with P1-only camera, `Default` resets to recommended convenience rules, `Custom` derives whenever any setting differs — no setting is ever locked).
+1. `model/setup.ts`: the field, its vanilla default, reading it in `readSetup` (a stored setup may be older or broken), and updating `resetForSet` and `signature` (`Vanilla` resets to minimal 2P with P1-only camera, `Default` resets to recommended convenience rules, `Custom` derives whenever any setting differs, or is picked by hand and stays: `customPicked`, `settledRuleSet` — no setting is ever locked).
 2. `model/rom.ts`, `model/boy-body.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
+   Tell it for the Asar export (`asar-export` skill): a hook in its group with why/when/before/after, data by its fields.
 3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
 4. `webview/party-view.dom.ts` / `webview/party-tab.dom.ts`: the control, with a hover `title` tooltip (no inline subtext on the UI, identical layout across all rule sets).
 

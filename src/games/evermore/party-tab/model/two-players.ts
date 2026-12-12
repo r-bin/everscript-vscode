@@ -17,41 +17,137 @@ export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, away: 0
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
 
-/** Every hook: its address, the bytes the US ROM has there, the bytes that replace them, and the part (`PARTS`) it belongs to, if not the core. */
-type Hook = [bus: number, was: number[], label: string, now: (code: number) => number[], part?: Part];
-const HOOKS: readonly Hook[] = [
-    // NMI: the pad read. 47 bytes: the call, and a branch over the rest.
-    [0x80847a, [0xad, 0xc6, 0x0e, 0x4d, 0x04, 0x01], 'nmi_pads', (c) => [...jsl(c), 0x80, 0x29]],
-    // The two party behaviours: leader or AI.
-    [0x8fd05e, [0xcc, 0x42, 0x0f, 0xd0, 0x03, 0x4c, 0x88, 0xcd], 'party_tick', (c) => [...jml(c), ...nops(4)]],
-    [0x8fd0a8, [0xcc, 0x42, 0x0f, 0xd0, 0x03, 0x4c, 0xcc, 0xce], 'party_tick', (c) => [...jml(c), ...nops(4)]],
-    [0x8fcc77, [0xc0, 0x89, 0x4e, 0x90, 0x58, 0xcc, 0x42, 0x0f, 0xf0, 0x53], 'charge_limit', (c) => [...jsl(c), 0xb0, 0x57, ...nops(4)]],
-    // Triggers and talk from the control code.
-    [0x8fce49, jsl(0x8fac84), 'check_trigger', jsl],
-    [0x8fcf7b, jsl(0x8fac84), 'check_trigger', jsl],
-    [0x8fac5d, jsl(0x8cce4d), 'talk', jsl],
-    // The field loop: the pads, the rings, a new room.
-    [0x8ee426, jsl(0x8cf121), 'field_pads', jsl],
-    [0x8ee520, jsl(0x8ea091), 'ring_open', jsl],
-    [0x8ee53f, jsl(0x8ea091), 'ring_open', jsl],
-    [0x8eae59, [0xad, 0xab, 0x05, 0x89, 0x01, 0x00, 0xd0, 0x21], 'ring_switch', (c) => [...jsl(c), ...nops(2), 0xd0, 0x21], 'PARTNER'],
-    [0x8eae79, jsl(0x808597), 'ring_handed', jsl, 'PARTNER'],
-    [0x8ee4f7, jsl(0x908e90), 'room_enter', jsl],
-    [0x8cdb9c, jsl(0x908e90), 'room_enter', jsl],
-    // Step-on boxes: 33 bytes, the call and a branch over the rest; and the wait for one to be left.
-    [0x8fb06d, [0xac, 0x42, 0x0f, 0xb9, 0x10, 0x00], 'step_on', (c) => [...jsl(c), 0x80, 0x1b]],
-    [0x8cd05c, [0xad, 0x29, 0x24, 0xd9, 0x05, 0x00], 'step_left', (c) => [...jsl(c), ...nops(2)]],
-    // The script engine.
-    [0x8ccf44, [0xa9, 0x02, 0x00, 0x9d, 0x03, 0x00], 'slot_new', (c) => [...jsl(c), ...nops(2)]],
-    [0x8cd011, [0x86, 0x80, 0x84, 0x7e], 'slot_turn', jsl],
-    [0x8cd01b, [0xa6, 0x80, 0xe8, 0xe8], 'slot_done', jsl],
-    [0x8ce5a5, [0xcd, 0x42, 0x0f, 0xf0, 0x04, ...jsl(0x8cf1a7)], 'script_control', (c) => [...jsl(c), ...nops(5)]],
-    [0x8cef34, [0xad, 0x42, 0x0f, 0x85, 0x02], 'operand_active', (c) => [...jsl(c), 0xea]],
-    [0x8cef3e, [0xad, 0x42, 0x0f, 0xf0, 0x06, 0x49, 0x89, 0x4e, 0x49, 0x37, 0x4f, 0x85, 0x02], 'operand_inactive', (c) => [...jsl(c), 0x80, 0x07, ...nops(7)]],
-    [0x8cef5e, [0xad, 0x42, 0x0f, 0xcd, 0x40, 0x0f], 'operand_on_dog', (c) => [...jsl(c), ...nops(2)]],
-    [0x8cef20, [0xad, 0x3e, 0x0f, 0x85, 0x02], 'operand_boy', (c) => [...jsl(c), 0xea], 'TWO_BOYS'],
-    [0x8cdb1b, [0xa9, 0x01, 0x00, 0x80, 0x11], 'freeze_looter', (c) => [...jml(c), 0xea], 'LOOT'],
-    [0x8cdac5, [0xa9, 0x01, 0x00, 0x80, 0x11], 'unfreeze_looter', (c) => [...jml(c), 0xea], 'LOOT'],
+/**
+ * A hook in words, for the Asar export: why this place, when the game runs it, what the game did, what
+ * happens now. Several sites with one label share the words.
+ */
+interface HookWords { why: string; when: string; before: string; after: string }
+/** A site: its address, the bytes the US ROM has there, the bytes that replace them, and the part (`PARTS`) it belongs to, if not the core. */
+type Site = [bus: number, was: number[], label: string, now: (code: number) => number[], part?: Part];
+/** Hooks that serve one goal, and why the goal needs them; the export tells them together. */
+interface HookGroup { title: string; why: string; hooks: { words: HookWords; sites: Site[] }[] }
+
+const HOOK_GROUPS: readonly HookGroup[] = [
+    {
+        title: "Each player's buttons reach the game",
+        why: 'The game reads pad 1 in about sixty places and nothing else. Instead of changing all of them, the two words '
+            + 'they read ($0EC6 held, $0104 newly pressed) are filled with the pad of whoever acts right now (CTX): the '
+            + "player of the character being moved, the player who opened a menu or started a script. These hooks are "
+            + 'where the pads come in and where the game decides who acts.',
+        hooks: [
+            { words: { why: 'The one place the game turns the hardware pad into its two words.', when: 'Every frame, in the NMI, right after the console read the pads.',
+                before: "Pad 1 alone: its held buttons, and what is newly pressed.", after: "Both pads are read and kept apart; the game's words get the pad of whoever acts, or both merged when nobody does." },
+              sites: [[0x80847a, [0xad, 0xc6, 0x0e, 0x4d, 0x04, 0x01], 'nmi_pads', (c) => [...jsl(c), 0x80, 0x29]]] },
+            { words: { why: 'The field tick asks here, once a frame, for the button chords that switch characters.', when: 'Every frame on the field (not in menus or text).',
+                before: 'Select switched between the Boy and the Dog.', after: "Player 2 joins, swaps or leaves with the join button; each pad's Select does what the rule says (the camera, the AI, nothing). Then the game's own check runs." },
+              sites: [[0x8ee426, jsl(0x8cf121), 'field_pads', jsl]] },
+            { words: { why: 'The two calls that open a ring menu the control code asked for.', when: 'A ring button was pressed and the menu opens (the game pauses).',
+                before: 'Pad 1 steered the menu.', after: 'Who asked for it steers it; the other pad is ignored until it closes.' },
+              sites: [[0x8ee520, jsl(0x8ea091), 'ring_open', jsl], [0x8ee53f, jsl(0x8ea091), 'ring_open', jsl]] },
+        ],
+    },
+    {
+        title: 'Both characters are played',
+        why: 'The game has one played character, the leader the camera follows, and gives the other to the companion AI. '
+            + 'With two players both characters are played, each by its own pad.',
+        hooks: [
+            { words: { why: 'The choice "the leader gets the pad, the other the AI", once in the Boy\'s behaviour and once in the Dog\'s.', when: 'Every frame, for each character.',
+                before: 'Only the leader was played; the partner followed the AI.', after: "A character whose player has joined is played by that player's pad; the other still follows the AI." },
+              sites: [[0x8fd05e, [0xcc, 0x42, 0x0f, 0xd0, 0x03, 0x4c, 0x88, 0xcd], 'party_tick', (c) => [...jml(c), ...nops(4)]],
+                  [0x8fd0a8, [0xcc, 0x42, 0x0f, 0xd0, 0x03, 0x4c, 0xcc, 0xce], 'party_tick', (c) => [...jml(c), ...nops(4)]]] },
+            { words: { why: 'The test "is this the leader?" in the weapon charge.', when: 'Every frame, while a character charges its attack.',
+                before: 'Only the leader could charge past 100 % (the power levels of a held attack); the AI partner stopped there.', after: 'Every character a player moves charges like the leader. One the AI walks back on screen does not.' },
+              sites: [[0x8fcc77, [0xc0, 0x89, 0x4e, 0x90, 0x58, 0xcc, 0x42, 0x0f, 0xf0, 0x53], 'charge_limit', (c) => [...jsl(c), 0xb0, 0x57, ...nops(4)]]] },
+        ],
+    },
+    {
+        title: 'One talk or check at a time',
+        why: 'B at a person, sign or pot starts a script. Scripts hand values to each other through shared words ($2391, '
+            + '$2421 and others), and the script allocator overwrites a running script when its 20 slots are full. One player '
+            + 'can never start two such scripts at once; two players could, so a second one waits.',
+        hooks: [
+            { words: { why: 'The calls that look for what is in front of a character, in the Boy\'s and the Dog\'s control code.', when: 'A played character presses B.',
+                before: 'What was in front started its script at once.', after: "It waits while the partner's own script holds the partner, a text is open, or fewer than 6 script slots are free." },
+              sites: [[0x8fce49, jsl(0x8fac84), 'check_trigger', jsl], [0x8fcf7b, jsl(0x8fac84), 'check_trigger', jsl]] },
+            { words: { why: 'The talk code starting the script of the character talked to.', when: 'A played character talks to someone.',
+                before: 'The script started at once.', after: 'The same wait as for checking.' },
+              sites: [[0x8fac5d, jsl(0x8cce4d), 'talk', jsl]] },
+        ],
+    },
+    {
+        title: 'Doors and step-on areas work for both',
+        why: 'Doors and many scenes are step-on areas: walking into one starts its script. The game asks only whether the '
+            + 'leader is in one. With two players either may walk into it, and the script must then mean that player\'s '
+            + 'character, wherever the camera is.',
+        hooks: [
+            { words: { why: 'The test for the leader in the step-on area search.', when: 'Every frame on the field.',
+                before: 'Only the leader set off areas.', after: "Each played character sets off the areas it walks into, with its own \"which area am I in\" word, and the script belongs to its player. A character the AI plays sets off none, as in the game." },
+              sites: [[0x8fb06d, [0xac, 0x42, 0x0f, 0xb9, 0x10, 0x00], 'step_on', (c) => [...jsl(c), 0x80, 0x1b]]] },
+            { words: { why: 'A script that waits until its area is left (the desert\'s wind) compares that word here.', when: 'Every turn of such a script.',
+                before: 'It waited until the leader left.', after: 'It waits until neither character is in the area.' },
+              sites: [[0x8cd05c, [0xad, 0x29, 0x24, 0xd9, 0x05, 0x00], 'step_left', (c) => [...jsl(c), ...nops(2)]]] },
+            { words: { why: 'The reset of the room\'s state, in entering a room and in the script command that loads one.', when: 'A new room starts.',
+                before: "The room's state was reset.", after: 'Also: nobody acts, so the room\'s enter script answers to both pads; a player put into an area by the door waits until leaving it once, so nobody is thrown straight back.' },
+              sites: [[0x8ee4f7, jsl(0x908e90), 'room_enter', jsl], [0x8cdb9c, jsl(0x908e90), 'room_enter', jsl]] },
+        ],
+    },
+    {
+        title: 'A script remembers who started it',
+        why: 'A text, a chest or a scene runs for many frames. The buttons it waits for must be those of the player who '
+            + 'started it, even while the other player walks on. So each script slot keeps its player, and the pads are '
+            + 'switched around each script\'s turn.',
+        hooks: [
+            { words: { why: 'Where the allocator marks a new script slot as running.', when: 'A script starts.',
+                before: 'The slot was marked as running.', after: 'Also notes who acts now as the script\'s player.' },
+              sites: [[0x8ccf44, [0xa9, 0x02, 0x00, 0x9d, 0x03, 0x00], 'slot_new', (c) => [...jsl(c), ...nops(2)]]] },
+            { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
+                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back.' },
+              sites: [[0x8cd011, [0x86, 0x80, 0x84, 0x7e], 'slot_turn', jsl], [0x8cd01b, [0xa6, 0x80, 0xe8, 0xe8], 'slot_done', jsl]] },
+        ],
+    },
+    {
+        title: 'Scripts ask about the right character',
+        why: 'Scripts say "the active character" and mean the one the player moves, which in the game is always the '
+            + 'leader. With two players it is the character of the player the script belongs to.',
+        hooks: [
+            { words: { why: 'The script command that puts a character in control.', when: 'A scene hands control to the Boy or the Dog.',
+                before: 'The leader changed: the camera moved and the palette flashed.', after: 'The camera moves there; the script goes on as nobody\'s, so that "active" is the character it asked for.' },
+              sites: [[0x8ce5a5, [0xcd, 0x42, 0x0f, 0xf0, 0x04, ...jsl(0x8cf1a7)], 'script_control', (c) => [...jsl(c), ...nops(5)]]] },
+            { words: { why: 'The script values "active", "inactive" and "is the camera on the Dog".', when: 'A script reads one of them.',
+                before: 'Each answered by the leader.', after: 'Each answers by who acts: the script\'s player\'s character, or the leader when nobody acts.' },
+              sites: [[0x8cef34, [0xad, 0x42, 0x0f, 0x85, 0x02], 'operand_active', (c) => [...jsl(c), 0xea]],
+                  [0x8cef3e, [0xad, 0x42, 0x0f, 0xf0, 0x06, 0x49, 0x89, 0x4e, 0x49, 0x37, 0x4f, 0x85, 0x02], 'operand_inactive', (c) => [...jsl(c), 0x80, 0x07, ...nops(7)]],
+                  [0x8cef5e, [0xad, 0x42, 0x0f, 0xcd, 0x40, 0x0f], 'operand_on_dog', (c) => [...jsl(c), ...nops(2)]]] },
+        ],
+    },
+    {
+        title: "The partner's ring button inside an open menu",
+        why: "In an open ring menu the partner's ring button (X) changes to the other character's menu. The rule for X "
+            + '(PARTNER_RING) decides whether it may, and with "Partner steers" the menu goes to the partner\'s player.',
+        hooks: [
+            { words: { why: 'The test whether X may change the menu.', when: 'Every frame while a ring menu is open.',
+                before: 'X changed the menu whenever the partner could have one.', after: 'While both play, only as the rule allows for who acts.' },
+              sites: [[0x8eae59, [0xad, 0xab, 0x05, 0x89, 0x01, 0x00, 0xd0, 0x21], 'ring_switch', (c) => [...jsl(c), ...nops(2), 0xd0, 0x21], 'PARTNER']] },
+            { words: { why: 'Where the menu changes and the game uses up the press.', when: 'X changed the menu.',
+                before: 'The press was used up; the same pad went on steering.', after: 'With "Partner steers" the menu is handed to the partner\'s player.' },
+              sites: [[0x8eae79, jsl(0x808597), 'ring_handed', jsl, 'PARTNER']] },
+        ],
+    },
+    {
+        title: 'Someone else than the Boy loots',
+        why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
+            + 'and hold the Boy still while the text shows. With a loot rule other than the game\'s, the looter is whoever the '
+            + 'rule names, and these are the only places that need to know.',
+        hooks: [
+            { words: { why: 'The script commands that freeze and unfreeze the Boy.', when: 'A loot script shows and closes its text.',
+                before: 'The Boy was held.', after: 'The looter is held.' },
+              sites: [[0x8cdb1b, [0xa9, 0x01, 0x00, 0x80, 0x11], 'freeze_looter', (c) => [...jml(c), 0xea], 'LOOT'],
+                  [0x8cdac5, [0xa9, 0x01, 0x00, 0x80, 0x11], 'unfreeze_looter', (c) => [...jml(c), 0xea], 'LOOT']] },
+            { words: { why: 'The script value "the Boy".', when: 'A loot script animates "the Boy" picking up.',
+                before: 'The Boy bent down.', after: 'The looter does, when it has the Boy\'s pictures (two boys).' },
+              sites: [[0x8cef20, [0xad, 0x3e, 0x0f, 0x85, 0x02], 'operand_boy', (c) => [...jsl(c), 0xea], 'TWO_BOYS']] },
+        ],
+    },
 ];
 
 const maskOf = (pad: Record<Button, Action>, action: Action, mask: Record<Button, number>): number =>
@@ -159,11 +255,12 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name] });
     notePiece({ kind: 'code', at: start + data.length, bytes: code, source, title: 'Two players: the code (docs/2p/two-player-mode.md)',
         why: 'The tables above are its names from outside.' });
-    for (const [bus, was, label, now, part] of HOOKS) {
+    for (const { title, why: goal, hooks } of HOOK_GROUPS) for (const { words, sites } of hooks) for (const [bus, was, label, now, part] of sites) {
         if (part && !parts.has(part)) continue;
         patch(rom, bus, was, now(symbols.get(label)!));
         // Every hook site runs with A, X and Y 16 bits (two-players.asm).
-        notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `Two players: to ${label}`, mx: 0 });
+        notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `To ${label}`, mx: 0, group: { title, why: goal },
+            why: words.why, when: words.when, before: words.before, after: words.after });
     }
     return end;
 }

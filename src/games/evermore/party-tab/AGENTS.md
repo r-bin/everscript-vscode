@@ -18,9 +18,11 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
   never take a `BANK*_PAD_*` knowledge entry as free space without checking the CDL (many are live code). What it leaves out is
   said by a note with `play: false`: change `rom.ts` and `assess.ts` together.
 - `two-players.asm`: no reader of the pad changes; code that acts for somebody switches `CTX` and puts it back. A new hook goes into
-  `HOOKS` (with the bytes it replaces) and into `docs/2p/two-player-mode.md`. Nothing from other two-player patches (rule 1).
+  `HOOK_GROUPS` (with the bytes it replaces, under the goal it serves, and in words: why here, when, what the game did, what now)
+  and into `docs/2p/two-player-mode.md`. Nothing from other two-player patches (rule 1).
   Code not every setup runs is a part (`if NAME` block, `PARTS`/`partsOf`, its hooks marked): the Vanilla rule set builds the core alone.
-- Rule sets (`withRuleSet`, `ruleSetOf`) are non-locking presets + derived status: Vanilla resets to minimal 2P rules (camera follows P1 only), Default resets to convenience features (`Select` AI toggle, partner steers X, direction+Start walks on), and any manual edit derives `custom` without locking or hiding controls.
+- Rule sets (`withRuleSet`, `settledRuleSet`) are non-locking presets + derived status: Vanilla resets to minimal 2P rules (camera follows P1 only), Default resets to convenience features (`Select` AI toggle, partner steers X, direction+Start walks on), and any manual edit derives `custom` without locking or hiding controls. Custom picked by hand (`customPicked`) stays and changes nothing.
+- A Boy's body: one for all acts while `boyOneBody` (default), else per act; set it only through `setMemberForm` / `withBoyOneBody`.
 - Character & Palette picking reuse `core/webview/ui/character-picker.*` (`UiCharacterPicker`, sorted strictly by character index) and `core/webview/ui/palette-picker.*` (`UiPalettePicker`).
 - Each checkbox's writes run inside `inFeature` (`FEATURES` in `model/rom.ts`): one switch of the Asar export. The .asm files take shared names (BOY, DOG, LEADER) from `play-start/asar/evermore.asm` (`PartyAsm.shared`), never their own copy.
 - `boy-body.asm` changes pictures and colors and adds the slide of the body's attack, never an animation script or a record: a body without a slide plays exactly as the Boy.

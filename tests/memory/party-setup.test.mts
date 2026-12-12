@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { PRESETS, partySize, presetOf, readSetup, ruleSetOf, setMemberForm, vanillaSetup, VANILLA_DOG, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
+const { PRESETS, partySize, presetOf, readSetup, ruleSetOf, setMemberForm, settledRuleSet, vanillaSetup, VANILLA_DOG, withBoyOneBody, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
 const { assess } = require('../../dist/games/evermore/party-tab/model/assess');
 const { handlePartyMessage, handlesPartyMessage } = require('../../dist/games/evermore/party-tab');
 
@@ -34,7 +34,7 @@ test("rule sets act as presets and reflect edits without locking any setting", (
     const s = PRESETS.find((p: { id: string }) => p.id === 'boys').make();
     Object.assign(s, { leash: true, walkOn: true, boyColors: Array(15).fill(31), dogColors: [Array(15).fill(12), null, null, null, null] });
     s.rules.loot = 'everyone';
-    setMemberForm(s.members[0], 2, 'char:56');
+    setMemberForm(s, s.members[0], 2, 'char:56');
     assert.deepStrictEqual(s.members[0].forms, Array(5).fill('char:56'), 'Boy uses one body across all acts');
     s.members[0].buttons.b = 'run';
     s.members[0].rings = ['items'];
@@ -57,7 +57,7 @@ test("rule sets act as presets and reflect edits without locking any setting", (
 
     // Editing after Vanilla (e.g. changing Act 1 Dog to a slime) turns ruleSetOf into 'custom'.
     const modified = JSON.parse(JSON.stringify(v));
-    setMemberForm(modified.members[1], 1, 'char:62');
+    setMemberForm(modified, modified.members[1], 1, 'char:62');
     assert.strictEqual(ruleSetOf(modified), 'custom');
 
     // Clicking Default resets everything to Default convenience settings.
@@ -67,7 +67,34 @@ test("rule sets act as presets and reflect edits without locking any setting", (
     assert.strictEqual(d.walkOn, true);
 
     // Custom keeps all edits intact.
-    assert.deepStrictEqual(withRuleSet(s, 'custom'), { ...s, ruleSet: 'custom' });
+    assert.deepStrictEqual(withRuleSet(s, 'custom'), { ...s, ruleSet: 'custom', customPicked: true });
+});
+
+test('Custom can be picked by hand: it changes nothing and stays until Vanilla or Default is picked', () => {
+    const d = withRuleSet(readSetup(null), 'default');
+    const c = withRuleSet(d, 'custom');
+    assert.strictEqual(c.ruleSet, 'custom');
+    assert.deepStrictEqual({ ...c, ruleSet: 'default', customPicked: false }, d, 'nothing else changes');
+    assert.strictEqual(settledRuleSet(c), 'custom', 'equal to Default, still Custom');
+    assert.strictEqual(readSetup(JSON.parse(JSON.stringify(c))).ruleSet, 'custom', 'and after storage');
+    const edited = { ...JSON.parse(JSON.stringify(d)), leash: true };
+    assert.strictEqual(settledRuleSet(edited), 'custom', 'an edit under Default lands on Custom');
+    assert.strictEqual(settledRuleSet({ ...edited, ruleSet: 'custom', leash: false }), 'default', 'and undoing it back on Default');
+    assert.strictEqual(withRuleSet(c, 'vanilla').customPicked, false, 'Vanilla ends the pick');
+});
+
+test("a Boy wears one body in every act by default; with the rule off each act has its own", () => {
+    const s = readSetup(null);
+    assert.strictEqual(s.boyOneBody, true);
+    assert.strictEqual(withRuleSet(s, 'vanilla').boyOneBody, true);
+    const per = withBoyOneBody(s, false, 0);
+    assert.strictEqual(per.ruleSet, 'custom', 'a rule changed');
+    setMemberForm(per, per.members[0], 2, 'char:56');
+    assert.deepStrictEqual(per.members[0].forms, ['boy', 'boy', 'char:56', 'boy', 'boy']);
+    assert.deepStrictEqual(readSetup(JSON.parse(JSON.stringify(per))).members[0].forms, per.members[0].forms, 'kept by storage');
+    const one = withBoyOneBody(per, true, 2);
+    assert.deepStrictEqual(one.members[0].forms, Array(5).fill('char:56'), "turned on: the picked act's body in every act");
+    assert.deepStrictEqual(one.members[1].forms, [...VANILLA_DOG], 'the Dog keeps a body per act');
 });
 
 test('every preset survives storage and none of them is unplayable', () => {

@@ -8,7 +8,7 @@ import { renderCharacterPicker } from '../../../../core/webview/ui/character-pic
 import type { CharacterFilter, CharacterItem } from '../../../../core/webview/ui/character-picker';
 import { renderIndexedSprite, renderPalettePicker } from '../../../../core/webview/ui/palette-picker.dom';
 import type { PaletteItem } from '../../../../core/webview/ui/palette-picker';
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, PRESETS, readSetup, ringsFor, ruleSetOf, setMemberForm, TAB_PLAYERS, VANILLA_DOG, withRuleSet, withSelect } from '../model/setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, oneBody, PRESETS, readSetup, ringsFor, setMemberForm, settledRuleSet, TAB_PLAYERS, VANILLA_DOG, withBoyOneBody, withRuleSet, withSelect } from '../model/setup';
 import type { Action, Button, PartyRules, Ring, Role, RuleSet } from '../model/setup';
 import { boardHtml, esc, formOf, infoPopHtml, joinButton, leftOut, notesOf, rulesHtml, sideHtml, stageHtml, usesBoyColors } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
@@ -142,7 +142,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             onFilterChange: (f) => { charFilter = f; },
             onQueryChange: (q) => { charQuery = q; },
             onPick: (item) => {
-                setMemberForm(v.setup.members[v.sel], v.act, item.id);
+                setMemberForm(v.setup, v.setup.members[v.sel], v.act, item.id);
                 // Keep custom colors at matching length if switching between Boy (11) and custom body (15).
                 if (usesBoyColors(v.setup, v.sel) && v.setup.boyColors) {
                     const f = formOf(v, item.id);
@@ -184,10 +184,10 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         const saveColors = (next: number[] | null, commit: boolean) => {
             const trimmed = next ? next.slice(0, count) : null;
             if (isBoyColors) v.setup.boyColors = trimmed;
-            else if (m.role === 'boy') ACTS.forEach((_, a) => { v.setup.dogColors[a] = trimmed ? [...trimmed] : null; });
+            else if (oneBody(v.setup, m)) ACTS.forEach((_, a) => { v.setup.dogColors[a] = trimmed ? [...trimmed] : null; });
             else v.setup.dogColors[v.act] = trimmed;
 
-            v.setup.ruleSet = ruleSetOf(v.setup);
+            v.setup.ruleSet = settledRuleSet(v.setup);
             renderCenter();
             if (commit) {
                 post({ command: 'partySave', setup: v.setup });
@@ -240,7 +240,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     }
 
     function changed(): void {
-        v.setup.ruleSet = ruleSetOf(v.setup);
+        v.setup.ruleSet = settledRuleSet(v.setup);
         post({ command: 'partySave', setup: v.setup });
         render();
     }
@@ -256,7 +256,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         else if (t.id === 'pty-info-close') setInfo(false);
         else if (d.ptyRuleset) {
             const set = d.ptyRuleset as RuleSet;
-            if (set === 'custom' && v.setup.ruleSet === 'custom') return;
+            if (set === 'custom' && v.setup.customPicked) return;
             v.setup = withRuleSet(v.setup, set);
             changed();
         } else if (d.ptyRuleLoot || d.ptyRuleRings) {
@@ -265,6 +265,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             changed();
         } else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
         else if (d.ptyWalk) { v.setup.walkOn = d.ptyWalk === 'on'; changed(); }
+        else if (d.ptyOneBody) { v.setup = withBoyOneBody(v.setup, d.ptyOneBody === 'on', v.act); changed(); }
         else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed !== 'boy'; v.setup.bodyRuns = d.ptySpeed !== 'walk'; changed(); }
         else if (d.ptyMember) {
             v.sel = Number(d.ptyMember);
@@ -285,7 +286,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             v.page = d.ptyPage as Page;
             render();
         } else if (d.ptyResetBody) {
-            setMemberForm(m, v.act, m.role === 'boy' ? BOY_FORM : VANILLA_DOG[v.act]);
+            setMemberForm(v.setup, m, v.act, m.role === 'boy' ? BOY_FORM : VANILLA_DOG[v.act]);
             changed();
         } else if (d.ptyRole && d.ptyRole !== m.role) {
             m.role = d.ptyRole as Role;
@@ -320,6 +321,8 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             next.rules = { ...was.rules };
             next.leash = was.leash;
             next.walkOn = was.walkOn;
+            next.boyOneBody = was.boyOneBody;
+            next.customPicked = was.customPicked;
             next.bodySpeed = was.bodySpeed;
             next.bodyRuns = was.bodyRuns;
             next.boyColors = was.boyColors;

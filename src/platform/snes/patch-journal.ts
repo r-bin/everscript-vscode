@@ -7,12 +7,12 @@ import type { PatchFeature, PatchPiece } from './asar-patch';
 import { encode, measure } from './asm65816';
 import type { AsmError } from './asm65816';
 
-interface Journal { pieces: PatchPiece[]; features: PatchFeature[]; feature: string | null }
+interface Journal { pieces: PatchPiece[]; features: PatchFeature[]; feature: string | null; order: string[] }
 let open: Journal | null = null;
 
 /** Runs `build` and returns its result with the pieces it noted and the features it declared, in order. */
 export function journaled<T>(build: () => T): { value: T; pieces: PatchPiece[]; features: PatchFeature[] } {
-    const outer = open, journal: Journal = { pieces: [], features: [], feature: null };
+    const outer = open, journal: Journal = { pieces: [], features: [], feature: null, order: [] };
     open = journal;
     try { return { value: build(), pieces: journal.pieces, features: journal.features }; } finally { open = outer; }
 }
@@ -23,10 +23,23 @@ export function journaled<T>(build: () => T): { value: T; pieces: PatchPiece[]; 
  */
 export function inFeature<T>(feature: PatchFeature, build: () => T): T {
     if (!open) return build();
-    if (!open.features.some((f) => f.id === feature.id)) open.features.push(feature);
+    if (!open.features.some((f) => f.id === feature.id)) {
+        // In the order a builder gave (`featureOrder`), else as built.
+        const rank = (id: string) => { const k = open!.order.indexOf(id); return k < 0 ? Infinity : k; };
+        const after = open.features.findIndex((f) => rank(f.id) > rank(feature.id));
+        open.features.splice(after < 0 ? open.features.length : after, 0, feature);
+    }
     const outer = open.feature;
     open.feature = feature.id;
     try { return build(); } finally { if (open) open.feature = outer; }
+}
+
+/**
+ * The order the export tells features in, when it should differ from the order they are built in (a
+ * reader's order: the main feature first, things that belong together side by side). Ids not listed go last.
+ */
+export function featureOrder(ids: readonly string[]): void {
+    if (open) open.order = [...ids];
 }
 
 /** Notes one piece of the build, under the feature being built; nothing outside a journal. */

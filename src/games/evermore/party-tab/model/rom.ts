@@ -4,7 +4,9 @@
 // Pure. What stays out is said by `assess.ts` (`Note.play`); where each address comes from: ../README.md.
 
 import { busU16, fixHiromChecksum, hiromFileOffset as fileOf } from '../../../../platform';
-import { inFeature, notePiece } from '../../../../platform/snes/patch-journal';
+import { featureOrder, inFeature, notePiece } from '../../../../platform/snes/patch-journal';
+import { colorRows } from '../../../../platform/snes/asar-pieces';
+import type { PatchPiece } from '../../../../platform/snes/asar-patch';
 import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_COLOR_COUNT, DOG_FORMS, PARTNER_BUTTONS, partySize, RULES, VANILLA_DOG } from './setup';
 import type { Action, Button, FormId, PartySetup, Ring } from './setup';
 import { bodyTable, putBoyLooks } from './boy-body';
@@ -135,13 +137,29 @@ const FEATURES = {
         fixed: 'BODIES holds addresses of the bodies in its own bank' },
     rings: { id: 'LOCKED_RINGS', name: 'Locked rings', about: "a ring the Boy may not open becomes the always empty one in the ring flow" },
     buttons: { id: 'BUTTONS', name: "Player 1's buttons", about: "the masks the game's control code tests, as the tab's button layout" },
-    boyColors: { id: 'BOY_COLORS', name: "The Boy's colors", about: "colors 1-11 of each of his palettes (unarmed and one per kind of weapon) become the chosen ones; 12-14, the weapon's, stay" },
-    dogColors: { id: 'DOG_COLORS', name: "The Dog's colors", about: "colors 1-15 of an act's Dog palette in bank $90 become the chosen ones" },
+    colors: { id: 'COLORS', name: "The party's colors", about: "the Boy's and the Dog's colors as picked, written over their palettes in bank $90 (the Boy's weapon keeps its own)" },
     testKit: { id: 'TOUCH_HURTS', name: 'Touch hurts with the test kit', about: "the act's start makes the party take no damage by the friendly bit; body contact ignores that bit, so a creature Dog's touch still hurts" },
 } as const;
 
 /** The tab's .asm texts, and the names they share with every Evermore patch (play-start asar/evermore.asm). */
 export interface PartyAsm { boyBody: string; twoPlayers: string; shared: ReadonlyMap<string, number> }
+
+/** A form's 40-byte entry as Asar lines, field by field (knowledge routines/dog_load_form). */
+function entryLines(e: Uint8Array): string[] {
+    const h = (v: number, n: number) => '$' + v.toString(16).toUpperCase().padStart(n, '0'), w = (k: number) => h(e[k] | e[k + 1] << 8, 4);
+    const words = (from: number, n: number) => Array.from({ length: n }, (_, i) => w(from + 2 * i)).join(', ');
+    const row = (asm: string, what: string) => `    ${asm.padEnd(44)}; ${what}`;
+    return [
+        row(`db ${[0, 1, 2].map((k) => h(e[k], 2)).join(', ')}`, '+0: his picture on the behaviour menu page'),
+        row(`dl ${h(e[3] | e[4] << 8 | e[5] << 16, 6)}`, '+3: his face beside the HP (HUD portrait)'),
+        row(`dw ${w(6)}`, '+6: his palette, in bank $90'),
+        row(`dw ${w(8)}`, '+8: attack reach: the AI attacks a target lined up within it'),
+        row(`dw ${words(10, 3)}`, '+$0A: animations: stand, walk, run'),
+        row(`dw ${words(16, 2)}`, '+$10: animations: to the record +$48, knocked back'),
+        row(`dw ${words(20, 4)}`, '+$14: animations: the four attacks'),
+        row(`dw ${words(28, 6)}`, '+$1C: animations the Dog\'s AI starts'),
+    ];
+}
 
 /** A creature as a Dog form: the act's own entry with the creature's palette, reach and animations. */
 function creatureEntry(rom: Uint8Array, own: Uint8Array, id: number): Uint8Array {
@@ -177,6 +195,8 @@ function bodySource(rom: Uint8Array, id: FormId): BodySource {
  */
 export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null, asm: PartyAsm, play: PartyPlay | null = null): { rom: Uint8Array; report: PartyReport } {
     let rom: Uint8Array = Uint8Array.from(vanilla);
+    // The export reads the two-player mode first, then the buttons and rings, then the looks: bodies, then colors.
+    featureOrder(['TWO_PLAYERS', 'BUTTONS', 'LOCKED_RINGS', 'BOY_BODY', 'DOG_BODY', 'COLORS', 'TOUCH_HURTS']);
     const report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], players: Math.min(2, setup.players), start: null, cheats: false };
     const put = (bus: number, was: number, now: number, title = '', kind: 'data' | 'hook' = 'data') => {
         if (busU16(vanilla, bus) !== was) throw new Error('This needs the unchanged US ROM: $' + bus.toString(16).toUpperCase() + ' holds something else.');
@@ -218,45 +238,20 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         if (!entry[0] && !entry[1]) entry.set(own.subarray(0, 3), 0);
         rom.set(entry, fileOf(entryAt(form)));
         const title = `The Dog's form ${form} (${ACTS[a].name}) becomes ${id}: its 40-byte entry in dog_load_form's table (palette, reach, 15 animations)`;
-        notePiece({ kind: 'data', at: entryAt(form), bytes: [...entry], title });
+        notePiece({ kind: 'data', at: entryAt(form), bytes: [...entry], title, lines: entryLines(entry) });
         // Act 1's wolf also has a form that carries the stick.
-        if (form === 2) { rom.set(entry, fileOf(entryAt(4))); notePiece({ kind: 'data', at: entryAt(4), bytes: [...entry], title: title.replace('form 2', 'form 4, the wolf with the stick,') }); }
+        if (form === 2) { rom.set(entry, fileOf(entryAt(4))); notePiece({ kind: 'data', at: entryAt(4), bytes: [...entry], title: title.replace('form 2', 'form 4, the wolf with the stick,'), lines: entryLines(entry) }); }
         report.dogs.push(a);
     }));
 
-    // The Dog's colors per act: written over that act's Dog palette in bank $90.
-    if (dog && setup.dogColors.some(Boolean)) inFeature(FEATURES.dogColors, () => {
-        setup.dogColors.forEach((colors, a) => {
-            if (!colors || colors.length !== DOG_COLOR_COUNT) return;
-            const pal = origPal(a), at = PALETTE_BANK + pal;
-            const old = Array.from({ length: DOG_COLOR_COUNT }, (_, i) => busU16(vanilla, at + 2 * (i + 1)));
-            if (!old.every((c, i) => c === colors[i])) {
-                colors.forEach((c, i) => put(at + 2 * (i + 1), old[i], c));
-                notePiece({ kind: 'data', at: at + 2, bytes: colors.flatMap(word), width: 2, title: `The Dog's colors 1-15 in ${ACTS[a].name} ($90:${pal.toString(16).toUpperCase()})` });
-            }
-            if (a === 1) {
-                const stickPal = busU16(vanilla, entryAt(4) + 6);
-                if (stickPal !== pal) {
-                    const sat = PALETTE_BANK + stickPal;
-                    const sold = Array.from({ length: DOG_COLOR_COUNT }, (_, i) => busU16(vanilla, sat + 2 * (i + 1)));
-                    if (!sold.every((c, i) => c === colors[i])) {
-                        colors.forEach((c, i) => put(sat + 2 * (i + 1), sold[i], c));
-                        notePiece({ kind: 'data', at: sat + 2, bytes: colors.flatMap(word), width: 2, title: `The stick wolf's colors 1-15 in ${ACTS[a].name} ($90:${stickPal.toString(16).toUpperCase()})` });
-                    }
-                }
-            }
-        });
-    });
-
     // The Boy's body per act: his own in other colors, or somebody else's pictures.
     const hasCustomBoyBody = !!boy?.forms.some((id) => id !== BOY_FORM);
-    const colors = setup.boyColors;
     const looks: BoyLooks = { colors: [0, ...DOG_FORMS.map(() => 0)], bodies: [null, ...DOG_FORMS.map(() => null)], bodySpeed: setup.bodySpeed,
         gait: { walk: busU16(vanilla, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.walk), run: setup.bodyRuns ? busU16(vanilla, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.run) : 0 } };
     boy?.forms.forEach((id, a) => {
         if (id === BOY_FORM) return;
         const source = bodySource(vanilla, id), recolor = BOY_RECOLORS.includes(id);
-        if (colors) source.palette = BOY_PALETTE;
+        if (setup.boyColors) source.palette = BOY_PALETTE;
         if (!recolor && !bodyTable(vanilla, source)) return;
         const form = formNumber(VANILLA_DOG[a]);
         // The stick wolf's rooms are Act 1 too.
@@ -273,27 +268,35 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     const free = setup.players > 1 ? inFeature(twoPlayers, () => putTwoPlayers(rom, setup, MASK, asm, EMPTY_ROM.start)) : EMPTY_ROM.start;
     if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free));
 
-    // P1's colors: when wearing Boy, overwrite colors 1-11 across all 8 palettes (weapon colors stay);
-    // when wearing a custom body, write up to 15 colors into $90:AD0B (pointed to by `looks` above).
-    if (colors && boy) inFeature(FEATURES.boyColors, () => {
-        if (hasCustomBoyBody) {
-            const at = PALETTE_BANK + BOY_PALETTE;
-            const len = Math.min(DOG_COLOR_COUNT, colors.length);
-            const old = Array.from({ length: len }, (_, i) => busU16(vanilla, at + 2 * (i + 1)));
-            if (!old.every((c, i) => c === colors[i])) {
-                colors.slice(0, len).forEach((c, i) => put(at + 2 * (i + 1), old[i], c));
-                notePiece({ kind: 'data', at: at + 2, bytes: colors.slice(0, len).flatMap(word), width: 2, title: `P1's custom body colors 1-${len} ($90:${BOY_PALETTE.toString(16).toUpperCase()})` });
-            }
-            return;
+    // The colors, the Boy's and the Dog's together: a palette is 16 words in bank $90, color 0 see-through.
+    // `paint` writes colors 1, 2, ... of one palette and tells it as `%palette(address)` and `rgb` rows (or `lines`).
+    const paint = (palette: number, list: readonly number[], title: string, told: Pick<PatchPiece, 'prelude' | 'lines'> = {}) => {
+        const at = PALETTE_BANK + palette + 2, old = list.map((_, i) => busU16(vanilla, at + 2 * i));
+        if (old.every((c, i) => c === list[i])) return;
+        list.forEach((c, i) => put(at + 2 * i, old[i], c));
+        const hexed = palette.toString(16).toUpperCase();
+        notePiece({ kind: 'data', at, bytes: list.flatMap(word), width: 2, format: 'colors', org: `%palette($${hexed})`, title: `${title}: colors 1-${list.length} of palette $90:${hexed}`, ...told });
+    };
+    const colors = setup.boyColors, paintsDog = !!dog && setup.dogColors.some(Boolean);
+    if ((colors && boy) || paintsDog) inFeature(FEATURES.colors, () => {
+        // In another body the Boy is drawn with his unarmed palette, all 15 colors his.
+        if (colors && boy && hasCustomBoyBody) paint(BOY_PALETTE, colors.slice(0, DOG_COLOR_COUNT), "The Boy's body");
+        if (colors && boy && boy.forms.includes(BOY_FORM)) {
+            // In his own body (in every act, or in some with the rule Boy body: Per act) he has a palette unarmed and
+            // one per kind of weapon: the same colors 1-11 go over each, 12-14 stay the weapon's. Told once, as a macro.
+            const list = colors.slice(0, BOY_COLOR_COUNT);
+            const all = boyPalettes(vanilla).filter((p) => !(hasCustomBoyBody && p === BOY_PALETTE) && !bodyColors(vanilla, p).every((c, i) => c === list[i])).sort((a, b) => a - b);
+            const prelude = ["; The Boy's colors 1-11 as picked, the same in each of his palettes:", 'macro boy_colors()', ...colorRows(list.flatMap(word)), 'endmacro'];
+            all.forEach((palette, k) => paint(palette, list, palette === BOY_PALETTE ? 'The Boy without a weapon' : 'The Boy with a weapon',
+                { prelude: k ? undefined : prelude, lines: ['    %boy_colors()'] }));
         }
-        const len = Math.min(BOY_COLOR_COUNT, colors.length);
-        for (const palette of boyPalettes(vanilla)) {
-            const at = PALETTE_BANK + palette;
-            const old = bodyColors(vanilla, palette);
-            if (old.every((c, i) => c === colors[i])) continue;
-            colors.slice(0, len).forEach((c, i) => put(at + 2 * (i + 1), old[i], c));
-            notePiece({ kind: 'data', at: at + 2, bytes: colors.slice(0, len).flatMap(word), width: 2, title: `The Boy's colors 1-11 in his palette $90:${palette.toString(16).toUpperCase()}` });
-        }
+        // The Dog: each act's form has a palette of its own; Act 1's wolf with the stick has one more.
+        if (paintsDog) setup.dogColors.forEach((list, a) => {
+            if (!list || list.length !== DOG_COLOR_COUNT) return;
+            paint(origPal(a), list, `The Dog in ${ACTS[a].name}`);
+            const stick = busU16(vanilla, entryAt(4) + 6);
+            if (a === 1 && stick !== origPal(a)) paint(stick, list, `The Dog in ${ACTS[a].name}, the wolf with the stick`);
+        });
     });
 
     // The ring menus. A locked ring becomes the empty one; with none left, the buttons stay dead.

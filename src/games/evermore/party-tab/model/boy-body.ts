@@ -129,16 +129,37 @@ export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = FUL
         ...facings.flatMap((f, i) => [...index.slice(i * perFacing, (i + 1) * perFacing), ...f.steps, f.walkStep, f.runStep]), ...pictures.flatMap((p) => [...word(p[0]), ...word(p[1])])];
 }
 
-/** Where the Boy is drawn and his animation runs, and where his colors are chosen: with a weapon, without one, and when the act changes. */
-const HOOKS: readonly [bus: number, was: number[], label: string, rest: number[]][] = [
-    [0x8fc6c7, jsl(0x8fc773), 'body_draw', []],
-    [0x8fb05f, jsl(0x9080d2), 'body_tick', []],
-    [0x8f8246, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 4, 0xbf, 0x04, 0x00, 0xc4], 'colors_armed', [0x80, 9, ...nops(9)]],
-    [0x8f9342, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 3, 0xa9, 0x0b, 0xad], 'colors_unarmed', [0x80, 8, ...nops(8)]],
-    [0x8f9471, [0x8e, 0x63, 0x23, 0x9c, 0x43, 0x24], 'form_load', nops(2)],
+/** A hook site: its address, the bytes the US ROM has there, the label it calls, the bytes after the call. */
+type Site = [bus: number, was: number[], label: string, rest: number[]];
+/** Hooks in words for the Asar export (why here, when, what the game did, what happens now), by goal. */
+interface Hook { site: Site; why: string; when: string; before: string; after: string }
+const DRAWN = {
+    title: 'The Boy is drawn as another body',
+    why: "The Boy's own animation scripts keep running, so his speed, weapons, strikes, scenes and waits stay the game's. "
+        + 'Only where he is drawn does each picture of his become the pose of the body for what he does; a body that '
+        + 'slides in its attack slides him too.',
+};
+const COLORED = {
+    title: "The Boy's colors follow the act",
+    why: 'The game picks the Boy\'s palette when he takes up a weapon (each kind has one) or puts it away. A body or '
+        + 'recolor per act needs its own palette instead, and the choice must be made again when the act changes.',
+};
+const HOOKS: readonly (Hook & { group: typeof DRAWN })[] = [
+    { group: DRAWN, site: [0x8fc6c7, jsl(0x8fc773), 'body_draw', []], why: 'The call that draws a character\'s current picture.', when: 'Every frame, for each character on screen.',
+        before: "The Boy's picture was drawn.", after: "The body's picture for the same pose (standing, walking, attacking, hurt) is drawn instead, in the act that has a body." },
+    { group: DRAWN, site: [0x8fb05f, jsl(0x9080d2), 'body_tick', []], why: 'The call of a character\'s animation tick.', when: 'Every frame, for each character.',
+        before: 'The Boy\'s script moved him.', after: 'Also: in an attack, he slides as the body\'s own attack would (once a swing, never while a script holds him).' },
+    { group: COLORED, site: [0x8f8246, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 4, 0xbf, 0x04, 0x00, 0xc4], 'colors_armed', [0x80, 9, ...nops(9)]],
+        why: 'The choice of colors in the weapon loader.', when: 'The Boy takes up a weapon.', before: "The weapon's palette.", after: "The act's palette when it has one, else the weapon's." },
+    { group: COLORED, site: [0x8f9342, [0xad, 0xcd, 0x23, 0xf0, 6, 0x18, 0x69, 0xcb, 0xa7, 0x80, 3, 0xa9, 0x0b, 0xad], 'colors_unarmed', [0x80, 8, ...nops(8)]],
+        why: 'The same choice without a weapon.', when: 'The Boy puts his weapon away.', before: 'His own palette.', after: "The act's palette when it has one, else his own." },
+    { group: COLORED, site: [0x8f9471, [0x8e, 0x63, 0x23, 0x9c, 0x43, 0x24], 'form_load', nops(2)], why: 'Where the Dog\'s form changes, which is how the game knows the act.',
+        when: 'A room asks for another Dog form (a new act, or the wolf taking up the stick).', before: 'Only the Dog changed.', after: "The Boy's colors are chosen again for the new act." },
 ];
 /** The `step` command of the animation scripts (`$90:866C`), where it hands the distance to the mover: only with `bodySpeed` (walking and running). */
-const WALK_HOOK: readonly [bus: number, was: number[], label: string, rest: number[]] = [0x908678, [0x85, 0x02, 0xb9, 0x22, 0x00], 'body_walk_step', nops(1)];
+const WALK_HOOK = { group: DRAWN, site: [0x908678, [0x85, 0x02, 0xb9, 0x22, 0x00], 'body_walk_step', nops(1)] as Site,
+    why: 'Where an animation step hands its distance to the mover.', when: 'Every step of the Boy\'s walk or run.',
+    before: 'He moved at his own speed.', after: "He moves at the body's walking speed, and runs as much faster as the Boy runs faster than he walks." };
 
 /**
  * Writes the looks into `rom` at `at` in the empty ROM. When not even the fewest poses fit there, behind the
@@ -184,9 +205,9 @@ function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number,
     notePiece({ kind: 'code', at: at + tables, bytes: code, source: source!, title: "The Boy's body: draws him as the body, slides him in its attack, picks his colors" });
     if (data.length) notePiece({ kind: 'data', at: at + tables + code.length, bytes: data, title: "The bodies: per facing the poses, the attack's steps, the walk and run steps, then the pictures",
         why: 'Read from the ROM by boy-body.ts (bodyTable); the layout is the one boy-body.asm names (WALKS, ATTACKS, HURT, STEPS, WALK_STEP, RUN_STEP).' });
-    for (const [bus, was, label, rest] of looks.bodySpeed ? [...HOOKS, WALK_HOOK] : HOOKS) {
+    for (const { group, site: [bus, was, label, rest], why, when, before, after } of looks.bodySpeed ? [...HOOKS, WALK_HOOK] : HOOKS) {
         patch(rom, bus, was, [...jsl(symbols.get(label)!), ...rest]);
-        notePiece({ kind: 'hook', at: bus, bytes: [...jsl(symbols.get(label)!), ...rest], title: `The Boy's body: to ${label}`, mx: 0 });
+        notePiece({ kind: 'hook', at: bus, bytes: [...jsl(symbols.get(label)!), ...rest], title: `To ${label}`, mx: 0, group, why, when, before, after });
     }
     return true;
 }

@@ -8,7 +8,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { sourceDir } from '../source-dir';
 import { fixHiromChecksum, hiromFileOffset } from './hirom';
-import { asInstructions, bus, busColon, commentAbove, dbRows, dwRows, hex, isLabel, readable, spaceOf, textRow, valueText, word } from './asar-pieces';
+import { asInstructions, bus, busColon, colorRows, commentAbove, commentWrap, dbRows, dwRows, hex, isLabel, readable, spaceOf, textRow, valueText, word } from './asar-pieces';
 
 /** What a builder did, as it wants it told. `at` is a bus address; `bytes` what lands there in the built ROM. */
 export interface PatchPiece {
@@ -29,6 +29,19 @@ export interface PatchPiece {
     feature?: string;
     /** A hook: the M and X flags at its place (P bits $20, $10), when known; the game's code there then reads as instructions. */
     mx?: number;
+    /** A hook: the goal it serves with others; the patch puts them together, under `title` and `why` told once. */
+    group?: { title: string; why: string };
+    /** A hook, in words: when the game runs this place, what the game did there, and what happens now. `why` says why here. */
+    when?: string;
+    before?: string;
+    after?: string;
+    /** Data: what places it, as Asar reads it (`%palette($AE0B)`), instead of an `org`. */
+    org?: string;
+    /** Data: 'colors' writes the words as `rgb(red, green, blue)` (include/colors.asm). */
+    format?: 'colors';
+    /** Data: Asar lines the builder wrote for it, before its `org` (a macro it and later pieces use) and after (instead of rows). */
+    prelude?: readonly string[];
+    lines?: readonly string[];
 }
 export interface PieceSource {
     file: string;
@@ -192,8 +205,13 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const jump = (p.bytes[0] === 0x22 || p.bytes[0] === 0x5c) && p.bytes.length >= 4 ? p.bytes[1] | p.bytes[2] << 8 | p.bytes[3] << 16 : null;
         const to = jump === null ? undefined : target.get(jump);
         // Without a reason of its own, a hook says what its target's source says about it; once for hooks in a row with the same.
-        const why = p.why || !to?.about.length ? p.why : to.about.join('\n'), said = `${p.title}\n${why}`;
-        if (said === lastHook) out(`; ${p.title} (as above)`); else head(p, why);
+        const why = p.why || !to?.about.length ? p.why : to.about.join('\n'), told = !!(p.when || p.before || p.after), said = told ? `${why}\n${p.when}\n${p.before}\n${p.after}` : `${p.title}\n${why}`;
+        if (said === lastHook) out(`; ${p.title} (as above)`);
+        else if (told) {
+            out(`; ${p.title}`);
+            for (const [lead, text] of [['Why here: ', why], ['When: ', p.when], ['The game: ', p.before], ['Now: ', p.after]])
+                if (text) out(...commentWrap(text, `  ${lead}`));
+        } else head(p, why);
         lastHook = said;
         const where = nameAt(p.at);
         out(`;   ${where ? `in ${where}, ` : ''}was: ${readable(old, p.at, p.mx, nameAt, x.ramNameAt)}`);
@@ -272,6 +290,8 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const dataLines = (p: PatchPiece) => {
         if (p.label) out(`${p.label}:`);
         if (p.label && p.width === 2 && p.bytes.length === 2 && p.feature) out(`    dw !${choice(p.feature, p.label, valueText(word(p.bytes, 0), 2), p.why ?? p.title)}`);
+        else if (p.lines) out(...p.lines);
+        else if (p.format === 'colors') out(...colorRows(p.bytes));
         else if (p.width === 2 && !(p.bytes.length & 1)) out(...dwRows(p.bytes));
         else out(...[textRow(p.bytes) ?? dbRows(p.bytes)].flat());
     };
@@ -282,12 +302,21 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         if (f) out(`if !${f.id}`, '');
         for (const pl of places.filter((q) => q.feature === f?.id)) if (f?.fixed) out(`assert !${pl.define} == ${bus(pl.at)}, "${f.name} stays at ${bus(pl.at)}: ${f.fixed}"`, '');
         lastHook = '';
-        if (hooks.length) { out(RULE, `; Hooks: where the game's own code changes (${hooks.length})`, RULE, ''); hooks.forEach(hookLines); }
+        if (hooks.length) out(RULE, `; Hooks: where the game's own code changes (${hooks.length})`, RULE, '');
+        // Hooks that serve one goal stand together, under what they do together.
+        for (const title of [...new Set(hooks.map((h) => h.group?.title))]) {
+            const group = hooks.filter((h) => h.group?.title === title), about = group[0].group;
+            if (about) out(`; ---- ${about.title} `.padEnd(RULE.length, '-'), ...commentWrap(about.why), '');
+            lastHook = '';
+            group.forEach(hookLines);
+        }
         if (rest.length) out(RULE, `; New code and data (${rest.length})`, RULE, '');
         let pc: number | null = null;
         rest.forEach((p, i) => {
+            if (p.prelude) out(...p.prelude, '');
             head(p);
-            if (p.at !== pc) out(`org ${relative(p.at) ?? named(p.at) ?? bus(p.at)}${relative(p.at) || named(p.at) ? `    ; ${busColon(p.at)}` : ''}`);
+            if (p.org) out(`${p.org}    ; ${busColon(p.at)}`);
+            else if (p.at !== pc) out(`org ${relative(p.at) ?? named(p.at) ?? bus(p.at)}${relative(p.at) || named(p.at) ? `    ; ${busColon(p.at)}` : ''}`);
             const ends = p.kind === 'code' && p.source ? codeLines(p) : (dataLines(p), true);
             pc = ends ? p.at + p.bytes.length : null;
             mark(p);
@@ -346,13 +375,16 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         for (const s of settings) top.push(`; -- ${s.group}`, ...s.lines, '');
     }
     top.push('hirom');
+    const colors = pieces.some((p) => p.format === 'colors');
     if (grows) top.push('incsrc "include/hirom.asm"        ; growing the ROM');
+    if (colors) top.push('incsrc "include/colors.asm"       ; rgb(red, green, blue)');
     for (const file of files) top.push(`incsrc "include/${file}"`);
     if (used.size) top.push('incsrc "include/names.asm"        ; the game\'s routines and RAM this patch uses');
     top.push('');
 
     const result: AsarFile[] = [{ path: `${stem}.asm`, text: [...top, ...body].join('\n') + '\n' }];
-    if (grows) result.push({ path: 'include/hirom.asm', text: readFileSync(join(sourceDir(__dirname), 'asar', 'hirom.asm'), 'utf8') });
+    for (const [file, wanted] of [['hirom.asm', grows], ['colors.asm', colors]] as const)
+        if (wanted) result.push({ path: `include/${file}`, text: readFileSync(join(sourceDir(__dirname), 'asar', file), 'utf8') });
     for (const inc of includes) result.push({ path: `include/${inc.file}`, text: inc.text });
     if (used.size) result.push({ path: 'include/names.asm', text: namesFile(used, x.baseName) });
     return result;

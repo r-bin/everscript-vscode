@@ -128,6 +128,27 @@ async function main(): Promise<void> {
             await pump();
             assert.strictEqual(saved[0].members[1].forms[1], 'dog:2');
             assert.strictEqual(saved[0].ruleSet, 'vanilla', 'resetting back to vanilla restores Vanilla rule set');
+
+            // Custom picked by hand changes nothing and stays, even while the setup equals Vanilla.
+            await page.locator('[data-pty-ruleset="custom"]').click();
+            await pump();
+            assert.deepStrictEqual([saved[0].ruleSet, saved[0].customPicked, saved[0].members[1].forms[1]], ['custom', true, 'dog:2']);
+            await page.locator('[data-pty-leash="on"]').click();
+            await page.locator('[data-pty-leash="off"]').click();
+            await pump();
+            assert.strictEqual(await page.locator('[data-pty-ruleset="custom"]').getAttribute('aria-pressed'), 'true', 'still Custom');
+
+            // The Boy per act: his row splits into one cell per act, and a body goes into the picked act only.
+            assert.strictEqual(await page.locator('[data-pty-cell^="0:"]').count(), 1, 'one body: one spanning cell');
+            await page.locator('[data-pty-one-body="off"]').click();
+            assert.strictEqual(await page.locator('[data-pty-cell^="0:"]').count(), 5);
+            await page.locator('[data-pty-cell="0:3"]').click();
+            await page.locator('.pty-pane [data-ui-char="search"]').fill('#56');
+            await page.locator('.pty-pane [data-ui-char-id="char:56"]').click();
+            await pump();
+            assert.deepStrictEqual(saved[0].members[0].forms, ['boy', 'boy', 'boy', 'char:56', 'boy']);
+            assert.strictEqual(saved[0].boyOneBody, false);
+            await shot('party-dark-boy-per-act');
             assert.deepStrictEqual(errors, []);
             await page.close();
         });

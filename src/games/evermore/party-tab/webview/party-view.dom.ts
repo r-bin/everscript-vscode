@@ -2,7 +2,7 @@
 // (center), per-player settings (right), and build-notes popover. Pure string building with zero
 // inline prose and identical UI across rule sets. party-tab.dom.ts owns state, shared pickers, and events.
 
-import { ACTIONS, ACTS, BOY_FORM, BUTTONS, DOG_FORMS, PARTNER_BUTTONS, PRESETS, presetOf, RINGS, RING_IDS, RULE_SETS, RULE_SET_IDS, VANILLA_DOG } from '../model/setup';
+import { ACTIONS, ACTS, BOY_FORM, BUTTONS, DOG_FORMS, oneBody, PARTNER_BUTTONS, PRESETS, presetOf, RINGS, RING_IDS, RULE_SETS, RULE_SET_IDS, VANILLA_DOG } from '../model/setup';
 import type { Action, Button, FormId, PartyRules, PartySetup, Ring } from '../model/setup';
 import { assess } from '../model/assess';
 import type { Level, Note } from '../model/assess';
@@ -44,7 +44,7 @@ export function stageHtml(v: View): string {
         }).join('');
 }
 
-/** Two-row grid board: Boy role spans all 5 acts as one cell; Dog role has 5 per-act cells. */
+/** Two-row grid board: a Boy with one body (`oneBody`) spans all 5 acts as one cell; otherwise 5 per-act cells. */
 export function boardHtml(v: View): string {
     const head = ACTS.map((a, k) =>
         `<button type="button" class="pty-act${k === v.act ? ' is-sel' : ''}" data-pty-act="${k}" data-key="act${k}" aria-pressed="${k === v.act}">` +
@@ -53,7 +53,7 @@ export function boardHtml(v: View): string {
         const m = v.setup.members[i];
         const rowHead = `<button type="button" class="pty-who${i === v.sel ? ' is-sel' : ''}" data-pty-member="${i}" data-key="who${i}" aria-pressed="${i === v.sel}">` +
             `${badge(i)}<span><b>${who(i)}</b><small>${m.role === 'boy' ? 'Boy role' : 'Dog role'}</small></span></button>`;
-        if (m.role === 'boy') {
+        if (oneBody(v.setup, m)) {
             const id = m.forms[0];
             const mod = id !== BOY_FORM || (usesBoyColors(v.setup, i) ? !!v.setup.boyColors : v.setup.dogColors.some(Boolean));
             const sel = v.sel === i;
@@ -63,8 +63,9 @@ export function boardHtml(v: View): string {
                 `<span class="pty-cell-label"><span class="pty-name">${esc(formName(v, id))}</span>${mod ? '<span class="pty-moddot" title="Customized"></span>' : ''}</span>` +
                 '</button>';
         }
+        const own = (k: number) => (m.role === 'boy' ? BOY_FORM : VANILLA_DOG[k]);
         return rowHead + m.forms.map((id, k) => {
-            const mod = id !== VANILLA_DOG[k] || (!usesBoyColors(v.setup, i) && !!v.setup.dogColors[k]);
+            const mod = id !== own(k) || (usesBoyColors(v.setup, i) ? !!v.setup.boyColors : !!v.setup.dogColors[k]);
             const sel = v.sel === i && k === v.act;
             return `<button type="button" class="pty-cell${sel ? ' is-sel' : ''}" data-pty-cell="${i}:${k}" data-key="cell${i}:${k}" aria-pressed="${sel}" title="${esc(`${who(i)} in ${ACTS[k].name}: ${formName(v, id)}`)}">` +
                 `<span class="pty-pic">${sprite(v, i, k)}</span>` +
@@ -123,6 +124,10 @@ export function rulesHtml(v: View): string {
             ['off', 'Swaps', 'Swaps characters; hold Start to leave'],
             ['on', 'Leaves', 'Leaves at once and lets the Dog walk on'],
         ], s.walkOn ? 'on' : 'off', 'data-pty-walk') +
+        ruleSegHtml('onebody', 'Boy body', 'Whether a Boy wears the same body in every act', [
+            ['on', 'All acts', 'One body for the Boy in every act'],
+            ['off', 'Per act', 'The Boy wears a body of its own in each act, as the Dog does'],
+        ], s.boyOneBody ? 'on' : 'off', 'data-pty-one-body') +
         ruleSegHtml('loot', 'Loot', 'Who can open gourds, pots, and chests', [
             ['role', 'Role', 'Whoever plays the Boy loots'],
             ['player', 'P1', 'Only Player 1 loots'],
@@ -157,14 +162,14 @@ export function infoPopHtml(v: View): string {
 }
 
 function formPage(v: View): string {
-    const m = v.setup.members[v.sel], isBoy = m.role === 'boy';
+    const m = v.setup.members[v.sel], isBoy = m.role === 'boy', allActs = oneBody(v.setup, m);
     const seg = (role: string, label: string, tip: string) =>
         `<button type="button" class="pty-seg-btn${m.role === role ? ' is-sel' : ''}" data-pty-role="${role}" data-key="role${role}" aria-pressed="${m.role === role}" title="${tip}">${label}</button>`;
     const vanillaForm = isBoy ? BOY_FORM : VANILLA_DOG[v.act];
     const isMod = m.forms[v.act] !== vanillaForm;
     return '<div class="pty-row"><span class="pty-label" title="Role decides who loots, talks, and sniffs">Role</span><div class="pty-seg" role="group" aria-label="Role">' +
         seg('boy', 'Boy', 'Talks, opens chests, and uses weapons') + seg('dog', 'Dog', 'Sniffs ingredients and bites') + '</div></div>' +
-        `<div class="pty-row"><h4 class="pty-h4">${isBoy ? 'Body (all acts)' : `${ACTS[v.act].label} · ${ACTS[v.act].name}`}</h4>` +
+        `<div class="pty-row"><h4 class="pty-h4">${allActs ? 'Body (all acts)' : `${ACTS[v.act].label} · ${ACTS[v.act].name}`}</h4>` +
         (isMod ? '<button type="button" class="pty-mini-btn" data-pty-reset-body="1" title="Reset body to vanilla">Reset</button>' : '') +
         '</div>' +
         '<div id="pty-char-mount" class="pty-mount"></div>';
@@ -172,7 +177,7 @@ function formPage(v: View): string {
 
 function colorsPage(v: View): string {
     const m = v.setup.members[v.sel];
-    const title = m.role === 'boy' ? 'Colors' : `${ACTS[v.act].label} Colors`;
+    const title = usesBoyColors(v.setup, v.sel) || oneBody(v.setup, m) ? 'Colors' : `${ACTS[v.act].label} Colors`;
     const tip = m.forms[v.act] === BOY_FORM
         ? 'Body colors 1–11 apply across all equipped weapons'
         : `Colors 1–15 for ${formName(v, m.forms[v.act])}`;

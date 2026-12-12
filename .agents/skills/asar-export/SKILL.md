@@ -22,11 +22,17 @@ Priorities: **readable first, small second** (as long as both stay exact).
   (Evermore: `play-start/asar/evermore.asm`), and `names.asm`, generated with only the game names the patch uses. No
   `NAME = $X ; NAME` lists in the patch itself.
 - **One section per feature**, inside `if !FEATURE ... endif`: its hooks, then its tables and code in address order. A
-  reader sees what any line is for from the section it is in.
+  reader sees what any line is for from the section it is in. What belongs together is one feature (the Boy's and the
+  Dog's colors: `COLORS`), and features come in a reader's order (`featureOrder`: the main one first, looks together).
+- **Hooks in groups**: hooks that serve one goal stand under one heading that says why the goal needs them; each hook
+  then says why this place, when the game runs it, what the game did and what happens now (`group`, `why`, `when`,
+  `before`, `after`). Sites that share the words say "(as above)".
 - **Hooks**, few and exact: `org routine+$1A    ; $80:847A`, `was:` with the game's code by our names (calls, RAM words),
   then `jsl feature_label` and the rest as instructions (`bra routine+$49`, `nop #4`), never a bare-number branch.
 - **New code as its source**, verbatim, in a `namespace` per file, after only the names it takes that no include has.
-- **Tables by name**: a label and `dw` rows, one line on what each holds. Data over code: a rule the player picks is a
+- **Tables by name**: a label and `dw` rows, one line on what each holds. A record by its fields (`lines`: a row per
+  field with its meaning), colors as `rgb(r, g, b)` (`format: 'colors'`, include/colors.asm) placed by `%palette($AD0B)`
+  (`org`), the same values in many places as one macro (`prelude`). Never a wall of `db`. Data over code: a rule the player picks is a
   table or setting the code reads, so the code stays the same and the setting says the choice.
 - **Other changed bytes** is the last section and stays empty. Every entry there is a builder that did not tell its piece.
 

@@ -167,7 +167,11 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, s, 2, ASM, { pick, cheats: cheatMenu() }));
     const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party');
     const text = files[0].text;
-    assert.deepStrictEqual(features.map((f: { id: string }) => f.id), ['DOG_BODY', 'TWO_PLAYERS', 'BOY_BODY', 'LOCKED_RINGS', 'BUTTONS', 'START', 'SKIP_INTRO', 'CHEAT_MENU', 'HOLDS'], "no touch damage: the Dog's bodies are his own");
+    assert.deepStrictEqual(features.map((f: { id: string }) => f.id), ['TWO_PLAYERS', 'BUTTONS', 'LOCKED_RINGS', 'BOY_BODY', 'DOG_BODY', 'START', 'SKIP_INTRO', 'CHEAT_MENU', 'HOLDS'],
+        "in reading order (featureOrder); no touch damage: the Dog's bodies are his own");
+    assert.match(text, /\n; ---- Each player's buttons reach the game -+\n; The game reads pad 1/, 'hooks stand in groups, each explained once');
+    assert.match(text, /\n; To nmi_pads\n;   Why here: .*\n;   When: .*\n;   The game: .*\n;   Now: /, 'and each hook says why here, when, what the game did and what now');
+    assert.match(text, /\n; To party_tick \(as above\)\n/, 'sites that share their words tell them once');
     assert.match(text, /\n!TWO_PLAYERS = 1 +; Two players\n/, 'every feature is a switch');
     assert.match(text, /\n!TWO_PLAYERS_AT = !FREE_SPACE +; Two players\n/, 'and a place in the free space');
     assert.match(text, /\nif !TWO_PLAYERS\n[^]*namespace two_players\n/);
@@ -192,7 +196,30 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     for (const id of ids) apply((t) => t.replace(`!${id} = 1 `, `!${id} = 0 `));
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));
     assert.ok(Buffer.from(none).equals(Buffer.from(rom)), 'every switch off: the unchanged ROM');
+    colorsExport(apply);
 });
+
+/** The Boy's and the Dog's colors: one section, a palette macro and rgb rows; the export rebuilds the ROM. */
+function colorsExport(apply: (edit: (t: string) => string, files?: { path: string; text: string }[]) => Buffer): void {
+    const { journaled } = require('../../dist/platform/snes/patch-journal');
+    const { asarPatch } = require('../../dist/platform/snes/asar-patch');
+    const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
+    const s = preset('coop');
+    s.boyColors = Array.from({ length: 11 }, (_, i) => 0x0421 * (i + 3));
+    s.dogColors[1] = Array.from({ length: 15 }, (_, i) => 0x0421 * (i + 1));
+    s.dogColors[3] = Array.from({ length: 15 }, (_, i) => 0x001f + i);
+    s.members[1].forms[4] = 'char:89'; // an act without colors: with them its entry would point at the act's palette
+    const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, s, 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }));
+    const files = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party'), text: string = files[0].text;
+    assert.deepStrictEqual(features.map((f: { id: string }) => f.id).filter((id: string) => pieces.some((p: { feature?: string }) => p.feature === id)), ['TWO_PLAYERS', 'DOG_BODY', 'COLORS'], "the Boy's and the Dog's colors are one feature, after the bodies");
+    assert.match(text, /\n    dw \$[0-9A-F]{4} +; \+6: his palette, in bank \$90\n/, "a Dog form's entry field by field");
+    assert.ok(files.some((f: { path: string }) => f.path === 'include/colors.asm'));
+    assert.match(text, /\nmacro boy_colors\(\)\n    dw rgb\(3, 3, 3\), /, "the Boy's colors are told once");
+    assert.strictEqual(text.match(/\n    %boy_colors\(\)\n/g)!.length, 8, 'and called in each of his eight palettes');
+    assert.match(text, /\n; The Dog in Prehistoria: colors 1-15 of palette \$90:[0-9A-F]{4}\n%palette\(\$[0-9A-F]{4}\) +; \$90:[0-9A-F:]+\n    dw rgb\(1, 1, 1\), /);
+    assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'it rebuilds the ROM');
+    assert.ok(apply((t) => t.replace('!COLORS = 1 ', '!COLORS = 0 '), files).equals(Buffer.from(buildPartyRom(rom, { ...s, boyColors: null, dogColors: [null, null, null, null, null] }, 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }).rom)), 'switched off: no colors');
+}
 
 test("the Boy's colors go over each of his palettes, and each weapon keeps its own", { skip }, () => {
     const { boyPalettes, bodyColors } = require('../../dist/games/evermore/party-tab/model/rom');
@@ -264,6 +291,22 @@ test("a body's run: its walk times the Boy's run over his walk; no running keeps
         const w = walkStep(rom, walk, facing), r = runStep(rom, walk, facing, gait);
         assert.ok(r >= Math.round(w * 1.4) && r <= Math.round(w * 1.8) + 1, `facing ${facing}: walk ${w}, run ${r}`);
         assert.strictEqual(runStep(rom, walk, facing, { ...gait, run: 0 }), w, 'no running: the walk');
+    }
+});
+
+test("the Boy per act, himself in some acts: the body's 15 colors unarmed, and colors 1-11 with every weapon", { skip }, () => {
+    const { boyPalettes, bodyColors } = require('../../dist/games/evermore/party-tab/model/rom');
+    const s = setup(), colors = Array.from({ length: 15 }, (_, i) => 0x0421 * (i + 1));
+    s.boyOneBody = false;
+    s.members[0].forms = ['boy', 'char:56', 'boy', 'boy', 'boy'];
+    s.boyColors = colors;
+    const { rom: out, report } = buildPartyRom(rom, s, null, ASM);
+    assert.deepStrictEqual(report.boys, [1]);
+    const [unarmed, ...armed] = boyPalettes(rom);
+    assert.deepStrictEqual(Array.from({ length: 15 }, (_, i) => busU16(out, 0x900000 + unarmed + 2 * (i + 1))), colors);
+    for (const p of armed) {
+        assert.deepStrictEqual(bodyColors(out, p), colors.slice(0, 11), `$90:${p.toString(16)}`);
+        assert.strictEqual(busU16(out, 0x900000 + p + 24), busU16(rom, 0x900000 + p + 24), "color 12 stays the weapon's");
     }
 });
 
