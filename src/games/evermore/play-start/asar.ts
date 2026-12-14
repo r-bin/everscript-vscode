@@ -80,10 +80,10 @@ export function evermoreAsar(title: string, about: readonly string[], pieces: re
     return {
         title, about, pieces, features, baseName: 'Secret of Evermore (US)', nameAt: evermoreNameAt, ramNameAt: evermoreRamNameAt, valueAt: evermoreValueAt,
         gameName: (n) => cheatMenu().resolve(n),
-        includes: h.files,
+        includes: h.files, emptyByte: { name: 'EMPTY_FILL', value: v('EMPTY_FILL') },
         spaces: [
-            { name: 'FREE_SPACE', at: v('EMPTY_81'), end: v('EMPTY_81_END'), about: 'empty ROM in bank $81 (EMPTY_81 in evermore.asm)' },
-            { name: 'EXPANSION', at: v('FOURTH_MB'), end: 0xffffff, about: 'the 4th MB the patch adds (FOURTH_MB in evermore.asm)' },
+            { name: 'FREE_SPACE', at: v('EMPTY_81'), end: v('EMPTY_81_END'), atName: 'EMPTY_81', endName: 'EMPTY_81_END', about: 'empty ROM in bank $81 (evermore.asm)' },
+            { name: 'EXPANSION', at: v('FOURTH_MB'), end: 0xffffff, atName: 'FOURTH_MB', about: 'the 4th MB the patch adds (evermore.asm)' },
         ],
     };
 }

@@ -2,7 +2,7 @@
 // the code in empty ROM, and the hooks into the game's routines. Pure: the caller reads the .asm.
 // What each hook site does in the game, and the evidence: docs/2p/two-player-mode.md.
 
-import { TWO_PADS_MARK } from '../../../../platform/snes/pads';
+import { padText, TWO_PADS_MARK } from '../../../../platform/snes/pads';
 import { notePiece } from '../../../../platform/snes/patch-journal';
 import { assembleSource, fill, jml, jsl, nops, patch, selectBlocks, word } from './patch';
 import { BOY_FORM, BOY_RECOLORS, BUTTONS } from './setup';
@@ -31,7 +31,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: "Each player's buttons reach the game",
         why: 'The game reads pad 1 in about sixty places and nothing else. Instead of changing all of them, the two words '
-            + 'they read ($0EC6 held, $0104 newly pressed) are filled with the pad of whoever acts right now (CTX): the '
+            + 'they read (PAD_HELD held, PAD_UNUSED newly pressed) are filled with the pad of whoever acts right now (CTX): the '
             + "player of the character being moved, the player who opened a menu or started a script. These hooks are "
             + 'where the pads come in and where the game decides who acts.',
         hooks: [
@@ -228,13 +228,34 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
 const TABLE_WHY: Record<string, string> = {
     LAYOUT_CHANGED: 'Per pad: 1 when its buttons differ from the game\'s, so the code translates them.',
     LAYOUT: 'Per pad, per button: its mask in the pad word, and the action\'s mask the control code expects.',
-    RING_RULE: 'By character: the ring request its own ring button makes, then its partner\'s (2 the Boy\'s rings, 4 the Dog\'s, 0 none).',
+    RING_RULE: 'By character: the ring request its own ring button makes, then its partner\'s (RING_BOY, RING_DOG, 0 none).',
     PARTNER_RING: 'By character, while both play: 0 nothing, 1 who pressed steers, 2 the partner steers, 3 as 2 but not inside an open ring.',
-    LOOT_RULE: 'By character: who loots for it (the Boy\'s or the Dog\'s record address).',
+    LOOT_RULE: 'By character: who loots for it (BOY or DOG, a character record).',
     CAMERA_BUTTON: 'Per pad: the mask of the button that takes the camera to the own character (0: none).',
     AI_BUTTON: 'Per pad: the mask of the button that hands the own character to the AI and takes it back.',
     JOIN_BUTTON: 'The mask of the button player 2 joins with.',
 };
+
+/** The characters the tables run by: player 1's Boy, Dog, player 2's Boy, Dog. */
+const BY_CHARACTER = ["player 1's Boy", "player 1's Dog", "player 2's Boy", "player 2's Dog"];
+const PARTNER_WORDS = ['nothing', 'who pressed steers', 'the partner steers', 'the partner steers, not inside an open ring'];
+const RING_WORDS: Record<number, string> = { 0: '0', 2: 'RING_BOY', 4: 'RING_DOG' };
+const LOOTER: Record<number, string> = { 0x4e89: 'BOY', 0x4f37: 'DOG' };
+/** A table of `ruleTables` as Asar rows, by name (include/snes.asm, evermore.asm): one row a pad or a character. */
+function tableLines(name: string, words: readonly number[]): string[] | undefined {
+    const row = (dw: string, why: string) => `    ${`dw ${dw}`.padEnd(36)}; ${why}`;
+    const pads = ['player 1', 'player 2'];
+    const ring = (w: number) => RING_WORDS[w] ?? String(w);
+    switch (name) {
+        case 'LAYOUT_CHANGED': return words.map((w, k) => row(String(w), `${pads[k]}: ${w ? 'buttons of its own' : "the game's buttons"}`));
+        case 'LAYOUT': return words.flatMap((w, k) => (k % 2 ? [] : [row(`${padText(w)}, ${padText(words[k + 1])}`, `${pads[k >> 4]}: this button does what that one does in the game`)]));
+        case 'RING_RULE': return BY_CHARACTER.map((who, k) => row(`${ring(words[2 * k])}, ${ring(words[2 * k + 1])}`, `${who}: its own ring button, its partner's`));
+        case 'PARTNER_RING': return BY_CHARACTER.map((who, k) => row(String(words[k]), `${who}: ${PARTNER_WORDS[words[k]] ?? '?'}`));
+        case 'LOOT_RULE': return BY_CHARACTER.map((who, k) => row(LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`, `${who}: who loots for it`));
+        case 'CAMERA_BUTTON': case 'AI_BUTTON': return words.map((w, k) => row(padText(w), pads[k]));
+        default: return undefined;
+    }
+}
 
 /** Writes the two-player mode into `rom` at `start` in the empty ROM (hook sites untouched so far); returns the first address after it. */
 export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: PartyAsm, start: number): number {
@@ -252,7 +273,8 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
     notePiece({ kind: 'data', at: start, bytes: Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0)), title: `Two players: the mark "${TWO_PADS_MARK.replace(/\0+$/, '')}"`,
         why: 'Tells an emulator to plug in a second pad. The tables after it are the rules, one per name; the code reads them.' });
     for (const [name, words] of tables)
-        notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name] });
+        notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name],
+            lines: tableLines(name, words), value: name === 'JOIN_BUTTON' ? padText(words[0]) : undefined });
     notePiece({ kind: 'code', at: start + data.length, bytes: code, source, title: 'Two players: the code (docs/2p/two-player-mode.md)',
         why: 'The tables above are its names from outside.' });
     for (const { title, why: goal, hooks } of HOOK_GROUPS) for (const { words, sites } of hooks) for (const [bus, was, label, now, part] of sites) {

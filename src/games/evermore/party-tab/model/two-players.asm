@@ -1,5 +1,5 @@
 ; Ownership: the two-player mode of the Party tab's ROM. One idea carries it: the game reads pad 1
-; from $0EC6 (held) and $0104 (held, minus what was used up) in some sixty places, so those words
+; from PAD_HELD and PAD_UNUSED (held, minus what was used up) in some sixty places, so those words
 ; hold the pad of whoever acts right now and no reader changes. "Who acts" is CTX: a character while
 ; it is controlled, the player who pressed the button while a ring menu is open, the player who
 ; started it while a script runs. two-players.ts assembles this file, places it and writes the hooks.
@@ -29,7 +29,7 @@ PLAYER_1 = 2
 PLAYER_2 = 4
 PLAYERS = PLAYER_1|PLAYER_2 ; eor a player with it: the other one
 BOTH_RINGS = RING_BOY|RING_DOG ; eor a ring with it: the other character's
-; PARTNER_RING: what the partner's ring button does while both play
+; What the partner's ring button does while both play (a word per character, from the Party tab's rules)
 PARTNER_NOTHING = 0
 PARTNER_WHO_PRESSED = 1 ; it opens the partner's ring, steered by who pressed it
 PARTNER_STEERS = 2      ; the partner's pad steers it
@@ -555,7 +555,7 @@ partner_ring_free:
     sec
     rts
 
-; In an open ring the partner button changes to the other character's. Replaces `lda $05AB : bit #1`
+; In an open ring the partner button changes to the other character's. Replaces `lda RING_FLAGS : bit #RING_OPEN`
 ; at $8E:AE59; Z clear: not now.
 ring_switch:
     jsr partner_ring
@@ -569,7 +569,7 @@ ring_stays:
     lda.w #1
     rtl
 
-; The change itself. Replaces `jsl $808597` (uses up the buttons A) at $8E:AE79: the menu may come with its player.
+; The change itself. Replaces `jsl joypad_acknowledge_or_clear_buttons` (uses up the buttons A) at $8E:AE79: the menu may come with its player.
 ring_handed:
     phb
     pea $7E7E

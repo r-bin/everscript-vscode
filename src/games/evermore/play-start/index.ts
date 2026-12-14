@@ -147,6 +147,9 @@ export function addCheatMenu(rom: Uint8Array, menu: CheatMenu): Uint8Array {
 
 /** The held extras' bits (holds.asm `holds_flags`): +$10 bit $02 invincible, +$11 bit $04 no clip, as one word. */
 const HOLD_INVINCIBLE = 0x0002, HOLD_NOCLIP = 0x0400;
+/** The held extras' bits by their names in evermore.asm. */
+const flagsText = (flags: number): string =>
+    [flags & HOLD_INVINCIBLE && 'CHAR_INVINCIBLE', flags & HOLD_NOCLIP && 'CHAR_NO_CLIP'].filter(Boolean).join('|') || '0';
 /** The held extras in words. */
 const heldText = (held: { flags: number; atlas: boolean; ring?: boolean }): string =>
     [held.ring && 'the Jaguar Ring', held.flags & HOLD_INVINCIBLE && 'invincible', held.flags & HOLD_NOCLIP && 'no clip', held.atlas && 'the Atlas glitch'].filter(Boolean).join(', ');
@@ -167,7 +170,7 @@ export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number;
     const out = intoMb4(rom, bytes, HOLDS_AT, BANK - (HOLDS_AT & 0xffff), 'The held extras');
     const told = {
         ...source,
-        settings: { holds_flags: 'bits for the Boy and the Dog: $0002 invincible, $0400 no clip', holds_atlas: '1: the Atlas glitch (stats overflowed, invincible)', holds_ring: '1: the Jaguar Ring (run without it in the inventory)' },
+        settings: { holds_flags: { why: 'ORed into the Boy\'s and the Dog\'s flags: CHAR_INVINCIBLE, CHAR_NO_CLIP (evermore.asm), 0 for none', value: flagsText(held.flags) }, holds_atlas: '1: the Atlas glitch (stats overflowed, invincible)', holds_ring: '1: the Jaguar Ring (run without it in the inventory)' },
         // Chained before the cheat menu: without it, the game's tick.
         otherwise: (next === FIELD_TICK ? {} : { play_holds_next: FIELD_TICK }) as Record<string, number>,
     };

@@ -173,7 +173,7 @@ body_swings:
     ldy.b ENTITY
     bra body_ticked
 
-; Replaces `sta $02 : lda $0022,y` of the animation command `step` ($90:8678), written only when the
+; Replaces `sta ARG : lda Character.facing,y` of the animation command `step` ($90:8678), written only when the
 ; setup asks for the body's speed. A = the script's distance, (n + dither) / 4. While the player walks
 ; or runs the Boy (not swinging, hurt or held by a script), a body that walks takes its own step instead:
 ; its walk, or running its run step (boy-body.ts `runStep`: the walk scaled as the Boy's run is, or

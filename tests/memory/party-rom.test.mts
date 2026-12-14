@@ -177,7 +177,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.match(text, /\nif !TWO_PLAYERS\n[^]*namespace two_players\n/);
     assert.match(text, /\nRING_RULE:\n    dw /, 'the rules are named tables');
     assert.doesNotMatch(text, /\nLAYOUT:/, 'and only those the code reads');
-    assert.match(text, /\n!JOIN_BUTTON = \$1000 /, 'a one-word rule is a setting');
+    assert.match(text, /\n!JOIN_BUTTON = PAD_START /, 'a one-word rule is a setting, by name');
     assert.match(text, /in per_frame_field_tick\+\$8, was: jsl joypad_sequence_matcher\norg per_frame_field_tick\+\$8    ; \$8E:E426\n/, 'hooks say where they are, by our names');
     assert.match(text, /\nif !CHEAT_MENU\n    play_holds_next = !CHEAT_MENU_AT/, 'the held extras chain to the cheat menu only when it is in');
     assert.match(text, /\n;     asar party\.asm rom\.sfc\n/, "Asar writes the checksum");
@@ -277,7 +277,7 @@ test('every combination of the two-player parts assembles, and a part left out l
         const on = new Set<string>(PARTS.filter((_: string, i: number) => m & (1 << i))), text: string = selectBlocks(ASM.twoPlayers, on);
         const symbols = new Map<string, number>(ASM.shared);
         tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
-        assembleSource('two-players.asm', text, 0x819d00, symbols);
+        assembleSource('two-players.asm', text, 0x819d00, symbols, ASM.game);
         for (const [part, name] of Object.entries(mark)) if (!on.has(part)) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `${name} without ${part}`);
     }
     assert.throws(() => selectBlocks('if A\nnop', new Set()), /without endif/);

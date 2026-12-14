@@ -43,6 +43,8 @@ export interface PatchPiece {
     /** Data: Asar lines the builder wrote for it, before its `org` (a macro it and later pieces use) and after (instead of rows). */
     prelude?: readonly string[];
     lines?: readonly string[];
+    /** Data that is a setting (a labelled word): its value as Asar reads it (`PAD_START`), else a number. */
+    value?: string;
 }
 export interface PieceSource {
     file: string;
@@ -53,8 +55,9 @@ export interface PieceSource {
     labels: Record<string, number>;
     /** The bytes the source alone assembles to, when the builder changed some afterwards (a setting in a table). */
     assembled?: readonly number[];
-    /** Labels whose word the build sets from the player's choice, and what it means: each becomes a setting. */
-    settings?: Record<string, string>;
+    /** Labels whose word the build sets from the player's choice, and what it means: each becomes a setting (its value by
+     *  name when given: `CHAR_INVINCIBLE`). */
+    settings?: Record<string, string | { why: string; value: string }>;
     /** A symbol naming another feature's code, and its value when that feature is switched off. */
     otherwise?: Record<string, number>;
 }
@@ -69,7 +72,11 @@ export interface PatchFeature {
     fixed?: string;
 }
 /** Room for new code: a setting of the patch, and each feature's place is an offset in one. */
-export interface PatchSpace { name: string; at: number; end: number; about: string }
+export interface PatchSpace {
+    name: string; at: number; end: number; about: string;
+    /** Its bounds by the names an include gives them (`EMPTY_81`), so the setting reads `!FREE_SPACE = EMPTY_81`. */
+    atName?: string; endName?: string;
+}
 /** A header the patch includes (`include/<file>`): the game's shared constants. */
 export interface AsarInclude { file: string; text: string }
 export interface AsarPatchInput {
@@ -93,6 +100,8 @@ export interface AsarPatchInput {
     ramNameAt?: (addr: number) => string | undefined;
     /** A name for a 16-bit immediate of the game's code (`cpy.w #$4E89` is `#BOY`), where it can only be that. */
     valueAt?: (v: number) => string | undefined;
+    /** The game's empty byte by its include name (`EMPTY_FILL`): a grown ROM's new part filled with it says so. */
+    emptyByte?: { name: string; value: number };
 }
 export interface AsarFile { path: string; text: string }
 
@@ -164,8 +173,8 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     for (const g of groups) if (g.f) setting('What goes in: 1 puts a feature in, 0 leaves the game\'s own code and data there', `${pad(`!${g.f.id} = 1`)}; ${g.f.name}`);
     const usedSpaces = spaces.filter((s) => places.some((pl) => pl.space === s));
     for (const s of usedSpaces) {
-        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${s.name} = ${bus(s.at)}`)}; ${s.about}`);
-        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${s.name}_END = ${bus(s.end)}`)}; new code must not pass it`);
+        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${s.name} = ${s.atName ?? bus(s.at)}`)}; ${s.about}`);
+        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${s.name}_END = ${s.endName ?? bus(s.end)}`)}; new code must not pass it`);
     }
     for (const pl of places) {
         const fixed = features.find((f) => f.id === pl.feature)?.fixed;
@@ -196,7 +205,11 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const when = users.length && users.every((g) => g.f) ? users.map((g) => '!' + g.f!.id).join(' || ') : null;
         out(BIG, `; The ROM grows from ${base.length / 0x100000} MB to ${rom.length / 0x100000} MB${users.length ? ` (for ${users.map((g) => g.f?.name ?? 'other changes').join(', ')})` : ''}; the new part starts as $${hex(filler, 2)}.`, BIG);
         if (when) out(`if ${when}`);
-        if (!(base.length & 0xffff) && !(rom.length & 0xffff)) out(`    %hirom_grow($${hex(first >> 16, 2)}, $${hex(last >> 16, 2)}, $${hex(filler, 2)})`);
+        // By the space the new part is, and the game's empty byte, where they have names.
+        const space = usedSpaces.find((s) => s.at === first && s.end === last);
+        const bank = (v: number, name: string | undefined) => (name ? `${name}>>16` : `$${hex(v >> 16, 2)}`);
+        const fillText = x.emptyByte?.value === filler ? x.emptyByte.name : `$${hex(filler, 2)}`;
+        if (!(base.length & 0xffff) && !(rom.length & 0xffff)) out(`    %hirom_grow(${bank(first, space && `!${space.name}`)}, ${bank(last, space && `!${space.name}_END`)}, ${fillText})`);
         else out(`    fillbyte $${hex(filler, 2)}`, `    org ${bus(first)}`, `    fill $${hex(rom.length - base.length, 6)}`);
         if (when) out('endif');
         out('');
@@ -263,20 +276,26 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         out(`;   from ${s.file}`, `namespace ${ns}`);
         const names = outsideNames(p, s);
         if (names.length) out('; The builder\'s layout, and what the code takes from other features:', ...names, '');
-        out(s.text.replace(/\s+$/, ''), '');
-        // The player's choices: a setting each, written over the label.
-        const asm = s.assembled ?? p.bytes, set = new Uint8Array(p.bytes.length);
-        let moved = false;
-        for (const [l, why] of Object.entries(s.settings ?? {})) {
+        // The player's choices: a setting each, in the line under its label (`holds_flags:` / `dw 0` becomes
+        // `dw !HOLDS_FLAGS`); written over the label after the code when the source has no such line.
+        const asm = s.assembled ?? p.bytes, set = new Uint8Array(p.bytes.length), over: string[] = [];
+        let text = s.text.replace(/\s+$/, ''), moved = false;
+        for (const [l, told] of Object.entries(s.settings ?? {})) {
             const at = s.labels[l], k = labels.findIndex(([n]) => n === l);
             if (at === undefined) continue;
             const o = at - p.at, size = Math.min(2, (labels[k + 1]?.[1] ?? p.at + p.bytes.length) - at);
-            const v = size === 2 ? word(p.bytes, o) : p.bytes[o];
-            const n = choice(p.feature, l.toUpperCase(), valueText(v, size), why);
-            out(`org ${l}`, `    ${size === 2 ? 'dw' : 'db'} !${n}`);
+            const v = size === 2 ? word(p.bytes, o) : p.bytes[o], d = size === 2 ? 'dw' : 'db';
+            const why = typeof told === 'string' ? told : told.why;
+            const n = choice(p.feature, l.toUpperCase(), typeof told === 'string' ? valueText(v, size) : told.value, why);
+            const line = new RegExp(`^(${l}:[ \\t]*\\r?\\n[ \\t]*)${d}([ \\t]+)([^;\\s]+)([ \\t]*)(;.*)?$`, 'm');
+            const m = line.exec(text);
+            if (m) text = text.replace(line, (_all, a: string, gap: string, value: string, pad: string, note?: string) =>
+                `${a}${d}${gap}!${n}${note ? ' '.repeat(Math.max(1, value.length + pad.length - n.length - 1)) + note : ''}`);
+            else { over.push(`org ${l}`, `    ${d} !${n}`); moved = true; }
             set.fill(1, o, o + size);
-            moved = true;
         }
+        out(text, '');
+        out(...over);
         // Other bytes the builder set after assembling: by the label they sit under.
         for (let i = 0; i < p.bytes.length; i++) {
             if (asm[i] === p.bytes[i] || set[i]) continue;
@@ -293,7 +312,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
 
     const dataLines = (p: PatchPiece) => {
         if (p.label) out(`${p.label}:`);
-        if (p.label && p.width === 2 && p.bytes.length === 2 && p.feature) out(`    dw !${choice(p.feature, p.label, valueText(word(p.bytes, 0), 2), p.why ?? p.title)}`);
+        if (p.label && p.width === 2 && p.bytes.length === 2 && p.feature) out(`    dw !${choice(p.feature, p.label, p.value ?? valueText(word(p.bytes, 0), 2), p.why ?? p.title)}`);
         else if (p.lines) out(...p.lines);
         else if (p.format === 'colors') out(...colorRows(p.bytes));
         else if (p.width === 2 && !(p.bytes.length & 1)) out(...dwRows(p.bytes));
