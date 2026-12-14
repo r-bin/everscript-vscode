@@ -59,13 +59,13 @@ if LAYOUT
     .raw_unused: skip 2     ; ... not yet used up
     .moved: skip 2          ; the translated buttons that were not used up yet
 else
-    skip 6                  ; free: no pad is translated
+    skip 6                  ; unused
 endif
     .rings_new: skip 2      ; the ring requests the control code just made
-    skip 2                  ; free
+    skip 2                  ; unused
     .busy_slots: skip 2     ; partner_acts: script slots in use
     .partner_ctx: skip 2    ; partner_acts: the partner's player
-    skip 2                  ; free
+    skip 2                  ; unused
 endstruct                   ; ends at BODY_RAM, another feature's
 ; What the two players do on the field: step-on boxes, handing over, walking on.
 struct Field BODY_RAM_END
@@ -77,12 +77,12 @@ struct Field BODY_RAM_END
 if WALK_ON
     .walked: skip 2         ; counts down from the last frame player 2 held a direction
 else
-    skip 2                  ; free
+    skip 2                  ; unused
 endif
 if AI
     .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's
 else
-    skip 2                  ; free
+    skip 2                  ; unused
 endif
 endstruct                   ; ends at OUR_RAM_END
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS ; a word per script slot, indexed by the slot's own address

@@ -7,7 +7,7 @@ does not tell lands in *Other changed bytes* as `db` under our names: correct, b
 | Builder | Tells | Open |
 |---|---|---|
 | play-start (every tab) | starts, intro skip, cheat menu, held extras | — |
-| Party tab | hooks, two-player code + named rule tables, Boy body code + COLORS/BODIES/body tables, Dog forms, buttons, rings | the Boy body tables could be one `dw`/`db` block per body with its name |
+| Party tab | hooks, two-player code + named rule tables, Boy body code + COLORS/BODIES/body tables (a row each), Dog forms, buttons, rings | — |
 | World tab (door randomizer) | play-start only | 🔴 the 4th-MB door code, per-door rewrites, music per connection |
 | Dark Forest | play-start only | 🔴 baked maze cells and templates; the in-game generator's IPS (compiled by Everscript) |
 | Map editor (own room, Mana/Terra conversions) | play-start only | 🔴 the room blob, metatiles, triggers, intro jump |
@@ -16,22 +16,25 @@ v0.564.0: the export is a folder (the patch + `include/`), one `if !FEATURE` sec
 space, place and choice in a Settings block at the top, the shared headers (`platform/snes/asar/hirom.asm`,
 `play-start/asar/evermore.asm`) and a generated `names.asm`; Asar writes the checksum.
 
+Done (v0.572.0, review 4/14 → 7 → 9 → 10/14): script commands as macros (`%write_word`, `%write_words`, `%load_map`);
+WRAM as structs (`Character`, `Window`, `StepBox`, the patches' own `Two`, `Field`, `Body`, `Menu`, `Rows`); the game's
+RAM, VRAM areas, limits and item counts in the includes; settings by name (`!JOIN_BUTTON = PAD_START`); hooks' `was:`
+lines by name when the builder gives them (`PatchPiece.was`, checked against the ROM); another feature's label through
+a define (`!play_holds_next = cheat_menu_cheat_menu_hook`); the Boy's body moves (labels, no fixed place).
+
 Open, besides the builders above (scorecard R1-R7 and the review: `asar-export` skill, `asar-reviewer` persona):
-- **Script commands (R3, R4).** The start's script bytes (the Party test kit, `load_map`, the enter script) are `db` rows.
-  Add script macros to the game layer (`%write_word(addr, v)` = `db $18 : dw <addr>-$2258 : db $84 : dw <v>`, checked
-  against the test kit's bytes with Asar 1.90; `%load_map`, `%end`, the unfreeze/fade-in pair) and have
-  `writeStart` / `testKit` note `lines`, one command per line with the RAM word by name (`$22DA` weapons owned,
-  `$2441` weapon in hand). `asm65816.ts` must then accept macros with `:`-joined statements.
-- **WRAM structs (R4, R5).** Character records as `struct Character $4E89 ... endstruct align $AE` in `evermore.asm`
-  (`Character[0].hp` = the Boy's), fields only from knowledge entries; `BOY`/`DOG` stay as plain values for `cpy #BOY`.
-  Asar 1.90 accepts this (checked); our assembler does not parse `struct` yet.
-- **Lean patch (R5, R6).** Names every export takes from `names.asm` move to `evermore.asm`; split it into
-  `include/evermore/{layout,wram,script}.asm` when it passes ~150 lines.
-- **Review.** Run `asar-reviewer` on the Party export (every feature on) and record its score here.
-- The Boy's body is `fixed` (BODIES holds addresses): tables of labels instead would let it move like the rest.
-- Two names for one word: two-players.asm's `HELD` / `TRIG` are the MEMORY enum's `COPY_INPUT_P1` / `INPUT_P1` (the cheat
-  menu's names). Settle one name and meaning per word, then move it into `evermore.asm`.
-- `was:` comments name RAM operands but not immediates (`cpy.w #$4E89` is `#BOY`): only safe with a typed operand.
+- The full-screen enter/leave sequence is spelled out in the cheat menu, as each of the game's screens does: shared
+  code in an include (placed once) would serve the next full-screen patch.
+- The held extras and the cheat menu hook the same `jsl per_frame_field_tick`; one field-tick hook calling both would
+  read as a hacker writes it.
+- Two-player rule tables with more than one word (`AI_BUTTON`, `PARTNER_RING`) are not settings yet; the held extras
+  test their words at run time instead of `if !HOLDS_RING`.
+- `cm_tab_items` names ring items by offset (`RING_ITEM_FORMULAS+(7*2)`): names per item would need the item list.
+- `was:` lines name immediates only when the builder gives the text; elsewhere only `#BOY` / `#DOG`.
+- From the 10/14 review: step_on rebuilds the game's one-player test instead of hooking only `ldy LEADER`; the body
+  layout constants (`WALKS` ... `PICTURES`) as expressions, the bodies' banks and source characters by name;
+  `cm_*_layout` and the sprite records through data macros (`%window_layout`, `%sprite_chunk`); the window buffer
+  offsets from the sizes; the player's picks (ring rules, AI button, bodies, hand-outs) as settings at the top.
 
 Checks: `tests/tools/asar-patch.test.mts` (unit), the Party round trip with every switch off in `tests/memory/party-rom.test.mts`.
 For each builder above, add the same round trip and read the export back before calling it done.

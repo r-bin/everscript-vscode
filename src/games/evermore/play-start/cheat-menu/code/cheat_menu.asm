@@ -59,7 +59,7 @@ struct Rows RING_DEBUG
     .slot: skip !ROWS*2     ; the slot each screen row shows; ROW_BLANK: the row is blank
     .spare: skip 2          ; the slot no row shows
     .map_base: skip 2       ; the map word of the list window's first tile
-    skip 10
+    skip 10                 ; unused
     .saved_page: skip 2     ; kept between openings
     .combo_held: skip 2     ; not 0: L and R are still held from the last opening
 endstruct                   ; ends at RING_DEBUG_END
@@ -76,7 +76,7 @@ RECORDS = ANIM_RECORDS       ; 0-6 the rows' icons, 7-16 the category strip
 ; ---- The screen ----------------------------------------------------------------------------------------
 PAGE_MONEY = 8              ; Menu.page: the categories, in the order of the tables at the end
 PAGE_PARTY = 9
-BAZOOKA_ROW = 12            ; the weapons' last row
+BAZOOKA_ROW = WEAPON_COUNT-1            ; the weapons' last row
 SHIFT_WORDS = (!ROWS-1)*2   ; a scroll moves every row but one: of a word a row
 SHIFT_RECORDS = (!ROWS-1)*ANIM_RECORD_SIZE ; of a record a row
 
@@ -2304,8 +2304,16 @@ cm_t_count:                             ; rows
     dw CURRENCY_COUNT                   ; money
     dw PARTY_ROWS                       ; party
 cm_t_flags:
-    dw !F_OWN|!F_VALUE|!F_LEVEL|!F_REBUILD, !F_VALUE|!F_REBUILD|!F_SHOW_MAX, !F_OWN|!F_VALUE|!F_LEVEL, !F_VALUE|!F_SHOW_MAX, !F_VALUE|!F_SHOW_MAX
-    dw !F_VALUE|!F_REBUILD|!F_SHOW_MAX, !F_OWN|!F_REBUILD, !F_VALUE|!F_SHOW_MAX, !F_VALUE, !F_VALUE|!F_SHOW_MAX
+    dw !F_OWN|!F_VALUE|!F_LEVEL|!F_REBUILD ; weapons
+    dw !F_VALUE|!F_REBUILD|!F_SHOW_MAX  ; bazooka
+    dw !F_OWN|!F_VALUE|!F_LEVEL         ; alchemy
+    dw !F_VALUE|!F_SHOW_MAX             ; ingredients
+    dw !F_VALUE|!F_SHOW_MAX             ; items
+    dw !F_VALUE|!F_REBUILD|!F_SHOW_MAX  ; armour
+    dw !F_OWN|!F_REBUILD                ; charms
+    dw !F_VALUE|!F_SHOW_MAX             ; trade goods
+    dw !F_VALUE                         ; money
+    dw !F_VALUE|!F_SHOW_MAX             ; party
 cm_t_load:
     dw cm_weapon_load, cm_ammo_load, cm_formula_load, cm_ingredient_load, cm_consumable_load
     dw cm_armor_load, cm_charm_load, cm_trade_load, cm_money_load, cm_party_load
