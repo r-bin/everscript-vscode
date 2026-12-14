@@ -8,7 +8,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { sourceDir } from '../source-dir';
 import { fixHiromChecksum, hiromFileOffset } from './hirom';
-import { asarConstants } from './patch-journal';
+import { asarConstants, assembleTold } from './patch-journal';
 import { asInstructions, bus, busColon, colorRows, commentAbove, commentWrap, dbRows, dwRows, hex, isLabel, readable, spaceOf, textRow, valueText, word } from './asar-pieces';
 
 /** What a builder did, as it wants it told. `at` is a bus address; `bytes` what lands there in the built ROM. */
@@ -36,6 +36,9 @@ export interface PatchPiece {
     when?: string;
     before?: string;
     after?: string;
+    /** A hook: the game's code it replaces, by name (`ldy.w LEADER : lda.w Character.flags,y`). The export prints it
+     *  as the `was:` line when it assembles to the game's bytes there, else the bytes decoded. */
+    was?: string;
     /** Data: what places it, as Asar reads it (`%palette($AE0B)`), instead of an `org`. */
     org?: string;
     /** Data: 'colors' writes the words as `rgb(red, green, blue)` (include/colors.asm). */
@@ -203,7 +206,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const first = busOfFile(base.length), last = busOfFile(rom.length - 1);
         const users = groups.filter((g) => g.list.some((p) => p.at >= first));
         const when = users.length && users.every((g) => g.f) ? users.map((g) => '!' + g.f!.id).join(' || ') : null;
-        out(BIG, `; The ROM grows from ${base.length / 0x100000} MB to ${rom.length / 0x100000} MB${users.length ? ` (for ${users.map((g) => g.f?.name ?? 'other changes').join(', ')})` : ''}; the new part starts as $${hex(filler, 2)}.`, BIG);
+        out(BIG, `; The ROM grows from ${base.length / 0x100000} MB to ${rom.length / 0x100000} MB${users.length ? ` (for ${users.map((g) => g.f?.name ?? 'other changes').join(', ')})` : ''}; the new part is filled with ${x.emptyByte?.value === filler ? `${x.emptyByte.name} ($${hex(filler, 2)}), the game's empty byte` : `$${hex(filler, 2)}`}.`, BIG);
         if (when) out(`if ${when}`);
         // By the space the new part is, and the game's empty byte, where they have names.
         const space = usedSpaces.find((s) => s.at === first && s.end === last);
@@ -216,6 +219,14 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     }
     const was = (f: number): number => (f < base.length ? base[f] : filler ?? 0);
 
+    // A hook's own words for the game's code, if they assemble to exactly what was there.
+    const wasText = (p: PatchPiece, old: readonly number[]): string | undefined => {
+        if (!p.was) return undefined;
+        try {
+            const b = assembleTold('was', p.was.split(' : ').join('\n'), p.at, (n) => defined.get(n) ?? x.gameName?.(n)).bytes;
+            return b.length === old.length && b.every((v, i) => v === old[i]) ? p.was : undefined;
+        } catch { return undefined; }
+    };
     let lastHook = '';
     const hookLines = (p: PatchPiece) => {
         const f = hiromFileOffset(p.at), old = Array.from({ length: p.bytes.length }, (_, i) => was(f + i));
@@ -231,7 +242,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         } else head(p, why);
         lastHook = said;
         const where = nameAt(p.at);
-        out(`;   ${where ? `in ${where}, ` : ''}was: ${readable(old, p.at, p.mx, nameAt, x.ramNameAt, x.valueAt)}`);
+        out(`;   ${where ? `in ${where}, ` : ''}was: ${wasText(p, old) ?? readable(old, p.at, p.mx, nameAt, x.ramNameAt, x.valueAt)}`);
         const later = overtaken.get(p);
         if (later) out(`;   ${featureName(later.feature!)} writes its own hook here later, which wins while !${later.feature} is 1.`);
         const site = named(p.at);

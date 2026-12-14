@@ -2,7 +2,7 @@
 ; from PAD_HELD and PAD_UNUSED (held, minus what was used up) in some sixty places, so those words
 ; hold the pad of whoever acts right now and no reader changes. "Who acts" is Two.ctx: a character while
 ; it is controlled, the player who pressed the button while a ring menu is open, the player who
-; started it while a script runs. two-players.ts assembles this file, places it and writes the hooks.
+; started it while a script runs. The hooks that call it follow, grouped by goal.
 ;
 ; Two.ctx values: 0 both pads merged (nobody in particular), 2 player 1, 4 player 2.
 ; Entered with A/X/Y 16 bits and direct page 0. "DB=7E" marks a routine that needs data bank $7E.
@@ -22,7 +22,6 @@
 
 ; The game's words and values (PAD_HELD, RING_REQUESTS, the script slots, STEP_BOX, BOY, DOG, OTHER, the character
 ; record's fields as Character.x) come from evermore-ram.asm and evermore.asm, the headers every Evermore patch shares.
-; `pea $7E7E : plb : plb` sets the data bank to $7E, where the game's words are.
 
 ; Who acts (Two.ctx), and whose pad steers a ring menu (Two.who): a player, or 0 for nobody in particular
 PLAYER_1 = 2
@@ -60,13 +59,13 @@ if LAYOUT
     .raw_unused: skip 2     ; ... not yet used up
     .moved: skip 2          ; the translated buttons that were not used up yet
 else
-    skip 6
+    skip 6                  ; free: no pad is translated
 endif
     .rings_new: skip 2      ; the ring requests the control code just made
-    skip 2
+    skip 2                  ; free
     .busy_slots: skip 2     ; partner_acts: script slots in use
     .partner_ctx: skip 2    ; partner_acts: the partner's player
-    skip 2
+    skip 2                  ; free
 endstruct                   ; ends at BODY_RAM, another feature's
 ; What the two players do on the field: step-on boxes, handing over, walking on.
 struct Field BODY_RAM_END
@@ -78,12 +77,12 @@ struct Field BODY_RAM_END
 if WALK_ON
     .walked: skip 2         ; counts down from the last frame player 2 held a direction
 else
-    skip 2
+    skip 2                  ; free
 endif
 if AI
     .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's
 else
-    skip 2
+    skip 2                  ; free
 endif
 endstruct                   ; ends at OUR_RAM_END
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS ; a word per script slot, indexed by the slot's own address
@@ -104,7 +103,7 @@ SLOTS_SPARE = 5         ; script slots player actions leave free (the game has n
 ; Replaces the pad read at $80:847A. Y is kept; returns A = PAD_UNUSED, as the code it replaces.
 nmi_pads:
     phb
-    pea $7E7E
+    pea.w DB_WRAM
     plb
     plb
     lda.w Two.busy
@@ -286,8 +285,8 @@ if LEASH
     inc.w Two.away
     jsr follow_anchor
     bra follow
-endif
 tick_visible:
+endif
     lda.w Two.away
     beq drive_who
     stz.w Two.away
@@ -587,7 +586,7 @@ ring_stays:
 ; The change itself. Replaces `jsl joypad_acknowledge_or_clear_buttons` (uses up the buttons A) at $8E:AE79: the menu may come with its player.
 ring_handed:
     phb
-    pea $7E7E
+    pea.w DB_WRAM
     plb
     plb
     trb.w PAD_UNUSED
@@ -630,7 +629,7 @@ ring_no_request:
 ; Replaces the two calls that open a ring ($8E:E520, $8E:E53F): its buttons are the asker's.
 ring_open:
     phb
-    pea $7E7E
+    pea.w DB_WRAM
     plb
     plb
     lda.w RING_CALLER
@@ -658,7 +657,7 @@ room_enter:
     sta.l WRAM+Field.armed+2
 ctx_none:               ; Two.ctx 0, every register kept, any DB
     phb
-    pea $7E7E
+    pea.w DB_WRAM
     plb
     plb
     pha
@@ -842,7 +841,7 @@ endif
 ; on as nobody's, so that `active` is the one it asked for.
 script_control:
     phb
-    pea $7E7E
+    pea.w DB_WRAM
     plb
     plb
     cmp.w LEADER
@@ -1177,7 +1176,7 @@ latch_loaded:
 ; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426).
 field_pads:
     phb
-    pea $7E7E
+    pea.w DB_WRAM
     plb
     plb
     lda.w SCRIPT_BUSY
@@ -1474,4 +1473,3 @@ stop_charging:
     trb.w Dog.flags2
     rts
 
-code_end:

@@ -9,7 +9,7 @@
 ;   X            every row of the category to its maximum
 ;   Y or Start   leave
 ;
-; One file: everything stays in one bank, so `jsr` and the handler tables work wherever implode places it.
+; One file: everything stays in one bank, so `jsr` and the handler tables work wherever it is placed.
 ; Registers: A, X, Y 16 bits and D = 0 everywhere; DB = $80 (low WRAM and the upper half of ROM). WRAM from $2000 up
 ; is read and written with `.l` (WRAM+name). Game routines clobber A, X, Y and direct page $02-$48, so state lives in
 ; Menu and Rows. The game's words, routines and tables: include/evermore-ram.asm, evermore.asm, names.asm.
@@ -81,16 +81,16 @@ SHIFT_WORDS = (!ROWS-1)*2   ; a scroll moves every row but one: of a word a row
 SHIFT_RECORDS = (!ROWS-1)*ANIM_RECORD_SIZE ; of a record a row
 
 ; The windows' letters are drawn into pixel buffers in bank $7F (TILE_2BPP_BYTES a tile), then uploaded to VRAM.
-TITLE_PIXELS = $7FA000
-TITLE_VRAM = $0C00
+TITLE_PIXELS = WINDOW_PIXELS
+TITLE_VRAM = WINDOW_VRAM
 TITLE_W = 13                ; in tiles
 TITLE_H = 3
 TITLE_TOP = 7               ; the first line, pixels below the window's top
 TITLE_ROW = 1               ; its first tile on screen
 TITLE_COLUMN = 3
 TITLE_BYTES = (TITLE_W*TITLE_H)*TILE_2BPP_BYTES
-LIST_PIXELS = $7FA300       ; column by column: LIST_H tiles of a column, SLOT_BYTES a slot
-LIST_VRAM = $0D80
+LIST_PIXELS = WINDOW_PIXELS+$0300       ; column by column: LIST_H tiles of a column, SLOT_BYTES a slot
+LIST_VRAM = WINDOW_VRAM+$0180
 LIST_W = 26
 LIST_H = 16
 LIST_ROW = 7                ; its first tile on screen
@@ -98,8 +98,8 @@ LIST_COLUMN = 3
 SLOT_BYTES = 32             ; a slot: two tile rows
 NAME_X = 20                 ; where a row's name and its value start, in pixels
 VALUE_X = 150
-DESC_PIXELS = $7FBF00
-DESC_VRAM = $1B80
+DESC_PIXELS = WINDOW_PIXELS+$1F00
+DESC_VRAM = WINDOW_VRAM+$0F80
 DESC_W = 28
 DESC_H = 4
 DESC_TOP = 2
@@ -174,6 +174,7 @@ PRESSES = PAD_B|PAD_Y|PAD_START|PAD_A|PAD_X|PAD_L|PAD_R ; acted on once a press 
 MONEY_MAX = 999999
 MONEY_STEP = 100
 HP_STEP = 10
+PARTY_ROWS = 4              ; the Boy's level and HP, the Dog's
 REPEAT_FIRST = 15           ; frames before a held direction repeats
 REPEAT_EVERY = 5            ; ... and between repeats
 
@@ -206,15 +207,15 @@ cm_hook_tick:
 ; The enter / leave sequence of the game's own full-screen option screens (ring_option_alchemy, without the ring).
 cheat_menu_screen:
     phb
-    pea $8080
+    pea.w DB_LOW_MIRROR
     plb
     plb
     jsl cutscene_pause_activate
     lda.w #BOY
     sta.w RING_CALLER
-    lda.w #$0010                        ; the values ring_option_alchemy passes
+    lda.w #MENU_FADE_ARG                ; as every full-screen menu (ring_option_alchemy)
     sta.b ARG
-    lda.w #$00E0
+    lda.w #MENU_FADE_ARG2
     sta.b ARG2
     jsl menu_open_delay_frames_and_input_flush
     jsl oam_finalize_and_blank_unused
@@ -571,19 +572,19 @@ cm_scroll_on:
     ldx.w #Rows.slot+2
     ldy.w #Rows.slot
     lda.w #SHIFT_WORDS-1                 ; every row but one moves
-    mvn $7E,$7E
+    mvn WRAM_BANK,WRAM_BANK
     ldx.w #RECORDS+ANIM_RECORD_SIZE
     ldy.w #RECORDS
     lda.w #SHIFT_RECORDS-1
-    mvn $7E,$7E
+    mvn WRAM_BANK,WRAM_BANK
     ldx.w #Menu.icon_type+2
     ldy.w #Menu.icon_type
     lda.w #SHIFT_WORDS-1
-    mvn $7E,$7E
+    mvn WRAM_BANK,WRAM_BANK
     ldx.w #Menu.icon_ptr+2
     ldy.w #Menu.icon_ptr
     lda.w #SHIFT_WORDS-1
-    mvn $7E,$7E
+    mvn WRAM_BANK,WRAM_BANK
     plb
     lda.w Menu.target_slot
     sta.w Rows.slot+SHIFT_WORDS          ; the last screen row's
@@ -599,19 +600,19 @@ cm_scroll_back:
     ldx.w #Rows.slot+SHIFT_WORDS-1
     ldy.w #Rows.slot+SHIFT_WORDS+1
     lda.w #SHIFT_WORDS-1
-    mvp $7E,$7E
+    mvp WRAM_BANK,WRAM_BANK
     ldx.w #RECORDS+SHIFT_RECORDS-1
     ldy.w #RECORDS+SHIFT_RECORDS+ANIM_RECORD_SIZE-1
     lda.w #SHIFT_RECORDS-1
-    mvp $7E,$7E
+    mvp WRAM_BANK,WRAM_BANK
     ldx.w #Menu.icon_type+SHIFT_WORDS-1
     ldy.w #Menu.icon_type+SHIFT_WORDS+1
     lda.w #SHIFT_WORDS-1
-    mvp $7E,$7E
+    mvp WRAM_BANK,WRAM_BANK
     ldx.w #Menu.icon_ptr+SHIFT_WORDS-1
     ldy.w #Menu.icon_ptr+SHIFT_WORDS+1
     lda.w #SHIFT_WORDS-1
-    mvp $7E,$7E
+    mvp WRAM_BANK,WRAM_BANK
     plb
     lda.w Menu.target_slot
     sta.w Rows.slot
@@ -2287,8 +2288,17 @@ cm_help_party:
 
 ; ===================== tables: one entry a category =====================
 ; weapons, bazooka, alchemy, ingredients, items, armour, charms, trade goods, money, party
-cm_t_count:
-    dw 13, 3, 35, 22, 8, 40, 20, 13, 4, 4
+cm_t_count:                             ; rows
+    dw WEAPON_COUNT                     ; weapons
+    dw AMMO_COUNT                       ; bazooka
+    dw FORMULA_COUNT                    ; alchemy
+    dw INGREDIENT_COUNT                 ; ingredients
+    dw CONSUMABLE_COUNT                 ; items
+    dw ARMOR_COUNT                      ; armour
+    dw CHARM_COUNT                      ; charms
+    dw TRADE_GOOD_COUNT                 ; trade goods
+    dw CURRENCY_COUNT                   ; money
+    dw PARTY_ROWS                       ; party
 cm_t_flags:
     dw !F_OWN|!F_VALUE|!F_LEVEL|!F_REBUILD, !F_VALUE|!F_REBUILD|!F_SHOW_MAX, !F_OWN|!F_VALUE|!F_LEVEL, !F_VALUE|!F_SHOW_MAX, !F_VALUE|!F_SHOW_MAX
     dw !F_VALUE|!F_REBUILD|!F_SHOW_MAX, !F_OWN|!F_REBUILD, !F_VALUE|!F_SHOW_MAX, !F_VALUE, !F_VALUE|!F_SHOW_MAX
@@ -2311,16 +2321,17 @@ cm_party_loads:
     dw cm_boy_level_load, cm_boy_hp_load, cm_dog_level_load, cm_dog_hp_load
 cm_party_stores:
     dw cm_boy_level_store, cm_boy_hp_store, cm_dog_level_store, cm_dog_hp_store
-; Every icon is centred on one point; added to an icon's anchor, by category and by tab. The ingredient animations
-; (the ingredients, and the Atlas Amulet that stands for money) are anchored 6 right of and 5 below the others.
+; Every icon is centred on one point: added to an icon's anchor, by category (a row's icon) and by tab. Ingredient
+; animations (the ingredients, and the Atlas Amulet that stands for money on its tab) are anchored apart.
+;        weapons, bazooka, alchemy, ingredients,          items, armour, charms, trade, money,                party
 cm_t_icon_dx:
-    dw 0, 0, 0, -6, 0, 0, 0, 0, 0, 0
+    dw 0,       0,       0,       ANCHOR_INGREDIENT_DX, 0,     0,      0,      0,     0,                    0
 cm_t_icon_dy:
-    dw 0, 0, 0, -5, 0, 0, 0, 0, 0, 0
+    dw 0,       0,       0,       ANCHOR_INGREDIENT_DY, 0,     0,      0,      0,     0,                    0
 cm_tab_dx:
-    dw 0, 0, 0, -6, 0, 0, 0, 0, -6, 0
+    dw 0,       0,       0,       ANCHOR_INGREDIENT_DX, 0,     0,      0,      0,     ANCHOR_INGREDIENT_DX, 0
 cm_tab_dy:
-    dw 0, 0, 0, -5, 0, 0, 0, 0, -5, 0
+    dw 0,       0,       0,       ANCHOR_INGREDIENT_DY, 0,     0,      0,      0,     ANCHOR_INGREDIENT_DY, 0
 ; added to a currency picture's y, to centre it: talons, jewels, gold pieces, credits
 cm_money_dy:
     dw -3, -4, -1, -1

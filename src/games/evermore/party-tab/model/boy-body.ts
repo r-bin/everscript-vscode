@@ -142,7 +142,7 @@ function bodyLines(table: readonly number[], detail: Detail, label: string, abou
     const out = [`${label}:${about ? ' '.repeat(Math.max(1, 47 - label.length - 1)) + '; ' + about : ''}`,
         row(`dw ${w(0) === BOY_PALETTE ? 'PALETTE_BOY' : hex(w(0), 4)}`, 'its palette, in bank $90'),
         row(`dw ${w(2)}, ${w(4)}`, 'standing and walking poses per facing'),
-        row(`dw ${hex(table[7] << 8, 4)}, ${hex(table[9] << 8, 4)}`, `its picture banks (${hex(table[7], 2)}, ${hex(table[9], 2)}), each in the high byte`)];
+        row(`dw ${hex(table[7], 2)}<<8, ${hex(table[9], 2)}<<8`, 'its two picture banks, each in the high byte')];
     const bytes = (from: number, n: number) => Array.from({ length: n }, (_, k) => hex(table[from + k], 2)).join(',');
     FACINGS.forEach((f, i) => {
         const at = POSES + i * layout.PER_FACING;
@@ -186,6 +186,12 @@ const COLORED = {
     title: "The Boy's colors follow the act",
     why: 'The game picks the Boy\'s palette when he takes up a weapon (each kind has one) or puts it away. A body or '
         + 'recolor per act needs its own palette instead, and the choice must be made again when the act changes.',
+};
+/** The game's code at a hook site, by name (the export's `was:` line; it checks them against the ROM's bytes). */
+const WAS: Readonly<Record<number, string>> = {
+    0x8f8246: 'lda.w SCRIPT_PALETTE : beq boy_load_weapon+$88 : clc : adc.w #PALETTE_BOY_WEAPONS : bra boy_load_weapon+$8C : lda.l WEAPON_RECORDS+WeaponRecord.palette,x',
+    0x8f9342: 'lda.w SCRIPT_PALETTE : beq stamina_prime_and_weapon_slice_dispatch+$5E : clc : adc.w #PALETTE_BOY_WEAPONS : bra stamina_prime_and_weapon_slice_dispatch+$61 : lda.w #PALETTE_BOY',
+    0x908678: 'sta.b ARG : lda.w Character.facing,y',
 };
 const HOOKS: readonly (Hook & { group: typeof DRAWN })[] = [
     { group: DRAWN, site: [0x8fc6c7, jsl(0x8fc773), 'body_draw', []], why: 'The call that draws a character\'s current picture.', when: 'Every frame, for each character on screen.',
@@ -258,11 +264,11 @@ function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number,
         lines: byAct(pointers, (v) => (v ? `${labels.get((at & 0xff0000) | v)}&$FFFF` : '0')) });
     notePiece({ kind: 'code', at: at + tables, bytes: code, source: source!, title: "The Boy's body: draws him as the body, slides him in its attack, picks his colors" });
     if (data.length) notePiece({ kind: 'data', at: at + tables + code.length, bytes: data, title: "The bodies: per facing the poses, the attack's slide, the walk and run steps, then the pictures",
-        why: "Read from the characters' own animations (boy-body.ts bodyTable); the layout is the one boy-body.asm names (POSES, WALKS, ATTACKS, HURT, STEPS, WALK_STEP, PICTURES).",
+        why: "Read from the characters' own animations; laid out as the code names it (BodyRecord, WALKS, ATTACKS, HURT, STEPS, WALK_STEP, PICTURES).",
         lines: lines.slice(0, -1) });
     for (const { group, site: [bus, was, label, rest], why, when, before, after } of looks.bodySpeed ? [...HOOKS, WALK_HOOK] : HOOKS) {
         patch(rom, bus, was, [...jsl(symbols.get(label)!), ...rest]);
-        notePiece({ kind: 'hook', at: bus, bytes: [...jsl(symbols.get(label)!), ...rest], title: `To ${label}`, mx: 0, group, why, when, before, after });
+        notePiece({ kind: 'hook', at: bus, bytes: [...jsl(symbols.get(label)!), ...rest], title: `To ${label}`, mx: 0, group, why, when, before, after, was: WAS[bus] });
     }
     return true;
 }

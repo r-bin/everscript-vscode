@@ -6,6 +6,8 @@
 ; Evidence: the knowledge entries (soe://ram/<address>) and the comments in our patches' sources.
 
 WRAM = $7E0000
+WRAM_BANK = $7E             ; for mvn / mvp
+DB_WRAM = $7E7E             ; pea DB_WRAM : plb : plb sets the data bank to WRAM's, where the game's words are
 WRAM_7F = $7F0000           ; the second bank of work RAM (buffers)
 
 ; ---- Direct page: the engine's registers (knowledge DIRECT_PAGE_BLOCK) -------------------------------

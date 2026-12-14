@@ -1,14 +1,14 @@
 ; Ownership: the Boy's body in the Party tab's ROM: another palette per act (Bad Boy), or any other
 ; character's pictures. The Boy's own animation scripts keep running, so his speed, weapons, strikes,
 ; cutscenes and waits are the game's; where he is drawn, each picture of his becomes the body's pose
-; for what he does, and a body that slides in its attack slides him too. boy-body.ts assembles this file and writes the tables and hooks.
+; for what he does, and a body that slides in its attack slides him too. The tables, the code, the bodies, then the hooks.
 ; Entered with A/X/Y 16 bits, data bank $7E (the palette hooks: any bank that mirrors low RAM).
 
 ; The game's words and values (BOY, DOG_FORM_INDEX, SCRIPT_PALETTE, WEAPON, the character record's fields as
 ; Character.picture, BOY_PICTURES, the palettes) come from evermore-ram.asm and evermore.asm, the headers every
 ; Evermore patch shares. ACT_COLORS and ACT_BODIES are the builder's tables, at the start of this feature's bank.
 !BODY_BANK = ACT_COLORS-(ACT_COLORS&$FFFF) ; the bank this code and the bodies lie in
-SWING = 4               ; the poses of an attack, whatever the detail (boy-body.ts)
+SWING = 4               ; the poses of an attack, whatever the detail
 
 ; Ours, in WRAM the game never touches (BODY_RAM, evermore.asm)
 struct Body BODY_RAM
@@ -19,7 +19,7 @@ struct Body BODY_RAM
     .slid: skip 2           ; not 0: this swing has been through the attack's poses once
 endstruct                   ; ends at BODY_RAM_END
 
-; A body in this bank (boy-body.ts writes them):
+; A body in this bank (body_prehistoria and the others, after the code):
 struct BodyRecord 0
     .palette: skip 2
     .standing: skip 2       ; how many standing poses
@@ -29,9 +29,9 @@ struct BodyRecord 0
 endstruct
 SECOND_BANK = $0080     ; a pose byte: bit 7, its pictures lie in the second bank
 PICTURE = $007F         ; the rest: which of the body's pictures
-; From boy-body.ts (`layoutOf`), as many bodies get fewer poses: per facing the standing ones, then at
+; Set per build, as many bodies get fewer poses: per facing the standing ones, then at
 ; WALKS, ATTACKS (4) and HURT the others, at STEPS the step of each attacking one, at WALK_STEP the
-; body's walking step (0: it does not walk) and at RUN_STEP, the byte after, its running one; PER_FACING is the length of it all and PICTURES the offset
+; body's walking step (0: it does not walk) and at WALK_STEP+1 its running one; PER_FACING is the length of it all and PICTURES the offset
 ; behind the four facings.
 
 ; Replaces the call of entity_sprite_depth where a character is drawn ($8F:C6C7). Y = the character.
@@ -182,7 +182,7 @@ body_swings:
 ; Replaces `sta ARG : lda Character.facing,y` of the animation command `step` ($90:8678), written only when the
 ; setup asks for the body's speed. A = the script's distance, (n + dither) / 4. While the player walks
 ; or runs the Boy (not swinging, hurt or held by a script), a body that walks takes its own step instead:
-; its walk, or running its run step (boy-body.ts `runStep`: the walk scaled as the Boy's run is, or
+; its walk, or running its run step (set per build: the walk scaled as the Boy's run is, or
 ; the walk again for no running).
 ; Returns A = the facing, as the code it replaces. DB=7E, Y = the character; keeps X and Y.
 body_walk_step:
@@ -212,7 +212,7 @@ walk_moves:
     adc.w Body.at
     sta.w Body.at
     lda.w Character.action,y
-    and.w #ACT_RUN      ; running: RUN_STEP, the byte after WALK_STEP
+    and.w #ACT_RUN      ; running: the run step, the byte after WALK_STEP
     lsr a
     lsr a
     lsr a

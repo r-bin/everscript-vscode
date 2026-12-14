@@ -120,3 +120,10 @@ test('a pad word by the names of include/snes.asm', () => {
     assert.strictEqual(padText(0x8080), 'PAD_B|PAD_A');
     assert.strictEqual(padText(0), '0');
 });
+
+test("a hook's own was: text stands only when it assembles to the game's bytes there", () => {
+    const b = build(), hook = b.pieces.find((p: { kind: string }) => p.kind === 'hook');
+    const was = (text: string) => asarPatch({ ...input(b), gameName: (n: string) => (n === 'game_tick' ? 0xc09000 : undefined), pieces: b.pieces.map((p: object) => (p === hook ? { ...p, was: text } : p)) }, 'mod')[0].text;
+    assert.match(was('jsl game_tick : nop : nop'), /was: jsl game_tick : nop : nop\n/);
+    assert.doesNotMatch(was('jsl game_tick : nop : inx'), /: inx/, 'a wrong text gives the decoded bytes');
+});

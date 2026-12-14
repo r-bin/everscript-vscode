@@ -27,6 +27,18 @@ type Site = [bus: number, was: number[], label: string, now: (code: number) => n
 /** Hooks that serve one goal, and why the goal needs them; the export tells them together. */
 interface HookGroup { title: string; why: string; hooks: { words: HookWords; sites: Site[] }[] }
 
+/** The game's code at a hook site, by name (the export's `was:` line; it checks them against the ROM's bytes). */
+const WAS: Readonly<Record<number, string>> = {
+    0x8fb06d: 'ldy.w LEADER : lda.w Character.flags,y',
+    0x8cd05c: 'lda.w STEP_BOX : cmp.w ScriptSlot.box,y',
+    0x8ccf44: 'lda.w #SLOT_RUNS : sta.w ScriptSlot.state,x',
+    0x8cd011: 'stx.b RUN_INDEX : sty.b SCRIPT_SLOT',
+    0x8cd01b: 'ldx.b RUN_INDEX : inx : inx',
+    0x8cef34: 'lda.w LEADER : sta.b ARG',
+    0x8cef3e: 'lda.w LEADER : beq expression_inactive_character+$B : eor.w #BOY : eor.w #DOG : sta.b ARG',
+    0x8eae59: 'lda.w RING_FLAGS : bit.w #RING_OPEN : bne ring_menu_check_companion_toggle+$29',
+};
+
 const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: "Each player's buttons reach the game",
@@ -282,7 +294,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         patch(rom, bus, was, now(symbols.get(label)!));
         // Every hook site runs with A, X and Y 16 bits (two-players.asm).
         notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `To ${label}`, mx: 0, group: { title, why: goal },
-            why: words.why, when: words.when, before: words.before, after: words.after });
+            why: words.why, when: words.when, before: words.before, after: words.after, was: WAS[bus] });
     }
     return end;
 }
