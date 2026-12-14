@@ -32,29 +32,25 @@ lowest layer that is true for it, and fix the include in the same commit:
 
 | Layer | File | Holds |
 |---|---|---|
-| Platform | `src/platform/snes/asar/hirom.asm`, `colors.asm` | SNES facts: `%hirom_grow`, `rgb()`, register names |
-| Game | `src/games/evermore/play-start/asar/evermore.asm` (to grow into an `include/evermore/` set when it passes ~150 lines) | ROM layout and free space, the **WRAM map as structs**, script command macros, recurring game routines as macros, `%palette` |
-| Generated | `names.asm` (asar-patch.ts writes it) | only the game names this patch uses, from our records (routines, tables, RAM words) |
+| Platform | `src/platform/snes/asar/`: `hirom.asm`, `colors.asm`, `snes.asm` | SNES facts: `%hirom_grow`, `rgb()`, pad bits and registers (`PAD_START`, `JOY1L`), `BRIGHTNESS_FULL`, `OAM_TOP` |
+| Game RAM | `src/games/evermore/play-start/asar/evermore-ram.asm` | WRAM words without the bank (`PAD_HELD = $0EC6`; long: `WRAM+PAD_HELD`), direct-page arguments by role (`TEXT_PTR`, `BOX_X`, `SPRITE_ATTR`), records as structs (`Boy.hp`, `Character.flags,y`, `Window.vram,y`) |
+| Game ROM and values | `.../asar/evermore.asm` | ROM layout and free space, tables and records (`RingItem.name,x`), palettes, strings, sprite blocks, ring item ids, bits and values (`CHAR_*`, `RING_BOY`), `%palette` |
+| Script | `.../asar/evermore-script.asm` | event-script commands as macros (`%write_word`, `%load_map`, `%script_pointer`) |
+| Generated | `names.asm` (asar-patch.ts writes it) | only the routines and tables this patch calls that no include names (knowledge entries) |
 | Patch | `<name>.asm` | settings, one section per feature, its hooks, code, tables; labels only for its own new things |
 
-A name that is in `names.asm` for every export belongs in `evermore.asm` instead. Never `NAME = $X ; NAME` lists in a patch.
+`evermoreHeader()` (`play-start/headers.ts`) reads the four files in that order: the builders assemble against it, the
+export includes them. A RAM word or value in `names.asm` for every export belongs in an include instead. Never
+`NAME = $X ; NAME` lists in a patch; a patch's own names (its RAM as a `struct`, its screen layout) sit at its top.
 
 ## WRAM by name: structs
 
-Asar 1.90 has structs, so `wram.boy.hp` is nearly possible: write **`Boy.hp`**, or `Character[1].hp` for the Dog
-(checked with the local Asar; a dot in the struct name, `wram.boy`, is refused):
-
-```asm
-struct Character $4E89          ; $7E:4E89, a character record; the Dog's follows at +$AE
-    .x: skip 2                  ; offsets from knowledge entries only, never guessed
-    .hp: skip 2
-endstruct align $AE
-    lda.w Character[0].hp       ; the Boy's; was: lda.w $4E8B
-; or one struct per well-known instance (struct Boy $4E89 ...), read as Boy.hp
-```
-
-Structs live in the game layer, built from the WRAM knowledge (`memory-map` skill, `soe://ram/`); a field nobody has
-documented is `skip` without a name, never invented. Plain words that are no record stay `NAME = $addr` there.
+`wram.boy.hp` is written **`Boy.hp`** (a dot in a struct name is refused). evermore-ram.asm declares the record once
+in a macro and instantiates it: `%character_record(Character, 0)` (offsets: `lda.w Character.hp,y` with Y a record),
+`%character_record(Boy, BOY)`, `%character_record(Dog, DOG)`. A record used through Y (`Window`, `AnimRecord`) is a
+`struct Name 0`; a patch's own RAM is a `struct` at its top (the cheat menu's `Menu`, `Rows`). Fields come from knowledge
+entries or from code that works; an unknown one is `skip` or named by its offset (`.mode_06`), never invented.
+Our assembler reads `struct` (base + skips); `asarConstants` reads includes (values, macros, structs).
 
 ## Script bytes as commands
 
@@ -63,8 +59,8 @@ script viewer (`script-vm/spec.ts`, `docs/scripts/opcodes.md`); the macro emits 
 
 ```asm
 ; was: db $18,$82,$00,$84,$FE,$3F,$18,$E9,$01,$84,$08,$00,$22,$17,$28,$15,$00,$00
-    %write_word(WEAPONS_OWNED, $3FFE)   ; every weapon
-    %write_word(WEAPON_IN_HAND, 8)      ; the Laser Lance
+    %write_word(WEAPONS_OWNED, ALL_WEAPONS)
+    %write_word(WEAPON_REQUEST, WEAPON_LASER_LANCE)
     %load_map($17, $28, ROOM_BRIAN)
     %end()
 ```
@@ -88,7 +84,10 @@ The builder notes script data with its commands (a `lines` per command), not as 
 - **Hooks**, few and exact: `org routine+$1A    ; $80:847A`, `was:` with the game's code by our names, then
   `jsl feature_label` and the rest as instructions (`bra routine+$49`, `nop #4`), never a bare-number branch.
 - **New code as its source**, verbatim, in a `namespace` per file, after only the names it takes that no include has.
-- **Tables by name**: a label and `dw` rows, one line on what each holds; records by fields (`lines`), colors as `rgb()`
+- **Settings by name**: `!JOIN_BUTTON = PAD_START`, `!HOLDS_FLAGS = CHAR_INVINCIBLE`, `!FREE_SPACE = EMPTY_81`; a
+  setting in a code piece is written in its source line (`holds_flags:` / `dw !HOLDS_FLAGS`), not by an `org` after it.
+- **Tables by name**: a label and `dw` rows, a row per character or pad (`dw RING_BOY, RING_DOG ; player 1's Boy`);
+  records by fields (`lines`), colors as `rgb()`
   placed by `%palette($AD0B)`, the same values in many places as one macro (`prelude`). Data over code: a rule the player
   picks is a table or setting the code reads.
 - **Other changed bytes** is the last section and stays empty. Every entry there is a builder that did not tell its piece.
@@ -102,7 +101,8 @@ A host wraps the build in `journaled(() => build())` and hands `pieces` and `fea
   player picked it. `fixed`: why its code cannot move (its tables hold addresses into itself).
 - calls `notePiece` where it writes: `kind: 'hook'` (give `mx: 0` when the site runs with 16-bit A/X/Y), `kind: 'code'` with
   `source` from `assembleTold` / `assembleSource` (`settings`, `otherwise`), `kind: 'data'` with `label` and `width: 2`,
-  or `lines` (fields, script commands) so no data piece is bare bytes.
+  or `lines` (fields, script commands) so no data piece is bare bytes; a one-word setting gives its `value` by name, a
+  code setting `{ why, value }`.
 - assembles against the shared header (`evermoreHeader().values`), not its own copy of a game constant.
 
 A piece overwritten later drops out, except a hook another feature overwrote: it stays, so switching that one off works.
@@ -115,12 +115,17 @@ byte: say so and propose the small way (hook the one place, read the game's byte
 ## Asar dialect traps (Asar 1.90pre; our assembler accepts more)
 
 - `bra $C10020` with a number assembles the number's low byte as the distance: branch to a name (`site+$2F`).
-- A label cannot be set to a code label (`a = b_label`): use a place setting (`!X_AT+$1234`) or a value-only name.
+- A label cannot be set to a code label (`a = b_label`, error `label_cross_assignment`; a struct field is fine): use a
+  place setting (`!X_AT+$1234`), a value-only name, or a define (`!BANK = LABEL-(LABEL&$FFFF)`).
+- Math is left to right (xkas style, with a deprecation warning): parenthesize every mixed expression,
+  `WINDOW_MAP+((ROW*32)*2)`; a define that starts with `(` reads as indirect addressing.
+- Defines are text: one used in a struct (`skip !ROWS*2`) must come before it.
 - No `pc()`: `warnpc !END`. No `for`: `while` with `!i #= !i+1`. `fill` stops at a bank border.
 - `NAME = a - b` needs no spaces: `$B000-SLOTS`. A made-up ROM needs `--no-title-check`.
 - Asar sizes `#imm` by the written value: `AND #!MASK` with a small mask is one byte even in 16-bit mode; write `AND.w`.
-- Struct names take no dot; `endstruct align N` makes `Name[i].field` step by N.
-- Our assembler (`asm65816.ts`) must accept every construct an include uses (structs, macros): test it before relying on one.
+- Struct names take no dot; `endstruct align N` makes `Name[i].field` step by N (our assembler has no `[i]`).
+- Our assembler (`asm65816.ts`) has no macros: a code source may use structs and names, but macros only in data pieces
+  (`lines`) and includes.
 
 ## Independent review
 
@@ -135,5 +140,6 @@ commit body and open leftovers in `docs/todo/asar-export.md`.
 - `tests/tools/evermore-asar-header.test.mts`: the header's layout is the builders'. `tests/memory/party-rom.test.mts`
   (rom): the Party export is exact, every switch off assembles, all off is the vanilla ROM.
 
-Journaled today: play-start and the Party tab. World, Dark Forest and the map editors export exactly but their own writes
-land under Other changed bytes. Script macros, WRAM structs and the include split: `docs/todo/asar-export.md`.
+Byte checks while renaming: every build before and after must be the same (assemble the old and new source), and the
+export must assemble exact with no Asar warning. Journaled today: play-start and the Party tab. World, Dark Forest and
+the map editors export exactly but their own writes land under Other changed bytes (`docs/todo/asar-export.md`).

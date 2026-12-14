@@ -347,7 +347,9 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             const pl = placeOf(p.at), next = rest[i + 1];
             if (pl && (!next || next.at !== p.at + p.bytes.length || placeOf(next.at) !== pl)) {
                 if (pc === null) out(`org !${pl.define}+$${hex(p.at + p.bytes.length - pl.at, 4)}`);
-                out(`warnpc !${pl.space.name}_END`);
+                // Up to the next feature's place in the same space, else the space's end.
+                const after = places.filter((o) => o.space === pl.space && o.at > pl.at).sort((a, b) => a.at - b.at)[0];
+                out(`warnpc !${after ? after.define : `${pl.space.name}_END`}`);
                 pc = p.at + p.bytes.length;
             }
             out('');

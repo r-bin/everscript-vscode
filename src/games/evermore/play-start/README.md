@@ -9,6 +9,8 @@ extras. This folder is the Evermore side of that popup.
 | `menu.ts` | The starts and the extras (`PLAY_MENU`) and how a page's message is read back (`playPick`). No imports: page bundles use it (`tools/bundle-pages.mts` `play-menu` for the map editor's plain-JS page). |
 | `index.ts` | The ROM side, pure: `writeStart`, `letStartSkipIntro`, `addCheatMenu`, `addHolds`, and `applyPlay`, which does what a pick asks. |
 | `asar.ts` | Node: the Asar export's Evermore side, names for addresses from `knowledge/routines` (`evermoreAsar`, `extrasText`). Builders tell their pieces (`notePiece`): `asar-export` skill. |
+| `headers.ts`, `asar/` | The Asar headers every Evermore patch includes and every builder assembles against (`evermoreHeader`): `evermore-ram.asm` (WRAM words, direct-page arguments, record structs), `evermore.asm` (ROM layout, tables, values, bits), `evermore-script.asm` (script command macros), after the platform's `snes.asm`. |
+| `script.ts` | Event-script commands as bytes and as the macro line the export shows (`writeWord`, `loadMap`, `end`, ...). |
 | `host.ts` | Node: reads the cheat menu and `holds.asm` and resolves their names; `withPlayMenu(rom, msg)` is what a host calls. |
 | `holds.asm` | The held extras, set again every field frame. |
 | `cheat-menu/code/cheat_menu.asm` | The cheat menu (docs/open-evermore/cheat-menu.md), also an Open Evermore demo. |

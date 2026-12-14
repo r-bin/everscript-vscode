@@ -80,6 +80,8 @@ struct AnimRecord 0
     skip 3
     .attributes: skip 2     ; palette bits added to the sprite's attributes
 endstruct
+ANIM_RECORDS = $06A3        ; the ring menus' records: item icons, the category strip (RING_ICON_SLOTS)
+ANIM_RECORD_SIZE = 16
 
 ; ---- The party ---------------------------------------------------------------------------------------
 LEADER = $0F42              ; the character the camera and the doors follow (BOY or DOG)
@@ -201,3 +203,6 @@ WEAPON_LOADED = $1434       ; the weapon whose palette and pictures are loaded
 RING_CALLER = $05A7         ; the character whose ring menu is open (RING_MENU_CALLER_ACTOR)
 RING_REQUESTS = $05A9       ; RING_* bits: the ring menus the control code asked for this frame
 RING_FLAGS = $05AB          ; bit 0: a ring menu is open
+SHOP_MENU_VARS = $0D0D      ; $0D0D-$0D62: the shop and save prompts' menu variables, free while neither is open
+RING_DEBUG = $0F5A          ; the debug ring: count, cursor, 16 items; never filled in this release (RING_DEBUG_COUNT)
+RING_DEBUG_END = $0F80      ; with the two bytes after it, which nothing touches (RING_DEBUG_PAD)

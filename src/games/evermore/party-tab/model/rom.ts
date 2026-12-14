@@ -92,15 +92,18 @@ export interface PartyPlay { pick: PlayPick; cheats: CheatMenu | null }
 /** The Dog's form request (`DOG_FORM_REQUEST`): a start outside the act's rooms still gets the act's Dog. */
 const DOG_FORM_REQUEST = 0x2443;
 
+/** A Dog form by its name in evermore.asm (FORM_*). */
+const FORM_NAMES: Record<number, string> = { 2: 'FORM_WOLF', 4: 'FORM_WOLF_STICK', 6: 'FORM_GREYHOUND', 8: 'FORM_POODLE', 10: 'FORM_PODUNK', 12: 'FORM_TOASTER' };
+const formName = (form: number): [number, string] | number => (FORM_NAMES[form] ? [form, FORM_NAMES[form]] : form);
 /** What a start in an act hands out, so every button and menu has something to do: script commands. */
 function testKit(): ScriptCommand[] {
     const out = [
         writeWord([0x22da, 'WEAPONS_OWNED'], [0x3ffe, 'ALL_WEAPONS'], 'every weapon'),
         writeWord([0x2441, 'WEAPON_REQUEST'], [8, 'WEAPON_LASER_LANCE'], 'the Laser Lance in hand'),
-        writeWord([0x2258, 'ALCHEMY_KNOWN'], 0x8040, 'formulas known: Cure, Flash ...'),
-        writeWord([0x225a, 'ALCHEMY_KNOWN+2'], 0x0004, '... and Heal'),
-        writeWord([0x0ad2, 'ALCHEMY_RING'], 0x1e0c, 'the alchemy ring: formulas $0C and $1E ...'),
-        writeWord([0x0ad4, 'ALCHEMY_RING+2'], 0xff24, '... $24, and $FF: an empty slot'),
+        writeWord([0x2258, 'ALCHEMY_KNOWN'], [0x8040, '(1<<FORMULA_CURE)|(1<<FORMULA_FLASH)'], 'formulas known: a bit each'),
+        writeWord([0x225a, 'ALCHEMY_KNOWN+2'], [0x0004, '1<<(FORMULA_HEAL-16)']),
+        writeWord([0x0ad2, 'ALCHEMY_RING'], [0x1e0c, '(FORMULA_CURE*2)|((FORMULA_FLASH*2)<<8)'], 'the alchemy ring: 2·formula a byte'),
+        writeWord([0x0ad4, 'ALCHEMY_RING+2'], [0xff24, '(FORMULA_HEAL*2)|(RING_SLOT_EMPTY<<8)']),
     ];
     for (let k = 0; k < 8; k += 2) out.push(writeWord([0x2315 + k, k ? `CONSUMABLES+${k}` : 'CONSUMABLES'], 0x0202, k ? undefined : 'two of each consumable'));
     for (let k = 0; k < 0x16; k += 2) out.push(writeWord([0x22ff + k, k ? `INGREDIENTS+${k}` : 'INGREDIENTS'], 0x1414, k ? undefined : 'twenty of each ingredient'));
@@ -287,7 +290,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         if (old.every((c, i) => c === list[i])) return;
         list.forEach((c, i) => put(at + 2 * i, old[i], c));
         const hexed = palette.toString(16).toUpperCase();
-        notePiece({ kind: 'data', at, bytes: list.flatMap(word), width: 2, format: 'colors', org: `%palette($${hexed})`, title: `${title}: colors 1-${list.length} of palette $90:${hexed}`, ...told });
+        notePiece({ kind: 'data', at, bytes: list.flatMap(word), width: 2, format: 'colors', org: `%palette(${palette === BOY_PALETTE ? 'PALETTE_BOY' : '$' + hexed})`, title: `${title}: colors 1-${list.length} of palette ${palette === BOY_PALETTE ? 'PALETTE_BOY' : '$90:' + hexed}`, ...told });
     };
     const colors = setup.boyColors, paintsDog = !!dog && setup.dogColors.some(Boolean);
     if ((colors && boy) || paintsDog) inFeature(FEATURES.colors, () => {
@@ -353,7 +356,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         if (dog?.forms.some((id) => !id.startsWith('dog:') && !CRASHING_BODIES.includes(id)))
             inFeature(FEATURES.testKit, () => { for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook'); });
         // Outside the act's own rooms, the act's Dog is asked for.
-        prelude = [...testKit(), ...(play ? [writeWord([DOG_FORM_REQUEST, 'DOG_FORM_REQUEST'], Number(VANILLA_DOG[act].slice(4)), "the act's own Dog form")] : [])];
+        prelude = [...testKit(), ...(play ? [writeWord([DOG_FORM_REQUEST, 'DOG_FORM_REQUEST'], formName(Number(VANILLA_DOG[act].slice(4))), "the act's own Dog form")] : [])];
         if (!play) writeStart(rom, start, prelude);
         report.start = { act, room: start.room };
     }

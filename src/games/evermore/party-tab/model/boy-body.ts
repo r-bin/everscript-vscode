@@ -142,7 +142,7 @@ function bodyLines(table: readonly number[], detail: Detail, label: string, abou
     const out = [`${label}:${about ? ' '.repeat(Math.max(1, 47 - label.length - 1)) + '; ' + about : ''}`,
         row(`dw ${w(0) === BOY_PALETTE ? 'PALETTE_BOY' : hex(w(0), 4)}`, 'its palette, in bank $90'),
         row(`dw ${w(2)}, ${w(4)}`, 'standing and walking poses per facing'),
-        row(`db 0, ${hex(table[7], 2)}, 0, ${hex(table[9], 2)}`, 'its picture banks, each as the high byte of a word')];
+        row(`dw ${hex(table[7] << 8, 4)}, ${hex(table[9] << 8, 4)}`, `its picture banks (${hex(table[7], 2)}, ${hex(table[9], 2)}), each in the high byte`)];
     const bytes = (from: number, n: number) => Array.from({ length: n }, (_, k) => hex(table[from + k], 2)).join(',');
     FACINGS.forEach((f, i) => {
         const at = POSES + i * layout.PER_FACING;
@@ -154,10 +154,20 @@ function bodyLines(table: readonly number[], detail: Detail, label: string, abou
             row(`db ${Array.from({ length: SWING }, (_, k) => table[at + layout.STEPS + k]).join(', ')}`, "the attack's slide per pose, in quarter pixels"),
             row(`db ${table[at + layout.WALK_STEP]}, ${table[at + layout.RUN_STEP]}`, 'the walking and running step, in quarter pixels; 0: his own'));
     });
-    out.push('    ; the pictures: per pose picture its address and a second one drawn with it (0: none)');
-    for (let at = layout.PICTURES; at + 3 < table.length; at += 16) {
-        const n = Math.min(4, (table.length - at) >> 2);
-        out.push(row(`dw ${Array.from({ length: n }, (_, k) => `${hex(w(at + 4 * k), 4)},${hex(w(at + 4 * k + 2), 4)}`).join(', ')}`));
+    // Which pose first shows each picture, to say it on its row.
+    const POSE_NAMES: [string, number, number][] = [['standing', 0, layout.WALKS], ['walking', layout.WALKS, layout.ATTACKS - layout.WALKS],
+        ['attacking', layout.ATTACKS, SWING], ['hurt', layout.HURT, 1]];
+    const shown = new Map<number, string>();
+    FACINGS.forEach((f, i) => {
+        for (const [name, from, n] of POSE_NAMES) for (let k = 0; k < n; k++) {
+            const b = table[POSES + i * layout.PER_FACING + from + k];
+            if (!shown.has(b)) shown.set(b, `facing ${f}, ${name}${n > 1 ? ' ' + (k + 1) : ''}`);
+        }
+    });
+    out.push('    ; the pictures: its address in its bank, and a second one drawn with it (0: none); bit 7 of a pose: the second bank');
+    for (let at = layout.PICTURES, k = 0; at + 3 < table.length; at += 4, k++) {
+        const second = !shown.has(k) && shown.has(k | 0x80), bank = second ? table[9] : table[7], pose = shown.get(second ? k | 0x80 : k);
+        out.push(row(`dw ${hex(w(at), 4)}, ${w(at + 2) ? hex(w(at + 2), 4) : '0'}`, `picture ${hex(k, 2)}: ${hex(bank, 2)}:${hex(w(at), 4).slice(1)}${pose ? ', first ' + pose : ''}`));
     }
     return out;
 }

@@ -37,3 +37,14 @@ Active layout and state descriptor for primary dialogue window 0 (44 bytes).
 | +$26 | 2 | SELECTION_CURSOR | Screen position / tile offset of selection arrow cursor |
 | +$28 | 2 | SELECTED_CHOICE | Currently selected choice option index (0..N-1) |
 | +$2A | 2 | STATE | Window expansion animation lifecycle state (WindowState enum) |
+
+## Fields as working code uses them
+
+The table above does not match what the cheat menu writes into windows 0-2 before `window_open_setup` and
+`dialogue_format_and_append_line`, and that menu works in the game (docs/open-evermore/cheat-menu.md). Its use, the
+`Window` struct of the Asar header (play-start/asar/evermore-ram.asm): +$00 / +$02 where the next letter goes (pixels
+from the left / top margin), +$04 a space's width, +$0A / +$0C the margins, +$12 flags (`$0008` grey letters, `$0400`
+never wrap), +$14 / +$16 the tile row and column on screen, +$18 the letters' pixel buffer in bank $7F, +$1A its VRAM word
+address, +$1C / +$1E width and height in tiles, +$20 the height · 8, +$26 the pixels of an empty tile ($1924
+see-through), +$2A set to 1 to open at once. +$06, +$08 (1), +$24 and +$28 (0) are set as the game's option screens set
+them; their meaning is unverified. Windows 0-2 lie 44 bytes apart ($034D, $0379, $03A5).

@@ -84,7 +84,16 @@ SCRIPT_SLOT_SIZE = $4F
 SCRIPT_SLOT_COUNT = 20
 SOUND_CHARGED = $0018       ; the chime of a full charge
 ATTR_INVINCIBLE = $14       ; attribute_bit selector: invincible, and no contact damage from the character either
-FORM_STICK_WOLF = 8         ; DOG_FORM_REQUEST: the wolf with the stick (Act 1)
+FORM_WOLF = 2               ; DOG_FORM_REQUEST: the Dog's forms (party-tab setup.ts DOG_FORMS)
+FORM_WOLF_STICK = 4
+FORM_GREYHOUND = 6
+FORM_POODLE = 8
+FORM_PODUNK = 10
+FORM_TOASTER = 12
+FORMULA_CURE = 6            ; formulas: the bit in ALCHEMY_KNOWN (knowledge ALCHEMY_KNOWN_FLAGS); 2·id in ALCHEMY_RING
+FORMULA_FLASH = 15
+FORMULA_HEAL = 18
+RING_SLOT_EMPTY = $FF       ; ALCHEMY_RING: an empty slot
 WEAPON_LASER_LANCE = 8      ; WEAPON_REQUEST: the Laser Lance
 ALL_WEAPONS = $3FFE         ; WEAPONS_OWNED: every weapon
 
@@ -102,6 +111,10 @@ WINDOW_GREY = $0008         ; Window.flags: grey letters
 WINDOW_NO_WRAP = $0400      ; never wrap (a wrap past the last line waits for a button)
 WINDOW_CLEAR = $1924        ; Window.fill: see-through
 FADE_TO = $8000             ; FADE: a fade runs, to the brightness in the low byte
+WINDOW_MAP_VRAM = $0800     ; where WINDOW_MAP is uploaded (a VRAM word address)
+WINDOW_MAP_ROW = 64         ; bytes a row of its 32 tiles
+WINDOW_MAP_EMPTY = $0FFF    ; its word of an empty tile
+VRAM_SPARE = $0400          ; VRAM no menu screen uses (the stone layer's map is 32 × 32)
 ; A sprite record (direct_sprite_draw_oam): a count of chunks, the offset of the first, a box when there are 3 or
 ; more (x, y, width, height), then the chunks: a size, x, y and a word, the picture block.
 SPRITES = $CC0000           ; the bank of the menus' sprite records
@@ -169,6 +182,12 @@ SOUND_CURSOR = $0003        ; play_sound: a menu cursor moves
 SOUND_CONFIRM = $0012       ; ... a choice is made
 RING_BIT0 = $0001           ; RING_REQUESTS bit 0: its meaning is not known yet (the cheat menu does not open then)
 
+MOST_STOCKED = 99           ; the most of an ingredient, an ammunition, a trade good (the game's own limits)
+MOST_CARRIED = 6            ; ... of a consumable, an armour piece
+TOP_LEVEL = 99              ; the Boy's and the Dog's
+WEAPON_TOP_LEVEL = 3        ; levels 1-3
+FORMULA_TOP_LEVEL = 9       ; levels 0-9
+
 ; ---- Rooms ------------------------------------------------------------------------------------------
 ROOM_BRIAN = $15            ; Brian's room (the Boy's start in the Party tab)
 ROOM_JUNGLE = $5B           ; the jungle, Act 1's start
@@ -179,3 +198,4 @@ ROOM_JUNGLE = $5B           ; the jungle, Act 1's start
 OUR_RAM = $AE00
 OUR_RAM_END = $AE50
 OUR_SLOT_RAM = $B000
+; The cheat menu (play-start cheat_menu.asm): SHOP_MENU_VARS while it is open, and RING_DEBUG..RING_DEBUG_END.

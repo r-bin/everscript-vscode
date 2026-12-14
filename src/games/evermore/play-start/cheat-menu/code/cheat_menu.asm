@@ -18,9 +18,8 @@
 !ROWS = 7                   ; rows on screen
 
 ; ---- Our WRAM ----------------------------------------------------------------------------------------
-; The shop / save prompt's menu variables, unused while this screen runs ($7E:0D0D-$0D62). By address: a build that
-; moved those variables and put something else here would not know.
-struct Menu $0D0D
+; The shop and save prompts' menu variables, free while this screen runs.
+struct Menu SHOP_MENU_VARS
     .row: skip 2            ; the selected row of the category
     .top: skip 2            ; the first row on screen
     .page: skip 2           ; the category, 0 to !PAGES-1 (PAGE_*)
@@ -54,38 +53,40 @@ endstruct
 
 ; The list window has one slot more than the screen shows. A row is printed into the spare slot, out of sight, and the
 ; frame layer's map is then pointed at it in the same vertical blank as the sprites: nothing is ever seen half drawn.
-; Kept in the 38 bytes after the debug ring's items, which nothing in the game touches (RING_DEBUG_ITEMS).
-struct Rows $0F60
+; Kept in the debug ring's buffer, which this release never fills, past its count, cursor and first item.
+struct Rows RING_DEBUG
+    skip 6                  ; left alone: the count stays 0, so no ring menu shows the debug ring
     .slot: skip !ROWS*2     ; the slot each screen row shows; ROW_BLANK: the row is blank
     .spare: skip 2          ; the slot no row shows
     .map_base: skip 2       ; the map word of the list window's first tile
-endstruct
-SAVED_PAGE = $0F7C          ; kept between openings
-COMBO_HELD = $0F7E          ; not 0: L and R are still held from the last opening
+    skip 10
+    .saved_page: skip 2     ; kept between openings
+    .combo_held: skip 2     ; not 0: L and R are still held from the last opening
+endstruct                   ; ends at RING_DEBUG_END
+SAVED_PAGE = Rows.saved_page
+COMBO_HELD = Rows.combo_held
 ROW_BLANK = $8000
 
 ; The game's text windows 0-2 (Window records, evermore-ram.asm) and animation records the open screen frees.
 TITLE_WINDOW = WINDOWS
 LIST_WINDOW = WINDOWS+WINDOW_SIZE
 DESC_WINDOW = WINDOWS+(2*WINDOW_SIZE)
-RECORDS = $06A3             ; AnimRecords: 0-6 the rows' icons, 7-16 the category strip
-RECORD_SIZE = 16
+RECORDS = ANIM_RECORDS       ; 0-6 the rows' icons, 7-16 the category strip
 
 ; ---- The screen ----------------------------------------------------------------------------------------
 PAGE_MONEY = 8              ; Menu.page: the categories, in the order of the tables at the end
 PAGE_PARTY = 9
 BAZOOKA_ROW = 12            ; the weapons' last row
 SHIFT_WORDS = (!ROWS-1)*2   ; a scroll moves every row but one: of a word a row
-SHIFT_RECORDS = (!ROWS-1)*RECORD_SIZE ; of a record a row
+SHIFT_RECORDS = (!ROWS-1)*ANIM_RECORD_SIZE ; of a record a row
 
-; The windows' letters are drawn into pixel buffers in bank $7F (TILE_BYTES a tile), then uploaded to VRAM.
-TILE_BYTES = 16             ; 2 bits a pixel
+; The windows' letters are drawn into pixel buffers in bank $7F (TILE_2BPP_BYTES a tile), then uploaded to VRAM.
 TITLE_PIXELS = $7FA000
 TITLE_VRAM = $0C00
 TITLE_W = 13                ; in tiles
 TITLE_H = 3
 TITLE_TOP = 7               ; the first line, pixels below the window's top
-TITLE_BYTES = (TITLE_W*TITLE_H)*TILE_BYTES
+TITLE_BYTES = (TITLE_W*TITLE_H)*TILE_2BPP_BYTES
 LIST_PIXELS = $7FA300       ; column by column: LIST_H tiles of a column, SLOT_BYTES a slot
 LIST_VRAM = $0D80
 LIST_W = 26
@@ -100,13 +101,10 @@ DESC_VRAM = $1B80
 DESC_W = 28
 DESC_H = 4
 DESC_TOP = 2
-DESC_BYTES = (DESC_W*DESC_H)*TILE_BYTES
-SCRATCH_VRAM = $0400        ; unused VRAM (the stone layer's map is 32 × 32): text is printed here, then uploaded whole
+DESC_BYTES = (DESC_W*DESC_H)*TILE_2BPP_BYTES
+SCRATCH_VRAM = VRAM_SPARE   ; text is printed here, then uploaded whole
 
-; The frame layer's map: WINDOW_MAP (WRAM) is copied to MAP_VRAM, MAP_ROW bytes a row of 32 tiles.
-MAP_VRAM = $0800
-MAP_ROW = 64
-MAP_EMPTY = $0FFF           ; the map word of an empty tile
+; The frame layer's map: WINDOW_MAP (WRAM) is uploaded to WINDOW_MAP_VRAM.
 LIST_MAP = WINDOW_MAP+(((LIST_ROW*32)+LIST_COLUMN)*2) ; the list window's first tile in it
 
 ; Sprites: screen pixels, and the sprite palettes cm_obj_palettes loads into slots 0-6 (slot 7: cm_t_palette7).
@@ -151,11 +149,6 @@ PRESSES = PAD_B|PAD_Y|PAD_START|PAD_A|PAD_X|PAD_L|PAD_R ; acted on once a press 
 MONEY_MAX = 999999
 MONEY_STEP = 100
 HP_STEP = 10
-MOST_STOCKED = 99           ; the most of an ingredient, an ammunition, a trade good (the game's own limits)
-MOST_CARRIED = 6            ; ... of a consumable, an armour piece
-TOP_LEVEL = 99              ; the Boy's and the Dog's
-WEAPON_TOP_LEVEL = 3        ; levels 1-3
-FORMULA_TOP_LEVEL = 9       ; levels 0-9
 
 ; --- opening: replaces the field loop's `jsl per_frame_field_tick` ---
 cheat_menu_hook:
@@ -265,12 +258,12 @@ cm_init_palette:
     lda.l LIST_MAP
     sta.w Rows.map_base
     ldx.w #$0000
-    lda.w #MAP_EMPTY                        ; blank the window's rows again; the boxes and cm_write_map fill them
+    lda.w #WINDOW_MAP_EMPTY                        ; blank the window's rows again; the boxes and cm_write_map fill them
 cm_init_map:
-    sta.l WINDOW_MAP+(LIST_ROW*MAP_ROW),x
+    sta.l WINDOW_MAP+(LIST_ROW*WINDOW_MAP_ROW),x
     inx
     inx
-    cpx.w #LIST_H*MAP_ROW
+    cpx.w #LIST_H*WINDOW_MAP_ROW
     bcc cm_init_map
     ldx.w #$0000
     lda.w #ROW_BLANK
@@ -552,7 +545,7 @@ cm_scroll_on:
     ldy.w #Rows.slot
     lda.w #SHIFT_WORDS-1                 ; every row but one moves
     mvn $7E,$7E
-    ldx.w #RECORDS+RECORD_SIZE
+    ldx.w #RECORDS+ANIM_RECORD_SIZE
     ldy.w #RECORDS
     lda.w #SHIFT_RECORDS-1
     mvn $7E,$7E
@@ -581,7 +574,7 @@ cm_scroll_back:
     lda.w #SHIFT_WORDS-1
     mvp $7E,$7E
     ldx.w #RECORDS+SHIFT_RECORDS-1
-    ldy.w #RECORDS+SHIFT_RECORDS+RECORD_SIZE-1
+    ldy.w #RECORDS+SHIFT_RECORDS+ANIM_RECORD_SIZE-1
     lda.w #SHIFT_RECORDS-1
     mvp $7E,$7E
     ldx.w #Menu.icon_type+SHIFT_WORDS-1
@@ -1055,13 +1048,13 @@ cm_compose:
     rts
 cm_present:
     jsr.w cm_write_map
-    lda.w #(WINDOW_MAP+(LIST_ROW*MAP_ROW))&$FFFF ; the list's map rows
+    lda.w #(WINDOW_MAP+(LIST_ROW*WINDOW_MAP_ROW))&$FFFF ; the list's map rows
     sta.b LONG_PTR
     lda.w #WINDOW_MAP>>16
     sta.b LONG_PTR+2
-    lda.w #MAP_VRAM+(LIST_ROW*32)
+    lda.w #WINDOW_MAP_VRAM+(LIST_ROW*32)
     sta.b DMA_TARGET
-    ldx.w #(!ROWS*2)*MAP_ROW
+    ldx.w #(!ROWS*2)*WINDOW_MAP_ROW
     jsl vram_dma_upload_tile_block
     rep #$30
     jsl wait_for_vblank_with_engine_tick
@@ -1095,15 +1088,15 @@ cm_map_column:
     beq cm_map_empty
     sta.l LIST_MAP,x
     inc a
-    sta.l LIST_MAP+MAP_ROW,x
+    sta.l LIST_MAP+WINDOW_MAP_ROW,x
     clc
     adc.w #LIST_H-1                     ; the next column's tile
     sta.w Menu.t4
     bra cm_map_next
 cm_map_empty:
-    lda.w #MAP_EMPTY
+    lda.w #WINDOW_MAP_EMPTY
     sta.l LIST_MAP,x
-    sta.l LIST_MAP+MAP_ROW,x
+    sta.l LIST_MAP+WINDOW_MAP_ROW,x
 cm_map_next:
     inx
     inx
