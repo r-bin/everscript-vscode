@@ -63,6 +63,194 @@ test('buildSpritesTabHtml produces expected DOM containers', () => {
     assert(html.includes('id="sp-all-grid"'));
 });
 
+test('All-Directions grid syncs frames when scrubbing or stepping while paused', () => {
+    const vm = require('vm');
+    const viewDir = path.join(__dirname, '../../src/games/evermore/sprites/webview/sprites-view');
+    const parts = ['01-state.js', '02-pickers.js', '03-playback.js', '05-messages.js', '07-seek.js', '08-all-facings.js']
+        .map((f) => fs.readFileSync(path.join(viewDir, f), 'utf8'));
+
+    const makeEl = (tag, id) => {
+        const listeners = {};
+        const el = {
+            tagName: (tag || 'DIV').toUpperCase(),
+            id: id || '',
+            className: '',
+            style: {},
+            dataset: {},
+            children: [],
+            hidden: false,
+            disabled: false,
+            value: '0',
+            textContent: '',
+            innerHTML: '',
+            clientWidth: 120,
+            clientHeight: 120,
+            width: 320,
+            height: 320,
+            classList: {
+                _set: new Set(),
+                add(...cls) { cls.forEach((c) => this._set.add(c)); },
+                remove(...cls) { cls.forEach((c) => this._set.delete(c)); },
+                toggle(c, force) {
+                    if (force === undefined) { if (this._set.has(c)) this._set.delete(c); else this._set.add(c); }
+                    else if (force) this._set.add(c); else this._set.delete(c);
+                },
+                contains(c) { return this._set.has(c); },
+            },
+            appendChild(child) { child.parentElement = el; el.children.push(child); return child; },
+            addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+            dispatch(ev, arg) { (listeners[ev] || []).forEach((fn) => fn(arg || {})); },
+            querySelectorAll(sel) {
+                const out = [];
+                const walk = (n) => {
+                    for (const ch of (n.children || [])) {
+                        if (sel === 'canvas.sp-all-canvas' && ch.tagName === 'CANVAS' && ch.className.includes('sp-all-canvas')) out.push(ch);
+                        if (sel === '.sp-seg' && ch.className.includes('sp-seg')) out.push(ch);
+                        walk(ch);
+                    }
+                };
+                walk(el);
+                return out;
+            },
+            getContext() {
+                return {
+                    clearRect() {},
+                    drawImage(img) { el.lastDrawn = img.src; },
+                    setLineDash() {},
+                    strokeRect() {},
+                    fillRect() {},
+                    fillText() {},
+                    beginPath() {},
+                    moveTo() {},
+                    lineTo() {},
+                    stroke() {},
+                };
+            },
+        };
+        return el;
+    };
+
+    const byId = {};
+    for (const id of [
+        'sp-canvas', 'sp-all-grid', 'sp-btn-all-facings', 'sp-scrubber', 'sp-scrub-ticks',
+        'sp-btn-play', 'sp-btn-step-prev', 'sp-btn-step-next', 'sp-btn-loop', 'sp-frame-info',
+        'sp-cur-sprite-addr', 'sp-chunks-body', 'sp-chunks-count',
+    ]) byId[id] = makeEl(id === 'sp-canvas' ? 'CANVAS' : 'DIV', id);
+    byId['sp-canvas'].parentElement = makeEl('DIV', 'sp-stage');
+
+    const winListeners = {};
+    const context = {
+        console,
+        Math,
+        parseInt,
+        parseFloat,
+        isFinite,
+        requestAnimationFrame: () => 0,
+        SPRITES_CHARACTERS_DATA: [{ id: 1, name: '<Dog Name>', anims: [{ key: 'walk', offset: 0x34, animRec: 0x4500, category: 'standard' }] }],
+        SPRITES_ANIMATIONS: [],
+        Image: class MockImage {
+            set src(v) { this._src = v; if (this.onload) this.onload(); }
+            get src() { return this._src; }
+        },
+        window: {
+            addEventListener(ev, fn) { (winListeners[ev] = winListeners[ev] || []).push(fn); },
+        },
+        document: {
+            getElementById: (id) => byId[id] || null,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            createElement: (tag) => makeEl(tag, ''),
+        },
+        // Stubs referenced by 05-messages / 03-playback
+        paletteOverride: 0,
+        paletteCustomColors: null,
+        keepPlayback: false,
+        motion: null,
+        sideTab: 'anims',
+        syncStaminaTo: () => {},
+        showStagePalette: () => {},
+        renderSpeedReadout: () => {},
+        currentPaletteAddr: () => 0,
+        walkOn: () => false,
+        projectilesOn: () => false,
+        aggroRange: () => 0,
+        animatesBetweenFrames: () => false,
+        sceneCache: {},
+    };
+    context.window.Image = context.Image;
+    vm.createContext(context);
+    vm.runInContext(
+        '(function() {\n' + parts.join('\n') + '\nwindow.__testState = { setAll: function(v) { allFacingsMode = v; }, getTick: function() { return allTickElapsed; } };\n})();',
+        context
+    );
+
+    const makeFrames = (prefix) => [0, 1, 2, 3].map((i) => ({
+        png: `${prefix}_${i}.png`, ticks: 8, spriteHex: `$0${i}`, spriteIndex: i, spriteAddr: 0xcc0000 + i, chunks: [],
+    }));
+    const dispatchMsg = (data) => (winListeners.message || []).forEach((fn) => fn({ data }));
+
+    // Pause playback
+    byId['sp-btn-play'].dispatch('click');
+    dispatchMsg({
+        command: 'spriteAnimationData',
+        animation: { facing: 0, width: 16, height: 32, originX: 8, originY: 24, totalTicks: 32, frames: makeFrames('main') },
+    });
+    context.window.__testState.setAll(true);
+    dispatchMsg({
+        command: 'spriteAnimationAllFacingsData',
+        data: {
+            facingMode: '4_way',
+            recordHex: '$4500',
+            declaredCount: 4,
+            uniqueCount: 4,
+            duplicateGroups: [],
+            facings: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((name, idx) => ({
+                name, facing: idx * 2, effectiveFacing: idx * 2, status: 'unique', relation: '',
+                sharedWith: [], scriptAddr: 0xc70000 + idx, scriptHex: '$c70000',
+                width: 16, height: 32, originX: 8, originY: 24, totalTicks: 32, loopFrom: 0,
+                frames: makeFrames(name),
+            })),
+        },
+    });
+
+    const canvases = byId['sp-all-grid'].querySelectorAll('canvas.sp-all-canvas');
+    assert.strictEqual(canvases.length, 8);
+    assert(canvases.every((c) => c.lastDrawn === `${c.dataset.dir}_0.png`), 'starts at frame 0 across all directions');
+
+    // Scrub cursor to tick 18 (frame 2: ticks 16..23) while paused
+    byId['sp-scrubber'].value = '18';
+    byId['sp-scrubber'].dispatch('input');
+    assert.strictEqual(context.window.__testState.getTick(), 18);
+    assert(canvases.every((c) => c.lastDrawn === `${c.dataset.dir}_2.png`), 'scrubbing updates every compass canvas to frame 2');
+
+    // Step forward -> frame 3 (tick 24)
+    byId['sp-btn-step-next'].dispatch('click');
+    assert.strictEqual(context.window.__testState.getTick(), 24);
+    assert(canvases.every((c) => c.lastDrawn === `${c.dataset.dir}_3.png`), 'step next updates every compass canvas to frame 3');
+
+    // Step backward -> frame 2 (tick 16)
+    byId['sp-btn-step-prev'].dispatch('click');
+    assert.strictEqual(context.window.__testState.getTick(), 16);
+    assert(canvases.every((c) => c.lastDrawn === `${c.dataset.dir}_2.png`), 'step prev updates every compass canvas to frame 2');
+
+    // Re-entering All mode while paused on frame 2 keeps tick 16 instead of resetting to 0
+    dispatchMsg({
+        command: 'spriteAnimationAllFacingsData',
+        data: {
+            facingMode: '4_way', recordHex: '$4500', declaredCount: 4, uniqueCount: 4, duplicateGroups: [],
+            facings: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((name, idx) => ({
+                name, facing: idx * 2, effectiveFacing: idx * 2, status: 'unique', relation: '',
+                sharedWith: [], scriptAddr: 0xc70000 + idx, scriptHex: '$c70000',
+                width: 16, height: 32, originX: 8, originY: 24, totalTicks: 32, loopFrom: 0,
+                frames: makeFrames(name),
+            })),
+        },
+    });
+    assert.strictEqual(context.window.__testState.getTick(), 16);
+    const reCanvases = byId['sp-all-grid'].querySelectorAll('canvas.sp-all-canvas');
+    assert(reCanvases.every((c) => c.lastDrawn === `${c.dataset.dir}_2.png`), 'opening All while paused preserves current frame');
+});
+
 if (!rom) {
     console.warn('  [SKIP] ROM-dependent tests skipped because test ROM not found at ' + romPath);
 } else {

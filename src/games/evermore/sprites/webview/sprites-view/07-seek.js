@@ -30,13 +30,16 @@
     scrubber.value = String(scrubber.disabled ? 0 : Math.min(scrubTotal(), (frameStartTicks[currentFrameIdx] || 0) + tickCounter));
     if (scrubTicks) scrubTicks.querySelectorAll('.sp-seg').forEach(function(s) { s.classList.toggle('sp-seg-on', +s.dataset.seg === currentFrameIdx); });
   }
+  function onScrub() {
+    var t = parseFloat(scrubber.value) || 0;
+    currentFrameIdx = frameAtTick(t);
+    tickCounter = t - (frameStartTicks[currentFrameIdx] || 0);
+    allTickElapsed = t;
+    updateFrameUI();
+  }
   if (scrubber) {
-    scrubber.addEventListener('input', function() {
-      var t = parseFloat(scrubber.value) || 0;
-      currentFrameIdx = frameAtTick(t);
-      tickCounter = t - (frameStartTicks[currentFrameIdx] || 0);
-      updateFrameUI();
-    });
+    scrubber.addEventListener('input', onScrub);
+    scrubber.addEventListener('change', onScrub);
   }
 
   /** A sprite opens as its soe:// page (soe://rom/assets/sprites/<address>/). */

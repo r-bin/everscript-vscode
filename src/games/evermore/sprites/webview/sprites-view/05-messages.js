@@ -87,7 +87,7 @@
         updateFrameUI();
       } else if (data.command === 'spriteAnimationAllFacingsData') {
         allFacingsData = data.data || null;
-        allTickElapsed = 0;
+        allTickElapsed = (frameStartTicks[currentFrameIdx] || 0) + tickCounter;
         if (typeof renderAllFacingsGrid === 'function') renderAllFacingsGrid();
       } else if (data.command === 'paletteGridData') {
         renderPaletteGrid(data.grid || []);

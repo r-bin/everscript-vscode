@@ -38,6 +38,7 @@
       if (!currentAnimData || !currentAnimData.frames.length) return;
       currentFrameIdx = (currentFrameIdx - 1 + currentAnimData.frames.length) % currentAnimData.frames.length;
       tickCounter = 0;
+      allTickElapsed = frameStartTicks[currentFrameIdx] || 0;
       updateFrameUI();
     });
   }
@@ -47,6 +48,7 @@
       if (!currentAnimData || !currentAnimData.frames.length) return;
       currentFrameIdx = (currentFrameIdx + 1) % currentAnimData.frames.length;
       tickCounter = 0;
+      allTickElapsed = frameStartTicks[currentFrameIdx] || 0;
       updateFrameUI();
     });
   }
@@ -73,25 +75,28 @@
     if (!isPlaying || !currentAnimData || !currentAnimData.frames.length) return;
 
     var snesTickMs = (1000 / 60) / playbackSpeed;
-    tickCounter += delta / snesTickMs;
-    if (allFacingsMode && allFacingsData && typeof drawAllFacingsFrame === 'function') {
-      allTickElapsed += delta / snesTickMs;
-      drawAllFacingsFrame();
-    }
-
+    var atEnd = !isLooping && currentFrameIdx === currentAnimData.frames.length - 1;
     var curFrame = currentAnimData.frames[currentFrameIdx];
     var holdTicks = curFrame && curFrame.ticks > 0 ? curFrame.ticks : 1;
     // Projectiles that outlive the cycle (a boomerang's lap) finish before it loops:
     // the last frame holds while they fly.
     if (currentFrameIdx === currentAnimData.frames.length - 1) holdTicks += flightTail;
+    var tickStep = delta / snesTickMs;
+    if (atEnd && tickCounter >= holdTicks) return;
+    tickCounter += tickStep;
+    if (allFacingsMode && allFacingsData && typeof drawAllFacingsFrame === 'function') {
+      allTickElapsed += tickStep;
+      drawAllFacingsFrame();
+    }
 
     if (tickCounter >= holdTicks) {
-      tickCounter -= holdTicks;
       if (currentFrameIdx + 1 < currentAnimData.frames.length) {
+        tickCounter -= holdTicks;
         currentFrameIdx++;
         updateFrameUI();
         return;
       } else if (isLooping) {
+        tickCounter -= holdTicks;
         // A flier still in the air loops back to where its motion started repeating.
         var from = currentAnimData.loopFrom || 0;
         currentFrameIdx = 0;
@@ -99,6 +104,8 @@
         tickCounter = from - (frameStartTicks[currentFrameIdx] || 0);
         updateFrameUI();
         return;
+      } else {
+        tickCounter = holdTicks;
       }
     }
     syncScrub();
@@ -148,6 +155,7 @@
 
     // Draw canvas
     drawFrame();
+    if (allFacingsMode && typeof drawAllFacingsFrame === 'function') drawAllFacingsFrame();
   }
 
   /**

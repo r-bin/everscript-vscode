@@ -34,6 +34,12 @@ Crucially, **`act0_run_north_0..3` provides four genuine Square USA developer-dr
 | `idle_wait_2` | *fallback `act1`* | `slot_13` | `act2_slot_13` | `act3_idle` | `act4_slot_13` |
 | `slot_14` | `bark` (*fallback `act1`*, while `act0_bark` exists in `animate()`) | `bark` | `act2_bark` | `act3_bark` | `act4_slot_13` |
 
+### Why Act 0 Uses Act 1's Animations (No Runtime Fallback Rule)
+
+There is **no runtime fallback check** in the engine. `dog_load_form` (`$8F:9471`, pointer table `$8F:945F` / `$CF:945F`) unconditionally copies all 15 animation record pointers from the 40-byte form entry into WRAM (`$0AA2..$0AB8` on the Dog's character record and `$1443..$144D` for form slots 9–14), and companion AI routines (such as `ai_dog_sniff_command` at `$8F:D018`) load `$1443`/`$1445` directly without checking for `0`. When creating Act 0 (`act0.json`), Square cloned Act 1's entry as a template and only replaced `stand`, `walk`, and `run`, leaving Act 1's record IDs in the remaining 12 slots — which then draw using Act 0's `$B54B` palette loaded by `dog_load_form`.
+
+This static table-reuse pattern is not unique to Act 0 or Dog forms: `act1_stick` reuses 13 of Act 1's slots, `act3` and `act4` reuse their own `idle`/`slot_13`, and the Boy's weapon loader `boy_load_weapon` (`$8F:81C9`, tables `$C4:3874`/`$C4:388E`) similarly reuses `boy/knockback` and per-school animation sets (except the Boy's `idle`/`idle_rare` slots support `0`/`null` on spears and bazooka). Only the Boy (`#0`) and the Dog (`#1`) have runtime variant/form swap tables; the remaining 140 characters use static `$8E` records only.
+
 ## 3. Perspective & Proportions from Sibling Dogs
 
 Measured directly from exploded ROM metasprites (`16×16` = `L`, `8×8` = `S`):
@@ -82,8 +88,8 @@ Perspective takeaways:
    - Reference: `act0_run_north_0` & `act0_run_north_2` (North anatomy) + `act0_idle_north_0` (South standing height `y=[-21..5]`) + `act2`/`act3` North idle.
    - Calm standing back view, feet planted evenly at `y=+3..+5`, tail curled cleanly against rump.
 2. **`act0_walk` North (`9/10`, 4 frames, `2L+0S` each at `(-7, -23)`, ticks `8, 8, 8, 7`, `step 4`)**:
-   - Reference: `act0_walk_north_0..3` (South walk cadence/bob) + `act0_run_north_0/2` + `act2_walk` North.
-   - 4-phase walk: (0) left hind paw back / right forward, (1) passing neutral with 1px head settle, (2) right hind paw back / left forward, (3) passing neutral with subtle tail shift.
+   - Reference: `act0_walk_north_0..3` (South walk cadence/ear bounce) + `act0_run_north_0/2` (North anatomy & brown saddle) + `act2_walk` North.
+   - Centered consistently around `midX ≈ -0.5..0.0` with a ground-anchored shadow and unflipped brown saddle; 4-phase alternating hind-leg gait: (0) settled, left leg planted (`y=+1`), right leg lifted (`y=-1`); (1) body `+1px`, left leg extended back (`y=+2`), right leg tucked forward & shaded (`y=-2`); (2) settled, right leg planted, left leg lifted; (3) body `+1px`, right leg extended back (`y=+2`), left leg tucked forward & shaded (`y=-2`).
 3. **`act0_bark` North (`8.5/10`, 2 frames: `idle` North + 1 new bark frame, `2L+0S` at `(-7, -23)`, ticks `26, 6`)**:
    - Reference: `act0_bark_north_1` (South), `act0_bark_west_1` (head raised 1–2px, ears angled back, tail lifted), `act0_idle_north_ai_0`.
    - Also wire `characters/dog_forms/act0.json` `slot_14` from `animations/dog/bark` to `animations/dog/act0_bark`.

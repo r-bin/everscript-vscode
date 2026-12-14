@@ -17,7 +17,8 @@
     var total = entry.totalTicks > 0 ? entry.totalTicks : entry.frames.reduce(function(s, f) { return s + (f.ticks || 1); }, 0);
     if (total <= 0) return entry.frames[0];
     var loopFrom = entry.loopFrom > 0 && entry.loopFrom < total ? entry.loopFrom : 0;
-    var t = tick < total ? tick : loopFrom + ((tick - loopFrom) % Math.max(1, total - loopFrom));
+    var looping = typeof isLooping === 'undefined' ? true : isLooping;
+    var t = tick < total ? tick : (looping ? loopFrom + ((tick - loopFrom) % Math.max(1, total - loopFrom)) : total - 1);
     var acc = 0;
     for (var i = 0; i < entry.frames.length; i++) {
       var dur = entry.frames[i].ticks > 0 ? entry.frames[i].ticks : 1;
