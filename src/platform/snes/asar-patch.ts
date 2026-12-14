@@ -58,6 +58,8 @@ export interface PieceSource {
     symbols: Record<string, number>;
     /** Labels the source defines, at their bus addresses (hooks name their targets by them). */
     labels: Record<string, number>;
+    /** What a name the builder gives means, written after it (`STAND_POSES = $04    ; ...`). */
+    about?: Record<string, string>;
     /** The bytes the source alone assembles to, when the builder changed some afterwards (a setting in a table). */
     assembled?: readonly number[];
     /** Labels whose word the build sets from the player's choice, and what it means: each becomes a setting (its value by
@@ -283,6 +285,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
                 if (label) { asDefine.add(n); lines.push(`if !${owner}`, `    !${n} = ${label}    ; in ${featureName(owner)}`, 'else', `    !${n} = ${named(alt) ?? bus(alt)}`, 'endif'); continue; }
                 lines.push(`if !${owner}`, `    ${n} = ${rel}`, 'else', `    ${n} = ${named(alt) ?? bus(alt)}`, 'endif');
             } else if (rel) lines.push(`${n} = ${rel}`);
+            else if (s.about?.[n]) lines.push(`${`${n} = ${v}`.padEnd(23)} ; ${s.about[n]}`);
             else {
                 // A game routine by its name (names.asm holds values only, which Asar lets a name take).
                 const game = v >= 0x800000 ? named(v) : null;

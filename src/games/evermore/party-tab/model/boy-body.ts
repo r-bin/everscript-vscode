@@ -235,6 +235,7 @@ function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number,
         symbols.set('STAND_POSES', detail.stand);
         symbols.set('WALK_POSES', detail.walk);
         ({ code, source } = assembleSource('boy-body.asm', asm.boyBody, at + tables, symbols, asm.game, asm.library));
+        source.about = { STAND_POSES: 'standing poses a facing keeps (fewer when the empty ROM gets short)', WALK_POSES: 'walking poses a facing keeps' };
         const from = at + tables + code.length;
         const placed = new Map<string, number>();
         data = [];
