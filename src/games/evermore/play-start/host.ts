@@ -8,6 +8,7 @@ import { sourceDir } from '../../../platform/source-dir';
 import { fixHiromChecksum } from '../../../platform';
 import { applyPlay, playPick } from './index';
 import type { CheatMenu } from './index';
+import type { ScriptCommand } from './script';
 
 let _menu: CheatMenu | null = null;
 
@@ -41,7 +42,7 @@ export function cheatMenu(): CheatMenu {
 }
 
 /** `rom` as the build menu of a page's message asks: its start, the intro skip and the cheat menu. What every Evermore Play button calls. */
-export function withPlayMenu(rom: Uint8Array, msg: { readonly [k: string]: unknown }, prelude: readonly number[] = []): Uint8Array {
+export function withPlayMenu(rom: Uint8Array, msg: { readonly [k: string]: unknown }, prelude: readonly ScriptCommand[] = []): Uint8Array {
     const out = applyPlay(rom, playPick(msg), cheatMenu(), prelude);
     fixHiromChecksum(out);
     return out;

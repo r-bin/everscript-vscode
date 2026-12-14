@@ -7,31 +7,26 @@ import { hiromFileOffset as fileOf } from '../../../platform';
 import { assembleTold, inFeature, notePiece } from '../../../platform/snes/patch-journal';
 
 import { PLAY_STARTS } from './menu';
+import { end, fadeIn, loadMap, scriptBytes, scriptPointer, unfreezeBoyAndDog } from './script';
+import type { ScriptCommand } from './script';
 import type { PlayPick } from './menu';
 
 export { PLAY_MENU, PLAY_STARTS, playPick } from './menu';
 export type { PlayPick, PlayStart, StartChoice } from './menu';
 
-/** Where a start puts the party: a room and a spot in 8 px units. */
-export interface StartRoom { room: number; x: number; y: number }
+/** Where a start puts the party: a room and a spot in 8 px units; `name` is the room's in the Asar headers. */
+export interface StartRoom { room: number; x: number; y: number; name?: string }
 
 /** The room and spot of a start; null for the game's own beginning. */
 export const START_ROOMS: Record<'brian' | 'jungle', StartRoom> = {
-    brian: { room: 0x15, x: 0x17, y: 0x28 },
-    jungle: { room: 0x5b, x: 4, y: 55 },
+    brian: { room: 0x15, x: 0x17, y: 0x28, name: 'ROOM_BRIAN' },
+    jungle: { room: 0x5b, x: 4, y: 55, name: 'ROOM_JUNGLE' },
 };
 
 /** The intro's first script. A start replaces it; nothing else enters there. */
 export const INTRO_FIRST_CODE = 0x92e0ca;
 /** Brian's room's enter script pointer: empty in the game, so the room never gives control by itself. */
 const BRIAN_ENTER = 0x928084;
-/** Script commands: unfreeze the Boy and the Dog, fade in; end. */
-const UNFREEZE_FADE_IN = [0xc1, 0x26], END = 0x00;
-
-/** `load_map x, y, room` (the room a word). */
-const loadMap = (at: StartRoom): number[] => [0x22, at.x, at.y, at.room, 0x00];
-
-const word = (v: number): number[] => [v & 0xff, (v >> 8) & 0xff];
 
 /** Writes `now` at `bus`, where the US ROM has `was`. */
 function patch(rom: Uint8Array, bus: number, was: readonly number[], now: readonly number[]): void {
@@ -40,25 +35,24 @@ function patch(rom: Uint8Array, bus: number, was: readonly number[], now: readon
 }
 
 /**
- * The game begins in `at` instead of the intro: `prelude` (script bytes: what to hand out first), then the room.
+ * The game begins in `at` instead of the intro: `prelude` (script commands: what to hand out first), then the room.
  * Brian's room gets an enter script of its own, behind the start, unless the build gave it one.
  */
-export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly number[] = []): void {
-    const start = [...prelude, ...loadMap(at), END];
-    rom.set(start, fileOf(INTRO_FIRST_CODE));
-    notePiece({ kind: 'data', at: INTRO_FIRST_CODE, bytes: start, title: `The start: the intro's first script becomes load_map room $${at.room.toString(16).toUpperCase()} (x ${at.x}, y ${at.y})`,
-        why: `Event script bytes over the intro's first script ($92:E0CA, room $61's enter script); nothing else enters there.${prelude.length ? `\nThe first ${prelude.length} bytes hand out what the tab asks for before the room loads.` : ''}\nload_map is opcode $22: x, y, room as a word; $00 ends the script.` });
+export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly ScriptCommand[] = []): void {
+    const start = [...prelude, loadMap(at.x, at.y, at.name ? [at.room, at.name] : at.room, 'ends the script'), end('as every script does')], bytes = scriptBytes(start);
+    rom.set(bytes, fileOf(INTRO_FIRST_CODE));
+    notePiece({ kind: 'data', at: INTRO_FIRST_CODE, bytes, org: 'org SCRIPT_INTRO', lines: start.map((c) => c.line),
+        title: `The start: the intro's first script becomes a load_map to room $${at.room.toString(16).toUpperCase()}`,
+        why: `Written over the intro's first script (room $61's enter script); nothing else enters there.${prelude.length ? '\nFirst it hands out what the tab asks for.' : ''}` });
     if (at.room !== START_ROOMS.brian.room) return;
     if (rom.subarray(fileOf(BRIAN_ENTER), fileOf(BRIAN_ENTER) + 3).some(Boolean)) return;
-    const enter = INTRO_FIRST_CODE + start.length;
-    rom.set([...UNFREEZE_FADE_IN, END], fileOf(enter));
-    notePiece({ kind: 'data', at: enter, bytes: [...UNFREEZE_FADE_IN, END], title: "Brian's room's enter script: unfreeze the Boy and the Dog, fade in",
-        why: 'The room has none in the game, so it would never hand over control. Script bytes $C1 $26 (unfreeze, fade in), $00 (end).' });
-    // A script pointer: the offset from $92:8000, three bytes.
-    const offset = enter - 0x928000;
-    patch(rom, BRIAN_ENTER, [0, 0, 0], [offset & 0xff, (offset >> 8) & 0xff, offset >> 16]);
-    notePiece({ kind: 'data', at: BRIAN_ENTER, bytes: [offset & 0xff, (offset >> 8) & 0xff, offset >> 16], title: "Brian's room's enter script pointer: to its new enter script, behind the start",
-        why: 'Script pointers are three bytes, the offset from $92:8000.' });
+    const enter = INTRO_FIRST_CODE + bytes.length, label = 'brian_enter_script';
+    const script = [unfreezeBoyAndDog(), fadeIn(), end()], pointer = scriptPointer(enter, label);
+    rom.set(scriptBytes(script), fileOf(enter));
+    notePiece({ kind: 'data', at: enter, bytes: scriptBytes(script), label, lines: script.map((c) => c.line), title: "Brian's room's enter script: unfreeze the Boy and the Dog, fade in",
+        why: 'The room has none in the game, so it would never hand over control.' });
+    patch(rom, BRIAN_ENTER, [0, 0, 0], pointer.bytes);
+    notePiece({ kind: 'data', at: BRIAN_ENTER, bytes: [...pointer.bytes], org: 'org SCRIPT_ENTER_BRIAN', lines: [pointer.line], title: "Brian's room's enter script pointer: to its new enter script, behind the start" });
 }
 
 /**
@@ -69,8 +63,9 @@ export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly num
 const INTRO_SKIP_GATE = 0x92e4ab;
 export function letStartSkipIntro(rom: Uint8Array): void {
     patch(rom, INTRO_SKIP_GATE, [0x08, 0x85, 0x92, 0x04, 0x0c, 0x00], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00]);
-    notePiece({ kind: 'data', at: INTRO_SKIP_GATE + 4, bytes: [0x00, 0x00], title: 'Start skips the intro without a save: one jump distance becomes 0',
-        why: "Room $31's enter script arms the skip only when a save exists: if (<0x22ea, 0x04>) goto $92:E4BD at $92:E4AB.\nWith distance 0 the jump lands on the next command, so the arming always runs." });
+    notePiece({ kind: 'data', at: INTRO_SKIP_GATE + 4, bytes: [0x00, 0x00], org: 'org SCRIPT_SKIP_INTRO_GATE+4', lines: ["    dw 0                                        ; the jump's distance: 0 lands on the next command"],
+        title: 'Start skips the intro without a save: one jump distance becomes 0',
+        why: "Room $31's enter script arms the skip only when a save exists: a jump_if_true (no save) over the arming.\nWith distance 0 the jump lands on the next command, so the arming always runs." });
 }
 
 /**
@@ -79,7 +74,7 @@ export function letStartSkipIntro(rom: Uint8Array): void {
  * edited room there) keeps its spot for `brian`. Returns a new ROM: `rom` is never changed (a host may keep it, as
  * the World tab keeps its seed, and build from it again).
  */
-export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | null, prelude: readonly number[] = []): Uint8Array {
+export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | null, prelude: readonly ScriptCommand[] = []): Uint8Array {
     const rom = Uint8Array.from(source);
     const intro = rom.subarray(fileOf(INTRO_FIRST_CODE), fileOf(INTRO_FIRST_CODE) + 5);
     const inBrians = intro[0] === 0x22 && intro[3] === START_ROOMS.brian.room && intro[4] === 0;
@@ -105,7 +100,7 @@ export const CHEAT_MENU_AT = 0xff0000;
 const MB4 = 0x400000, BANK = 0x10000;
 /** The field loop's call of its per-frame tick; the menu's hook calls it in turn. */
 const FIELD_TICK_CALL = 0x8ee543, FIELD_TICK = 0x8ee41e;
-const jsl = (bus: number): number[] => [0x22, ...word(bus), bus >> 16];
+const jsl = (bus: number): number[] => [0x22, bus & 0xff, (bus >> 8) & 0xff, bus >> 16];
 
 /** `asm` assembled at `at`: its bytes and labels, and its source as an Asar export tells it. Throws on the first errors. */
 function assemble(file: string, asm: string, at: number, resolve: (name: string) => number | undefined) {

@@ -15,6 +15,8 @@ import { EMPTY_ROM, word } from './patch';
 import { putTwoPlayers } from './two-players';
 import { applyPlay, START_ROOMS, writeStart } from '../../play-start';
 import type { CheatMenu, PlayPick } from '../../play-start';
+import { attributeBit, writeWord } from '../../play-start/script';
+import type { ScriptCommand } from '../../play-start/script';
 
 /** Button masks in the order of the pad register ($4218). */
 export const MASK: Record<Button, number> = { b: 0x8000, y: 0x4000, select: 0x2000, start: 0x1000, a: 0x0080, x: 0x0040, l: 0x0020, r: 0x0010 };
@@ -90,20 +92,19 @@ export interface PartyPlay { pick: PlayPick; cheats: CheatMenu | null }
 /** The Dog's form request (`DOG_FORM_REQUEST`): a start outside the act's rooms still gets the act's Dog. */
 const DOG_FORM_REQUEST = 0x2443;
 
-/** `write_word addr, value`. */
-const write = (addr: number, value: number): number[] => [0x18, ...word(addr - 0x2258), 0x84, ...word(value)];
-
-/** What a start in an act hands out, so every button and menu has something to do. */
-function testKit(): number[] {
+/** What a start in an act hands out, so every button and menu has something to do: script commands. */
+function testKit(): ScriptCommand[] {
     const out = [
-        ...write(0x22da, 0x3ffe),                                        // every weapon
-        ...write(0x2441, 8),                                             // the Laser Lance in hand
-        ...write(0x2258, 0x8040), ...write(0x225a, 0x0004),              // Cure, Flash, Heal
-        ...write(0x0ad2, 0x1e0c), ...write(0x0ad4, 0xff24),              // ... on the alchemy ring, as 2 x formula
+        writeWord([0x22da, 'WEAPONS_OWNED'], [0x3ffe, 'ALL_WEAPONS'], 'every weapon'),
+        writeWord([0x2441, 'WEAPON_REQUEST'], [8, 'WEAPON_LASER_LANCE'], 'the Laser Lance in hand'),
+        writeWord([0x2258, 'ALCHEMY_KNOWN'], 0x8040, 'formulas known: Cure, Flash ...'),
+        writeWord([0x225a, 'ALCHEMY_KNOWN+2'], 0x0004, '... and Heal'),
+        writeWord([0x0ad2, 'ALCHEMY_RING'], 0x1e0c, 'the alchemy ring: formulas $0C and $1E ...'),
+        writeWord([0x0ad4, 'ALCHEMY_RING+2'], 0xff24, '... $24, and $FF: an empty slot'),
     ];
-    for (let a = 0x2315; a < 0x231d; a += 2) out.push(...write(a, 0x0202)); // consumables
-    for (let a = 0x22ff; a < 0x2315; a += 2) out.push(...write(a, 0x1414)); // ingredients
-    return [...out, 0xa9, 0xd0, 0xe4, 0xa9, 0xd1, 0xe4];                     // Boy and Dog: no damage
+    for (let k = 0; k < 8; k += 2) out.push(writeWord([0x2315 + k, k ? `CONSUMABLES+${k}` : 'CONSUMABLES'], 0x0202, k ? undefined : 'two of each consumable'));
+    for (let k = 0; k < 0x16; k += 2) out.push(writeWord([0x22ff + k, k ? `INGREDIENTS+${k}` : 'INGREDIENTS'], 0x1414, k ? undefined : 'twenty of each ingredient'));
+    return [...out, attributeBit('boy', [0x14, 'ATTR_INVINCIBLE'], 'the Boy and the Dog take no damage'), attributeBit('dog', [0x14, 'ATTR_INVINCIBLE'])];
 }
 
 export interface PartyReport {
@@ -338,14 +339,14 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'join' && pad[b] !== 'ai' && pad[b] !== 'recast');
 
     const start = act === null ? null : !play ? STARTS[act] : play.pick.start === 'vanilla' ? null : START_ROOMS[play.pick.start];
-    let prelude: number[] = [];
+    let prelude: ScriptCommand[] = [];
     if (act !== null && start) {
         // Contact always has the party on one side, and the bit still protects it: only the party gains.
         // Only a Dog in a creature's body hurts by touch, so only then is it needed.
         if (dog?.forms.some((id) => !id.startsWith('dog:') && !CRASHING_BODIES.includes(id)))
             inFeature(FEATURES.testKit, () => { for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook'); });
         // Outside the act's own rooms, the act's Dog is asked for.
-        prelude = [...testKit(), ...(play ? write(DOG_FORM_REQUEST, Number(VANILLA_DOG[act].slice(4))) : [])];
+        prelude = [...testKit(), ...(play ? [writeWord([DOG_FORM_REQUEST, 'DOG_FORM_REQUEST'], Number(VANILLA_DOG[act].slice(4)), "the act's own Dog form")] : [])];
         if (!play) writeStart(rom, start, prelude);
         report.start = { act, room: start.room };
     }
