@@ -147,6 +147,9 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         }
     }
     const placeOf = (a: number) => places.find((pl) => a >= pl.at && a < pl.end);
+    /** The next feature's place in the same space; a place ends where it starts, else at the space's end. */
+    const placeAfter = (pl: (typeof places)[number]) => places.filter((o) => o.space === pl.space && o.at > pl.at).sort((a, b) => a.at - b.at)[0];
+    const endOf = (pl: (typeof places)[number]) => pl.define.replace(/_AT(?=_|$)/, '_END');
     /** An address in a feature's new code, by its place setting: it moves with the feature. */
     const relative = (a: number): string | null => { const pl = placeOf(a); return pl ? `!${pl.define}${a > pl.at ? '+$' + hex(a - pl.at, 4) : ''}` : null; };
 
@@ -181,7 +184,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     }
     for (const pl of places) {
         const fixed = features.find((f) => f.id === pl.feature)?.fixed;
-        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${pl.define} = !${pl.space.name}${pl.at > pl.space.at ? '+$' + hex(pl.at - pl.space.at, 4) : ''}`)}; ${featureName(pl.feature)}${fixed ? ` (fixed: ${fixed})` : ''}`);
+        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${pl.define} = !${pl.space.name}${pl.at > pl.space.at ? '+$' + hex(pl.at - pl.space.at, 4) : ''}`)}; ${featureName(pl.feature)}${fixed ? ` (fixed: ${fixed})` : ''}`);        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${endOf(pl)} = !${placeAfter(pl)?.define ?? `${pl.space.name}_END`}`)}; ${featureName(pl.feature)} must not pass it`);
     }
     const settingName = new Set<string>();
     const choice = (feature: string | undefined, name: string, value: string, why: string): string => {
@@ -364,9 +367,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             const pl = placeOf(p.at), next = rest[i + 1];
             if (pl && (!next || next.at !== p.at + p.bytes.length || placeOf(next.at) !== pl)) {
                 if (pc === null) out(`org !${pl.define}+$${hex(p.at + p.bytes.length - pl.at, 4)}`);
-                // Up to the next feature's place in the same space, else the space's end.
-                const after = places.filter((o) => o.space === pl.space && o.at > pl.at).sort((a, b) => a.at - b.at)[0];
-                out(`warnpc !${after ? after.define : `${pl.space.name}_END`}`);
+                out(`warnpc !${endOf(pl)}`);    // its own end, a setting
                 pc = p.at + p.bytes.length;
             }
             out('');

@@ -70,7 +70,7 @@ test('a feature under a switch: settings at the top, hooks by name, code from it
     assert.doesNotMatch(text, /org flag/);
     assert.doesNotMatch(text, /SPEED = /, 'a table the patch names is not defined twice');
     assert.match(text, /\nSPEED:\n    dw \$0003,\$0007\n\n; Fast\n; 1: fast\.\nFAST:\n    dw !FAST\n/, 'tables right behind each other need no org');
-    assert.match(text, /\nwarnpc !FREE_END\n/);
+    assert.match(text, /\n!MOD_END = !FREE_END +; The mod must not pass it\n[^]*\nwarnpc !MOD_END\n/);
     assert.match(text, /Other changed bytes \(1 places/);
     assert.match(text, /org \$C04000\n    db \$42\n/);
     assert.match(files[3].text, /\ngame_loop = \$C08000\ngame_tick = \$C09000\n/, 'names.asm defines the names the patch uses');
