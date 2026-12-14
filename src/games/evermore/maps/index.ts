@@ -133,7 +133,7 @@ export { drawString3x5, drawLabelInRect, textWidth3x5 } from './font';
 export type { Rgba8, LabelAnchor } from './font';
 
 export {
-    walkSprites, readSpriteInfo, composeSprite, decodeSpriteBlock, SPRITE_LIST_START,
+    walkSprites, readSpriteInfo, composeSprite, decodeSpriteBlock, trimSpritePixels, SPRITE_LIST_START,
 } from './sprites';
 export { renderCharacterSprite, renderSpriteAt, renderCharacterFrames } from './characters';
 export {

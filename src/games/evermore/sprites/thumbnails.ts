@@ -4,7 +4,7 @@
 import { animationScript, characterPalette, paletteAt, paletteAddresses, paletteBgr, FACING_SOUTH } from '../maps/character-record';
 import { runAnimation } from '../maps/animation-vm';
 import { facingScript } from '../maps/animation-table';
-import { readSpriteInfo, composeSprite, decodeSpriteBlock } from '../maps/sprites';
+import { readSpriteInfo, composeSprite, decodeSpriteBlock, trimSpritePixels } from '../maps/sprites';
 import { encodePng } from '../maps/png';
 import { composeAligned } from './frame-compose';
 import { resolveCharacterSprite } from '../maps/character-animation';
@@ -48,6 +48,20 @@ function secondPalette(rom: Rom, c: Character | null) {
     return c && c.stats && c.stats.palette2 ? paletteAt(rom, c.stats.palette2) : null;
 }
 
+function trimmedThumb(rom: Rom, sprite: number, colours: ReturnType<typeof displayPalette>, colours2: ReturnType<typeof secondPalette>): string {
+    const c = trimSpritePixels(composeSprite(rom, readSpriteInfo(rom, sprite)));
+    if (!c.width || !c.height) return composeAligned(rom, [{ sprite }], colours, colours2).images[0];
+    const data = new Uint8Array(c.width * c.height * 4);
+    for (let i = 0; i < c.pixels.length; i++) {
+        const v = c.pixels[i];
+        if (v <= 0) continue;
+        const [r, g, b] = (colours2 && c.palettes[i] ? colours2 : colours)[v];
+        const o = i * 4;
+        data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = 255;
+    }
+    return 'data:image/png;base64,' + encodePng({ width: c.width, height: c.height, data }).toString('base64');
+}
+
 /** `{ s, e }` data URIs (or null) for one character's list entry. */
 function characterThumbs(rom: Rom, c: Character) {
     if (c.noVisuals) return null;
@@ -56,7 +70,7 @@ function characterThumbs(rom: Rom, c: Character) {
     const out: Record<string, string | null> = {};
     for (const [key, facing] of Object.entries(THUMB_FACINGS)) {
         const sprite = restingSprite(rom, c.id, facing);
-        out[key] = sprite ? composeAligned(rom, [{ sprite }], colours, colours2).images[0] : null;
+        out[key] = sprite ? trimmedThumb(rom, sprite, colours, colours2) : null;
     }
     return out.s || out.e ? out : null;
 }

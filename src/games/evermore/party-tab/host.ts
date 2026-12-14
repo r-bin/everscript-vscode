@@ -68,7 +68,7 @@ export const handlesPartyMessage = (command: unknown): boolean => COMMANDS.has(S
 function encodeIndexed(rom: Rom, sprite: number): IndexedSprite | undefined {
     if (!sprite) return undefined;
     try {
-        const c = maps.composeSprite(rom, maps.readSpriteInfo(rom, sprite));
+        const c = maps.trimSpritePixels(maps.composeSprite(rom, maps.readSpriteInfo(rom, sprite)));
         if (!c.width || !c.height) return undefined;
         const packed = new Uint8Array(Math.ceil(c.pixels.length / 2));
         for (let i = 0; i < c.pixels.length; i++) {

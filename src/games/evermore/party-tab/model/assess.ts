@@ -9,7 +9,7 @@ import type { FormId, PartyRules, PartySetup, Ring } from './setup';
 /** `vanilla` the game does it; `data` a change of tables; `code` new game code; `problem` does not play as set. */
 export type Level = 'vanilla' | 'data' | 'code' | 'problem';
 /** `play`: the built ROM has it, or leaves it out; unset when there is nothing to build. */
-export interface Note { level: Level; member: number | null; text: string; doc?: string; play?: boolean }
+export interface Note { level: Level; member: number | null; text: string; bullets?: string[]; doc?: string; play?: boolean }
 /** What a body lacks to be a party member: the Dog-form animations it has none for, and a second palette. */
 export interface FormFacts { name: string; missing: string[]; palettes: number }
 
@@ -20,8 +20,8 @@ const list = (words: string[]): string => (words.length < 2 ? words.join('') : w
 
 export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null): Note[] {
     const out: Note[] = [];
-    const add = (level: Level, member: number | null, text: string, doc?: string, play = level === 'data') => {
-        out.push({ level, member, text, doc, ...(level === 'code' || level === 'data' ? { play } : {}) });
+    const add = (level: Level, member: number | null, text: string, doc?: string, play = level === 'data', bullets?: string[]) => {
+        out.push({ level, member, text, ...(bullets ? { bullets } : {}), doc, ...(level === 'code' || level === 'data' ? { play } : {}) });
     };
     const theBoy = s.members.slice(0, partySize(s)).findIndex((m) => m.role === 'boy');
     const size = partySize(s), party = s.members.slice(0, size);
@@ -30,15 +30,26 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
     const theDog = size === 2 && !dogs ? 1 : party.findIndex((m) => m.role === 'dog');
 
     if (!boys) add('problem', null, 'Nobody is the Boy. The scripts move the Boy and wait for him hundreds of times, so the story would stop.', 'docs/2p/features.md');
-    if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera follows one of them, and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true);
+    if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera follows one of them, and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true, [
+        'Second player joins and leaves with a button',
+        'Both walk, fight, open ring menus, open doors, and set off step-ons',
+        'Camera follows one player; menus and text answer to whoever started them',
+        s.leash ? 'Off-screen player walks back on their own' : 'Off-screen player keeps control, unseen',
+    ]);
     if (s.players > 1 && (Object.keys(VANILLA_RULES) as (keyof PartyRules)[]).some((k) => s.rules[k] !== VANILLA_RULES[k])) add('code', null, 'Own rules for looting, ring menus or the partner button.', 'docs/2p/two-player-mode.md', true);
-    if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength, bite and sniffing. Scripts still see the Dog.", 'docs/2p/two-boys.md', true);
+    if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength, bite and sniffing. Scripts still see the Dog.", 'docs/2p/two-boys.md', true, [
+        "Uses the Boy's look with the Dog's strength, bite, and sniffing",
+        'Scripts still see the Dog',
+    ]);
     if (s.boyColors && boys) {
         const customBoy = !!party[theBoy]?.forms.some((f) => f !== BOY_FORM);
         add('data', theBoy, customBoy
             ? "P1's own colors on the chosen body: written into $90:AD0B so the body wears this palette."
             : "The Boy's own colors, in every act: written over his palettes (one without a weapon, one per kind of weapon), so each weapon keeps its colors. A dark room still darkens him as in the game.",
-            'knowledge: BOY_WEAPON_TABLE', true);
+            'knowledge: BOY_WEAPON_TABLE', true, customBoy ? undefined : [
+                'Written over his palettes (unarmed and per weapon)',
+                'Dark rooms still darken him as in the game',
+            ]);
     }
     const coloredDogActs = ACTS.filter((_, a) => s.dogColors?.[a]).map((a) => a.name);
     if (coloredDogActs.length && theDog >= 0) add('data', theDog, `The Dog's own colors in ${list(coloredDogActs)}: written over that act's Dog palette in bank $90.`, 'knowledge: dog_load_form', true);

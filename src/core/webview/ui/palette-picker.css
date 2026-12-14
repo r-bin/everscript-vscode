@@ -6,45 +6,10 @@
   min-width: 0;
 }
 
-.ui-pal-swatches,
-.ui-pal-row {
+.ui-pal-swatches {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(22px, 1fr));
   gap: var(--ui-s-1);
-}
-
-.ui-pal-swatches.has-locked {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ui-s-2);
-}
-
-.ui-pal-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ui-s-1);
-}
-
-.ui-pal-group.is-locked {
-  padding: var(--ui-s-2);
-  border: 1px dashed var(--ui-line-strong);
-  border-radius: var(--ui-r-sm);
-  background: var(--ui-bg-raised);
-}
-
-.ui-pal-group-h {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ui-s-1);
-  font-size: var(--ui-fs-xs);
-  font-weight: 600;
-  color: var(--ui-fg-dim);
-}
-
-.ui-pal-group-h.is-locked svg {
-  width: 11px;
-  height: 11px;
-  flex-shrink: 0;
 }
 
 .ui-pal-swatch,
@@ -63,9 +28,9 @@
 
 .ui-pal-swatch-locked {
   display: block;
-  border-style: dashed;
+  border-color: var(--ui-line);
   cursor: not-allowed;
-  filter: saturate(0.65);
+  filter: saturate(0.75);
 }
 
 .ui-pal-locked-slot {
@@ -79,19 +44,19 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   display: grid;
   place-items: center;
-  border-radius: var(--ui-r-sm);
-  background: color-mix(in srgb, var(--ui-bg) 82%, transparent);
   color: var(--ui-fg);
+  opacity: 0.72;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.75));
   pointer-events: none;
 }
 
 .ui-pal-lock-mark svg {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
 }
 
 .ui-pal-swatch:hover {

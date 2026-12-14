@@ -219,3 +219,30 @@ export function composeSprite(rom: Uint8Array, info: SpriteInfo): SpritePixels {
     }
     return { width, height, pixels, palettes, originX: -x0, originY: -y0 };
 }
+
+/** Crops transparent outer margins (`pixels <= 0`) from a composed sprite, adjusting `originX`/`originY`. */
+export function trimSpritePixels(s: SpritePixels): SpritePixels {
+    if (!s.width || !s.height) return s;
+    let x0 = s.width, y0 = s.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < s.height; y++) {
+        for (let x = 0; x < s.width; x++) {
+            if (s.pixels[y * s.width + x] <= 0) continue;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (x1 < x0) return s;
+    const width = x1 - x0 + 1, height = y1 - y0 + 1;
+    if (width === s.width && height === s.height) return s;
+    const pixels = new Int16Array(width * height);
+    const palettes = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+        const src = (y + y0) * s.width + x0;
+        const dst = y * width;
+        pixels.set(s.pixels.subarray(src, src + width), dst);
+        palettes.set(s.palettes.subarray(src, src + width), dst);
+    }
+    return { width, height, pixels, palettes, originX: s.originX - x0, originY: s.originY - y0 };
+}

@@ -569,4 +569,4 @@
 .pty-pane .pty-link { border: 0; background: none; padding: 0; color: var(--ui-link); }
 .pty-note-who { display: inline-flex; align-items: center; gap: var(--ui-s-1); font-size: var(--ui-fs-xs); font-weight: 600; }
 .pty-link:hover { text-decoration: underline; }
-.pty-note-text { margin: 0; color: var(--ui-fg); line-height: 1.4; }
+.pty-note-bullets { list-style: disc; margin: 0; padding-left: 16px; color: var(--ui-fg); line-height: 1.4; display: flex; flex-direction: column; gap: 2px; }

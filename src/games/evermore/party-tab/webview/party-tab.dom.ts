@@ -230,9 +230,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             query: palQuery,
             swatchTip: isBoyBody ? 'Body colors 1–11 (applies across all equipped weapons)' : 'Character colors 1–15',
             ...(isBoyBody ? {
-                editableLabel: 'Body (1–11)',
-                lockedLabel: 'Locked · weapon & outline (12–15)',
-                lockedTip: 'locked (weapon / sprite outline)',
+                lockedTip: 'locked (weapon & sprite outline; changes per equipped weapon)',
             } : {}),
             onFilterChange: (f) => { palFilter = f; },
             onQueryChange: (q) => { palQuery = q; },

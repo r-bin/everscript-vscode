@@ -222,7 +222,7 @@ export function renderPalettePicker(root: HTMLElement, opts: PalettePickerOption
     const lockedCount = totalCount - count;
     if (swatchesEl) {
         if (opts.swatchTip) swatchesEl.title = opts.swatchTip;
-        swatchesEl.classList.toggle('has-locked', lockedCount > 0);
+        swatchesEl.classList.remove('has-locked');
         const existing = swatchesEl.querySelectorAll<HTMLInputElement>('input[data-ui-pal-swatch]');
         const existingLocked = swatchesEl.querySelectorAll<HTMLInputElement>('input.ui-pal-swatch-locked');
         if (existing.length === count && existingLocked.length === lockedCount) {
@@ -232,37 +232,19 @@ export function renderPalettePicker(root: HTMLElement, opts: PalettePickerOption
             existingLocked.forEach((inp, idx) => {
                 inp.value = bgrToHex(opts.baseColors?.[count + idx] ?? 0);
             });
-            const edHead = swatchesEl.querySelector<HTMLElement>('[data-ui-pal-group="editable"] .ui-pal-group-h');
-            if (edHead) edHead.textContent = opts.editableLabel ?? `Editable (1–${count})`;
-            const lkHead = swatchesEl.querySelector<HTMLElement>('[data-ui-pal-group="locked"] .ui-pal-group-h span');
-            if (lkHead) lkHead.textContent = opts.lockedLabel ?? `Locked (${count + 1}–${totalCount})`;
         } else {
             const swatchInput = (i: number) =>
                 `<input type="color" class="ui-pal-swatch" data-ui-pal-swatch="${i}" value="${bgrToHex(opts.colors[i] ?? 0)}" aria-label="Color ${i + 1}" title="Color ${i + 1}">`;
-            if (lockedCount > 0) {
-                const edLabel = opts.editableLabel ?? `Editable (1–${count})`;
-                const lkLabel = opts.lockedLabel ?? `Locked (${count + 1}–${totalCount})`;
-                const lkTip = opts.lockedTip ?? 'locked';
-                const editableHtml = Array.from({ length: count }, (_, i) => swatchInput(i)).join('');
-                const lockedHtml = Array.from({ length: lockedCount }, (_, idx) => {
-                    const i = count + idx;
-                    return `<span class="ui-pal-locked-slot" title="${escHtml(`Color ${i + 1} — ${lkTip}`)}">` +
-                        `<input type="color" class="ui-pal-swatch-locked" value="${bgrToHex(opts.baseColors?.[i] ?? 0)}" disabled tabindex="-1" aria-label="Color ${i + 1} (locked)">` +
-                        `<span class="ui-pal-lock-mark" aria-hidden="true">${uiIconSvg('lock')}</span>` +
-                        `</span>`;
-                }).join('');
-                swatchesEl.innerHTML =
-                    `<div class="ui-pal-group" data-ui-pal-group="editable">` +
-                    `<div class="ui-pal-group-h">${escHtml(edLabel)}</div>` +
-                    `<div class="ui-pal-row">${editableHtml}</div>` +
-                    `</div>` +
-                    `<div class="ui-pal-group is-locked" data-ui-pal-group="locked">` +
-                    `<div class="ui-pal-group-h is-locked">${uiIconSvg('lock')}<span>${escHtml(lkLabel)}</span></div>` +
-                    `<div class="ui-pal-row">${lockedHtml}</div>` +
-                    `</div>`;
-            } else {
-                swatchesEl.innerHTML = Array.from({ length: count }, (_, i) => swatchInput(i)).join('');
-            }
+            const lkTip = opts.lockedTip ?? 'locked';
+            const editableHtml = Array.from({ length: count }, (_, i) => swatchInput(i)).join('');
+            const lockedHtml = Array.from({ length: lockedCount }, (_, idx) => {
+                const i = count + idx;
+                return `<span class="ui-pal-locked-slot" title="${escHtml(`Color ${i + 1} — ${lkTip}`)}">` +
+                    `<input type="color" class="ui-pal-swatch-locked" value="${bgrToHex(opts.baseColors?.[i] ?? 0)}" disabled tabindex="-1" aria-label="Color ${i + 1} (locked)">` +
+                    `<span class="ui-pal-lock-mark" aria-hidden="true">${uiIconSvg('lock')}</span>` +
+                    `</span>`;
+            }).join('');
+            swatchesEl.innerHTML = editableHtml + lockedHtml;
         }
     }
 

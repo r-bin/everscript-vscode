@@ -151,6 +151,11 @@ const LEVEL: Record<Level, string> = { problem: "Won't play", code: 'Code', data
 export const notesOf = (v: View): Note[] => assess(v.setup, (id) => formOf(v, id));
 export const leftOut = (v: View): number => notesOf(v).filter((n) => n.play === false).length;
 
+function noteBullets(n: Note): string[] {
+    if (n.bullets?.length) return n.bullets;
+    return n.text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+}
+
 function noteItemHtml(n: Note): string {
     const isLeftOut = n.play === false && n.level !== 'problem';
     const badgeCls = n.level === 'problem' ? 'problem' : isLeftOut ? 'out' : n.level;
@@ -159,9 +164,10 @@ function noteItemHtml(n: Note): string {
         ? ''
         : `<button type="button" class="pty-link pty-note-who" data-pty-member="${n.member}">${badge(n.member)}<span>${who(n.member)}</span></button>`;
     const tip = n.doc ? ` title="${esc(n.doc)}"` : '';
+    const bullets = noteBullets(n).map((b) => `<li>${esc(b)}</li>`).join('');
     return `<li class="pty-note"${tip}>` +
         `<div class="pty-note-head"><span class="pty-level pty-level-${badgeCls}">${badgeLabel}</span>${whoBtn}</div>` +
-        `<p class="pty-note-text">${esc(n.text)}</p>` +
+        `<ul class="pty-note-bullets">${bullets}</ul>` +
         '</li>';
 }
 
