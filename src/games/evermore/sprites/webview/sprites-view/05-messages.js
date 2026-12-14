@@ -20,7 +20,11 @@
     if (img) return img;
     if (typeof Image !== 'function') return null;
     img = new Image();
-    img.onload = function() { loadedImages[png] = img; drawFrame(); };
+      img.onload = function() {
+        loadedImages[png] = img;
+        drawFrame();
+        if (allFacingsMode && typeof drawAllFacingsFrame === 'function') drawAllFacingsFrame();
+      };
     img.src = png;
     return null;
   }
@@ -81,6 +85,10 @@
         // A new character or animation: the palette grid shows its frame, nothing selected.
         if (sideTab === 'palettes' && !recolourOnly) requestPaletteGrid();
         updateFrameUI();
+      } else if (data.command === 'spriteAnimationAllFacingsData') {
+        allFacingsData = data.data || null;
+        allTickElapsed = 0;
+        if (typeof renderAllFacingsGrid === 'function') renderAllFacingsGrid();
       } else if (data.command === 'paletteGridData') {
         renderPaletteGrid(data.grid || []);
       } else if (data.command === 'thumbsData') {

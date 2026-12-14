@@ -10,6 +10,9 @@
   var selectedCharId = 0;
   var selectedAnimKey = 'w_atk0';
   var selectedFacing = 8; // South: the direction tables move facing 8 down the screen
+  var allFacingsMode = false;
+  var allFacingsData = null;
+  var allTickElapsed = 0;
   var animScale = 3;
   var selectedWeaponId = -1;   // index into c.weapons (the Boy's weapon / the Dog's form); -1 = Default, the record as stored
   // A palette an animation loaded (command 0x4B): the game keeps it as the entity's home palette
@@ -46,6 +49,8 @@
 
   var canvas = document.getElementById('sp-canvas');
   var ctx = (canvas && typeof canvas.getContext === 'function') ? canvas.getContext('2d') : null;
+  var allGridEl = document.getElementById('sp-all-grid');
+  var btnAllFacings = document.getElementById('sp-btn-all-facings');
 
   var animSel = document.getElementById('sp-anim-sel');
   var scrubber = document.getElementById('sp-scrubber');

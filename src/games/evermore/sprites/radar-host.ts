@@ -5,7 +5,7 @@
 
 import * as vscode from 'vscode';
 import * as romReaders from '../rom-readers';
-import { renderAnimation, renderRawSprite, listPalettes, renderInPalettes, thumbFor } from '.';
+import { renderAnimation, renderAllFacings, renderRawSprite, listPalettes, renderInPalettes, thumbFor } from '.';
 import { assetRelations } from './asset-relations';
 import { missingRomText } from '../../../platform/roms/library';
 
@@ -27,6 +27,20 @@ const HANDLERS: Record<string, (msg: Message, ctx: Context) => void> = {
             ctx.post({ command: 'spriteAnimationData', animation: anim });
         } catch (err) {
             ctx.post({ command: 'spriteAnimationData', animation: null, error: errText(err) });
+        }
+    },
+    getSpriteAnimationAllFacings(msg, ctx) {
+        try {
+            const _ws  = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+            const romBuf = romReaders.loadRomBuffer(_ws, '');
+            if (!romBuf) {
+                ctx.post({ command: 'spriteAnimationAllFacingsData', data: null, error: missingRomText('evermore') });
+                return;
+            }
+            const data = renderAllFacings(romBuf, msg.characterId, msg.animOpt);
+            ctx.post({ command: 'spriteAnimationAllFacingsData', data });
+        } catch (err) {
+            ctx.post({ command: 'spriteAnimationAllFacingsData', data: null, error: errText(err) });
         }
     },
     getPaletteGrid(msg: Message, ctx: Context) {

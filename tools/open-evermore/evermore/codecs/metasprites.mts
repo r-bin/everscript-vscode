@@ -176,7 +176,10 @@ export const metaspritesCodec: Codec = {
     defaultName: id => `frame_${String(id).padStart(4, '0')}`,
 
     canonical(path, bytes) {
-        if (path === `${DIR}/${ENUM}`) return [path, bytes];
+        if (path === `${DIR}/${ENUM}`) {
+            const v = JSON.parse(readText(bytes)) as { names?: (string | null)[] };
+            return [path, json({ names: (v.names ?? []).filter((n): n is string => typeof n === 'string').sort() })];
+        }
         const v = JSON.parse(readText(bytes)) as MetaspriteJson;
         return [path, json(v)];
     },

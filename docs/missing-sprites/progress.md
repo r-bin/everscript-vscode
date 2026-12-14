@@ -1,0 +1,35 @@
+# Missing sprites: progress
+
+Back to [README.md](README.md). Update this page whenever a reconstruction changes state.
+
+Legend: 🟩 tested and working (all 4 gates passed) · 🟨 in progress / previewed / compiled, awaiting final review or in-game polish · 🟥 open · — not applicable
+
+`✦` marks AI-reconstructed entries.
+
+## 1. Act 0 Dog — Ever Pupper (`characters/dog_forms/act0.json`)
+
+Dossier: [ever-pupper.md](ever-pupper.md).
+
+| Item | Target facing | Frames | Info score | Tile budget | Preview | Compiled (OE) | In-game | Status | Notes |
+|---|---|---:|---:|---|---|---|---|---|---|
+| `act0_idle` ✦ | North | 1 | 9/10 | `2L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | Vanilla `south` reuses `north` (`act0_idle_north_0`, visually South) |
+| `act0_walk` ✦ | North | 4 | 9/10 | `2L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | Vanilla `south` reuses `north` (`act0_walk_north_0..3`, visually South) |
+| `act0_bark` ✦ | North + wire `slot_14` | 2 (1 new + idle) | 8.5/10 | `2L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | Vanilla `south` reuses `north` (`act0_bark_north_1`, visually South); `act0.json` `slot_14` points to Act 1 `bark` |
+| `act0_run` ✦ | South | 4 | 8/10 | `2L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | Vanilla `north` is visually North; `south` currently `{ "same_as": "east" }`! |
+| `dog_forms/act0` `menu_sprite` | West (existing) | 0 new | 9/10 | 0 new | 🟩 | 🟩 | 🟨 | 🟨 | Vanilla `menu_sprite` is `null`; wire existing `dog/act0_idle_west_0` |
+| `act0_eating` | North & South | 2 each | 7/10 | `2L+4S` / `2L+0S` | 🟥 | 🟥 | 🟥 | 🟥 | Low priority: Podunk intro cutscene plays horizontally; `north`/`west` visually W, `east`/`south` visually E |
+| `idle_wait` (`sit`) | N, S, E, W | 1–2 each | 7/10 | `2L+4S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/sit` |
+| `steered_still` (`sleep`) | `any` | 2 | 7/10 | `3L+4S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/sleep` |
+| `sniff` (`slot_9`) | N, E, S, W | 2–6 | 7/10 | `2L+4S`–`4L+3S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/slot_9` |
+| `sniff_look_around` (`slot_10`) | N, E, S, W | 6 | 7/10 | `2L+4S`–`5L+5S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/slot_10` |
+| `knockback` | N, E, S, W | 1 each | 6.5/10 | `3L+2S`–`6L+4S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/knockback` |
+| `slot_3` | N, E, S, W | 1 each | 6.5/10 | `1L+5S`–`4L+0S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/slot_3` |
+| `attack_0..3` | N, E, S, W | 5–6 each | 6/10 | `2L+4S`–`5L+8S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/attack_0` |
+| `idle_wait_2` (`slot_13`) | N, S | 2 each | 6/10 | `2L+5S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/slot_13` |
+
+## 2. Log
+
+| Date | What |
+|---|---|
+| 2026-12-14 | Audited `characters/dog_forms/act0.json`, all `act0_*` animations, metasprite bounds, and `dog_act0` palette against `act1`–`act4`. Created dossier and tracker. |
+| 2026-12-14 | Synthesized 10 Ever Pupper frames (`act0_idle` N, `act0_walk` N0..3, `act0_bark` N1, `act0_run` S0..3) at `2L+0S` in `dog_act0` palette; compiled via Open Evermore (`0` errors, `0` warnings, round-trip passed); verified 4/4 unique facings decoded from compiled ROM and booted 900 frames into Podunk (`0x61`). |

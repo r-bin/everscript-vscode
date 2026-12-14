@@ -27,14 +27,23 @@ export interface SpriteBlockPixels {
     pixels: Uint8Array;
 }
 
-const LARGE = { table: 0xec0000, bank: 0xd9, bytes: 128 };
-const SMALL = { table: 0xd80000, bank: 0xd1, bytes: 32 };
+const LARGE = { table: 0xec0000, reader: 0x809751, bank: 0xd9, bytes: 128 };
+const SMALL = { table: 0xd80000, reader: 0x80a50b, bank: 0xd1, bytes: 32 };
 const GROUP = 16;
+
+function blockTable(rom: Uint8Array, large: boolean): number {
+    const t = large ? LARGE : SMALL;
+    const off = (t.reader & 0x3fffff) + 3;
+    if (rom.length > off && busU8(rom, t.reader) === 0xbf) {
+        return (busU16(rom, t.reader + 1) | (busU8(rom, t.reader + 3) << 16)) >>> 0;
+    }
+    return t.table;
+}
 
 /** A block's bytes, decompressed as $80:9742 / $80:A4FC do. */
 function blockBytes(rom: Uint8Array, index: number, large: boolean): Uint8Array {
     const t = large ? LARGE : SMALL;
-    const e = t.table + 3 * index;
+    const e = blockTable(rom, large) + 3 * index;
     const hi = busU8(rom, e + 2);
     let p = (((t.bank + (hi & 0x7f)) << 16) | busU16(rom, e)) >>> 0;
     const out = new Uint8Array(t.bytes);

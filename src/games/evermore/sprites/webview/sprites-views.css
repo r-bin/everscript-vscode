@@ -188,3 +188,98 @@
 .sp-flag-pop label:hover { background: var(--vscode-list-hoverBackground, #2a2d2e); }
 .sp-flag-pop code { opacity: 0.7; font-size: 11px; }
 .sp-flag-note { font-size: 10px; opacity: 0.55; padding: 4px 10px 2px; border-top: 1px solid rgba(255,255,255,0.08); margin-top: 4px; }
+
+/* ── All-Directions 3x3 Compass Grid ── */
+.sp-facing-all { font-size: 10px; letter-spacing: 0.02em; }
+.sp-stage.sp-stage-all .sp-stage-hud { display: none; }
+#sp-canvas[hidden], .sp-all-grid[hidden] { display: none; }
+.sp-all-grid {
+  position: absolute;
+  inset: 8px 8px 8px 168px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-all-cell, .sp-all-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--vscode-sideBar-background);
+  border: 1px solid var(--vscode-panel-border);
+  color: var(--vscode-editor-foreground);
+  text-align: left;
+  box-sizing: border-box;
+}
+.sp-all-cell { cursor: pointer; font-family: var(--vscode-font-family); }
+.sp-all-cell:hover {
+  background: var(--vscode-list-hoverBackground);
+  border-color: var(--vscode-focusBorder);
+}
+.sp-all-cell:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+.sp-all-cell.is-shared { border-color: var(--vscode-editorWarning-foreground); }
+.sp-all-cell.is-empty { border-color: var(--vscode-errorForeground); border-style: dashed; }
+.sp-all-cell.is-rounded, .sp-all-cell.is-omni { border-style: dashed; }
+.sp-all-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  flex: none;
+}
+.sp-all-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--vscode-panel-border);
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+.sp-all-badge.is-shared {
+  border-color: var(--vscode-editorWarning-foreground);
+  color: var(--vscode-editorWarning-foreground);
+}
+.sp-all-badge.is-empty {
+  border-color: var(--vscode-errorForeground);
+  color: var(--vscode-errorForeground);
+}
+.sp-all-canvas-wrap {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.sp-all-canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+.sp-all-foot {
+  flex: none;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 10px;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-all-center {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  background: var(--vscode-editor-background);
+}
+.sp-all-center.is-warn { border-color: var(--vscode-editorWarning-foreground); }
+.sp-all-center-title { font-size: 12px; font-weight: 600; }
+.sp-all-center-warn { font-size: 11px; font-weight: 600; color: var(--vscode-editorWarning-foreground); }
+.sp-all-center-ok { font-size: 11px; color: var(--vscode-testing-iconPassed); }
+.sp-all-center-sub { font-family: var(--vscode-editor-font-family, monospace); font-size: 10px; color: var(--vscode-descriptionForeground); }
+.sp-all-empty { grid-column: 1 / -1; grid-row: 1 / -1; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--vscode-descriptionForeground); }

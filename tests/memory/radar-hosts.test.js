@@ -44,7 +44,7 @@ console.log('radar hosts:');
 test('the map editor claims its commands and nothing else', () => {
     for (const c of ['requestRoomTiles', 'requestFamilyCatalogue', 'mapExportRom', 'requestDeco', 'exportRoomPng']) assert.ok(editor.handlesEditorMessage(c), c);
     for (const c of ['goToLine', 'getThumbs', 'hasOwnProperty', 'constructor']) assert.ok(!editor.handlesEditorMessage(c), c);
-    for (const c of ['getSpriteAnimation', 'getPaletteGrid', 'getThumbs', 'getRawSprite']) assert.ok(sprites.handlesSpritesMessage(c), c);
+    for (const c of ['getSpriteAnimation', 'getSpriteAnimationAllFacings', 'getPaletteGrid', 'getThumbs', 'getRawSprite']) assert.ok(sprites.handlesSpritesMessage(c), c);
     assert.ok(!sprites.handlesSpritesMessage('requestRoomTiles'));
 });
 

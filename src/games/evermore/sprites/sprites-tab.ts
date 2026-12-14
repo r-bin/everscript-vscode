@@ -61,6 +61,7 @@ function buildSpritesTabHtml(): string {
           <div class="sp-stage-col">
             <div class="sp-stage" id="sp-stage">
               <canvas id="sp-canvas" width="320" height="320"></canvas>
+              <div class="sp-all-grid" id="sp-all-grid" hidden></div>
               <!-- Stage overlay: facing and overlay toggles, floating over the map -->
           <div class="sp-controls sp-stage-overlay">
             <div class="sp-controls-title">Facing</div>
@@ -69,7 +70,7 @@ function buildSpritesTabHtml(): string {
               <button class="sp-facing-btn" data-facing="0" title="N (0)">N</button>
               <button class="sp-facing-btn" data-facing="2" title="NE (2)">NE</button>
               <button class="sp-facing-btn" data-facing="12" title="W (12)">W</button>
-              <span class="sp-compass-mid"></span>
+              <button class="sp-facing-btn sp-facing-all" id="sp-btn-all-facings" title="Show all 8 directions at once to spot missing, duplicated, or non-directional facings">All</button>
               <button class="sp-facing-btn" data-facing="4" title="E (4)">E</button>
               <button class="sp-facing-btn" data-facing="10" title="SW (10)">SW</button>
               <button class="sp-facing-btn sp-active" data-facing="8" title="S (8)">S</button>

@@ -61,6 +61,19 @@ function resolveExternalScript(rom: Rom, animRec: number, facing: number) {
     return facingScript(rom, animRec, facing);
 }
 
+function resolveAnimRecord(rom: Rom, characterId: number, opt: AnimArg | undefined): number {
+    if (!opt || typeof opt !== 'object') {
+        const field = typeof opt === 'number' ? opt : 0x32;
+        return Number.isInteger(characterId) ? read16At(rom, 0x8eb678 + characterId * 74 + field) : 0;
+    }
+    if (opt.animRec) return opt.animRec;
+    if (Number.isInteger(characterId)) {
+        const field = opt.offset ?? 0x32;
+        return read16At(rom, 0x8eb678 + characterId * 74 + field);
+    }
+    return 0;
+}
+
 /** The script an animation option plays at a facing. */
 function resolveScript(rom: Rom, characterId: number, animOpt: AnimArg, facing: number): number {
     if (typeof animOpt === 'string' || typeof animOpt === 'number') {
@@ -499,4 +512,5 @@ function distinctStrikes(frames: VmFrame[]) {
     return out;
 }
 
-export { renderAnimation, resolveExternalScript };
+export { renderAnimation, resolveExternalScript, resolveScript, attackFacing, resolveAnimRecord };
+export type { AnimOpt, AnimArg };

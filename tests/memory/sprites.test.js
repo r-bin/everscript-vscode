@@ -12,6 +12,7 @@ const {
     CHARACTER_COUNT,
     CHARACTER_TABLE,
     renderAnimation,
+    renderAllFacings,
     getRawSpriteIndex,
     renderRawSprite,
     buildSpritesTabHtml,
@@ -58,6 +59,8 @@ test('buildSpritesTabHtml produces expected DOM containers', () => {
     assert(html.includes('id="sp-chk-body"'));
     assert(html.includes('id="sp-chk-hurt"'));
     assert(html.includes('id="sp-chk-strike"'));
+    assert(html.includes('id="sp-btn-all-facings"'));
+    assert(html.includes('id="sp-all-grid"'));
 });
 
 if (!rom) {
@@ -669,6 +672,31 @@ if (rom) {
         assert(anim.script.length > 10);
         const addrs = new Set(anim.script.map(l => l.address));
         assert(anim.frames.every(f => f.lines.every(a => addrs.has(a))));
+    });
+
+    test('renderAllFacings detects Act 0 shared facings vs Act 1 unique cardinals and 1-way sleep', () => {
+        const dog = readCharacter(rom, 1);
+        const act0 = dog.weapons[4]; // Act 0 (Podunk)
+        const idle0 = renderAllFacings(rom, 1, act0.anims.find(a => a.key === 'd_slot0'));
+        assert.strictEqual(idle0.facingMode, '4_way');
+        assert.deepStrictEqual(idle0.duplicateGroups, [['N', 'S']]);
+        assert.strictEqual(idle0.facings.find(f => f.name === 'N').status, 'shared');
+        assert.strictEqual(idle0.facings.find(f => f.name === 'S').status, 'shared');
+        assert.strictEqual(idle0.facings.find(f => f.name === 'NE').status, 'rounded');
+
+        const run0 = renderAllFacings(rom, 1, act0.anims.find(a => a.key === 'd_slot2'));
+        assert.deepStrictEqual(run0.duplicateGroups, [['E', 'S']]);
+
+        const act1 = dog.weapons[0]; // Act 1 (Prehistoria)
+        const stand1 = renderAllFacings(rom, 1, act1.anims.find(a => a.key === 'd_slot0'));
+        assert.strictEqual(stand1.facingMode, '4_way');
+        assert.deepStrictEqual(stand1.duplicateGroups, []);
+        for (const dir of ['N', 'E', 'S', 'W']) assert.strictEqual(stand1.facings.find(f => f.name === dir).status, 'unique');
+        assert.strictEqual(stand1.facings.find(f => f.name === 'NW').status, 'rounded');
+
+        const sleep1 = renderAllFacings(rom, 1, act1.anims.find(a => a.key === 'd_slot11'));
+        assert.strictEqual(sleep1.facingMode, 'any');
+        assert(sleep1.facings.every(f => f.status === 'omni'));
     });
 }
 

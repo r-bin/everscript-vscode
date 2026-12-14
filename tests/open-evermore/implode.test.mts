@@ -7,6 +7,7 @@ import type { Codec, Item } from '../../tools/open-evermore/codec.mts';
 import { ENUM, enumFile, resolveEnum } from '../../tools/open-evermore/enum.mts';
 import { explode } from '../../tools/open-evermore/explode.mts';
 import { implode } from '../../tools/open-evermore/implode.mts';
+import { allocate } from '../../tools/open-evermore/layout.mts';
 import { plan } from '../../tools/open-evermore/layouts.mts';
 import { json, readText, sha1 } from '../../tools/open-evermore/tree.mts';
 import type { Tree } from '../../tools/open-evermore/tree.mts';
@@ -193,6 +194,23 @@ test('check-only validates and places without building', () => {
 test('resolveEnum is the same step implode uses', () => {
     const ids = resolveEnum('things/_enum.json', fresh().get('things/_enum.json'), new Set(NAMES), new (class { list = []; error() {} warning() {} info() {} } as any)());
     assert.deepStrictEqual(Object.fromEntries(ids!), { alpha: 0, beta: 1, gamma: 2, delta: 3 });
+});
+
+test('stable allocate evicts a movable homed item into extra space when a constrained new item needs its bank', () => {
+    const pool = [{ start: 0x0A0000, end: 0x0A0100 }];
+    const extra = [{ start: 0x300000, end: 0x300200 }];
+    const pinned: Item = { key: 'meta/pinned', file: 'meta/pinned.json', bytes: new Uint8Array(0xC0), rule: { above: 0x0A0000, below: 0x0A00C0 } };
+    const movable: Item = { key: 'tiles/movable', file: 'tiles/movable.bin', bytes: new Uint8Array(0x40), rule: { noCrossBank: true } };
+    const added: Item = { key: 'meta/added', file: 'meta/added.json', bytes: new Uint8Array(0x30), rule: { above: 0x0A0000, below: 0x0B0000, noCrossBank: true } };
+    const homes = new Map([
+        ['meta/pinned', { key: 'meta/pinned', at: 0x0A0000, length: 0xC0, sha1: 'a' }],
+        ['tiles/movable', { key: 'tiles/movable', at: 0x0A00C0, length: 0x40, sha1: 'b' }],
+    ]);
+    const res = allocate([pinned, movable, added], pool, extra, homes);
+    assert.deepStrictEqual(res.failed, []);
+    assert.strictEqual(res.at.get('meta/pinned'), 0x0A0000);
+    assert.strictEqual(res.at.get('tiles/movable'), 0x300000);
+    assert.strictEqual(res.at.get('meta/added'), 0x0A00C0);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -153,6 +153,24 @@ class Free {
         return out;
     }
     firstFit(len: number, rule: Rule): number { return this.options(len, rule)[0] ?? -1; }
+    give(pieces: Span[]): void {
+        if (!pieces.length) return;
+        this.spans = normalise([...this.spans, ...pieces]);
+    }
+    firstFitOutside(len: number, rule: Rule, lo: number, hi: number): number {
+        if (rule.maxSize !== undefined && len > rule.maxSize) return -1;
+        for (const s of this.spans) {
+            let from = s.start;
+            while (from + len <= s.end) {
+                const at = fitIn(s, len, rule, from);
+                if (at < 0) break;
+                if (at + len <= lo || at >= hi) return at;
+                if (hi <= s.start || hi >= s.end) break;
+                from = hi;
+            }
+        }
+        return -1;
+    }
     randomFit(len: number, rule: Rule, next: () => number): number {
         const options = this.options(len, rule);
         return options.length ? options[Math.floor(next() * options.length)] : -1;
@@ -178,13 +196,37 @@ export function allocate(items: Item[], pool: Span[], extra: Span[], homes: Map<
 
     const tight = (i: Item) => i.rule.bankOffset !== undefined ? 0 : (i.rule.above !== undefined && i.rule.below !== undefined && i.rule.below - i.rule.above <= BANK) ? 1 : i.rule.pageOffset !== undefined ? 2 : 3;
     if (seed === undefined) {
+        const placedHomed: { item: Item; at: number; pieces: Span[] }[] = [];
         for (const item of homed) {
             const { at: home, length } = homes.get(item.key)!;
             const fits = item.rule.window ? inWindow(item.rule.window, home) : fitIn({ start: home, end: home + item.bytes.length }, item.bytes.length, item.rule) === home;
             const ok = item.bytes.length <= length && fits && place(item, home);
-            if (!ok) rest.push(item);
+            if (ok) {
+                if (!item.rule.window && item.rule.bankOffset === undefined) {
+                    placedHomed.push({ item, at: home, pieces: piecesOf(item, home) });
+                }
+            } else rest.push(item);
         }
-        for (const item of [...rest].sort((a, b) => tight(a) - tight(b))) if (!place(item, free.firstFit(item.bytes.length, item.rule))) failed.push(item);
+        for (const item of [...rest].sort((a, b) => tight(a) - tight(b))) {
+            if (place(item, free.firstFit(item.bytes.length, item.rule))) continue;
+            const lo = item.rule.above ?? 0, hi = item.rule.below ?? Infinity;
+            let placed = false;
+            if (lo > 0 || hi < Infinity) {
+                const candidates = placedHomed
+                    .filter(c => c.pieces.some(p => p.end > lo && p.start < hi))
+                    .sort((a, b) => b.item.bytes.length - a.item.bytes.length);
+                for (const cand of candidates) {
+                    const dest = free.firstFitOutside(cand.item.bytes.length, cand.item.rule, lo, hi);
+                    if (dest < 0 || !free.take(piecesOf(cand.item, dest))) continue;
+                    free.give(cand.pieces);
+                    at.set(cand.item.key, dest);
+                    cand.at = dest;
+                    cand.pieces = piecesOf(cand.item, dest);
+                    if (place(item, free.firstFit(item.bytes.length, item.rule))) { placed = true; break; }
+                }
+            }
+            if (!placed) failed.push(item);
+        }
     } else {
         const next = rng(seed);
         const spans = normalise(pool);

@@ -6,6 +6,7 @@
       b.classList.add('sp-active');
       animScale = parseInt(b.dataset.scale);
       drawFrame();
+      if (allFacingsMode && typeof drawAllFacingsFrame === 'function') drawAllFacingsFrame();
     });
   });
 
@@ -73,6 +74,10 @@
 
     var snesTickMs = (1000 / 60) / playbackSpeed;
     tickCounter += delta / snesTickMs;
+    if (allFacingsMode && allFacingsData && typeof drawAllFacingsFrame === 'function') {
+      allTickElapsed += delta / snesTickMs;
+      drawAllFacingsFrame();
+    }
 
     var curFrame = currentAnimData.frames[currentFrameIdx];
     var holdTicks = curFrame && curFrame.ticks > 0 ? curFrame.ticks : 1;

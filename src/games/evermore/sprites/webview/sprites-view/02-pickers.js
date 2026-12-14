@@ -215,6 +215,13 @@
         animOpt: animOpt,
         facing: selectedFacing,
       });
+      if (allFacingsMode) {
+        vsApi.postMessage({
+          command: 'getSpriteAnimationAllFacings',
+          characterId: selectedCharId,
+          animOpt: animOpt,
+        });
+      }
     }
   }
 
@@ -238,8 +245,10 @@
     });
   }
 
-  document.querySelectorAll('.sp-facing-btn').forEach(function(b) {
+  document.querySelectorAll('.sp-facing-btn[data-facing]').forEach(function(b) {
     b.addEventListener('click', function() {
+      allFacingsMode = false;
+      if (typeof syncAllFacingsVisibility === 'function') syncAllFacingsVisibility();
       document.querySelectorAll('.sp-facing-btn').forEach(function(x) { x.classList.remove('sp-active'); });
       b.classList.add('sp-active');
       selectedFacing = parseInt(b.dataset.facing);
@@ -248,3 +257,16 @@
       loadCurrentAnimation();
     });
   });
+
+  if (btnAllFacings) {
+    btnAllFacings.addEventListener('click', function() {
+      allFacingsMode = !allFacingsMode;
+      document.querySelectorAll('.sp-facing-btn').forEach(function(x) {
+        if (x === btnAllFacings) x.classList.toggle('sp-active', allFacingsMode);
+        else x.classList.toggle('sp-active', !allFacingsMode && parseInt(x.dataset.facing, 10) === selectedFacing);
+      });
+      if (typeof syncAllFacingsVisibility === 'function') syncAllFacingsVisibility();
+      if (allFacingsMode) loadCurrentAnimation();
+      else drawFrame();
+    });
+  }
