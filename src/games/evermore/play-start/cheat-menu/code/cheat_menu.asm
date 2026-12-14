@@ -86,6 +86,8 @@ TITLE_VRAM = $0C00
 TITLE_W = 13                ; in tiles
 TITLE_H = 3
 TITLE_TOP = 7               ; the first line, pixels below the window's top
+TITLE_ROW = 1               ; its first tile on screen
+TITLE_COLUMN = 3
 TITLE_BYTES = (TITLE_W*TITLE_H)*TILE_2BPP_BYTES
 LIST_PIXELS = $7FA300       ; column by column: LIST_H tiles of a column, SLOT_BYTES a slot
 LIST_VRAM = $0D80
@@ -101,8 +103,31 @@ DESC_VRAM = $1B80
 DESC_W = 28
 DESC_H = 4
 DESC_TOP = 2
+DESC_ROW = 23
+DESC_COLUMN = 2
 DESC_BYTES = (DESC_W*DESC_H)*TILE_2BPP_BYTES
 SCRATCH_VRAM = VRAM_SPARE   ; text is printed here, then uploaded whole
+LETTER_SPACE = 4            ; Window.space: pixels a space
+; The frames around the list and the description (window_box_frame_render), in tiles: column, row, width, height.
+LIST_BOX_X = 1
+LIST_BOX_Y = 6
+LIST_BOX_W = 30
+LIST_BOX_H = 16
+DESC_BOX_X = 1
+DESC_BOX_Y = 22
+DESC_BOX_W = 30
+DESC_BOX_H = 6              ; two lines
+; A window's layout, as cm_open_window reads it (cm_title_layout, cm_list_layout, cm_desc_layout).
+struct WindowLayout 0
+    .left: skip 2           ; Window.left
+    .top: skip 2
+    .row: skip 2
+    .column: skip 2
+    .pixels: skip 2
+    .vram: skip 2
+    .width: skip 1          ; a byte each
+    .height: skip 1
+endstruct
 
 ; The frame layer's map: WINDOW_MAP (WRAM) is uploaded to WINDOW_MAP_VRAM.
 LIST_MAP = WINDOW_MAP+(((LIST_ROW*32)+LIST_COLUMN)*2) ; the list window's first tile in it
@@ -149,6 +174,8 @@ PRESSES = PAD_B|PAD_Y|PAD_START|PAD_A|PAD_X|PAD_L|PAD_R ; acted on once a press 
 MONEY_MAX = 999999
 MONEY_STEP = 100
 HP_STEP = 10
+REPEAT_FIRST = 15           ; frames before a held direction repeats
+REPEAT_EVERY = 5            ; ... and between repeats
 
 ; --- opening: replaces the field loop's `jsl per_frame_field_tick` ---
 cheat_menu_hook:
@@ -276,23 +303,23 @@ cm_init_slot:
     bcc cm_init_slot
     lda.w #!ROWS
     sta.w Rows.spare
-    lda.w #1                            ; list box: column 1, row 6, 30 × 16
+    lda.w #LIST_BOX_X
     sta.b BOX_X
-    lda.w #6
+    lda.w #LIST_BOX_Y
     sta.b BOX_Y
-    lda.w #30
+    lda.w #LIST_BOX_W
     sta.b BOX_W
-    lda.w #16
+    lda.w #LIST_BOX_H
     sta.b BOX_H
     jsl window_box_frame_render
     rep #$30
-    lda.w #1                            ; description box: column 1, row 22, 30 × 6 (two lines)
+    lda.w #DESC_BOX_X
     sta.b BOX_X
-    lda.w #22
+    lda.w #DESC_BOX_Y
     sta.b BOX_Y
-    lda.w #30
+    lda.w #DESC_BOX_W
     sta.b BOX_W
-    lda.w #6
+    lda.w #DESC_BOX_H
     sta.b BOX_H
     jsl window_box_frame_render
     jsl dialogue_window_vram_blit_fullscreen
@@ -327,31 +354,31 @@ cm_init_page:
     jsr.w cm_page_enter
     rts
 
-; Y = a Window, X = the offset of its layout: 7 words (left, top, row, column, pixels, VRAM, width | height·256)
+; Y = a Window, X = the offset of its WindowLayout from cm_title_layout
 cm_open_window:
-    lda.l cm_title_layout,x
+    lda.l cm_title_layout+WindowLayout.left,x
     sta.w Window.left,y
-    lda.l cm_title_layout+2,x
+    lda.l cm_title_layout+WindowLayout.top,x
     sta.w Window.top,y
-    lda.l cm_title_layout+4,x
+    lda.l cm_title_layout+WindowLayout.row,x
     sta.w Window.row,y
-    lda.l cm_title_layout+6,x
+    lda.l cm_title_layout+WindowLayout.column,x
     sta.w Window.column,y
-    lda.l cm_title_layout+8,x
+    lda.l cm_title_layout+WindowLayout.pixels,x
     sta.w Window.pixels,y
-    lda.l cm_title_layout+10,x
+    lda.l cm_title_layout+WindowLayout.vram,x
     sta.w Window.vram,y
-    lda.l cm_title_layout+12,x
+    lda.l cm_title_layout+WindowLayout.width,x
     and.w #$00FF
     sta.w Window.width,y
-    lda.l cm_title_layout+13,x
+    lda.l cm_title_layout+WindowLayout.height,x
     and.w #$00FF
     sta.w Window.height,y
     asl a
     asl a
     asl a
     sta.w Window.pixel_height,y
-    lda.w #4
+    lda.w #LETTER_SPACE
     sta.w Window.space,y
     lda.w #1                            ; as the game's option screens
     sta.w Window.mode_06,y
@@ -371,9 +398,9 @@ cm_open_window:
 ; --- the frame loop ---
 cm_loop:
     stz.w Menu.pending
-    lda.w #15                           ; frames before a held direction repeats (then every 5)
+    lda.w #REPEAT_FIRST
     sta.w REPEAT_DELAY
-    lda.w #5
+    lda.w #REPEAT_EVERY
     sta.w REPEAT_RATE
     lda.w #$FFFF                        ; forget the buttons that opened the screen
     jsl joypad_acknowledge_or_clear_buttons
@@ -2320,11 +2347,11 @@ cm_tab_items:
     dw RING_ITEM_COLLAR                 ; party: a collar
 ; windows: left margin, top margin, tile row, tile column, pixels (bank $7F), VRAM, width | height·256
 cm_title_layout:
-    dw 0, TITLE_TOP, 1, 3, TITLE_PIXELS&$FFFF, TITLE_VRAM, TITLE_W|(TITLE_H<<8)
+    dw 0, TITLE_TOP, TITLE_ROW, TITLE_COLUMN, TITLE_PIXELS&$FFFF, TITLE_VRAM, TITLE_W|(TITLE_H<<8)
 cm_list_layout:
     dw 0, 0, LIST_ROW, LIST_COLUMN, LIST_PIXELS&$FFFF, LIST_VRAM, LIST_W|(LIST_H<<8)
 cm_desc_layout:
-    dw 0, DESC_TOP, 23, 2, DESC_PIXELS&$FFFF, DESC_VRAM, DESC_W|(DESC_H<<8)
+    dw 0, DESC_TOP, DESC_ROW, DESC_COLUMN, DESC_PIXELS&$FFFF, DESC_VRAM, DESC_W|(DESC_H<<8)
 ; the titles: the game's own strings where it has one
 cm_t_title:
     dl cm_s_weapons

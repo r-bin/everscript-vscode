@@ -19,10 +19,14 @@ struct Body BODY_RAM
     .slid: skip 2           ; not 0: this swing has been through the attack's poses once
 endstruct                   ; ends at BODY_RAM_END
 
-; A body in this bank: +0 palette, +2 how many standing poses, +4 how many walking ones, +6 and +8
-; picture banks (high byte, as the bank word is read one byte low), +10 a byte per pose, then the poses.
-BANKS = 6
-POSES = 10
+; A body in this bank (boy-body.ts writes them):
+struct BodyRecord 0
+    .palette: skip 2
+    .standing: skip 2       ; how many standing poses
+    .walking: skip 2        ; how many walking ones
+    .banks: skip 4          ; its two picture banks, each in a high byte (the bank word is read one byte low)
+    .poses:                 ; a byte per pose, then the pictures
+endstruct
 SECOND_BANK = $0080     ; a pose byte: bit 7, its pictures lie in the second bank
 PICTURE = $007F         ; the rest: which of the body's pictures
 ; From boy-body.ts (`layoutOf`), as many bodies get fewer poses: per facing the standing ones, then at
@@ -59,12 +63,12 @@ body_picture:           ; a new picture of the Boy: the script went one step on
     bne body_attacks
     bit.w #ACT_WALK|ACT_RUN
     bne body_walks
-    lda.l !BODY_BANK+2,x
+    lda.l !BODY_BANK+BodyRecord.standing,x
     tax
     lda.w #0
     bra body_kind
 body_walks:
-    lda.l !BODY_BANK+4,x
+    lda.l !BODY_BANK+BodyRecord.walking,x
     tax
     lda.w #WALKS
     bra body_kind
@@ -99,7 +103,7 @@ body_pose:
     adc.w Body.step
     adc.w Body.at
     tax
-    lda.l !BODY_BANK+POSES,x
+    lda.l !BODY_BANK+BodyRecord.poses,x
     sta.w Body.pose
     and.w #SECOND_BANK
     beq body_bank
@@ -108,10 +112,10 @@ body_bank:
     clc
     adc.w Body.at
     tax
-    lda.l !BODY_BANK+BANKS,x
+    lda.l !BODY_BANK+BodyRecord.banks,x
     sta.w Character.picture+1,y ; the bank, as the high byte of the word one below it
     ldx.w Body.at
-    lda.l !BODY_BANK+BANKS,x
+    lda.l !BODY_BANK+BodyRecord.banks,x
     sta.w Character.picture2+1,y
     lda.w Body.pose
     and.w #PICTURE
@@ -163,7 +167,7 @@ body_swings:
     adc.w Body.step
     adc.w Body.at
     tax
-    lda.l !BODY_BANK+POSES+STEPS,x
+    lda.l !BODY_BANK+BodyRecord.poses+STEPS,x
     and.w #$00FF
     beq body_ticked
     clc
@@ -215,7 +219,7 @@ walk_moves:
     clc
     adc.w Body.at
     tax
-    lda.l !BODY_BANK+POSES+WALK_STEP,x
+    lda.l !BODY_BANK+BodyRecord.poses+WALK_STEP,x
     and.w #$00FF
     beq walk_none
     clc

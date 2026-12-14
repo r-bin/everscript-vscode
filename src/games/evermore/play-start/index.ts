@@ -63,7 +63,7 @@ export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly Scr
 const INTRO_SKIP_GATE = 0x92e4ab;
 export function letStartSkipIntro(rom: Uint8Array): void {
     patch(rom, INTRO_SKIP_GATE, [0x08, 0x85, 0x92, 0x04, 0x0c, 0x00], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00]);
-    notePiece({ kind: 'data', at: INTRO_SKIP_GATE + 4, bytes: [0x00, 0x00], org: 'org SCRIPT_SKIP_INTRO_GATE+4', lines: ["    dw 0                                        ; the jump's distance: 0 lands on the next command"],
+    notePiece({ kind: 'data', at: INTRO_SKIP_GATE + 4, bytes: [0x00, 0x00], org: 'org SCRIPT_SKIP_INTRO_DISTANCE', lines: ["    dw 0                                        ; the jump's distance: 0 lands on the next command"],
         title: 'Start skips the intro without a save: one jump distance becomes 0',
         why: "Room $31's enter script arms the skip only when a save exists: a jump_if_true (no save) over the arming.\nWith distance 0 the jump lands on the next command, so the arming always runs." });
 }

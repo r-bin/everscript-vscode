@@ -10,6 +10,7 @@ SCRIPTS = $928000           ; script pointers count from here: three bytes, the 
 SCRIPT_ENTER_BRIAN = $928084 ; the pointer to Brian's room's enter script (none in the game: 0)
 SCRIPT_INTRO = $92E0CA      ; the intro's first script (room $61's enter script)
 SCRIPT_SKIP_INTRO_GATE = $92E4AB ; in room $31's enter script: "no save: skip arming Start" (a jump_if_true)
+SCRIPT_SKIP_INTRO_DISTANCE = SCRIPT_SKIP_INTRO_GATE+4 ; its jump distance, a word
 LOOT_SCRIPTS = $92A44C      ; loot_nature, loot_gourd and loot_other_gourd, to LOOT_SCRIPTS_END
 LOOT_SCRIPTS_END = $92A4E1
 LOOT_ASKS_BOY_1 = $92A450   ; where each of the three asks "is it the Boy?"

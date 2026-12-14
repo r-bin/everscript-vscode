@@ -28,6 +28,9 @@
 PLAYER_1 = 2
 PLAYER_2 = 4
 PLAYERS = PLAYER_1|PLAYER_2 ; eor a player with it: the other one
+if PARTNER|LOOT
+RULE_ROW = 4            ; a rule table: a row per player, a word per character
+endif
 BOTH_RINGS = RING_BOY|RING_DOG ; eor a ring with it: the other character's
 ; What the partner's ring button does while both play (a word per character, from the Party tab's rules)
 PARTNER_NOTHING = 0
@@ -320,7 +323,7 @@ endif
 follow:
     cpy.w #DOG
     beq follow_dog
-    jml ai_companion_boy+8     ; the game's own following
+    jml ai_companion_boy+8     ; the game's own following, past its first test (the controlled Boy is the pad's)
 follow_dog:
     jml ai_companion_dog_follow
 
@@ -760,14 +763,14 @@ loot_here:
 endif
 
 if PARTNER|LOOT
-; X = 4 per player + 2 for the Dog, of who acts.
+; X = a rule table's row (RULE_ROW a player) and word (2 for the Dog) of who acts.
 actor_index:
     jsr actor
     pha
     ldx.w #0
     cmp.l WRAM+Two.p2
     bne actor_index_one
-    ldx.w #4
+    ldx.w #RULE_ROW
 actor_index_one:
     pla
     cmp.w #DOG
