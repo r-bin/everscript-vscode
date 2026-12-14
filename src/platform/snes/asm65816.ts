@@ -6,8 +6,9 @@
  * same bytes without an external tool. A hand-written operand without a size takes it as Asar does: a `$` number by the
  * digits written (`$12` direct page, `$0012` absolute, `$7E0012` long), a decimal one by its value.
  * Supported: `label:` (global), `NAME = expr` / `!NAME = expr`, instructions, `db`/`dw`/`dl`, `db "text"` (printable
- * ASCII, one byte a character, as Asar's default table), `skip n`, `org`, and expressions of numbers ($hex, %bin,
- * decimal), labels, `!DEFINE`s, parentheses, unary `~`/`+`/`-` and + - * / << >> & |. Not supported: macros,
+ * ASCII, one byte a character, as Asar's default table), `skip n`, `org`, `struct Name base` / `.field: skip n` /
+ * `endstruct` (values `Name.field`), and expressions of numbers ($hex, %bin, decimal), labels, `!DEFINE`s, parentheses,
+ * unary `~`/`+`/`-` and + - * / << >> & | ^. Not supported: macros,
  * sublabels, incsrc/incbin. Hardware fact only (no game in here).
  *
  * Sizes never depend on label values (every operand's width comes from its text), so a file is measured once and
@@ -174,11 +175,23 @@ function choose(mn: string, size: string, text: string): { op: number; mode: str
 export function measure(file: string, text: string, errors: AsmError[]): Measured {
     const out: Measured = { file, length: 0, labels: new Map(), defs: new Map(), skips: [], statements: [], orgs: [] };
     const lines = text.split(/\r?\n/);
+    // Asar's `struct Name base` ... `.field: skip n` ... `endstruct`: each field a value, `Name.field` = base + offset.
+    let struct: { name: string; at: string } | null = null;
     lines.forEach((raw, i) => {
         const line = i + 1;
         const err = (message: string) => errors.push({ file, line, message });
         let s = stripComment(raw).trim();
         let m: RegExpExecArray | null;
+        if ((m = /^struct\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.+)$/i.exec(s))) { struct = { name: m[1], at: `(${m[2].trim()})` }; return; }
+        if (/^endstruct\b/i.test(s)) { if (!struct) err('endstruct without struct'); struct = null; return; }
+        if (struct) {
+            if (!s) return;
+            const f = /^(?:\.([A-Za-z_][A-Za-z0-9_]*):\s*)?(?:skip\s+(.+))?$/i.exec(s);
+            if (!f || (!f[1] && !f[2])) { err(`in a struct: .field: skip n, or skip n (${s})`); return; }
+            if (f[1]) out.defs.set(`${struct.name}.${f[1]}`, struct.at);
+            if (f[2]) struct.at += `+(${f[2].trim()})`;
+            return;
+        }
         while ((m = LINE_LABEL_RE.exec(s))) {
             if (out.labels.has(m[1])) err(`label ${m[1]} defined twice`);
             out.labels.set(m[1], out.length);

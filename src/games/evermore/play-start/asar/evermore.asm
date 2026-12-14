@@ -18,6 +18,11 @@ struct WeaponRecord 0
     skip 4
     .palette: skip 2        ; the Boy's palette with this weapon, in bank $90
 endstruct
+ARMOR_RECORDS = $C43896     ; by 2·armour: its record's address
+struct ArmorRecord $C40000
+    skip 2
+    .defence: skip 2        ; the defence the status screen shows
+endstruct
 BOY_UNARMED_COLORS = $8F9342 ; stamina_prime_and_weapon_slice_dispatch+$53: the Boy without a weapon takes his palette and loads it (to its rtl)
 
 ; ---- Sprite palettes -------------------------------------------------------------------------------
@@ -29,6 +34,16 @@ BOY_UNARMED_COLORS = $8F9342 ; stamina_prime_and_weapon_slice_dispatch+$53: the 
 PALETTES = $900000
 PALETTE_BOY = $AD0B         ; the Boy without a weapon
 PALETTE_BOY_WEAPONS = $A7CB ; the Boy's palettes with a weapon, one per weapon kind
+PALETTE_ICONS_FORMULAS = $C30B ; the ring items' icons (RingItem.palette): the cursor's and the formulas'
+PALETTE_ICONS_FORMULAS2 = $C32B
+PALETTE_ICONS_WEAPONS = $AA8B
+PALETTE_ICONS_CONSUMABLES = $AA0B
+PALETTE_ICONS_INGREDIENTS = $AA4B
+PALETTE_ICONS_ARMOR = $C3AB
+PALETTE_BUTTONS = $A98B     ; the button pictures of the menus
+PALETTE_PAUSE = $AB0B       ; the pause screen's pictures (charms, trade goods)
+PALETTE_MONEY = $AACB       ; the money window's (the currencies)
+TEXT_COLORS_GREY = $C41EE4  ; four text colors, the last a grey (not a sprite palette: bank $C4)
 macro palette(address)
     org PALETTES+<address>+2
 endmacro
@@ -72,6 +87,87 @@ ATTR_INVINCIBLE = $14       ; attribute_bit selector: invincible, and no contact
 FORM_STICK_WOLF = 8         ; DOG_FORM_REQUEST: the wolf with the stick (Act 1)
 WEAPON_LASER_LANCE = 8      ; WEAPON_REQUEST: the Laser Lance
 ALL_WEAPONS = $3FFE         ; WEAPONS_OWNED: every weapon
+
+; ---- Text and pictures ---------------------------------------------------------------------------
+TEXTS = $C40000             ; the bank of the names and descriptions (plain ASCII, 0 at the end)
+TEXT_BOY_NAME = $81         ; in a string: the Boy's name, the Dog's
+TEXT_DOG_NAME = $82
+STRING_BAZOOKA = $C4618E    ; the game's own words
+STRING_ALCHEMY = $C467E1
+STRING_INGREDIENTS = $8DC21F
+STRING_ITEMS = $8CC162      ; the end of "Charms/Rare Items"
+STRING_TRADE_GOODS = $8CBE1C
+STRING_PLAYER_STATUS = $C46783
+WINDOW_GREY = $0008         ; Window.flags: grey letters
+WINDOW_NO_WRAP = $0400      ; never wrap (a wrap past the last line waits for a button)
+WINDOW_CLEAR = $1924        ; Window.fill: see-through
+FADE_TO = $8000             ; FADE: a fade runs, to the brightness in the low byte
+; A sprite record (direct_sprite_draw_oam): a count of chunks, the offset of the first, a box when there are 3 or
+; more (x, y, width, height), then the chunks: a size, x, y and a word, the picture block.
+SPRITES = $CC0000           ; the bank of the menus' sprite records
+SPRITE_CURSOR = $CC36B9     ; the menus' pointing cursor
+SPRITE_ARROW_UP = $CC36C5
+SPRITE_ARROW_DOWN = $CC36CC
+SPRITE_Y_EXIT = $CC3995     ; "Y EXIT"
+SPRITE_PLAIN = 2            ; the first chunk's offset: no box
+SPRITE_BOXED = 6            ; ... after a box
+CHUNK_8 = $10               ; a chunk 8 × 8
+CHUNK_16 = $11              ; 16 × 16
+BLOCK_BUTTON_B = $079A      ; picture blocks: a button
+BLOCK_BUTTON_X = $079D
+BLOCK_PILL_L_LEFT = $07A1   ; the L and R pills, two halves each
+BLOCK_PILL_L_RIGHT = $07A0
+BLOCK_PILL_R_LEFT = $079F
+BLOCK_PILL_R_RIGHT = $079E
+BLOCK_SMALL_A = $0B40       ; small letters
+BLOCK_SMALL_E = $0B39
+BLOCK_SMALL_L = $0B6C
+BLOCK_SMALL_S = $0B44
+BLOCK_SMALL_T = $0B41
+
+; ---- Items: the ring items and the game's tables of them -------------------------------------------
+; A ring item id is 2·n (docs/disassembly/ui/ring-menu.md): RING_ITEM_POINTERS by id gives its RingItem in bank $8E.
+RING_ITEM_POINTERS = $8E8000
+struct RingItem $8E0000
+    .name: skip 2           ; in bank TEXTS
+    .icon: skip 2           ; its animation (bank $C4)
+    .palette: skip 2        ; in bank $90 (PALETTE_ICONS_*)
+    .index: skip 2          ; the weapon, formula, consumable, armour or ingredient it stands for
+endstruct
+RING_ITEM_WEAPONS = $28     ; the weapons from the first, by 2
+RING_ITEM_BAZOOKA = $40
+RING_ITEM_AMMO = $42
+RING_ITEM_FORMULAS = $48
+RING_ITEM_CONSUMABLES = $8E
+RING_ITEM_ARMOR = $A0       ; a vest first
+RING_ITEM_COLLAR = $E8      ; a collar of the Dog's
+RING_ITEM_INGREDIENTS = $118 ; not in ingredient order (RingItem.index)
+RING_ITEM_INGREDIENTS_LAST = $142
+WEAPON_BAZOOKA = $1A        ; WEAPON: the bazooka, the last (weapons count by 2; 0, the fist, has no record)
+INGREDIENT_COUNT = 22
+CALL_BEADS = 7              ; CONSUMABLES: the Call Beads (their capacity: CALL_BEADS_CAPACITY)
+WEAPON_FLAG_WORDS = $C459A4 ; by 2·weapon: the WRAM word of its owned bit, and the bit
+WEAPON_FLAG_BITS = $C459C0
+WEAPON_KINDS = $C459DC      ; by 2·weapon: its kind (WEAPON_HELD_KIND)
+WEAPON_TEXTS = $C459F8      ; by 2·weapon: its description, in bank TEXTS
+FORMULA_FLAG_WORDS = $C45C3B ; by 2·formula: the WRAM word of its known bit, and the bit
+FORMULA_FLAG_BITS = $C45C81
+FORMULA_RING_ITEMS = $C45BAF
+FORMULA_TEXTS = $C45D51
+CHARM_FLAG_WORDS = $8CBBB0  ; by 2·charm (14 charms, then 6 key items): the owned bit's word, and the bit
+CHARM_FLAG_BITS = $8CBBD8
+CHARM_NAMES = $8CBC1A
+CHARM_TEXTS = $8CC3D0
+CHARM_PICTURES = $C45A12    ; by 3·charm: a sprite record
+TRADE_NAMES = $8CBC00       ; by 2·good
+TRADE_PICTURES = $C45A4E    ; by 3·good: a sprite record
+CURRENCY_NAMES = $8F8704    ; by 3·currency: a long pointer
+CURRENCY_PICTURES = $CC3C56 ; 7-byte sprite records
+BOY_XP_TABLE = $8C8BD0      ; by 3·(level-1): the experience at that level, then for the next one (24 bits each)
+DOG_XP_TABLE = $8C8CFC
+SOUND_CURSOR = $0003        ; play_sound: a menu cursor moves
+SOUND_CONFIRM = $0012       ; ... a choice is made
+RING_BIT0 = $0001           ; RING_REQUESTS bit 0: its meaning is not known yet (the cheat menu does not open then)
 
 ; ---- Rooms ------------------------------------------------------------------------------------------
 ROOM_BRIAN = $15            ; Brian's room (the Boy's start in the Party tab)

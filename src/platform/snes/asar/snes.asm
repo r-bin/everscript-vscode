@@ -22,3 +22,8 @@ PAD_X = $0040
 PAD_L = $0020
 PAD_R = $0010
 PAD_DPAD = $0F00            ; any direction
+
+; ---- Picture ----------------------------------------------------------------------------------------
+BRIGHTNESS_FULL = $0F       ; INIDISP ($2100) bits 0-3: the screen fully lit
+OAM_TOP = $30               ; a sprite's attribute byte: priority 3, above every layer; its palette 0-7 is
+                            ; bits 1-3 (OAM_TOP|(palette<<1))

@@ -29,6 +29,7 @@ test('RAM names for comments: the header\'s first', () => {
     assert.strictEqual(evermoreRamNameAt(0x4e89), 'BOY');
     assert.strictEqual(evermoreRamNameAt(0x0ec6), 'PAD_HELD');
     assert.strictEqual(evermoreRamNameAt(0x4e99), 'Boy.flags', "the Boy's and the Dog's fields by the struct");
-    assert.strictEqual(evermoreRamNameAt(0x0100), 'FRAME_COUNTER_1', 'the rest from the MEMORY enum');
+    assert.strictEqual(evermoreRamNameAt(0x0100), 'FRAME_COUNTER');
+    assert.strictEqual(evermoreRamNameAt(0x0102), 'FRAME_COUNTER_2', 'the rest from the MEMORY enum');
     assert.strictEqual(evermoreRamNameAt(0x00ff), undefined);
 });

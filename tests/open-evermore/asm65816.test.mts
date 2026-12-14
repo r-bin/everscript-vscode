@@ -82,3 +82,9 @@ console.log('  ✓ !defines, constants, parenthesized expressions, shifts and un
 assert.deepStrictEqual(sized('    db $81," a;b, c",0 ; "not text"'), [0x81, 0x20, 0x61, 0x3B, 0x62, 0x2C, 0x20, 0x63, 0x00]);
 assert.strictEqual(bad('    dw "ab"')[0], '1: a string is printable ASCII in quotes, in db: "ab"');
 console.log('  ✓ db "text" strings');
+
+// Asar's struct: a field is the base plus the skips before it; `skip` takes an expression.
+assert.deepStrictEqual(sized('!N = 3\nstruct Menu $0D0D\n    .row: skip 2 ; a comment\n    skip !N*2\n    .slot: skip 2\nendstruct\n    lda.w Menu.slot\n    sta.w Menu.row,x\n    dw -6'),
+    [0xAD, 0x15, 0x0D, 0x9D, 0x0D, 0x0D, 0xFA, 0xFF]);
+assert.deepStrictEqual(bad('struct S 0\n    lda.w #1\nendstruct'), ['2: in a struct: .field: skip n, or skip n (lda.w #1)']);
+console.log('  ✓ struct fields (Name.field) and a negative dw');

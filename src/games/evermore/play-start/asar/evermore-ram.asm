@@ -6,11 +6,25 @@
 ; Evidence: the knowledge entries (soe://ram/<address>) and the comments in our patches' sources.
 
 WRAM = $7E0000
+WRAM_7F = $7F0000           ; the second bank of work RAM (buffers)
 
 ; ---- Direct page: the engine's registers (knowledge DIRECT_PAGE_BLOCK) -------------------------------
 ARG = $02                   ; a routine's first argument or result (a script operand's value)
 ARG2 = $04
-LONG_PTR = $26              ; a 24-bit pointer the engine reads tables through ([$26],y)
+ARG3 = $06
+ARG4 = $08
+TEXT_PTR = $22              ; a 24-bit pointer to text a routine prints or writes ($22 address, $24 bank)
+LONG_PTR = $26              ; a 24-bit pointer the engine reads tables and DMA sources through ($26 address, $28 bank)
+DMA_TARGET = $2E            ; a DMA's destination: a VRAM word address, or a CGRAM color
+; The same registers, as some routines read them:
+BOX_X = ARG                 ; window_box_frame_render: column, row, width and height, in tiles
+BOX_Y = ARG2
+BOX_W = ARG3
+BOX_H = ARG4
+SPRITE_X = ARG              ; direct_sprite_draw_oam: screen position and attributes (the record at LONG_PTR)
+SPRITE_Y = ARG2
+SPRITE_ATTR = ARG3          ; OAM_TOP|(palette<<1) ...
+NUMBER = ARG                ; format_32bit_integer_to_decimal_ascii: a 32-bit number, low word first (to TEXT_PTR)
 POINT_X = $46               ; a point a search tests, in trigger cells
 POINT_Y = $48
 ENTITY = $4C                ; the entity a routine works on (the trigger search, the waypoint code)
@@ -23,9 +37,53 @@ SCRIPT_PC = $82             ; the next byte of the running script, 24 bits ($82 
 PAD_UNUSED = $0104          ; pad 1's held buttons minus those an action already used up (joypad_acknowledge_or_clear_buttons)
 SCREEN_BRIGHTNESS = $0106   ; the INIDISP shadow the NMI writes to $2100: brightness 0-15, bit 7 forced blank
 PAD_HELD = $0EC6            ; pad 1 as read this frame
+REPEAT_DELAY = $0347        ; a held direction repeats after this many frames (joypad_button_typematic_repeat),
+REPEAT_RATE = $0349         ; ... then every this many
+FRAME_COUNTER = $0100       ; counts the frames
+
+; ---- The screen -------------------------------------------------------------------------------------
+ALCHEMY_BROWSING = $0B27    ; not 0: formula icons keep their colors even with too few ingredients (ALCHEMY_RING_BROWSE_MODE)
+FADE = $0B83                ; FADE_TO|brightness: each frame the engine steps SCREEN_BRIGHTNESS one toward it (knowledge AUDIO_TARGET_VOLUME)
+WINDOW_MAP = $7FC800        ; the frame layer's map, 32 × 32 words, which the window code draws into and uploads
+NUMBER_TEXT = $2FF4         ; the game's buffer for a number printed as text (CURRENCY_FORMATTED_STRING_BUF)
+WINDOWS = $034D             ; the game's text windows: Window records, the first three WINDOW_SIZE apart (WINDOW_DESCRIPTOR_n)
+WINDOW_SIZE = 44
+; A text window (dialogue_format_and_append_line prints into one, Y = its address). Fields as the cheat menu and the
+; game's option screens use them; the ones named by offset are set as those screens set them, their meaning unknown.
+struct Window 0
+    .x: skip 2              ; where the next letter goes, in pixels from the left margin
+    .y: skip 2
+    .space: skip 2          ; the width of a space
+    .mode_06: skip 2
+    .mode_08: skip 2
+    .left: skip 2           ; margins, in pixels
+    .top: skip 2
+    skip 4
+    .flags: skip 2          ; WINDOW_* bits (evermore.asm)
+    .row: skip 2            ; its place on screen, in tiles
+    .column: skip 2
+    .pixels: skip 2         ; its letters' pixel buffer, in bank $7F
+    .vram: skip 2           ; where they are uploaded, a VRAM word address
+    .width: skip 2          ; in tiles
+    .height: skip 2
+    .pixel_height: skip 2   ; height·8
+    skip 2
+    .field_24: skip 2
+    .fill: skip 2           ; the pixels of an empty tile (WINDOW_CLEAR)
+    .field_28: skip 2
+    .opening: skip 2        ; 1: it opens at once
+endstruct
+; An animation record (16 bytes; anim_vm_tick starts one, anim_record_draw_sprite_to_oam draws it).
+struct AnimRecord 0
+    skip 6
+    .picture: skip 3        ; the frame drawn now
+    skip 3
+    .attributes: skip 2     ; palette bits added to the sprite's attributes
+endstruct
 
 ; ---- The party ---------------------------------------------------------------------------------------
 LEADER = $0F42              ; the character the camera and the doors follow (BOY or DOG)
+CAMERA_SECOND = $143A       ; a second character the camera keeps in frame after LEADER, 0 for none (CAMERA_SECONDARY_ACTOR_PTR)
 BOY_PTR = $0F3E             ; BOY, kept where scripts read "the Boy"
 DOG_PTR = $0F40             ; DOG, kept where scripts read "the Dog" (`camera_on_dog` compares with it)
 BOY = $4E89                 ; the Boy's character record (Boy.hp ...)
@@ -81,7 +139,19 @@ BOY_EVADE = $0A3F           ; two of the Boy's stats, which the Atlas glitch ove
 BOY_MAGIC_DEFENCE = $0A41
 DOG_EVADE = $0A89           ; the same of the Dog's (his stats lie $4A after the Boy's)
 DOG_MAGIC_DEFENCE = $0A8B
-WEAPON = $0ABA              ; the Boy's weapon in hand
+BOY_MAX_HP = $0A35          ; the Boy's stats; the Dog's lie $4A after them
+BOY_XP = $0A49              ; 24 bits
+BOY_LEVEL = $0A50
+DOG_MAX_HP = $0A7F
+DOG_XP = $0A93
+DOG_LEVEL = $0A9A
+WEAPON = $0ABA              ; the Boy's weapon in hand: 2·weapon (WEAPON_BAZOOKA ...)
+WORN_COLLAR = $0ABE         ; the armour worn: its record (ARMOR_RECORDS), 0 for none
+WORN_CHEST = $0AC0
+WORN_HELM = $0AC2
+WORN_GLOVE = $0AC4
+MONEY = $0AC6               ; 24 bits a currency: talons, jewels, gold coins, credits
+WEAPON_LEVELS = $0ADD       ; a word per weapon, by 2·weapon: the level in the high byte, its progress in the low one
 ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, two formula ids to a word (SELECTED_ALCHEMY_*)
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------
@@ -90,6 +160,14 @@ BUFF_FLAGS = $2262          ; BUFF_* bits: what the party wears or keeps (the ru
 WEAPONS_OWNED = $22DA       ; a bit per weapon (WEAPONS_OWNED_FLAGS_0)
 INGREDIENTS = $22FF         ; a byte per ingredient, Wax first
 CONSUMABLES = $2315         ; a byte per consumable, Petals first; the next eight bytes
+ARMOR = $231D               ; a byte per armour piece
+CALL_BEADS_CAPACITY = $234A ; the most Call Beads the party can carry
+AMMO = $2345                ; a byte per bazooka ammunition
+WEAPON_HELD = $235F         ; a byte: the weapon in hand again (WEAPON), and its kind (WEAPON_KINDS)
+WEAPON_HELD_KIND = $2360
+TRADE_GOODS = $2517         ; a word per trade good
+FORMULA_PROGRESS = $2F52    ; a word per formula: progress to the next level
+FORMULA_LEVELS = $2F98      ; a word per formula: its level
 DOG_FORM_INDEX = $2363      ; the Dog's form now, 2 per form: stands for the act
 SCRIPT_PALETTE = $23CD      ; a palette a script gave the Boy (a dark room), 0 for none
 WEAPON_REQUEST = $2441      ; the weapon a room hands the Boy when it loads; cleared then
