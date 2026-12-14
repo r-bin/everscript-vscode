@@ -88,3 +88,13 @@ assert.deepStrictEqual(sized('!N = 3\nstruct Menu $0D0D\n    .row: skip 2 ; a co
     [0xAD, 0x15, 0x0D, 0x9D, 0x0D, 0x0D, 0xFA, 0xFF]);
 assert.deepStrictEqual(bad('struct S 0\n    lda.w #1\nendstruct'), ['2: in a struct: .field: skip n, or skip n (lda.w #1)']);
 console.log('  ✓ struct fields (Name.field) and a negative dw');
+
+// Asar's text macros: a library's and the file's own, nested, on one line with ` : `; lines keep their numbers.
+const lib = 'macro pair(a, b)\n    db <a> : db <b>\nendmacro\n';
+const src = 'macro word_pair(w)\n    %pair(<w>&$FF, <w>>>8)\n    dw <w>\nendmacro\n    %word_pair($1234) ; a comment\n    lda.w #1 : rts';
+assert.deepStrictEqual(sized(asm.expandMacros(src, lib)), [0x34, 0x12, 0x34, 0x12, 0xA9, 0x01, 0x00, 0x60]);
+assert.strictEqual(asm.expandMacros(src, lib).split('\n').length, src.split('\n').length);
+const me: any[] = [];
+asm.expandMacros('    %nope(1)', '', me, 'm');
+assert.deepStrictEqual(me.map((x: any) => `${x.line}: ${x.message}`), ['1: unknown macro %nope']);
+console.log('  ✓ macros (a library, nested) and statements joined by " : "');

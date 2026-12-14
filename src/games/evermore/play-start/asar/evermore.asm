@@ -118,6 +118,20 @@ WINDOW_PIXELS = $7FA000     ; $7F:A000-$C7FF: the windows' pixel buffers (Window
 WINDOW_PIXELS_END = $7FC800
 WINDOW_VRAM = $0C00         ; VRAM $0C00-$1F3F is free for the windows' letters (Window.vram)
 WINDOW_VRAM_END = $1F40
+; A window's layout: what a menu fills a Window record from (the cheat menu's cm_open_window), %window_layout each.
+struct WindowLayout 0
+    .left: skip 2           ; Window.left
+    .top: skip 2
+    .row: skip 2
+    .column: skip 2
+    .pixels: skip 2
+    .vram: skip 2
+    .width: skip 1          ; a byte each
+    .height: skip 1
+endstruct
+macro window_layout(left, top, row, column, pixels, vram, width, height)
+    dw <left>, <top>, <row>, <column>, <pixels>&$FFFF, <vram> : db <width>, <height>
+endmacro
 ANCHOR_INGREDIENT_DX = -6   ; an ingredient's animation is drawn 6 pixels right of and 5 below a ring icon's anchor:
 ANCHOR_INGREDIENT_DY = -5   ; add these to centre it like the others
 WINDOW_MAP_VRAM = $0800     ; where WINDOW_MAP is uploaded (a VRAM word address)
@@ -135,6 +149,18 @@ SPRITE_PLAIN = 2            ; the first chunk's offset: no box
 SPRITE_BOXED = 6            ; ... after a box
 CHUNK_8 = $10               ; a chunk 8 × 8
 CHUNK_16 = $11              ; 16 × 16
+; A sprite record of `chunks` chunks (1 or 2: no box), then %sprite_chunk each.
+macro sprite_record(chunks)
+    db <chunks>, SPRITE_PLAIN
+endmacro
+; ... of 3 or more, after their box: its corner and size in pixels.
+macro sprite_record_boxed(chunks, x, y, width, height)
+    db <chunks>, SPRITE_BOXED, <x>, <y>, <width>, <height>
+endmacro
+; A chunk: CHUNK_8 or CHUNK_16, at x, y from the record's point, showing picture block `block` (BLOCK_*).
+macro sprite_chunk(size, x, y, block)
+    db <size>, <x>, <y> : dw <block>
+endmacro
 BLOCK_BUTTON_B = $079A      ; picture blocks: a button
 BLOCK_BUTTON_X = $079D
 BLOCK_PILL_L_LEFT = $07A1   ; the L and R pills, two halves each

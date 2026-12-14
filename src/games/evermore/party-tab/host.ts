@@ -12,6 +12,7 @@ import { join } from 'path';
 import { busU16 } from '../../../platform';
 import { sourceDir } from '../../../platform/source-dir';
 import * as maps from '../maps';
+import { characterName } from '../maps/character-record';
 import { facingScript } from '../maps/animation-table';
 import { runAnimation } from '../maps/animation-vm';
 import { DOG_FORMS, readSetup, ACTS } from './model/setup';
@@ -161,7 +162,7 @@ function paletteEntries(rom: Rom, deps: PartyDeps): PaletteEntry[] | undefined {
 /** The code that goes into the ROM, read when one is built. */
 export function partyAsm(): PartyAsm {
     const text = (file: string) => readFileSync(join(sourceDir(__dirname), 'model', file), 'utf8');
-    return { boyBody: text('boy-body.asm'), twoPlayers: text('two-players.asm'), shared: evermoreHeader().values, game: evermoreGameName };
+    return { boyBody: text('boy-body.asm'), twoPlayers: text('two-players.asm'), shared: evermoreHeader().values, game: evermoreGameName, library: evermoreHeader().files.map((f) => f.text).join('\n'), characterName };
 }
 
 /** Builds for the act on the stage, as the build menu asks (play-start). */

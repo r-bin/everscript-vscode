@@ -7,8 +7,8 @@ import { busU16, fixHiromChecksum, hiromFileOffset as fileOf } from '../../../..
 import { featureOrder, inFeature, notePiece } from '../../../../platform/snes/patch-journal';
 import { colorRows } from '../../../../platform/snes/asar-pieces';
 import type { PatchPiece } from '../../../../platform/snes/asar-patch';
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_COLOR_COUNT, DOG_FORMS, PARTNER_BUTTONS, partySize, RULES, VANILLA_DOG } from './setup';
-import type { Action, Button, FormId, PartySetup, Ring } from './setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_COLOR_COUNT, DOG_FORMS, partySize, RULES, VANILLA_DOG } from './setup';
+import type { Action, Button, FormId, PartnerButton, PartySetup, Ring } from './setup';
 import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
 import { EMPTY_ROM, word } from './patch';
@@ -95,6 +95,16 @@ const DOG_FORM_REQUEST = 0x2443;
 /** A Dog form by its name in evermore.asm (FORM_*). */
 const FORM_NAMES: Record<number, string> = { 2: 'FORM_WOLF', 4: 'FORM_WOLF_STICK', 6: 'FORM_GREYHOUND', 8: 'FORM_POODLE', 10: 'FORM_PODUNK', 12: 'FORM_TOASTER' };
 const formName = (form: number): [number, string] | number => (FORM_NAMES[form] ? [form, FORM_NAMES[form]] : form);
+/** What the partner's ring button does, as a sentence for the export's summary. */
+const PARTNER_WORDS: Record<PartnerButton, string> = {
+    handOver: "the partner's ring button hands the partner's menu to the partner's player",
+    steer: "the partner's ring button opens the partner's menu for who pressed it",
+    boyOnly: "the partner's ring button opens only the Boy's menu",
+    nothing: "the partner's ring button does nothing",
+};
+/** A character record for a comment: its name from the ROM, and its number. */
+const charText = (asm: PartyAsm, rom: Uint8Array, id: number): string => { const n = asm.characterName?.(rom, id); return n ? `${n} (character #${id})` : `character #${id}`; };
+
 /** What a start in an act hands out, so every button and menu has something to do: script commands. */
 function testKit(): ScriptCommand[] {
     const out = [
@@ -149,6 +159,10 @@ export interface PartyAsm {
     boyBody: string; twoPlayers: string; shared: ReadonlyMap<string, number>;
     /** A game routine, table or RAM word by our records, for names the headers do not hold. */
     game?: (name: string) => number | undefined;
+    /** The headers' macros, for the code to use as Asar would. */
+    library?: string;
+    /** A character's name in the ROM, for the export's comments. */
+    characterName?: (rom: Uint8Array, id: number) => string;
 }
 
 /** A form's 40-byte entry as Asar lines, field by field (knowledge routines/dog_load_form). */
@@ -271,14 +285,14 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         // The stick wolf's rooms are Act 1 too.
         for (const k of form === 2 ? [1, 2] : [form / 2]) {
             if (recolor) looks.colors[k] = source.palette; else looks.bodies[k] = source;
-            about[k] = `${ACTS[a].name}: the pictures of ${id.startsWith('char:') ? `character #${id.slice(5)}` : id.startsWith('dog:') ? `the Dog's form ${id.slice(4)}` : id}`;
+            about[k] = `${ACTS[a].name}: the pictures of ${id.startsWith('char:') ? charText(asm, vanilla, Number(id.slice(5))) : id.startsWith('dog:') ? `the Dog's form ${id.slice(4)}` : id}`;
         }
         report.boys.push(a);
     });
     const { loot, rings, partner } = setup.rules;
     // What differs from the game's rules, in words; nothing when nothing does.
     const differs = [loot !== 'role' && `loot: ${RULES[loot]}`, rings !== 'role' && `rings: ${RULES[rings]}`,
-        partner !== 'steer' && `partner's ring button: ${PARTNER_BUTTONS[partner]}`, setup.leash && 'on a leash'].filter(Boolean);
+        partner !== 'steer' && PARTNER_WORDS[partner], setup.leash && 'on a leash'].filter(Boolean);
     const twoPlayers = { ...FEATURES.twoPlayers, about: 'a second pad joins' + (differs.length ? '; ' + differs.join(', ') : '') };
     const free = setup.players > 1 ? inFeature(twoPlayers, () => putTwoPlayers(rom, setup, MASK, asm, EMPTY_ROM.start)) : EMPTY_ROM.start;
     if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free));

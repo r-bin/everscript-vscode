@@ -857,7 +857,7 @@ script_controls:
     rtl
 
 ; B in front of a sign or pot, and talking: not while the partner's own script holds the partner, or a
-; text waits. Two such scripts at once would share the words they pass on ($2391, $2421 and others).
+; text waits. Two such scripts at once would share the words they pass on (LOOT_MAILBOX and others).
 ; DB=7E. check_trigger replaces the calls of $8F:AC84, talk the one of $8C:CE4D in the talk code.
 check_trigger:
     jsr partner_acts

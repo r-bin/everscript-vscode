@@ -4,7 +4,7 @@
 // run. Builds are synchronous, so one open journal at a time is enough. No game.
 
 import type { PatchFeature, PatchPiece } from './asar-patch';
-import { encode, evaluate, measure } from './asm65816';
+import { encode, evaluate, expandMacros, measure } from './asm65816';
 import type { AsmError } from './asm65816';
 
 interface Journal { pieces: PatchPiece[]; features: PatchFeature[]; feature: string | null; order: string[] }
@@ -93,9 +93,9 @@ export function asarConstants(text: string, known: ReadonlyMap<string, number> =
  * `text` assembled at `at`, as every builder assembles: its bytes and labels, and the names it took from
  * `resolve` (for the export: what the source needs from outside). Throws on the first errors.
  */
-export function assembleTold(file: string, text: string, at: number, resolve: (name: string) => number | undefined):
+export function assembleTold(file: string, text: string, at: number, resolve: (name: string) => number | undefined, library = ''):
     { bytes: number[]; labels: Map<string, number>; symbols: Record<string, number> } {
-    const errors: AsmError[] = [], measured = measure(file, text, errors), labels = new Map<string, number>(), symbols: Record<string, number> = {};
+    const errors: AsmError[] = [], measured = measure(file, expandMacros(text, library, errors, file), errors), labels = new Map<string, number>(), symbols: Record<string, number> = {};
     for (const [label, offset] of measured.labels) labels.set(label, at + offset);
     const bytes = encode(measured, at, (name) => {
         if (labels.has(name)) return labels.get(name);

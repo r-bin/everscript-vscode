@@ -39,7 +39,7 @@ export function cheatMenu(): CheatMenu {
     };
     const holds = readFileSync(join(here, 'holds.asm'), 'utf8');
     const header = evermoreHeader().values;
-    _menu = { asm, holds, resolve: (name) => header.get(name) ?? memory.get(name) ?? entry(name) };
+    _menu = { asm, holds, resolve: (name) => header.get(name) ?? memory.get(name) ?? entry(name), library: evermoreHeader().files.map((f) => f.text).join('\n') };
     return _menu;
 }
 

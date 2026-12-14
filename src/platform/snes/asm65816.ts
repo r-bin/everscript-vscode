@@ -8,8 +8,9 @@
  * Supported: `label:` (global), `NAME = expr` / `!NAME = expr`, instructions, `db`/`dw`/`dl`, `db "text"` (printable
  * ASCII, one byte a character, as Asar's default table), `skip n`, `org`, `struct Name base` / `.field: skip n` /
  * `endstruct` (values `Name.field`), and expressions of numbers ($hex, %bin, decimal), labels, `!DEFINE`s, parentheses,
- * unary `~`/`+`/`-` and + - * / << >> & | ^. Not supported: macros,
- * sublabels, incsrc/incbin. Hardware fact only (no game in here).
+ * unary `~`/`+`/`-` and + - * / << >> & | ^, statements joined by ` : ` on one line, and Asar's text macros
+ * (`macro name(a, b)` ... `endmacro`, called `%name(x, y)`; `expandMacros`, with a library of definitions from the
+ * includes). Not supported: sublabels, incsrc/incbin, `while`. Hardware fact only (no game in here).
  *
  * Sizes never depend on label values (every operand's width comes from its text), so a file is measured once and
  * encoded once all labels are known (`measure` → `encode`), wherever it is placed.
@@ -65,6 +66,51 @@ function stripComment(s: string): string {
         else if (s[i] === ';' && !quoted) return s.slice(0, i);
     }
     return s;
+}
+
+/** A line's statements: Asar joins them with ` : ` (spaces around), outside "strings". */
+function statements(s: string): string[] {
+    return s.includes('"') ? [s] : s.split(/\s+:\s+/);
+}
+
+/**
+ * `text` with Asar's macros put in: definitions (`macro name(a, b)` ... `endmacro`, from `library` and from `text`)
+ * leave blank lines, and a call `%name(x, y)` becomes the body with `<a>` replaced, its lines joined by ` : ` on the
+ * call's line (line numbers stay). A body calls other macros; it takes no labels. Errors go to `errors`.
+ */
+export function expandMacros(text: string, library = '', errors: AsmError[] = [], file = ''): string {
+    const macros = new Map<string, { args: string[]; body: string[] }>();
+    const collect = (src: string, keep: boolean): string[] => {
+        const out: string[] = [];
+        let open: { name: string; args: string[]; body: string[] } | null = null;
+        for (const raw of src.split(/\r?\n/)) {
+            const code = stripComment(raw).trim();
+            const m = /^macro\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*$/i.exec(code);
+            if (m) { open = { name: m[1], args: m[2].split(',').map((a) => a.trim()).filter(Boolean), body: [] }; out.push(''); continue; }
+            if (open) {
+                if (/^endmacro\b/i.test(code)) { macros.set(open.name, open); open = null; } else if (code) open.body.push(code);
+                out.push('');
+                continue;
+            }
+            out.push(keep ? raw : '');
+        }
+        return out;
+    };
+    collect(library, false);
+    const lines = collect(text, true);
+    const expand = (s: string, depth: number, line: number): string => s.replace(/%([A-Za-z_]\w*)\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, (all, name: string, argText: string) => {
+        const def = macros.get(name);
+        if (!def) { errors.push({ file, line, message: `unknown macro %${name}` }); return all; }
+        if (depth > 8) { errors.push({ file, line, message: `%${name}: macros nest too deep` }); return all; }
+        const args = argText.trim() ? splitTop(argText).map((a) => a.trim()) : [];
+        if (args.length !== def.args.length) errors.push({ file, line, message: `%${name} takes ${def.args.length} arguments` });
+        const body = def.body.map((b) => def.args.reduce((x, a, k) => x.split(`<${a}>`).join(args[k] ?? ''), b)).join(' : ');
+        return expand(body, depth + 1, line);
+    });
+    return lines.map((raw, i) => {
+        const code = stripComment(raw);
+        return code.includes('%') ? expand(code, 0, i + 1) + raw.slice(code.length) : raw;
+    }).join('\n');
 }
 
 /** Splits `a,b` at top-level commas (not inside brackets or a "string"). */
@@ -177,10 +223,10 @@ export function measure(file: string, text: string, errors: AsmError[]): Measure
     const lines = text.split(/\r?\n/);
     // Asar's `struct Name base` ... `.field: skip n` ... `endstruct`: each field a value, `Name.field` = base + offset.
     let struct: { name: string; at: string } | null = null;
-    lines.forEach((raw, i) => {
+    lines.forEach((raw, i) => statements(stripComment(raw)).forEach((part) => {
         const line = i + 1;
         const err = (message: string) => errors.push({ file, line, message });
-        let s = stripComment(raw).trim();
+        let s = part.trim();
         let m: RegExpExecArray | null;
         if ((m = /^struct\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.+)$/i.exec(s))) { struct = { name: m[1], at: `(${m[2].trim()})` }; return; }
         if (/^endstruct\b/i.test(s)) { if (!struct) err('endstruct without struct'); struct = null; return; }
@@ -237,7 +283,7 @@ export function measure(file: string, text: string, errors: AsmError[]): Measure
         if (typeof c === 'string') { err(c); return; }
         out.statements.push({ line, offset: out.length, length: c.length, kind: 'ins', op: c.op, mode: c.mode, operand: c.expr, operand2: c.expr2 });
         out.length += c.length;
-    });
+    }));
     return out;
 }
 

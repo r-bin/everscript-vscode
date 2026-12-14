@@ -74,8 +74,8 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     },
     {
         title: 'One talk or check at a time',
-        why: 'B at a person, sign or pot starts a script. Scripts hand values to each other through shared words ($2391, '
-            + '$2421 and others), and the script allocator overwrites a running script when its 20 slots are full. One player '
+        why: 'B at a person, sign or pot starts a script. Scripts hand values to each other through shared words (LOOT_MAILBOX '
+            + 'and others), and the script allocator overwrites a running script when its 20 slots are full. One player '
             + 'can never start two such scripts at once; two players could, so a second one waits.',
         hooks: [
             { words: { why: 'The calls that look for what is in front of a character, in the Boy\'s and the Dog\'s control code.', when: 'A played character presses B.',
@@ -280,7 +280,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         symbols.set(name, start + data.length);
         data.push(...words.flatMap(word));
     }
-    const { code, source } = assembleSource('two-players.asm', text, start + data.length, symbols, asm.game);
+    const { code, source } = assembleSource('two-players.asm', text, start + data.length, symbols, asm.game, asm.library);
     const end = fill(rom, start, [...data, ...code], 'The two-player code');
     notePiece({ kind: 'data', at: start, bytes: Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0)), title: `Two players: the mark "${TWO_PADS_MARK.replace(/\0+$/, '')}"`,
         why: 'Tells an emulator to plug in a second pad. The tables after it are the rules, one per name; the code reads them.' });

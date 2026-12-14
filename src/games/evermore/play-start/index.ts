@@ -91,7 +91,11 @@ export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | n
 }
 
 /** The code a build may add (the cheat menu, the held extras), and how its names (game routines, WRAM) become addresses. */
-export interface PlayCode { asm: string; holds: string; resolve(name: string): number | undefined }
+export interface PlayCode {
+    asm: string; holds: string; resolve(name: string): number | undefined;
+    /** The headers' macros (`%sprite_chunk`), for the code to use as Asar would. */
+    library?: string;
+}
 /** The cheat menu's code is a `PlayCode` (its `asm`). */
 export type CheatMenu = PlayCode;
 
@@ -103,8 +107,8 @@ const FIELD_TICK_CALL = 0x8ee543, FIELD_TICK = 0x8ee41e;
 const jsl = (bus: number): number[] => [0x22, bus & 0xff, (bus >> 8) & 0xff, bus >> 16];
 
 /** `asm` assembled at `at`: its bytes and labels, and its source as an Asar export tells it. Throws on the first errors. */
-function assemble(file: string, asm: string, at: number, resolve: (name: string) => number | undefined) {
-    const told = assembleTold(file, asm, at, resolve);
+function assemble(file: string, asm: string, at: number, resolve: (name: string) => number | undefined, library?: string) {
+    const told = assembleTold(file, asm, at, resolve, library);
     const source = { file, text: asm, symbols: told.symbols, labels: Object.fromEntries(told.labels), assembled: told.bytes };
     return { bytes: Uint8Array.from(told.bytes), labels: told.labels, source };
 }
@@ -137,7 +141,7 @@ function fieldTickNow(rom: Uint8Array): number {
 
 /** The cheat menu (hold L and R in the field) written into `rom` when it has 4 MB, else into a 4 MB copy; returns that ROM. Throws when its space is in use. */
 export function addCheatMenu(rom: Uint8Array, menu: CheatMenu): Uint8Array {
-    const { bytes, labels, source } = assemble('cheat_menu.asm', menu.asm, CHEAT_MENU_AT, menu.resolve);
+    const { bytes, labels, source } = assemble('cheat_menu.asm', menu.asm, CHEAT_MENU_AT, menu.resolve, menu.library);
     const out = intoMb4(rom, bytes, CHEAT_MENU_AT, HOLDS_AT - CHEAT_MENU_AT, 'The cheat menu');
     notePiece({ kind: 'code', at: CHEAT_MENU_AT, bytes: [...bytes], source, title: 'The cheat menu: hold L and R in the field',
         why: "In the last bank of the 4th MB, which no other build uses. Its hook runs the game's field tick as before when the menu is closed." });
@@ -162,7 +166,7 @@ export const HOLDS_AT = 0xfff000;
  */
 export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number; atlas: boolean; ring?: boolean }): Uint8Array {
     const next = fieldTickNow(rom);
-    const { bytes, labels, source } = assemble('holds.asm', code.holds, HOLDS_AT, (name) => name === 'play_holds_next' ? next : code.resolve(name));
+    const { bytes, labels, source } = assemble('holds.asm', code.holds, HOLDS_AT, (name) => name === 'play_holds_next' ? next : code.resolve(name), code.library);
     const set = (label: string, v: number) => { const o = labels.get(label)! - HOLDS_AT; bytes[o] = v & 0xff; bytes[o + 1] = v >> 8; };
     set('holds_flags', held.flags);
     set('holds_atlas', held.atlas ? 1 : 0);

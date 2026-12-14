@@ -75,6 +75,14 @@ export function entityNamePointer(rom: Uint8Array, record: number): number {
     return (entityRecordWord(rom, record, RECORD_FIELDS.name) | (busU8(rom, 0x8e0000 | ((record + 2) & 0xffff)) << 16)) >>> 0;
 }
 
+/** A character's name as the ROM holds it (printable ASCII up to its 0), '' when it has none. */
+export function characterName(rom: Uint8Array, character: number): string {
+    const at = entityNamePointer(rom, recordAt(character) & 0xffff);
+    let s = '';
+    for (let i = 0; i < 40 && at; i++) { const c = busU8(rom, at + i); if (c < 0x20 || c > 0x7e) break; s += String.fromCharCode(c); }
+    return s.trim();
+}
+
 /** The script a character plays for one of its animations at a facing ($90:8124). */
 export function animationScript(rom: Uint8Array, character: number, facing: number, field: number = ANIMATION_FIELDS.stand): number {
     return facingScript(rom, read16At(rom, recordAt(character) + field), facing);

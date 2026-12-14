@@ -232,8 +232,9 @@ function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number,
     for (const detail of DETAILS) {
         labels.clear();
         lines.length = 0;
-        for (const [name, value] of Object.entries(layoutOf(detail))) symbols.set(name, value);
-        ({ code, source } = assembleSource('boy-body.asm', asm.boyBody, at + tables, symbols, asm.game));
+        symbols.set('STAND_POSES', detail.stand);
+        symbols.set('WALK_POSES', detail.walk);
+        ({ code, source } = assembleSource('boy-body.asm', asm.boyBody, at + tables, symbols, asm.game, asm.library));
         const from = at + tables + code.length;
         const placed = new Map<string, number>();
         data = [];

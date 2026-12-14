@@ -15,6 +15,7 @@
 ; Menu and Rows. The game's words, routines and tables: include/evermore-ram.asm, evermore.asm, names.asm.
 
 !PAGES = 10                 ; categories
+!CM_BANK = cheat_menu_hook>>16 ; this code's bank: its strings and sprite records
 !ROWS = 7                   ; rows on screen
 
 ; ---- Our WRAM ----------------------------------------------------------------------------------------
@@ -108,7 +109,7 @@ DESC_ROW = 23
 DESC_COLUMN = 2
 DESC_BYTES = (DESC_W*DESC_H)*TILE_2BPP_BYTES
 SCRATCH_VRAM = VRAM_SPARE   ; text is printed here, then uploaded whole
-LETTER_SPACE = 4            ; Window.space: pixels a space
+LETTER_SPACE = 4            ; Window.space: pixels a space (our choice)
 ; The frames around the list and the description (window_box_frame_render), in tiles: column, row, width, height.
 LIST_BOX_X = 1
 LIST_BOX_Y = 6
@@ -118,17 +119,6 @@ DESC_BOX_X = 1
 DESC_BOX_Y = 22
 DESC_BOX_W = 30
 DESC_BOX_H = 6              ; two lines
-; A window's layout, as cm_open_window reads it (cm_title_layout, cm_list_layout, cm_desc_layout).
-struct WindowLayout 0
-    .left: skip 2           ; Window.left
-    .top: skip 2
-    .row: skip 2
-    .column: skip 2
-    .pixels: skip 2
-    .vram: skip 2
-    .width: skip 1          ; a byte each
-    .height: skip 1
-endstruct
 
 ; The frame layer's map: WINDOW_MAP (WRAM) is uploaded to WINDOW_MAP_VRAM.
 LIST_MAP = WINDOW_MAP+(((LIST_ROW*32)+LIST_COLUMN)*2) ; the list window's first tile in it
@@ -172,7 +162,7 @@ ICON_STILL = 2              ; a still sprite record in bank SPRITES
 !F_REBUILD = 8              ; a change recomputes the Boy's and the Dog's stats
 !F_SHOW_MAX = 16            ; printed as "n/max"
 PRESSES = PAD_B|PAD_Y|PAD_START|PAD_A|PAD_X|PAD_L|PAD_R ; acted on once a press (the directions repeat)
-MONEY_MAX = 999999
+MONEY_MAX = 999999          ; our limit
 MONEY_STEP = 100
 HP_STEP = 10
 PARTY_ROWS = 4              ; the Boy's level and HP, the Dog's
@@ -1225,12 +1215,12 @@ cm_list_string:
 ; A = a string of this file
 cm_list_own_string:
     sta.b TEXT_PTR
-    lda.w #cm_s_on>>16
+    lda.w #!CM_BANK
     sta.b TEXT_PTR+2
     bra cm_list_string
 cm_desc_own_string:
     sta.b TEXT_PTR
-    lda.w #cm_s_on>>16
+    lda.w #!CM_BANK
     sta.b TEXT_PTR+2
 cm_desc_string:
     ldy.w #DESC_WINDOW
@@ -1238,7 +1228,7 @@ cm_desc_string:
     rep #$30
     rts
 ; A = text offset in bank $C4
-cm_desc_c4:
+cm_desc_text:
     sta.b TEXT_PTR
     lda.w #TEXTS>>16
     sta.b TEXT_PTR+2
@@ -1329,7 +1319,7 @@ cm_draw:
     sta.b LONG_PTR
     ldx.w #HINT_SET_X
     ldy.w #HINT_Y
-    lda.w #cm_hint_set>>16
+    lda.w #!CM_BANK
     jsr.w cm_sprite
     lda.w #ATTR_BUTTONS
     sta.b SPRITE_ATTR
@@ -1337,7 +1327,7 @@ cm_draw:
     sta.b LONG_PTR
     ldx.w #HINT_ALL_X
     ldy.w #HINT_Y
-    lda.w #cm_hint_set>>16
+    lda.w #!CM_BANK
     jsr.w cm_sprite
     lda.w #ATTR_BUTTONS
     sta.b SPRITE_ATTR
@@ -1353,7 +1343,7 @@ cm_draw:
     sta.b LONG_PTR
     ldx.w #PILL_L_X
     ldy.w #PILL_Y
-    lda.w #cm_hint_set>>16
+    lda.w #!CM_BANK
     jsr.w cm_sprite
     lda.w #ATTR_BUTTONS
     sta.b SPRITE_ATTR
@@ -1361,7 +1351,7 @@ cm_draw:
     sta.b LONG_PTR
     ldx.w #PILL_R_X
     ldy.w #PILL_Y
-    lda.w #cm_hint_set>>16
+    lda.w #!CM_BANK
     jsr.w cm_sprite
     lda.w #ATTR_CURSOR                 ; the marker under the open category
     sta.b SPRITE_ATTR
@@ -1749,7 +1739,7 @@ cm_weapon_text:
     bcs cm_weapon_text_help
     jsr.w cm_weapon_x
     lda.l WEAPON_TEXTS,x
-    jsr.w cm_desc_c4
+    jsr.w cm_desc_text
     rts
 cm_weapon_text_help:
     jmp.w cm_help_owned
@@ -1846,7 +1836,7 @@ cm_formula_icon:
 cm_formula_text:
     jsr.w cm_formula_x
     lda.l FORMULA_TEXTS,x
-    jsr.w cm_desc_c4
+    jsr.w cm_desc_text
     rts
 
 ; ===================== ingredients =====================
@@ -2057,7 +2047,7 @@ cm_charm_text:
     asl a
     tax
     lda.l CHARM_TEXTS,x
-    jsr.w cm_desc_c4
+    jsr.w cm_desc_text
     rts
 
 ; ===================== trade goods =====================
@@ -2259,7 +2249,7 @@ cm_party_name:
     tax
     lda.l cm_party_names,x
     sta.b TEXT_PTR
-    lda.w #cm_s_on>>16
+    lda.w #!CM_BANK
     sta.b TEXT_PTR+2
     rts
 cm_party_icon:
@@ -2369,12 +2359,12 @@ cm_tab_items:
     dw RING_ITEM_INGREDIENTS+(10*2)     ; money: the Atlas Amulet
     dw RING_ITEM_COLLAR                 ; party: a collar
 ; windows: left margin, top margin, tile row, tile column, pixels (bank $7F), VRAM, width | height·256
-cm_title_layout:
-    dw 0, TITLE_TOP, TITLE_ROW, TITLE_COLUMN, TITLE_PIXELS&$FFFF, TITLE_VRAM, TITLE_W|(TITLE_H<<8)
+cm_title_layout:                        ; left, top margin; row, column; pixels, VRAM; width, height
+    %window_layout(0, TITLE_TOP, TITLE_ROW, TITLE_COLUMN, TITLE_PIXELS, TITLE_VRAM, TITLE_W, TITLE_H)
 cm_list_layout:
-    dw 0, 0, LIST_ROW, LIST_COLUMN, LIST_PIXELS&$FFFF, LIST_VRAM, LIST_W|(LIST_H<<8)
+    %window_layout(0, 0, LIST_ROW, LIST_COLUMN, LIST_PIXELS, LIST_VRAM, LIST_W, LIST_H)
 cm_desc_layout:
-    dw 0, DESC_TOP, DESC_ROW, DESC_COLUMN, DESC_PIXELS&$FFFF, DESC_VRAM, DESC_W|(DESC_H<<8)
+    %window_layout(0, DESC_TOP, DESC_ROW, DESC_COLUMN, DESC_PIXELS, DESC_VRAM, DESC_W, DESC_H)
 ; the titles: the game's own strings where it has one
 cm_t_title:
     dl cm_s_weapons
@@ -2388,40 +2378,27 @@ cm_t_title:
     dl cm_s_money
     dl STRING_PLAYER_STATUS
 
-; --- sprite records: count, offset of the chunks, (box when 3 or more), chunks {size, x, y, block} ---
-; the game's button and small letter blocks, by block id
-cm_hint_set:
-    db 4, SPRITE_BOXED, 0, 0, 32, 16   ; 4 chunks, after a box of 32 × 16
-    db CHUNK_16, 0, 0
-    dw BLOCK_BUTTON_B
-    db CHUNK_8, 15, 3
-    dw BLOCK_SMALL_S
-    db CHUNK_8, 20, 3
-    dw BLOCK_SMALL_E
-    db CHUNK_8, 25, 3
-    dw BLOCK_SMALL_T
-cm_hint_all:
-    db 4, SPRITE_BOXED, 0, 0, 32, 16
-    db CHUNK_16, 0, 0
-    dw BLOCK_BUTTON_X
-    db CHUNK_8, 15, 3
-    dw BLOCK_SMALL_A
-    db CHUNK_8, 21, 3
-    dw BLOCK_SMALL_L
-    db CHUNK_8, 26, 3
-    dw BLOCK_SMALL_L
-cm_pill_l:
-    db 2, SPRITE_PLAIN
-    db CHUNK_16, 0, 0
-    dw BLOCK_PILL_L_LEFT
-    db CHUNK_16, 16, 0
-    dw BLOCK_PILL_L_RIGHT
-cm_pill_r:
-    db 2, SPRITE_PLAIN
-    db CHUNK_16, 0, 0
-    dw BLOCK_PILL_R_LEFT
-    db CHUNK_16, 16, 0
-    dw BLOCK_PILL_R_RIGHT
+; --- sprite records (%sprite_record, %sprite_chunk: evermore.asm): the game's button and small letter blocks ---
+cm_hint_set:                            ; "B SET"
+    %sprite_record_boxed(4, 0, 0, 32, 16)
+    %sprite_chunk(CHUNK_16, 0, 0, BLOCK_BUTTON_B)
+    %sprite_chunk(CHUNK_8, 15, 3, BLOCK_SMALL_S)
+    %sprite_chunk(CHUNK_8, 20, 3, BLOCK_SMALL_E)
+    %sprite_chunk(CHUNK_8, 25, 3, BLOCK_SMALL_T)
+cm_hint_all:                            ; "X ALL"
+    %sprite_record_boxed(4, 0, 0, 32, 16)
+    %sprite_chunk(CHUNK_16, 0, 0, BLOCK_BUTTON_X)
+    %sprite_chunk(CHUNK_8, 15, 3, BLOCK_SMALL_A)
+    %sprite_chunk(CHUNK_8, 21, 3, BLOCK_SMALL_L)
+    %sprite_chunk(CHUNK_8, 26, 3, BLOCK_SMALL_L)
+cm_pill_l:                              ; the L pill
+    %sprite_record(2)
+    %sprite_chunk(CHUNK_16, 0, 0, BLOCK_PILL_L_LEFT)
+    %sprite_chunk(CHUNK_16, 16, 0, BLOCK_PILL_L_RIGHT)
+cm_pill_r:                              ; the R pill
+    %sprite_record(2)
+    %sprite_chunk(CHUNK_16, 0, 0, BLOCK_PILL_R_LEFT)
+    %sprite_chunk(CHUNK_16, 16, 0, BLOCK_PILL_R_RIGHT)
 
 ; --- our words ---
 cm_party_names:

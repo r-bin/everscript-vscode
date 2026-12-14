@@ -29,10 +29,18 @@ struct BodyRecord 0
 endstruct
 SECOND_BANK = $0080     ; a pose byte: bit 7, its pictures lie in the second bank
 PICTURE = $007F         ; the rest: which of the body's pictures
-; Set per build, as many bodies get fewer poses: per facing the standing ones, then at
-; WALKS, ATTACKS (4) and HURT the others, at STEPS the step of each attacking one, at WALK_STEP the
-; body's walking step (0: it does not walk) and at WALK_STEP+1 its running one; PER_FACING is the length of it all and PICTURES the offset
-; behind the four facings.
+; A facing's poses: the standing ones, the walking ones, the attack's, the hurt one; then the attack's steps and the
+; walking and running step (0: it does not walk). The build keeps fewer poses when the empty ROM gets short: it gives
+; STAND_POSES and WALK_POSES.
+WALKS = STAND_POSES
+ATTACKS = WALKS+WALK_POSES
+HURT = ATTACKS+SWING
+STEPS = HURT+1          ; the step of each attacking pose
+WALK_STEP = STEPS+SWING ; then the running step
+PER_FACING = WALK_STEP+2
+FACING_COUNT = 4
+PICTURES = BodyRecord.poses+(FACING_COUNT*PER_FACING) ; then the pictures: Character.picture's word, Character.picture2's
+SECOND_PICTURE = 2
 
 ; Replaces the call of entity_sprite_depth where a character is drawn ($8F:C6C7). Y = the character.
 body_draw:
@@ -125,7 +133,7 @@ body_bank:
     tax
     lda.l !BODY_BANK+PICTURES,x
     sta.w Character.picture,y
-    lda.l !BODY_BANK+2+PICTURES,x
+    lda.l !BODY_BANK+PICTURES+SECOND_PICTURE,x
     sta.w Character.picture2,y
     bne body_done
     sta.w Character.picture2+1,y ; no second picture
