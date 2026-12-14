@@ -46,7 +46,8 @@ OPCODES.forEach((o, op) => BY_MODE.set(o.mnemonic + ' ' + o.mode, op));
 const has = (m: string, mode: string) => BY_MODE.has(m + ' ' + mode);
 
 const REL8 = new Set(['BPL', 'BMI', 'BVC', 'BVS', 'BCC', 'BCS', 'BNE', 'BEQ', 'BRA']);
-const LABEL_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// A name may have struct fields after dots (`Boy.flags`, Asar's `struct`).
+const LABEL_RE = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 const LINE_LABEL_RE = /^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$/;
 
 /** Operand byte count per mode; M/X immediates are sized by the suffix. */
@@ -229,9 +230,9 @@ export function measure(file: string, text: string, errors: AsmError[]): Measure
 
 /** Evaluates an expression; labels and `!defines` from `symbols` (bus addresses / values). String on error. */
 export function evaluate(expr: string, symbols: (name: string) => number | undefined): number | string {
-    const tokens = expr.match(/\$[0-9a-fA-F]+|%[01]+|[0-9]+|!?[A-Za-z_][A-Za-z0-9_]*|<<|>>|[-+*/&|~()]|\S/g) ?? [];
+    const tokens = expr.match(/\$[0-9a-fA-F]+|%[01]+|[0-9]+|!?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*|<<|>>|[-+*/&|^~()]|\S/g) ?? [];
     let i = 0;
-    const PREC: Record<string, number> = { '|': 1, '&': 2, '<<': 3, '>>': 3, '+': 4, '-': 4, '*': 5, '/': 5 };
+    const PREC: Record<string, number> = { '|': 1, '^': 1, '&': 2, '<<': 3, '>>': 3, '+': 4, '-': 4, '*': 5, '/': 5 };
     const atom = (): number | string => {
         const t = tokens[i++];
         if (t === undefined) return 'expression ends too soon';
@@ -258,7 +259,7 @@ export function evaluate(expr: string, symbols: (name: string) => number | undef
             if (typeof right === 'string') return right;
             if (op === '/' && right === 0) return 'division by zero';
             left = op === '+' ? left + right : op === '-' ? left - right : op === '*' ? left * right : op === '/' ? Math.trunc(left / right)
-                : op === '<<' ? left << right : op === '>>' ? left >> right : op === '&' ? left & right : left | right;
+                : op === '<<' ? left << right : op === '>>' ? left >> right : op === '&' ? left & right : op === '^' ? left ^ right : left | right;
         }
         return left;
     };

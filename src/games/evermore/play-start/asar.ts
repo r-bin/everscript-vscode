@@ -7,19 +7,32 @@ import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { sourceDir } from '../../../platform/source-dir';
 import { hiromFileOffset } from '../../../platform';
-import type { AsarPatchInput, PatchFeature, PatchPiece } from '../../../platform/snes/asar-patch';
+import type { AsarInclude, AsarPatchInput, PatchFeature, PatchPiece } from '../../../platform/snes/asar-patch';
 import { asarConstants } from '../../../platform/snes/patch-journal';
 import { PLAY_MENU, PLAY_STARTS } from './menu';
 import type { PlayPick } from './menu';
 import { cheatMenu } from './host';
 
-/** The constants every Evermore patch and tab shares, as Asar reads them. */
-const EVERMORE_HEADER = 'evermore.asm';
-let _header: { text: string; values: Map<string, number> } | null = null;
-export function evermoreHeader(): { text: string; values: Map<string, number> } {
+/**
+ * The headers every Evermore patch includes, in order, and the values they define (constants and struct fields), which
+ * the tabs assemble their code against: the SNES names (platform), then the game's RAM, values and script commands.
+ */
+const HEADERS: readonly { file: string; dir: 'platform' | 'game' }[] = [
+    { file: 'snes.asm', dir: 'platform' }, { file: 'evermore-ram.asm', dir: 'game' }, { file: 'evermore.asm', dir: 'game' }, { file: 'evermore-script.asm', dir: 'game' },
+];
+let _header: { files: AsarInclude[]; values: Map<string, number>; ram: Map<string, number> } | null = null;
+export function evermoreHeader(): { files: AsarInclude[]; values: Map<string, number>; ram: Map<string, number> } {
     if (!_header) {
-        const text = readFileSync(join(sourceDir(__dirname), 'asar', EVERMORE_HEADER), 'utf8');
-        _header = { text, values: asarConstants(text) };
+        const here = join(sourceDir(__dirname), 'asar'), platform = join(sourceDir(__dirname), '..', '..', '..', 'platform', 'snes', 'asar');
+        const files = HEADERS.map((h) => ({ file: h.file, text: readFileSync(join(h.dir === 'game' ? here : platform, h.file), 'utf8') }));
+        const values = new Map<string, number>();
+        let ram = new Map<string, number>();
+        for (const f of files) {
+            const defined = asarConstants(f.text, values);
+            if (f.file === 'evermore-ram.asm') ram = defined;
+            for (const [n, v] of defined) values.set(n, v);
+        }
+        _header = { files, values, ram };
     }
     return _header;
 }
@@ -57,29 +70,39 @@ export function evermoreNameAt(bus: number): string | undefined {
 }
 
 let _ram: Map<number, string> | null = null;
-/** A name for a low WRAM word: the header's first, then the language's MEMORY enum. */
+/** A name for a low WRAM word: evermore-ram.asm's (the Boy's and the Dog's fields as Boy.hp), then the language's MEMORY enum. */
 export function evermoreRamNameAt(addr: number): string | undefined {
     if (!_ram) {
         _ram = new Map();
+        for (const [n, v] of evermoreHeader().ram) if (v >= 0x100 && v < 0x10000 && !/^(Character|ScriptSlot)\./.test(n) && !_ram.has(v)) _ram.set(v, n);
         const index = JSON.parse(readFileSync(join(sourceDir(__dirname), '..', 'language', 'data', 'index.json'), 'utf8')) as { enums?: Record<string, unknown> };
         const list = index.enums?.MEMORY;
         for (const e of Array.isArray(list) ? list as { name?: string; value?: string }[] : []) {
             const m = /<0x([0-9a-f]+)>/i.exec(e.value ?? '');
             if (e.name && m && !_ram.has(parseInt(m[1], 16))) _ram.set(parseInt(m[1], 16), e.name);
         }
-        // A header name is a RAM word's when its comment gives the address in bank $7E.
-        for (const m of evermoreHeader().text.matchAll(/^(\w+)\s*=\s*\$([0-9A-Fa-f]{4})\b.*\$7E:/gm)) _ram.set(parseInt(m[2], 16), m[1]);
     }
     return _ram.get(addr);
+}
+
+/** A name for a 16-bit immediate in the game's code, where it can only be one thing: a character record (#BOY). */
+export function evermoreValueAt(v: number): string | undefined {
+    const h = evermoreHeader().values;
+    return v === h.get('BOY') ? 'BOY' : v === h.get('DOG') ? 'DOG' : undefined;
+}
+
+/** A game name a source uses: the headers' first, then a routine, table or RAM word by our records. */
+export function evermoreGameName(name: string): number | undefined {
+    return evermoreHeader().values.get(name) ?? cheatMenu().resolve(name);
 }
 
 /** The Asar export's game side for a build named `title`, with what its builders told (pieces, and the features they declared). */
 export function evermoreAsar(title: string, about: readonly string[], pieces: readonly PatchPiece[], features: readonly PatchFeature[] = []): Partial<Omit<AsarPatchInput, 'base' | 'rom'>> {
     const h = evermoreHeader(), v = (n: string) => h.values.get(n)!;
     return {
-        title, about, pieces, features, baseName: 'Secret of Evermore (US)', nameAt: evermoreNameAt, ramNameAt: evermoreRamNameAt,
+        title, about, pieces, features, baseName: 'Secret of Evermore (US)', nameAt: evermoreNameAt, ramNameAt: evermoreRamNameAt, valueAt: evermoreValueAt,
         gameName: (n) => cheatMenu().resolve(n),
-        includes: [{ file: EVERMORE_HEADER, text: h.text }],
+        includes: h.files,
         spaces: [
             { name: 'FREE_SPACE', at: v('EMPTY_81'), end: v('EMPTY_81_END'), about: 'empty ROM in bank $81 (EMPTY_81 in evermore.asm)' },
             { name: 'EXPANSION', at: v('FOURTH_MB'), end: 0xffffff, about: 'the 4th MB the patch adds (FOURTH_MB in evermore.asm)' },

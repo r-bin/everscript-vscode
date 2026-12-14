@@ -4,7 +4,7 @@
 // run. Builds are synchronous, so one open journal at a time is enough. No game.
 
 import type { PatchFeature, PatchPiece } from './asar-patch';
-import { encode, measure } from './asm65816';
+import { encode, evaluate, measure } from './asm65816';
 import type { AsmError } from './asm65816';
 
 interface Journal { pieces: PatchPiece[]; features: PatchFeature[]; feature: string | null; order: string[] }
@@ -47,10 +47,45 @@ export function notePiece(piece: PatchPiece): void {
     if (open) open.pieces.push({ ...piece, feature: piece.feature ?? open.feature ?? undefined, bytes: [...piece.bytes] });
 }
 
-/** `NAME = $value` lines of an Asar include (a game's shared constants), for a builder to assemble against. */
-export function asarConstants(text: string): Map<string, number> {
-    const out = new Map<string, number>();
-    for (const m of text.matchAll(/^([A-Za-z_]\w*)\s*=\s*\$([0-9A-Fa-f]+)\b/gm)) out.set(m[1], parseInt(m[2], 16));
+/**
+ * The values an Asar include defines, for a builder to assemble against: `NAME = expression` (with names defined
+ * before it, or in `known`), and the fields of each `struct Name base` as `Name.field` (`skip n` sizes them).
+ * A macro's body counts where the include calls it (`%record(Boy, BOY)`), with `<arg>` put in. Defines (`!X`) are not values.
+ */
+export function asarConstants(text: string, known: ReadonlyMap<string, number> = new Map()): Map<string, number> {
+    const out = new Map<string, number>(), value = (n: string) => out.get(n) ?? known.get(n);
+    const macros = new Map<string, { args: string[]; body: string[] }>();
+    const lines = text.split(/\r?\n/).map((l) => l.replace(/;.*$/, '').trim());
+    let struct: { name: string; at: number } | null = null, macro: { name: string; args: string[]; body: string[] } | null = null;
+    const run = (list: readonly string[]): void => {
+        for (const line of list) {
+            let m: RegExpExecArray | null;
+            if (macro) { if (/^endmacro\b/i.test(line)) { macros.set(macro.name, macro); macro = null; } else macro.body.push(line); continue; }
+            if ((m = /^macro\s+(\w+)\s*\(([^)]*)\)/i.exec(line))) { macro = { name: m[1], args: m[2].split(',').map((a) => a.trim()).filter(Boolean), body: [] }; continue; }
+            if ((m = /^%(\w+)\s*\(([^)]*)\)/.exec(line)) && macros.has(m[1])) {
+                const def = macros.get(m[1])!, args = m[2].split(',').map((a) => a.trim());
+                run(def.body.map((b) => def.args.reduce((t, a, k) => t.split(`<${a}>`).join(args[k] ?? ''), b)));
+                continue;
+            }
+            if ((m = /^struct\s+(\w+)\s+(.+)$/i.exec(line))) {
+                const at = evaluate(m[2], value);
+                struct = typeof at === 'number' ? { name: m[1], at } : null;
+                continue;
+            }
+            if (/^endstruct\b/i.test(line)) { struct = null; continue; }
+            if (struct) {
+                if ((m = /^\.(\w+):\s*(?:skip\s+(.+))?$/.exec(line))) out.set(`${struct.name}.${m[1]}`, struct.at);
+                const skip = /(?:^|:\s*)skip\s+(.+)$/.exec(line), n = skip ? evaluate(skip[1], value) : 0;
+                if (typeof n === 'number') struct.at += n;
+                continue;
+            }
+            if ((m = /^([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(line))) {
+                const v = evaluate(m[2], value);
+                if (typeof v === 'number') out.set(m[1], v);
+            }
+        }
+    };
+    run(lines);
     return out;
 }
 

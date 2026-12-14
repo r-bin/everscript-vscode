@@ -36,8 +36,8 @@ export function assemble(file: string, asm: string, at: number, symbols: Map<str
 }
 
 /** `assemble`, with the source as an Asar export tells it: the names it took from `symbols` and the labels it defines. */
-export function assembleSource(file: string, asm: string, at: number, symbols: Map<string, number>): { code: number[]; source: PieceSource } {
-    const told = assembleTold(file, asm, at, (name) => symbols.get(name));
+export function assembleSource(file: string, asm: string, at: number, symbols: Map<string, number>, game?: (name: string) => number | undefined): { code: number[]; source: PieceSource } {
+    const told = assembleTold(file, asm, at, (name) => symbols.get(name) ?? game?.(name));
     for (const [label, bus] of told.labels) symbols.set(label, bus);
     return { code: told.bytes, source: { file, text: asm, symbols: told.symbols, labels: Object.fromEntries(told.labels) } };
 }

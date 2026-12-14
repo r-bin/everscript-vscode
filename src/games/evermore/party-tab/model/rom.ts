@@ -142,7 +142,11 @@ const FEATURES = {
 } as const;
 
 /** The tab's .asm texts, and the names they share with every Evermore patch (play-start asar/evermore.asm). */
-export interface PartyAsm { boyBody: string; twoPlayers: string; shared: ReadonlyMap<string, number> }
+export interface PartyAsm {
+    boyBody: string; twoPlayers: string; shared: ReadonlyMap<string, number>;
+    /** A game routine, table or RAM word by our records, for names the headers do not hold. */
+    game?: (name: string) => number | undefined;
+}
 
 /** A form's 40-byte entry as Asar lines, field by field (knowledge routines/dog_load_form). */
 function entryLines(e: Uint8Array): string[] {

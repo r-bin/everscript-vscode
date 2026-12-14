@@ -247,7 +247,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         symbols.set(name, start + data.length);
         data.push(...words.flatMap(word));
     }
-    const { code, source } = assembleSource('two-players.asm', text, start + data.length, symbols);
+    const { code, source } = assembleSource('two-players.asm', text, start + data.length, symbols, asm.game);
     const end = fill(rom, start, [...data, ...code], 'The two-player code');
     notePiece({ kind: 'data', at: start, bytes: Array.from(TWO_PADS_MARK, (c) => c.charCodeAt(0)), title: `Two players: the mark "${TWO_PADS_MARK.replace(/\0+$/, '')}"`,
         why: 'Tells an emulator to plug in a second pad. The tables after it are the rules, one per name; the code reads them.' });

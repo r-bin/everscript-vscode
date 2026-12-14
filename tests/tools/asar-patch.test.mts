@@ -102,6 +102,9 @@ test('notes outside a journal go nowhere; a feature outside one just runs', () =
     assert.deepStrictEqual(journaled(() => 1).pieces, []);
 });
 
-test('asarConstants reads NAME = $value lines', () => {
-    assert.deepStrictEqual([...asarConstants('; x\nA = $10\nB_2 = $819BDC    ; c\n  C = $1\n!D = $2\n')], [['A', 0x10], ['B_2', 0x819bdc]]);
+test('asarConstants reads constants, expressions, structs and structs a macro makes; not defines', () => {
+    assert.deepStrictEqual([...asarConstants('; x\nA = $10\nB_2 = $819BDC    ; c\n  C = A+1\n!D = $2\nE = A^$11\n')], [['A', 0x10], ['B_2', 0x819bdc], ['C', 0x11], ['E', 1]]);
+    const rec = 'macro rec(name, at)\n    struct <name> <at>\n        skip 2\n        .x: skip 2 ; c\n        .y: skip 1\n        .z:\n    endstruct\nendmacro\n';
+    assert.deepStrictEqual([...asarConstants(`${rec}%rec(R, 0)\n%rec(Boy, BOY)\nstruct S $100\n.a: skip 4\n.b: skip 2\nendstruct\n`, new Map([['BOY', 0x4e89]]))],
+        [['R.x', 2], ['R.y', 4], ['R.z', 5], ['Boy.x', 0x4e8b], ['Boy.y', 0x4e8d], ['Boy.z', 0x4e8e], ['S.a', 0x100], ['S.b', 0x104]]);
 });

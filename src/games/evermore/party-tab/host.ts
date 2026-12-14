@@ -26,7 +26,7 @@ import { exportTargetOf } from '../../../core/webview/ui/export-button';
 import type { ExportTarget } from '../../../core/webview/ui/export-button';
 import type { IndexedSprite } from '../../../core/webview/ui/palette-picker';
 import { journaled } from '../../../platform/snes/patch-journal';
-import { evermoreAsar, evermoreHeader, extrasText } from '../play-start/asar';
+import { evermoreAsar, evermoreGameName, evermoreHeader, extrasText } from '../play-start/asar';
 import type { AsarPatchInput } from '../../../platform/snes/asar-patch';
 
 import { sceneOf } from './scenes';
@@ -161,7 +161,7 @@ function paletteEntries(rom: Rom, deps: PartyDeps): PaletteEntry[] | undefined {
 /** The code that goes into the ROM, read when one is built. */
 export function partyAsm(): PartyAsm {
     const text = (file: string) => readFileSync(join(sourceDir(__dirname), 'model', file), 'utf8');
-    return { boyBody: text('boy-body.asm'), twoPlayers: text('two-players.asm'), shared: evermoreHeader().values };
+    return { boyBody: text('boy-body.asm'), twoPlayers: text('two-players.asm'), shared: evermoreHeader().values, game: evermoreGameName };
 }
 
 /** Builds for the act on the stage, as the build menu asks (play-start). */

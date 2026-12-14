@@ -182,7 +182,7 @@ function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number,
     let code: number[] = [], data: number[] = [], pointers: number[] = [], source: PieceSource | null = null;
     for (const detail of DETAILS) {
         for (const [name, value] of Object.entries(layoutOf(detail))) symbols.set(name, value);
-        ({ code, source } = assembleSource('boy-body.asm', asm.boyBody, at + tables, symbols));
+        ({ code, source } = assembleSource('boy-body.asm', asm.boyBody, at + tables, symbols, asm.game));
         const from = at + tables + code.length;
         const placed = new Map<string, number>();
         data = [];

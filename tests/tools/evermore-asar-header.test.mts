@@ -12,6 +12,9 @@ const { TWO_PLAYERS_RAM } = require('../../dist/games/evermore/party-tab/model/t
 
 test('the header\'s layout is the builders\' layout', () => {
     const v: Map<string, number> = evermoreHeader().values;
+    assert.strictEqual(v.get('Dog.ai_state'), 0x4f37 + 0x78, 'a character record by its fields');
+    assert.strictEqual(v.get('Character.waypoint'), 0x6a);
+    assert.strictEqual(v.get('PAD_START'), 0x1000, 'the SNES names come first');
     assert.strictEqual(v.get('EMPTY_81'), EMPTY_ROM.start);
     assert.strictEqual(v.get('EMPTY_81_END'), EMPTY_ROM.end);
     assert.strictEqual(v.get('EMPTY_FILL'), EMPTY_ROM.filler);
@@ -24,6 +27,8 @@ test('the header\'s layout is the builders\' layout', () => {
 test('RAM names for comments: the header\'s first', () => {
     assert.strictEqual(evermoreRamNameAt(0x0f42), 'LEADER');
     assert.strictEqual(evermoreRamNameAt(0x4e89), 'BOY');
-    assert.strictEqual(evermoreRamNameAt(0x0ec6), 'COPY_INPUT_P1', 'the rest from the MEMORY enum');
+    assert.strictEqual(evermoreRamNameAt(0x0ec6), 'PAD_HELD');
+    assert.strictEqual(evermoreRamNameAt(0x4e99), 'Boy.flags', "the Boy's and the Dog's fields by the struct");
+    assert.strictEqual(evermoreRamNameAt(0x0100), 'FRAME_COUNTER_1', 'the rest from the MEMORY enum');
     assert.strictEqual(evermoreRamNameAt(0x00ff), undefined);
 });

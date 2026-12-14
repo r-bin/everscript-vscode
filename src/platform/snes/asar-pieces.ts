@@ -81,14 +81,18 @@ function joinNops(parts: string[], sep: string): string {
     return out.join(sep);
 }
 
-/** The game's code in `bytes` at `at`, as words for a comment: calls by name, RAM words by name where known. */
+/**
+ * The game's code in `bytes` at `at`, as words for a comment: calls and branch targets by name (`name+$off` inside a
+ * routine), RAM words by name where known, and a 16-bit immediate by `valueAt` where it can only be one thing (`#BOY`).
+ */
 export function readable(bytes: readonly number[], at: number, mx: number | undefined, nameAt: (bus: number) => string | undefined,
-    ramNameAt?: (addr: number) => string | undefined): string {
+    ramNameAt?: (addr: number) => string | undefined, valueAt?: (v: number) => string | undefined): string {
     const d = decoded(bytes, mx), list = Array.isArray(d) ? d : d.list;
     const parts = list.map(({ ins, i }) => {
-        const text = formatInstruction(ins, at + i, (t) => { const n = nameAt(t); return n && !n.includes('+') ? n : bus(t); }) ?? `${ins.mnemonic.toLowerCase()} ...`;
+        const text = formatInstruction(ins, at + i, (t, w) => { const n = nameAt(t); return n && (w === 'rel' || !n.includes('+')) ? n : bus(t); }) ?? `${ins.mnemonic.toLowerCase()} ...`;
         const ram = ABS.has(ins.mode) && ins.mnemonic !== 'JSR' && ins.mnemonic !== 'JMP' ? ramNameAt?.(ins.operand) : undefined;
-        return ram ? text.replace('$' + hex(ins.operand, 4), ram) : text;
+        const value = (ins.mode === 'immM' || ins.mode === 'immX') && ins.len === 3 ? valueAt?.(ins.operand) : undefined;
+        return ram ? text.replace('$' + hex(ins.operand, 4), ram) : value ? text.replace('#$' + hex(ins.operand, 4), '#' + value) : text;
     });
     if (!Array.isArray(d)) parts.push('bytes ' + bytes.slice(d.upTo).map((b) => hex(b, 2)).join(' '));
     return joinNops(parts, ' : ');

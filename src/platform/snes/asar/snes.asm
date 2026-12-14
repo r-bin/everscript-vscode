@@ -1,0 +1,22 @@
+; SNES hardware names for Everscript's Asar patches. SNES facts only, no game: any patch may include this.
+; Exported beside the patch as include/snes.asm; it defines values and writes nothing by itself.
+
+; ---- Pads -------------------------------------------------------------------------------------------
+JOYSER0 = $004016           ; read: bit 0 pad 1's serial line (1: a pad is plugged in); as a word bit 8 is $4017's, pad 2's
+JOY1L = $004218             ; pad 1 as the auto-read left it, a word (JOY1L, JOY1H)
+JOY2L = $00421A             ; pad 2, the same
+
+; The buttons in an auto-read pad word (JOY1L): one bit each.
+PAD_B = $8000
+PAD_Y = $4000
+PAD_SELECT = $2000
+PAD_START = $1000
+PAD_UP = $0800
+PAD_DOWN = $0400
+PAD_LEFT = $0200
+PAD_RIGHT = $0100
+PAD_A = $0080
+PAD_X = $0040
+PAD_L = $0020
+PAD_R = $0010
+PAD_DPAD = $0F00            ; any direction

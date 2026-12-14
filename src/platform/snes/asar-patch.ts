@@ -8,6 +8,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { sourceDir } from '../source-dir';
 import { fixHiromChecksum, hiromFileOffset } from './hirom';
+import { asarConstants } from './patch-journal';
 import { asInstructions, bus, busColon, colorRows, commentAbove, commentWrap, dbRows, dwRows, hex, isLabel, readable, spaceOf, textRow, valueText, word } from './asar-pieces';
 
 /** What a builder did, as it wants it told. `at` is a bus address; `bytes` what lands there in the built ROM. */
@@ -90,6 +91,8 @@ export interface AsarPatchInput {
     gameName?: (name: string) => number | undefined;
     /** A name for a RAM word (`lda.w $0EC6` in a comment), if one is known. */
     ramNameAt?: (addr: number) => string | undefined;
+    /** A name for a 16-bit immediate of the game's code (`cpy.w #$4E89` is `#BOY`), where it can only be that. */
+    valueAt?: (v: number) => string | undefined;
 }
 export interface AsarFile { path: string; text: string }
 
@@ -111,7 +114,8 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     });
     const nameAt = (a: number) => x.nameAt?.(a) ?? (hiromFileOffset(a) >= 0xffb0 && hiromFileOffset(a) < 0x10000 ? 'the cartridge header' : undefined);
     const includes = x.includes ?? [], defined = new Map<string, number>();
-    for (const inc of includes) for (const m of inc.text.matchAll(/^([A-Za-z_]\w*)\s*=\s*\$([0-9A-Fa-f]+)\b/gm)) defined.set(m[1], parseInt(m[2], 16));
+    // What the includes define (constants, struct fields), each knowing the ones before it.
+    for (const inc of includes) for (const [n, v] of asarConstants(inc.text, defined)) defined.set(n, v);
 
     // Features in the order the build declared them; pieces of none go last, without a switch.
     const features: PatchFeature[] = [...(x.features ?? [])];
@@ -214,7 +218,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         } else head(p, why);
         lastHook = said;
         const where = nameAt(p.at);
-        out(`;   ${where ? `in ${where}, ` : ''}was: ${readable(old, p.at, p.mx, nameAt, x.ramNameAt)}`);
+        out(`;   ${where ? `in ${where}, ` : ''}was: ${readable(old, p.at, p.mx, nameAt, x.ramNameAt, x.valueAt)}`);
         const later = overtaken.get(p);
         if (later) out(`;   ${featureName(later.feature!)} writes its own hook here later, which wins while !${later.feature} is 1.`);
         const site = named(p.at);
@@ -225,7 +229,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             rest = p.bytes.slice(4);
         }
         const at = p.at + p.bytes.length - rest.length;
-        if (rest.length) out(...(asInstructions(rest, at, p.mx, named) ?? dbRows(rest).map((r, i) => i ? r : `${r}    ; ${readable(rest, at, p.mx, nameAt, x.ramNameAt)}`)));
+        if (rest.length) out(...(asInstructions(rest, at, p.mx, named) ?? dbRows(rest).map((r, i) => i ? r : `${r}    ; ${readable(rest, at, p.mx, nameAt, x.ramNameAt, x.valueAt)}`)));
         out('');
         if (!later) mark(p);
     };
