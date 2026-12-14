@@ -213,46 +213,8 @@ cheat_menu_screen:
     plb
     rtl
 
-; ---- A full-screen menu, entered and left as the game's own option screens do (ring_option_alchemy;
-; docs/disassembly/ui/full-screen-menus.md). Nothing of the field is kept: leaving rebuilds it. These three take no
-; part of the cheat menu, so another full-screen patch can take them as they are. DB = DB_LOW_MIRROR, A/X/Y 16 bits.
-screen_enter:                           ; fade out, then forced blank with the menus' layers (BG1 stone, BG2 text)
-    lda.w #MENU_FADE_ARG
-    sta.b ARG
-    lda.w #MENU_FADE_ARG2
-    sta.b ARG2
-    jsl menu_open_delay_frames_and_input_flush
-    jsl oam_finalize_and_blank_unused
-    jsl wait_for_nmi
-    jsl dialogue_window_flush_to_vram
-    jsl video_subsystem_hardware_registers_and_ppu_reset
-    rep #$30
-    rts
-screen_leave:                           ; fade out, rebuild the field and its HUD, fade in
-    jsl menu_open_delay_frames_and_input_flush
-    jsl oam_finalize_and_blank_unused
-    jsl wait_for_nmi
-    jsl dialogue_window_flush_to_vram
-    jsl field_screen_ppu_layers_and_hud_vram_init
-    jsl ui_dialog_decompression_bootstrap
-    jsl wait_for_nmi
-    jsl window_system_reset_and_buffers_clear
-    rep #$30
-    stz.w CAMERA_SECOND
-    ldx.w BOY_PTR
-    jsl field_hud_meters_refresh_and_reactivate
-    rep #$30
-    ldx.w #BOY
-    jsl hud_render_entity_hp_string
-    rep #$30
-    ldx.w #DOG
-    jsl hud_render_entity_hp_string
-    rep #$30
-screen_fade_in:                         ; from black to full brightness, as the engine steps FADE
-    stz.w SCREEN_BRIGHTNESS
-    lda.w #FADE_TO|BRIGHTNESS_FULL
-    sta.w FADE
-    rts
+; ---- The full-screen menu's enter and leave (screen_enter, screen_leave, screen_fade_in): evermore.asm.
+%full_screen_routines()
 
 ; --- screen setup (forced blank) ---
 cm_init:
@@ -280,7 +242,7 @@ cm_init_palette:
     rep #$30
     ldx.w #cm_list_layout-cm_title_layout
     ldy.w #LIST_WINDOW
-    jsr.w cm_open_window
+    jsr.w window_open
     lda.l LIST_MAP
     sta.w Rows.map_base
     ldx.w #$0000
@@ -325,10 +287,10 @@ cm_init_slot:
     rep #$30
     ldx.w #$0000
     ldy.w #TITLE_WINDOW
-    jsr.w cm_open_window
+    jsr.w window_open
     ldx.w #cm_desc_layout-cm_title_layout
     ldy.w #DESC_WINDOW
-    jsr.w cm_open_window
+    jsr.w window_open
     stz.w Menu.i
 cm_init_tab:
     lda.w Menu.i
@@ -353,46 +315,8 @@ cm_init_page:
     jsr.w cm_page_enter
     rts
 
-; Y = a Window, X = the offset of its WindowLayout from cm_title_layout
-cm_open_window:
-    lda.l cm_title_layout+WindowLayout.left,x
-    sta.w Window.left,y
-    lda.l cm_title_layout+WindowLayout.top,x
-    sta.w Window.top,y
-    lda.l cm_title_layout+WindowLayout.row,x
-    sta.w Window.row,y
-    lda.l cm_title_layout+WindowLayout.column,x
-    sta.w Window.column,y
-    lda.l cm_title_layout+WindowLayout.pixels,x
-    sta.w Window.pixels,y
-    lda.l cm_title_layout+WindowLayout.vram,x
-    sta.w Window.vram,y
-    lda.l cm_title_layout+WindowLayout.width,x
-    and.w #$00FF
-    sta.w Window.width,y
-    lda.l cm_title_layout+WindowLayout.height,x
-    and.w #$00FF
-    sta.w Window.height,y
-    asl a
-    asl a
-    asl a
-    sta.w Window.pixel_height,y
-    lda.w #LETTER_SPACE
-    sta.w Window.space,y
-    lda.w #1                            ; as the game's option screens
-    sta.w Window.mode_06,y
-    sta.w Window.mode_08,y
-    sta.w Window.opening,y                ; opens at once
-    lda.w #WINDOW_NO_WRAP
-    sta.w Window.flags,y
-    lda.w #$0000
-    sta.w Window.field_24,y
-    sta.w Window.field_28,y
-    lda.w #WINDOW_CLEAR
-    sta.w Window.fill,y
-    jsl window_open_setup
-    rep #$30
-    rts
+; window_open: Y = a Window, X = the offset of its WindowLayout from cm_title_layout (evermore.asm)
+%window_open_routine(cm_title_layout)
 
 ; --- the frame loop ---
 cm_loop:

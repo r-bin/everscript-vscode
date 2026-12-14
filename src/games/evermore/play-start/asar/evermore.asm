@@ -120,7 +120,7 @@ WINDOW_PIXELS = $7FA000     ; $7F:A000-$C7FF: the windows' pixel buffers (Window
 WINDOW_PIXELS_END = $7FC800
 WINDOW_VRAM = $0C00         ; VRAM $0C00-$1F3F is free for the windows' letters (Window.vram)
 WINDOW_VRAM_END = $1F40
-; A window's layout: what a menu fills a Window record from (the cheat menu's cm_open_window), %window_layout each.
+; A window's layout: what a menu fills a Window record from (window_open, below), %window_layout each.
 struct WindowLayout 0
     .left: skip 2           ; Window.left
     .top: skip 2
@@ -133,6 +133,92 @@ struct WindowLayout 0
 endstruct
 macro window_layout(left, top, row, column, pixels, vram, width, height)
     dw <left>, <top>, <row>, <column>, <pixels>&$FFFF, <vram> : db <width>, <height>
+endmacro
+; window_open: fills the Window record Y from the WindowLayout at <layouts>+X and opens it, as the game's option
+; screens open theirs. Put it once in a menu's code with its layouts' table: %window_open_routine(my_layouts).
+macro window_open_routine(layouts)
+window_open:
+    lda.l <layouts>+WindowLayout.left,x
+    sta.w Window.left,y
+    lda.l <layouts>+WindowLayout.top,x
+    sta.w Window.top,y
+    lda.l <layouts>+WindowLayout.row,x
+    sta.w Window.row,y
+    lda.l <layouts>+WindowLayout.column,x
+    sta.w Window.column,y
+    lda.l <layouts>+WindowLayout.pixels,x
+    sta.w Window.pixels,y
+    lda.l <layouts>+WindowLayout.vram,x
+    sta.w Window.vram,y
+    lda.l <layouts>+WindowLayout.width,x
+    and.w #$00FF
+    sta.w Window.width,y
+    lda.l <layouts>+WindowLayout.height,x
+    and.w #$00FF
+    sta.w Window.height,y
+    asl a
+    asl a
+    asl a
+    sta.w Window.pixel_height,y
+    lda.w #LETTER_SPACE
+    sta.w Window.space,y
+    lda.w #1                            ; as the game's option screens
+    sta.w Window.mode_06,y
+    sta.w Window.mode_08,y
+    sta.w Window.opening,y                ; opens at once
+    lda.w #WINDOW_NO_WRAP
+    sta.w Window.flags,y
+    lda.w #$0000
+    sta.w Window.field_24,y
+    sta.w Window.field_28,y
+    lda.w #WINDOW_CLEAR
+    sta.w Window.fill,y
+    jsl window_open_setup
+    rep #$30
+    rts
+endmacro
+; A full-screen menu, entered and left as the game's own option screens do (ring_option_alchemy;
+; docs/disassembly/ui/full-screen-menus.md). Nothing of the field is kept: leaving rebuilds it. Put it once in a
+; menu's code: %full_screen_routines() gives screen_enter, screen_leave and screen_fade_in (jsr each).
+; DB = DB_LOW_MIRROR, A/X/Y 16 bits.
+macro full_screen_routines()
+screen_enter:                           ; fade out, then forced blank with the menus' layers (BG1 stone, BG2 text)
+    lda.w #MENU_FADE_ARG
+    sta.b ARG
+    lda.w #MENU_FADE_ARG2
+    sta.b ARG2
+    jsl menu_open_delay_frames_and_input_flush
+    jsl oam_finalize_and_blank_unused
+    jsl wait_for_nmi
+    jsl dialogue_window_flush_to_vram
+    jsl video_subsystem_hardware_registers_and_ppu_reset
+    rep #$30
+    rts
+screen_leave:                           ; fade out, rebuild the field and its HUD, fade in
+    jsl menu_open_delay_frames_and_input_flush
+    jsl oam_finalize_and_blank_unused
+    jsl wait_for_nmi
+    jsl dialogue_window_flush_to_vram
+    jsl field_screen_ppu_layers_and_hud_vram_init
+    jsl ui_dialog_decompression_bootstrap
+    jsl wait_for_nmi
+    jsl window_system_reset_and_buffers_clear
+    rep #$30
+    stz.w CAMERA_SECOND
+    ldx.w BOY_PTR
+    jsl field_hud_meters_refresh_and_reactivate
+    rep #$30
+    ldx.w #BOY
+    jsl hud_render_entity_hp_string
+    rep #$30
+    ldx.w #DOG
+    jsl hud_render_entity_hp_string
+    rep #$30
+screen_fade_in:                         ; from black to full brightness, as the engine steps FADE
+    stz.w SCREEN_BRIGHTNESS
+    lda.w #FADE_TO|BRIGHTNESS_FULL
+    sta.w FADE
+    rts
 endmacro
 ANCHOR_INGREDIENT_DX = -6   ; an ingredient's animation is drawn 6 pixels right of and 5 below a ring icon's anchor:
 ANCHOR_INGREDIENT_DY = -5   ; add these to centre it like the others
