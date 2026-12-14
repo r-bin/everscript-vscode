@@ -917,27 +917,16 @@ partner_free:
 
 ; ---------------------------------------------------------------- step-on boxes
 
-; Replaces the game's test for the leader at $8F:B06D, which the hook's branch then skips to its rtl. Alone, the
-; game's test as it was (leader_step_on_test, leader_step_on_cell_test). While both play, each starts the boxes walked
-; into and owns the script; a character the AI plays starts none, as in the game. DB=7E.
-;; A jml into this, returning to the game's own test alone, hung the game once player 2 joined (v0.572, not understood).
+; Hooked in front of the game's step-on test for the leader at $8F:B06D. Alone, it loads what the hook replaced and
+; returns carry clear, so the game's own test runs on unchanged. While both play, each played character starts the
+; boxes it walks into and owns the script; a character the AI plays starts none, as in the game. Carry set then
+; skips the game's test to its rtl. DB=7E.
 step_on:
     lda.w Two.p2
     bne step_both
     ldy.w LEADER
     lda.w Character.flags,y
-    bit.w #CHAR_HELD
-    bne step_none
-    lda.w Character.cell_flags,y
-    bit.w #CELL_TRIGGER
-    bne step_search
-    lda.w #NO_BOX
-    sta.w STEP_BOX
-step_none:
-    rtl
-step_search:
-    sty.b ENTITY
-    jsl step_on_trigger_search
+    clc
     rtl
 step_both:
     lda.w Two.ctx
@@ -951,6 +940,7 @@ step_both:
     pla
     jsr set_ctx
     jsr latch_load
+    sec
     rtl
 
 ; Y = the character, X = 0 the Boy, 2 the Dog. Keeps both.
