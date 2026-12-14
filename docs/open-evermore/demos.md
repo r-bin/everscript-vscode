@@ -20,6 +20,7 @@ Each demo exercises a distinct Open Evermore axis: graphics + pointer tables (`d
 | `turd_ball` | Variant A: rework `hard_ball` -> `turd_ball` + 2 new ingredients; Variant B: add 36th formula | 🟩 Variant A ready (`v0.460.0`); 🟨 Variant B waits on formula growth | `ingredients` growth past 22 (`$C4:601F` cost pairs, ring items, script drops); Variant B serves as acceptance test for lifting the 35-formula cap |
 | `brians_room_blue` | New room at id `0x7F` (blue glowing Brian's room) | 🟩 Ready | `maps`, `palettes`, and `scripts` relocation/growth, `load_map` wiring, CGRAM blue shift + enter-script lighting/glow |
 | `cheat_menu` | A full-screen cheat menu (L+R in the field), [cheat-menu.md](cheat-menu.md) | 🟩 Ready (`v0.480.0`) | a new routine file calling the game's menu engine by routine name, the demo op `replaceText` (one line of a vanilla routine, none of it in git), menu behaviour checked button by button |
+| `ever_pupper` | Complete 15-slot Act 0 Dog animations + missing N/S facings | 🟩 Ready (`v0.571.0`) | `writeSpriteBlocks` op (indexed block rows encoded against ROM palette at apply time), `animations` & `metasprites` growth, all 15 `act0` slots with 0 Act 1 fallbacks and 4/4 unique facings |
 
 ### 1.1 `purple_raptor` (new Dog form)
 
@@ -169,7 +170,7 @@ Whenever a demo verification suite is added or edited, run its exact `verify.lua
 
 | Step | Scope | Status |
 |---|---|---|
-| `D0` | `tools/open-evermore/demos.mts` + `tools/open-evermore/demos/` (`cloneDir`, `cloneFile`, `copyFiles`, `writeText`, `writeJson`, `patchJson`, `appendEnum`, `shiftPalette`) | ✅ Implemented (`v0.479.0`) |
+| `D0` | `tools/open-evermore/demos.mts` + `tools/open-evermore/demos/` (`cloneDir`, `cloneFile`, `copyFiles`, `writeText`, `writeJson`, `patchJson`, `appendEnum`, `shiftPalette`, `writeSpriteBlocks`) | ✅ Implemented (`v0.479.0`, `writeSpriteBlocks` `v0.571.0`) |
 | `D1` | `tools/open-evermore/mesen.mts` headless MesenCE `--testrunner` harness (`OE_PASS`/`OE_FAIL`/`OE_PNGHEX`/`OE_DONE`, SRAM isolation, exit-code tolerance) | ✅ Implemented (`v0.479.0`) |
 | `D2` | Four ready demos (`brians_room_blue`, `purple_raptor`, `heal_999`, `turd_ball` Variant A) passing in MesenCE under `--random 11` + Asar + baseline fail | ✅ Implemented (`v0.479.0`) |
 | `D3` | Combined stack `test:rom` (`demos-rom.test.mts`); `turd_ball` Variant B (`36th` formula alongside `hard_ball`) waits on growable `alchemy/formulas` | ✅ Combined stack live; 🟨 Variant B open |

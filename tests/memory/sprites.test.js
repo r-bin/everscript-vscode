@@ -9,6 +9,7 @@ const {
     readCharacter,
     behaviourNames,
     readAllCharacters,
+    inspectRecordFacings,
     CHARACTER_COUNT,
     CHARACTER_TABLE,
     renderAnimation,
@@ -327,8 +328,12 @@ if (!rom) {
     test('the Boy lists his record as stored; an equipped weapon overwrites fields ($8F:81C9)', () => {
         const boy = readCharacter(rom, 0);
         assert.ok(!boy.anims.some((a) => a.category === 'weapon'), 'no weapon set mixed into his own list');
-        const fieldsOf = (w) => Object.fromEntries(w.anims.map((a) => [a.key, a.field]));
+        const fieldsOf = (w) => Object.fromEntries(w.anims.filter((a) => a.field).map((a) => [a.key, a.field]));
         assert.deepStrictEqual(fieldsOf(boy.weapons[0]), { w_stand: 0x32, w_walk: 0x34, w_run: 0x36, w_atk0: 0x38, w_atk1: 0x3a, w_atk2: 0x3c, w_atk3: 0x3e, w_charge: 0x48, w_damage: 0x40 });
+        assert(boy.weapons[0].anims.find((a) => a.key === 'w_idle').animRec > 0, 'Bone Crusher has Idle Fidget extension');
+        assert(boy.weapons[0].anims.find((a) => a.key === 'w_idle_rare').animRec > 0, 'Bone Crusher has Idle Fidget (rare) extension');
+        assert.strictEqual(boy.weapons[8].anims.find((a) => a.key === 'w_idle').animRec, 0, 'Horn Spear has null Idle Fidget extension');
+        assert.strictEqual(boy.weapons[8].anims.find((a) => a.key === 'w_idle_rare').animRec, 0, 'Horn Spear has null Idle Fidget (rare) extension');
         const listed = boy.anims.filter((a) => a.category === 'standard').length + boy.emptyFields.length;
         assert.strictEqual(listed, 12, 'every animation field of the record, empty ones too');
         const dogForm = readCharacter(rom, 1).weapons[2];
@@ -885,6 +890,36 @@ if (rom) {
         const sleep1 = renderAllFacings(rom, 1, act1.anims.find(a => a.key === 'd_slot11'));
         assert.strictEqual(sleep1.facingMode, 'any');
         assert(sleep1.facings.every(f => f.status === 'omni'));
+    });
+
+    test('Dog forms give all 15 slots unique names, mark copied slots, and detect 1/4/8-way facing health', () => {
+        const dog = readCharacter(rom, 1);
+        const act1 = dog.weapons[0];
+        const act0 = dog.weapons[4];
+        const act2 = dog.weapons[2];
+        assert.strictEqual(act1.anims.length, 15);
+        assert(!act1.anims.some(a => /^Slot /.test(a.label)), 'no generic Slot N labels');
+        assert.deepStrictEqual(
+            act1.anims.slice(9).map(a => a.label),
+            ['Sniff', 'Sniff Walk', 'Sleep', 'Sit', 'Idle Fidget', 'Bark']
+        );
+        assert.strictEqual(act1.anims[3].label, 'Dodge');
+
+        // Act 0 vanilla copies slots 3..14 from Act 1, and shares N=S / E=S on stand/walk/run.
+        assert.deepStrictEqual(act0.anims[0].duplicateGroups, [['N', 'S']]);
+        assert.deepStrictEqual(act0.anims[1].duplicateGroups, [['N', 'S']]);
+        assert.deepStrictEqual(act0.anims[2].duplicateGroups, [['E', 'S']]);
+        assert.strictEqual(act0.anims[0].copiedFrom, undefined);
+        for (let s = 3; s < 15; s++) {
+            assert.strictEqual(act0.anims[s].copiedFrom, 'Act 1 (Prehistoria)', `slot ${s} copied from Act 1`);
+        }
+        assert(act2.anims.every(a => !a.copiedFrom), 'Act 2 owns all 15 slots');
+
+        // Facing modes across the ROM: 1-way, 4-way, and 8-way.
+        assert.strictEqual(inspectRecordFacings(rom, act1.anims[11].animRec).facingMode, '1_way');
+        assert.strictEqual(inspectRecordFacings(rom, act1.anims[0].animRec).facingMode, '4_way');
+        const fk = readAllCharacters(rom).find(c => c.name === 'FootKnight');
+        assert.strictEqual(inspectRecordFacings(rom, fk.anims.find(a => a.key === 'stand').animRec).facingMode, '8_way');
     });
 }
 

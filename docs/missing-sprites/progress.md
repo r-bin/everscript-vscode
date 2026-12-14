@@ -18,14 +18,14 @@ Dossier: [ever-pupper.md](ever-pupper.md).
 | `act0_run` ✦ | South | 4 | 8/10 | `2L+0S` | 🟩 | 🟩 | 🟩 | 🟩 | Verified N/S in-game; vanilla `south` previously `{ "same_as": "east" }` |
 | `dog_forms/act0` `menu_sprite` | West (existing) | 0 new | 9/10 | 0 new | 🟩 | 🟩 | 🟨 | 🟨 | Vanilla `menu_sprite` is `null`; wire existing `dog/act0_idle_west_0` |
 | `act0_eating` | North & South | 2 each | 7/10 | `2L+4S` / `2L+0S` | 🟥 | 🟥 | 🟥 | 🟥 | Low priority: Podunk intro cutscene plays horizontally; `north`/`west` visually W, `east`/`south` visually E |
-| `idle_wait` (`sit`) | N, S, E, W | 1–2 each | 7/10 | `2L+4S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/sit` |
-| `steered_still` (`sleep`) | `any` | 2 | 7/10 | `3L+4S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/sleep` |
-| `sniff` (`slot_9`) | N, E, S, W | 2–6 | 7/10 | `2L+4S`–`4L+3S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/slot_9` |
-| `sniff_look_around` (`slot_10`) | N, E, S, W | 6 | 7/10 | `2L+4S`–`5L+5S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/slot_10` |
-| `knockback` | N, E, S, W | 1 each | 6.5/10 | `3L+2S`–`6L+4S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/knockback` |
-| `slot_3` | N, E, S, W | 1 each | 6.5/10 | `1L+5S`–`4L+0S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/slot_3` |
-| `attack_0..3` | N, E, S, W | 5–6 each | 6/10 | `2L+4S`–`5L+8S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/attack_0` |
-| `idle_wait_2` (`slot_13`) | N, S | 2 each | 6/10 | `2L+5S` | 🟥 | 🟥 | 🟥 | 🟥 | Fallback to Act 1 `animations/dog/slot_13` |
+| `idle_wait` (`sit`) | N, S, E, W | 1 each | 7/10 | `2L+0S` / `4L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | `act0_sit` ✦ (4/4 unique facings) |
+| `steered_still` (`sleep`) | `any` | 2 | 7/10 | `2L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | `act0_sleep` ✦ (1-way `any`) |
+| `sniff` (`slot_9`) | N, E, S, W | 2–3 each | 7.5/10 | `2L+0S` / `4L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | `act0_sniff` ✦ (modeled on `act0_eating` head-down West) |
+| `sniff_look_around` (`slot_10`) | N, E, S, W | 4 each | 7.5/10 | `2L+0S` / `4L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | `act0_sniff_walk` ✦ (4/4 unique facings) |
+| `knockback` | N, E, S, W | 1 each | 7/10 | `2L+0S` / `4L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | `act0_knockback` ✦ (4/4 unique facings) |
+| `slot_3` (`dodge`) | N, E, S, W | 1 each | 7.5/10 | `2L+0S` / `4L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | `act0_dodge` ✦ (reuses `act0_attack_0` brace frame) |
+| `attack_0..3` | N, E, S, W | 5 each | 7/10 | `2L+0S` / `4L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | `act0_attack_0` ✦ (4/4 unique facings) |
+| `idle_wait_2` (`Idle Fidget`) | N, E, S, W | 2 each | 7/10 | `2L+0S` / `4L+0S` | 🟩 | 🟩 | 🟨 | 🟨 | `act0_idle_wait_2` ✦ (ear-scratch, 4/4 unique facings) |
 
 ## 2. Log
 
@@ -34,3 +34,4 @@ Dossier: [ever-pupper.md](ever-pupper.md).
 | 2026-12-14 | Audited `characters/dog_forms/act0.json`, all `act0_*` animations, metasprite bounds, and `dog_act0` palette against `act1`–`act4`. Created dossier and tracker. |
 | 2026-12-14 | Synthesized 10 Ever Pupper frames (`act0_idle` N, `act0_walk` N0..3, `act0_bark` N1, `act0_run` S0..3) at `2L+0S` in `dog_act0` palette; compiled via Open Evermore (`0` errors, `0` warnings, round-trip passed); verified 4/4 unique facings decoded from compiled ROM and booted 900 frames into Podunk (`0x61`). |
 | 2026-12-14 | Reworked `act0_walk` North (fixed 2px horizontal jump, unflipped saddle, ground-anchored shadow, 4px alternating hind-leg push-back/kick-up stride) and centered `act0_idle` North; marked `act0_run` N/S `🟩` after in-game review. |
+| 2026-12-14 | Completed all remaining 8 Act 0 Dog animations (`act0_sleep`, `act0_sit`, `act0_idle_wait_2`, `act0_knockback`, `act0_dodge`, `act0_attack_0`, `act0_sniff`, `act0_sniff_walk`) and packaged the full 15-slot patch as Open Evermore demo `tools/open-evermore/demos/ever_pupper/` (`0` Act 1 fallbacks, 4/4 unique facings on all 14 directional slots). |

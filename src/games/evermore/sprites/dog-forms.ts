@@ -24,21 +24,24 @@ const FORM_NAMES = [
     'Act 4 (Omnitopia)',
 ];
 
-/** Slot labels; null where nothing names the record yet. */
+/** Slot labels: 0-8 overwrite the Dog's record fields, 9-14 go to $1443-$144D. */
 const SLOT_LABELS = [
-    'Idle', 'Walk', 'Run', null, 'Knockback',
+    'Idle', 'Walk', 'Run', 'Dodge', 'Knockback',
     'Attack Lvl 0', 'Attack Lvl 1', 'Attack Lvl 2', 'Attack Lvl 3',
-    null, null, 'Sleep', 'Sit', null, 'Bark',
+    'Sniff', 'Sniff Walk', 'Sleep', 'Sit', 'Idle Fidget', 'Bark',
 ];
 
 /** The Dog's record field each slot overwrites ($8F:9471); slots 9-14 go to $1443-$144D instead. */
 const SLOT_FIELDS = [0x32, 0x34, 0x36, 0x48, 0x40, 0x38, 0x3a, 0x3c, 0x3e];
 
 const SLOT_PURPOSES = [
-    'idle', 'walk', 'run', null, 'knockback',
+    'idle', 'walk', 'run', 'dodge', 'knockback',
     'attack_0', 'attack_1', 'attack_2', 'attack_3',
-    null, null, 'sleep', 'sit', null, 'bark',
+    'sniff', 'sniff_walk', 'sleep', 'sit', 'idle_fidget', 'bark',
 ];
+
+/** Canonical ownership order so reused Act 1 slots on Act 0 / stick report where they came from. */
+const FORM_OWNER_ORDER = [0, 2, 3, 5, 4, 1];
 
 import { busU16 as read16, busU8 as read8 } from '../../../platform';
 
@@ -47,7 +50,10 @@ function readDogForm(rom: Uint8Array, index: number) {
     const entry = FORM_BANK | read16(rom, FORM_POINTERS + index * 2);
     const paletteAddr = read16(rom, entry + 6);
     const portrait = read16(rom, entry + 3) | (read8(rom, entry + 5) << 16);
-    const anims = [];
+    const anims: {
+        key: string; label: string; purpose: string | null; animRec: number;
+        category: string; paletteAddr: number; field: number | undefined; copiedFrom?: string;
+    }[] = [];
     for (let s = 0; s < SLOTS; s++) {
         const animRec = read16(rom, entry + HEADER + s * 2);
         if (!animRec) continue;
@@ -65,7 +71,18 @@ function readDogForm(rom: Uint8Array, index: number) {
 }
 
 function readDogForms(rom: Uint8Array) {
-    return FORM_NAMES.map((_, i) => readDogForm(rom, i));
+    const forms = FORM_NAMES.map((_, i) => readDogForm(rom, i));
+    const ownerByRec = new Map<number, string>();
+    for (const idx of FORM_OWNER_ORDER) {
+        const form = forms[idx];
+        if (!form) continue;
+        for (const a of form.anims) {
+            const owner = ownerByRec.get(a.animRec);
+            if (owner && owner !== form.name) a.copiedFrom = owner;
+            else if (!owner) ownerByRec.set(a.animRec, form.name);
+        }
+    }
+    return forms;
 }
 
 /** How many forms there are (form request values 2, 4, … 2n). */

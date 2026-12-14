@@ -163,7 +163,21 @@
 .sp-script-link { color: #6cb6ff; text-decoration: none; }
 .sp-script-link:hover { text-decoration: underline; }
 
-/* ── Animations tab: repeats and empty record fields; Stats: palettes, bits, behaviour ── */
+/* ── Animations tab: struct banner, overrides, warnings/errors; Stats: palettes, bits, behaviour ── */
+.sp-struct-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 2px; }
+.sp-struct-pill { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--vscode-panel-border); color: var(--vscode-descriptionForeground); background: var(--vscode-editor-background); }
+.sp-struct-pill.is-ext { border-color: var(--vscode-focusBorder); color: var(--vscode-textLink-foreground); }
+.sp-struct-pill.is-ok { border-color: var(--vscode-testing-iconPassed); color: var(--vscode-testing-iconPassed); }
+.sp-struct-pill.is-warn { border-color: var(--vscode-editorWarning-foreground); color: var(--vscode-editorWarning-foreground); }
+.sp-struct-pill.is-err { border-color: var(--vscode-errorForeground); color: var(--vscode-errorForeground); }
+.sp-anim-group-ext { color: var(--vscode-textLink-foreground); opacity: 0.95; }
+.sp-anim-tile.is-override { box-shadow: inset 2px 0 0 var(--vscode-focusBorder); }
+.sp-anim-tile.is-ext { box-shadow: inset 2px 0 0 var(--vscode-textLink-foreground); }
+.sp-anim-tile.is-warn { border-color: var(--vscode-editorWarning-foreground); }
+.sp-anim-tile.is-error { border-color: var(--vscode-errorForeground); }
+.sp-anim-chip { margin-top: 3px; font-size: 10px; font-weight: 600; padding: 0 4px; border-radius: 3px; border: 1px solid var(--vscode-panel-border); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-anim-chip.is-warn { border-color: var(--vscode-editorWarning-foreground); color: var(--vscode-editorWarning-foreground); }
+.sp-anim-chip.is-error { border-color: var(--vscode-errorForeground); color: var(--vscode-errorForeground); }
 .sp-anim-tile.sp-anim-repeat .sp-anim-sub { color: var(--vscode-editorWarning-foreground, #cca700); opacity: 0.85; }
 .sp-anim-tile.sp-anim-empty { opacity: 0.45; }
 .sp-bits { font-family: var(--vscode-editor-font-family, monospace); letter-spacing: 1px; }

@@ -1,0 +1,20 @@
+{
+  "format": "open-evermore/metasprite",
+  "version": 1,
+  "chunks": [
+    {
+      "block": "dog/dog_block_act0_sniff_south_ai_1_bot",
+      "size": 16,
+      "x": -7,
+      "y": -7,
+      "priority": 1
+    },
+    {
+      "block": "dog/dog_block_act0_sniff_south_ai_1_top",
+      "size": 16,
+      "x": -7,
+      "y": -23,
+      "priority": 1
+    }
+  ]
+}

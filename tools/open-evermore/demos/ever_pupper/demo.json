@@ -1,0 +1,278 @@
+{
+  "name": "ever_pupper",
+  "title": "Act 0 Dog (Ever Pupper) Complete Animations",
+  "status": "ready",
+  "release": "us",
+  "description": "Reconstructs all missing directional facings (idle N, walk N, run S, bark N) and replaces all Act 1 fallback slots in characters/dog_forms/act0.json with original Act 0 Podunk puppy animations.",
+  "transforms": [
+    {
+      "op": "writeSpriteBlocks",
+      "from": "sprite-blocks.json",
+      "palette": "palettes/sprites/dog_act0.json"
+    },
+    {
+      "op": "copyFiles"
+    },
+    {
+      "op": "appendEnum",
+      "target": "sprites/metasprites/_enum.json",
+      "names": [
+        "dog/act0_attack_0_east_ai_0",
+        "dog/act0_attack_0_east_ai_1",
+        "dog/act0_attack_0_east_ai_2",
+        "dog/act0_attack_0_east_ai_3",
+        "dog/act0_attack_0_east_ai_4",
+        "dog/act0_attack_0_north_ai_0",
+        "dog/act0_attack_0_north_ai_1",
+        "dog/act0_attack_0_north_ai_2",
+        "dog/act0_attack_0_north_ai_3",
+        "dog/act0_attack_0_north_ai_4",
+        "dog/act0_attack_0_south_ai_0",
+        "dog/act0_attack_0_south_ai_1",
+        "dog/act0_attack_0_south_ai_2",
+        "dog/act0_attack_0_south_ai_3",
+        "dog/act0_attack_0_south_ai_4",
+        "dog/act0_attack_0_west_ai_0",
+        "dog/act0_attack_0_west_ai_1",
+        "dog/act0_attack_0_west_ai_2",
+        "dog/act0_attack_0_west_ai_3",
+        "dog/act0_attack_0_west_ai_4",
+        "dog/act0_bark_north_ai_1",
+        "dog/act0_idle_north_ai_0",
+        "dog/act0_idle_wait_2_east_ai_0",
+        "dog/act0_idle_wait_2_east_ai_1",
+        "dog/act0_idle_wait_2_north_ai_0",
+        "dog/act0_idle_wait_2_north_ai_1",
+        "dog/act0_idle_wait_2_south_ai_0",
+        "dog/act0_idle_wait_2_south_ai_1",
+        "dog/act0_idle_wait_2_west_ai_0",
+        "dog/act0_idle_wait_2_west_ai_1",
+        "dog/act0_knockback_east_ai_0",
+        "dog/act0_knockback_north_ai_0",
+        "dog/act0_knockback_south_ai_0",
+        "dog/act0_knockback_west_ai_0",
+        "dog/act0_run_south_ai_0",
+        "dog/act0_run_south_ai_1",
+        "dog/act0_run_south_ai_2",
+        "dog/act0_run_south_ai_3",
+        "dog/act0_sit_east_ai_0",
+        "dog/act0_sit_north_ai_0",
+        "dog/act0_sit_south_ai_0",
+        "dog/act0_sit_west_ai_0",
+        "dog/act0_sleep_ai_0",
+        "dog/act0_sleep_ai_1",
+        "dog/act0_sniff_east_ai_0",
+        "dog/act0_sniff_east_ai_1",
+        "dog/act0_sniff_east_ai_2",
+        "dog/act0_sniff_north_ai_0",
+        "dog/act0_sniff_north_ai_1",
+        "dog/act0_sniff_south_ai_0",
+        "dog/act0_sniff_south_ai_1",
+        "dog/act0_sniff_south_ai_2",
+        "dog/act0_sniff_walk_east_ai_0",
+        "dog/act0_sniff_walk_east_ai_1",
+        "dog/act0_sniff_walk_east_ai_2",
+        "dog/act0_sniff_walk_east_ai_3",
+        "dog/act0_sniff_walk_north_ai_0",
+        "dog/act0_sniff_walk_north_ai_1",
+        "dog/act0_sniff_walk_north_ai_2",
+        "dog/act0_sniff_walk_north_ai_3",
+        "dog/act0_sniff_walk_south_ai_0",
+        "dog/act0_sniff_walk_south_ai_1",
+        "dog/act0_sniff_walk_south_ai_2",
+        "dog/act0_sniff_walk_south_ai_3",
+        "dog/act0_sniff_walk_west_ai_0",
+        "dog/act0_sniff_walk_west_ai_1",
+        "dog/act0_sniff_walk_west_ai_2",
+        "dog/act0_sniff_walk_west_ai_3",
+        "dog/act0_sniff_west_ai_0",
+        "dog/act0_sniff_west_ai_1",
+        "dog/act0_sniff_west_ai_2",
+        "dog/act0_walk_north_ai_0",
+        "dog/act0_walk_north_ai_1",
+        "dog/act0_walk_north_ai_2",
+        "dog/act0_walk_north_ai_3"
+      ]
+    },
+    {
+      "op": "patchJson",
+      "target": "animations/dog/act0_idle.json",
+      "set": {
+        "facings/north": [
+          "reset",
+          "sprite dog/act0_idle_north_ai_0",
+          "sleep 100",
+          "step 0!",
+          "step 0",
+          "end_check!",
+          "nop2",
+          "loop"
+        ],
+        "facings/south": [
+          "reset",
+          "sprite dog/act0_idle_north_0",
+          "sleep 100",
+          "step 0!",
+          "step 0",
+          "end_check!",
+          "nop2",
+          "loop"
+        ]
+      }
+    },
+    {
+      "op": "patchJson",
+      "target": "animations/dog/act0_walk.json",
+      "set": {
+        "facings/north": [
+          "reset",
+          "mode walk",
+          "sprite dog/act0_walk_north_ai_0",
+          "sleep 8",
+          "step 4!",
+          "sprite dog/act0_walk_north_ai_1",
+          "sleep 8",
+          "step 4!",
+          "sprite dog/act0_walk_north_ai_2",
+          "sleep 8",
+          "step 4!",
+          "sprite dog/act0_walk_north_ai_3",
+          "sleep 7",
+          "step 4!",
+          "step 4",
+          "end_check!",
+          "nop2",
+          "loop"
+        ],
+        "facings/south": [
+          "reset",
+          "mode walk",
+          "sprite dog/act0_walk_north_0",
+          "sleep 8",
+          "step 4!",
+          "sprite dog/act0_walk_north_1",
+          "sleep 8",
+          "step 4!",
+          "sprite dog/act0_walk_north_2",
+          "sleep 8",
+          "step 4!",
+          "sprite dog/act0_walk_north_3",
+          "sleep 7",
+          "step 4!",
+          "step 4",
+          "end_check!",
+          "nop2",
+          "loop"
+        ]
+      }
+    },
+    {
+      "op": "patchJson",
+      "target": "animations/dog/act0_run.json",
+      "set": {
+        "facings/south": [
+          "reset",
+          "mode walk | run",
+          "sprite dog/act0_run_south_ai_0",
+          "sleep 6",
+          "step 15!",
+          "sprite dog/act0_run_south_ai_1",
+          "sleep 6",
+          "step 15!",
+          "sprite dog/act0_run_south_ai_2",
+          "sleep 6",
+          "step 15!",
+          "sprite dog/act0_run_south_ai_3",
+          "sleep 5",
+          "step 15!",
+          "step 15",
+          "end_check!",
+          "nop2",
+          "loop"
+        ]
+      }
+    },
+    {
+      "op": "patchJson",
+      "target": "animations/dog/act0_bark.json",
+      "set": {
+        "facings/north": [
+          "reset",
+          "sprite dog/act0_idle_north_ai_0",
+          "sleep 26",
+          "step 0!",
+          "sound dog_bark",
+          "sprite dog/act0_bark_north_ai_1",
+          "sleep 6",
+          "step 0!",
+          "step 0",
+          "end_check!",
+          "nop2",
+          "loop"
+        ],
+        "facings/south": [
+          "reset",
+          "sprite dog/act0_idle_north_0",
+          "sleep 26",
+          "step 0!",
+          "sound dog_bark",
+          "sprite dog/act0_bark_north_1",
+          "sleep 6",
+          "step 0!",
+          "step 0",
+          "end_check!",
+          "nop2",
+          "loop"
+        ]
+      }
+    },
+    {
+      "op": "patchJson",
+      "target": "characters/dog_forms/act0.json",
+      "set": {
+        "menu_sprite": "sprites/metasprites/dog/act0_idle_west_0",
+        "animations/slot_3": "animations/dog/act0_dodge",
+        "animations/knockback": "animations/dog/act0_knockback",
+        "animations/attack_0": "animations/dog/act0_attack_0",
+        "animations/attack_1": "animations/dog/act0_attack_0",
+        "animations/attack_2": "animations/dog/act0_attack_0",
+        "animations/attack_3": "animations/dog/act0_attack_0",
+        "animations/sniff": "animations/dog/act0_sniff",
+        "animations/sniff_look_around": "animations/dog/act0_sniff_walk",
+        "animations/steered_still": "animations/dog/act0_sleep",
+        "animations/idle_wait": "animations/dog/act0_sit",
+        "animations/idle_wait_2": "animations/dog/act0_idle_wait_2",
+        "animations/slot_14": "animations/dog/act0_bark"
+      }
+    }
+  ],
+  "scene": {
+    "description": "Enter Brian's room and request Dog form 4 (act0 Podunk puppy, CHANGE_DOGGO = 10).",
+    "transforms": [
+      {
+        "op": "writeText",
+        "target": "scripts/rooms/podunk_test_room_brians_room/enter.txt",
+        "content": "call_global 0x36\nwrite_word CHANGE_DOGGO, 10\nunfreeze_boy_and_dog\nend\n"
+      },
+      {
+        "op": "patchJson",
+        "target": "maps/rooms/podunk_test_room_brians_room/scripts.json",
+        "set": {
+          "enter": "podunk_test_room_brians_room/enter"
+        }
+      },
+      {
+        "op": "writeText",
+        "target": "scripts/rooms/podunk_opening_over_the_machine/enter.txt",
+        "content": "load_map 23, 40, podunk_test_room_brians_room\n"
+      }
+    ]
+  },
+  "verify": {
+    "maxFrames": 1200,
+    "screenshotExpect": {
+      "name": "ever_pupper",
+      "minNonBlackPixels": 2500
+    }
+  }
+}

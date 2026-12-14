@@ -1,0 +1,68 @@
+{
+  "format": "open-evermore/animation",
+  "version": 1,
+  "facing_mode": "4_way",
+  "facings": {
+    "north": [
+      "reset",
+      "sprite dog/act0_idle_wait_2_north_ai_0",
+      "sleep 3",
+      "step 0!",
+      "sprite dog/act0_idle_wait_2_north_ai_1",
+      "sleep 2",
+      "step 0!",
+      "step 0",
+      "end_check!",
+      "nop2",
+      "loop"
+    ],
+    "east": [
+      "reset",
+      "sprite dog/act0_idle_wait_2_east_ai_0",
+      "sleep 3",
+      "step 0!",
+      "sprite dog/act0_idle_wait_2_east_ai_1",
+      "sleep 2",
+      "step 0!",
+      "step 0",
+      "end_check!",
+      "nop2",
+      "loop"
+    ],
+    "south": [
+      "reset",
+      "sprite dog/act0_idle_wait_2_south_ai_0",
+      "sleep 3",
+      "step 0!",
+      "sprite dog/act0_idle_wait_2_south_ai_1",
+      "sleep 2",
+      "step 0!",
+      "step 0",
+      "end_check!",
+      "nop2",
+      "loop"
+    ],
+    "west": [
+      "reset",
+      "sprite dog/act0_idle_wait_2_west_ai_0",
+      "sleep 3",
+      "step 0!",
+      "sprite dog/act0_idle_wait_2_west_ai_1",
+      "sleep 2",
+      "step 0!",
+      "step 0",
+      "end_check!",
+      "nop2",
+      "loop"
+    ]
+  },
+  "palettes": [
+    {
+      "palette": "dog_act0",
+      "source": "dog_form:act0"
+    }
+  ],
+  "used_by": [
+    "dog_form:act0.idle_wait_2"
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "format": "open-evermore/animation",
+  "version": 1,
+  "facing_mode": "4_way",
+  "facings": {
+    "north": [
+      "mode invulnerable",
+      "sprite dog/act0_attack_0_north_ai_1",
+      "sleep 19",
+      "step 0!",
+      "nop2",
+      "step 0",
+      "end_check!",
+      "label_1:",
+      "sleep 6",
+      "step 0!",
+      "nop2",
+      "jump label_1"
+    ],
+    "east": [
+      "mode invulnerable",
+      "sprite dog/act0_attack_0_east_ai_1",
+      "sleep 19",
+      "step 0!",
+      "nop2",
+      "step 0",
+      "end_check!",
+      "label_1:",
+      "sleep 6",
+      "step 0!",
+      "nop2",
+      "jump label_1"
+    ],
+    "south": [
+      "mode invulnerable",
+      "sprite dog/act0_attack_0_south_ai_1",
+      "sleep 19",
+      "step 0!",
+      "nop2",
+      "step 0",
+      "end_check!",
+      "label_1:",
+      "sleep 6",
+      "step 0!",
+      "nop2",
+      "jump label_1"
+    ],
+    "west": [
+      "mode invulnerable",
+      "sprite dog/act0_attack_0_west_ai_1",
+      "sleep 19",
+      "step 0!",
+      "nop2",
+      "step 0",
+      "end_check!",
+      "label_1:",
+      "sleep 6",
+      "step 0!",
+      "nop2",
+      "jump label_1"
+    ]
+  },
+  "palettes": [
+    {
+      "palette": "dog_act0",
+      "source": "dog_form:act0"
+    }
+  ],
+  "used_by": [
+    "dog_form:act0.slot_3"
+  ]
+}

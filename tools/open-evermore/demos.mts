@@ -2,6 +2,7 @@
 // (docs/open-evermore/demos.md). Keeps only clean JSON recipes, scripts, and verify Lua in git;
 // transforms are applied onto a freshly exploded tree in memory or under out/.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { assembleWithAsar, findAsar } from './asar-project.mts';
@@ -26,7 +27,8 @@ export type DemoTransform =
     | { op: 'writeJson'; target: string; value: unknown }
     | { op: 'patchJson'; target: string; set?: Record<string, unknown>; delete?: string[] }
     | { op: 'appendEnum'; target: string; names: string[] }
-    | { op: 'shiftPalette'; target: string; rgbScale: [number, number, number]; rgbBias?: [number, number, number]; skipIndex0?: boolean };
+    | { op: 'shiftPalette'; target: string; rgbScale: [number, number, number]; rgbBias?: [number, number, number]; skipIndex0?: boolean }
+    | { op: 'writeSpriteBlocks'; from: string; palette?: string };
 
 export interface ScreenshotExpect {
     name?: string;
@@ -74,7 +76,7 @@ export interface DemoVerifyReport {
 }
 
 const KNOWN_OPS = new Set([
-    'cloneDir', 'cloneFile', 'copyFiles', 'writeText', 'replaceText', 'writeJson', 'patchJson', 'appendEnum', 'shiftPalette',
+    'cloneDir', 'cloneFile', 'copyFiles', 'writeText', 'replaceText', 'writeJson', 'patchJson', 'appendEnum', 'shiftPalette', 'writeSpriteBlocks',
 ]);
 
 function validateTransforms(list: unknown, prefix: string, errors: string[]): void {
@@ -104,6 +106,9 @@ function validateTransforms(list: unknown, prefix: string, errors: string[]): vo
         }
         if (r.op === 'shiftPalette' && (!Array.isArray(r.rgbScale) || r.rgbScale.length !== 3)) {
             errors.push(`${prefix}[${i}]: shiftPalette requires [r, g, b] rgbScale`);
+        }
+        if (r.op === 'writeSpriteBlocks' && typeof r.from !== 'string') {
+            errors.push(`${prefix}[${i}]: writeSpriteBlocks requires string from`);
         }
     });
 }
@@ -198,6 +203,38 @@ function walkLocalFiles(dir: string, rel = ''): Array<{ rel: string; bytes: Uint
     return out;
 }
 
+const require = createRequire(import.meta.url);
+const { encodeIndexedPng } = require('../../dist/platform/png') as {
+    encodeIndexedPng(width: number, height: number, indices: Uint8Array, palette: number[][], alpha?: number[]): Buffer;
+};
+const BLOCK_CHARS = '.123456789ABCDEF';
+const BLOCK_CHAR_INDEX = Object.fromEntries([...BLOCK_CHARS].map((c, i) => [c, i]));
+const SPRITE_ALPHA = [0, ...Array(15).fill(255)];
+const SPRITE_GREY = Array.from({ length: 16 }, (_, i) => [i * 17, i * 17, i * 17]);
+
+function paletteFromTree(tree: Tree, palettePath?: string): number[][] {
+    if (!palettePath) return SPRITE_GREY;
+    const raw = tree.get(palettePath);
+    if (!raw) throw new Error(`writeSpriteBlocks: missing palette ${palettePath}`);
+    const doc = JSON.parse(readText(raw)) as { colours: string[] };
+    return doc.colours.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+}
+
+function encodeBlockRows(name: string, rows: string[], size: number, pal: number[][]): Uint8Array {
+    if (!Array.isArray(rows) || rows.length !== size) throw new Error(`writeSpriteBlocks: ${name} expected ${size} rows`);
+    const indices = new Uint8Array(size * size);
+    for (let y = 0; y < size; y++) {
+        const row = rows[y];
+        if (typeof row !== 'string' || row.length !== size) throw new Error(`writeSpriteBlocks: ${name} row ${y} expected ${size} chars`);
+        for (let x = 0; x < size; x++) {
+            const idx = BLOCK_CHAR_INDEX[row[x]];
+            if (idx === undefined) throw new Error(`writeSpriteBlocks: ${name} invalid pixel char ${JSON.stringify(row[x])}`);
+            indices[y * size + x] = idx;
+        }
+    }
+    return new Uint8Array(encodeIndexedPng(size, size, indices, pal, SPRITE_ALPHA));
+}
+
 const quantize5Bit = (v: number) => Math.max(0, Math.min(248, Math.round(v / 8) * 8));
 
 function applyOp(tree: Tree, demoDir: string, op: DemoTransform): void {
@@ -281,6 +318,33 @@ function applyOp(tree: Tree, demoDir: string, op: DemoTransform): void {
         delete doc.maps;
         delete doc.used_by;
         tree.set(op.target, json(doc));
+        return;
+    }
+    if (op.op === 'writeSpriteBlocks') {
+        const srcPath = join(demoDir, op.from);
+        if (!existsSync(srcPath)) throw new Error(`writeSpriteBlocks: missing ${srcPath}`);
+        const spec = JSON.parse(readFileSync(srcPath, 'utf8')) as {
+            blocks_16?: Record<string, string[]>;
+            blocks_8?: Record<string, string[]>;
+        };
+        const pal = paletteFromTree(tree, op.palette);
+        for (const [kindDir, size, blocks] of [
+            ['sprites/blocks_16', 16, spec.blocks_16] as const,
+            ['sprites/blocks_8', 8, spec.blocks_8] as const,
+        ]) {
+            if (!blocks) continue;
+            const added: string[] = [];
+            for (const [name, rows] of Object.entries(blocks)) {
+                tree.set(`${kindDir}/${name}.png`, encodeBlockRows(name, rows, size, pal));
+                added.push(name);
+            }
+            const enumRaw = tree.get(`${kindDir}/_enum.json`);
+            if (enumRaw && added.length) {
+                const enumDoc = JSON.parse(readText(enumRaw)) as { names: Array<string | null>; [k: string]: unknown };
+                for (const name of added) if (!enumDoc.names.includes(name)) enumDoc.names.push(name);
+                tree.set(`${kindDir}/_enum.json`, json(enumDoc));
+            }
+        }
     }
 }
 

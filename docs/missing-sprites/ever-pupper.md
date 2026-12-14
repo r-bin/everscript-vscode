@@ -98,3 +98,23 @@ Perspective takeaways:
    - Frame 0: front push-off; Frame 1: airborne stretch with ears lifted and forepaws reaching down; Frame 2: landing impact; Frame 3: compact mid-stride tuck.
 5. **`dog_forms/act0.json` `menu_sprite` (`9/10`, 0 new tiles)**:
    - Wire existing `sprites/metasprites/dog/act0_idle_west_0` so the behaviour menu displays Ever Pupper instead of nothing (`null`).
+6. **Remaining 8 Act 0 animations replacing Act 1 fallbacks (`act0_sleep`, `act0_sit`, `act0_idle_wait_2`, `act0_knockback`, `act0_attack_0`, `act0_dodge`, `act0_sniff`, `act0_sniff_walk`)**:
+   - All 8 are authored at `2L+0S` (N/S/`sleep`) and `4L+0S` (W, with E via `flip_x`) in the locked `dog_act0` palette, matching Ever Pupper's `act0_idle_west_0`, `act0_eating_north_0` (nose-to-ground head-down pose), and `act0_run_north_0` proportions.
+   - All 14 directional animations in `act0.json` have 4/4 unique N/E/S/W facings (`act0_sleep` is 1-way `any`) and `0` Act 1 fallbacks.
+
+## 6. Open Evermore Patch (`tools/open-evermore/demos/ever_pupper/`)
+
+The complete 15-slot Act 0 Dog patch lives cleanly in git as the Open Evermore demo `ever_pupper` (declarative JSON + `writeSpriteBlocks` indexed block rows + metasprites + animations, zero raw PNGs or ROM bytes committed):
+
+```sh
+node tools/open-evermore/open-evermore.mts demo apply ever_pupper <exploded-dir> [--no-scene]
+node tools/open-evermore/open-evermore.mts implode <exploded-dir>
+```
+
+### Engine Struct & ROM Facing-Mode Findings
+
+- **Base Record (`$8E`, 12 slots, `+0x32..+0x48`) + Variant Extensions:**
+  - All 142 characters share the 12-slot Base Record (`Idle`, `Walk`, `Run`, `Attack Lvl 0..3`, `Knockback`, `Death`, `Death with spoils`, `Cast`, `Dodge`).
+  - Boy Weapons (`$8F:81C9`, `$C4:3874`/`$C4:388E`) overwrite 9 Base slots (leaving `Cast`) and add **2 Boy-only extension slots**: `+$1A` `Idle Fidget` (`$7E:1460`) and `+$1C` `Idle Fidget (rare)` (`$7E:1462`, `null` on spears/bazooka).
+  - Dog Forms (`$8F:9471`, `$CF:945F`) overwrite 9 Base slots (`Idle`, `Walk`, `Run`, `Dodge`, `Knockback`, `Attack Lvl 0..3`) and add **6 Dog-only extension slots** (`$7E:1443..$7E:144D`): `Sniff`, `Sniff Walk`, `Sleep`, `Sit`, `Idle Fidget`, `Bark` (**15 slots total per Dog form**).
+- **ROM Facing Modes (783 vanilla animation groups):** Not only 1 or 4 — record byte `+3` encodes **1-way** (`any`, 488 anims), **4-way** (`flags & $40`, 274 anims, all directional Boy/Dog animations), and **8-way** (`flags & $80`, 21 anims, e.g. FootKnight, Guard Bot, Black Lizard, Bone Snake, ForestDrake, Rat, Tentacle Whip).

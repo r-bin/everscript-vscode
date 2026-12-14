@@ -38,10 +38,14 @@
       .sort(function(a, b) { return a.offset - b.offset; })
       .forEach(function(f) {
         var wa = byField[f.offset];
-        // A form slot nothing names yet ("Slot 3") keeps the field's name.
-        out.push({ key: f.key, label: wa && !/^Slot /.test(wa.label) ? wa.label : f.label, group: 'General', anim: wa || f, weapon: wa ? w.name : '' });
+        out.push({ key: f.key, label: wa ? wa.label : f.label, group: 'Base', anim: wa || f, weapon: wa ? w.name : '', overridden: !!wa });
       });
-    if (w) (w.anims || []).forEach(function(a) { if (!a.field) out.push({ key: a.key, label: a.label, group: 'Form: ' + w.name, anim: a }); });
+    if (w) {
+      var extGroup = c.id === DOG ? 'Dog Form Extension' : 'Weapon Extension';
+      (w.anims || []).forEach(function(a) {
+        if (!a.field) out.push({ key: a.key, label: a.label, group: extGroup, anim: a, weapon: w.name, isExt: true });
+      });
+    }
     (c.anims || []).forEach(function(a) {
       if (a.category === 'external') out.push({ key: a.key, label: a.label + (a.valueHex ? ' (' + a.valueHex + ')' : ''), group: 'animate()', anim: a });
     });
@@ -135,8 +139,38 @@
       }
       return;
     }
+    var entries = effectiveAnims(c);
+    var wpn = hasVariants(c) ? c.weapons[selectedWeaponId] : null;
+    var errCount = 0, warnCount = 0;
+    entries.forEach(function(e) {
+      if (e.merged) return;
+      var a = e.anim;
+      var missingCore = !a.animRec && !c.noVisuals && (a.offset === 0x32 || a.offset === 0x34);
+      if ((a.emptyFacings && a.emptyFacings.length) || missingCore) errCount++;
+      else if ((a.duplicateGroups && a.duplicateGroups.length) || a.copiedFrom) warnCount++;
+    });
+
+    var bar = document.createElement('div');
+    bar.className = 'sp-struct-bar';
+    var basePill = document.createElement('span');
+    basePill.className = 'sp-struct-pill';
+    basePill.textContent = 'Base (12)';
+    bar.appendChild(basePill);
+    if (wpn) {
+      var extPill = document.createElement('span');
+      extPill.className = 'sp-struct-pill is-ext';
+      extPill.textContent = c.id === DOG ? '+ Dog Form (15)' : '+ Weapon (9 + 2)';
+      bar.appendChild(extPill);
+    }
+    var healthPill = document.createElement('span');
+    healthPill.className = 'sp-struct-pill ' + (errCount ? 'is-err' : warnCount ? 'is-warn' : 'is-ok');
+    healthPill.textContent = errCount ? (errCount + ' err' + (warnCount ? ' · ' + warnCount + ' warn' : '')) : warnCount ? (warnCount + ' warn') : 'All unique';
+    bar.appendChild(healthPill);
+    animGrid.appendChild(bar);
+
     var group = '';
-    effectiveAnims(c).forEach(function(e) {
+    var DIR_TAG = { '1_way': '1w', '4_way': '4w', '8_way': '8w' };
+    entries.forEach(function(e) {
       var a = e.anim;
       if (e.merged) return;
       var names = [e.label].concat(e.also || []).join(' ');
@@ -144,14 +178,22 @@
       if (e.group !== group) {
         group = e.group;
         var head = document.createElement('div');
-        head.className = 'sp-anim-group';
-        var wpn = hasVariants(c) ? c.weapons[selectedWeaponId] : null;
-        head.textContent = group === 'General' && hasVariants(c) ? 'General · ' + (wpn ? wpn.name : c.id === DOG ? 'own record' : 'no weapon') : group;
+        head.className = 'sp-anim-group' + (e.isExt ? ' sp-anim-group-ext' : group === 'Base' ? ' sp-anim-group-base' : '');
+        head.textContent = group === 'Base'
+          ? 'Base Record · 12 slots' + (wpn ? ' · 9 overridden by ' + wpn.name : hasVariants(c) ? ' · own record' : '')
+          : e.isExt
+            ? (c.id === DOG ? 'Dog Form Extension · +6 slots · 15 total (' + wpn.name + ')' : 'Weapon Extension · +2 slots (' + wpn.name + ')')
+            : group;
         animGrid.appendChild(head);
       }
       var pal = paletteOverride || homePalette || variantPal || a.paletteAddr || 0;
       var also = e.also || [];
-      var sub = (also.length ? '+' + also.length : '') + (a.animRec ? '' : 'none');
+      var dirStr = a.animRec && DIR_TAG[a.facingMode] ? DIR_TAG[a.facingMode] : '';
+      var subParts = [];
+      if (dirStr) subParts.push(dirStr);
+      if (also.length) subParts.push('+' + also.length);
+      if (!a.animRec) subParts.push('none');
+      var sub = subParts.join(' ');
       var tile = animTile(e.key, e.label, sub, a.animRec || 0, !pickedRecord && (e.key === selectedAnimKey || also.length && isAlso(c, e, selectedAnimKey)),
         { key: 'anim:' + c.id + ':' + a.animRec + ':' + selectedFacing + ':' + pal, record: a.animRec, facing: selectedFacing, character: c.id, paletteAddr: pal },
         function() {
@@ -161,9 +203,36 @@
           syncStaminaTo(e.key);
           loadCurrentAnimation();
         });
+      if (e.overridden) tile.classList.add('is-override');
+      if (e.isExt) tile.classList.add('is-ext');
       if (also.length) { tile.classList.add('sp-anim-repeat'); tile.title += '\nAlso played as: ' + also.join(', '); }
       if (!a.animRec) tile.classList.add('sp-anim-empty');
-      if (e.weapon) tile.title += '\nFrom the ' + e.weapon + ' (equipping it overwrites this field)';
+      if (e.weapon) tile.title += (e.isExt ? '\nExtension slot of ' : '\nOverridden by ') + e.weapon;
+
+      var missingCore = !a.animRec && !c.noVisuals && (a.offset === 0x32 || a.offset === 0x34);
+      var chipText = '';
+      var chipKind = '';
+      if ((a.emptyFacings && a.emptyFacings.length) || missingCore) {
+        chipKind = 'is-error';
+        chipText = missingCore ? 'ERR empty' : 'ERR ' + a.emptyFacings.join(',');
+        tile.title += missingCore ? '\nError: core animation slot is empty' : '\nError: missing facing(s): ' + a.emptyFacings.join(', ');
+      } else if (a.duplicateGroups && a.duplicateGroups.length) {
+        chipKind = 'is-warn';
+        var dupStr = a.duplicateGroups.map(function(g) { return g.join('='); }).join(' ');
+        chipText = '⚠ ' + dupStr;
+        tile.title += '\nWarning: shared facings (' + dupStr + ')';
+      } else if (a.copiedFrom) {
+        chipKind = 'is-warn';
+        chipText = '⚠ ' + a.copiedFrom.replace(/\s*\(.*/, '');
+        tile.title += '\nWarning: copied from ' + a.copiedFrom + ' (no custom animation in this form)';
+      }
+      if (chipKind) {
+        tile.classList.add(chipKind);
+        var chip = document.createElement('span');
+        chip.className = 'sp-anim-chip ' + chipKind;
+        chip.textContent = chipText;
+        tile.appendChild(chip);
+      }
       animGrid.appendChild(tile);
     });
   }

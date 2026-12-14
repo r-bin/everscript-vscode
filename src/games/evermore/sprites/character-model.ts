@@ -20,12 +20,19 @@ import { hiromFileOffset } from '../../../platform/snes/hirom';
 
 type Rom = Uint8Array;
 /** An animation as the Sprites tab lists it. `category` says where it comes from. */
-interface Anim {
+export interface RecordFacingHealth {
+    facingMode: '1_way' | '4_way' | '8_way' | 'none';
+    declaredFacings: number;
+    uniqueFacings: number;
+    duplicateGroups: string[][];
+    emptyFacings: string[];
+}
+interface Anim extends RecordFacingHealth {
     key: string; label: string; purpose: string | null; animRec: number; scriptAddr: number; flags: number; category: string;
-    offset?: number; paletteAddr?: number; valueHex?: string; num?: number; comment?: string; field?: number;
+    offset?: number; paletteAddr?: number; valueHex?: string; num?: number; comment?: string; field?: number; copiedFrom?: string;
 }
 /** The Boy's held weapons and the Dog's forms share this shape. */
-interface Form { id: number; name: string; paletteAddr: number; entryHex: string; anims: { animRec: number; paletteAddr?: number }[] }
+interface Form { id: number; name: string; paletteAddr: number; entryHex: string; anims: Anim[] }
 type AnimField = { key: string; label: string; offset: number; purpose: string; field?: number };
 
 /** Records the ENEMY table reaches (the last ROM entry is record 141). */
@@ -87,12 +94,13 @@ const STANDARD_ANIM_FIELDS: AnimField[] = [
     { key: 'death', label: 'Death', offset: 0x42, purpose: 'death' },
     { key: 'spoils', label: 'Death with spoils', offset: 0x44, purpose: 'spoils' },
     { key: 'block', label: 'Cast (alchemy / item)', offset: 0x46, purpose: 'cast' },
-    { key: 'x48', label: 'Dodge (+0x48)', offset: 0x48, purpose: 'special' },
+    { key: 'x48', label: 'Dodge', offset: 0x48, purpose: 'dodge' },
 ];
 
 /**
  * A weapon entry's animation words and the Boy's record field each one overwrites when the weapon
- * is equipped ($8F:81C9, knowledge routines/boy_load_weapon.md): +$08-+$14 → +$32-+$3E, +$16 → +$48, +$18 → +$40.
+ * is equipped ($8F:81C9, knowledge routines/boy_load_weapon.md): +$08-+$14 → +$32-+$3E, +$16 → +$48, +$18 → +$40,
+ * plus +$1A/+$1C → BOY_IDLE_ANIMATION / BOY_IDLE_ANIMATION_RARE ($1460/$1462).
  */
 const WEAPON_ANIMS: AnimField[] = [
     { key: 'w_stand', label: 'Idle', purpose: 'idle', offset: 0x08, field: 0x32 },
@@ -104,6 +112,8 @@ const WEAPON_ANIMS: AnimField[] = [
     { key: 'w_atk3', label: 'Attack Lvl 3', purpose: 'attack_3', offset: 0x14, field: 0x3e },
     { key: 'w_charge', label: 'Dodge (invulnerable)', purpose: 'dodge', offset: 0x16, field: 0x48 },
     { key: 'w_damage', label: 'Knockback', purpose: 'knockback', offset: 0x18, field: 0x40 },
+    { key: 'w_idle', label: 'Idle Fidget', purpose: 'idle_fidget', offset: 0x1a },
+    { key: 'w_idle_rare', label: 'Idle Fidget (rare)', purpose: 'idle_fidget_rare', offset: 0x1c },
 ];
 
 /**
@@ -130,11 +140,34 @@ const FALLBACK_CHARACTER_NAMES: Record<number, string> = {
     75: 'Spark',
 };
 
-function anim(rom: Rom, base: { animRec: number }, extra: Omit<Anim, 'animRec' | 'scriptAddr' | 'flags'>): Anim {
+const DIR_NAMES_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const DIR_NAMES_4 = ['N', 'E', 'S', 'W'];
+
+/** Fast byte-only inspection of an animation record's declared facings, duplicates, and empty slots. */
+function inspectRecordFacings(rom: Rom, animRec: number): RecordFacingHealth {
+    if (!animRec) return { facingMode: 'none', declaredFacings: 0, uniqueFacings: 0, duplicateGroups: [], emptyFacings: [] };
+    const flags = u8(rom, ANIMATION_TABLE + animRec + 3);
+    const facingMode = (flags & 0x80) ? '8_way' : (flags & 0x40) ? '4_way' : '1_way';
+    const names = facingMode === '8_way' ? DIR_NAMES_8 : facingMode === '4_way' ? DIR_NAMES_4 : ['Any'];
+    const byPtr = new Map<number, string[]>();
+    const emptyFacings: string[] = [];
+    names.forEach((name, i) => {
+        const ptr = recordScript(rom, animRec + i * 4);
+        if (!ptr) { emptyFacings.push(name); return; }
+        const list = byPtr.get(ptr);
+        if (list) list.push(name);
+        else byPtr.set(ptr, [name]);
+    });
+    const duplicateGroups = [...byPtr.values()].filter((g) => g.length > 1);
+    return { facingMode, declaredFacings: names.length, uniqueFacings: byPtr.size, duplicateGroups, emptyFacings };
+}
+
+function anim(rom: Rom, base: { animRec: number }, extra: Omit<Anim, 'animRec' | 'scriptAddr' | 'flags' | keyof RecordFacingHealth>): Anim {
     const animRec = base.animRec;
     return {
         ...extra, animRec, scriptAddr: animRec ? recordScript(rom, animRec) : 0,
         flags: animRec ? u8(rom, ANIMATION_TABLE + animRec + 3) : 0,
+        ...inspectRecordFacings(rom, animRec),
     };
 }
 
@@ -147,7 +180,7 @@ function readWeaponAnimations(rom: Rom): (Form & { anims: Anim[] })[] {
         const at = WEAPON_BANK | e;
         const paletteAddr = read16At(rom, at + WEAPON_PALETTE);
         const anims = WEAPON_ANIMS.map((w) => anim(rom, { animRec: read16At(rom, at + w.offset) }, { ...w, category: 'weapon', paletteAddr }))
-            .filter((a) => a.animRec);
+            .filter((a) => a.animRec || !a.field);
         return { id, name: WEAPON_NAMES[id], paletteAddr, entryHex: hex(at), anims };
     });
 }
@@ -225,7 +258,11 @@ function readCharacter(rom: Rom, id: number) {
     // Record fields that hold no animation: listed too, so every field of the record shows.
     const emptyFields = fields.filter((a) => !a.animRec).map((a) => ({ key: a.key, label: a.label, offset: a.offset }));
     const boyWeapons = id === BOY ? readWeaponAnimations(rom) : null;
-    const weapons: Form[] | null = boyWeapons || (id === DOG ? readDogForms(rom) : null);
+    const dogForms = id === DOG ? readDogForms(rom).map((f) => ({
+        ...f,
+        anims: f.anims.map((a) => anim(rom, { animRec: a.animRec }, { ...a })),
+    })) : null;
+    const weapons: Form[] | null = boyWeapons || dogForms;
     // The Boy's own fields are his record as stored (no weapon); an equipped weapon overwrites them (`field`).
     const anims = [...own, ...externalAnimations(rom, id, name, record)];
     const drawn = own.filter((a) => a.purpose !== 'death' && a.purpose !== 'spoils');
@@ -256,4 +293,4 @@ function readAllCharacters(rom: Rom) {
     return out;
 }
 
-export { behaviourNames, attackProcNames, CHARACTER_TABLE, CHARACTER_STRIDE, CHARACTER_COUNT, STAT_MEANINGS, STANDARD_ANIM_FIELDS, WEAPON_NAMES, readWeaponAnimations, readCharacter, readAllCharacters };
+export { behaviourNames, attackProcNames, inspectRecordFacings, CHARACTER_TABLE, CHARACTER_STRIDE, CHARACTER_COUNT, STAT_MEANINGS, STANDARD_ANIM_FIELDS, WEAPON_NAMES, readWeaponAnimations, readCharacter, readAllCharacters };

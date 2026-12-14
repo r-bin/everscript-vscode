@@ -14,7 +14,7 @@ console.log('\nOpen Evermore demos unit checks:');
 // 1. All demo manifests under tools/open-evermore/demos/ are valid and include verify.lua.
 const demos = listDemos({ includeBlocked: true });
 const names = demos.map((d) => d.name).sort();
-assert.deepStrictEqual(names, ['brians_room_blue', 'cheat_menu', 'heal_999', 'purple_raptor', 'turd_ball']);
+assert.deepStrictEqual(names, ['brians_room_blue', 'cheat_menu', 'ever_pupper', 'heal_999', 'purple_raptor', 'turd_ball']);
 for (const d of demos) {
     assert.deepStrictEqual(validateDemoManifest(d.manifest, d.name), [], `${d.name} manifest invalid`);
     assert.ok(d.verifyLua && d.verifyLua.includes('OE_DONE'), `${d.name} must have verify.lua emitting OE_DONE`);
@@ -64,6 +64,26 @@ assert.strictEqual(readText(hooked.get(routine)!), 'a:\n    jsl cheat_menu_hook\
 assert.ok(hooked.has('code/cheat_menu.asm'));
 assert.throws(() => applyDemo(new Map([[routine, text('    rtl\n')]]), hookDemo, { noScene: true }), /0 times, expected 1/);
 console.log('  ✓ replaceText (one match, else an error) and the cheat menu overlay');
+
+// 2c. writeSpriteBlocks writes indexed PNGs and registers new block names in _enum.json.
+const blockTree: Tree = new Map([
+    ['palettes/sprites/dog_act0.json', json({ colours: Array.from({ length: 16 }, (_, i) => '#' + (i * 16).toString(16).padStart(2, '0').repeat(3)) })],
+    ['sprites/blocks_16/_enum.json', json({ kind: 'sprite_blocks_16', limit: 21845, names: ['existing'] })],
+    ['sprites/metasprites/_enum.json', json({ kind: 'metasprites', limit: 16384, names: [] })],
+    ['animations/dog/act0_idle.json', json({ facing_mode: '4_way', facings: {} })],
+    ['animations/dog/act0_walk.json', json({ facing_mode: '4_way', facings: {} })],
+    ['animations/dog/act0_run.json', json({ facing_mode: '4_way', facings: {} })],
+    ['animations/dog/act0_bark.json', json({ facing_mode: '4_way', facings: {} })],
+    ['characters/dog_forms/act0.json', json({ menu_sprite: null, animations: {} })],
+]);
+const pupperTree = applyDemo(blockTree, loadDemo('ever_pupper'), { noScene: true });
+assert.ok(pupperTree.has('sprites/blocks_16/dog/dog_block_act0_sleep_ai_0_left.png'));
+const blkEnum = JSON.parse(readText(pupperTree.get('sprites/blocks_16/_enum.json')!));
+assert.ok(blkEnum.names.includes('dog/dog_block_act0_sleep_ai_0_left'));
+const formDoc = JSON.parse(readText(pupperTree.get('characters/dog_forms/act0.json')!));
+assert.strictEqual(formDoc.animations.sniff, 'animations/dog/act0_sniff');
+assert.strictEqual(formDoc.animations.slot_14, 'animations/dog/act0_bark');
+console.log('  ✓ writeSpriteBlocks and ever_pupper overlay transforms');
 
 // 3. Mesen stdout parser tolerates noise + parses OE_PASS, OE_FAIL, OE_DONE, OE_PNGHEX.
 const rgba = new Uint8Array(4 * 4 * 4);
