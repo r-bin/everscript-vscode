@@ -20,73 +20,73 @@
 ;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 joins as the Boy
 ;;   WALK_ON       the join button while walking leaves, and the Dog walks on
 
-; BOY, DOG and LEADER come from evermore.asm, the header every Evermore patch shares.
-OTHER = $01BE           ; BOY eor DOG
+; The game's words and values (PAD_HELD, RING_REQUESTS, the script slots, STEP_BOX, BOY, DOG, OTHER, the character
+; record's fields as Character.x) come from evermore-ram.asm and evermore.asm, the headers every Evermore patch shares.
+; `pea $7E7E : plb : plb` sets the data bank to $7E, where the game's words are.
 
-; The game's own words
-HELD = $0EC6
-TRIG = $0104
-RINGS = $05A9           ; ring requests: 2 the Boy's, 4 the Dog's
-SCRIPT_BUSY = $1436     ; a script runs: the field tick inside it is a wait (text, menu)
-SLOTS = $28FC
-SLOTS_END = $2F28
-SLOT_SIZE = $4F
-STEP_BOX = $2429        ; the step-on box the character stands in (its script id), $FFFF none
+; Who acts (CTX), and whose pad steers a ring menu (WHO): a player, or 0 for nobody in particular
+PLAYER_1 = 2
+PLAYER_2 = 4
+PLAYERS = PLAYER_1|PLAYER_2 ; eor a player with it: the other one
+BOTH_RINGS = RING_BOY|RING_DOG ; eor a ring with it: the other character's
+; PARTNER_RING: what the partner's ring button does while both play
+PARTNER_NOTHING = 0
+PARTNER_WHO_PRESSED = 1 ; it opens the partner's ring, steered by who pressed it
+PARTNER_STEERS = 2      ; the partner's pad steers it
 
 ; Ours, in WRAM the game never touches
-H1 = $AE00
-T1 = $AE02
-H2 = $AE04
-T2 = $AE06
-CTX = $AE08
-BUSY = $AE0A            ; not 0: the NMI leaves every pad word alone
-P2 = $AE0C              ; player 2's character, 0 when not in
-OPEN_BOY = $AE0E        ; CTX of who asked for the Boy's ring
-OPEN_DOG = $AE10
-START = $AE12           ; frames the join button is held; negative: already acted on
-AWAY = $AE14            ; player 2's (or 1's) companion is off screen and walks back on its own
-R1 = $AE16
-R2 = $AE18
-KEEP = $AE1A
-WHO = $AE1C
-RING0 = $AE1E
+H1 = OUR_RAM+$00              ; player 1's pad: held
+T1 = OUR_RAM+$02              ; held and not yet used up
+H2 = OUR_RAM+$04              ; player 2's pad: held
+T2 = OUR_RAM+$06              ; held and not yet used up
+CTX = OUR_RAM+$08             ; who acts: PLAYER_1, PLAYER_2, or 0 for both pads merged
+BUSY = OUR_RAM+$0A            ; not 0: the NMI leaves every pad word alone
+P2 = OUR_RAM+$0C              ; player 2's character, 0 when not in
+OPEN_BOY = OUR_RAM+$0E        ; CTX of who asked for the Boy's ring
+OPEN_DOG = OUR_RAM+$10
+START = OUR_RAM+$12           ; frames the join button is held; ACTED: already acted on
+AWAY = OUR_RAM+$14            ; player 2's (or 1's) companion is off screen and walks back on its own
+R1 = OUR_RAM+$16
+R2 = OUR_RAM+$18
+KEEP = OUR_RAM+$1A
+WHO = OUR_RAM+$1C
+RING0 = OUR_RAM+$1E
 if LAYOUT
-RAWH = $AE20
-RAWT = $AE22
-CANT = $AE24
+RAWH = OUR_RAM+$20
+RAWT = OUR_RAM+$22
+CANT = OUR_RAM+$24
 endif
-RING_NEW = $AE26
-COUNT = $AE2A
-PARTNER_CTX = $AE2C
+RING_NEW = OUR_RAM+$26
+COUNT = OUR_RAM+$2A
+PARTNER_CTX = OUR_RAM+$2C
 ;; $AE30-$AE39 are boy-body.asm's.
-LATCH = $AE3A           ; STEP_BOX of the Boy and of the Dog, while both play
-ARMED = $AE3E           ; 0: came into the box other than by walking; it starts nothing until left
-LAST_X = $AE42          ; where the Boy and the Dog were a frame ago
-LAST_Y = $AE46
-BOX = $AE4A
+LATCH = OUR_RAM+$3A           ; STEP_BOX of the Boy and of the Dog, while both play
+ARMED = OUR_RAM+$3E           ; 0: came into the box other than by walking; it starts nothing until left
+LAST_X = OUR_RAM+$42          ; where the Boy and the Dog were a frame ago
+LAST_Y = OUR_RAM+$46
+BOX = OUR_RAM+$4A
 if WALK_ON
-WALKED = $AE4C          ; counts down from the last frame player 2 held a direction
+WALKED = OUR_RAM+$4C          ; counts down from the last frame player 2 held a direction
 endif
 if AI
-AI1 = $AE4E             ; not 0: player 1 handed the own character to the AI, which follows player 2's
+AI1 = OUR_RAM+$4E             ; not 0: player 1 handed the own character to the AI, which follows player 2's
 endif
-SLOT_CTX = $B000-SLOTS ; a word per script slot, indexed by the slot's own address
+SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS ; a word per script slot, indexed by the slot's own address
 
-HOLD_TO_LEAVE = 60
+HOLD_TO_LEAVE = 60      ; frames the join button is held to leave
+ACTED = $8000           ; START: the press was acted on
 if WALK_ON
 WALKING = 20            ; the join button this soon after a direction hands over a walking character
-IDLE_WALK = $000D       ; the Dog's idle state +$78: straight on, until a wall or the leash
 endif
 JUMP = 32               ; pixels in one frame: a script moved it
 if PARTNER
-RING_FIELD_ONLY = 3     ; PARTNER_RING: 0 no, 1 who pressed steers, 2 the partner steers, 3 as 2, not inside a ring
+RING_FIELD_ONLY = 3     ; PARTNER_RING: as PARTNER_STEERS, but not inside an open ring
 endif
-SOUND = $0018           ; the chime of a full charge
 SLOTS_SPARE = 5         ; script slots player actions leave free (the game has no check of its own)
 
 ; ---------------------------------------------------------------- the pads, once per NMI
 
-; Replaces the pad read at $80:847A. Y is kept; returns A = TRIG, as the code it replaces.
+; Replaces the pad read at $80:847A. Y is kept; returns A = PAD_UNUSED, as the code it replaces.
 nmi_pads:
     phb
     pea $7E7E
@@ -94,26 +94,26 @@ nmi_pads:
     plb
     lda.w BUSY
     beq pads_read
-    lda.w TRIG
+    lda.w PAD_UNUSED
     plb
     rtl
 pads_read:
     stz.w R1
     stz.w R2
-    lda.l $004016       ; bit 0: pad 1 plugged in, bit 8 ($4017): pad 2
-    bit.w #$0001
+    lda.l JOYSER0
+    bit.w #JOYSER_PAD1
     beq pads_one
-    bit.w #$0100
+    bit.w #JOYSER_PAD2
     beq pads_first
-    lda.l $00421A
+    lda.l JOY2L
     sta.w R2
 pads_first:
-    lda.l $004218
+    lda.l JOY1L
     bra pads_store
 pads_one:               ; only the second port in use: it plays player 1, as in the game
-    bit.w #$0100
+    bit.w #JOYSER_PAD2
     beq pads_update
-    lda.l $00421A
+    lda.l JOY2L
 pads_store:
     sta.w R1
 pads_update:            ; trig = held and (trig or newly pressed), per pad, then for the game's words
@@ -133,7 +133,7 @@ pads_update:            ; trig = held and (trig or newly pressed), per pad, then
     sta.w H2
     lda.w CTX
     beq pads_both
-    cmp.w #4
+    cmp.w #PLAYER_2
     beq pads_main
 pads_mine:
     lda.w R1
@@ -145,25 +145,25 @@ pads_both:
     lda.w R1
     tsb.w R2
 pads_main:
-    lda.w HELD
-    eor.w TRIG
+    lda.w PAD_HELD
+    eor.w PAD_UNUSED
     eor.w #$FFFF
     and.w R2
-    sta.w TRIG
+    sta.w PAD_UNUSED
     lda.w R2
-    sta.w HELD
-    lda.w TRIG
+    sta.w PAD_HELD
+    lda.w PAD_UNUSED
     plb
     rtl
 
 ; Puts the pad of CTX A in the game's words; what was used up of the old one is noted first.
 ; DB=7E. Keeps X and Y.
 set_ctx:
-    cmp.w #4
+    cmp.w #PLAYER_2
     bne set_ctx_known
     lda.w P2
     beq set_ctx_known   ; player 2 left: nobody in particular (A = 0)
-    lda.w #4
+    lda.w #PLAYER_2
 set_ctx_known:
     cmp.w CTX
     bne switch_ctx
@@ -179,12 +179,12 @@ switch_ctx:
     rts
 
 note_used:              ; what the game used up of the words, taken off the pads of CTX
-    lda.w HELD
-    eor.w TRIG
+    lda.w PAD_HELD
+    eor.w PAD_UNUSED
     eor.w #$FFFF
     sta.w KEEP
     lda.w CTX
-    cmp.w #4
+    cmp.w #PLAYER_2
     beq used_two
     lda.w T1
     and.w KEEP
@@ -200,26 +200,26 @@ used_done:
 
 load_ctx:               ; the game's words from the pads of CTX
     lda.w CTX
-    cmp.w #4
+    cmp.w #PLAYER_2
     beq load_two
     lda.w H1
-    sta.w HELD
+    sta.w PAD_HELD
     lda.w T1
-    sta.w TRIG
+    sta.w PAD_UNUSED
     lda.w CTX
     bne load_done
     lda.w P2
     beq load_done
     lda.w H2
-    tsb.w HELD
+    tsb.w PAD_HELD
     lda.w T2
-    tsb.w TRIG
+    tsb.w PAD_UNUSED
     bra load_done
 load_two:
     lda.w H2
-    sta.w HELD
+    sta.w PAD_HELD
     lda.w T2
-    sta.w TRIG
+    sta.w PAD_UNUSED
 load_done:
     rts
 
@@ -234,19 +234,19 @@ party_tick:
     beq tick_alone
     jmp follow
 tick_alone:
-    lda.w #2
+    lda.w #PLAYER_1
     bra drive
 tick_joined:
-    lda.w #2
+    lda.w #PLAYER_1
     cpy.w P2
     bne tick_whose
-    lda.w #4
+    lda.w #PLAYER_2
 tick_whose:
     sta.w WHO
     cpy.w LEADER
 if AI
     bne tick_partner
-    cmp.w #2
+    cmp.w #PLAYER_1
     bne drive_who
     lda.w AI1           ; a script gave player 1's character the camera: it is played again
     beq drive_who
@@ -254,7 +254,7 @@ if AI
     jsr drop_target
     bra drive_who
 tick_partner:
-    cmp.w #2
+    cmp.w #PLAYER_1
     bne tick_leash
     lda.w AI1
     beq tick_leash
@@ -283,8 +283,8 @@ drive:
     ldx.w CTX
     phx
     jsr set_ctx
-    lda.w RINGS
-    and.w #6
+    lda.w RING_REQUESTS
+    and.w #BOTH_RINGS
     sta.w RING0
     inc.w BUSY          ; the NMI leaves the words alone while the character is steered
 if LAYOUT
@@ -292,10 +292,10 @@ if LAYOUT
 endif
     cpy.w #DOG
     beq drive_dog
-    jsl $8FCD88         ; player_human_control_boy
+    jsl player_human_control_boy
     bra drive_done
 drive_dog:
-    jsl $8FCECC         ; player_human_control_dog
+    jsl player_human_control_dog
 drive_done:
 if LAYOUT
     jsr layout_out
@@ -308,9 +308,9 @@ endif
 follow:
     cpy.w #DOG
     beq follow_dog
-    jml $8FD066
+    jml ai_companion_boy+8     ; the game's own following
 follow_dog:
-    jml $8FD0B0
+    jml ai_companion_dog_follow
 
 if LEASH
 ; Carry set: the character Y is on screen. Coming back takes more than staying. Keeps Y. DB=7E.
@@ -320,17 +320,17 @@ on_screen:
     beq on_screen_test
     ldx.w #2
 on_screen_test:
-    lda.w $001A,y
+    lda.w Character.x,y
     sec
-    sbc.w $2401         ; the camera's left edge
+    sbc.w CAMERA_LEFT
     sec
     sbc.l MARGIN,x
     bmi off_screen
     cmp.l WIDTH,x
     bcs off_screen
-    lda.w $001C,y
+    lda.w Character.y,y
     sec
-    sbc.w $2405         ; the camera's top edge
+    sbc.w CAMERA_TOP
     sec
     sbc.l MARGIN_TOP,x
     bmi off_screen
@@ -353,28 +353,28 @@ endif
 
 ; The AI takes over the character Y: its place on the leader's trail is here, now. Keeps Y. DB=7E.
 follow_anchor:
-    ldx.w $0098,y
+    ldx.w Character.trail_anchor,y
     bmi follow_anchored
-    stx.b $4E
-    lda.b $4C
+    stx.b ENTITY_ARG
+    lda.b ENTITY
     pha
-    sty.b $4C
+    sty.b ENTITY
     phy
-    jsl $8F9937         ; companion_waypoint_anchor_init
+    jsl companion_waypoint_anchor_init
     ply
     pla
-    sta.b $4C
+    sta.b ENTITY
 follow_anchored:
     rts
 
 ; A player takes over the character Y: forget where the AI was going. Keeps Y. DB=7E.
 drop_target:
-    ldx.w $006A,y
+    ldx.w Character.waypoint,y
     bmi drop_none
     phy
-    jsl $8F9916         ; waypoint_node_release
+    jsl waypoint_node_release
     ply
-    sta.w $006A,y
+    sta.w Character.waypoint,y
 drop_none:
     rts
 
@@ -394,26 +394,26 @@ layout_in:
     asl a
     asl a
     tax                 ; 0 or 32: the pad's eight pairs
-    lda.w HELD
+    lda.w PAD_HELD
     sta.w RAWH
-    and.w #$0F00
-    sta.w HELD
-    lda.w TRIG
+    and.w #PAD_DPAD
+    sta.w PAD_HELD
+    lda.w PAD_UNUSED
     sta.w RAWT
-    and.w #$0F00
-    sta.w TRIG
+    and.w #PAD_DPAD
+    sta.w PAD_UNUSED
     ldy.w #8
 layout_in_next:
     lda.l LAYOUT,x
     and.w RAWH
     beq layout_in_step
     lda.l LAYOUT+2,x
-    tsb.w HELD
+    tsb.w PAD_HELD
     lda.l LAYOUT,x
     and.w RAWT
     beq layout_in_step
     lda.l LAYOUT+2,x
-    tsb.w TRIG
+    tsb.w PAD_UNUSED
 layout_in_step:
     inx
     inx
@@ -421,7 +421,7 @@ layout_in_step:
     inx
     dey
     bne layout_in_next
-    lda.w TRIG
+    lda.w PAD_UNUSED
     sta.w CANT
 layout_in_done:
     ply
@@ -440,7 +440,7 @@ layout_out:
     asl a
     asl a
     tax
-    lda.w TRIG          ; used up: was set, is not any more
+    lda.w PAD_UNUSED          ; used up: was set, is not any more
     eor.w #$FFFF
     and.w CANT
     sta.w CANT
@@ -459,9 +459,9 @@ layout_out_step:
     dey
     bne layout_out_next
     lda.w RAWH
-    sta.w HELD
+    sta.w PAD_HELD
     lda.w RAWT
-    sta.w TRIG
+    sta.w PAD_UNUSED
 layout_out_done:
     rts
 endif
@@ -489,13 +489,13 @@ charge_free:
 ring_rule:
     lda.w RING0
     eor.w #$FFFF
-    and.w RINGS
-    and.w #6
+    and.w RING_REQUESTS
+    and.w #BOTH_RINGS
     bne ring_asked
     rts
 ring_asked:
     sta.w RING_NEW
-    trb.w RINGS
+    trb.w RING_REQUESTS
     lda.w CTX
     sta.w WHO           ; table index: 8 per player, 4 per character, 2 for the partner's
     dec a
@@ -503,15 +503,15 @@ ring_asked:
     asl a
     asl a
     tax
-    ldy.b $4C
-    lda.w #2
+    ldy.b ENTITY
+    lda.w #RING_BOY
     cpy.w #DOG
     bne ring_own
     inx
     inx
     inx
     inx
-    lda.w #4
+    lda.w #RING_DOG
 ring_own:
     bit.w RING_NEW
     beq ring_other
@@ -520,16 +520,16 @@ ring_own:
     jsr ring_request
     pla
 ring_other:
-    eor.w #6
+    eor.w #BOTH_RINGS
     bit.w RING_NEW
     beq ring_ruled
 if PARTNER
     jsr partner_ring
     bcc ring_ruled
-    cmp.w #2
+    cmp.w #PARTNER_STEERS
     bcc ring_partner
     lda.w CTX           ; handed over: the partner's pad steers
-    eor.w #6
+    eor.w #PLAYERS
     sta.w WHO
 ring_partner:
 endif
@@ -542,16 +542,16 @@ if PARTNER
 ; What the partner button does: A = PARTNER_RING for who acts, carry set when it opens a ring menu at all.
 ; With the AI as the partner, as in the game. Any DB, keeps X and Y.
 partner_ring:
-    lda.l $7E0000+P2
+    lda.l WRAM+P2
     beq partner_ring_free
     phx
     jsr actor_index
     lda.l PARTNER_RING,x
     plx
-    cmp.w #1            ; carry set: allowed
+    cmp.w #PARTNER_WHO_PRESSED ; carry set: allowed
     rts
 partner_ring_free:
-    lda.w #1
+    lda.w #PARTNER_WHO_PRESSED
     sec
     rts
 
@@ -562,8 +562,8 @@ ring_switch:
     bcc ring_stays
     cmp.w #RING_FIELD_ONLY
     beq ring_stays
-    lda.l $7E05AB
-    bit.w #$0001
+    lda.l WRAM+RING_FLAGS
+    bit.w #RING_OPEN
     rtl
 ring_stays:
     lda.w #1
@@ -575,12 +575,12 @@ ring_handed:
     pea $7E7E
     plb
     plb
-    trb.w TRIG
+    trb.w PAD_UNUSED
     jsr partner_ring
-    cmp.w #2
+    cmp.w #PARTNER_STEERS
     bne ring_kept
     lda.w CTX
-    eor.w #6
+    eor.w #PLAYERS
     jsr set_ctx
 ring_kept:
     plb
@@ -589,24 +589,24 @@ endif
 
 ; Asks for the ring A (2 the Boy's, 4 the Dog's, 0 none), steered by WHO, when its character is free. Keeps X.
 ring_request:
-    cmp.w #2
+    cmp.w #RING_BOY
     beq ring_request_boy
-    cmp.w #4
+    cmp.w #RING_DOG
     bne ring_no_request
-    lda.w DOG+$10
-    bit.w #$1021
+    lda.w Dog.flags
+    bit.w #CHAR_NOT_FREE
     bne ring_no_request
-    lda.w #4
-    tsb.w RINGS
+    lda.w #RING_DOG
+    tsb.w RING_REQUESTS
     lda.w WHO
     sta.w OPEN_DOG
     rts
 ring_request_boy:
-    lda.w BOY+$10
-    bit.w #$1021
+    lda.w Boy.flags
+    bit.w #CHAR_NOT_FREE
     bne ring_no_request
-    lda.w #2
-    tsb.w RINGS
+    lda.w #RING_BOY
+    tsb.w RING_REQUESTS
     lda.w WHO
     sta.w OPEN_BOY
 ring_no_request:
@@ -618,7 +618,7 @@ ring_open:
     pea $7E7E
     plb
     plb
-    lda.w $05A7
+    lda.w RING_CALLER
     cmp.w #DOG
     beq ring_open_dog
     lda.w OPEN_BOY
@@ -628,8 +628,8 @@ ring_open_dog:
 ring_opened:
     jsr set_ctx
     plb
-    lda.l $7E05A7
-    jsl $8EA091
+    lda.l WRAM+RING_CALLER
+    jsl conditional_setup_hook
     bra ctx_none
 
 ; ---------------------------------------------------------------- scripts
@@ -637,10 +637,10 @@ ring_opened:
 ; Replaces `jsl reset_per_room_state` in enter_room and in the opcode that loads a room: a new room
 ; starts with nobody acting, whoever opened the door, so its enter script means the camera's character.
 room_enter:
-    jsl $908E90
+    jsl reset_per_room_state
     lda.w #0
-    sta.l $7E0000+ARMED
-    sta.l $7E0000+ARMED+2
+    sta.l WRAM+ARMED
+    sta.l WRAM+ARMED+2
 ctx_none:               ; CTX 0, every register kept, any DB
     phb
     pea $7E7E
@@ -658,14 +658,14 @@ ctx_none:               ; CTX 0, every register kept, any DB
 slot_new:
     lda.w CTX
     sta.w SLOT_CTX,x
-    lda.w #$0002
-    sta.w $0003,x
+    lda.w #SLOT_RUNS
+    sta.w ScriptSlot.state,x
     rtl
 
 ; Around one script's turn in the scheduler ($8C:D011, $8C:D01B). DB=7E.
 slot_turn:
-    stx.b $80
-    sty.b $7E
+    stx.b RUN_INDEX
+    sty.b SCRIPT_SLOT
     lda.w SLOT_CTX,y
     jsr set_ctx
     lda.w P2
@@ -676,27 +676,27 @@ slot_turns:
 slot_done:
     lda.w #0
     jsr set_ctx
-    ldx.b $80
+    ldx.b RUN_INDEX
     inx
     inx
     rtl
 
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 actor:
-    lda.l $7E0000+P2
+    lda.l WRAM+P2
     beq actor_leader
-    lda.l $7E0000+CTX
+    lda.l WRAM+CTX
     beq actor_leader
-    cmp.w #4
+    cmp.w #PLAYER_2
     beq actor_two
-    lda.l $7E0000+P2
+    lda.l WRAM+P2
     eor.w #OTHER
     rts
 actor_two:
-    lda.l $7E0000+P2
+    lda.l WRAM+P2
     rts
 actor_leader:
-    lda.l $7E0000+LEADER
+    lda.l WRAM+LEADER
     rts
 
 ; The script operands `active`, `inactive` and `camera_on_dog`.
@@ -707,7 +707,7 @@ if LOOT
 endif
     jsr actor
 operand_active_set:
-    sta.b $02
+    sta.b ARG
     rtl
 operand_inactive:
     jsr actor
@@ -715,27 +715,27 @@ operand_inactive:
     beq operand_inactive_set
     eor.w #OTHER
 operand_inactive_set:
-    sta.b $02
+    sta.b ARG
     rtl
 operand_on_dog:         ; Z set: the acting character is the Dog
     jsr actor
-    cmp.l $7E0F40
+    cmp.l WRAM+DOG_PTR
     rtl
 
 if LOOT
 ; Carry set when the script is at the "is it the Boy?" of one of the three loot scripts; then A is
 ; the Boy for whoever may loot and the Dog for whoever may not.
 loot_test:
-    lda.b $84
+    lda.b SCRIPT_PC+2
     and.w #$00FF
-    cmp.w #$0092
+    cmp.w #LOOT_SCRIPTS>>16
     bne loot_elsewhere
-    lda.b $82
-    cmp.w #$A450
+    lda.b SCRIPT_PC
+    cmp.w #LOOT_ASKS_BOY_1&$FFFF
     beq loot_here
-    cmp.w #$A486
+    cmp.w #LOOT_ASKS_BOY_2&$FFFF
     beq loot_here
-    cmp.w #$A4B7
+    cmp.w #LOOT_ASKS_BOY_3&$FFFF
     beq loot_here
 loot_elsewhere:
     clc
@@ -753,7 +753,7 @@ actor_index:
     jsr actor
     pha
     ldx.w #0
-    cmp.l $7E0000+P2
+    cmp.l WRAM+P2
     bne actor_index_one
     ldx.w #4
 actor_index_one:
@@ -771,15 +771,15 @@ if TWO_BOYS
 operand_boy:
     jsr in_loot_script
     bcc operand_the_boy
-    lda.b $82
-    cmp.w #$A456
+    lda.b SCRIPT_PC
+    cmp.w #LOOT_ANIMATES_BOY&$FFFF
     bne operand_the_boy
     jsr actor
     bra operand_boy_set
 operand_the_boy:
-    lda.l $7E0F3E
+    lda.l WRAM+BOY_PTR
 operand_boy_set:
-    sta.b $02
+    sta.b ARG
     rtl
 endif
 
@@ -787,34 +787,34 @@ if LOOT
 ; freeze_boy and unfreeze_boy in the loot scripts hold the looter. A = whom: 1 the Boy, 2 the Dog.
 freeze_looter:
     jsr looter
-    jml $8CDB31
+    jml freeze_characters
 unfreeze_looter:
     jsr looter
-    jml $8CDADB
+    jml unfreeze_characters
 looter:
     jsr in_loot_script
     bcc looter_boy
     jsr actor
     cmp.w #DOG
     bne looter_boy
-    lda.w #2
+    lda.w #FREEZE_DOG
     rts
 looter_boy:
-    lda.w #1
+    lda.w #FREEZE_BOY
     rts
 endif
 
 if LOOT|TWO_BOYS
 ; Carry set: the script runs inside loot_nature, loot_gourd or loot_other_gourd.
 in_loot_script:
-    lda.b $84
+    lda.b SCRIPT_PC+2
     and.w #$00FF
-    cmp.w #$0092
+    cmp.w #LOOT_SCRIPTS>>16
     bne not_in_loot
-    lda.b $82
-    cmp.w #$A44C
+    lda.b SCRIPT_PC
+    cmp.w #LOOT_SCRIPTS&$FFFF
     bcc not_in_loot
-    cmp.w #$A4E1
+    cmp.w #LOOT_SCRIPTS_END&$FFFF
     bcs not_in_loot
     sec
     rts
@@ -832,10 +832,10 @@ script_control:
     plb
     cmp.w LEADER
     beq script_controls
-    jsl $8CF1A7
+    jsl character_swap_palette_flash_and_camera_retarget
     stz.w AWAY
 script_controls:
-    ldx.b $7E
+    ldx.b SCRIPT_SLOT
     stz.w SLOT_CTX,x
     lda.w #0
     jsr set_ctx
@@ -848,7 +848,7 @@ script_controls:
 check_trigger:
     jsr partner_acts
     bcs check_refused
-    jsl $8FAC84
+    jsl player_b_trigger_search_box_setup
 check_refused:
     rtl
 talk:
@@ -856,7 +856,7 @@ talk:
     jsr partner_acts
     pla
     bcs talk_refused
-    jsl $8CCE4D
+    jsl script_start_entity_event_script
 talk_refused:
     rtl
 
@@ -868,22 +868,22 @@ partner_acts:           ; carry set: wait. Keeps X and Y.
     phx
     phy
     lda.w CTX
-    eor.w #6
+    eor.w #PLAYERS
     sta.w PARTNER_CTX
     stz.w COUNT
     lda.w P2
     ldx.w CTX
-    cpx.w #4
+    cpx.w #PLAYER_2
     bne partner_is
     eor.w #OTHER
 partner_is:
     tay
-    lda.w $0010,y
-    and.w #$0020
+    lda.w Character.flags,y
+    and.w #CHAR_SCRIPTED
     tax                 ; not 0: the partner is held by a script
-    ldy.w #SLOTS
+    ldy.w #SCRIPT_SLOTS
 partner_slot:
-    lda.w $0003,y
+    lda.w ScriptSlot.state,y
     beq partner_next
     inc.w COUNT
     txa
@@ -894,12 +894,12 @@ partner_slot:
 partner_next:
     tya
     clc
-    adc.w #SLOT_SIZE
+    adc.w #SCRIPT_SLOT_SIZE
     tay
-    cpy.w #SLOTS_END
+    cpy.w #SCRIPT_RUN_LIST
     bcc partner_slot
     lda.w COUNT
-    cmp.w #20-SLOTS_SPARE ; carry set when too few are left
+    cmp.w #SCRIPT_SLOT_COUNT-SLOTS_SPARE ; carry set when too few are left
     ply
     plx
     rts
@@ -921,19 +921,19 @@ step_on:
     lda.w P2
     bne step_both
     ldy.w LEADER
-    lda.w $0010,y
-    bit.w #$0021
+    lda.w Character.flags,y
+    bit.w #CHAR_HELD
     bne step_none
-    lda.w $003C,y
-    bit.w #$4000        ; the cell is marked: some box is here
+    lda.w Character.cell_flags,y
+    bit.w #CELL_TRIGGER
     bne step_search
-    lda.w #$FFFF
+    lda.w #NO_BOX
     sta.w STEP_BOX
 step_none:
     rtl
 step_search:
-    sty.b $4C
-    jsl $8FACB1         ; step_on_trigger_search
+    sty.b ENTITY
+    jsl step_on_trigger_search
     rtl
 step_both:
     lda.w CTX
@@ -953,12 +953,12 @@ step_both:
 step_character:
     cpy.w LEADER
     beq step_plays
-    lda.w $001A,y       ; the follower is put down next to the leader, at times on the door they came through
+    lda.w Character.x,y       ; the follower is put down next to the leader, at times on the door they came through
     sec
     sbc.w LAST_X,x
     jsr is_jump
     bcs step_jumped
-    lda.w $001C,y
+    lda.w Character.y,y
     sec
     sbc.w LAST_Y,x
     jsr is_jump
@@ -972,25 +972,25 @@ if AI
 endif
     beq step_plays
     stz.w ARMED,x       ; the AI walks it back
-    lda.w #$FFFF
+    lda.w #NO_BOX
     sta.w LATCH,x
     bra step_place
 step_plays:
-    lda.w $0010,y
-    bit.w #$0021
+    lda.w Character.flags,y
+    bit.w #CHAR_HELD
     bne step_place
-    lda.w $003C,y
-    bit.w #$4000
+    lda.w Character.cell_flags,y
+    bit.w #CELL_TRIGGER
     bne step_marked
-    lda.w #$FFFF
+    lda.w #NO_BOX
     sta.w LATCH,x
 step_arm:
     lda.w #1
     sta.w ARMED,x
 step_place:
-    lda.w $001A,y
+    lda.w Character.x,y
     sta.w LAST_X,x
-    lda.w $001C,y
+    lda.w Character.y,y
     sta.w LAST_Y,x
     rts
 step_marked:
@@ -1006,10 +1006,10 @@ step_marked:
 step_into:
     jsr box_waited_for
     bcs step_latch      ; the partner is in there, and its script goes on until both left
-    lda.w #2
+    lda.w #PLAYER_1
     cpy.w P2
     bne step_whose
-    lda.w #4
+    lda.w #PLAYER_2
 step_whose:
     jsr set_ctx
     jsr partner_acts
@@ -1018,8 +1018,8 @@ step_whose:
     sta.w STEP_BOX
     phx
     phy
-    sty.b $4C
-    jsl $8FACB1
+    sty.b ENTITY
+    jsl step_on_trigger_search
     ply
     plx
 step_latch:
@@ -1038,50 +1038,50 @@ is_jump_far:
 ; Carry set: the character Y stands in a step-on box; BOX = its script. The boxes are six bytes, in 16-pixel
 ; cells: top, left, bottom, right (both exclusive), script. Keeps X and Y. DB=7E.
 find_box:
-    lda.w $001A,y
+    lda.w Character.x,y
     lsr a
     lsr a
     lsr a
     lsr a
     clc
-    adc.w $0F86         ; the room's origin
-    sta.b $46
-    lda.w $001C,y
+    adc.w ROOM_ORIGIN_X
+    sta.b POINT_X
+    lda.w Character.y,y
     lsr a
     lsr a
     lsr a
     lsr a
     clc
-    adc.w $0F88
-    sta.b $48
-    lda.w $1064
-    sta.b $26
-    lda.w $1065
-    sta.b $27
+    adc.w ROOM_ORIGIN_Y
+    sta.b POINT_Y
+    lda.w STEP_BOXES
+    sta.b LONG_PTR
+    lda.w STEP_BOXES+1
+    sta.b LONG_PTR+1
     phy
     ldy.w #0
     sep #$20
 box_next:
-    cpy.w $1062
+    cpy.w STEP_BOXES_END
     bcs box_none
-    lda.b $48
-    cmp.b [$26],y
+    lda.b POINT_Y
+    cmp.b [LONG_PTR],y
     bcc box_6
     iny
-    lda.b $46
-    cmp.b [$26],y
+    lda.b POINT_X
+    cmp.b [LONG_PTR],y
     bcc box_5
     iny
-    lda.b $48
-    cmp.b [$26],y
+    lda.b POINT_Y
+    cmp.b [LONG_PTR],y
     bcs box_4
     iny
-    lda.b $46
-    cmp.b [$26],y
+    lda.b POINT_X
+    cmp.b [LONG_PTR],y
     bcs box_3
     rep #$20
     iny
-    lda.b [$26],y
+    lda.b [LONG_PTR],y
     sta.w BOX
     ply
     sec
@@ -1106,20 +1106,20 @@ box_none:
 ; Carry set: a script waits until BOX is left (slot state 8; in the game only the desert's wind). Keeps X and Y.
 box_waited_for:
     phx
-    ldx.w #SLOTS
+    ldx.w #SCRIPT_SLOTS
 box_slot:
-    lda.w $0003,x
-    cmp.w #8
+    lda.w ScriptSlot.state,x
+    cmp.w #SLOT_WAITS_FOR_BOX
     bne box_slot_next
-    lda.w $0005,x
+    lda.w ScriptSlot.box,x
     cmp.w BOX
     beq box_held
 box_slot_next:
     txa
     clc
-    adc.w #SLOT_SIZE
+    adc.w #SCRIPT_SLOT_SIZE
     tax
-    cpx.w #SLOTS_END
+    cpx.w #SCRIPT_RUN_LIST
     bcc box_slot
     plx
     clc
@@ -1134,15 +1134,15 @@ step_left:
     lda.w P2
     beq step_left_one
     lda.w LATCH
-    cmp.w $0005,y
+    cmp.w ScriptSlot.box,y
     beq step_left_done
     lda.w LATCH+2
-    cmp.w $0005,y
+    cmp.w ScriptSlot.box,y
 step_left_done:
     rtl
 step_left_one:
     lda.w STEP_BOX
-    cmp.w $0005,y
+    cmp.w ScriptSlot.box,y
     rtl
 
 latch_load:             ; the game's word for who acts. Keeps X and Y. DB=7E.
@@ -1211,31 +1211,31 @@ camera_done:
     rtl
 pads_vanilla:
     plb
-    jml $8CF121         ; joypad_sequence_matcher: Select with one player
+    jml joypad_sequence_matcher ; Select with one player
 
 if CAMERA
 ; The camera, and with it the doors, go to the character Y. DB=7E.
 take_camera:
-    ldx.w $0EB2         ; a room may have put a script on Select: it runs instead
+    ldx.w SELECT_SCRIPT ; a room may have put a script on Select: it runs instead
     bmi camera_switch
     ldy.w LEADER
-    lda.w $0010,y
-    bit.w #$0020
+    lda.w Character.flags,y
+    bit.w #CHAR_SCRIPTED
     bne camera_kept
-    jsl $8CCE5C
-    lda.w #$FFFF
-    sta.w $0EB2
+    jsl launch_trigger_script
+    lda.w #NO_SCRIPT
+    sta.w SELECT_SCRIPT
     rts
 endif
 ; The camera to the character Y, unless a scene holds one of them. DB=7E.
 camera_switch:
     cpy.w LEADER
     beq camera_kept
-    lda.w BOY+$10
-    ora.w DOG+$10
-    bit.w #$0020
+    lda.w Boy.flags
+    ora.w Dog.flags
+    bit.w #CHAR_SCRIPTED
     bne camera_kept
-    jsl $8CF1A7         ; character_swap_palette_flash_and_camera
+    jsl character_swap_palette_flash_and_camera_retarget
     stz.w AWAY
 camera_kept:
     rts
@@ -1244,7 +1244,7 @@ camera_kept:
 join_button:
 if WALK_ON
     lda.w H2            ; a tap while walking leaves too, with the Dog walking on
-    bit.w #$0F00
+    bit.w #PAD_DPAD
     beq join_stands
     lda.w #WALKING+1
     sta.w WALKED
@@ -1286,7 +1286,7 @@ join_held:
     beq join_handled
     jsr leave
 join_handled:
-    lda.w #$8000
+    lda.w #ACTED
     sta.w START
 join_waits:
     rts
@@ -1302,9 +1302,9 @@ if AI
     lda.w AI1
     bne join_waits
 endif
-    lda.w BOY+$10
-    ora.w DOG+$10
-    bit.w #$1021
+    lda.w Boy.flags
+    ora.w Dog.flags
+    bit.w #CHAR_NOT_FREE
     bne join_waits
     lda.w P2
     eor.w #OTHER
@@ -1326,7 +1326,7 @@ else
     eor.w #OTHER
 endif
     sta.w P2
-    lda.w #$FFFF        ; the boxes: the leader's goes on, the other starts where the AI brought it
+    lda.w #NO_BOX       ; the boxes: the leader's goes on, the other starts where the AI brought it
     sta.w LATCH
     sta.w LATCH+2
     stz.w ARMED
@@ -1368,8 +1368,8 @@ left:
     stz.w AWAY
     jsr stop_charging
 chime:
-    lda.w #SOUND
-    jsl $8C82DC
+    lda.w #SOUND_CHARGED
+    jsl play_sound
     rts
 
 if WALK_ON
@@ -1384,16 +1384,16 @@ hand_over:
     bne handed_over     ; the Boy's AI has no walk of its own
     cmp.w LEADER
     beq handed_over
-    lda.w DOG+$10
-    bit.w #$1021
+    lda.w Dog.flags
+    bit.w #CHAR_NOT_FREE
     bne handed_over
-    lda.w DOG+$2A
+    lda.w Dog.hp
     beq handed_over
-    lda.w #IDLE_WALK
-    sta.w DOG+$78
-    ldx.w $1445         ; his form's walk
+    lda.w #AI_IDLE_WALK
+    sta.w Dog.ai_state
+    ldx.w FORM_WALK
     ldy.w #DOG
-    jsl $90811B         ; entity_set_flag_0040, then starts the animation
+    jsl entity_set_flag_0040 ; then starts the animation
 handed_over:
     rts
 endif
@@ -1454,9 +1454,9 @@ endif
 
 ; Neither goes on charging an attack the other pad began.
 stop_charging:
-    lda.w #$0800
-    trb.w BOY+$12
-    trb.w DOG+$12
+    lda.w #CHAR2_CHARGING
+    trb.w Boy.flags2
+    trb.w Dog.flags2
     rts
 
 code_end:

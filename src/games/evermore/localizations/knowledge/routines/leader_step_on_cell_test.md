@@ -4,7 +4,7 @@ size: 24
 end: 8FB08F
 kind: code
 category: 🧠
-name: bit_14_gate_before_step_on_search_current_trigge
+name: leader_step_on_cell_test
 title: Gate check: test bit 14 before executing step-on trigger search
 confidence: confirmed
 tags: [maps, triggers, gate, movement]

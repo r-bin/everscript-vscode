@@ -5,6 +5,8 @@
 JOYSER0 = $004016           ; read: bit 0 pad 1's serial line (1: a pad is plugged in); as a word bit 8 is $4017's, pad 2's
 JOY1L = $004218             ; pad 1 as the auto-read left it, a word (JOY1L, JOY1H)
 JOY2L = $00421A             ; pad 2, the same
+JOYSER_PAD1 = $0001         ; JOYSER0 read as a word: a pad is plugged into port 1
+JOYSER_PAD2 = $0100         ; ... into port 2
 
 ; The buttons in an auto-read pad word (JOY1L): one bit each.
 PAD_B = $8000

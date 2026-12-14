@@ -414,12 +414,12 @@ cm_poll_done:
 
 cm_sound_move:
     lda.w #$0003
-    jsl sub_8C82DC
+    jsl play_sound
     rep #$30
     rts
 cm_sound_set:
     lda.w #$0012
-    jsl sub_8C82DC
+    jsl play_sound
     rep #$30
     rts
 

@@ -3,7 +3,7 @@
 - **ROM Locations**:
   - `step_on_trigger_search`: `$8F:ACB1` – `$8F:ACCD`
   - `trigger_box_test_origin_added_far_edge_exclusive`: `$8F:ACEF` – `$8F:AD30`
-  - `bit_14_gate_before_step_on_search_current_trigge`: `$8F:B078` – `$8F:B0A0`
+  - `leader_step_on_cell_test`: `$8F:B078` – `$8F:B0A0`
 - **CPU State**: 16-bit A/X (`REP #$30`), Data Bank `$7E` / `$8F`
 - **WRAM Core Addresses**:
   - `$7E:0F86`: Room origin tile X offset.

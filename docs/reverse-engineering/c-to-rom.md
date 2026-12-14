@@ -658,7 +658,7 @@ Following completion of 100% certified C-binding coverage for Replay 01 in `v0.3
     - Clears `$7E:243B` using `TDC` / `STZ`.
     - Reads the sound ID operand byte directly from the script instruction stream via pointer `[$82]` into X and advances `$82` by 1.
     - Looks up the signed word translation entry at `$8C:8362 + X`.
-    - If the translated value is non-negative (`BPL`), invokes `sub_8C82DC` (`$8C:82DC`) to dispatch the sound effect.
+    - If the translated value is non-negative (`BPL`), invokes `play_sound` (`$8C:82DC`) to dispatch the sound effect.
     - Sets Carry (`SEC`) and returns via `RTS`.
 - Verified under Gate G1:
   - 5/5 real states match ROM (100% parity, 5/5 snes9x oracle agreement).

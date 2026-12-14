@@ -4,7 +4,7 @@ end: 8CDB66
 size: 54
 kind: code
 category: 🧠
-name: sub_8CDB31
+name: freeze_characters
 evidence: ["disasm: `bit #$0008 ... sec : rts` at $8C:DB31", "c: G1 passed 100% parity"]
 ---
 

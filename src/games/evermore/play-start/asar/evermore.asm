@@ -48,10 +48,14 @@ FACE_MASK = $000E           ; +$22: the facing, an even number 0-14
 CELL_TRIGGER = $4000        ; +$3C: the cell is marked: some step-on box is here
 AI_IDLE_WALK = $000D        ; +$78: the Dog's AI walks straight on, until a wall or the leash
 NO_BOX = $FFFF              ; STEP_BOX and the like: none
+NO_SCRIPT = $FFFF           ; SELECT_SCRIPT: none
+FREEZE_BOY = $0001          ; freeze_characters, unfreeze_characters: whom (bit 3 would be a child entity)
+FREEZE_DOG = $0002
 
 ; ---- Rings, scripts, sounds ------------------------------------------------------------------------
 RING_BOY = $0002            ; RING_REQUESTS: the Boy's ring menus
 RING_DOG = $0004            ; the Dog's
+RING_OPEN = $0001           ; RING_FLAGS: a ring menu is open
 SLOT_RUNS = $0002           ; ScriptSlot.state: a new or running script
 SLOT_WAITS_FOR_BOX = $0008  ; waits until its box is left (in the game only the desert's wind)
 SCRIPT_SLOT_SIZE = $4F

@@ -4,7 +4,7 @@ end: 8C82E2
 size: 7
 kind: code
 category: 🧠
-name: sub_8C82DC
+name: play_sound
 evidence: ["disasm: `rep #$30 : sta $0E4F : bra $8C831D` at $8C:82DC", "c: G1 passed 100% parity"]
 ---
 

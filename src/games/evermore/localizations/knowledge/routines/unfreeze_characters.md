@@ -4,7 +4,7 @@ end: 8CDB10
 size: 54
 kind: code
 category: 🧠
-name: sub_8CDADB
+name: unfreeze_characters
 evidence: ["disasm: `sta $02 : bit #$0008 ... sec : rts` at $8C:DADB", "c: G1 passed 100% parity"]
 ---
 

@@ -4,8 +4,8 @@ end: 8FB062
 size: 6
 kind: code
 category: 🧠
-name: sub_8FB05D
-title: CDL subroutine ($8F:B05D)
+name: entity_tick_animation_call
+title: In the per-entity tick: the call of the animation tick for the entity in DP $4C
 confidence: confirmed
 tags: ["code","subroutine","cdl"]
 evidence: ["CDL recorder export (out/recomp/asar/export.json)"]
