@@ -269,6 +269,21 @@ function tableLines(name: string, words: readonly number[]): string[] | undefine
     }
 }
 
+/** The rows of `ruleTables` that are the player's own choices, as settings an Asar export puts at the top. */
+const CHOSEN: Record<string, (words: readonly number[]) => { name: string; value: string; why: string; who: string }[]> = {
+    PARTNER_RING: (words) => BY_CHARACTER.map((who, k) => ({ name: `PARTNER_RING_${CHARACTER_KEYS[k]}`, value: String(words[k]),
+        why: `${who}: the partner button: 0 nothing, 1 who pressed steers, 2 the partner steers, 3 as 2 outside an open ring`, who })),
+    CAMERA_BUTTON: (words) => words.map((w, k) => ({ name: `CAMERA_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that takes the camera to the own character (0: none)`, who: `player ${k + 1}` })),
+    AI_BUTTON: (words) => words.map((w, k) => ({ name: `AI_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that hands the own character to the AI and takes it back`, who: `player ${k + 1}` })),
+};
+const CHARACTER_KEYS = ['P1_BOY', 'P1_DOG', 'P2_BOY', 'P2_DOG'];
+/** `tableLines`, with each chosen row as its setting (`dw !AI_BUTTON_P1`). */
+function chosenLines(name: string, words: readonly number[]): { lines?: string[]; choices?: { name: string; value: string; why: string; who: string }[] } {
+    const lines = tableLines(name, words), choices = CHOSEN[name]?.(words);
+    if (!lines || !choices || lines.length !== choices.length) return { lines };
+    return { lines: choices.map((c) => `    ${`dw !${c.name}`.padEnd(36)}; ${c.who}`), choices };
+}
+
 /** Writes the two-player mode into `rom` at `start` in the empty ROM (hook sites untouched so far); returns the first address after it. */
 export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: PartyAsm, start: number): number {
     // The mark tells the built-in emulator to use a second controller.
@@ -286,7 +301,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         why: 'Tells an emulator to plug in a second pad. The tables after it are the rules, one per name; the code reads them.' });
     for (const [name, words] of tables)
         notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name],
-            lines: tableLines(name, words), value: name === 'JOIN_BUTTON' ? padText(words[0]) : undefined });
+            ...chosenLines(name, words), value: name === 'JOIN_BUTTON' ? padText(words[0]) : undefined });
     notePiece({ kind: 'code', at: start + data.length, bytes: code, source, title: 'Two players: the code',
         why: 'The tables above are its names from outside.' });
     for (const { title, why: goal, hooks } of HOOK_GROUPS) for (const { words, sites } of hooks) for (const [bus, was, label, now, part] of sites) {

@@ -48,6 +48,8 @@ export interface PatchPiece {
     lines?: readonly string[];
     /** Data that is a setting (a labelled word): its value as Asar reads it (`PAD_START`), else a number. */
     value?: string;
+    /** Data whose rows are the player's choices: each a setting at the top, which `lines` use as `!name`. */
+    choices?: readonly { name: string; value: string; why: string }[];
 }
 export interface PieceSource {
     file: string;
@@ -333,7 +335,10 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const dataLines = (p: PatchPiece) => {
         if (p.label) out(`${p.label}:`);
         if (p.label && p.width === 2 && p.bytes.length === 2 && p.feature) out(`    dw !${choice(p.feature, p.label, p.value ?? valueText(word(p.bytes, 0), 2), p.why ?? p.title)}`);
-        else if (p.lines) out(...p.lines);
+        else if (p.lines) out(...(p.choices ?? []).reduce((lines, c) => {
+            const n = choice(p.feature, c.name, c.value, c.why);
+            return lines.map((l) => l.replace(new RegExp(`!${c.name}(?!\\w)`, 'g'), `!${n}`));
+        }, [...p.lines]));
         else if (p.format === 'colors') out(...colorRows(p.bytes));
         else if (p.width === 2 && !(p.bytes.length & 1)) out(...dwRows(p.bytes));
         else out(...[textRow(p.bytes) ?? dbRows(p.bytes)].flat());

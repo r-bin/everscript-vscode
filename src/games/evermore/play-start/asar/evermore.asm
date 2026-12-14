@@ -193,6 +193,7 @@ RING_ITEM_ARMOR = $A0       ; a vest first
 RING_ITEM_COLLAR = $E8      ; a collar of the Dog's
 RING_ITEM_INGREDIENTS = $118 ; not in ingredient order (RingItem.index)
 RING_ITEM_INGREDIENTS_LAST = $142
+RING_ITEM_ATLAS_AMULET = RING_ITEM_INGREDIENTS+(10*2) ; among the ingredients' ring items
 WEAPON_BAZOOKA = $1A        ; WEAPON: the bazooka, the last (weapons count by 2; 0, the fist, has no record)
 INGREDIENT_COUNT = 22
 WEAPON_COUNT = WEAPON_BAZOOKA/2 ; the bazooka included

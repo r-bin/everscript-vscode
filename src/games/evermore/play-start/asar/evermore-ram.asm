@@ -115,7 +115,7 @@ macro character_record(name, at)
         .y: skip 2
         .z: skip 2
         .speed: skip 2
-        .facing: skip 2     ; FACE_* (even values; diagonals between)
+        .facing: skip 2     ; an even value under FACE_MASK (evermore.asm); diagonals between
         skip $06
         .hp: skip 2
         skip $02
@@ -185,6 +185,7 @@ SCRIPT_VARS = $2258         ; where a script's `write_word` addresses count from
 SCRIPT_SLOTS = $28FC        ; the script slots, SCRIPT_SLOT_SIZE bytes each (VM_SCRIPT_SLOTS)
 SCRIPT_RUN_LIST = $2F28     ; the run list after the last slot
 SCRIPT_BUSY = $1436         ; not 0: a script runs; the field tick inside it is a wait (text, menu)
+LOOT_MAILBOX = $2391        ; what the next pickup gives (item, amount): a script stages it, a loot script reads it
 SELECT_SCRIPT = $0EB2       ; a script a room put on Select, $FFFF for none
 STEP_BOX = $2429            ; the step-on box the leader stands in (its script), $FFFF none (STEP_ON_BOX_CURRENT)
 struct ScriptSlot 0

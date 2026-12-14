@@ -2360,7 +2360,7 @@ cm_tab_items:
     dw RING_ITEM_ARMOR                  ; armour: the first
     dw RING_ITEM_CONSUMABLES+(8*2)      ; charms: the ring item after the eight consumables
     dw RING_ITEM_CONSUMABLES+(7*2)      ; trade goods: the last consumable
-    dw RING_ITEM_INGREDIENTS+(10*2)     ; money: the Atlas Amulet
+    dw RING_ITEM_ATLAS_AMULET           ; money
     dw RING_ITEM_COLLAR                 ; party: a collar
 ; windows: left margin, top margin, tile row, tile column, pixels (bank $7F), VRAM, width | height·256
 cm_title_layout:                        ; left, top margin; row, column; pixels, VRAM; width, height
