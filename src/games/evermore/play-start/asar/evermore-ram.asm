@@ -35,11 +35,10 @@ macro box_frame(x, y, w, h)
     lda.w #<x> : sta.b BOX_X : lda.w #<y> : sta.b BOX_Y : lda.w #<w> : sta.b BOX_W : lda.w #<h> : sta.b BOX_H
     jsl window_box_frame_render
 endmacro
-; A sprite record drawn at x, y with attributes, through a patch's own draw routine <draw>, which takes the record's
-; word in LONG_PTR, its bank in A, x in X and y in Y. A/X/Y 16 bits.
-macro sprite_draw(draw, attr, record, x, y)
+; A sprite record drawn at x, y with attributes, through sprite_draw (%sprite_draw_routine, evermore.asm). A/X/Y 16 bits.
+macro sprite_draw(attr, record, x, y)
     lda.w #<attr> : sta.b SPRITE_ATTR : lda.w #(<record>)&$FFFF : sta.b LONG_PTR
-    ldx.w #<x> : ldy.w #<y> : lda.w #(<record>)>>16 : jsr.w <draw>
+    ldx.w #<x> : ldy.w #<y> : lda.w #(<record>)>>16 : jsr.w sprite_draw
 endmacro
 NUMBER = ARG                ; format_32bit_integer_to_decimal_ascii: a 32-bit number, low word first (to TEXT_PTR)
 POINT_X = $46               ; a point a search tests, in trigger cells

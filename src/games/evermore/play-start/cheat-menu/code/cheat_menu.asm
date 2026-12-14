@@ -587,7 +587,7 @@ cm_store:
     jsr.w cm_flags
     and.w #!F_REBUILD
     beq cm_store_done
-    jsr.w cm_rebuild
+    jsr.w stats_rebuild
 cm_store_done:
     rts
 ; The flags of row Menu.entry: the category's, but the bazooka (the weapons' last row) has no level.
@@ -606,14 +606,7 @@ cm_flags_category:
     tax
     lda.l cm_t_flags,x
     rts
-cm_rebuild:
-    phb
-    jsl character_defense_and_buff_rebuild
-    rep #$30
-    jsl companion_stats_scaling_and_form_rebuild
-    rep #$30
-    plb
-    rts
+%stats_rebuild_routine()    ; gives stats_rebuild (evermore.asm)
 
 cm_toggle:
     jsr.w cm_load_selected
@@ -1103,7 +1096,7 @@ cm_row_plain:
     lda.w Menu.value_hi
     sta.b NUMBER+2
     ldy.w #LIST_WINDOW
-    jsr.w cm_print_number
+    jsr.w print_number
     lda.w Menu.t4
     and.w #!F_SHOW_MAX
     beq cm_row_done
@@ -1114,7 +1107,7 @@ cm_row_plain:
     lda.w Menu.max_hi
     sta.b NUMBER+2
     ldy.w #LIST_WINDOW
-    jsr.w cm_print_number
+    jsr.w print_number
 cm_row_done:
     lda.w #WINDOW_GREY
     trb.w LIST_WINDOW+Window.flags
@@ -1148,21 +1141,7 @@ cm_desc_text:
     sta.b TEXT_PTR+2
     bra cm_desc_string
 
-; NUMBER = a 32-bit number, Y = a Window
-cm_print_number:
-    phy
-    phb
-    lda.w #NUMBER_TEXT
-    sta.b TEXT_PTR
-    lda.w #WRAM>>16
-    sta.b TEXT_PTR+2
-    jsl format_32bit_integer_to_decimal_ascii
-    rep #$30
-    plb
-    ply
-    jsl dialogue_format_and_append_line
-    rep #$30
-    rts
+%print_number_routine()    ; gives print_number (evermore.asm)
 
 ; The selected row's description, printed out of sight and shown whole.
 cm_desc_redraw:
@@ -1197,14 +1176,7 @@ cm_desc_upload:
     rts
 
 ; --- sprites, every frame ---
-; LONG_PTR = a sprite record's address, A = its bank, X = x, Y = y, SPRITE_ATTR set by the caller
-cm_sprite:
-    sta.b LONG_PTR+2
-    stx.b SPRITE_X
-    sty.b SPRITE_Y
-    jsl direct_sprite_draw_oam
-    rep #$30
-    rts
+%sprite_draw_routine()    ; gives sprite_draw (evermore.asm)
 
 cm_draw:
     lda.w #ATTR_CURSOR
@@ -1223,12 +1195,12 @@ cm_draw:
     tay
     ldx.w #CURSOR_X
     lda.w #SPRITE_CURSOR>>16
-    jsr.w cm_sprite
-    %sprite_draw(cm_sprite, ATTR_BUTTONS, cm_hint_set, HINT_SET_X, HINT_Y)    ; the button hints
-    %sprite_draw(cm_sprite, ATTR_BUTTONS, cm_hint_all, HINT_ALL_X, HINT_Y)
-    %sprite_draw(cm_sprite, ATTR_BUTTONS, SPRITE_Y_EXIT, HINT_EXIT_X, HINT_Y)
-    %sprite_draw(cm_sprite, ATTR_BUTTONS, cm_pill_l, PILL_L_X, PILL_Y)
-    %sprite_draw(cm_sprite, ATTR_BUTTONS, cm_pill_r, PILL_R_X, PILL_Y)
+    jsr.w sprite_draw
+    %sprite_draw(ATTR_BUTTONS, cm_hint_set, HINT_SET_X, HINT_Y)    ; the button hints
+    %sprite_draw(ATTR_BUTTONS, cm_hint_all, HINT_ALL_X, HINT_Y)
+    %sprite_draw(ATTR_BUTTONS, SPRITE_Y_EXIT, HINT_EXIT_X, HINT_Y)
+    %sprite_draw(ATTR_BUTTONS, cm_pill_l, PILL_L_X, PILL_Y)
+    %sprite_draw(ATTR_BUTTONS, cm_pill_r, PILL_R_X, PILL_Y)
     lda.w #ATTR_CURSOR                 ; the marker under the open category
     sta.b SPRITE_ATTR
     lda.w #SPRITE_ARROW_UP&$FFFF
@@ -1245,17 +1217,17 @@ cm_draw:
     tax
     ldy.w #MARKER_Y
     lda.w #SPRITE_ARROW_UP>>16
-    jsr.w cm_sprite
+    jsr.w sprite_draw
     lda.w Menu.top
     beq cm_draw_no_up
-    %sprite_draw(cm_sprite, ATTR_CURSOR, SPRITE_ARROW_UP, ARROW_X, ARROW_UP_Y)
+    %sprite_draw(ATTR_CURSOR, SPRITE_ARROW_UP, ARROW_X, ARROW_UP_Y)
 cm_draw_no_up:
     jsr.w cm_count
     sec
     sbc.w Menu.top
     cmp.w #!ROWS+1
     bcc cm_draw_no_down
-    %sprite_draw(cm_sprite, ATTR_CURSOR, SPRITE_ARROW_DOWN, ARROW_X, ARROW_DOWN_Y)
+    %sprite_draw(ATTR_CURSOR, SPRITE_ARROW_DOWN, ARROW_X, ARROW_DOWN_Y)
 cm_draw_no_down:
     stz.w Menu.i
 cm_draw_tab:
@@ -1361,7 +1333,7 @@ cm_draw_still_placed:
     ldy.w Menu.t2
     ldx.w #ICON_X
     lda.w #SPRITES>>16
-    jsr.w cm_sprite
+    jsr.w sprite_draw
 cm_draw_icon_next:
     inc.w Menu.i
     lda.w Menu.i
@@ -1453,16 +1425,7 @@ cm_icon_still:
     lda.w Menu.t0
     sta.w Menu.icon_ptr,x
     rts
-; A = ring item id → TEXT_PTR = its name
-cm_ring_name:
-    tax
-    lda.l RING_ITEM_POINTERS,x
-    tax
-    lda.l RingItem.name,x
-    sta.b TEXT_PTR
-    lda.w #TEXTS>>16
-    sta.b TEXT_PTR+2
-    rts
+%ring_item_name_routine()    ; gives ring_item_name (evermore.asm)
 ; The owned flag at Menu.flag_word / Menu.flag_bit → Menu.own
 cm_flag_load:
     ldx.w Menu.flag_word
@@ -1589,7 +1552,7 @@ cm_weapon_item_bazooka:
     rts
 cm_weapon_name:
     jsr.w cm_weapon_item
-    jsr.w cm_ring_name
+    jsr.w ring_item_name
     rts
 cm_weapon_icon:
     jsr.w cm_weapon_item
@@ -1635,7 +1598,7 @@ cm_ammo_item:
     rts
 cm_ammo_name:
     jsr.w cm_ammo_item
-    jsr.w cm_ring_name
+    jsr.w ring_item_name
     rts
 cm_ammo_icon:
     jsr.w cm_ammo_item
@@ -1689,7 +1652,7 @@ cm_formula_item:
     rts
 cm_formula_name:
     jsr.w cm_formula_item
-    jsr.w cm_ring_name
+    jsr.w ring_item_name
     rts
 cm_formula_icon:
     jsr.w cm_formula_item
@@ -1745,7 +1708,7 @@ cm_ingredient_found:
     rts
 cm_ingredient_name:
     jsr.w cm_ingredient_item
-    jsr.w cm_ring_name
+    jsr.w ring_item_name
     rts
 cm_ingredient_icon:
     jsr.w cm_ingredient_item
@@ -1791,7 +1754,7 @@ cm_consumable_item:
     rts
 cm_consumable_name:
     jsr.w cm_consumable_item
-    jsr.w cm_ring_name
+    jsr.w ring_item_name
     rts
 cm_consumable_icon:
     jsr.w cm_consumable_item
@@ -1851,7 +1814,7 @@ cm_armor_item:
     rts
 cm_armor_name:
     jsr.w cm_armor_item
-    jsr.w cm_ring_name
+    jsr.w ring_item_name
     rts
 cm_armor_icon:
     jsr.w cm_armor_item
@@ -1869,7 +1832,7 @@ cm_armor_text:
     sta.b NUMBER
     stz.b NUMBER+2
     ldy.w #DESC_WINDOW
-    jsr.w cm_print_number
+    jsr.w print_number
     rts
 
 ; ===================== charms and key items =====================
@@ -2063,7 +2026,7 @@ cm_boy_level_store:
     lda.l BOY_XP_TABLE+XP_SIZE+Xp.high,x
     sta.l WRAM+Boy.xp_required+2
     rep #$20
-    jsr.w cm_rebuild
+    jsr.w stats_rebuild
     lda.l WRAM+BOY_MAX_HP
     sta.l WRAM+Boy.hp
 cm_party_stored:
@@ -2094,7 +2057,7 @@ cm_dog_level_store:
     sta.l WRAM+Dog.xp_required+2
 cm_dog_level_next:
     rep #$20
-    jsr.w cm_rebuild
+    jsr.w stats_rebuild
     lda.l WRAM+DOG_MAX_HP
     sta.l WRAM+Dog.hp
     rts

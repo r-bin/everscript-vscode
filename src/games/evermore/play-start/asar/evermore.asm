@@ -220,6 +220,54 @@ screen_fade_in:                         ; from black to full brightness, as the 
     sta.w FADE
     rts
 endmacro
+; Routines a menu's code takes once each (jsr them by the name each gives). A/X/Y 16 bits.
+; sprite_draw: a sprite record; LONG_PTR = its word, A = its bank, X = x, Y = y, SPRITE_ATTR set (%sprite_draw).
+macro sprite_draw_routine()
+sprite_draw:
+    sta.b LONG_PTR+2
+    stx.b SPRITE_X
+    sty.b SPRITE_Y
+    jsl direct_sprite_draw_oam
+    rep #$30
+    rts
+endmacro
+; stats_rebuild: the Boy's and the Dog's stats computed again, after their equipment, levels or form changed.
+macro stats_rebuild_routine()
+stats_rebuild:
+    phb
+    jsl character_defense_and_buff_rebuild
+    rep #$30
+    jsl companion_stats_scaling_and_form_rebuild
+    rep #$30
+    plb
+    rts
+endmacro
+; print_number: NUMBER (a 32-bit number) printed into the Window Y, through the game's NUMBER_TEXT.
+macro print_number_routine()
+print_number:
+    phy
+    phb
+    %long_ptr(TEXT_PTR, WRAM+NUMBER_TEXT)
+    jsl format_32bit_integer_to_decimal_ascii
+    rep #$30
+    plb
+    ply
+    jsl dialogue_format_and_append_line
+    rep #$30
+    rts
+endmacro
+; ring_item_name: A = a ring item id; TEXT_PTR = its name.
+macro ring_item_name_routine()
+ring_item_name:
+    tax
+    lda.l RING_ITEM_POINTERS,x
+    tax
+    lda.l RingItem.name,x
+    sta.b TEXT_PTR
+    lda.w #TEXTS>>16
+    sta.b TEXT_PTR+2
+    rts
+endmacro
 ANCHOR_INGREDIENT_DX = -6   ; an ingredient's animation is drawn 6 pixels right of and 5 below a ring icon's anchor:
 ANCHOR_INGREDIENT_DY = -5   ; add these to centre it like the others
 WINDOW_MAP_VRAM = $0800     ; where WINDOW_MAP is uploaded (a VRAM word address)
