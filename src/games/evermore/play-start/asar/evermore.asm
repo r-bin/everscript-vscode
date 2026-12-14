@@ -477,10 +477,10 @@ ROOM_JUNGLE = $5B           ; the jungle, Act 1's start
 
 ; ---- WRAM the game never touches, which our patches use --------------------------------------------
 ; Two players: OUR_RAM..BODY_RAM and BODY_RAM_END..OUR_RAM_END, and a word per script slot from OUR_SLOT_RAM
-; (party-tab two-players.asm, structs Two and Field). The Boy's body: BODY_RAM..BODY_RAM_END (boy-body.asm, struct Body).
+; (its structs Two and Field). The Boy's body: BODY_RAM..BODY_RAM_END (its struct Body).
 OUR_RAM = $AE00
 OUR_RAM_END = $AE50
 BODY_RAM = $AE30
 BODY_RAM_END = $AE3A
 OUR_SLOT_RAM = $B000
-; The cheat menu (play-start cheat_menu.asm): SHOP_MENU_VARS while it is open, and RING_DEBUG..RING_DEBUG_END.
+; The cheat menu (its structs Menu and Rows): SHOP_MENU_VARS while it is open, and RING_DEBUG..RING_DEBUG_END.

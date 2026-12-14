@@ -65,7 +65,7 @@ test('a feature under a switch: settings at the top, hooks by name, code from it
     assert.match(text, /\nif !MOD\n    %hirom_grow\(\$D0, \$DF, \$00\)\nendif\n/, 'the ROM grows only for the features that use the new part');
     assert.match(text, /\nif !MOD\n[^]*\nendif    ; The mod\n/);
     assert.match(text, /;   in game_loop, was: jsl game_tick : nop #2\norg game_loop    ; \$C0:8000\n    jml mod_new_tick\n    bra game_loop\+\$16\n/, 'a branch goes to a name, never a bare number');
-    assert.match(text, /org !MOD_AT    ; \$D0:0000\n;   from mod\.asm\nnamespace mod\nTABLE_LEN = 2\nnew_tick:/, 'the source as written; game_tick comes from names.asm');
+    assert.match(text, /org !MOD_AT    ; \$D0:0000\nnamespace mod\nTABLE_LEN = 2\nnew_tick:/, 'the source as written; game_tick comes from names.asm');
     assert.match(text, /\nflag:\n    dw !FLAG\n/, "a setting goes in its own line under the label");
     assert.doesNotMatch(text, /org flag/);
     assert.doesNotMatch(text, /SPEED = /, 'a table the patch names is not defined twice');

@@ -300,7 +300,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const codeLines = (p: PatchPiece): boolean => {
         const s = p.source!;
         const ns = spaceOf(s.file), labels = Object.entries(s.labels).sort((a, b) => a[1] - b[1]);
-        out(`;   from ${s.file}`, `namespace ${ns}`);
+        out(`namespace ${ns}`);
         const asDefine = new Set<string>(), names = outsideNames(p, s, asDefine);
         if (names.length) out('; The builder\'s layout, and what the code takes from other features:', ...names, '');
         // The player's choices: a setting each, in the line under its label (`holds_flags:` / `dw 0` becomes
