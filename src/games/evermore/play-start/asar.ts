@@ -7,35 +7,13 @@ import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { sourceDir } from '../../../platform/source-dir';
 import { hiromFileOffset } from '../../../platform';
-import type { AsarInclude, AsarPatchInput, PatchFeature, PatchPiece } from '../../../platform/snes/asar-patch';
-import { asarConstants } from '../../../platform/snes/patch-journal';
+import type { AsarPatchInput, PatchFeature, PatchPiece } from '../../../platform/snes/asar-patch';
 import { PLAY_MENU, PLAY_STARTS } from './menu';
 import type { PlayPick } from './menu';
 import { cheatMenu } from './host';
+import { evermoreHeader } from './headers';
 
-/**
- * The headers every Evermore patch includes, in order, and the values they define (constants and struct fields), which
- * the tabs assemble their code against: the SNES names (platform), then the game's RAM, values and script commands.
- */
-const HEADERS: readonly { file: string; dir: 'platform' | 'game' }[] = [
-    { file: 'snes.asm', dir: 'platform' }, { file: 'evermore-ram.asm', dir: 'game' }, { file: 'evermore.asm', dir: 'game' }, { file: 'evermore-script.asm', dir: 'game' },
-];
-let _header: { files: AsarInclude[]; values: Map<string, number>; ram: Map<string, number> } | null = null;
-export function evermoreHeader(): { files: AsarInclude[]; values: Map<string, number>; ram: Map<string, number> } {
-    if (!_header) {
-        const here = join(sourceDir(__dirname), 'asar'), platform = join(sourceDir(__dirname), '..', '..', '..', 'platform', 'snes', 'asar');
-        const files = HEADERS.map((h) => ({ file: h.file, text: readFileSync(join(h.dir === 'game' ? here : platform, h.file), 'utf8') }));
-        const values = new Map<string, number>();
-        let ram = new Map<string, number>();
-        for (const f of files) {
-            const defined = asarConstants(f.text, values);
-            if (f.file === 'evermore-ram.asm') ram = defined;
-            for (const [n, v] of defined) values.set(n, v);
-        }
-        _header = { files, values, ram };
-    }
-    return _header;
-}
+export { evermoreHeader } from './headers';
 
 interface Entry { from: number; to: number; name: string }
 let _entries: Entry[] | null = null;
@@ -93,7 +71,7 @@ export function evermoreValueAt(v: number): string | undefined {
 
 /** A game name a source uses: the headers' first, then a routine, table or RAM word by our records. */
 export function evermoreGameName(name: string): number | undefined {
-    return evermoreHeader().values.get(name) ?? cheatMenu().resolve(name);
+    return cheatMenu().resolve(name);
 }
 
 /** The Asar export's game side for a build named `title`, with what its builders told (pieces, and the features they declared). */

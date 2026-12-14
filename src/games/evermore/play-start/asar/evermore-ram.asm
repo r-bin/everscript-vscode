@@ -77,16 +77,16 @@ endmacro
 %character_record(Dog, DOG)
 
 ; ---- Stats and equipment ----------------------------------------------------------------------------
-BOY_EVADE = $0A3F           ; the Boy's stat words the Atlas glitch overflows (evade, magic defence)
+BOY_EVADE = $0A3F           ; two of the Boy's stats, which the Atlas glitch overflows
 BOY_MAGIC_DEFENCE = $0A41
-DOG_MAGIC_DEFENCE = $0A89   ; the Dog's
-DOG_DEFENCE = $0A8B
+DOG_EVADE = $0A89           ; the same of the Dog's (his stats lie $4A after the Boy's)
+DOG_MAGIC_DEFENCE = $0A8B
 WEAPON = $0ABA              ; the Boy's weapon in hand
 ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, two formula ids to a word (SELECTED_ALCHEMY_*)
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------
 ALCHEMY_KNOWN = $2258       ; formulas known: a bit each, Acid Rain first (ALCHEMY_KNOWN_FLAGS)
-BUFFS = $2261               ; lasting effects: the Atlas buff, the Jaguar Ring (RUN_*)
+BUFF_FLAGS = $2262          ; BUFF_* bits: what the party wears or keeps (the run step tests the Jaguar Ring's at $90:82AB)
 WEAPONS_OWNED = $22DA       ; a bit per weapon (WEAPONS_OWNED_FLAGS_0)
 INGREDIENTS = $22FF         ; a byte per ingredient, Wax first
 CONSUMABLES = $2315         ; a byte per consumable, Petals first; the next eight bytes

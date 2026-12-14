@@ -9,6 +9,7 @@ import { fixHiromChecksum } from '../../../platform';
 import { applyPlay, playPick } from './index';
 import type { CheatMenu } from './index';
 import type { ScriptCommand } from './script';
+import { evermoreHeader } from './headers';
 
 let _menu: CheatMenu | null = null;
 
@@ -37,7 +38,8 @@ export function cheatMenu(): CheatMenu {
         return undefined;
     };
     const holds = readFileSync(join(here, 'holds.asm'), 'utf8');
-    _menu = { asm, holds, resolve: (name) => memory.get(name) ?? entry(name) };
+    const header = evermoreHeader().values;
+    _menu = { asm, holds, resolve: (name) => header.get(name) ?? memory.get(name) ?? entry(name) };
     return _menu;
 }
 
