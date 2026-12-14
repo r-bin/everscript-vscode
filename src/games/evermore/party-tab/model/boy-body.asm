@@ -257,7 +257,7 @@ own_colors:
     lda.l ACT_BODIES,x
     beq colors_script
     tax
-    lda.l !BODY_BANK,x
+    lda.l !BODY_BANK+BodyRecord.palette,x
     rts
 colors_script:
     lda.w SCRIPT_PALETTE

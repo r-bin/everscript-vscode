@@ -83,7 +83,7 @@ export function evermoreAsar(title: string, about: readonly string[], pieces: re
         includes: h.files, emptyByte: { name: 'EMPTY_FILL', value: v('EMPTY_FILL') },
         spaces: [
             { name: 'FREE_SPACE', at: v('EMPTY_81'), end: v('EMPTY_81_END'), atName: 'EMPTY_81', endName: 'EMPTY_81_END', about: 'empty ROM in bank $81 (evermore.asm)' },
-            { name: 'EXPANSION', at: v('FOURTH_MB'), end: 0xffffff, atName: 'FOURTH_MB', about: 'the 4th MB the patch adds (evermore.asm)' },
+            { name: 'EXPANSION', at: v('FOURTH_MB'), end: v('FOURTH_MB_END'), atName: 'FOURTH_MB', endName: 'FOURTH_MB_END', about: 'the 4th MB the patch adds (evermore.asm)' },
         ],
     };
 }

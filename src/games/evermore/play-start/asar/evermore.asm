@@ -10,7 +10,8 @@
 EMPTY_81 = $819BDC          ; empty ROM in bank $81 that nothing reads (knowledge BANK81_PAD_9BDC)
 EMPTY_81_END = $81A758      ; the first byte after it
 EMPTY_FILL = $57            ; the byte the game's empty ROM holds
-FOURTH_MB = $F00000         ; a patch that grows the ROM to 4 MB adds banks $F0-$FF here (to $FF:FFFF)
+FOURTH_MB = $F00000         ; a patch that grows the ROM to 4 MB adds banks $F0-$FF here
+FOURTH_MB_END = $FFFFFF     ; its last byte
 BOY_PICTURES = $CA0003      ; the Boy's own pictures, $CA:0003-$CB:17DC; nobody else's lie there
 BOY_PICTURES_END = $CB17DD
 WEAPON_RECORDS = $C40000    ; the bank of the weapons' records (boy_load_weapon has one in X)

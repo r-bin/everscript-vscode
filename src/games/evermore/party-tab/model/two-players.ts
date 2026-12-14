@@ -93,7 +93,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + 'character, wherever the camera is.',
         hooks: [
             { words: { why: 'The test for the leader in the step-on area search.', when: 'Every frame on the field.',
-                before: 'Only the leader set off areas.', after: "Each played character sets off the areas it walks into, with its own \"which area am I in\" word, and the script belongs to its player. A character the AI plays sets off none, as in the game." },
+                before: 'Only the leader set off areas: its flags (CHAR_HELD), its cell (CELL_TRIGGER), then the search for its box, to the rtl at +$21.', after: "The jsl's return branches to that rtl, past the game's test. Alone, step_on runs the same test; while both play, each played character sets off the areas it walks into, with its own \"which area am I in\" word, and the script belongs to its player. A character the AI plays sets off none, as in the game." },
               sites: [[0x8fb06d, [0xac, 0x42, 0x0f, 0xb9, 0x10, 0x00], 'step_on', (c) => [...jsl(c), 0x80, 0x1b]]] },
             { words: { why: 'A script that waits until its area is left (the desert\'s wind) compares that word here.', when: 'Every turn of such a script.',
                 before: 'It waited until the leader left.', after: 'It waits until neither character is in the area.' },

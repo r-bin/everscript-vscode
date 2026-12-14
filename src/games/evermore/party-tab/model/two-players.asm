@@ -929,8 +929,10 @@ partner_free:
 
 ; ---------------------------------------------------------------- step-on boxes
 
-; Replaces the game's test for the leader at $8F:B06D. While both play, each starts the boxes walked
+; Replaces the game's test for the leader at $8F:B06D, which the hook's branch then skips to its rtl. Alone, the
+; game's test as it was (leader_step_on_test, leader_step_on_cell_test). While both play, each starts the boxes walked
 ; into and owns the script; a character the AI plays starts none, as in the game. DB=7E.
+;; A jml into this, returning to the game's own test alone, hung the game once player 2 joined (v0.572, not understood).
 step_on:
     lda.w Two.p2
     bne step_both
