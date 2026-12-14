@@ -141,20 +141,34 @@
     }
     var entries = effectiveAnims(c);
     var wpn = hasVariants(c) ? c.weapons[selectedWeaponId] : null;
-    var errCount = 0, warnCount = 0;
+    var errCount = 0, warnCount = 0, extErrCount = 0, extWarnCount = 0;
+    var baseTotal = 0, baseShown = 0;
     entries.forEach(function(e) {
+      if (e.group === 'Base') {
+        baseTotal++;
+        if (!e.merged) baseShown++;
+      }
       if (e.merged) return;
       var a = e.anim;
       var missingCore = !a.animRec && !c.noVisuals && (a.offset === 0x32 || a.offset === 0x34);
-      if ((a.emptyFacings && a.emptyFacings.length) || missingCore) errCount++;
-      else if ((a.duplicateGroups && a.duplicateGroups.length) || a.copiedFrom) warnCount++;
+      var isErr = (a.emptyFacings && a.emptyFacings.length) || missingCore;
+      var isWarn = !isErr && ((a.duplicateGroups && a.duplicateGroups.length) || a.copiedFrom);
+      if (e.group === 'animate()') {
+        if (isErr) extErrCount++;
+        else if (isWarn) extWarnCount++;
+      } else {
+        if (isErr) errCount++;
+        else if (isWarn) warnCount++;
+      }
     });
+    var baseFolded = baseTotal - baseShown;
 
     var bar = document.createElement('div');
     bar.className = 'sp-struct-bar';
     var basePill = document.createElement('span');
     basePill.className = 'sp-struct-pill';
-    basePill.textContent = 'Base (12)';
+    basePill.textContent = baseFolded > 0 ? 'Base (' + baseShown + '/' + baseTotal + ')' : 'Base (' + baseTotal + ')';
+    if (baseFolded > 0) basePill.title = baseFolded + ' repeated Base slot(s) folded into +n on their first tile';
     bar.appendChild(basePill);
     if (wpn) {
       var extPill = document.createElement('span');
@@ -165,6 +179,7 @@
     var healthPill = document.createElement('span');
     healthPill.className = 'sp-struct-pill ' + (errCount ? 'is-err' : warnCount ? 'is-warn' : 'is-ok');
     healthPill.textContent = errCount ? (errCount + ' err' + (warnCount ? ' · ' + warnCount + ' warn' : '')) : warnCount ? (warnCount + ' warn') : 'All unique';
+    healthPill.title = 'Health of Base + Extension slots' + (extErrCount || extWarnCount ? ' (animate() has ' + [extErrCount ? extErrCount + ' err' : '', extWarnCount ? extWarnCount + ' warn' : ''].filter(Boolean).join(', ') + ')' : '');
     bar.appendChild(healthPill);
     animGrid.appendChild(bar);
 
@@ -179,11 +194,16 @@
         group = e.group;
         var head = document.createElement('div');
         head.className = 'sp-anim-group' + (e.isExt ? ' sp-anim-group-ext' : group === 'Base' ? ' sp-anim-group-base' : '');
-        head.textContent = group === 'Base'
-          ? 'Base Record · 12 slots' + (wpn ? ' · 9 overridden by ' + wpn.name : hasVariants(c) ? ' · own record' : '')
-          : e.isExt
-            ? (c.id === DOG ? 'Dog Form Extension · +6 slots · 15 total (' + wpn.name + ')' : 'Weapon Extension · +2 slots (' + wpn.name + ')')
-            : group;
+        if (group === 'Base') {
+          var shownNote = baseFolded > 0 ? ' (' + baseShown + ' shown · +' + baseFolded + ' shared)' : '';
+          head.textContent = 'Base Record · ' + baseTotal + ' slots' + shownNote + (wpn ? ' · 9 overridden by ' + wpn.name : hasVariants(c) ? ' · own record' : '');
+          if (baseFolded > 0) head.title = 'Repeated slots (such as Attack Lvl 1–3 sharing Attack Lvl 0) fold into +n on the first tile.';
+        } else if (e.isExt) {
+          head.textContent = c.id === DOG ? 'Dog Form Extension · +6 slots · 15 total (' + wpn.name + ')' : 'Weapon Extension · +2 slots (' + wpn.name + ')';
+        } else {
+          var extSummary = [extErrCount ? extErrCount + ' err' : '', extWarnCount ? extWarnCount + ' warn' : ''].filter(Boolean).join(' · ');
+          head.textContent = 'animate() · Script IDs' + (extSummary ? ' · ' + extSummary : '');
+        }
         animGrid.appendChild(head);
       }
       var pal = paletteOverride || homePalette || variantPal || a.paletteAddr || 0;
