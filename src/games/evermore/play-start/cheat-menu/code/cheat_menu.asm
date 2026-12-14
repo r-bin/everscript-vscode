@@ -196,9 +196,7 @@ cm_hook_released:
 cm_hook_tick:
     jml per_frame_field_tick            ; its rtl returns to the field loop
 
-; The enter / leave sequence of the game's own full-screen option screens (ring_option_alchemy, without the ring).
-; The game's screens each make these calls themselves (no shared routine is known), so this one does too, in the same
-; order (docs/disassembly/ui/full-screen-menus.md). Leaving rebuilds the field; nothing of it is saved.
+; The screen: the world paused, a full-screen menu entered, the loop, left again.
 cheat_menu_screen:
     phb
     pea.w DB_LOW_MIRROR
@@ -207,7 +205,22 @@ cheat_menu_screen:
     jsl cutscene_pause_activate
     lda.w #BOY
     sta.w RING_CALLER
-    lda.w #MENU_FADE_ARG                ; as every full-screen menu (ring_option_alchemy)
+    jsr.w screen_enter
+    jsr.w cm_init
+    jsr.w screen_fade_in
+    jsr.w cm_loop
+    stz.w ALCHEMY_BROWSING
+    jsr.w screen_leave
+    jsl cutscene_dialogue_activate
+    rep #$30
+    plb
+    rtl
+
+; ---- A full-screen menu, entered and left as the game's own option screens do (ring_option_alchemy;
+; docs/disassembly/ui/full-screen-menus.md). Nothing of the field is kept: leaving rebuilds it. These three take no
+; part of the cheat menu, so another full-screen patch can take them as they are. DB = DB_LOW_MIRROR, A/X/Y 16 bits.
+screen_enter:                           ; fade out, then forced blank with the menus' layers (BG1 stone, BG2 text)
+    lda.w #MENU_FADE_ARG
     sta.b ARG
     lda.w #MENU_FADE_ARG2
     sta.b ARG2
@@ -217,12 +230,8 @@ cheat_menu_screen:
     jsl dialogue_window_flush_to_vram
     jsl video_subsystem_hardware_registers_and_ppu_reset
     rep #$30
-    jsr.w cm_init
-    stz.w SCREEN_BRIGHTNESS
-    lda.w #FADE_TO|BRIGHTNESS_FULL
-    sta.w FADE                          ; fade in
-    jsr.w cm_loop
-    stz.w ALCHEMY_BROWSING
+    rts
+screen_leave:                           ; fade out, rebuild the field and its HUD, fade in
     jsl menu_open_delay_frames_and_input_flush
     jsl oam_finalize_and_blank_unused
     jsl wait_for_nmi
@@ -242,13 +251,11 @@ cheat_menu_screen:
     ldx.w #DOG
     jsl hud_render_entity_hp_string
     rep #$30
+screen_fade_in:                         ; from black to full brightness, as the engine steps FADE
     stz.w SCREEN_BRIGHTNESS
     lda.w #FADE_TO|BRIGHTNESS_FULL
     sta.w FADE
-    jsl cutscene_dialogue_activate
-    rep #$30
-    plb
-    rtl
+    rts
 
 ; --- screen setup (forced blank) ---
 cm_init:
