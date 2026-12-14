@@ -659,7 +659,7 @@ ctx_none:               ; Two.ctx 0, every register kept, any DB
     plb
     rtl
 
-; A new script slot X belongs to whoever acts now. Replaces `lda #2 : sta 3,x` of the allocator. DB=7E.
+; A new script slot X belongs to whoever acts now. Replaces `lda #SLOT_RUNS : sta ScriptSlot.state,x` of the allocator. DB=7E.
 slot_new:
     lda.w Two.ctx
     sta.w SLOT_CTX,x
@@ -846,7 +846,8 @@ script_controls:
 
 ; B in front of a sign or pot, and talking: not while the partner's own script holds the partner, or a
 ; text waits. Two such scripts at once would share the words they pass on (LOOT_MAILBOX and others).
-; DB=7E. check_trigger replaces the calls of $8F:AC84, talk the one of $8C:CE4D in the talk code.
+; DB=7E. check_trigger replaces the calls of player_b_trigger_search_box_setup, talk the one of
+; script_start_entity_event_script in the talk code.
 check_trigger:
     jsr partner_acts
     bcs check_refused
@@ -1060,7 +1061,7 @@ box_held:
     sec
     rts
 
-; Replaces `lda STEP_BOX : cmp 5,y` at $8C:D05C, the wait for a box to be left. Z set: one of them is still in it.
+; Replaces `lda STEP_BOX : cmp ScriptSlot.box,y` at $8C:D05C, the wait for a box to be left. Z set: one of them is still in it.
 step_left:
     lda.w Two.p2
     beq step_left_one

@@ -50,7 +50,9 @@ struct Menu SHOP_MENU_VARS
     .t6: skip 2
     .pending: skip 2        ; buttons pressed while the list was being drawn
     .target_slot: skip 2    ; the slot (a pair of tile rows of the list window) being printed into
+    .end:
 endstruct
+assert Menu.end <= SHOP_MENU_VARS_END, "Menu runs past SHOP_MENU_VARS_END"
 
 ; The list window has one slot more than the screen shows. A row is printed into the spare slot, out of sight, and the
 ; frame layer's map is then pointed at it in the same vertical blank as the sprites: nothing is ever seen half drawn.
