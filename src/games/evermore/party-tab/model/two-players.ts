@@ -43,12 +43,12 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: "Each player's buttons reach the game",
         why: 'The game reads pad 1 in about sixty places and nothing else. Instead of changing all of them, the two words '
-            + 'they read (PAD_HELD held, PAD_UNUSED newly pressed) are filled with the pad of whoever acts right now (Two.ctx): the '
+            + 'they read (PAD_HELD held, PAD_UNUSED held, minus what an action used up) are filled with the pad of whoever acts right now (Two.ctx): the '
             + "player of the character being moved, the player who opened a menu or started a script. These hooks are "
             + 'where the pads come in and where the game decides who acts.',
         hooks: [
             { words: { why: 'The one place the game turns the hardware pad into its two words.', when: 'Every frame, in the NMI, right after the console read the pads.',
-                before: "Pad 1 alone: its held buttons, and what is newly pressed.", after: "Both pads are read and kept apart; the game's words get the pad of whoever acts, or both merged when nobody does. The branch skips the game's own pad-1 update after it." },
+                before: "Pad 1 alone: its held buttons, and those no action used up yet.", after: "Both pads are read and kept apart; the game's words get the pad of whoever acts, or both merged when nobody does. The branch skips the game's own pad-1 update after it." },
               sites: [[0x80847a, [0xad, 0xc6, 0x0e, 0x4d, 0x04, 0x01], 'nmi_pads', (c) => [...jsl(c), 0x80, 0x29]]] },
             { words: { why: 'The field tick asks here, once a frame, for the button chords that switch characters.', when: 'Every frame on the field (not in menus or text).',
                 before: 'Select switched between the Boy and the Dog.', after: "Player 2 joins, swaps or leaves with the join button; each pad's Select does what the rule says (the camera, the AI, nothing). Then the game's own check runs." },

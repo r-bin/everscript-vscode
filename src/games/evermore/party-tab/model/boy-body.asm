@@ -191,8 +191,8 @@ body_swings:
     ldy.b ENTITY
     bra body_ticked
 
-; Replaces `sta ARG : lda Character.facing,y` of the animation command `step` ($90:8678), written only when the
-; setup asks for the body's speed. A = the script's distance, (n + dither) / 4. While the player walks
+; Replaces `sta ARG : lda Character.facing,y` of the animation command `step` ($90:8678). The Party tab hooks it
+; only for a setup that asks for the body's speed; a patch that has the hook asked. A = the script's distance, (n + dither) / 4. While the player walks
 ; or runs the Boy (not swinging, hurt or held by a script), a body that walks takes its own step instead:
 ; its walk, or running its run step (set per build: the walk scaled as the Boy's run is, or
 ; the walk again for no running).

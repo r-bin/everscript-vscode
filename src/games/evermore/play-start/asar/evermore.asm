@@ -135,8 +135,8 @@ macro window_layout(left, top, row, column, pixels, vram, width, height)
     dw <left>, <top>, <row>, <column>, <pixels>&$FFFF, <vram> : db <width>, <height>
 endmacro
 ; window_open: fills the Window record Y from the WindowLayout at <layouts>+X and opens it, as the game's option
-; screens open theirs. Put it once in a menu's code with its layouts' table: %window_open_routine(my_layouts).
-macro window_open_routine(layouts)
+; screens open theirs; <space> is the pixels a space. Put it once in a menu's code: %window_open_routine(my_layouts, 4).
+macro window_open_routine(layouts, space)
 window_open:
     lda.l <layouts>+WindowLayout.left,x
     sta.w Window.left,y
@@ -160,7 +160,7 @@ window_open:
     asl a
     asl a
     sta.w Window.pixel_height,y
-    lda.w #LETTER_SPACE
+    lda.w #<space>
     sta.w Window.space,y
     lda.w #1                            ; as the game's option screens
     sta.w Window.mode_06,y
@@ -218,6 +218,103 @@ screen_fade_in:                         ; from black to full brightness, as the 
     stz.w SCREEN_BRIGHTNESS
     lda.w #FADE_TO|BRIGHTNESS_FULL
     sta.w FADE
+    rts
+endmacro
+; step_box_find: carry set when the character Y stands in a step-on box of the room (STEP_BOXES); its script then
+; goes to <result>. The boxes are StepBox records, in 16-pixel cells; Y walks a record field by field, and a test
+; that fails skips the rest of it. Keeps X and Y. DB=7E, A/X/Y 16 bits.
+macro step_box_find_routine(result)
+step_box_find:
+    lda.w Character.x,y
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc.w ROOM_ORIGIN_X
+    sta.b POINT_X
+    lda.w Character.y,y
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc.w ROOM_ORIGIN_Y
+    sta.b POINT_Y
+    lda.w STEP_BOXES            ; the 24-bit pointer, as two overlapping words
+    sta.b LONG_PTR
+    lda.w STEP_BOXES+1
+    sta.b LONG_PTR+1
+    phy
+    ldy.w #0
+    sep #$20
+box_next:
+    cpy.w STEP_BOXES_END
+    bcs box_none
+    lda.b POINT_Y
+    cmp.b [LONG_PTR],y          ; StepBox.top
+    bcc box_failed_top
+    iny
+    lda.b POINT_X
+    cmp.b [LONG_PTR],y          ; StepBox.left
+    bcc box_failed_left
+    iny
+    lda.b POINT_Y
+    cmp.b [LONG_PTR],y          ; StepBox.bottom
+    bcs box_failed_bottom
+    iny
+    lda.b POINT_X
+    cmp.b [LONG_PTR],y          ; StepBox.right
+    bcs box_failed_right
+    rep #$20
+    iny
+    lda.b [LONG_PTR],y          ; StepBox.script
+    sta.w <result>
+    ply
+    sec
+    rts
+box_failed_top:                 ; Y at the field that failed: on to the next StepBox
+    iny
+box_failed_left:
+    iny
+box_failed_bottom:
+    iny
+box_failed_right:
+    iny
+    iny                         ; past StepBox.script
+    iny
+    bra box_next
+box_none:
+    rep #$20
+    ply
+    clc
+    rts
+endmacro
+; flag_load / flag_store: an owned or known bit of the game's flag tables (WEAPON_FLAG_WORDS and _BITS, ...), at
+; the word offset <word> and the mask <bit> (from WRAM), to and from <own> (0 or 1). DB=7E, A/X/Y 16 bits.
+macro flag_routines(word, bit, own)
+flag_load:
+    ldx.w <word>
+    lda.l WRAM,x
+    and.w <bit>
+    beq flag_off
+    lda.w #1
+    sta.w <own>
+flag_off:
+    rts
+flag_store:
+    ldx.w <word>
+    lda.w <own>
+    beq flag_clear
+    lda.l WRAM,x
+    ora.w <bit>
+    sta.l WRAM,x
+    rts
+flag_clear:
+    lda.w <bit>
+    eor.w #$FFFF
+    and.l WRAM,x
+    sta.l WRAM,x
     rts
 endmacro
 ; Routines a menu's code takes once each (jsr them by the name each gives). A/X/Y 16 bits.

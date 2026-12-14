@@ -58,13 +58,13 @@ if LAYOUT
     .raw_unused: skip 2     ; ... not yet used up
     .moved: skip 2          ; the translated buttons that were not used up yet
 else
-    skip 6                  ; unused
+    skip 6                  ; free: nothing uses it
 endif
     .rings_new: skip 2      ; the ring requests the control code just made
-    skip 2                  ; unused
+    skip 2                  ; free: nothing uses it
     .busy_slots: skip 2     ; partner_acts: script slots in use
     .partner_ctx: skip 2    ; partner_acts: the partner's player
-    skip 2                  ; unused
+    skip 2                  ; free: nothing uses it
     .end:
 endstruct
 assert Two.end == BODY_RAM, "Two runs into BODY_RAM"
@@ -78,12 +78,12 @@ struct Field BODY_RAM_END
 if WALK_ON
     .walked: skip 2         ; counts down from the last frame player 2 held a direction
 else
-    skip 2                  ; unused
+    skip 2                  ; free: nothing uses it
 endif
 if AI
     .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's
 else
-    skip 2                  ; unused
+    skip 2                  ; free: nothing uses it
 endif
     .end:
 endstruct
@@ -988,7 +988,7 @@ step_place:
     sta.w Field.last_y,x
     rts
 step_marked:
-    jsr find_box
+    jsr step_box_find
     bcc step_arm
     lda.w Field.box
     cmp.w Field.latch,x
@@ -1029,75 +1029,10 @@ is_jump_far:
     cmp.w #JUMP
     rts
 
-; Carry set: the character Y stands in a step-on box; Field.box = its script. The boxes are StepBox records, in
-; 16-pixel cells. Y walks a record field by field; a test that fails skips the rest of it. Keeps X and Y. DB=7E.
+; step_box_find: carry set when the character Y stands in a step-on box; Field.box = its script (evermore.asm).
 ; The game's own search (step_on_trigger_search) starts the box's script at once; this only finds the box, so
 ; each character's latch can decide first whether it starts.
-find_box:
-    lda.w Character.x,y
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    clc
-    adc.w ROOM_ORIGIN_X
-    sta.b POINT_X
-    lda.w Character.y,y
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    clc
-    adc.w ROOM_ORIGIN_Y
-    sta.b POINT_Y
-    lda.w STEP_BOXES            ; the 24-bit pointer, as two overlapping words
-    sta.b LONG_PTR
-    lda.w STEP_BOXES+1
-    sta.b LONG_PTR+1
-    phy
-    ldy.w #0
-    sep #$20
-box_next:
-    cpy.w STEP_BOXES_END
-    bcs box_none
-    lda.b POINT_Y
-    cmp.b [LONG_PTR],y          ; StepBox.top
-    bcc box_failed_top
-    iny
-    lda.b POINT_X
-    cmp.b [LONG_PTR],y          ; StepBox.left
-    bcc box_failed_left
-    iny
-    lda.b POINT_Y
-    cmp.b [LONG_PTR],y          ; StepBox.bottom
-    bcs box_failed_bottom
-    iny
-    lda.b POINT_X
-    cmp.b [LONG_PTR],y          ; StepBox.right
-    bcs box_failed_right
-    rep #$20
-    iny
-    lda.b [LONG_PTR],y          ; StepBox.script
-    sta.w Field.box
-    ply
-    sec
-    rts
-box_failed_top:                 ; Y at the field that failed: on to the next StepBox
-    iny
-box_failed_left:
-    iny
-box_failed_bottom:
-    iny
-box_failed_right:
-    iny
-    iny                         ; past StepBox.script
-    iny
-    bra box_next
-box_none:
-    rep #$20
-    ply
-    clc
-    rts
+%step_box_find_routine(Field.box)
 
 ; Carry set: a script waits until Field.box is left (SLOT_WAITS_FOR_BOX; in the game only the desert's wind). Keeps X and Y.
 box_waited_for:

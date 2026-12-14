@@ -60,7 +60,7 @@ struct Rows RING_DEBUG
     .slot: skip !ROWS*2     ; the slot each screen row shows; ROW_BLANK: the row is blank
     .spare: skip 2          ; the slot no row shows
     .map_base: skip 2       ; the map word of the list window's first tile
-    skip 10                 ; unused
+    skip 10                 ; free: nothing uses it
     .saved_page: skip 2     ; kept between openings
     .combo_held: skip 2     ; not 0: L and R are still held from the last opening
     .end:
@@ -308,7 +308,7 @@ cm_init_page:
     rts
 
 ; window_open: Y = a Window, X = the offset of its WindowLayout from cm_title_layout (evermore.asm)
-%window_open_routine(cm_title_layout)
+%window_open_routine(cm_title_layout, LETTER_SPACE)
 
 ; --- the frame loop ---
 cm_loop:
@@ -948,17 +948,19 @@ cm_put_row_upload:
     jsr.w cm_poll
     rts
 ; A = the offset of slot Menu.target_slot in column Menu.column of the list window's buffer: 256 bytes a column, 32 a slot
+assert SLOT_BYTES == 32, "cm_tile_offset shifts by five for ·SLOT_BYTES"
+assert LIST_H*TILE_2BPP_BYTES == 256, "cm_tile_offset swaps bytes for 256 bytes a column"
 cm_tile_offset:
     lda.w Menu.target_slot
     and.w #SLOT_MASK
-    asl a               ; ·ROW_HEIGHT
+    asl a               ; ·SLOT_BYTES
     asl a
     asl a
     asl a
     asl a
     sta.w Menu.t1
     lda.w Menu.column
-    xba
+    xba                 ; ·256: LIST_H tiles a column
     ora.w Menu.t1
     rts
 ; X = address in bank $7F, Y = words: zero them
@@ -1426,30 +1428,8 @@ cm_icon_still:
     sta.w Menu.icon_ptr,x
     rts
 %ring_item_name_routine()    ; gives ring_item_name (evermore.asm)
-; The owned flag at Menu.flag_word / Menu.flag_bit → Menu.own
-cm_flag_load:
-    ldx.w Menu.flag_word
-    lda.l WRAM,x
-    and.w Menu.flag_bit
-    beq cm_flag_off
-    lda.w #1
-    sta.w Menu.own
-cm_flag_off:
-    rts
-cm_flag_store:
-    ldx.w Menu.flag_word
-    lda.w Menu.own
-    beq cm_flag_clear
-    lda.l WRAM,x
-    ora.w Menu.flag_bit
-    sta.l WRAM,x
-    rts
-cm_flag_clear:
-    lda.w Menu.flag_bit
-    eor.w #$FFFF
-    and.l WRAM,x
-    sta.l WRAM,x
-    rts
+; flag_load / flag_store: the owned flag at Menu.flag_word / Menu.flag_bit, to and from Menu.own (evermore.asm)
+%flag_routines(Menu.flag_word, Menu.flag_bit, Menu.own)
 ; ===================== weapons: row k is weapon k + 1, counted by 2 in X (WEAPON_BAZOOKA the last) =====
 cm_weapon_x:
     lda.w Menu.entry
@@ -1478,10 +1458,10 @@ cm_weapon_levels:
     lda.w #WEAPON_TOP_LEVEL
     sta.w Menu.max
 cm_weapon_flag:
-    jsr.w cm_flag_load
+    jsr.w flag_load
     rts
 cm_weapon_store:
-    jsr.w cm_flag_store
+    jsr.w flag_store
     jsr.w cm_weapon_x
     lda.w Menu.own
     bne cm_weapon_level
@@ -1505,7 +1485,7 @@ cm_weapon_other:
     bne cm_weapon_other
     lda.w #1                            ; the last weapon stays
     sta.w Menu.own
-    jsr.w cm_flag_store
+    jsr.w flag_store
     bra cm_weapon_level
 cm_weapon_equip:
     txa
@@ -1621,10 +1601,10 @@ cm_formula_load:
     sta.w Menu.value
     lda.w #FORMULA_TOP_LEVEL
     sta.w Menu.max
-    jsr.w cm_flag_load
+    jsr.w flag_load
     rts
 cm_formula_store:
-    jsr.w cm_flag_store
+    jsr.w flag_store
     lda.w Menu.own
     bne cm_formula_level
     jsr.w cm_formula_x                  ; forgotten: take it out of the selected nine
@@ -1844,10 +1824,10 @@ cm_charm_load:
     sta.w Menu.flag_word
     lda.l CHARM_FLAG_BITS,x
     sta.w Menu.flag_bit
-    jsr.w cm_flag_load
+    jsr.w flag_load
     rts
 cm_charm_store:
-    jsr.w cm_flag_store
+    jsr.w flag_store
     rts
 cm_charm_name:
     lda.w Menu.entry
