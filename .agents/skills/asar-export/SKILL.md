@@ -75,7 +75,9 @@ The builder notes script data with its commands (a `lines` per command), not as 
 - **Header**: what was built and by which tab; a bullet per feature (`- Two players: ... (!TWO_PLAYERS)`); the ROM it
   applies to; the one Asar command (no `--fix-checksum=off`: Asar writes the standard checksum).
 - **Settings** at the top: a switch per feature (`!HOLDS = 1`), the free spaces (`!FREE_SPACE`, `!EXPANSION`, `_END`), each
-  feature's place (`!CHEAT_MENU_AT = !EXPANSION+$F0000`), the player's choices (`!LEASH = 0`).
+  feature's place and end (`!CHEAT_MENU_AT = !EXPANSION+$F0000`, `!CHEAT_MENU_END`, which its `warnpc` checks), the
+  player's choices (`!LEASH = 0`; a table's rows each, through `PatchPiece.choices`: `!AI_BUTTON_P1 = PAD_SELECT`).
+  The ROM grows when a feature that is in sits in the expansion (`!GROW`), wherever its `_AT` moved it.
 - **Includes**: the layers above, nothing else.
 - **One section per feature**, inside `if !FEATURE ... endif`: hooks, then tables and code in address order. What belongs
   together is one feature (`COLORS`); features in a reader's order (`featureOrder`: the main one first, looks together).
@@ -125,8 +127,14 @@ byte: say so and propose the small way (hook the one place, read the game's byte
 - `NAME = a - b` needs no spaces: `$B000-SLOTS`. A made-up ROM needs `--no-title-check`.
 - Asar sizes `#imm` by the written value: `AND #!MASK` with a small mask is one byte even in 16-bit mode; write `AND.w`.
 - Struct names take no dot; `endstruct align N` makes `Name[i].field` step by N (our assembler has no `[i]`).
-- Our assembler (`asm65816.ts`) has no macros: a code source may use structs and names, but macros only in data pieces
-  (`lines`) and includes.
+- Our assembler (`asm65816.ts`) expands Asar text macros from the includes (`library`), labels inside them too, and
+  leaves `assert` lines to Asar; it has no `while`. A macro defined inside an `if` that is off breaks Asar: define
+  macros in the includes only.
+- A routine any patch could take is a **routine macro** in the game layer, put once in a feature's code and called by
+  the label it gives: `%full_screen_routines()` (screen_enter ...), `%window_open_routine(layouts, space)`,
+  `%step_box_find_routine(Field.box)`, `%flag_routines(word, bit, own)`. The patch's own variables are parameters;
+  everything it reads must be in the includes (a macro that reads a patch constant fails R5).
+- A shift that multiplies names its size (`asl a ; ·ROW_HEIGHT`) and asserts it (`assert ROW_HEIGHT == 16`).
 
 ## Independent review
 

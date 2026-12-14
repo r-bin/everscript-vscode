@@ -22,19 +22,25 @@ RAM, VRAM areas, limits and item counts in the includes; settings by name (`!JOI
 lines by name when the builder gives them (`PatchPiece.was`, checked against the ROM); another feature's label through
 a define (`!play_holds_next = cheat_menu_cheat_menu_hook`); the Boy's body moves (labels, no fixed place).
 
-Open, besides the builders above (scorecard R1-R7 and the review: `asar-export` skill, `asar-reviewer` persona):
-- The full-screen enter/leave sequence is spelled out in the cheat menu, as each of the game's screens does: shared
-  code in an include (placed once) would serve the next full-screen patch.
-- The held extras and the cheat menu hook the same `jsl per_frame_field_tick`; one field-tick hook calling both would
-  read as a hacker writes it.
-- Two-player rule tables with more than one word (`AI_BUTTON`, `PARTNER_RING`) are not settings yet; the held extras
-  test their words at run time instead of `if !HOLDS_RING`.
-- `cm_tab_items` names ring items by offset (`RING_ITEM_FORMULAS+(7*2)`): names per item would need the item list.
-- `was:` lines name immediates only when the builder gives the text; elsewhere only `#BOY` / `#DOG`.
-- From the 10/14 review: step_on rebuilds the game's one-player test instead of hooking only `ldy LEADER`; the body
-  layout constants (`WALKS` ... `PICTURES`) as expressions, the bodies' banks and source characters by name;
-  `cm_*_layout` and the sprite records through data macros (`%window_layout`, `%sprite_chunk`); the window buffer
-  offsets from the sizes; the player's picks (ring rules, AI button, bodies, hand-outs) as settings at the top.
+Done (v0.573.0, review 10/14 → 12 → 12 → 12 → 12, four fresh reviewers): the step-on hook returns carry (the game's
+own test runs alone); struct ends asserted; each feature's `_AT` / `_END`, and the ROM grows by where features sit
+(`!GROW`); table rows as settings (`!AI_BUTTON_P1`, `!PARTNER_RING_P1_BOY`); routine macros in the game layer
+(`%full_screen_routines`, `%window_open_routine`, `%sprite_draw_routine`, `%stats_rebuild_routine`,
+`%print_number_routine`, `%ring_item_name_routine`, `%step_box_find_routine`, `%flag_routines`) and helpers
+(`%long_ptr`, `%box_frame`, `%sprite_draw`, `%push_db`); shifts name their size and assert it.
+
+Each fresh reviewer takes the last two points somewhere else (R4, R5, R6 or R7), mostly "the next patch would copy
+this". Open, from the four reviews (scorecard R1-R7: `asar-export` skill, `asar-reviewer` persona):
+- One field-tick hook ($8E:E543) with a chain the cheat menu and the held extras both join (now two `org`s, the
+  held extras choose their next hop by `if !CHEAT_MENU`). Changes bytes: needs the party-play emulator test.
+- Routine macros still to make: `follow_anchor` / `drop_target` (the AI takes / gives back a character),
+  `cm_record_init` / `cm_record_draw` (a ring item's icon in an AnimRecord), a script-slot loop (`partner_slot`, `box_slot`).
+- `cm_boy_level_store` / `cm_dog_level_store` are one routine twice (stats $4A apart).
+- Names: `ai_companion_boy+8` (the Boy's follow, the Dog's twin is named), `entity_set_flag_0040`,
+  `conditional_setup_hook`, `expression_sub_ops_54_5b`; picture banks `$CB<<8` by name; `BANK_WORD`, `FIELD_DOG`.
+- The PARTNER_RING settings are numbers (the names PARTNER_STEERS ... live inside the namespace, after the tables).
+- The game layer names the patches' own WRAM split (OUR_RAM / BODY_RAM); docs/ and spec.ts pointers in the includes.
+- `was:` lines name immediates only when the builder gives the text.
 
 Checks: `tests/tools/asar-patch.test.mts` (unit), the Party round trip with every switch off in `tests/memory/party-rom.test.mts`.
 For each builder above, add the same round trip and read the export back before calling it done.
