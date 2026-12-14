@@ -223,7 +223,8 @@ endmacro
 ANCHOR_INGREDIENT_DX = -6   ; an ingredient's animation is drawn 6 pixels right of and 5 below a ring icon's anchor:
 ANCHOR_INGREDIENT_DY = -5   ; add these to centre it like the others
 WINDOW_MAP_VRAM = $0800     ; where WINDOW_MAP is uploaded (a VRAM word address)
-WINDOW_MAP_ROW = 64         ; bytes a row of its 32 tiles
+WINDOW_MAP_WIDTH = 32       ; tiles a row (a VRAM word each)
+WINDOW_MAP_ROW = WINDOW_MAP_WIDTH*2 ; bytes a row
 WINDOW_MAP_EMPTY = $0FFF    ; its word of an empty tile
 VRAM_SPARE = $0400          ; VRAM no menu screen uses (the stone layer's map is 32 × 32)
 ; A sprite record (direct_sprite_draw_oam): a count of chunks, the offset of the first, a box when there are 3 or

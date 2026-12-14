@@ -91,8 +91,9 @@ TITLE_TOP = 7               ; the first line, pixels below the window's top
 TITLE_ROW = 1               ; its first tile on screen
 TITLE_COLUMN = 3
 TITLE_BYTES = (TITLE_W*TITLE_H)*TILE_2BPP_BYTES
-LIST_PIXELS = WINDOW_PIXELS+$0300       ; column by column: LIST_H tiles of a column, SLOT_BYTES a slot
-LIST_VRAM = WINDOW_VRAM+$0180
+LIST_PIXELS = WINDOW_PIXELS+$0300       ; past the title's TITLE_BYTES; column by column: LIST_H tiles of a column, SLOT_BYTES a slot
+LIST_VRAM = WINDOW_VRAM+((LIST_PIXELS-WINDOW_PIXELS)/2) ; a VRAM word holds two bytes
+assert LIST_PIXELS >= TITLE_PIXELS+TITLE_BYTES, "the list's letters would overwrite the title's"
 LIST_W = 26
 LIST_H = 16
 LIST_ROW = 7                ; its first tile on screen
@@ -101,14 +102,17 @@ SLOT_BYTES = 32             ; a slot: two tile rows
 SLOT_MASK = $000F           ; Menu.target_slot's slot number (the list window has fewer than 16)
 NAME_X = 20                 ; where a row's name and its value start, in pixels
 VALUE_X = 150
-DESC_PIXELS = WINDOW_PIXELS+$1F00
-DESC_VRAM = WINDOW_VRAM+$0F80
+DESC_PIXELS = WINDOW_PIXELS+$1F00       ; past the list's LIST_BYTES
+DESC_VRAM = WINDOW_VRAM+((DESC_PIXELS-WINDOW_PIXELS)/2)
 DESC_W = 28
 DESC_H = 4
 DESC_TOP = 2
 DESC_ROW = 23
 DESC_COLUMN = 2
 DESC_BYTES = (DESC_W*DESC_H)*TILE_2BPP_BYTES
+LIST_BYTES = (LIST_W*LIST_H)*TILE_2BPP_BYTES
+assert DESC_PIXELS >= LIST_PIXELS+LIST_BYTES, "the description's letters would overwrite the list's"
+assert DESC_PIXELS+DESC_BYTES <= WINDOW_PIXELS_END, "the description's letters run past WINDOW_PIXELS_END"
 SCRATCH_VRAM = VRAM_SPARE   ; text is printed here, then uploaded whole
 LETTER_SPACE = 4            ; Window.space: pixels a space (our choice)
 ; The frames around the list and the description (window_box_frame_render), in tiles: column, row, width, height.
@@ -122,7 +126,7 @@ DESC_BOX_W = 30
 DESC_BOX_H = 6              ; two lines
 
 ; The frame layer's map: WINDOW_MAP (WRAM) is uploaded to WINDOW_MAP_VRAM.
-LIST_MAP = WINDOW_MAP+(((LIST_ROW*32)+LIST_COLUMN)*2) ; the list window's first tile in it
+LIST_MAP = WINDOW_MAP+(LIST_ROW*WINDOW_MAP_ROW)+(LIST_COLUMN*2) ; the list window's first tile in it
 
 ; Sprites: screen pixels, and the sprite palettes cm_obj_palettes loads into slots 0-6 (slot 7: cm_t_palette7).
 CURSOR_SLOT = 0
@@ -145,7 +149,9 @@ HINT_EXIT_X = 210
 PILL_Y = 29                 ; L and R at the ends of the category strip
 PILL_L_X = 6
 PILL_R_X = 218
-TAB_X = 50                  ; the category strip: 17 pixels a category
+TAB_X = 50                  ; the category strip
+TAB_STEP = 17               ; pixels a category
+assert TAB_STEP == 17, "cm_draw shifts by four and adds once for ·TAB_STEP"
 TAB_Y = 36
 HOP = 2                     ; the open category's icon hops this high,
 HOP_FRAMES = 16             ; ... every 16 frames
@@ -952,7 +958,7 @@ cm_put_row_upload:
 cm_tile_offset:
     lda.w Menu.target_slot
     and.w #SLOT_MASK
-    asl a
+    asl a               ; ·ROW_HEIGHT
     asl a
     asl a
     asl a
@@ -982,7 +988,7 @@ cm_compose:
 cm_present:
     jsr.w cm_write_map
     %long_ptr(LONG_PTR, WINDOW_MAP+(LIST_ROW*WINDOW_MAP_ROW)) ; the list's map rows
-    lda.w #WINDOW_MAP_VRAM+(LIST_ROW*32)
+    lda.w #WINDOW_MAP_VRAM+(LIST_ROW*WINDOW_MAP_WIDTH)
     sta.b DMA_TARGET
     ldx.w #(!ROWS*2)*WINDOW_MAP_ROW
     jsl vram_dma_upload_tile_block
@@ -1060,7 +1066,7 @@ cm_row_grey:
 cm_row_name:
     lda.w Menu.target_slot
     and.w #SLOT_MASK
-    asl a
+    asl a               ; ·ROW_HEIGHT
     asl a
     asl a
     asl a
@@ -1228,12 +1234,12 @@ cm_draw:
     lda.w #SPRITE_ARROW_UP&$FFFF
     sta.b LONG_PTR
     lda.w Menu.page
-    asl a
+    asl a               ; ·TAB_STEP: ·16, then once more
     asl a
     asl a
     asl a
     clc
-    adc.w Menu.page                      ; 17 pixels a category
+    adc.w Menu.page
     clc
     adc.w #MARKER_X
     tax
@@ -1254,7 +1260,7 @@ cm_draw_no_down:
     stz.w Menu.i
 cm_draw_tab:
     lda.w Menu.i
-    asl a
+    asl a               ; ·TAB_STEP: ·16, then once more
     asl a
     asl a
     asl a
@@ -1305,7 +1311,7 @@ cm_draw_icon:
     lda.w #ICON_X
     sta.w Menu.t1
     lda.w Menu.i
-    asl a
+    asl a               ; ·ROW_HEIGHT
     asl a
     asl a
     asl a
@@ -1332,7 +1338,7 @@ cm_draw_still:
     lda.w #ATTR_STILL
     sta.b SPRITE_ATTR
     lda.w Menu.i
-    asl a
+    asl a               ; ·ROW_HEIGHT
     asl a
     asl a
     asl a
