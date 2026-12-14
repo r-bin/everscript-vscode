@@ -36,6 +36,7 @@
 - 🟢 `components.css` + `ui.ts`: page header, segmented, toggle chip, button (primary/secondary/ghost/icon), field/select, rail list, key-value grid, badge, legend, empty/loading/no-ROM state, `showToast`, `confirmAction`, `readUiTokens()` canvas/SVG bridge
 - 🟢 Portal-mounted `mountPopover` (`document.body`, immune to `overflow: auto` clipping, `Esc`/outside-click close) & unified hover+focus `mountTooltip`; drop the second `.evs-rich-tooltip` copy, `dat-tip`, `mu-tip`, `rg-status-tip`
 - 🟢 Highlight classes `is-hover/sel/linked/current/changed/err/warn/guess` + `ui-flash` instead of 14 names
+- 🟢 Post-makeover sidebar input unification: unify all sidebar/inspector input controls across the app on the Map Editor Info > Header element grammar (uppercase section label, muted key + live value summary row, rounded pill toggles, compact selects, compact mono inputs on `--ui-*` tokens)
 - ✅ `mountTabStrip` + declarative tab table (`RADAR_TABS`: `id`, `label`, `icon`, `tooltip`) + `ui:tabchange` event instead of the string list in `render-radar.ts` and `rooms/webview/tab-init.js`
 - 🟢 Strict CSP + nonce + `asWebviewUri` + `postMessage` scope updates in `render-radar.ts` (stop tearing down `webview.html` on cursor move)
 - ✅ `icons.ts`: monochrome 14×14 Codicon-style SVG icons (`uiIconSvg`); `glossary.ts` (next)

@@ -6,20 +6,92 @@
   min-width: 0;
 }
 
-.ui-pal-swatches {
+.ui-pal-swatches,
+.ui-pal-row {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(22px, 1fr));
   gap: var(--ui-s-1);
 }
 
-.ui-pal-swatch {
+.ui-pal-swatches.has-locked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-2);
+}
+
+.ui-pal-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-1);
+}
+
+.ui-pal-group.is-locked {
+  padding: var(--ui-s-2);
+  border: 1px dashed var(--ui-line-strong);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg-raised);
+}
+
+.ui-pal-group-h {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-1);
+  font-size: var(--ui-fs-xs);
+  font-weight: 600;
+  color: var(--ui-fg-dim);
+}
+
+.ui-pal-group-h.is-locked svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.ui-pal-swatch,
+.ui-pal-swatch-locked {
   width: 100%;
   height: 22px;
   padding: 0;
   border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-r-sm);
   background: var(--ui-bg);
+}
+
+.ui-pal-swatch {
   cursor: pointer;
+}
+
+.ui-pal-swatch-locked {
+  display: block;
+  border-style: dashed;
+  cursor: not-allowed;
+  filter: saturate(0.65);
+}
+
+.ui-pal-locked-slot {
+  position: relative;
+  display: block;
+  cursor: not-allowed;
+}
+
+.ui-pal-lock-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--ui-r-sm);
+  background: color-mix(in srgb, var(--ui-bg) 82%, transparent);
+  color: var(--ui-fg);
+  pointer-events: none;
+}
+
+.ui-pal-lock-mark svg {
+  width: 11px;
+  height: 11px;
 }
 
 .ui-pal-swatch:hover {
@@ -31,11 +103,13 @@
   outline-offset: 1px;
 }
 
-.ui-pal-swatch::-webkit-color-swatch-wrapper {
+.ui-pal-swatch::-webkit-color-swatch-wrapper,
+.ui-pal-swatch-locked::-webkit-color-swatch-wrapper {
   padding: 2px;
 }
 
-.ui-pal-swatch::-webkit-color-swatch {
+.ui-pal-swatch::-webkit-color-swatch,
+.ui-pal-swatch-locked::-webkit-color-swatch {
   border: 0;
   border-radius: var(--ui-r-sm);
 }
@@ -90,12 +164,16 @@
 
 .ui-pal-reset {
   flex-shrink: 0;
-  padding: 3px var(--ui-s-3);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-r-sm);
   background: var(--ui-btn2-bg, transparent);
   color: var(--ui-btn2-fg, var(--ui-fg));
-  font-size: var(--ui-fs-sm);
   cursor: pointer;
 }
 
@@ -103,9 +181,16 @@
   border-color: var(--ui-focus);
 }
 
+.ui-pal-reset:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+
 .ui-pal-reset:disabled {
   cursor: default;
   color: var(--ui-fg-faint);
+  border-color: var(--ui-line);
+  background: transparent;
 }
 
 .ui-pal-status {

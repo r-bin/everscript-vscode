@@ -19,7 +19,10 @@ export interface CharacterPickerOptions {
     placeholder?: string;
     emptyText?: string;
     noItemsText?: string;
+    canReset?: boolean;
+    resetTip?: string;
     onPick?: (item: CharacterItem) => void;
+    onReset?: () => void;
     onFilterChange?: (filter: CharacterFilter) => void;
     onQueryChange?: (query: string) => void;
 }
@@ -32,7 +35,7 @@ interface RootState {
 }
 
 const ROOT_STATE = new WeakMap<HTMLElement, RootState>();
-const CLICK_KEYS = ['uiCharFilter', 'uiCharItem'] as const;
+const CLICK_KEYS = ['uiCharFilter', 'uiCharItem', 'uiChar'] as const;
 
 function findTarget(el: Element | null, root: HTMLElement): HTMLElement | null {
     for (let n: Node | null = el; n && n !== root; n = n.parentNode) {
@@ -59,6 +62,8 @@ function bindRoot(root: HTMLElement): void {
         } else if (d.uiCharItem !== undefined) {
             const item = st.shown[Number(d.uiCharItem)];
             if (item) st.opts.onPick?.(item);
+        } else if (d.uiChar === 'reset') {
+            st.opts.onReset?.();
         }
     });
 
@@ -141,7 +146,7 @@ export function renderCharacterPicker(root: HTMLElement, opts: CharacterPickerOp
     bindRoot(root);
     const layout = opts.layout ?? 'list';
     if (!root.querySelector('[data-ui-char="list"]')) {
-        root.innerHTML = characterPickerHtml({ ids: opts.ids, layout, placeholder: opts.placeholder });
+        root.innerHTML = characterPickerHtml({ ids: opts.ids, layout, placeholder: opts.placeholder, showReset: !!opts.onReset, resetTip: opts.resetTip });
     } else {
         const wrap = root.querySelector<HTMLElement>('.ui-char-picker');
         if (wrap) {
@@ -162,6 +167,15 @@ export function renderCharacterPicker(root: HTMLElement, opts: CharacterPickerOp
 
     const search = root.querySelector<HTMLInputElement>('[data-ui-char="search"]');
     if (search && document.activeElement !== search && search.value !== st.query) search.value = st.query;
+
+    const resetBtn = root.querySelector<HTMLButtonElement>('[data-ui-char="reset"]');
+    if (resetBtn) {
+        resetBtn.disabled = !opts.canReset;
+        if (opts.resetTip) {
+            resetBtn.title = opts.resetTip;
+            resetBtn.setAttribute('aria-label', opts.resetTip);
+        }
+    }
 
     const allBtn = root.querySelector<HTMLButtonElement>('[data-ui-char-filter="all"]');
     if (allBtn) allBtn.textContent = opts.items.length ? `All (${opts.items.length})` : 'All';

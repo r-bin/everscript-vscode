@@ -147,31 +147,44 @@ export function rulesHtml(v: View): string {
             : '');
 }
 
-const LEVEL: Record<Level, string> = { problem: "Won't play", code: 'New code', data: 'Table change', vanilla: 'In the game' };
+const LEVEL: Record<Level, string> = { problem: "Won't play", code: 'Code', data: 'Table', vanilla: 'Vanilla' };
 export const notesOf = (v: View): Note[] => assess(v.setup, (id) => formOf(v, id));
 export const leftOut = (v: View): number => notesOf(v).filter((n) => n.play === false).length;
 
+function noteItemHtml(n: Note): string {
+    const isLeftOut = n.play === false && n.level !== 'problem';
+    const badgeCls = n.level === 'problem' ? 'problem' : isLeftOut ? 'out' : n.level;
+    const badgeLabel = isLeftOut ? 'Left out' : LEVEL[n.level];
+    const whoBtn = n.member === null
+        ? ''
+        : `<button type="button" class="pty-link pty-note-who" data-pty-member="${n.member}">${badge(n.member)}<span>${who(n.member)}</span></button>`;
+    const tip = n.doc ? ` title="${esc(n.doc)}"` : '';
+    return `<li class="pty-note"${tip}>` +
+        `<div class="pty-note-head"><span class="pty-level pty-level-${badgeCls}">${badgeLabel}</span>${whoBtn}</div>` +
+        `<p class="pty-note-text">${esc(n.text)}</p>` +
+        '</li>';
+}
+
 export function infoPopHtml(v: View): string {
     const notes = notesOf(v);
-    return '<div class="pty-pophead"><span>ROM Notes</span><button type="button" class="pty-mini-btn" id="pty-info-close" title="Close">✕</button></div>' +
-        '<ul class="pty-notelist">' + notes.map((n) =>
-            `<li class="pty-note"><span class="pty-level pty-level-${n.level}">${LEVEL[n.level]}</span><span>` +
-            (n.member === null ? '' : `<button type="button" class="pty-link" data-pty-member="${n.member}">${who(n.member)}</button> `) +
-            esc(n.text) + (n.play === undefined ? '' : ` <span class="pty-inplay${n.play ? ' is-in' : ''}">${n.play ? 'In ROM' : 'Left out'}</span>`) +
-            (n.doc ? ` <code class="pty-doc">${esc(n.doc)}</code>` : '') + '</span></li>').join('') + '</ul>';
+    const attention = notes.filter((n) => n.level === 'problem' || n.play === false);
+    const included = notes.filter((n) => n.level !== 'problem' && n.play !== false);
+    const section = (title: string, items: Note[]) => items.length
+        ? `<div class="pty-pop-sec">${esc(title)}</div><ul class="pty-notelist">${items.map(noteItemHtml).join('')}</ul>`
+        : '';
+    return '<div class="pty-pophead"><span>Build Summary</span><button type="button" class="pty-mini-btn" id="pty-info-close" aria-label="Close" title="Close">✕</button></div>' +
+        section('Needs attention', attention) +
+        section(attention.length ? 'Included in ROM' : '', included);
 }
 
 function formPage(v: View): string {
-    const m = v.setup.members[v.sel], isBoy = m.role === 'boy', allActs = oneBody(v.setup, m);
+    const m = v.setup.members[v.sel], allActs = oneBody(v.setup, m);
     const seg = (role: string, label: string, tip: string) =>
         `<button type="button" class="pty-seg-btn${m.role === role ? ' is-sel' : ''}" data-pty-role="${role}" data-key="role${role}" aria-pressed="${m.role === role}" title="${tip}">${label}</button>`;
-    const vanillaForm = isBoy ? BOY_FORM : VANILLA_DOG[v.act];
-    const isMod = m.forms[v.act] !== vanillaForm;
+    const actRow = allActs ? '' : `<div class="pty-row"><h4 class="pty-h4">${ACTS[v.act].label} · ${ACTS[v.act].name}</h4></div>`;
     return '<div class="pty-row"><span class="pty-label" title="Role decides who loots, talks, and sniffs">Role</span><div class="pty-seg" role="group" aria-label="Role">' +
         seg('boy', 'Boy', 'Talks, opens chests, and uses weapons') + seg('dog', 'Dog', 'Sniffs ingredients and bites') + '</div></div>' +
-        `<div class="pty-row"><h4 class="pty-h4">${allActs ? 'Body (all acts)' : `${ACTS[v.act].label} · ${ACTS[v.act].name}`}</h4>` +
-        (isMod ? '<button type="button" class="pty-mini-btn" data-pty-reset-body="1" title="Reset body to vanilla">Reset</button>' : '') +
-        '</div>' +
+        actRow +
         '<div id="pty-char-mount" class="pty-mount"></div>';
 }
 
@@ -186,7 +199,6 @@ function colorsPage(v: View): string {
 }
 
 const LABEL: Record<Button, string> = { b: 'B', a: 'A', y: 'Y', x: 'X', l: 'L', r: 'R', select: 'Select', start: 'Start' };
-export const joinButton = (v: View): string => LABEL[BUTTONS.find((b) => v.setup.members[1].buttons[b] === 'join') ?? 'start'];
 
 function padSvg(m: PartySetup['members'][number]): string {
     const on = (b: Button) => `class="pty-key${m.buttons[b] === 'none' ? '' : ' is-on'}" data-pty-key="${b}"`;

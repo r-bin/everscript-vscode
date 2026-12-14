@@ -288,6 +288,9 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                 palettes: (rom) => listPalettes(getSpritesBundle(rom).characters ?? [], rom),
                 load: () => context.globalState.get('everscript.partySetup'),
                 save: (setup) => { context.globalState.update('everscript.partySetup', setup); },
+                readVfs: async (uri) => {
+                    try { return await vscode.workspace.fs.readFile(vscode.Uri.parse(uri)); } catch { return null; }
+                },
                 deliver: deliverRom,
             });
         } else if (handlesCodeMessage(msg.command)) {

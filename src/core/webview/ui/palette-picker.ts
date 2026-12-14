@@ -2,6 +2,8 @@
 // Used by the Characters tab's Palettes pane and the Party tab's character color editor.
 // Browser state, indexed-sprite recoloring, and event binding live in palette-picker.dom.ts.
 
+import { uiIconSvg } from './icons';
+
 export interface PaletteItem {
     id: string;
     index: number;
@@ -58,7 +60,7 @@ export function palettePickerHtml(opts: { ids?: PalettePickerIds; swatchTip?: st
         `<button type="button" class="ui-pal-seg-btn" data-ui-pal-filter="all"${idAttr(ids.btnAll)}>All</button>` +
         `</div>` +
         `<input type="text" class="ui-pal-search" data-ui-pal="search"${idAttr(ids.search)} placeholder="Filter palettes…" aria-label="Filter palettes" autocomplete="off" spellcheck="false">` +
-        `<button type="button" class="ui-pal-reset" data-ui-pal="reset"${idAttr(ids.btnOwn)} title="Reset to own palette">Own</button>` +
+        `<button type="button" class="ui-pal-reset" data-ui-pal="reset"${idAttr(ids.btnOwn)} aria-label="Reset colors to default" title="Reset colors to default">${uiIconSvg('refresh')}</button>` +
         `</div>` +
         `<div class="ui-pal-status" data-ui-pal="status"${idAttr(ids.status)}></div>` +
         `<div class="ui-pal-grid" data-ui-pal="grid"${idAttr(ids.grid)}></div>` +

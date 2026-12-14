@@ -17,7 +17,7 @@ A choice of the setup is one fact told four times. Change them together:
 2. `model/rom.ts`, `model/boy-body.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
    Tell it for the Asar export (`asar-export` skill): a hook in its group with why/when/before/after, data by its fields.
 3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
-4. `webview/party-view.dom.ts` / `webview/party-tab.dom.ts`: the control, with a hover `title` tooltip (no inline subtext on the UI, identical layout across all rule sets).
+4. `webview/party-view.dom.ts` / `webview/party-tab.dom.ts`: the control, with a hover `title` tooltip (no inline subtext on the UI, identical layout across all rule sets, zero layout shift on `Boy body` toggle or reset, floating auto-dismissing export toast, `Build Summary` `ⓘ` popover).
 
 The vanilla setup must still build the vanilla ROM byte for byte (`party-rom.test.mts`).
 

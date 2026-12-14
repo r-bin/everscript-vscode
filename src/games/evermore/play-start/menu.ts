@@ -5,9 +5,9 @@
 export interface StartChoice { id: string; name: string; tip: string }
 /** The starts of every build menu, the default first. */
 export const PLAY_STARTS: readonly StartChoice[] = [
+    { id: 'vanilla', name: 'Vanilla', tip: 'No start written: the intro, or the room the tab starts in' },
     { id: 'brian', name: "Brian's room", tip: 'An empty test room, straight after power-on' },
     { id: 'jungle', name: 'Jungle, east', tip: 'Act 1 from the west: weak enemies, no cutscene' },
-    { id: 'vanilla', name: 'Vanilla', tip: 'No start written: the intro, or the room the tab starts in' },
 ];
 export type PlayStart = 'brian' | 'jungle' | 'vanilla';
 /** What every Evermore build menu offers (core/webview/ui/export-button.ts draws it); a page posts `{ start, ...extras }`. */
@@ -24,10 +24,10 @@ export const PLAY_MENU = {
 } as const;
 /** What a build menu asked for, as the page sends it. */
 export interface PlayPick { start: PlayStart; cheats: boolean; skipIntro: boolean; jaguar?: boolean; invincible?: boolean; noclip?: boolean; atlas?: boolean }
-/** A page's message read as a pick: Brian's room unless it says otherwise; every extra (all cheats) only when asked for. */
+/** A page's message read as a pick: Vanilla unless it says otherwise; every extra (all cheats) only when asked for. */
 export function playPick(msg: { readonly [k: string]: unknown }): PlayPick {
     return {
-        start: PLAY_STARTS.find((s) => s.id === msg.start)?.id as PlayStart ?? 'brian',
+        start: PLAY_STARTS.find((s) => s.id === msg.start)?.id as PlayStart ?? 'vanilla',
         cheats: msg.cheats === true, skipIntro: msg.skipIntro === true, jaguar: msg.jaguar === true,
         invincible: msg.invincible === true, noclip: msg.noclip === true, atlas: msg.atlas === true,
     };

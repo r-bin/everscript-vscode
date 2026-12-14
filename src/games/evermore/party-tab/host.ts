@@ -17,7 +17,7 @@ import { runAnimation } from '../maps/animation-vm';
 import { DOG_FORMS, readSetup, ACTS } from './model/setup';
 import type { Ring } from './model/setup';
 import { FORM_ANIMATIONS } from './model/assess';
-import type { PaletteEntry, PartyForm, PartyIndex } from './model/pictures';
+import type { PaletteEntry, PartyForm, PartyIndex, Scene } from './model/pictures';
 import { boyColorSets, buildPartyRom } from './model/rom';
 import type { PartyAsm } from './model/rom';
 import { cheatMenu } from '../play-start/host';
@@ -30,6 +30,7 @@ import { evermoreAsar, evermoreHeader, extrasText } from '../play-start/asar';
 import type { AsarPatchInput } from '../../../platform/snes/asar-patch';
 
 import { sceneOf } from './scenes';
+import type { VfsReader } from './scenes';
 
 type Rom = Uint8Array;
 /** The Characters tab's list, as far as this tab reads it. */
@@ -51,6 +52,8 @@ interface PartyDeps {
     palettes?(rom: Uint8Array): readonly { addr: number; addrHex: string; index: number; owners: string[] }[];
     load(): unknown;
     save(setup: object): void;
+    /** Optional VFS reader for `soe://` room animations and renders. */
+    readVfs?: VfsReader;
     /** Play the ROM, or write it or its IPS/Asar patch; returns the file. */
     deliver(rom: Uint8Array, name: string, target: ExportTarget, asar?: Partial<Omit<AsarPatchInput, 'base' | 'rom'>>): string;
 }
@@ -185,16 +188,27 @@ export function handlePartyMessage(msg: { command: string; [k: string]: unknown 
     const setup = readSetup(deps.load()), raw = deps.loadRom();
     if (!raw) { deps.post({ command: 'partyIndex', setup, rom: false }); return; }
     try {
-        if (_cache?.rom !== raw) {
-            _cache = { rom: raw, index: {
-                forms: formsOf(raw, deps.characters(raw) as PartyCharacter[], deps.dogPicture),
-                rings: ringIcons(raw),
-                scenes: ACTS.map((_, a) => sceneOf(raw, a)),
-                colors: boyColorSets(raw),
-                palettes: paletteEntries(raw, deps),
-            } };
+        if (_cache?.rom === raw) {
+            deps.post({ command: 'partyIndex', setup, rom: true, ..._cache.index });
+            return;
         }
-        deps.post({ command: 'partyIndex', setup, rom: true, ..._cache.index });
+        const forms = formsOf(raw, deps.characters(raw) as PartyCharacter[], deps.dogPicture);
+        const rings = ringIcons(raw);
+        const colors = boyColorSets(raw);
+        const palettes = paletteEntries(raw, deps);
+        const finish = (scenes: (Scene | null)[]) => {
+            _cache = { rom: raw, index: { forms, rings, scenes, colors, palettes } };
+            deps.post({ command: 'partyIndex', setup, rom: true, ..._cache.index });
+        };
+        const rawScenes = ACTS.map((_, a) => sceneOf(raw, a, deps.readVfs));
+        if (rawScenes.some((s) => s instanceof Promise)) {
+            void Promise.all(rawScenes).then(
+                finish,
+                (e) => deps.post({ command: 'partyIndex', setup, rom: false, error: e instanceof Error ? e.message : String(e) }),
+            );
+        } else {
+            finish(rawScenes as (Scene | null)[]);
+        }
     } catch (e) {
         deps.post({ command: 'partyIndex', setup, rom: false, error: e instanceof Error ? e.message : String(e) });
     }

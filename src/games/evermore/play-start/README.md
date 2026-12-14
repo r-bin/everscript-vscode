@@ -16,8 +16,8 @@ extras. This folder is the Evermore side of that popup.
 ## Starts
 A start replaces the intro's first script ($92:E0CA, room `0x61`'s enter script) with `load_map`. Before it:
 what the tab hands out (Party: its test kit and the act's Dog). Brian's room (`0x15`) has no enter script in the game, so it
-gets one behind the start (unfreeze, fade in). *Vanilla* writes nothing: a new game, or the room the tab's own build
-starts in (Dark Forest: the save-point room; World and Dark Forest default to it).
+gets one behind the start (unfreeze, fade in). *Vanilla* (first and the default start) writes nothing: a new game, or the room the tab's own build
+starts in (Dark Forest: the save-point room).
 
 ## Extras
 Every extra is off until picked (no cheat by default); the button keeps the last choices per tab.

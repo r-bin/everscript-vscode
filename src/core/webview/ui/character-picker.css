@@ -8,12 +8,16 @@
 }
 
 .ui-char-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-s-2);
   padding: var(--ui-s-3) var(--ui-s-3) var(--ui-s-2);
   flex-shrink: 0;
 }
 
 .ui-char-search {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   box-sizing: border-box;
   padding: 4px var(--ui-s-3);
   border: 1px solid var(--ui-line-strong);
@@ -21,6 +25,37 @@
   background: var(--vscode-input-background, var(--ui-bg));
   color: var(--ui-fg);
   font-size: var(--ui-fs-md);
+}
+
+.ui-char-reset {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-btn2-bg, transparent);
+  color: var(--ui-btn2-fg, var(--ui-fg));
+  cursor: pointer;
+}
+
+.ui-char-reset:hover:not(:disabled) {
+  border-color: var(--ui-focus);
+}
+
+.ui-char-reset:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+
+.ui-char-reset:disabled {
+  cursor: default;
+  color: var(--ui-fg-faint);
+  border-color: var(--ui-line);
+  background: transparent;
 }
 
 .ui-char-search:focus-visible {

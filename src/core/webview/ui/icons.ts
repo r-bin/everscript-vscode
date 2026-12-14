@@ -23,7 +23,8 @@ export type UiIconName =
     | 'sliders'
     | 'stats'
     | 'templates'
-    | 'refresh';
+    | 'refresh'
+    | 'lock';
 
 const ICON_PATHS: Record<UiIconName, string> = {
     // IC chip
@@ -122,6 +123,10 @@ const ICON_PATHS: Record<UiIconName, string> = {
     refresh:
         '<path d="M13 8a5 5 0 1 1-1.46-3.54"/>' +
         '<path d="M11.75 2v2.75H9"/>',
+    // Padlock
+    lock:
+        '<rect x="3.5" y="7" width="9" height="6.5" rx="1.25"/>' +
+        '<path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
 };
 
 /** Render a monochrome 14x14 Codicon-style SVG icon (`stroke="currentColor"`). */

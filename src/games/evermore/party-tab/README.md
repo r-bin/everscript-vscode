@@ -8,11 +8,11 @@ body and the two-player code, and the header `ⓘ` popover marks what the ROM le
 
 | Part | What |
 |---|---|
-| Header | Slim bar: compact drawer toggles (`Settings`, `P1`/`P2`), build-notes `ⓘ` popover, and the shared build button (`play-start`: starts and extras) |
+| Header | Slim bar: compact drawer toggles (`Settings`, `P1`/`P2`), `Build Summary` `ⓘ` popover (`⚠ N` only when items need attention), and the shared build button (`play-start`: `Vanilla` default start, starts and extras); exports report via a floating bottom-right auto-dismissing toast |
 | General settings (left) | **Rule set** (`Vanilla` / `Default` / `Custom`), **Preset**, and rules (always identical and editable across rule sets, zero inline prose; explanations in hover tooltips). Collapses into a blurred overlay drawer below 1050 px |
-| Center stage | Full-bleed crisp room backdrop anchored on the walkable clearing with fixed-position clickable `P1` and `P2` sprites in live colors |
-| 2-row board | Rows are P1 and P2, columns are the 5 acts; a Boy with one body (*Boy body: All acts*, the default) spans all 5 acts in a single cell, otherwise 5 per-act cells |
-| Player settings (right) | `P1` / `P2` switcher and 4 consistent tabs (`Character` + `Colors` + `Buttons` + `Rings`), using shared `UiCharacterPicker` (index-ordered) and `UiPalettePicker` (11 colors for Boy, 15 for Dog/custom body). Collapses into a blurred overlay drawer below 1050 px |
+| Center stage | Full-bleed crisp animated GIF room backdrop from `soe://rom/assets/maps/<id>/animation.gif` (`scenes.ts` via VFS, falling back to `render.png` or local render) anchored at 3× scale on the walkable clearing with fixed-position clickable `P1` and `P2` sprites in live colors |
+| 2-row board | Rows are P1 and P2 in fixed `76px` tracks (zero layout jump on toggle), columns are the 5 acts; a Boy with one body (*Boy body: All acts*, the default) spans all 5 acts in a single cell, otherwise 5 per-act cells |
+| Player settings (right) | `P1` / `P2` switcher and 4 consistent tabs (`Character` + `Colors` + `Buttons` + `Rings`), using shared `UiCharacterPicker` (index-ordered, permanent `refresh` reset button) and `UiPalettePicker` (11 editable + 4 locked weapon/outline colors for Boy, 15 for Dog/custom body, `refresh` reset button). Collapses into a blurred overlay drawer below 1050 px |
 
 **Rule sets** (`RULE_SETS`, `withRuleSet`, `settledRuleSet` in `model/setup.ts`) act as one-click reset presets (`Vanilla` / `Default`) and reflect whether the setup was customized (`Custom`) without locking any control. `Custom` can also be picked by hand: it changes nothing and stays until Vanilla or Default is picked (`customPicked`); reached by an edit, it goes back once the setup equals Vanilla or Default again.
 
@@ -36,7 +36,7 @@ The body is a look: the Boy, one of the Dog's six forms, or any character record
 | `model/rom.ts` | The setup written into a copy of the ROM |
 | `model/two-players.ts`, `.asm` | The two-player mode: rules and layouts as tables, the hooks; the code that runs |
 | `host.ts` | `partyInit` / `partySave` / `partyPlay`: pictures, palettes and 4bpp indexed sprites from the ROM, setup in extension storage |
-| `scenes.ts` | The stage's backdrops: one room and spot per act |
+| `scenes.ts` | The stage's animated GIF backdrops from `soe://rom/assets/maps/<id>/animation.gif` (VFS injected via `radar-open.ts`; PNG fallback) |
 | `render-party-tab.ts`, `webview/` | Pane scaffold; the page (`party-tab.dom.ts` state, splitters, compact drawers and events, `party-view.dom.ts` HTML) |
 
 ## The built ROM

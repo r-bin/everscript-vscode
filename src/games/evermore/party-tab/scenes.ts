@@ -1,12 +1,12 @@
-// Ownership: the backdrop of the Party tab's stage: a strip of one room per act, cut from the room
-// as the ROM draws it. Which room and where the party stands is our choice. Pure.
+// Ownership: the backdrop of the Party tab's stage: each act's room from the `soe://` VFS
+// (`animation.gif`, falling back to `render.png` or a local render) anchored on its clearing. Pure.
 
 import * as maps from '../maps';
 import { getMapName } from '../localizations';
 import type { Scene } from './model/pictures';
 
-/** A strip's size, and the vertical pixel offset (`anchorY = 66%`) where the party's feet stand. */
-const SCENE = { width: 480, height: 200, anchorY: 132 };
+export type VfsReader = (uri: string) => Uint8Array | null | Promise<Uint8Array | null>;
+
 /** In `ACTS` order: the room, and the open walkable spot (picture pixels) the party stands on. */
 const SPOTS = [
     { room: 0x32, x: 320, y: 188 },
@@ -16,18 +16,36 @@ const SPOTS = [
     { room: 0x46, x: 496, y: 290 },
 ];
 
-export function sceneOf(rom: Uint8Array, act: number): Scene | null {
+const dataUri = (mime: string, bytes: Uint8Array): string =>
+    `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+
+export function sceneOf(rom: Uint8Array, act: number, readVfs?: VfsReader): Scene | null | Promise<Scene | null> {
     const spot = SPOTS[act];
     try {
-        const img = maps.renderRoomComposite(rom, maps.decodeRoom(rom, spot.room));
-        const { width, height, anchorY } = SCENE, data = new Uint8Array(width * height * 4);
-        const left = spot.x - width / 2, top = spot.y - anchorY;
-        // Beyond the room's edge the strip stays transparent.
-        for (let y = Math.max(0, -top); y < height && y + top < img.height; y++) {
-            const from = Math.max(0, -left), to = Math.min(width, img.width - left);
-            const row = (y + top) * img.width + left;
-            data.set(img.data.subarray((row + from) * 4, (row + to) * 4), (y * width + from) * 4);
+        const decoded = maps.decodeRoom(rom, spot.room);
+        const width = decoded.header.widthTiles * 16;
+        const height = decoded.header.heightTiles * 16;
+        const room = getMapName(spot.room);
+        const build = (uri: string): Scene => ({ uri, room, width, height, spotX: spot.x, spotY: spot.y });
+        const fallback = () => build(maps.encodePngDataUri(maps.renderRoomComposite(rom, decoded)));
+        if (!readVfs) return fallback();
+
+        const hex = spot.room.toString(16).padStart(2, '0');
+        const gifUri = `soe://rom/assets/maps/${hex}/animation.gif`;
+        const pngUri = `soe://rom/assets/maps/${hex}/render.png`;
+        const gifRes = readVfs(gifUri);
+        if (gifRes instanceof Promise) {
+            return gifRes.then(async (gif) => {
+                if (gif?.length) return build(dataUri('image/gif', gif));
+                const png = await readVfs(pngUri);
+                return png?.length ? build(dataUri('image/png', png)) : fallback();
+            });
         }
-        return { uri: maps.encodePngDataUri({ width, height, data }), room: getMapName(spot.room) };
+        if (gifRes?.length) return build(dataUri('image/gif', gifRes));
+        const pngRes = readVfs(pngUri);
+        if (pngRes instanceof Promise) {
+            return pngRes.then((png) => (png?.length ? build(dataUri('image/png', png)) : fallback()));
+        }
+        return pngRes?.length ? build(dataUri('image/png', pngRes)) : fallback();
     } catch { return null; }
 }

@@ -59,9 +59,9 @@ function getAnimationSchedule(room: RoomData, maxSteps = 12) {
     const delays = [
         ...channels.flatMap((c) => c.frames.map((f) => f.delay)),
         ...palCycles.map((c) => paletteCycleFrames(c.rate)),
-    ].filter((d) => d > 0);
-    const avgTicks = delays.length ? Math.round(delays.reduce((a, b) => a + b, 0) / delays.length) : 8;
-    const ticks = Math.max(4, Math.min(30, avgTicks));
+    ].filter((d) => d > 0).sort((a, b) => a - b);
+    const median = delays.length ? delays[Math.floor(delays.length / 2)] : 8;
+    const ticks = Math.max(4, Math.min(24, median));
 
     return { steps, ticks };
 }
@@ -87,8 +87,8 @@ function renderRoomAnimationGif(rom: Uint8Array, room: RoomData): Buffer {
         return gif;
     }
 
-    // For large maps (>500k pixels), cap steps to 4 for responsive encoding
-    const maxSteps = (w * h > 500000) ? 4 : 12;
+    // For large maps (>500k pixels), cap steps to 5 for responsive encoding
+    const maxSteps = (w * h > 500000) ? 5 : 12;
     const { steps, ticks } = getAnimationSchedule(room, maxSteps);
     const frames: Frame[] = [];
 

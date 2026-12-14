@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const { renderRadarHtml } = require('../../dist/games/evermore/memory/render-radar');
 const { handlesPartyMessage, handlePartyMessage } = require('../../dist/games/evermore/party-tab');
 const sprites = require('../../dist/games/evermore/sprites');
+const { maps: vfsMaps } = require('../../dist/games/evermore/resources/map-files');
 const ROM = require('../../dist/games').romPath('evermore');
 const SHOT = process.env.PARTY_TAB_SHOT;
 
@@ -49,6 +50,11 @@ async function main(): Promise<void> {
                         palettes: (r: Uint8Array) => sprites.listPalettes(characters, r),
                         load: () => saved[0],
                         save: (s: object) => saved.unshift(s),
+                        readVfs: (uri: string) => {
+                            const m = /^soe:\/\/rom\/assets\/maps\/([0-9a-f]+)\/([^?]+)$/i.exec(uri);
+                            const node = m && rom ? vfsMaps(rom, m[1], m[2]) : null;
+                            return node && typeof node.read === 'function' ? node.read() : null;
+                        },
                         deliver: (r: Uint8Array, name: string, target: string) => { built.push({ r, target }); return '/exports/' + name; },
                     });
                 }
@@ -96,9 +102,13 @@ async function main(): Promise<void> {
 
     if (!rom) console.log('  - no Evermore ROM: the rest skipped');
     else {
-        await test('Vanilla resets settings, changing Dog to slime flips rule set to Custom, and stage positions stay fixed', async () => {
+        await test('Vanilla resets settings, changing Dog to slime flips rule set to Custom, and stage/board stay zero-jump', async () => {
             const { page, errors, saved, pump, shot } = await open('dark', true);
             await shot('party-dark-default');
+            const act1SceneSrc = await page.locator('.pty-scene').getAttribute('src');
+            assert.ok(act1SceneSrc?.startsWith('data:image/gif;base64,'), 'Act 1 backdrop is an animated GIF');
+            assert.strictEqual(await page.locator('.pty-side').innerText().then((t) => t.includes('Body (all acts)')), false, 'no redundant Body (all acts) heading');
+
             for (let a = 0; a < 5; a++) {
                 await page.locator(`[data-pty-act="${a}"]`).click();
                 await shot(`party-dark-act${a}`);
@@ -108,7 +118,8 @@ async function main(): Promise<void> {
             assert.strictEqual(await page.locator('#pty-r-select').inputValue(), 'none', 'Vanilla camera follows P1 only');
             const p1BoxBefore = await page.locator('.pty-actor-0').boundingBox();
             const p2BoxBefore = await page.locator('.pty-actor-1').boundingBox();
-            assert.ok(p1BoxBefore && p2BoxBefore);
+            const searchBefore = await page.locator('.pty-pane [data-ui-char="search"]').boundingBox();
+            assert.ok(p1BoxBefore && p2BoxBefore && searchBefore);
 
             // Pick Slime (#62) using the shared index-ordered Character picker.
             const firstIdx = await page.locator('.pty-pane .ui-char-tile .ui-char-idx').first().innerText();
@@ -121,13 +132,16 @@ async function main(): Promise<void> {
             assert.strictEqual(await page.locator('[data-pty-ruleset="custom"]').getAttribute('aria-pressed'), 'true');
             const p1BoxAfter = await page.locator('.pty-actor-0').boundingBox();
             const p2BoxAfter = await page.locator('.pty-actor-1').boundingBox();
+            const searchAfter = await page.locator('.pty-pane [data-ui-char="search"]').boundingBox();
             assert.deepStrictEqual([p1BoxAfter?.x, p1BoxAfter?.y, p2BoxAfter?.x, p2BoxAfter?.y], [p1BoxBefore.x, p1BoxBefore.y, p2BoxBefore.x, p2BoxBefore.y], 'stage character positions remain fixed');
+            assert.strictEqual(searchAfter?.y, searchBefore.y, 'search input stays at exact Y when body can reset');
             await shot('party-dark-vanilla-slime');
 
-            await page.locator('[data-pty-reset-body="1"]').click();
+            await page.locator('.pty-pane [data-ui-char="reset"]').click();
             await pump();
             assert.strictEqual(saved[0].members[1].forms[1], 'dog:2');
             assert.strictEqual(saved[0].ruleSet, 'vanilla', 'resetting back to vanilla restores Vanilla rule set');
+            assert.strictEqual((await page.locator('.pty-pane [data-ui-char="search"]').boundingBox())?.y, searchBefore.y, 'resetting body causes zero layout jump');
 
             // Custom picked by hand changes nothing and stays, even while the setup equals Vanilla.
             await page.locator('[data-pty-ruleset="custom"]').click();
@@ -138,10 +152,16 @@ async function main(): Promise<void> {
             await pump();
             assert.strictEqual(await page.locator('[data-pty-ruleset="custom"]').getAttribute('aria-pressed'), 'true', 'still Custom');
 
-            // The Boy per act: his row splits into one cell per act, and a body goes into the picked act only.
+            // The Boy per act: his row splits into one cell per act with zero layout jump on stage/board.
+            const stageBefore = await page.locator('#pty-stage').boundingBox();
+            const boardBefore = await page.locator('#pty-board').boundingBox();
+            assert.ok(stageBefore && boardBefore);
             assert.strictEqual(await page.locator('[data-pty-cell^="0:"]').count(), 1, 'one body: one spanning cell');
             await page.locator('[data-pty-one-body="off"]').click();
             assert.strictEqual(await page.locator('[data-pty-cell^="0:"]').count(), 5);
+            const stageAfter = await page.locator('#pty-stage').boundingBox();
+            const boardAfter = await page.locator('#pty-board').boundingBox();
+            assert.deepStrictEqual([stageAfter?.y, stageAfter?.height, boardAfter?.y, boardAfter?.height], [stageBefore.y, stageBefore.height, boardBefore.y, boardBefore.height], 'toggling Boy body causes zero layout jump');
             await page.locator('[data-pty-cell="0:3"]').click();
             await page.locator('.pty-pane [data-ui-char="search"]').fill('#56');
             await page.locator('.pty-pane [data-ui-char-id="char:56"]').click();
@@ -149,6 +169,14 @@ async function main(): Promise<void> {
             assert.deepStrictEqual(saved[0].members[0].forms, ['boy', 'boy', 'boy', 'char:56', 'boy']);
             assert.strictEqual(saved[0].boyOneBody, false);
             await shot('party-dark-boy-per-act');
+
+            // Boy in his own body shows 11 editable + 4 locked colors.
+            await page.locator('[data-pty-one-body="on"]').click();
+            await page.locator('.pty-pane [data-ui-char="reset"]').click();
+            await page.locator('[data-pty-page="colors"]').click();
+            assert.strictEqual(await page.locator('.pty-pane .ui-pal-swatch').count(), 11, 'Boy exposes 11 editable body colors');
+            assert.strictEqual(await page.locator('.pty-pane .ui-pal-swatch-locked').count(), 4, 'Boy highlights 4 locked weapon/outline colors');
+            await shot('party-dark-boy-colors');
             assert.deepStrictEqual(errors, []);
             await page.close();
         });
@@ -220,20 +248,32 @@ async function main(): Promise<void> {
             await page.close();
         });
 
-        await test('the build popup: Export ROM, Brian\'s room, Play on request', async () => {
+        await test('the build popup: Vanilla is first and default, floating toast without layout shift', async () => {
             const { page, errors, built, pump, shot } = await open('dark', true);
             await page.locator('[data-pty-act="3"]').click();
             const caret = page.locator('[data-ui-export-menu="pty-play"]');
             await caret.click();
             const panel = page.locator('[data-ui-export="pty-play"] .ui-export-panel');
             assert.ok(await panel.isVisible());
+            const firstStart = await panel.locator('[data-ui-export-start]').first().getAttribute('data-ui-export-start');
+            assert.strictEqual(firstStart, 'vanilla', 'Vanilla is the first start option');
+            assert.strictEqual(await panel.locator('[data-ui-export-start="vanilla"]').isChecked(), true, 'Vanilla is the default start');
             await panel.locator('[data-ui-export-extra="cheats"]').check();
             await shot('party-dark-popup');
             await page.keyboard.press('Escape');
+
+            const bodyBefore = await page.locator('#pty-body').boundingBox();
             await page.locator('#pty-play').click();
             await pump();
             assert.strictEqual(built[0].target, 'rom');
-            assert.match(await page.locator('#pty-status').innerText(), /^Exported the ROM to \/exports\/party: starts in Brian's room with Gothica's Dog/);
+            assert.ok(await page.locator('#pty-status').isVisible());
+            const bodyAfter = await page.locator('#pty-body').boundingBox();
+            assert.deepStrictEqual([bodyAfter?.y, bodyAfter?.height], [bodyBefore?.y, bodyBefore?.height], 'toast never shifts layout');
+            assert.match(await page.locator('#pty-status').innerText(), /Exported the ROM[\s\S]*party · Vanilla start/);
+            await shot('party-dark-toast');
+            await page.locator('#pty-status-close').click();
+            assert.ok(await page.locator('#pty-status').isHidden());
+
             await caret.click();
             await panel.locator('[data-ui-export-target="play"]').check();
             await panel.locator('[data-ui-export-start="jungle"]').check();
@@ -242,7 +282,9 @@ async function main(): Promise<void> {
             await page.locator('#pty-play').click();
             await pump();
             assert.strictEqual(built[1].target, 'play');
-            assert.match(await page.locator('#pty-status').innerText(), /^Playing: starts in the east jungle with Gothica's Dog/);
+            assert.match(await page.locator('#pty-status').innerText(), /Playing[\s\S]*east jungle \(Gothica's Dog\)/);
+            await page.keyboard.press('Escape');
+            assert.ok(await page.locator('#pty-status').isHidden());
             assert.deepStrictEqual(errors, []);
             await page.close();
         });

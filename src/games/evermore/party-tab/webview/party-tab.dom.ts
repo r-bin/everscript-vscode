@@ -4,13 +4,14 @@
 // Bundled by tools/bundle-pages.mts as dist/webview/party-tab.js (global PartyTab).
 
 import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
+import { uiIconSvg } from '../../../../core/webview/ui/icons';
 import { renderCharacterPicker } from '../../../../core/webview/ui/character-picker.dom';
 import type { CharacterFilter, CharacterItem } from '../../../../core/webview/ui/character-picker';
 import { renderIndexedSprite, renderPalettePicker } from '../../../../core/webview/ui/palette-picker.dom';
 import type { PaletteItem } from '../../../../core/webview/ui/palette-picker';
 import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, oneBody, PRESETS, readSetup, ringsFor, setMemberForm, settledRuleSet, TAB_PLAYERS, VANILLA_DOG, withBoyOneBody, withRuleSet, withSelect } from '../model/setup';
 import type { Action, Button, PartyRules, Ring, Role, RuleSet } from '../model/setup';
-import { boardHtml, esc, formOf, infoPopHtml, joinButton, leftOut, notesOf, rulesHtml, sideHtml, stageHtml, usesBoyColors } from './party-view.dom';
+import { boardHtml, esc, formOf, infoPopHtml, leftOut, notesOf, rulesHtml, sideHtml, stageHtml, usesBoyColors } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
 
 const LEFT = { min: 210, max: 360, start: 256 };
@@ -59,10 +60,12 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     }
 
     function updateInfo(): void {
-        const notes = notesOf(v), problems = notes.filter((n) => n.level === 'problem').length;
+        const notes = notesOf(v);
+        const attention = notes.filter((n) => n.level === 'problem' || n.play === false).length;
         const infoBtn = $('pty-info');
-        infoBtn.textContent = problems ? `⚠ ${problems}` : notes.length > 1 ? `ⓘ ${notes.length}` : 'ⓘ';
-        infoBtn.classList.toggle('is-warn', problems > 0);
+        if (attention) infoBtn.textContent = `⚠ ${attention}`;
+        else infoBtn.innerHTML = uiIconSvg('info');
+        infoBtn.classList.toggle('is-warn', attention > 0);
         if (infoOpen) $('pty-info-pop').innerHTML = infoPopHtml(v);
     }
 
@@ -95,6 +98,14 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         $('pty-stage').innerHTML = noRom
             ? `<div class="pty-empty">${esc(noRom)} <button type="button" class="pty-btn" id="pty-switch-rom">Switch ROM…</button></div>`
             : stageHtml(v);
+        const scene = !noRom ? v.index?.scenes[v.act] : null;
+        const img = $('pty-stage').querySelector<HTMLElement>('.pty-scene');
+        if (scene && img) {
+            img.style.setProperty('--pty-scene-w', `${scene.width * 3}px`);
+            img.style.setProperty('--pty-scene-h', `${scene.height * 3}px`);
+            img.style.setProperty('--pty-spot-x', `${scene.spotX * 3}px`);
+            img.style.setProperty('--pty-spot-y', `${scene.spotY * 3}px`);
+        }
         $('pty-board').innerHTML = boardHtml(v);
         recolorSprites();
     }
@@ -120,6 +131,8 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         const mount = document.getElementById('pty-char-mount');
         if (!mount) return;
         const m = v.setup.members[v.sel];
+        const vanillaForm = m.role === 'boy' ? BOY_FORM : VANILLA_DOG[v.act];
+        const isMod = m.forms[v.act] !== vanillaForm;
         const items: CharacterItem[] = (v.index?.forms ?? []).map((f) => ({
             id: f.id,
             index: f.charIndex,
@@ -139,6 +152,12 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             placeholder: 'Search name or #index…',
             noItemsText: 'Load a ROM to see the bodies.',
             emptyText: 'No characters match.',
+            canReset: isMod,
+            resetTip: 'Reset body to vanilla',
+            onReset: () => {
+                setMemberForm(v.setup, v.setup.members[v.sel], v.act, vanillaForm);
+                changed();
+            },
             onFilterChange: (f) => { charFilter = f; },
             onQueryChange: (q) => { charQuery = q; },
             onPick: (item) => {
@@ -198,6 +217,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             }
         };
 
+        const isBoyBody = formId === BOY_FORM;
         renderPalettePicker(mount, {
             items,
             selectedId: selected,
@@ -208,7 +228,12 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             hasCustom: !!custom,
             filter: palFilter,
             query: palQuery,
-            swatchTip: formId === BOY_FORM ? 'Body colors 1–11 (applies across all equipped weapons)' : 'Character colors 1–15',
+            swatchTip: isBoyBody ? 'Body colors 1–11 (applies across all equipped weapons)' : 'Character colors 1–15',
+            ...(isBoyBody ? {
+                editableLabel: 'Body (1–11)',
+                lockedLabel: 'Locked · weapon & outline (12–15)',
+                lockedTip: 'locked (weapon / sprite outline)',
+            } : {}),
             onFilterChange: (f) => { palFilter = f; },
             onQueryChange: (q) => { palQuery = q; },
             onPickPalette: (item) => saveColors(item.colors, true),
@@ -232,12 +257,36 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (key) pane!.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
     }
 
-    function status(text: string, error = false): void {
-        const line = $('pty-status');
-        line.textContent = text;
-        line.hidden = !text;
-        line.classList.toggle('is-err', error);
+    let toastTimer = 0, toastAuto = false;
+    const TOAST_MS = 4500;
+    function hideToast(): void {
+        clearTimeout(toastTimer);
+        toastTimer = 0;
+        toastAuto = false;
+        const el = $('pty-status');
+        el.hidden = true;
+        el.innerHTML = '';
+        el.className = 'pty-toast';
+        el.removeAttribute('title');
     }
+    function armToastTimer(): void {
+        clearTimeout(toastTimer);
+        if (toastAuto) toastTimer = window.setTimeout(hideToast, TOAST_MS);
+    }
+    function showToast(title: string, detail: string, kind: 'ok' | 'info' | 'err', fullPath = ''): void {
+        clearTimeout(toastTimer);
+        toastAuto = kind === 'ok';
+        const el = $('pty-status');
+        el.className = 'pty-toast' + (kind === 'err' ? ' is-err' : kind === 'info' ? ' is-info' : '');
+        if (fullPath) el.title = fullPath; else el.removeAttribute('title');
+        el.innerHTML = `<div class="pty-toast-body"><div class="pty-toast-title">${esc(title)}</div>` +
+            (detail ? `<div class="pty-toast-detail">${esc(detail)}</div>` : '') +
+            `</div><button type="button" class="pty-mini-btn pty-toast-close" id="pty-status-close" aria-label="Dismiss" title="Dismiss">✕</button>`;
+        el.hidden = false;
+        armToastTimer();
+    }
+    $('pty-status').addEventListener('mouseenter', () => { clearTimeout(toastTimer); });
+    $('pty-status').addEventListener('mouseleave', () => { armToastTimer(); });
 
     function changed(): void {
         v.setup.ruleSet = settledRuleSet(v.setup);
@@ -247,7 +296,9 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
 
     pane.addEventListener('click', (ev) => {
         const t = (ev.target as Element).closest<HTMLElement>('button, [data-pty-key]');
-        if (!t || !loaded) return;
+        if (!t) return;
+        if (t.id === 'pty-status-close') { hideToast(); return; }
+        if (!loaded) return;
         const d = t.dataset, m = v.setup.members[v.sel];
         if (t.id === 'pty-switch-rom') post({ command: 'switchRom' });
         else if (t.id === 'pty-toggle-left') setDrawer('left');
@@ -285,9 +336,6 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         } else if (d.ptyPage) {
             v.page = d.ptyPage as Page;
             render();
-        } else if (d.ptyResetBody) {
-            setMemberForm(v.setup, m, v.act, m.role === 'boy' ? BOY_FORM : VANILLA_DOG[v.act]);
-            changed();
         } else if (d.ptyRole && d.ptyRole !== m.role) {
             m.role = d.ptyRole as Role;
             m.forms = formsFor(m.role);
@@ -309,6 +357,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     window.addEventListener('keydown', (ev) => {
         if (ev.key !== 'Escape') return;
         if (infoOpen) { setInfo(false); return; }
+        if (!$('pty-status').hidden) { hideToast(); return; }
         if (compact && openDrawer) { openDrawer = null; applyDrawers(); }
     });
 
@@ -342,12 +391,12 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         }
     });
 
-    let started = '';
+    let started = 'vanilla';
     bindExportButton('pty-play', (target, pick) => {
         if (!loaded || !v.index) return;
         setExportButtonBusy('pty-play', true);
-        status('Building the ROM…');
-        started = pick.start ?? 'brian';
+        showToast('Building…', '', 'info');
+        started = pick.start ?? 'vanilla';
         post({ command: 'partyPlay', target, setup: v.setup, act: v.act, start: started, ...pick.extras });
     });
     setExportButtonBusy('pty-play', true);
@@ -401,14 +450,13 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             syncLayout();
         } else if (msg.command === 'partyPlayed') {
             setExportButtonBusy('pty-play', !v.index);
-            if (msg.error) { status(`${msg.target === 'play' ? 'Play' : 'Export'} failed: ${msg.error}`, true); return; }
+            if (msg.error) { showToast(`${msg.target === 'play' ? 'Play' : 'Export'} failed`, String(msg.error), 'err'); return; }
             const out = leftOut(v), start = msg.report.start;
-            const where = started === 'jungle' ? 'the east jungle' : "Brian's room";
-            status(exportDoneText(msg.target) + (msg.target === 'play' ? '' : ' to ' + msg.saved) +
-                (start ? `: starts in ${where} with ${ACTS[start.act].name}'s Dog, no damage taken` : ': a new game') +
-                (msg.report.cheats ? '. Hold L and R for the cheat menu' : '') +
-                (msg.report.players > 1 ? '. Player 2 joins with ' + joinButton(v) + ' on the second controller (P on the keyboard)' : '') +
-                (out ? `. ${out === 1 ? 'One choice is' : out + ' choices are'} left out, marked in ⓘ.` : '.'));
+            const where = started === 'jungle' ? 'east jungle' : started === 'brian' ? "Brian's room" : 'Vanilla start';
+            const startDesc = start ? `${where} (${ACTS[start.act].name}'s Dog)` : 'Vanilla start';
+            const file = msg.target === 'play' ? '' : String(msg.saved ?? '').split(/[\\/]/).pop() ?? '';
+            const parts = [file, startDesc, msg.report.cheats ? 'Cheat menu (L+R)' : '', out ? `${out} left out` : ''].filter(Boolean);
+            showToast(exportDoneText(msg.target), parts.join(' · '), 'ok', msg.target === 'play' ? '' : String(msg.saved ?? ''));
         }
     });
 
