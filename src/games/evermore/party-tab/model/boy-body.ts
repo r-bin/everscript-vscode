@@ -15,6 +15,8 @@ import type { PartyAsm } from './rom';
 export interface BodySource { palette: number; stand: number; walk: number; attack: number; hurt: number }
 /** By `DOG_FORM_INDEX` / 2, the act: a palette for the Boy's own pictures, and a body. */
 export interface BoyLooks {
+    /** By the same index: a word for the export's labels and comments (`prehistoria`), and what the body is. */
+    names?: readonly string[]; about?: readonly string[];
     colors: number[]; bodies: (BodySource | null)[];
     /** A body's walk moves the Boy at its own step (`body_walk_step`); otherwise at his. */
     bodySpeed?: boolean;
@@ -129,6 +131,37 @@ export function bodyTable(rom: Uint8Array, src: BodySource, detail: Detail = FUL
         ...facings.flatMap((f, i) => [...index.slice(i * perFacing, (i + 1) * perFacing), ...f.steps, f.walkStep, f.runStep]), ...pictures.flatMap((p) => [...word(p[0]), ...word(p[1])])];
 }
 
+/** The Boy's own palette (PALETTE_BOY in evermore.asm). */
+const BOY_PALETTE = 0xad0b;
+const hex = (v: number, n: number): string => '$' + v.toString(16).toUpperCase().padStart(n, '0');
+const row = (code: string, why = ''): string => (why ? `${('    ' + code).padEnd(47)} ; ${why}` : '    ' + code);
+
+/** A body's table as the export writes it: a label, then a row per field (boy-body.asm names the layout). */
+function bodyLines(table: readonly number[], detail: Detail, label: string, about: string): string[] {
+    const w = (i: number) => table[i] | table[i + 1] << 8, layout = layoutOf(detail);
+    const out = [`${label}:${about ? ' '.repeat(Math.max(1, 47 - label.length - 1)) + '; ' + about : ''}`,
+        row(`dw ${w(0) === BOY_PALETTE ? 'PALETTE_BOY' : hex(w(0), 4)}`, 'its palette, in bank $90'),
+        row(`dw ${w(2)}, ${w(4)}`, 'standing and walking poses per facing'),
+        row(`db 0, ${hex(table[7], 2)}, 0, ${hex(table[9], 2)}`, 'its picture banks, each as the high byte of a word')];
+    const bytes = (from: number, n: number) => Array.from({ length: n }, (_, k) => hex(table[from + k], 2)).join(',');
+    FACINGS.forEach((f, i) => {
+        const at = POSES + i * layout.PER_FACING;
+        out.push(`    ; facing ${f}: a byte per pose, the picture (bit 7: in the second bank)`,
+            row(`db ${bytes(at, layout.WALKS)}`, 'standing'),
+            row(`db ${bytes(at + layout.WALKS, layout.ATTACKS - layout.WALKS)}`, 'walking'),
+            row(`db ${bytes(at + layout.ATTACKS, SWING)}`, 'attacking'),
+            row(`db ${bytes(at + layout.HURT, 1)}`, 'hurt'),
+            row(`db ${Array.from({ length: SWING }, (_, k) => table[at + layout.STEPS + k]).join(', ')}`, "the attack's slide per pose, in quarter pixels"),
+            row(`db ${table[at + layout.WALK_STEP]}, ${table[at + layout.RUN_STEP]}`, 'the walking and running step, in quarter pixels; 0: his own'));
+    });
+    out.push('    ; the pictures: per pose picture its address and a second one drawn with it (0: none)');
+    for (let at = layout.PICTURES; at + 3 < table.length; at += 16) {
+        const n = Math.min(4, (table.length - at) >> 2);
+        out.push(row(`dw ${Array.from({ length: n }, (_, k) => `${hex(w(at + 4 * k), 4)},${hex(w(at + 4 * k + 2), 4)}`).join(', ')}`));
+    }
+    return out;
+}
+
 /** A hook site: its address, the bytes the US ROM has there, the label it calls, the bytes after the call. */
 type Site = [bus: number, was: number[], label: string, rest: number[]];
 /** Hooks in words for the Asar export (why here, when, what the game did, what happens now), by goal. */
@@ -175,36 +208,48 @@ export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at:
 
 function placeLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number, end: number): boolean {
     const symbols = new Map<string, number>(asm.shared), tables = 2 * (looks.colors.length + looks.bodies.length);
-    symbols.set('COLORS', at);
-    symbols.set('BODIES', at + 2 * looks.colors.length);
-    symbols.set('BODY_BANK', at & 0xff0000);
+    symbols.set('ACT_COLORS', at);
+    symbols.set('ACT_BODIES', at + 2 * looks.colors.length);
     let fits = false;
     let code: number[] = [], data: number[] = [], pointers: number[] = [], source: PieceSource | null = null;
+    const labels = new Map<number, string>(), lines: string[] = [];
     for (const detail of DETAILS) {
+        labels.clear();
+        lines.length = 0;
         for (const [name, value] of Object.entries(layoutOf(detail))) symbols.set(name, value);
         ({ code, source } = assembleSource('boy-body.asm', asm.boyBody, at + tables, symbols, asm.game));
         const from = at + tables + code.length;
         const placed = new Map<string, number>();
         data = [];
-        pointers = looks.bodies.map((src) => {
+        pointers = looks.bodies.map((src, k) => {
             const table = src && bodyTable(rom, src, detail, looks.gait);
             if (!table) return 0;
             const key = table.join();
-            if (!placed.has(key)) { placed.set(key, from + data.length); data.push(...table); }
+            if (!placed.has(key)) {
+                const label = `body_${looks.names?.[k] ?? k}`;
+                placed.set(key, from + data.length);
+                labels.set(from + data.length, label);
+                lines.push(...bodyLines(table, detail, label, looks.about?.[k] ?? ''), '');
+                data.push(...table);
+            }
             return placed.get(key)! & 0xffff;
         });
         fits = from + data.length <= end;
         if (fits) break;
     }
     if (!fits) return false;
+    const byAct = (list: readonly number[], what: (v: number, k: number) => string) => list.map((v, k) => row(`dw ${what(v, k)}`, looks.names?.[k] ?? ''));
     fill(rom, at, [...looks.colors, ...pointers].flatMap(word).concat(code, data), 'The Boy\'s bodies', end);
-    notePiece({ kind: 'data', at, bytes: looks.colors.flatMap(word), label: 'COLORS', width: 2, title: "The Boy's colors per act: a palette each, 0 for his own",
-        why: 'Read by DOG_FORM_INDEX, which stands for the act (the prologue first, then one per Dog form).' });
-    notePiece({ kind: 'data', at: at + 2 * looks.colors.length, bytes: pointers.flatMap(word), label: 'BODIES', width: 2, title: "The Boy's body per act: the address of its table in this bank, 0 for none",
-        why: 'Read by DOG_FORM_INDEX like COLORS.' });
+    notePiece({ kind: 'data', at, bytes: looks.colors.flatMap(word), label: 'ACT_COLORS', width: 2, title: "The Boy's colors per act: a palette in bank $90 each, 0 for his own",
+        why: 'Read by DOG_FORM_INDEX, which stands for the act (the Dog form the act asks for).',
+        lines: byAct(looks.colors, (v) => (v ? hex(v, 4) : '0')) });
+    notePiece({ kind: 'data', at: at + 2 * looks.colors.length, bytes: pointers.flatMap(word), label: 'ACT_BODIES', width: 2, title: "The Boy's body per act: its table, 0 for none",
+        why: 'Read by DOG_FORM_INDEX like ACT_COLORS. The tables lie in this bank, so a word is enough.',
+        lines: byAct(pointers, (v) => (v ? `${labels.get((at & 0xff0000) | v)}&$FFFF` : '0')) });
     notePiece({ kind: 'code', at: at + tables, bytes: code, source: source!, title: "The Boy's body: draws him as the body, slides him in its attack, picks his colors" });
-    if (data.length) notePiece({ kind: 'data', at: at + tables + code.length, bytes: data, title: "The bodies: per facing the poses, the attack's steps, the walk and run steps, then the pictures",
-        why: 'Read from the ROM by boy-body.ts (bodyTable); the layout is the one boy-body.asm names (WALKS, ATTACKS, HURT, STEPS, WALK_STEP, RUN_STEP).' });
+    if (data.length) notePiece({ kind: 'data', at: at + tables + code.length, bytes: data, title: "The bodies: per facing the poses, the attack's slide, the walk and run steps, then the pictures",
+        why: "Read from the characters' own animations (boy-body.ts bodyTable); the layout is the one boy-body.asm names (POSES, WALKS, ATTACKS, HURT, STEPS, WALK_STEP, PICTURES).",
+        lines: lines.slice(0, -1) });
     for (const { group, site: [bus, was, label, rest], why, when, before, after } of looks.bodySpeed ? [...HOOKS, WALK_HOOK] : HOOKS) {
         patch(rom, bus, was, [...jsl(symbols.get(label)!), ...rest]);
         notePiece({ kind: 'hook', at: bus, bytes: [...jsl(symbols.get(label)!), ...rest], title: `To ${label}`, mx: 0, group, why, when, before, after });

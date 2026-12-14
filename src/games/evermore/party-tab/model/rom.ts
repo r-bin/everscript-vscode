@@ -134,8 +134,7 @@ export function masksOf(buttons: Record<Button, Action>): Record<Action, number>
 const FEATURES = {
     dogBody: { id: 'DOG_BODY', name: "The Dog's body per act", about: "an act's Dog form becomes another form or a creature (its entry in dog_load_form's table)" },
     twoPlayers: { id: 'TWO_PLAYERS', name: 'Two players' },
-    boyBody: { id: 'BOY_BODY', name: "The Boy's body per act", about: "his own pictures in other colors, or another character's",
-        fixed: 'BODIES holds addresses of the bodies in its own bank' },
+    boyBody: { id: 'BOY_BODY', name: "The Boy's body per act", about: "his own pictures in other colors, or another character's" },
     rings: { id: 'LOCKED_RINGS', name: 'Locked rings', about: "a ring the Boy may not open becomes the always empty one in the ring flow" },
     buttons: { id: 'BUTTONS', name: "Player 1's buttons", about: "the masks the game's control code tests, as the tab's button layout" },
     colors: { id: 'COLORS', name: "The party's colors", about: "the Boy's and the Dog's colors as picked, written over their palettes in bank $90 (the Boy's weapon keeps its own)" },
@@ -253,6 +252,13 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     const hasCustomBoyBody = !!boy?.forms.some((id) => id !== BOY_FORM);
     const looks: BoyLooks = { colors: [0, ...DOG_FORMS.map(() => 0)], bodies: [null, ...DOG_FORMS.map(() => null)], bodySpeed: setup.bodySpeed,
         gait: { walk: busU16(vanilla, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.walk), run: setup.bodyRuns ? busU16(vanilla, CHARACTERS + BOY_BODY * CHARACTER_SIZE + FIELD.run) : 0 } };
+    // By DOG_FORM_INDEX / 2: the act each Dog form belongs to, for the export's labels.
+    looks.names = ['no_form', ...DOG_FORMS.map(({ form }) => {
+        const act = VANILLA_DOG.indexOf(`dog:${form === 4 ? 2 : form}` as FormId);
+        return act < 0 ? `form_${form}` : ACTS[act].id + (form === 4 ? '_stick' : '');
+    })];
+    const about: string[] = looks.names.map(() => '');
+    looks.about = about;
     boy?.forms.forEach((id, a) => {
         if (id === BOY_FORM) return;
         const source = bodySource(vanilla, id), recolor = BOY_RECOLORS.includes(id);
@@ -262,6 +268,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
         // The stick wolf's rooms are Act 1 too.
         for (const k of form === 2 ? [1, 2] : [form / 2]) {
             if (recolor) looks.colors[k] = source.palette; else looks.bodies[k] = source;
+            about[k] = `${ACTS[a].name}: the pictures of ${id.startsWith('char:') ? `character #${id.slice(5)}` : id.startsWith('dog:') ? `the Dog's form ${id.slice(4)}` : id}`;
         }
         report.boys.push(a);
     });

@@ -13,6 +13,12 @@ EMPTY_FILL = $57            ; the byte the game's empty ROM holds
 FOURTH_MB = $F00000         ; a patch that grows the ROM to 4 MB adds banks $F0-$FF here (to $FF:FFFF)
 BOY_PICTURES = $CA0003      ; the Boy's own pictures, $CA:0003-$CB:17DC; nobody else's lie there
 BOY_PICTURES_END = $CB17DD
+WEAPON_RECORDS = $C40000    ; the bank of the weapons' records (boy_load_weapon has one in X)
+struct WeaponRecord 0
+    skip 4
+    .palette: skip 2        ; the Boy's palette with this weapon, in bank $90
+endstruct
+BOY_UNARMED_COLORS = $8F9342 ; stamina_prime_and_weapon_slice_dispatch+$53: the Boy without a weapon takes his palette and loads it (to its rtl)
 
 ; ---- Sprite palettes -------------------------------------------------------------------------------
 ; The characters' palettes lie in bank $90: 16 colors of a word each, color 0 see-through (knowledge
@@ -49,6 +55,7 @@ CELL_TRIGGER = $4000        ; +$3C: the cell is marked: some step-on box is here
 AI_IDLE_WALK = $000D        ; +$78: the Dog's AI walks straight on, until a wall or the leash
 NO_BOX = $FFFF              ; STEP_BOX and the like: none
 NO_SCRIPT = $FFFF           ; SELECT_SCRIPT: none
+NO_WEAPON = $FFFF           ; WEAPON_LOADED: none, so the loader loads the weapon again
 FREEZE_BOY = $0001          ; freeze_characters, unfreeze_characters: whom (bit 3 would be a child entity)
 FREEZE_DOG = $0002
 

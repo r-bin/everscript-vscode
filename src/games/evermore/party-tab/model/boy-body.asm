@@ -4,78 +4,70 @@
 ; for what he does, and a body that slides in its attack slides him too. boy-body.ts assembles this file and writes the tables and hooks.
 ; Entered with A/X/Y 16 bits, data bank $7E (the palette hooks: any bank that mirrors low RAM).
 
-; BOY comes from evermore.asm, the header every Evermore patch shares.
-DOG_FORM_INDEX = $2363  ; stands for the act
-DOG_FORM_REQUEST = $2443
-SCRIPT_PALETTE = $23CD  ; a dark room's colors for the Boy
-WEAPON = $0ABA
-WEAPON_LOADED = $1434
-
-; The Boy's pictures: $CA:0003-$CB:17DC, and nobody else's
-FIRST_BANK = $CA
-LAST_BANK = $CB
-LAST_END = $17DD
+; The game's words and values (BOY, DOG_FORM_INDEX, SCRIPT_PALETTE, WEAPON, the character record's fields as
+; Character.picture, BOY_PICTURES, the palettes) come from evermore-ram.asm and evermore.asm, the headers every
+; Evermore patch shares. ACT_COLORS and ACT_BODIES are the builder's tables, at the start of this feature's bank.
+!BODY_BANK = ACT_COLORS-(ACT_COLORS&$FFFF) ; the bank this code and the bodies lie in
+SWING = 4               ; the poses of an attack, whatever the detail (boy-body.ts)
 
 ; Ours, in WRAM the game never touches
-BODY = $AE30
-KIND = $AE32            ; what he does: offset of its poses
-STEP = $AE34            ; which of them
-POSE = $AE36
-SLID = $AE38            ; not 0: this swing has been through the attack's poses once
+BODY = OUR_RAM+$30
+KIND = OUR_RAM+$32            ; what he does: offset of its poses
+STEP = OUR_RAM+$34            ; which of them
+POSE = OUR_RAM+$36
+SLID = OUR_RAM+$38            ; not 0: this swing has been through the attack's poses once
 
 ; A body in this bank: +0 palette, +2 how many standing poses, +4 how many walking ones, +6 and +8
 ; picture banks (high byte, as the bank word is read one byte low), +10 a byte per pose, then the poses.
 BANKS = 6
 POSES = 10
-; BODY_BANK, the bank this code and the bodies lie in, is boy-body.ts's too.
+SECOND_BANK = $0080     ; a pose byte: bit 7, its pictures lie in the second bank
+PICTURE = $007F         ; the rest: which of the body's pictures
 ; From boy-body.ts (`layoutOf`), as many bodies get fewer poses: per facing the standing ones, then at
 ; WALKS, ATTACKS (4) and HURT the others, at STEPS the step of each attacking one, at WALK_STEP the
 ; body's walking step (0: it does not walk) and at RUN_STEP, the byte after, its running one; PER_FACING is the length of it all and PICTURES the offset
 ; behind the four facings.
-
-; The game's own
-DITHER = $0F36          ; 0, 3, 1, 2 by turns: a step of n is n / 4 pixels on average
 
 ; Replaces the call of entity_sprite_depth where a character is drawn ($8F:C6C7). Y = the character.
 body_draw:
     cpy.w #BOY
     beq body_boy
 body_drawn:
-    jml $8FC773
+    jml entity_sprite_depth
 body_boy:
-    lda.w $0008,y
+    lda.w Character.picture+2,y ; its bank
     and.w #$00FF
-    cmp.w #FIRST_BANK
+    cmp.w #BOY_PICTURES>>16
     beq body_picture
-    cmp.w #LAST_BANK
+    cmp.w #BOY_PICTURES_END>>16
     bne body_drawn
-    lda.w $0006,y
-    cmp.w #LAST_END
+    lda.w Character.picture,y
+    cmp.w #BOY_PICTURES_END&$FFFF
     bcs body_drawn
 body_picture:           ; a new picture of the Boy: the script went one step on
     ldx.w DOG_FORM_INDEX
-    lda.l BODIES,x
+    lda.l ACT_BODIES,x
     beq body_drawn
     sta.w BODY
     tax
-    lda.w $0016,y
-    bit.w #$0001
+    lda.w Character.action,y
+    bit.w #ACT_HURT
     bne body_hurt
-    bit.w #$0010
+    bit.w #ACT_ATTACK
     bne body_attacks
-    bit.w #$000C
+    bit.w #ACT_WALK|ACT_RUN
     bne body_walks
-    lda.l BODY_BANK+2,x
+    lda.l !BODY_BANK+2,x
     tax
     lda.w #0
     bra body_kind
 body_walks:
-    lda.l BODY_BANK+4,x
+    lda.l !BODY_BANK+4,x
     tax
     lda.w #WALKS
     bra body_kind
 body_attacks:
-    ldx.w #4
+    ldx.w #SWING
     lda.w #ATTACKS
     bra body_kind
 body_hurt:
@@ -96,8 +88,8 @@ body_again:
     stz.w STEP
     inc.w SLID
 body_pose:
-    lda.w $0022,y
-    and.w #$000E
+    lda.w Character.facing,y
+    and.w #FACE_MASK
     tax
     lda.l FACINGS,x
     clc
@@ -105,34 +97,34 @@ body_pose:
     adc.w STEP
     adc.w BODY
     tax
-    lda.l BODY_BANK+POSES,x
+    lda.l !BODY_BANK+POSES,x
     sta.w POSE
-    and.w #$0080        ; the second bank
+    and.w #SECOND_BANK
     beq body_bank
-    lda.w #2
+    lda.w #2            ; its bank word is the next one
 body_bank:
     clc
     adc.w BODY
     tax
-    lda.l BODY_BANK+BANKS,x
-    sta.w $0007,y
+    lda.l !BODY_BANK+BANKS,x
+    sta.w Character.picture+1,y ; the bank, as the high byte of the word one below it
     ldx.w BODY
-    lda.l BODY_BANK+BANKS,x
-    sta.w $000A,y
+    lda.l !BODY_BANK+BANKS,x
+    sta.w Character.picture2+1,y
     lda.w POSE
-    and.w #$007F
+    and.w #PICTURE
     asl a
     asl a
     adc.w BODY
     tax
-    lda.l BODY_BANK+PICTURES,x
-    sta.w $0006,y
-    lda.l BODY_BANK+2+PICTURES,x
-    sta.w $0009,y
+    lda.l !BODY_BANK+PICTURES,x
+    sta.w Character.picture,y
+    lda.l !BODY_BANK+2+PICTURES,x
+    sta.w Character.picture2,y
     bne body_done
-    sta.w $000A,y       ; no second picture
+    sta.w Character.picture2+1,y ; no second picture
 body_done:
-    jml $8FC773
+    jml entity_sprite_depth
 
 ; Replaces the call of a character's animation tick ($8F:B05F). The Boy's script knows nothing of the
 ; body's slide, so he is moved here, as the `step` command of the body's own attack would: by the
@@ -140,45 +132,45 @@ body_done:
 body_tick:
     cpy.w #BOY
     bne body_ticked
-    lda.w $0016,y
-    and.w #$0031        ; attacking, and neither hurt nor casting
-    cmp.w #$0010
+    lda.w Character.action,y
+    and.w #ACT_ATTACK|ACT_HURT|ACT_CAST ; attacking, and neither hurt nor casting
+    cmp.w #ACT_ATTACK
     beq body_swings
     stz.w SLID
 body_ticked:
-    jml $9080D2
+    jml entity_anim_frame_advance_step
 body_swings:
     lda.w SLID
     bne body_ticked
     lda.w KIND
     cmp.w #ATTACKS      ; not drawn attacking yet
     bne body_ticked
-    lda.w $0010,y
-    bit.w #$0020
+    lda.w Character.flags,y
+    bit.w #CHAR_SCRIPTED
     bne body_ticked
     ldx.w DOG_FORM_INDEX
-    lda.l BODIES,x
+    lda.l ACT_BODIES,x
     beq body_ticked
     sta.w BODY
-    lda.w $0022,y
-    sta.b $04
-    and.w #$000E
+    lda.w Character.facing,y
+    sta.b ARG2
+    and.w #FACE_MASK
     tax
     lda.l FACINGS,x
     clc
     adc.w STEP
     adc.w BODY
     tax
-    lda.l BODY_BANK+POSES+STEPS,x
+    lda.l !BODY_BANK+POSES+STEPS,x
     and.w #$00FF
     beq body_ticked
     clc
-    adc.w DITHER
+    adc.w STEP_DITHER
     lsr a
     lsr a
-    sta.b $02
-    jsl $8FAD51
-    ldy.b $4C
+    sta.b ARG
+    jsl entity_mover_step_direction_table
+    ldy.b ENTITY
     bra body_ticked
 
 ; Replaces `sta $02 : lda $0022,y` of the animation command `step` ($90:8678), written only when the
@@ -191,45 +183,45 @@ body_walk_step:
     cpy.w #BOY
     bne walk_own
     pha
-    lda.w $0016,y
-    and.w #$003D        ; walking ($04) or running ($0C), and nothing else
-    cmp.w #$0004
+    lda.w Character.action,y
+    and.w #ACT_HURT|ACT_WALK|ACT_RUN|ACT_ATTACK|ACT_CAST ; walking or running, and nothing else
+    cmp.w #ACT_WALK
     beq walk_moves
-    cmp.w #$000C
+    cmp.w #ACT_WALK|ACT_RUN
     bne walk_kept
 walk_moves:
-    lda.w $0010,y
-    bit.w #$0020        ; a script holds him: its walks keep their time
+    lda.w Character.flags,y
+    bit.w #CHAR_SCRIPTED        ; a script holds him: its walks keep their time
     bne walk_kept
     phx
     ldx.w DOG_FORM_INDEX
-    lda.l BODIES,x
+    lda.l ACT_BODIES,x
     beq walk_none
     sta.w BODY
-    lda.w $0022,y
-    and.w #$000E
+    lda.w Character.facing,y
+    and.w #FACE_MASK
     tax
     lda.l FACINGS,x
     clc
     adc.w BODY
     sta.w BODY
-    lda.w $0016,y
-    and.w #$0008        ; running: RUN_STEP, the byte after WALK_STEP
+    lda.w Character.action,y
+    and.w #ACT_RUN      ; running: RUN_STEP, the byte after WALK_STEP
     lsr a
     lsr a
     lsr a
     clc
     adc.w BODY
     tax
-    lda.l BODY_BANK+POSES+WALK_STEP,x
+    lda.l !BODY_BANK+POSES+WALK_STEP,x
     and.w #$00FF
     beq walk_none
     clc
-    adc.w DITHER
+    adc.w STEP_DITHER
     lsr a
     lsr a
     plx
-    sta.b $02
+    sta.b ARG
     pla                 ; the script's own distance
     bra walk_facing
 walk_none:
@@ -237,30 +229,30 @@ walk_none:
 walk_kept:
     pla
 walk_own:
-    sta.b $02
+    sta.b ARG
 walk_facing:
-    lda.w $0022,y
+    lda.w Character.facing,y
     rtl
 
-FACINGS:                ; by the facing at +$22, diagonals as the game turns them
+FACINGS:                ; by Character.facing, diagonals as the game turns them
     dw 0,PER_FACING,PER_FACING,PER_FACING,PER_FACING*2,PER_FACING*3,PER_FACING*3,PER_FACING*3
 
 ; The palette by act, or Z set for the weapon's. A body comes first, then a script's, then other colors.
 own_colors:
     ldx.w DOG_FORM_INDEX
-    lda.l BODIES,x
+    lda.l ACT_BODIES,x
     beq colors_script
     tax
-    lda.l BODY_BANK,x
+    lda.l !BODY_BANK,x
     rts
 colors_script:
     lda.w SCRIPT_PALETTE
     beq colors_act
     clc
-    adc.w #$A7CB
+    adc.w #PALETTE_BOY_WEAPONS
     rts
 colors_act:
-    lda.l COLORS,x
+    lda.l ACT_COLORS,x
     rts
 
 ; Replaces the choice of colors in boy_load_weapon ($8F:8246). X = the weapon's record, kept.
@@ -269,7 +261,7 @@ colors_armed:
     jsr own_colors
     bne colors_found
     plx
-    lda.l $C40004,x
+    lda.l WEAPON_RECORDS+WeaponRecord.palette,x
     rtl
 colors_found:
     plx
@@ -279,7 +271,7 @@ colors_found:
 colors_unarmed:
     jsr own_colors
     bne colors_unarmed_set
-    lda.w #$AD0B
+    lda.w #PALETTE_BOY
 colors_unarmed_set:
     rtl
 
@@ -292,12 +284,12 @@ form_load:
     beq form_loaded
     lda.w WEAPON
     beq form_unarmed
-    lda.w #$FFFF
+    lda.w #NO_WEAPON
     sta.w WEAPON_LOADED
     rtl
 form_unarmed:
     phx
-    jsl $8F9342
+    jsl BOY_UNARMED_COLORS
     plx
 form_loaded:
     rtl
