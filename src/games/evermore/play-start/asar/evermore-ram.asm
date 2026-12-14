@@ -26,6 +26,21 @@ BOX_H = ARG4
 SPRITE_X = ARG              ; direct_sprite_draw_oam: screen position and attributes (the record at LONG_PTR)
 SPRITE_Y = ARG2
 SPRITE_ATTR = ARG3          ; OAM_TOP|(palette<<1) ...
+; A 24-bit pointer in the direct page (TEXT_PTR, LONG_PTR) set to an address: its word, then its bank. A 16 bits.
+macro long_ptr(ptr, address)
+    lda.w #(<address>)&$FFFF : sta.b <ptr> : lda.w #(<address>)>>16 : sta.b <ptr>+2
+endmacro
+; A window frame drawn into the menus' map: column, row, width and height, in tiles. A 16 bits; rep #$30 after it, as after any game routine.
+macro box_frame(x, y, w, h)
+    lda.w #<x> : sta.b BOX_X : lda.w #<y> : sta.b BOX_Y : lda.w #<w> : sta.b BOX_W : lda.w #<h> : sta.b BOX_H
+    jsl window_box_frame_render
+endmacro
+; A sprite record drawn at x, y with attributes, through a patch's own draw routine <draw>, which takes the record's
+; word in LONG_PTR, its bank in A, x in X and y in Y. A/X/Y 16 bits.
+macro sprite_draw(draw, attr, record, x, y)
+    lda.w #<attr> : sta.b SPRITE_ATTR : lda.w #(<record>)&$FFFF : sta.b LONG_PTR
+    ldx.w #<x> : ldy.w #<y> : lda.w #(<record>)>>16 : jsr.w <draw>
+endmacro
 NUMBER = ARG                ; format_32bit_integer_to_decimal_ascii: a 32-bit number, low word first (to TEXT_PTR)
 POINT_X = $46               ; a point a search tests, in trigger cells
 POINT_Y = $48

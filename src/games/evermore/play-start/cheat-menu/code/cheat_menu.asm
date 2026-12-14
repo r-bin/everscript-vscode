@@ -218,11 +218,10 @@ cheat_menu_screen:
 
 ; --- screen setup (forced blank) ---
 cm_init:
-    inc.w ALCHEMY_BROWSING              ; formula icons keep their colors with too few ingredients (else their
-    lda.w #TEXT_COLORS_GREY&$FFFF       ; animation greys a palette slot another icon uses); then the text colors
-    sta.b LONG_PTR
-    lda.w #TEXT_COLORS_GREY>>16
-    sta.b LONG_PTR+2
+    ; formula icons keep their colors with too few ingredients (else their animation greys a palette slot another
+    ; icon uses); then the text colors
+    inc.w ALCHEMY_BROWSING
+    %long_ptr(LONG_PTR, TEXT_COLORS_GREY)
     stz.b DMA_TARGET                    ; from color 0
     ldx.w #4*2                          ; four colors
     jsl cgram_palette_dma_enqueue_or_immediate
@@ -264,25 +263,9 @@ cm_init_slot:
     bcc cm_init_slot
     lda.w #!ROWS
     sta.w Rows.spare
-    lda.w #LIST_BOX_X
-    sta.b BOX_X
-    lda.w #LIST_BOX_Y
-    sta.b BOX_Y
-    lda.w #LIST_BOX_W
-    sta.b BOX_W
-    lda.w #LIST_BOX_H
-    sta.b BOX_H
-    jsl window_box_frame_render
+    %box_frame(LIST_BOX_X, LIST_BOX_Y, LIST_BOX_W, LIST_BOX_H)
     rep #$30
-    lda.w #DESC_BOX_X
-    sta.b BOX_X
-    lda.w #DESC_BOX_Y
-    sta.b BOX_Y
-    lda.w #DESC_BOX_W
-    sta.b BOX_W
-    lda.w #DESC_BOX_H
-    sta.b BOX_H
-    jsl window_box_frame_render
+    %box_frame(DESC_BOX_X, DESC_BOX_Y, DESC_BOX_W, DESC_BOX_H)
     jsl dialogue_window_vram_blit_fullscreen
     rep #$30
     ldx.w #$0000
@@ -812,10 +795,7 @@ cm_page_enter:
     lda.w #TITLE_VRAM
     sta.w TITLE_WINDOW+Window.vram
     jsr.w cm_compose
-    lda.w #TITLE_PIXELS&$FFFF
-    sta.b LONG_PTR
-    lda.w #TITLE_PIXELS>>16
-    sta.b LONG_PTR+2
+    %long_ptr(LONG_PTR, TITLE_PIXELS)
     lda.w #TITLE_VRAM
     sta.b DMA_TARGET
     ldx.w #TITLE_BYTES
@@ -998,10 +978,7 @@ cm_compose:
     rts
 cm_present:
     jsr.w cm_write_map
-    lda.w #(WINDOW_MAP+(LIST_ROW*WINDOW_MAP_ROW))&$FFFF ; the list's map rows
-    sta.b LONG_PTR
-    lda.w #WINDOW_MAP>>16
-    sta.b LONG_PTR+2
+    %long_ptr(LONG_PTR, WINDOW_MAP+(LIST_ROW*WINDOW_MAP_ROW)) ; the list's map rows
     lda.w #WINDOW_MAP_VRAM+(LIST_ROW*32)
     sta.b DMA_TARGET
     ldx.w #(!ROWS*2)*WINDOW_MAP_ROW
@@ -1202,10 +1179,7 @@ cm_desc_redraw:
     jsr.w cm_desc_upload
     rts
 cm_desc_upload:
-    lda.w #DESC_PIXELS&$FFFF
-    sta.b LONG_PTR
-    lda.w #DESC_PIXELS>>16
-    sta.b LONG_PTR+2
+    %long_ptr(LONG_PTR, DESC_PIXELS)
     lda.w #DESC_VRAM
     sta.b DMA_TARGET
     ldx.w #DESC_BYTES
@@ -1241,46 +1215,11 @@ cm_draw:
     ldx.w #CURSOR_X
     lda.w #SPRITE_CURSOR>>16
     jsr.w cm_sprite
-    lda.w #ATTR_BUTTONS                ; the button hints
-    sta.b SPRITE_ATTR
-    lda.w #cm_hint_set
-    sta.b LONG_PTR
-    ldx.w #HINT_SET_X
-    ldy.w #HINT_Y
-    lda.w #!CM_BANK
-    jsr.w cm_sprite
-    lda.w #ATTR_BUTTONS
-    sta.b SPRITE_ATTR
-    lda.w #cm_hint_all
-    sta.b LONG_PTR
-    ldx.w #HINT_ALL_X
-    ldy.w #HINT_Y
-    lda.w #!CM_BANK
-    jsr.w cm_sprite
-    lda.w #ATTR_BUTTONS
-    sta.b SPRITE_ATTR
-    lda.w #SPRITE_Y_EXIT&$FFFF
-    sta.b LONG_PTR
-    ldx.w #HINT_EXIT_X
-    ldy.w #HINT_Y
-    lda.w #SPRITE_Y_EXIT>>16
-    jsr.w cm_sprite
-    lda.w #ATTR_BUTTONS
-    sta.b SPRITE_ATTR
-    lda.w #cm_pill_l
-    sta.b LONG_PTR
-    ldx.w #PILL_L_X
-    ldy.w #PILL_Y
-    lda.w #!CM_BANK
-    jsr.w cm_sprite
-    lda.w #ATTR_BUTTONS
-    sta.b SPRITE_ATTR
-    lda.w #cm_pill_r
-    sta.b LONG_PTR
-    ldx.w #PILL_R_X
-    ldy.w #PILL_Y
-    lda.w #!CM_BANK
-    jsr.w cm_sprite
+    %sprite_draw(cm_sprite, ATTR_BUTTONS, cm_hint_set, HINT_SET_X, HINT_Y)    ; the button hints
+    %sprite_draw(cm_sprite, ATTR_BUTTONS, cm_hint_all, HINT_ALL_X, HINT_Y)
+    %sprite_draw(cm_sprite, ATTR_BUTTONS, SPRITE_Y_EXIT, HINT_EXIT_X, HINT_Y)
+    %sprite_draw(cm_sprite, ATTR_BUTTONS, cm_pill_l, PILL_L_X, PILL_Y)
+    %sprite_draw(cm_sprite, ATTR_BUTTONS, cm_pill_r, PILL_R_X, PILL_Y)
     lda.w #ATTR_CURSOR                 ; the marker under the open category
     sta.b SPRITE_ATTR
     lda.w #SPRITE_ARROW_UP&$FFFF
@@ -1300,28 +1239,14 @@ cm_draw:
     jsr.w cm_sprite
     lda.w Menu.top
     beq cm_draw_no_up
-    lda.w #ATTR_CURSOR
-    sta.b SPRITE_ATTR
-    lda.w #SPRITE_ARROW_UP&$FFFF
-    sta.b LONG_PTR
-    ldx.w #ARROW_X
-    ldy.w #ARROW_UP_Y
-    lda.w #SPRITE_ARROW_UP>>16
-    jsr.w cm_sprite
+    %sprite_draw(cm_sprite, ATTR_CURSOR, SPRITE_ARROW_UP, ARROW_X, ARROW_UP_Y)
 cm_draw_no_up:
     jsr.w cm_count
     sec
     sbc.w Menu.top
     cmp.w #!ROWS+1
     bcc cm_draw_no_down
-    lda.w #ATTR_CURSOR
-    sta.b SPRITE_ATTR
-    lda.w #SPRITE_ARROW_DOWN&$FFFF
-    sta.b LONG_PTR
-    ldx.w #ARROW_X
-    ldy.w #ARROW_DOWN_Y
-    lda.w #SPRITE_ARROW_DOWN>>16
-    jsr.w cm_sprite
+    %sprite_draw(cm_sprite, ATTR_CURSOR, SPRITE_ARROW_DOWN, ARROW_X, ARROW_DOWN_Y)
 cm_draw_no_down:
     stz.w Menu.i
 cm_draw_tab:
