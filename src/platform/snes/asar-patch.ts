@@ -212,14 +212,20 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const users = groups.filter((g) => g.list.some((p) => p.at >= first));
         const when = users.length && users.every((g) => g.f) ? users.map((g) => '!' + g.f!.id).join(' || ') : null;
         out(BIG, `; The ROM grows from ${base.length / 0x100000} MB to ${rom.length / 0x100000} MB${users.length ? ` (for ${users.map((g) => g.f?.name ?? 'other changes').join(', ')})` : ''}; the new part is filled with ${x.emptyByte?.value === filler ? `${x.emptyByte.name} ($${hex(filler, 2)}), the game's empty byte` : `$${hex(filler, 2)}`}.`, BIG);
-        if (when) out(`if ${when}`);
         // By the space the new part is, and the game's empty byte, where they have names.
         const space = usedSpaces.find((s) => s.at === first && s.end === last);
+        // With the space by name, by where the features that are in sit: one moved into it grows the ROM too.
+        const byPlace = space && places.length && places.every((pl) => features.some((f) => f.id === pl.feature));
+        if (byPlace) {
+            out(`!GROW = 0                       ; 1 when a feature that is in sits in !${space.name}`);
+            for (const pl of places) out(`if !${pl.feature} && !${pl.define} >= !${space.name}`, '    !GROW = 1', 'endif');
+            out('if !GROW');
+        } else if (when) out(`if ${when}`);
         const bank = (v: number, name: string | undefined) => (name ? `${name}>>16` : `$${hex(v >> 16, 2)}`);
         const fillText = x.emptyByte?.value === filler ? x.emptyByte.name : `$${hex(filler, 2)}`;
         if (!(base.length & 0xffff) && !(rom.length & 0xffff)) out(`    %hirom_grow(${bank(first, space && `!${space.name}`)}, ${bank(last, space && `!${space.name}_END`)}, ${fillText})`);
         else out(`    fillbyte $${hex(filler, 2)}`, `    org ${bus(first)}`, `    fill $${hex(rom.length - base.length, 6)}`);
-        if (when) out('endif');
+        if (byPlace || when) out('endif');
         out('');
     }
     const was = (f: number): number => (f < base.length ? base[f] : filler ?? 0);
