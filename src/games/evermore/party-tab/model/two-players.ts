@@ -48,7 +48,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + 'where the pads come in and where the game decides who acts.',
         hooks: [
             { words: { why: 'The one place the game turns the hardware pad into its two words.', when: 'Every frame, in the NMI, right after the console read the pads.',
-                before: "Pad 1 alone: its held buttons, and what is newly pressed.", after: "Both pads are read and kept apart; the game's words get the pad of whoever acts, or both merged when nobody does." },
+                before: "Pad 1 alone: its held buttons, and what is newly pressed.", after: "Both pads are read and kept apart; the game's words get the pad of whoever acts, or both merged when nobody does. The branch skips the game's own pad-1 update after it." },
               sites: [[0x80847a, [0xad, 0xc6, 0x0e, 0x4d, 0x04, 0x01], 'nmi_pads', (c) => [...jsl(c), 0x80, 0x29]]] },
             { words: { why: 'The field tick asks here, once a frame, for the button chords that switch characters.', when: 'Every frame on the field (not in menus or text).',
                 before: 'Select switched between the Boy and the Dog.', after: "Player 2 joins, swaps or leaves with the join button; each pad's Select does what the rule says (the camera, the AI, nothing). Then the game's own check runs." },
@@ -287,7 +287,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
     for (const [name, words] of tables)
         notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name],
             lines: tableLines(name, words), value: name === 'JOIN_BUTTON' ? padText(words[0]) : undefined });
-    notePiece({ kind: 'code', at: start + data.length, bytes: code, source, title: 'Two players: the code (docs/2p/two-player-mode.md)',
+    notePiece({ kind: 'code', at: start + data.length, bytes: code, source, title: 'Two players: the code',
         why: 'The tables above are its names from outside.' });
     for (const { title, why: goal, hooks } of HOOK_GROUPS) for (const { words, sites } of hooks) for (const [bus, was, label, now, part] of sites) {
         if (part && !parts.has(part)) continue;

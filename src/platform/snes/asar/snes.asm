@@ -26,5 +26,10 @@ PAD_DPAD = $0F00            ; any direction
 ; ---- Picture ----------------------------------------------------------------------------------------
 BRIGHTNESS_FULL = $0F       ; INIDISP ($2100) bits 0-3: the screen fully lit
 TILE_2BPP_BYTES = 16        ; an 8 × 8 tile of 2 bits a pixel
+
+; The data bank: kept on the stack, then set to `banks` (a bank twice, $7E7E), as pea puts a word; plb restores it.
+macro push_db(banks)
+    phb : pea.w <banks> : plb : plb
+endmacro
 OAM_TOP = $30               ; a sprite's attribute byte: priority 3, above every layer; its palette 0-7 is
                             ; bits 1-3 (OAM_TOP|(palette<<1))

@@ -63,16 +63,16 @@ struct Rows RING_DEBUG
     skip 10                 ; unused
     .saved_page: skip 2     ; kept between openings
     .combo_held: skip 2     ; not 0: L and R are still held from the last opening
-endstruct                   ; ends at RING_DEBUG_END
-SAVED_PAGE = Rows.saved_page
-COMBO_HELD = Rows.combo_held
+    .end:
+endstruct
+assert Rows.end == RING_DEBUG_END, "Rows run past RING_DEBUG_END"
 ROW_BLANK = $8000
 
 ; The game's text windows 0-2 (Window records, evermore-ram.asm) and animation records the open screen frees.
-TITLE_WINDOW = WINDOWS
-LIST_WINDOW = WINDOWS+WINDOW_SIZE
-DESC_WINDOW = WINDOWS+(2*WINDOW_SIZE)
-RECORDS = ANIM_RECORDS       ; 0-6 the rows' icons, 7-16 the category strip
+TITLE_WINDOW = WINDOW_0
+LIST_WINDOW = WINDOW_1
+DESC_WINDOW = WINDOW_2
+; ANIM_RECORDS: 0-6 the rows' icons, 7-16 the category strip
 
 ; ---- The screen ----------------------------------------------------------------------------------------
 PAGE_MONEY = 8              ; Menu.page: the categories, in the order of the tables at the end
@@ -177,10 +177,10 @@ cheat_menu_hook:
     and.w #PAD_L|PAD_R
     cmp.w #PAD_L|PAD_R
     bne cm_hook_released
-    lda.l COMBO_HELD
+    lda.l Rows.combo_held
     bne cm_hook_tick
     lda.w #1
-    sta.l COMBO_HELD
+    sta.l Rows.combo_held
     lda.l WRAM+SCREEN_BRIGHTNESS        ; open only on a fully lit screen
     and.w #$00FF
     cmp.w #BRIGHTNESS_FULL
@@ -192,16 +192,13 @@ cheat_menu_hook:
     bra cm_hook_tick
 cm_hook_released:
     lda.w #$0000
-    sta.l COMBO_HELD
+    sta.l Rows.combo_held
 cm_hook_tick:
     jml per_frame_field_tick            ; its rtl returns to the field loop
 
 ; The screen: the world paused, a full-screen menu entered, the loop, left again.
 cheat_menu_screen:
-    phb
-    pea.w DB_LOW_MIRROR
-    plb
-    plb
+    %push_db(DB_LOW_MIRROR)
     jsl cutscene_pause_activate
     lda.w #BOY
     sta.w RING_CALLER
@@ -347,7 +344,7 @@ cm_init_tab:
     lda.w Menu.i
     cmp.w #!PAGES
     bcc cm_init_tab
-    lda.l SAVED_PAGE
+    lda.l Rows.saved_page
     cmp.w #!PAGES
     bcc cm_init_page
     lda.w #$0000
@@ -574,8 +571,8 @@ cm_scroll_on:
     ldy.w #Rows.slot
     lda.w #SHIFT_WORDS-1                 ; every row but one moves
     mvn WRAM_BANK,WRAM_BANK
-    ldx.w #RECORDS+ANIM_RECORD_SIZE
-    ldy.w #RECORDS
+    ldx.w #ANIM_RECORDS+ANIM_RECORD_SIZE
+    ldy.w #ANIM_RECORDS
     lda.w #SHIFT_RECORDS-1
     mvn WRAM_BANK,WRAM_BANK
     ldx.w #Menu.icon_type+2
@@ -602,8 +599,8 @@ cm_scroll_back:
     ldy.w #Rows.slot+SHIFT_WORDS+1
     lda.w #SHIFT_WORDS-1
     mvp WRAM_BANK,WRAM_BANK
-    ldx.w #RECORDS+SHIFT_RECORDS-1
-    ldy.w #RECORDS+SHIFT_RECORDS+ANIM_RECORD_SIZE-1
+    ldx.w #ANIM_RECORDS+SHIFT_RECORDS-1
+    ldy.w #ANIM_RECORDS+SHIFT_RECORDS+ANIM_RECORD_SIZE-1
     lda.w #SHIFT_RECORDS-1
     mvp WRAM_BANK,WRAM_BANK
     ldx.w #Menu.icon_type+SHIFT_WORDS-1
@@ -855,7 +852,7 @@ cm_all_row:
 ; A new category: first the title with an empty list and description, all in one vertical blank, then row by row.
 cm_page_enter:
     lda.w Menu.page
-    sta.l SAVED_PAGE
+    sta.l Rows.saved_page
     stz.w Menu.row
     stz.w Menu.top
     jsl wait_for_nmi
@@ -1523,7 +1520,7 @@ cm_record_init:
     asl a
     asl a
     clc
-    adc.w #RECORDS
+    adc.w #ANIM_RECORDS
     sta.w Menu.t3
     ldx.w Menu.t0
     lda.l RING_ITEM_POINTERS,x
@@ -1560,7 +1557,7 @@ cm_record_draw:
     asl a
     asl a
     clc
-    adc.w #RECORDS
+    adc.w #ANIM_RECORDS
     sta.w Menu.t3
     tay
     lda.w Menu.t1
@@ -2199,13 +2196,13 @@ cm_boy_level_store:
     jsr.w cm_triple
     lda.l BOY_XP_TABLE,x
     sta.l WRAM+BOY_XP
-    lda.l BOY_XP_TABLE+2,x
+    lda.l BOY_XP_TABLE+Xp.high,x
     and.w #$00FF
     sta.l WRAM+BOY_XP+2
-    lda.l BOY_XP_TABLE+3,x
+    lda.l BOY_XP_TABLE+XP_SIZE,x
     sta.l WRAM+Boy.xp_required
     sep #$20
-    lda.l BOY_XP_TABLE+5,x
+    lda.l BOY_XP_TABLE+XP_SIZE+Xp.high,x
     sta.l WRAM+Boy.xp_required+2
     rep #$20
     jsr.w cm_rebuild
@@ -2222,13 +2219,13 @@ cm_dog_level_store:
     jsr.w cm_triple
     lda.l DOG_XP_TABLE,x
     sta.l WRAM+DOG_XP
-    lda.l DOG_XP_TABLE+2,x
+    lda.l DOG_XP_TABLE+Xp.high,x
     and.w #$00FF
     sta.l WRAM+DOG_XP+2
-    lda.l DOG_XP_TABLE+3,x
+    lda.l DOG_XP_TABLE+XP_SIZE,x
     sta.l WRAM+Dog.xp_required
     sep #$20
-    lda.l DOG_XP_TABLE+5,x
+    lda.l DOG_XP_TABLE+XP_SIZE+Xp.high,x
     sta.l WRAM+Dog.xp_required+2
     lda.w Menu.value
     cmp.b #TOP_LEVEL                    ; the Dog's table has no entry past it

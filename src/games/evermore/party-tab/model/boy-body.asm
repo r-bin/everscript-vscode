@@ -17,7 +17,9 @@ struct Body BODY_RAM
     .step: skip 2           ; which of them
     .pose: skip 2           ; the pose drawn
     .slid: skip 2           ; not 0: this swing has been through the attack's poses once
-endstruct                   ; ends at BODY_RAM_END
+    .end:
+endstruct
+assert Body.end <= BODY_RAM_END, "Body runs past BODY_RAM_END"
 
 ; A body in this bank (body_prehistoria and the others, after the code):
 struct BodyRecord 0
@@ -41,6 +43,7 @@ PER_FACING = WALK_STEP+2
 FACING_COUNT = 4
 PICTURES = BodyRecord.poses+(FACING_COUNT*PER_FACING) ; then the pictures: Character.picture's word, Character.picture2's
 SECOND_PICTURE = 2
+PICTURE_SIZE = 4        ; a picture entry: two words
 
 ; Replaces the call of entity_sprite_depth where a character is drawn ($8F:C6C7). Y = the character.
 body_draw:
@@ -127,7 +130,7 @@ body_bank:
     sta.w Character.picture2+1,y
     lda.w Body.pose
     and.w #PICTURE
-    asl a
+    asl a               ; ·PICTURE_SIZE
     asl a
     adc.w Body.at
     tax

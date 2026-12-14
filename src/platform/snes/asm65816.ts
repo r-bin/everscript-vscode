@@ -10,7 +10,7 @@
  * `endstruct` (values `Name.field`), and expressions of numbers ($hex, %bin, decimal), labels, `!DEFINE`s, parentheses,
  * unary `~`/`+`/`-` and + - * / << >> & | ^, statements joined by ` : ` on one line, and Asar's text macros
  * (`macro name(a, b)` ... `endmacro`, called `%name(x, y)`; `expandMacros`, with a library of definitions from the
- * includes). Not supported: sublabels, incsrc/incbin, `while`. Hardware fact only (no game in here).
+ * includes); `assert` lines are left to Asar. Not supported: sublabels, incsrc/incbin, `while`. Hardware fact only (no game in here).
  *
  * Sizes never depend on label values (every operand's width comes from its text), so a file is measured once and
  * encoded once all labels are known (`measure` → `encode`), wherever it is placed.
@@ -238,6 +238,7 @@ export function measure(file: string, text: string, errors: AsmError[]): Measure
             if (f[2]) struct.at += `+(${f[2].trim()})`;
             return;
         }
+        if (/^assert\b/i.test(s)) return;     // Asar checks it when it assembles the export
         while ((m = LINE_LABEL_RE.exec(s))) {
             if (out.labels.has(m[1])) err(`label ${m[1]} defined twice`);
             out.labels.set(m[1], out.length);

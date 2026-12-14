@@ -78,6 +78,7 @@ FREEZE_DOG = $0002
 ; ---- Rings, scripts, sounds ------------------------------------------------------------------------
 RING_BOY = $0002            ; RING_REQUESTS: the Boy's ring menus
 RING_DOG = $0004            ; the Dog's
+BOTH_RINGS = RING_BOY|RING_DOG ; eor a ring with it: the other character's
 RING_OPEN = $0001           ; RING_FLAGS: a ring menu is open
 SLOT_RUNS = $0002           ; ScriptSlot.state: a new or running script
 SLOT_WAITS_FOR_BOX = $0008  ; waits until its box is left (in the game only the desert's wind)
@@ -222,6 +223,11 @@ CURRENCY_NAMES = $8F8704    ; by 3·currency: a long pointer
 CURRENCY_PICTURES = $CC3C56 ; 7-byte sprite records
 BOY_XP_TABLE = $8C8BD0      ; by 3·(level-1): the experience at that level, then for the next one (24 bits each)
 DOG_XP_TABLE = $8C8CFC
+struct Xp 0                 ; an entry: the experience a level starts at, 24 bits
+    .low: skip 2
+    .high: skip 1
+endstruct
+XP_SIZE = 3                 ; the next level's entry follows
 SOUND_CURSOR = $0003        ; play_sound: a menu cursor moves
 SOUND_CONFIRM = $0012       ; ... a choice is made
 RING_BIT0 = $0001           ; RING_REQUESTS bit 0: its meaning is not known yet (the cheat menu does not open then)

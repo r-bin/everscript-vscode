@@ -50,6 +50,9 @@ WINDOW_MAP = $7FC800        ; the frame layer's map, 32 × 32 words, which the w
 NUMBER_TEXT = $2FF4         ; the game's buffer for a number printed as text (CURRENCY_FORMATTED_STRING_BUF)
 WINDOWS = $034D             ; the game's text windows: Window records, the first three WINDOW_SIZE apart (WINDOW_DESCRIPTOR_n)
 WINDOW_SIZE = 44
+WINDOW_0 = WINDOWS          ; the first three
+WINDOW_1 = WINDOWS+WINDOW_SIZE
+WINDOW_2 = WINDOWS+(2*WINDOW_SIZE)
 ; A text window (dialogue_format_and_append_line prints into one, Y = its address). Fields as the cheat menu and the
 ; game's option screens use them; the ones named by offset are set as those screens set them, their meaning unknown.
 struct Window 0

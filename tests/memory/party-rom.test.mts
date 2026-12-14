@@ -277,7 +277,7 @@ test('every combination of the two-player parts assembles, and a part left out l
         const on = new Set<string>(PARTS.filter((_: string, i: number) => m & (1 << i))), text: string = selectBlocks(ASM.twoPlayers, on);
         const symbols = new Map<string, number>(ASM.shared);
         tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
-        assembleSource('two-players.asm', text, 0x819d00, symbols, ASM.game);
+        assembleSource('two-players.asm', text, 0x819d00, symbols, ASM.game, ASM.library);
         for (const [part, name] of Object.entries(mark)) if (!on.has(part)) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `${name} without ${part}`);
     }
     assert.throws(() => selectBlocks('if A\nnop', new Set()), /without endif/);

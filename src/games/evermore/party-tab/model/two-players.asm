@@ -30,7 +30,6 @@ PLAYERS = PLAYER_1|PLAYER_2 ; eor a player with it: the other one
 if PARTNER|LOOT
 RULE_ROW = 4            ; a rule table: a row per player, a word per character
 endif
-BOTH_RINGS = RING_BOY|RING_DOG ; eor a ring with it: the other character's
 ; What the partner's ring button does while both play (a word per character, from the Party tab's rules)
 PARTNER_NOTHING = 0
 PARTNER_WHO_PRESSED = 1 ; it opens the partner's ring, steered by who pressed it
@@ -66,7 +65,9 @@ endif
     .busy_slots: skip 2     ; partner_acts: script slots in use
     .partner_ctx: skip 2    ; partner_acts: the partner's player
     skip 2                  ; unused
-endstruct                   ; ends at BODY_RAM, another feature's
+    .end:
+endstruct
+assert Two.end == BODY_RAM, "Two runs into BODY_RAM"
 ; What the two players do on the field: step-on boxes, handing over, walking on.
 struct Field BODY_RAM_END
     .latch: skip 4          ; STEP_BOX of the Boy and of the Dog, while both play
@@ -84,7 +85,9 @@ if AI
 else
     skip 2                  ; unused
 endif
-endstruct                   ; ends at OUR_RAM_END
+    .end:
+endstruct
+assert Field.end <= OUR_RAM_END, "Field runs past OUR_RAM_END"
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS ; a word per script slot, indexed by the slot's own address
 
 HOLD_TO_LEAVE = 60      ; frames the join button is held to leave
@@ -102,10 +105,7 @@ SLOTS_SPARE = 5         ; script slots player actions leave free (the game has n
 
 ; Replaces the pad read at $80:847A. Y is kept; returns A = PAD_UNUSED, as the code it replaces.
 nmi_pads:
-    phb
-    pea.w DB_WRAM
-    plb
-    plb
+    %push_db(DB_WRAM)
     lda.w Two.busy
     beq pads_read
     lda.w PAD_UNUSED
@@ -585,10 +585,7 @@ ring_stays:
 
 ; The change itself. Replaces `jsl joypad_acknowledge_or_clear_buttons` (uses up the buttons A) at $8E:AE79: the menu may come with its player.
 ring_handed:
-    phb
-    pea.w DB_WRAM
-    plb
-    plb
+    %push_db(DB_WRAM)
     trb.w PAD_UNUSED
     jsr partner_ring
     cmp.w #PARTNER_STEERS
@@ -628,10 +625,7 @@ ring_no_request:
 
 ; Replaces the two calls that open a ring ($8E:E520, $8E:E53F): its buttons are the asker's.
 ring_open:
-    phb
-    pea.w DB_WRAM
-    plb
-    plb
+    %push_db(DB_WRAM)
     lda.w RING_CALLER
     cmp.w #DOG
     beq ring_open_dog
@@ -656,10 +650,7 @@ room_enter:
     sta.l WRAM+Field.armed
     sta.l WRAM+Field.armed+2
 ctx_none:               ; Two.ctx 0, every register kept, any DB
-    phb
-    pea.w DB_WRAM
-    plb
-    plb
+    %push_db(DB_WRAM)
     pha
     stz.w Two.busy
     lda.w #0
@@ -840,10 +831,7 @@ endif
 ; "Put this character in control" (opcode $98), A = whom: the camera goes there, and the script goes
 ; on as nobody's, so that `active` is the one it asked for.
 script_control:
-    phb
-    pea.w DB_WRAM
-    plb
-    plb
+    %push_db(DB_WRAM)
     cmp.w LEADER
     beq script_controls
     jsl character_swap_palette_flash_and_camera_retarget
@@ -1177,10 +1165,7 @@ latch_loaded:
 
 ; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426).
 field_pads:
-    phb
-    pea.w DB_WRAM
-    plb
-    plb
+    %push_db(DB_WRAM)
     lda.w SCRIPT_BUSY
     bne pads_vanilla    ; a wait inside a script: its pad stays
     lda.w LEADER
