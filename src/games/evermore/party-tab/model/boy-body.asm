@@ -10,12 +10,14 @@
 !BODY_BANK = ACT_COLORS-(ACT_COLORS&$FFFF) ; the bank this code and the bodies lie in
 SWING = 4               ; the poses of an attack, whatever the detail (boy-body.ts)
 
-; Ours, in WRAM the game never touches
-BODY = OUR_RAM+$30
-KIND = OUR_RAM+$32            ; what he does: offset of its poses
-STEP = OUR_RAM+$34            ; which of them
-POSE = OUR_RAM+$36
-SLID = OUR_RAM+$38            ; not 0: this swing has been through the attack's poses once
+; Ours, in WRAM the game never touches (BODY_RAM, evermore.asm)
+struct Body BODY_RAM
+    .at: skip 2             ; this act's body (ACT_BODIES), then plus the facing's poses
+    .kind: skip 2           ; what he does: offset of its poses
+    .step: skip 2           ; which of them
+    .pose: skip 2           ; the pose drawn
+    .slid: skip 2           ; not 0: this swing has been through the attack's poses once
+endstruct                   ; ends at BODY_RAM_END
 
 ; A body in this bank: +0 palette, +2 how many standing poses, +4 how many walking ones, +6 and +8
 ; picture banks (high byte, as the bank word is read one byte low), +10 a byte per pose, then the poses.
@@ -48,7 +50,7 @@ body_picture:           ; a new picture of the Boy: the script went one step on
     ldx.w DOG_FORM_INDEX
     lda.l ACT_BODIES,x
     beq body_drawn
-    sta.w BODY
+    sta.w Body.at
     tax
     lda.w Character.action,y
     bit.w #ACT_HURT
@@ -74,48 +76,48 @@ body_hurt:
     ldx.w #1
     lda.w #HURT
 body_kind:              ; A = first pose, X = how many
-    cmp.w KIND
+    cmp.w Body.kind
     beq body_goes_on
-    sta.w KIND
-    stz.w STEP
+    sta.w Body.kind
+    stz.w Body.step
     bra body_pose
 body_goes_on:
-    inc.w STEP
-    cpx.w STEP
+    inc.w Body.step
+    cpx.w Body.step
     beq body_again
     bcs body_pose
 body_again:
-    stz.w STEP
-    inc.w SLID
+    stz.w Body.step
+    inc.w Body.slid
 body_pose:
     lda.w Character.facing,y
     and.w #FACE_MASK
     tax
     lda.l FACINGS,x
     clc
-    adc.w KIND
-    adc.w STEP
-    adc.w BODY
+    adc.w Body.kind
+    adc.w Body.step
+    adc.w Body.at
     tax
     lda.l !BODY_BANK+POSES,x
-    sta.w POSE
+    sta.w Body.pose
     and.w #SECOND_BANK
     beq body_bank
     lda.w #2            ; its bank word is the next one
 body_bank:
     clc
-    adc.w BODY
+    adc.w Body.at
     tax
     lda.l !BODY_BANK+BANKS,x
     sta.w Character.picture+1,y ; the bank, as the high byte of the word one below it
-    ldx.w BODY
+    ldx.w Body.at
     lda.l !BODY_BANK+BANKS,x
     sta.w Character.picture2+1,y
-    lda.w POSE
+    lda.w Body.pose
     and.w #PICTURE
     asl a
     asl a
-    adc.w BODY
+    adc.w Body.at
     tax
     lda.l !BODY_BANK+PICTURES,x
     sta.w Character.picture,y
@@ -136,13 +138,13 @@ body_tick:
     and.w #ACT_ATTACK|ACT_HURT|ACT_CAST ; attacking, and neither hurt nor casting
     cmp.w #ACT_ATTACK
     beq body_swings
-    stz.w SLID
+    stz.w Body.slid
 body_ticked:
     jml entity_anim_frame_advance_step
 body_swings:
-    lda.w SLID
+    lda.w Body.slid
     bne body_ticked
-    lda.w KIND
+    lda.w Body.kind
     cmp.w #ATTACKS      ; not drawn attacking yet
     bne body_ticked
     lda.w Character.flags,y
@@ -151,15 +153,15 @@ body_swings:
     ldx.w DOG_FORM_INDEX
     lda.l ACT_BODIES,x
     beq body_ticked
-    sta.w BODY
+    sta.w Body.at
     lda.w Character.facing,y
     sta.b ARG2
     and.w #FACE_MASK
     tax
     lda.l FACINGS,x
     clc
-    adc.w STEP
-    adc.w BODY
+    adc.w Body.step
+    adc.w Body.at
     tax
     lda.l !BODY_BANK+POSES+STEPS,x
     and.w #$00FF
@@ -197,21 +199,21 @@ walk_moves:
     ldx.w DOG_FORM_INDEX
     lda.l ACT_BODIES,x
     beq walk_none
-    sta.w BODY
+    sta.w Body.at
     lda.w Character.facing,y
     and.w #FACE_MASK
     tax
     lda.l FACINGS,x
     clc
-    adc.w BODY
-    sta.w BODY
+    adc.w Body.at
+    sta.w Body.at
     lda.w Character.action,y
     and.w #ACT_RUN      ; running: RUN_STEP, the byte after WALK_STEP
     lsr a
     lsr a
     lsr a
     clc
-    adc.w BODY
+    adc.w Body.at
     tax
     lda.l !BODY_BANK+POSES+WALK_STEP,x
     and.w #$00FF

@@ -31,7 +31,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: "Each player's buttons reach the game",
         why: 'The game reads pad 1 in about sixty places and nothing else. Instead of changing all of them, the two words '
-            + 'they read (PAD_HELD held, PAD_UNUSED newly pressed) are filled with the pad of whoever acts right now (CTX): the '
+            + 'they read (PAD_HELD held, PAD_UNUSED newly pressed) are filled with the pad of whoever acts right now (Two.ctx): the '
             + "player of the character being moved, the player who opened a menu or started a script. These hooks are "
             + 'where the pads come in and where the game decides who acts.',
         hooks: [

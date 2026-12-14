@@ -17,7 +17,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `model/rom.ts` writes tables and constants in place and checks what it replaces. Its only new code is `boy-body.asm` and `two-players.asm`, in ROM no recording reads (`model/patch.ts`);
   never take a `BANK*_PAD_*` knowledge entry as free space without checking the CDL (many are live code). What it leaves out is
   said by a note with `play: false`: change `rom.ts` and `assess.ts` together.
-- `two-players.asm`: no reader of the pad changes; code that acts for somebody switches `CTX` and puts it back. A new hook goes into
+- `two-players.asm`: no reader of the pad changes; code that acts for somebody switches `Two.ctx` and puts it back. A new hook goes into
   `HOOK_GROUPS` (with the bytes it replaces, under the goal it serves, and in words: why here, when, what the game did, what now)
   and into `docs/2p/two-player-mode.md`. Nothing from other two-player patches (rule 1).
   Code not every setup runs is a part (`if NAME` block, `PARTS`/`partsOf`, its hooks marked): the Vanilla rule set builds the core alone.

@@ -35,7 +35,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
 
 ## The two-player code (`two-players.asm`)
 
-- The game's pad words `$0EC6` and `$0104` hold the pad of whoever acts (`CTX`). Do not patch readers; switch `CTX` with
+- The game's pad words `$0EC6` and `$0104` hold the pad of whoever acts (`Two.ctx`). Do not patch readers; switch `Two.ctx` with
   `set_ctx` around the code that acts, and put the old value back.
 - Set `BUSY` while you change the words yourself: the NMI fires in the middle.
 - Entry state: A/X/Y 16 bits, direct page 0. Know the data bank at your hook: `DB=7E` routines need `phb : pea $7E7E : plb : plb`.

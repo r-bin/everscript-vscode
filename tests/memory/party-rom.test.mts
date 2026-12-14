@@ -325,7 +325,7 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     for (const word of ['AI1', 'LAYOUT', 'LEASH', 'LOOT_RULE', 'PARTNER_RING', 'hand_over', 'on_screen', 'operand_boy', 'body', 'bodies', 'touch', 'FIRST_IS_DOG', 'if NAME'])
         assert.ok(!new RegExp(`\\b${word}\\b`, 'i').test(text), `no ${word} in the vanilla export`);
     assert.ok(!text.includes(';;'), 'nor the notes on the source');
-    assert.ok(text.split('\n').length < 1250, `short (${text.split('\n').length} lines)`);
+    assert.ok(text.split('\n').length < 1300, `short (${text.split('\n').length} lines)`);
     assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'and it rebuilds the ROM');
 }
 
