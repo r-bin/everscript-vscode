@@ -116,7 +116,8 @@ byte: say so and propose the small way (hook the one place, read the game's byte
 
 - `bra $C10020` with a number assembles the number's low byte as the distance: branch to a name (`site+$2F`).
 - A label cannot be set to a code label (`a = b_label`, error `label_cross_assignment`; a struct field is fine): use a
-  place setting (`!X_AT+$1234`), a value-only name, or a define (`!BANK = LABEL-(LABEL&$FFFF)`).
+  define (`!play_holds_next = cheat_menu_cheat_menu_hook`, the export's way for another feature's label; the code
+  then reads `jml !play_holds_next`), a value-only name, or `!BANK = LABEL-(LABEL&$FFFF)`.
 - Math is left to right (xkas style, with a deprecation warning): parenthesize every mixed expression,
   `WINDOW_MAP+((ROW*32)*2)`; a define that starts with `(` reads as indirect addressing.
 - Defines are text: one used in a struct (`skip !ROWS*2`) must come before it.

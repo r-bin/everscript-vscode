@@ -179,7 +179,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.doesNotMatch(text, /\nLAYOUT:/, 'and only those the code reads');
     assert.match(text, /\n!JOIN_BUTTON = PAD_START /, 'a one-word rule is a setting, by name');
     assert.match(text, /in per_frame_field_tick\+\$8, was: jsl joypad_sequence_matcher\norg per_frame_field_tick\+\$8    ; \$8E:E426\n/, 'hooks say where they are, by our names');
-    assert.match(text, /\nif !CHEAT_MENU\n    play_holds_next = !CHEAT_MENU_AT/, 'the held extras chain to the cheat menu only when it is in');
+    assert.match(text, /\nif !CHEAT_MENU\n    !play_holds_next = cheat_menu_cheat_menu_hook /, 'the held extras chain to the cheat menu by its label, only when it is in');
     assert.match(text, /\n;     asar party\.asm rom\.sfc\n/, "Asar writes the checksum");
     assert.doesNotMatch(text, /Other changed bytes/, 'every byte is told');
     const apply = (edit: (t: string) => string, which = files) => {

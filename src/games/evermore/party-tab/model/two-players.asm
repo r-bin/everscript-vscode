@@ -1049,8 +1049,8 @@ is_jump_far:
     cmp.w #JUMP
     rts
 
-; Carry set: the character Y stands in a step-on box; Field.box = its script. The boxes are six bytes, in 16-pixel
-; cells: top, left, bottom, right (both exclusive), script. Keeps X and Y. DB=7E.
+; Carry set: the character Y stands in a step-on box; Field.box = its script. The boxes are StepBox records, in
+; 16-pixel cells. Y walks a record field by field; a test that fails skips the rest of it. Keeps X and Y. DB=7E.
 find_box:
     lda.w Character.x,y
     lsr a
@@ -1068,7 +1068,7 @@ find_box:
     clc
     adc.w ROOM_ORIGIN_Y
     sta.b POINT_Y
-    lda.w STEP_BOXES
+    lda.w STEP_BOXES            ; the 24-bit pointer, as two overlapping words
     sta.b LONG_PTR
     lda.w STEP_BOXES+1
     sta.b LONG_PTR+1
@@ -1079,36 +1079,36 @@ box_next:
     cpy.w STEP_BOXES_END
     bcs box_none
     lda.b POINT_Y
-    cmp.b [LONG_PTR],y
-    bcc box_6
+    cmp.b [LONG_PTR],y          ; StepBox.top
+    bcc box_failed_top
     iny
     lda.b POINT_X
-    cmp.b [LONG_PTR],y
-    bcc box_5
+    cmp.b [LONG_PTR],y          ; StepBox.left
+    bcc box_failed_left
     iny
     lda.b POINT_Y
-    cmp.b [LONG_PTR],y
-    bcs box_4
+    cmp.b [LONG_PTR],y          ; StepBox.bottom
+    bcs box_failed_bottom
     iny
     lda.b POINT_X
-    cmp.b [LONG_PTR],y
-    bcs box_3
+    cmp.b [LONG_PTR],y          ; StepBox.right
+    bcs box_failed_right
     rep #$20
     iny
-    lda.b [LONG_PTR],y
+    lda.b [LONG_PTR],y          ; StepBox.script
     sta.w Field.box
     ply
     sec
     rts
-box_6:
+box_failed_top:                 ; Y at the field that failed: on to the next StepBox
     iny
-box_5:
+box_failed_left:
     iny
-box_4:
+box_failed_bottom:
     iny
-box_3:
+box_failed_right:
     iny
-    iny
+    iny                         ; past StepBox.script
     iny
     bra box_next
 box_none:
@@ -1117,7 +1117,7 @@ box_none:
     clc
     rts
 
-; Carry set: a script waits until Field.box is left (slot state 8; in the game only the desert's wind). Keeps X and Y.
+; Carry set: a script waits until Field.box is left (SLOT_WAITS_FOR_BOX; in the game only the desert's wind). Keeps X and Y.
 box_waited_for:
     phx
     ldx.w #SCRIPT_SLOTS

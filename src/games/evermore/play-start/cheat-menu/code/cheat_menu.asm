@@ -96,6 +96,7 @@ LIST_H = 16
 LIST_ROW = 7                ; its first tile on screen
 LIST_COLUMN = 3
 SLOT_BYTES = 32             ; a slot: two tile rows
+SLOT_MASK = $000F           ; Menu.target_slot's slot number (the list window has fewer than 16)
 NAME_X = 20                 ; where a row's name and its value start, in pixels
 VALUE_X = 150
 DESC_PIXELS = WINDOW_PIXELS+$1F00
@@ -175,6 +176,7 @@ MONEY_MAX = 999999
 MONEY_STEP = 100
 HP_STEP = 10
 PARTY_ROWS = 4              ; the Boy's level and HP, the Dog's
+PARTY_DOG_ROW = 2           ; the Dog's first row
 REPEAT_FIRST = 15           ; frames before a held direction repeats
 REPEAT_EVERY = 5            ; ... and between repeats
 
@@ -1046,7 +1048,7 @@ cm_put_row_upload:
 ; A = the offset of slot Menu.target_slot in column Menu.column of the list window's buffer: 256 bytes a column, 32 a slot
 cm_tile_offset:
     lda.w Menu.target_slot
-    and.w #$000F
+    and.w #SLOT_MASK
     asl a
     asl a
     asl a
@@ -1157,7 +1159,7 @@ cm_row_grey:
     tsb.w LIST_WINDOW+Window.flags
 cm_row_name:
     lda.w Menu.target_slot
-    and.w #$000F
+    and.w #SLOT_MASK
     asl a
     asl a
     asl a
@@ -2261,7 +2263,7 @@ cm_party_name:
 cm_party_icon:
     lda.w #RING_ITEM_ARMOR              ; a vest for the Boy, a collar for the Dog
     ldx.w Menu.entry
-    cpx.w #2                            ; rows 0-1: the Boy's
+    cpx.w #PARTY_DOG_ROW                ; the rows before: the Boy's
     bcc cm_party_icon_set
     lda.w #RING_ITEM_COLLAR
 cm_party_icon_set:

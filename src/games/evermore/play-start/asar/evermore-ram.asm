@@ -197,7 +197,16 @@ ROOM_ORIGIN_X = $0F86       ; the room's origin, in trigger cells
 ROOM_ORIGIN_Y = $0F88
 STEP_DITHER = $0F36         ; 0, 3, 1, 2 by turns: a step of n moves n / 4 pixels on average (STEP_DITHER_COUNTER)
 STEP_BOXES_END = $1062      ; the end of the room's step-on boxes (an offset from STEP_BOXES)
-STEP_BOXES = $1064          ; a 24-bit pointer to them: six bytes each
+STEP_BOXES = $1064          ; a 24-bit pointer to them: StepBox records
+; A step-on box: its edges in 16-pixel trigger cells (bottom and right exclusive), and its script.
+struct StepBox 0
+    .top: skip 1
+    .left: skip 1
+    .bottom: skip 1
+    .right: skip 1
+    .script: skip 2
+endstruct
+STEP_BOX_SIZE = 6
 FORM_WALK = $1445           ; the walk animation of the Dog's form
 WEAPON_LOADED = $1434       ; the weapon whose palette and pictures are loaded
 

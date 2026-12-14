@@ -259,7 +259,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     };
 
     /** A source's names from outside: the builder's layout, other features' code (by their places), game names to names.asm. */
-    const outsideNames = (p: PatchPiece, s: PieceSource): string[] => {
+    const outsideNames = (p: PatchPiece, s: PieceSource, asDefine: Set<string>): string[] => {
         const lines: string[] = [];
         for (const [n, v] of Object.entries(s.symbols).sort((a, b) => a[1] - b[1])) {
             if (tableAt.get(v) === n || defined.get(n) === v) continue;
@@ -268,7 +268,9 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             if (rel && owner && owner !== p.feature) {
                 const alt = s.otherwise?.[n];
                 if (alt === undefined) { lines.push(`assert !${owner}, "${p.title} needs ${featureName(owner)}"`, `${n} = ${rel}${label ? `    ; ${label}` : ''}`); continue; }
-                lines.push(`if !${owner}`, `    ${n} = ${rel}${label ? `    ; ${label}, in ${featureName(owner)}` : ''}`, 'else', `    ${n} = ${named(alt) ?? bus(alt)}`, 'endif');
+                // By the other feature's label: a define, since Asar sets no name from a code label.
+                if (label) { asDefine.add(n); lines.push(`if !${owner}`, `    !${n} = ${label}    ; in ${featureName(owner)}`, 'else', `    !${n} = ${named(alt) ?? bus(alt)}`, 'endif'); continue; }
+                lines.push(`if !${owner}`, `    ${n} = ${rel}`, 'else', `    ${n} = ${named(alt) ?? bus(alt)}`, 'endif');
             } else if (rel) lines.push(`${n} = ${rel}`);
             else {
                 // A game routine by its name (names.asm holds values only, which Asar lets a name take).
@@ -285,12 +287,16 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const s = p.source!;
         const ns = spaceOf(s.file), labels = Object.entries(s.labels).sort((a, b) => a[1] - b[1]);
         out(`;   from ${s.file}`, `namespace ${ns}`);
-        const names = outsideNames(p, s);
+        const asDefine = new Set<string>(), names = outsideNames(p, s, asDefine);
         if (names.length) out('; The builder\'s layout, and what the code takes from other features:', ...names, '');
         // The player's choices: a setting each, in the line under its label (`holds_flags:` / `dw 0` becomes
         // `dw !HOLDS_FLAGS`); written over the label after the code when the source has no such line.
         const asm = s.assembled ?? p.bytes, set = new Uint8Array(p.bytes.length), over: string[] = [];
         let text = s.text.replace(/\s+$/, ''), moved = false;
+        for (const n of asDefine) text = text.split('\n').map((l) => {
+            const c = l.indexOf(';'), code = c < 0 ? l : l.slice(0, c);
+            return code.replace(new RegExp(`(?<![\\w.!])${n}(?!\\w)`, 'g'), `!${n}`) + (c < 0 ? '' : l.slice(c));
+        }).join('\n');
         for (const [l, told] of Object.entries(s.settings ?? {})) {
             const at = s.labels[l], k = labels.findIndex(([n]) => n === l);
             if (at === undefined) continue;
