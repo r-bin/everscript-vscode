@@ -17,6 +17,11 @@ In the Everscript project:
 - Source assembly files live in `patches/*.asm` (e.g. `hotkeys.asm`, `scale_enemies.asm`, `five_status_effects_fix.asm`).
 - Assembly patches are referenced in Everscript via the `#patch("name")` directive.
 - The utility `everscript/ips2asar.py` (sibling repo) can also disassemble binary IPS patches back into clean, commented Asar assembly files.
+- **Style and quality:** a hand-written patch is judged by the `asar-export` skill's scorecard (R1-R7) and reviewed
+  by the `asar-reviewer` persona. In short: names, not numbers (`lda.w Character[0].hp` through a WRAM struct, not
+  `lda $7E4E8B`); generic addresses, structs and script-command macros in the shared includes, not the patch; script
+  bytes as `%write_word(...)`-style commands, never a `db` wall. The bare numbers in the example below are for the
+  CPU lesson only.
 
 ---
 

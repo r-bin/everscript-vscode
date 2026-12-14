@@ -108,6 +108,6 @@ Canonical files: `.agents/skills/<name>/SKILL.md` (Claude Code reads them throug
   `sample-playbacks`, `ghidra-analysis`, `snes-asm-asar-patching`, `asar-export`, `recomp`, `reference-emulators`, `replay-testing`
 
 Personas (`.agents/agents/`, `.claude/agents` for Claude Code): `everscript-plugin-builder`,
-`mechanics-modeler`, `re-curator`, `wram-curator`, `decomp-curator`, `project-auditor`, `emulator-debugger`, `open-evermore-modder`, `context-compressor`
+`mechanics-modeler`, `re-curator`, `wram-curator`, `decomp-curator`, `project-auditor`, `asar-reviewer`, `emulator-debugger`, `open-evermore-modder`, `context-compressor`
 (merges and archives docs and AI files losslessly; archive: `docs/archive/README.md`).
 
