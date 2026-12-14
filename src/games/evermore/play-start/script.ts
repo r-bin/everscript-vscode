@@ -28,6 +28,10 @@ function constant(v: number): number[] {
 export const writeWord = (address: Named, v: Named, why?: string): ScriptCommand =>
     ({ bytes: [0x18, ...word(value(address) - SCRIPT_VARS), 0x84, ...word(value(v))], line: line('write_word', [text(address), text(v)], why) });
 
+/** `write_words`: `count` words from `address` each become `v` (a `write_word` each). */
+export const writeWords = (address: Named, count: Named, v: Named, why?: string): ScriptCommand =>
+    ({ bytes: Array.from({ length: value(count) }, (_, k) => writeWord(value(address) + 2 * k, v).bytes).flat(), line: line('write_words', [text(address), text(count), text(v)], why) });
+
 /** `attribute_bit`: the Boy or the Dog gets the switch `selector` (opcode $A9). */
 export const attributeBit = (who: 'boy' | 'dog', selector: Named, why?: string): ScriptCommand =>
     ({ bytes: [0xa9, who === 'boy' ? 0xd0 : 0xd1, ...constant(value(selector))], line: line('attribute_bit', [who === 'boy' ? 'EXPR_BOY' : 'EXPR_DOG', text(selector)], why) });

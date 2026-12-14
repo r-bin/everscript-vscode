@@ -15,7 +15,7 @@ import { EMPTY_ROM, word } from './patch';
 import { putTwoPlayers } from './two-players';
 import { applyPlay, START_ROOMS, writeStart } from '../../play-start';
 import type { CheatMenu, PlayPick } from '../../play-start';
-import { attributeBit, writeWord } from '../../play-start/script';
+import { attributeBit, writeWord, writeWords } from '../../play-start/script';
 import type { ScriptCommand } from '../../play-start/script';
 
 /** Button masks in the order of the pad register ($4218). */
@@ -105,8 +105,8 @@ function testKit(): ScriptCommand[] {
         writeWord([0x0ad2, 'ALCHEMY_RING'], [0x1e0c, '(FORMULA_CURE*2)|((FORMULA_FLASH*2)<<8)'], 'the alchemy ring: 2·formula a byte'),
         writeWord([0x0ad4, 'ALCHEMY_RING+2'], [0xff24, '(FORMULA_HEAL*2)|(RING_SLOT_EMPTY<<8)']),
     ];
-    for (let k = 0; k < 8; k += 2) out.push(writeWord([0x2315 + k, k ? `CONSUMABLES+${k}` : 'CONSUMABLES'], 0x0202, k ? undefined : 'two of each consumable'));
-    for (let k = 0; k < 0x16; k += 2) out.push(writeWord([0x22ff + k, k ? `INGREDIENTS+${k}` : 'INGREDIENTS'], 0x1414, k ? undefined : 'twenty of each ingredient'));
+    out.push(writeWords([0x2315, 'CONSUMABLES'], [4, 'CONSUMABLE_COUNT/2'], [0x0202, '2|(2<<8)'], 'two of each consumable (a byte each)'));
+    out.push(writeWords([0x22ff, 'INGREDIENTS'], [11, 'INGREDIENT_COUNT/2'], [0x1414, '20|(20<<8)'], 'twenty of each ingredient'));
     return [...out, attributeBit('boy', [0x14, 'ATTR_INVINCIBLE'], 'the Boy and the Dog take no damage'), attributeBit('dog', [0x14, 'ATTR_INVINCIBLE'])];
 }
 

@@ -40,6 +40,15 @@ macro write_word(address, value)
     db $18 : dw <address>-SCRIPT_VARS : db $84 : dw <value>
 endmacro
 
+; write_words: `count` words from `address` each become `value` (a write_word a word).
+macro write_words(address, count, value)
+    !write_words_i #= 0
+    while !write_words_i < <count>
+        %write_word(<address>+(!write_words_i*2), <value>)
+        !write_words_i #= !write_words_i+1
+    endwhile
+endmacro
+
 ; attribute_bit: `who` (EXPR_BOY, EXPR_DOG) gets the on/off switch `selector` (ATTR_*) (opcode $A9).
 macro attribute_bit(who, selector)
     db $A9, <who>

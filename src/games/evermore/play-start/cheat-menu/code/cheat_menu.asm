@@ -207,6 +207,8 @@ cm_hook_tick:
     jml per_frame_field_tick            ; its rtl returns to the field loop
 
 ; The enter / leave sequence of the game's own full-screen option screens (ring_option_alchemy, without the ring).
+; The game's screens each make these calls themselves (no shared routine is known), so this one does too, in the same
+; order (docs/disassembly/ui/full-screen-menus.md). Leaving rebuilds the field; nothing of it is saved.
 cheat_menu_screen:
     phb
     pea.w DB_LOW_MIRROR
