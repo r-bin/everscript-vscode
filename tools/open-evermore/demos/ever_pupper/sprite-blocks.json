@@ -2250,24 +2250,6 @@
       "..FFFFFFFFFFFFFF",
       ".....FFFFFFFFFFF"
     ],
-    "dog/dog_block_act0_sniff_west_ai_1_right": [
-      "EE55EE866CEE....",
-      "555436668E62E...",
-      "55536666E86E....",
-      "77344668EEE.....",
-      "8865466CE.......",
-      "7866666ED.......",
-      "BE76766EC.......",
-      "CCEE7667EC......",
-      "DE..EE768ED.....",
-      ".....E68EC......",
-      ".....E68ED......",
-      "....E88ECE......",
-      "FFFE668EE.......",
-      "FFFFEEEFFFF.....",
-      "FFFFFFFFFF......",
-      "FFFFFFF........."
-    ],
     "dog/dog_block_act0_sniff_west_ai_2_left": [
       ".........EEE55EE",
       ".......EE6663555",
@@ -2285,24 +2267,6 @@
       "EEEE9EFFEEEFFFFF",
       ".FFFFFFFFFFFFFFF",
       "....FFFFFFFFFFFF"
-    ],
-    "dog/dog_block_act0_sniff_west_ai_2_right": [
-      "E55EE866CE.E....",
-      "55436668E2EE....",
-      "5536666E68E.....",
-      "7344668E6E......",
-      "865466CE........",
-      "866666ED........",
-      "E76766EC........",
-      "EE7667EC........",
-      "..EE768ED.......",
-      "....E68EC.......",
-      "....E68ED.......",
-      "...E88ECE.......",
-      "FFE668EE........",
-      "FFFEEEFFFF......",
-      "FFFFFFFFF.......",
-      "FFFFFF.........."
     ],
     "dog/dog_block_act0_walk_north_ai_0_bot": [
       "...E88EE8C99E...",

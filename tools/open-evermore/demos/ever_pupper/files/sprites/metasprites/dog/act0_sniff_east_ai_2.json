@@ -11,7 +11,7 @@
       "flip_x": true
     },
     {
-      "block": "dog/dog_block_act0_sniff_west_ai_2_right",
+      "block": "dog/dog_block_act0_sniff_west_ai_0_right",
       "size": 16,
       "x": -16,
       "y": -12,
