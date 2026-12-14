@@ -44,6 +44,7 @@ FACING_COUNT = 4
 PICTURES = BodyRecord.poses+(FACING_COUNT*PER_FACING) ; then the pictures: Character.picture's word, Character.picture2's
 SECOND_PICTURE = 2
 PICTURE_SIZE = 4        ; a picture entry: two words
+assert PICTURE_SIZE == 4, "the picture lookup shifts by two for ·PICTURE_SIZE"
 
 ; Replaces the call of entity_sprite_depth where a character is drawn ($8F:C6C7). Y = the character.
 body_draw:

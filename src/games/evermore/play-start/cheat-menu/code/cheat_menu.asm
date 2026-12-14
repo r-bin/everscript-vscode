@@ -80,6 +80,7 @@ PAGE_PARTY = 9
 BAZOOKA_ROW = WEAPON_COUNT-1            ; the weapons' last row
 SHIFT_WORDS = (!ROWS-1)*2   ; a scroll moves every row but one: of a word a row
 SHIFT_RECORDS = (!ROWS-1)*ANIM_RECORD_SIZE ; of a record a row
+assert ANIM_RECORD_SIZE == 16, "cm_record_init and cm_record_draw shift by four for ·ANIM_RECORD_SIZE"
 
 ; The windows' letters are drawn into pixel buffers in bank $7F (TILE_2BPP_BYTES a tile), then uploaded to VRAM.
 TITLE_PIXELS = WINDOW_PIXELS
@@ -132,7 +133,9 @@ ATTR_BUTTONS = OAM_TOP|(BUTTON_SLOT<<1)
 ATTR_STILL = OAM_TOP|(STILL_SLOT<<1)
 ATTR_RECORD = OAM_TOP       ; an animation record adds its own palette (AnimRecord.attributes)
 CURSOR_X = 15               ; the cursor left of the selected row
-LIST_Y = 60                 ; ... of the first one; 16 pixels a row
+LIST_Y = 60                 ; ... of the first one
+ROW_HEIGHT = 16             ; pixels a row
+assert ROW_HEIGHT == 16, "cm_draw shifts by four for ·ROW_HEIGHT"
 ICON_X = 32                 ; a row's icon
 ICON_Y = 62
 HINT_Y = 12                 ; the button hints right of the title
@@ -1205,7 +1208,7 @@ cm_draw:
     lda.w Menu.row
     sec
     sbc.w Menu.top
-    asl a
+    asl a               ; ·ROW_HEIGHT
     asl a
     asl a
     asl a
@@ -1364,7 +1367,7 @@ cm_draw_icons_done:
 
 ; A = record number, Menu.t0 = ring item id: start its icon animation and give it its palette's attributes.
 cm_record_init:
-    asl a
+    asl a               ; ·ANIM_RECORD_SIZE
     asl a
     asl a
     asl a
@@ -1401,7 +1404,7 @@ cm_record_found:
 
 ; A = record number, Menu.t1 = x, Menu.t2 = y
 cm_record_draw:
-    asl a
+    asl a               ; ·ANIM_RECORD_SIZE
     asl a
     asl a
     asl a

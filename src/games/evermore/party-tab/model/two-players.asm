@@ -1031,6 +1031,8 @@ is_jump_far:
 
 ; Carry set: the character Y stands in a step-on box; Field.box = its script. The boxes are StepBox records, in
 ; 16-pixel cells. Y walks a record field by field; a test that fails skips the rest of it. Keeps X and Y. DB=7E.
+; The game's own search (step_on_trigger_search) starts the box's script at once; this only finds the box, so
+; each character's latch can decide first whether it starts.
 find_box:
     lda.w Character.x,y
     lsr a
