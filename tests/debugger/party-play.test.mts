@@ -252,7 +252,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     run(70, 0, MASK.start); run(10);
     assert.strictEqual(word(P2), 0, 'holding it leaves');
     run(5, MASK.x); run(60);
-    assert.deepStrictEqual([word(CTX), word(OWNER)], [2, BOY], "with the AI as the partner, X opens the partner's menu");
+    assert.deepStrictEqual([word(CTX), word(OWNER)], [0, BOY], "with the AI as the partner, X opens the partner's menu; alone, the game's own pad steers it");
     const partner = (rule: string, rings = 'role') => {
         const s = preset('coop');
         Object.assign(s.rules, { partner: rule, rings });

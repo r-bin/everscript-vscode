@@ -53,7 +53,7 @@ test('a feature under a switch: settings at the top, hooks by name, code from it
     assert.deepStrictEqual(b.features.map((f: { id: string }) => f.id), ['MOD']);
     assert.ok(b.pieces.every((p: { feature?: string }) => p.feature === 'MOD'));
     const files = asarPatch(input(b), 'mod'), text: string = files[0].text;
-    assert.deepStrictEqual(files.map((f: { path: string }) => f.path), ['mod.asm', 'include/hirom.asm', 'include/game.asm', 'include/names.asm']);
+    assert.deepStrictEqual(files.map((f: { path: string }) => f.path), ['mod.asm', 'include/hirom.asm', 'include/names.asm'], 'game.asm goes out: nothing uses GAME_WORD');
     assert.match(text, /^; Test mod\n/);
     assert.match(text, /;   - The mod: a new tick before the game's    \(!MOD\)\n/, 'the header lists what it does');
     assert.match(text, /\n!MOD = 1 +; The mod\n/);
@@ -61,11 +61,11 @@ test('a feature under a switch: settings at the top, hooks by name, code from it
     assert.match(text, /\n!MOD_AT = !FREE +; The mod\n/, 'one place setting per feature');
     assert.match(text, /\n!FAST = 1 +; 1: fast\.\n/, 'a one-word table is a setting');
     assert.match(text, /\n!FLAG = 5 +; how much\n/, 'a word the build sets is a setting');
-    assert.match(text, /\nincsrc "include\/game\.asm"\n/);
+    assert.doesNotMatch(text, /include\/game\.asm/, "an include nothing uses stays out");
     assert.match(text, /\nif !MOD\n    %hirom_grow\(\$D0, \$DF, \$00\)\nendif\n/, 'the ROM grows only for the features that use the new part');
     assert.match(text, /\nif !MOD\n[^]*\nendif    ; The mod\n/);
     assert.match(text, /;   in game_loop, was: jsl game_tick : nop #2\norg game_loop    ; \$C0:8000\n    jml mod_new_tick\n    bra game_loop\+\$16\n/, 'a branch goes to a name, never a bare number');
-    assert.match(text, /org !MOD_AT    ; \$D0:0000\nnamespace mod\nTABLE_LEN = 2\nnew_tick:/, 'the source as written; game_tick comes from names.asm');
+    assert.match(text, /org !MOD_AT    ; \$D0:0000 with the settings as exported\nnamespace mod\nTABLE_LEN = 2\nnew_tick:/, 'the source as written; game_tick comes from names.asm');
     assert.match(text, /\nflag:\n    dw !FLAG\n/, "a setting goes in its own line under the label");
     assert.doesNotMatch(text, /org flag/);
     assert.doesNotMatch(text, /SPEED = /, 'a table the patch names is not defined twice');
@@ -73,7 +73,7 @@ test('a feature under a switch: settings at the top, hooks by name, code from it
     assert.match(text, /\n!MOD_END = !FREE_END +; The mod must not pass it\n[^]*\nwarnpc !MOD_END\n/);
     assert.match(text, /Other changed bytes \(1 places/);
     assert.match(text, /org \$C04000\n    db \$42\n/);
-    assert.match(files[3].text, /\ngame_loop = \$C08000\ngame_tick = \$C09000\n/, 'names.asm defines the names the patch uses');
+    assert.match(files[2].text, /\ngame_loop = \$C08000\ngame_tick = \$C09000\n/, 'names.asm defines the names the patch uses');
 });
 
 /** The patch's files in a fresh folder, applied to `base` with Asar; returns the ROM. */

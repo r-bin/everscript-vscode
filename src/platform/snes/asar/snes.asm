@@ -7,6 +7,17 @@ JOY1L = $004218             ; pad 1 as the auto-read left it, a word (JOY1L, JOY
 JOY2L = $00421A             ; pad 2, the same
 JOYSER_PAD1 = $0001         ; JOYSER0 read as a word: a pad is plugged into port 1
 JOYSER_PAD2 = $0100         ; ... into port 2
+; pad2_read: <dest> = pad 2's auto-read word when pads are plugged into both ports, else 0 (a lone pad in port 2 is
+; not a second player). A 16 bits, a DB that reaches <dest>; branches to <done>, which the caller puts right after.
+macro pad2_read(dest, done)
+    stz.w <dest>
+    lda.l JOYSER0
+    and.w #JOYSER_PAD1|JOYSER_PAD2
+    cmp.w #JOYSER_PAD1|JOYSER_PAD2
+    bne <done>
+    lda.l JOY2L
+    sta.w <dest>
+endmacro
 
 ; The buttons in an auto-read pad word (JOY1L): one bit each.
 PAD_B = $8000
@@ -25,6 +36,7 @@ PAD_DPAD = $0F00            ; any direction
 
 ; ---- Picture ----------------------------------------------------------------------------------------
 BRIGHTNESS_FULL = $0F       ; INIDISP ($2100) bits 0-3: the screen fully lit
+INIDISP_FORCED_BLANK = $80  ; INIDISP bit 7: the screen is off
 TILE_2BPP_BYTES = 16        ; an 8 × 8 tile of 2 bits a pixel
 
 ; The data bank: kept on the stack, then set to `banks` (a bank twice, $7E7E), as pea puts a word; plb restores it.

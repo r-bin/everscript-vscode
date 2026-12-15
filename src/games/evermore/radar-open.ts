@@ -34,18 +34,18 @@ type RoomNode = NonNullable<typeof radar.roomTree>[number];
 async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): Promise<void> {
     const context = radar.context!;
     /** Play for the Forest, World and Party tabs: stage `rom` in the extension's storage and open it in the emulator panel. */
-    const playRom = (rom: Uint8Array, name: string): string => {
+    const playRom = (rom: Uint8Array, name: string, pads?: number): string => {
         let dir = context.globalStorageUri ? context.globalStorageUri.fsPath : require('os').tmpdir();
         try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = require('os').tmpdir(); }
         const filePath = path.join(dir, name + '.sfc');
         fs.writeFileSync(filePath, rom);
         const dataUrl = 'data:application/octet-stream;base64,' + Buffer.from(rom).toString('base64');
-        require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
+        require('../../core/emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor', pads });
         return filePath;
     };
     /** The Forest, World and Party tabs' Export button: play, or write an IPS or Asar patch / ROM into the extension's exports folder and open it. */
-    const deliverRom = (rom: Uint8Array, name: string, target: ExportTarget, asar?: Parameters<typeof exportBuiltRom>[0]['asar']): string => {
-        if (target === 'play') return playRom(rom, name);
+    const deliverRom = (rom: Uint8Array, name: string, target: ExportTarget, asar?: Parameters<typeof exportBuiltRom>[0]['asar'], pads?: number): string => {
+        if (target === 'play') return playRom(rom, name, pads);
         const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
         const base = romReaders.loadRomBuffer(ws, '');
         if (!base) throw new Error('No Secret of Evermore ROM is set up (Switch ROM).');

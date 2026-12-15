@@ -27,7 +27,7 @@ export function inFeature<T>(feature: PatchFeature, build: () => T): T {
         // In the order a builder gave (`featureOrder`), else as built.
         const rank = (id: string) => { const k = open!.order.indexOf(id); return k < 0 ? Infinity : k; };
         const after = open.features.findIndex((f) => rank(f.id) > rank(feature.id));
-        open.features.splice(after < 0 ? open.features.length : after, 0, feature);
+        open.features.splice(after < 0 ? open.features.length : after, 0, { ...feature });
     }
     const outer = open.feature;
     open.feature = feature.id;
@@ -40,6 +40,16 @@ export function inFeature<T>(feature: PatchFeature, build: () => T): T {
  */
 export function featureOrder(ids: readonly string[]): void {
     if (open) open.order = [...ids];
+}
+
+/** Declares the parts of the feature being built a reader may turn off (`PatchFeature.switches`), in reading order, and
+ *  what it always does (`PatchFeature.always`). */
+export function noteSwitches(switches: readonly { id: string; about: string }[], always: readonly string[] = [], limits: readonly string[] = []): void {
+    const f = open?.features.find((x) => x.id === open!.feature);
+    if (!f) return;
+    f.switches = [...(f.switches ?? []), ...switches.filter((sw) => !f.switches?.some((o) => o.id === sw.id))];
+    f.always = [...(f.always ?? []), ...always.filter((a) => !f.always?.includes(a))];
+    f.limits = [...(f.limits ?? []), ...limits.filter((a) => !f.limits?.includes(a))];
 }
 
 /** Notes one piece of the build, under the feature being built; nothing outside a journal. */

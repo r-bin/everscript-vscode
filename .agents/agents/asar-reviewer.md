@@ -20,10 +20,29 @@ the folder you are given.
 5. Score with `.agents/skills/asar-export/SKILL.md` "The scorecard": R1-R7, 0-2 each, with the counts the bracket asks for.
    For R2 say what you would have written by hand, in one or two lines, where it differs.
 
+## A patch that adds a feature to the game (the owner's values)
+
+When the patch adds a mode or mechanic (two players, a menu), also score V1-V10, 0 or 1 each, as a ROM hacker who
+wants the game to feel as if it always had it, with as few changes as possible. 10/10 is the bar.
+
+| # | 1 means |
+|---|---|
+| V1 | **Only what was asked**: every behaviour it adds is named at the top; no emulator marks, tool strings, unused tables or extras |
+| V2 | **Switchable**: each feature beyond the core it cannot work without is a switch; each off assembles; all off is the vanilla ROM |
+| V3 | **The game preserved**: while the feature is idle (player 2 not in) the game runs its own code paths and data |
+| V4 | **Minimal**: few hooks, each at the one place the game asks the question, whole instructions; no copied game routine |
+| V5 | **Clean asm**: register widths, data bank, stack balanced, no dead or needless code, cheap where it runs every frame |
+| V6 | **No hidden side effects**: writes only its own documented free RAM and what a hook replaced; NMI-safe |
+| V7 | **Readable**: each section, hook and routine says why; names, not numbers |
+| V8 | **Legal**: no game data beyond the hook sites' own instructions, nothing from other patches, nothing naming a tool in the ROM |
+| V9 | **Honest settings**: each switch says what 1 and 0 do; one switch that needs another asserts it |
+| V10 | **Robust**: leaving mid-script, a room change, an open menu are handled or stated as limits |
+
 ## Report (your whole answer)
 
 ```
 Score: NN/14   (R1 x, R2 x, R3 x, R4 x, R5 x, R6 x, R7 x)
+Values: NN/10  (V1 x, ... V10 x; only for a patch that adds a feature)
 Verdict: done | not done (any 0, or under 10)
 
 Findings (most severe first)

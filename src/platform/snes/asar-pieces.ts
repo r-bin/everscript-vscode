@@ -70,13 +70,19 @@ function decoded(bytes: readonly number[], mx: number | undefined): Decoded | { 
     return list;
 }
 
-/** Runs of `nop` as one `nop #n`, which Asar assembles to n nops. */
+/**
+ * Runs of `nop` as one `nop #n`, which Asar assembles to n nops. On lines (`sep` a newline), filler after a jump that
+ * never falls through says so: it only keeps the rest of the game's replaced instruction from reading as code.
+ */
 function joinNops(parts: string[], sep: string): string {
     const out: string[] = [];
     for (let i = 0; i < parts.length;) {
         let n = 0;
         while (parts[i + n] === 'nop') n++;
-        if (n > 1) { out.push(`nop #${n}`); i += n; } else out.push(parts[i++]);
+        if (!n) { out.push(parts[i++]); continue; }
+        const after = i > 0 && /^(bra|brl|jml|jmp|rtl|rts)\b/.test(parts[i - 1]) && sep === '\n';
+        out.push((n > 1 ? `nop #${n}` : 'nop') + (after ? '    ; not reached: fills the rest of the replaced code' : ''));
+        i += n;
     }
     return out.join(sep);
 }

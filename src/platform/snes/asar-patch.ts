@@ -50,6 +50,8 @@ export interface PatchPiece {
     value?: string;
     /** Data whose rows are the player's choices: each a setting at the top, which `lines` use as `!name`. */
     choices?: readonly { name: string; value: string; why: string }[];
+    /** A hook or data that only a switch of its feature puts in (`PatchFeature.switches`): the Asar condition, `!SWAP` or `!A || !B`. */
+    condition?: string;
 }
 export interface PieceSource {
     file: string;
@@ -67,6 +69,8 @@ export interface PieceSource {
     settings?: Record<string, string | { why: string; value: string }>;
     /** A symbol naming another feature's code, and its value when that feature is switched off. */
     otherwise?: Record<string, number>;
+    /** Defines the source reads (`!JOIN_BUTTON`, without the `!`): each a setting at the top, its value as Asar reads it. */
+    defines?: Record<string, { value: string; why: string }>;
 }
 /** What the player asked for, as one switch of the patch. */
 export interface PatchFeature {
@@ -77,6 +81,12 @@ export interface PatchFeature {
     about?: string;
     /** Why its new code cannot move (its tables hold addresses into itself): its place is checked, not free. */
     fixed?: string;
+    /** Its parts a reader may turn off, each a define the code's `if !ID` blocks and the pieces' `condition` read; all 1 as built. */
+    switches?: readonly { id: string; about: string }[];
+    /** What it always does while it is in, no switch for it (the core it cannot work without): the header names each. */
+    always?: readonly string[];
+    /** What it leaves open or has not been checked: the header's Limits. */
+    limits?: readonly string[];
 }
 /** Room for new code: a setting of the patch, and each feature's place is an offset in one. */
 export interface PatchSpace {
@@ -181,6 +191,8 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const setting = (group: string, line: string) => { const g = settings.find((s) => s.group === group) ?? settings[settings.push({ group, lines: [] }) - 1]; g.lines.push(line); };
     const pad = (s: string, n = 32) => s.padEnd(n - 1) + ' ';
     for (const g of groups) if (g.f) setting('What goes in: 1 puts a feature in, 0 leaves the game\'s own code and data there', `${pad(`!${g.f.id} = 1`)}; ${g.f.name}`);
+    for (const g of groups) for (const sw of g.f?.switches ?? [])
+        setting(`${g.f!.name}: its parts (1 in, 0 out; what is left still plays)`, `${pad(`!${sw.id} = 1`)}; ${sw.about}`);
     const usedSpaces = spaces.filter((s) => places.some((pl) => pl.space === s));
     for (const s of usedSpaces) {
         setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${s.name} = ${s.atName ?? bus(s.at)}`)}; ${s.about}`);
@@ -229,6 +241,11 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         else out(`    fillbyte $${hex(filler, 2)}`, `    org ${bus(first)}`, `    fill $${hex(rom.length - base.length, 6)}`);
         if (byPlace || when) out('endif');
         out('');
+    } else if (places.length) {
+        // The ROM keeps its size: a place moved past its end would leave an odd-sized file.
+        const end = bus(busOfFile(base.length));
+        for (const pl of places) out(`assert !${pl.define} < ${end}, "!${pl.define}: this patch does not grow the ROM; keep it below ${end}"`);
+        out('');
     }
     const was = (f: number): number => (f < base.length ? base[f] : filler ?? 0);
 
@@ -259,6 +276,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const later = overtaken.get(p);
         if (later) out(`;   ${featureName(later.feature!)} writes its own hook here later, which wins while !${later.feature} is 1.`);
         const site = named(p.at);
+        if (p.condition) out(`if ${p.condition}`);
         out(`org ${site ?? bus(p.at)}${site ? `    ; ${busColon(p.at)}` : ''}`);
         let rest = p.bytes;
         if (jump !== null) {
@@ -266,7 +284,11 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             rest = p.bytes.slice(4);
         }
         const at = p.at + p.bytes.length - rest.length;
-        if (rest.length) out(...(asInstructions(rest, at, p.mx, named) ?? dbRows(rest).map((r, i) => i ? r : `${r}    ; ${readable(rest, at, p.mx, nameAt, x.ramNameAt, x.valueAt)}`)));
+        let lines = rest.length ? asInstructions(rest, at, p.mx, named) ?? dbRows(rest).map((r, i) => i ? r : `${r}    ; ${readable(rest, at, p.mx, nameAt, x.ramNameAt, x.valueAt)}`) : [];
+        // After a jml the rest only fills what is left of the game's code (asInstructions says so after its own jumps).
+        if (jump !== null && p.bytes[0] === 0x5c) lines = lines.map((l) => (/^\s*nop\b(?!.*;)/.test(l) ? `${l}    ; not reached: fills the rest of the replaced code` : l));
+        if (lines.length) out(...lines);
+        if (p.condition) out('endif');
         out('');
         if (!later) mark(p);
     };
@@ -275,7 +297,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const outsideNames = (p: PatchPiece, s: PieceSource, asDefine: Set<string>): string[] => {
         const lines: string[] = [];
         for (const [n, v] of Object.entries(s.symbols).sort((a, b) => a[1] - b[1])) {
-            if (tableAt.get(v) === n || defined.get(n) === v) continue;
+            if (n.startsWith('!') || tableAt.get(v) === n || defined.get(n) === v) continue;
             if (x.gameName?.(n) === v && useName(n, v)) continue;
             const rel = relative(v), owner = placeOf(v)?.feature, label = target.get(v)?.name;
             if (rel && owner && owner !== p.feature) {
@@ -311,6 +333,11 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             const c = l.indexOf(';'), code = c < 0 ? l : l.slice(0, c);
             return code.replace(new RegExp(`(?<![\\w.!])${n}(?!\\w)`, 'g'), `!${n}`) + (c < 0 ? '' : l.slice(c));
         }).join('\n');
+        for (const [d, told] of Object.entries(s.defines ?? {})) {
+            if (!new RegExp(`!${d}(?!\\w)`).test(text)) continue;
+            const n = choice(p.feature, d, told.value, told.why);
+            if (n !== d) text = text.replace(new RegExp(`!${d}(?!\\w)`, 'g'), `!${n}`);
+        }
         for (const [l, told] of Object.entries(s.settings ?? {})) {
             const at = s.labels[l], k = labels.findIndex(([n]) => n === l);
             if (at === undefined) continue;
@@ -372,9 +399,12 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         rest.forEach((p, i) => {
             if (p.prelude) out(...p.prelude, '');
             head(p);
+            // The place is set whether or not the piece is in, so what follows lands right after what is.
             if (p.org) out(`${p.org}    ; ${busColon(p.at)}`);
-            else if (p.at !== pc) out(`org ${relative(p.at) ?? named(p.at) ?? bus(p.at)}${relative(p.at) || named(p.at) ? `    ; ${busColon(p.at)}` : ''}`);
+            else if (p.at !== pc) out(`org ${relative(p.at) ?? named(p.at) ?? bus(p.at)}${relative(p.at) ? `    ; ${busColon(p.at)} with the settings as exported` : named(p.at) ? `    ; ${busColon(p.at)}` : ''}`);
+            if (p.condition) out(`if ${p.condition}`);
             const ends = p.kind === 'code' && p.source ? codeLines(p) : (dataLines(p), true);
+            if (p.condition) out('endif');
             pc = ends ? p.at + p.bytes.length : null;
             mark(p);
             // The end of a run in a space: it must not run past it.
@@ -419,13 +449,29 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const switched = groups.filter((g) => g.f);
     if (switched.length) {
         top.push('; What it does (each is a switch under Settings):');
-        for (const g of switched) top.push(`;   - ${g.f!.name}${g.f!.about ? `: ${g.f!.about}` : ''}    (!${g.f!.id})`);
+        for (const g of switched) {
+            top.push(`;   - ${g.f!.name}${g.f!.about ? `: ${g.f!.about}` : ''}    (!${g.f!.id})`);
+            for (const a of g.f!.always ?? []) top.push(...commentWrap(a, '      · ').map((l) => l.replace(/^; /, ';')));
+            if (g.f!.switches?.length) top.push(`;     and its parts, each a switch: ${g.f!.switches.map((s) => `!${s.id}`).join(', ')}`);
+            if (g.f!.limits?.length) top.push(';     Limits:', ...g.f!.limits.flatMap((a) => commentWrap(a, '      · ').map((l) => l.replace(/^; /, ';'))));
+        }
         top.push(';');
     }
-    const files = includes.map((i) => i.file), grows = rom.length > base.length && !(base.length & 0xffff) && !(rom.length & 0xffff);
+    // An include goes in only when the patch, or another include that goes in, uses one of its names or macros.
+    const bodyText = body.join('\n'), namesOf = (t: string) => [...t.matchAll(/^\s*(?:struct\s+(\w+)|macro\s+(\w+)|(\w+)\s*=)/gm)].map((m) => m[2] ? `%${m[2]}(` : (m[1] ?? m[3]));
+    const usesAny = (text: string, names: string[]) => names.some((n) => (n.startsWith('%') ? text.includes(n) : new RegExp(`(?<![\\w!])${n}\\b`).test(text)));
+    let kept = [...includes];
+    for (let changed = true; changed;) {
+        changed = false;
+        for (const inc of kept) {
+            const others = [bodyText, ...kept.filter((k) => k !== inc).map((k) => k.text)].join('\n');
+            if (!usesAny(others, namesOf(inc.text))) { kept = kept.filter((k) => k !== inc); changed = true; break; }
+        }
+    }
+    const files = kept.map((i) => i.file), grows = rom.length > base.length && !(base.length & 0xffff) && !(rom.length & 0xffff);
     top.push(`; Applies to an unchanged ${x.baseName} ROM, with Asar 1.9 and the include folder beside this file:`,
         `;     asar ${standard ? '' : '--fix-checksum=off '}${stem}.asm rom.sfc`,
-        `; With the settings as exported it gives the ROM the tab built, byte for byte. ${standard ? 'Asar writes the header checksum.' : 'The builder wrote the header checksum (last section).'}`,
+        `; With the settings as exported it gives the same ROM as the build it was exported from, byte for byte. ${standard ? 'Asar writes the header checksum.' : 'The builder wrote the header checksum (last section).'}`,
         `; Hooks change the game's own code; everything they reach is new code or data in space the game leaves empty.`, '');
     if (settings.length) {
         top.push(BIG, '; Settings', BIG);
@@ -442,7 +488,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const result: AsarFile[] = [{ path: `${stem}.asm`, text: [...top, ...body].join('\n') + '\n' }];
     for (const [file, wanted] of [['hirom.asm', grows], ['colors.asm', colors]] as const)
         if (wanted) result.push({ path: `include/${file}`, text: readFileSync(join(sourceDir(__dirname), 'asar', file), 'utf8') });
-    for (const inc of includes) result.push({ path: `include/${inc.file}`, text: inc.text });
+    for (const inc of kept) result.push({ path: `include/${inc.file}`, text: inc.text });
     if (used.size) result.push({ path: 'include/names.asm', text: namesFile(used, x.baseName) });
     return result;
 }

@@ -49,12 +49,28 @@ The tab's rule set is a one-click reset preset + status indicator (no option is 
 
 ### Only the code a setup uses
 
-`two-players.asm` has a core (the pads, `CTX`, step-on areas, scripts, ring menus, join and leave) and parts in `if NAME` blocks
-that `two-players.ts` (`partsOf`) keeps only when the setup needs them; the rest, and the tables only it reads, never reach the ROM
-or its Asar export. Vanilla gets the core alone: 21 hooks and no rule table but `RING_RULE` and `JOIN_BUTTON`.
+`two-players.asm` has a core it cannot work without (both pads read, `CTX`, player 2 joins, each player drives the own character,
+one talk or check at a time), switches every build has, and parts only some setups have, all as Asar `if !NAME` blocks.
+`two-players.ts` (`SWITCHES`, `partsOf`) keeps the switches and the parts a setup needs; the rest, and the tables only it reads,
+never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!SWAP = 1`), so
+a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
+Vanilla gets the core and the six switches: 21 hooks, no rule table; the join button and the hold to leave are defines
+(`!JOIN_BUTTON = PAD_START`, `!LEAVE_FRAMES = 60`).
+
+| Switch (every build) | 0 leaves |
+|---|---|
+| `SWAP` (a tap of Start while in swaps) | A tap does nothing |
+| `LEAVE` (holding Start `LEAVE_FRAMES` leaves) | Player 2 stays in until power-off |
+| `CHARGE` (player 2 charges past 100 %; `$8F:CC77`) | Player 2's character stops at 100 %, as the AI partner does |
+| `OWN_RINGS` (a ring menu answers its opener; `$8E:A091`) | Both pads steer an open menu |
+| `OWN_SCRIPTS` (a script answers its starter, and *active* is that player's; `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
+| `P2_STEP_ON` (player 2 opens doors and step-on areas; `$8F:B06D`, `$8C:D05C`, `$8F:AD10`; needs `OWN_SCRIPTS`) | Only the leader, as in the game |
+
+`$90:8E90` (the room start) goes in with `OWN_SCRIPTS` or `P2_STEP_ON`.
 
 | Part | Kept when | Adds |
 |---|---|---|
+| `RINGS` | The ring rules differ from the game's, or `PARTNER` | `RING_RULE`: requests go to the ring it names (without it the game's own requests stand) |
 | `LAYOUT` | A pad's buttons differ from the game's | `LAYOUT`, `LAYOUT_CHANGED`; the translation around the control code |
 | `LEASH` | Off the screen: walk back | The on-screen test |
 | `CAMERA` | A button takes the camera | `CAMERA_BUTTON` |
@@ -145,13 +161,15 @@ Grouped by what they are for, as in `two-players.ts` (`HOOK_GROUPS`) and the Asa
 reason, when it runs, what the game did there and what happens now. Parts in brackets are in only when the setup needs them
 ([above](#only-the-code-a-setup-uses)).
 
-**Each player's buttons reach the game.** The pads come in at one place, and the game decides who acts at two more.
+**Each player's buttons reach the game.** The pads come in at two places in the NMI, and the game decides who acts at
+two more.
 
 | Address | When the game runs it | The game | Now |
 |---|---|---|---|
-| `$80:847A` | Every frame, in the NMI | Reads pad 1 into `$0EC6` and `$0104` | Reads both pads and fills the words for `CTX` |
+| `$80:847A` | Every frame, in the NMI, before the pad update | Updates `$0EC6` / `$0104` from pad 1 | Alone: the same. Both in: notes what the game used up for who acted, puts player 1's words back, and the game updates them itself; skipped (carry) while our code changes them |
+| `$80:84A0` | Every frame, in the NMI, the store | Stores pad 1's words | Also reads pad 2 into its own words; both in: keeps player 1's, then fills the game's words for `CTX` |
 | `$8E:E426` | Every field frame (joypad matcher: Select) | Select switches characters | Join, swap, leave, and Select per pad first |
-| `$8E:E520`, `$8E:E53F` | A ring menu opens (`$05A7`) | Pad 1 steers it | Who asked for it steers it |
+| `$8E:A091` (entry of the routine both ring openers call, `$8E:E520` and `$8E:E53F`) | A ring menu opens (`$05A7`) | Pad 1 steers it | Who asked for it steers it; then nobody acts |
 
 **Both characters are played.** Each question "is this the leader?" becomes "does a player move this one?".
 
@@ -165,7 +183,7 @@ running script when its 20 slots are full ([why-soe102-crashes.md](why-soe102-cr
 
 | Address | When | The game | Now |
 |---|---|---|---|
-| `$8F:CE49`, `$8F:CF7B` | B in the control code looks for a B-trigger (`$8F:AC84`) | Starts its script | Waits while the partner's script holds the partner, a text waits, or fewer than 6 slots are free |
+| `$8F:AC84` (entry; its callers are B in the control code, `$8F:CE49` and `$8F:CF7B`) | A played character presses B | Starts its script | Waits while the partner's script holds the partner, a text waits, or fewer than 6 slots are free |
 | `$8F:AC5D` | The talk code starts a character's script (`$8C:CE4D`) | Starts it | The same wait |
 
 **Doors and step-on areas work for both.** Either player may walk into a door; the script then means that player's
@@ -174,8 +192,10 @@ character, wherever the camera is.
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8F:B06D` | Every frame: the step-on area search | Asks for the leader | Asks for both, each with its own `$2429`; the script belongs to that player |
+| `$8F:AD10` | The search has found a box (X = its script) | Starts it unless latched | The same, except while the patch asks where a character stands: then it notes the box and leaves the search (`rtl` past its own return) |
 | `$8C:D05C` | A script waits until `$2429` changes (the desert's wind) | Until the leader left | Until neither is in there |
-| `$8E:E4F7`, `$8C:DB9C` | A room starts (entered, or loaded by a script) | Resets the room's state | Also: nobody acts; who lands in an area waits until leaving it once |
+| `$90:8E90` (entry of the per-room reset; callers `$8E:E4F7`, `$8C:DB9C`, `$8E:9898`) | A room starts (entered, loaded by a script, or drawn again after a full-screen ring menu) | Resets the room's state | Also: nobody acts; who lands in an area waits until leaving it once |
+| `$80:8CC9` (entry of the session start; calls at `$80:8C74`, `$80:B3A0`) | A new or a loaded game starts | Sets the session up | Player 2 is let go first and the game's words are player 1's pad again |
 
 **A script remembers who started it.** Its buttons stay its player's while the other walks on.
 
@@ -215,9 +235,9 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 
 | Where | What |
 |---|---|
-| `$7E:AE00–AE2D`, `$7E:AE3A–AE4F` | The mode's words; names and meaning at the top of the `.asm` (`AI1`, `$AE4E`: player 1's character handed to the AI) |
+| `$7E:AE00–AE2D`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
 | `$7E:B000–B62B` | A word per script slot (slot address + `$8704`): who started each script |
-| ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. It begins with the text `EVS:PADS=2`, which makes the built-in emulator switch on its second controller |
+| ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 
 Nothing is saved: after power-on player 2 presses Start again.
 

@@ -61,7 +61,7 @@ Dog hurts by touch; only a build whose Dog has a creature's body gets that chang
 | The Boy's colors with a body, per act (Custom) | Vanilla takes them from his weapon, at two places (armed, unarmed). Both now look them up by `DOG_FORM_INDEX`, the act; a new Dog form makes him choose again. A body's palette always wins; for Bad Boy, who is only the Boy in other colors (`BOY_RECOLORS`), a script's `WEAPON_PALETTE` (dark rooms) comes first |
 | Player 1's buttons | The two configuration tables and the masks inside the input code (`BUTTON_AT`) |
 | Locked rings | Their place in `RING_FLOWS` becomes the empty debug ring; with none left the ring button's mask is 0 |
-| Two players | Up to 2.4 KB in the same empty ROM and 26 hooks; only the parts the setup uses (Vanilla: 1.6 KB, 21 hooks; [two-player-mode.md](../../../../docs/2p/two-player-mode.md#only-the-code-a-setup-uses)). Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
+| Two players | Up to 2.4 KB in the same empty ROM and 26 hooks; only the parts the setup uses (Vanilla: the core and six switches, 21 hooks; [two-player-mode.md](../../../../docs/2p/two-player-mode.md#only-the-code-a-setup-uses)). Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
 | A second boy | The Boy's record and colors in the Dog's forms; stats, attack and sniffing stay the Dog's |
 
 Left out: players 3 and 4, Tar Skull and Salabog as the Boy (they are drawn in segments), the small portrait of another body, more rings for the Dog, Equipment or Call Beads locked

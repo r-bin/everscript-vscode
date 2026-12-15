@@ -20,7 +20,8 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `two-players.asm`: no reader of the pad changes; code that acts for somebody switches `Two.ctx` and puts it back. A new hook goes into
   `HOOK_GROUPS` (with the bytes it replaces, under the goal it serves, and in words: why here, when, what the game did, what now)
   and into `docs/2p/two-player-mode.md`. Nothing from other two-player patches (rule 1).
-  Code not every setup runs is a part (`if NAME` block, `PARTS`/`partsOf`, its hooks marked): the Vanilla rule set builds the core alone.
+  Code not every setup runs is a part (`if !NAME` block, `PARTS`/`partsOf`, its hooks marked); a core feature a reader may turn off is a switch
+  (`SWITCHES`): the Vanilla rule set builds the core and the switches, and its Asar export lets each be turned off.
 - Rule sets (`withRuleSet`, `settledRuleSet`) are non-locking presets + derived status: Vanilla resets to minimal 2P rules (camera follows P1 only), Default resets to convenience features (`Select` AI toggle, partner steers X, direction+Start walks on), and any manual edit derives `custom` without locking or hiding controls. Custom picked by hand (`customPicked`) stays and changes nothing.
 - A Boy's body: one for all acts while `boyOneBody` (default), else per act; set it only through `setMemberForm` / `withBoyOneBody`.
 - Character & Palette picking reuse `core/webview/ui/character-picker.*` (`UiCharacterPicker`, sorted strictly by character index, permanent `refresh` reset) and `core/webview/ui/palette-picker.*` (`UiPalettePicker`, Boy's 11 editable + 4 locked swatches, `refresh` reset).

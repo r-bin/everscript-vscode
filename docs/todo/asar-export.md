@@ -26,21 +26,42 @@ Done (v0.573.0, review 10/14 → 12 → 12 → 12 → 12, four fresh reviewers):
 own test runs alone); struct ends asserted; each feature's `_AT` / `_END`, and the ROM grows by where features sit
 (`!GROW`); table rows as settings (`!AI_BUTTON_P1`, `!PARTNER_RING_P1_BOY`); routine macros in the game layer
 (`%full_screen_routines`, `%window_open_routine`, `%sprite_draw_routine`, `%stats_rebuild_routine`,
-`%print_number_routine`, `%ring_item_name_routine`, `%step_box_find_routine`, `%flag_routines`) and helpers
+`%print_number_routine`, `%ring_item_name_routine`, `%flag_routines`; v0.574.0 dropped `%step_box_find_routine` for a hook in the game's own search) and helpers
 (`%long_ptr`, `%box_frame`, `%sprite_draw`, `%push_db`); shifts name their size and assert it.
 
 Each fresh reviewer takes the last two points somewhere else (R4, R5, R6 or R7), mostly "the next patch would copy
 this". Open, from the four reviews (scorecard R1-R7: `asar-export` skill, `asar-reviewer` persona):
 - One field-tick hook ($8E:E543) with a chain the cheat menu and the held extras both join (now two `org`s, the
   held extras choose their next hop by `if !CHEAT_MENU`). Changes bytes: needs the party-play emulator test.
-- Routine macros still to make: `follow_anchor` / `drop_target` (the AI takes / gives back a character),
-  `cm_record_init` / `cm_record_draw` (a ring item's icon in an AnimRecord), a script-slot loop (`partner_slot`, `box_slot`).
+- Routine macros still to make: `cm_record_init` / `cm_record_draw` (a ring item's icon in an AnimRecord), a script-slot loop (`partner_slot`, `box_slot`).
 - `cm_boy_level_store` / `cm_dog_level_store` are one routine twice (stats $4A apart).
-- Names: `ai_companion_boy+8` (the Boy's follow, the Dog's twin is named), `entity_set_flag_0040`,
-  `conditional_setup_hook`, `expression_sub_ops_54_5b`; picture banks `$CB<<8` by name; `BANK_WORD`, `FIELD_DOG`.
+- Names: `entity_set_flag_0040`, `conditional_setup_hook`, `expression_sub_ops_54_5b`; picture banks `$CB<<8` by name; `BANK_WORD`, `FIELD_DOG`.
 - The PARTNER_RING settings are numbers (the names PARTNER_STEERS ... live inside the namespace, after the tables).
 - The game layer names the patches' own WRAM split (OUR_RAM / BODY_RAM); docs/ and spec.ts pointers in the includes.
 - `was:` lines name immediates only when the builder gives the text.
+- The game layer's macros call routines a patch's names.asm ships only when the patch uses them: an unused macro
+  does not assemble from that folder alone (review 4, v0.574.0).
+
+Done (v0.574.0, the two-player export as a **vanilla-mode patch**, owner's brief: minimal changes, every internal
+feature a switch at the top, no unknown effects; reviews R 11 → 12 → 13/14, values V1-V10 3 → 7 → 9/10): `if !NAME`
+switches in the source (SWAP, LEAVE, CHARGE, OWN_RINGS, OWN_SCRIPTS, CHIME, P2_STEP_ON, and the setup's parts), the
+ROM marker for a second pad dropped (Play passes `pads: 2`), the NMI split into pads_in / pads_out with the lock only
+around word swaps, the step-on search asked in place ($8F:AD10) instead of copied, hooks at routine entries instead
+of call-site pairs (ring menu, B search, per-room reset incl. its third caller $8E:9898), the session start lets
+player 2 go, Limits in the header, unused includes left out, filler after jumps marked "not reached",
+`%pad2_read`, `%ai_anchor_routine`, `%ai_release_routine`; the talk routine renamed from evidence
+(`talk_to_entity_in_front`).
+Review 6 (fresh reviewer): values 10/10, R 11/14 (R2 1, R4 1, R6 1). Open from it:
+- R2: step_plays repeats the game's step-on gate per character (CHAR_HELD, CELL_TRIGGER, NO_BOX); reuse
+  leader_step_on_test through a trampoline per character. `JUMP = 32` guesses "put there by a door or a script":
+  take the game's own placement signal, or document the heuristic and what it misses.
+- R4: the no-grow assert prints `$F00000`, not FOURTH_MB; name the camera-on-Dog sub-op entry ($8C:EF5C) and give
+  conditional_setup_hook its real name (the ring-menu runner).
+- R6: camera_switch and stop_charging as game-layer routine macros; a platform `%push_db_of(label)`; the game layer
+  names this patch's RAM split (OUR_RAM / BODY_RAM, struct names) and should give only free ranges.
+- Small: room_enter stores after a game routine without `rep #$20`; Two.away has four explanations (one name);
+  set_ctx's pha/pla; Asar prints `label_not_found 'actor'` before the OWN_SCRIPTS assert; a line that Two/Field
+  rely on the boot clearing that WRAM (docs/unused-wram.md); a load and a game over with two players unplayed.
 
 Checks: `tests/tools/asar-patch.test.mts` (unit), the Party round trip with every switch off in `tests/memory/party-rom.test.mts`.
 For each builder above, add the same round trip and read the export back before calling it done.

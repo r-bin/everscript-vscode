@@ -12,7 +12,6 @@ const { readDogForms } = require('../../dist/games/evermore/sprites/dog-forms');
 const { busU16 } = require('../../dist/platform');
 const { ruleTables } = require('../../dist/games/evermore/party-tab/model/two-players');
 const { MASK } = require('../../dist/games/evermore/party-tab/model/rom');
-const { wantsTwoPads } = require('../../dist/core/emulator/gamepad');
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
 const path = require('../../dist/games').romPath('evermore');
@@ -70,7 +69,6 @@ test('every preset builds in every act; a ROM with other code there is refused',
         const { rom: out, report } = buildPartyRom(rom, p.make(), act, ASM);
         assert.strictEqual(out.length, rom.length);
         assert.strictEqual(report.start?.act ?? 0, act);
-        assert.strictEqual(wantsTwoPads(out), report.players === 2, p.id);
     }
     const other = rom.slice();
     other[BUTTON_AT.sniff & 0x3fffff] ^= 1;
@@ -81,7 +79,6 @@ test('two players: the hooks go in, and code somebody changed is refused', { ski
     const { rom: out, report } = buildPartyRom(rom, preset('coop'), null, ASM);
     assert.strictEqual(report.players, 2);
     assert.strictEqual(out[0x00847a], 0x22, 'the pad read calls ours');
-    assert.ok(!wantsTwoPads(rom));
     const other = rom.slice();
     other[0x0fd05e] ^= 1;
     assert.throws(() => buildPartyRom(other, preset('coop'), null, ASM), /unchanged US ROM/);
@@ -170,7 +167,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.deepStrictEqual(features.map((f: { id: string }) => f.id), ['TWO_PLAYERS', 'BUTTONS', 'LOCKED_RINGS', 'BOY_BODY', 'DOG_BODY', 'START', 'SKIP_INTRO', 'CHEAT_MENU', 'HOLDS'],
         "in reading order (featureOrder); no touch damage: the Dog's bodies are his own");
     assert.match(text, /\n; ---- Each player's buttons reach the game -+\n; The game reads pad 1/, 'hooks stand in groups, each explained once');
-    assert.match(text, /\n; To nmi_pads\n;   Why here: .*\n;   When: .*\n;   The game: .*\n;   Now: /, 'and each hook says why here, when, what the game did and what now');
+    assert.match(text, /\n; To pads_in\n;   Why here: .*\n;   When: .*\n;   The game: .*\n;   Now: /, 'and each hook says why here, when, what the game did and what now');
     assert.match(text, /\n; To party_tick \(as above\)\n/, 'sites that share their words tell them once');
     assert.match(text, /\n!TWO_PLAYERS = 1 +; Two players\n/, 'every feature is a switch');
     assert.match(text, /\n!TWO_PLAYERS_AT = !FREE_SPACE +; Two players\n/, 'and a place in the free space');
@@ -193,7 +190,10 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.ok(Buffer.from(apply((t) => t)).equals(Buffer.from(out)));
     const ids = [...text.matchAll(/^!(\w+) = 1 +; /gm)].map((m) => m[1]);
     vanillaExport(apply, rom);
-    for (const id of ids) apply((t) => t.replace(`!${id} = 1 `, `!${id} = 0 `));
+    // A switch off takes off what needs it (the asserts in two-players.asm), and the rest still assembles.
+    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON'], RINGS: ['PARTNER'], LOOT: ['TWO_BOYS'] };
+    for (const id of ids) apply((t) => [id, ...(needs[id] ?? [])].reduce((u, k) => u.replace(`!${k} = 1 `, `!${k} = 0 `), t));
+    assert.throws(() => apply((t) => t.replace('!OWN_SCRIPTS = 1 ', '!OWN_SCRIPTS = 0 ')), /P2_STEP_ON needs OWN_SCRIPTS/, 'a switch that another needs says so');
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));
     assert.ok(Buffer.from(none).equals(Buffer.from(rom)), 'every switch off: the unchanged ROM');
     colorsExport(apply);
@@ -268,19 +268,38 @@ test("pink Raptor on P1: custom Boy body + 15-color palette in $90:AD0B without 
     assert.deepStrictEqual(gotSecondBoy, vanillaBoy, 'Second Boy keeps vanilla Boy colors');
 });
 
-test('every combination of the two-player parts assembles, and a part left out leaves nothing behind', () => {
+test('every combination of the two-player parts and switches assembles, and a part left out leaves nothing behind', () => {
     const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
-    const { PARTS } = require('../../dist/games/evermore/party-tab/model/two-players');
-    const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON', 'JOIN_BUTTON'];
-    const mark: Record<string, string> = { AI: 'AI1', LEASH: 'on_screen', WALK_ON: 'hand_over', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy' };
-    for (let m = 0; m < 1 << PARTS.length; m++) {
-        const on = new Set<string>(PARTS.filter((_: string, i: number) => m & (1 << i))), text: string = selectBlocks(ASM.twoPlayers, on);
-        const symbols = new Map<string, number>(ASM.shared);
+    const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
+    const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
+    const mark: Record<string, string> = { AI: 'AI1', LEASH: 'on_screen', WALK_ON: 'hand_over', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request' };
+    const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
+    // What two-players.asm asserts: a switch some other one needs.
+    const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'));
+    const build = (on: Set<string>) => {
+        const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>(ASM.shared);
         tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
+        symbols.set('!JOIN_BUTTON', 0x1000);
+        symbols.set('!LEAVE_FRAMES', 60);
+        symbols.set('!SLOTS_SPARE', 5);
         assembleSource('two-players.asm', text, 0x819d00, symbols, ASM.game, ASM.library);
+        return text;
+    };
+    for (let m = 0; m < 1 << PARTS.length; m++) {
+        const on = new Set<string>([...core, ...PARTS.filter((_: string, i: number) => m & (1 << i))]);
+        if (!valid(on)) continue;
+        const text = build(on);
         for (const [part, name] of Object.entries(mark)) if (!on.has(part)) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `${name} without ${part}`);
     }
-    assert.throws(() => selectBlocks('if A\nnop', new Set()), /without endif/);
+    for (let m = 0; m < 1 << core.length; m++) for (const parts of [[], PARTS]) {
+        const on = new Set<string>([...core.filter((_, i) => m & (1 << i)), ...parts]);
+        if (valid(on)) build(on);
+    }
+    // The export keeps a switch the build has, by only the names it has; a block of none goes, its else stays.
+    const src = 'if !A || !B\nnop\nelse\nclc\nendif\nif !B\nsec\nelse\nrts\nendif';
+    assert.strictEqual(selectBlocks(src, new Set(['A']), true), 'if !A\nnop\nelse\nclc\nendif\nrts');
+    assert.strictEqual(selectBlocks(src, new Set(['A'])), 'nop\nrts');
+    assert.throws(() => selectBlocks('if !A\nnop', new Set()), /without endif/);
 });
 
 test("a body's run: its walk times the Boy's run over his walk; no running keeps the walk", { skip }, () => {
@@ -325,7 +344,7 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     for (const word of ['AI1', 'LAYOUT', 'LEASH', 'LOOT_RULE', 'PARTNER_RING', 'hand_over', 'on_screen', 'operand_boy', 'body', 'bodies', 'touch', 'FIRST_IS_DOG', 'if NAME'])
         assert.ok(!new RegExp(`\\b${word}\\b`, 'i').test(text), `no ${word} in the vanilla export`);
     assert.ok(!text.includes(';;'), 'nor the notes on the source');
-    assert.ok(text.split('\n').length < 1300, `short (${text.split('\n').length} lines)`);
+    assert.ok(text.split('\n').length < 1350, `short (${text.split('\n').length} lines)`);
     assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'and it rebuilds the ROM');
 }
 

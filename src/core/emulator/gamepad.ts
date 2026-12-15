@@ -9,7 +9,6 @@
 // ('a<axis>+' / 'a<axis>-') or a hat direction ('h<axis>up' ...), and the cross is also read from the
 // left stick and from any hat, always. getGamepads() can throw (a permissions policy): then no pad.
 
-import { TWO_PADS_MARK } from '../../platform/snes/pads';
 
 /** What the page reads of a Gamepad (navigator.getGamepads()). */
 export interface PadLike {
@@ -141,18 +140,7 @@ export function describePads(pads: ReadonlyArray<PadLike>): string {
     return 'Input: Keyboard & ' + names.join(', ');
 }
 
-// ---- the second controller (off unless switched on, or the ROM asks for it)
-
-/** Does the ROM ask for two controllers? */
-export function wantsTwoPads(rom: Uint8Array): boolean {
-    const first = TWO_PADS_MARK.charCodeAt(0);
-    for (let at = rom.indexOf(first); at >= 0; at = rom.indexOf(first, at + 1)) {
-        let k = 1;
-        while (k < TWO_PADS_MARK.length && rom[at + k] === TWO_PADS_MARK.charCodeAt(k)) k++;
-        if (k === TWO_PADS_MARK.length) return true;
-    }
-    return false;
-}
+// ---- the second controller (off unless switched on, or the host says the ROM reads two)
 
 /** Player 2 on the keyboard: the right hand's letters. A key player 1 is bound to stays player 1's. */
 export const PLAYER_TWO_KEYS: Readonly<Record<string, string>> = {

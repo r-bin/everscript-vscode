@@ -55,8 +55,8 @@ interface PartyDeps {
     save(setup: object): void;
     /** Optional VFS reader for `soe://` room animations and renders. */
     readVfs?: VfsReader;
-    /** Play the ROM, or write it or its IPS/Asar patch; returns the file. */
-    deliver(rom: Uint8Array, name: string, target: ExportTarget, asar?: Partial<Omit<AsarPatchInput, 'base' | 'rom'>>): string;
+    /** Play the ROM (`pads` 2: with the second controller on), or write it or its IPS/Asar patch; returns the file. */
+    deliver(rom: Uint8Array, name: string, target: ExportTarget, asar?: Partial<Omit<AsarPatchInput, 'base' | 'rom'>>, pads?: number): string;
 }
 
 /** Ring item ids whose icon stands for each menu (knowledge routines/RING_MENU_ICON_TABLE.md): a sword, the flask, a petal, the bead, the armor, the actions. */
@@ -177,7 +177,7 @@ function play(msg: { [k: string]: unknown }, deps: PartyDeps): void {
         const setup = readSetup(msg.setup);
         const { value: { rom, report }, pieces, features } = journaled(() => buildPartyRom(raw, setup, act, partyAsm(), { pick, cheats: cheatMenu() }));
         const about = [`Built by the Everscript Party tab: ${Math.min(2, setup.players)} player${setup.players > 1 ? 's' : ''}, played in ${ACTS[act]?.name ?? 'act ' + act}.`, extrasText(pick)];
-        reply({ report, saved: deps.deliver(rom, 'party', target, evermoreAsar('Party: the party set up in the Party tab', about, pieces, features)) });
+        reply({ report, saved: deps.deliver(rom, 'party', target, evermoreAsar('Party: the party set up in the Party tab', about, pieces, features), Math.min(2, setup.players)) });
     } catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
 }
 

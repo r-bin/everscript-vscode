@@ -85,6 +85,8 @@ The builder notes script data with its commands (a `lines` per command), not as 
   it, what the game did and what happens now (`group`, `why`, `when`, `before`, `after`); shared words: "(as above)".
 - **Hooks**, few and exact: `org routine+$1A    ; $80:847A`, `was:` with the game's code by our names, then
   `jsl feature_label` and the rest as instructions (`bra routine+$49`, `nop #4`), never a bare-number branch.
+  Hook a routine's **entry** (run the instructions the hook took, then `jml routine+n`) rather than each call site, and
+  check every caller (CDL): the reset had a third one nobody hooked. Never insert a routine above a fall-through label.
 - **New code as its source**, verbatim, in a `namespace` per file, after only the names it takes that no include has.
 - **Settings by name**: `!JOIN_BUTTON = PAD_START`, `!HOLDS_FLAGS = CHAR_INVINCIBLE`, `!FREE_SPACE = EMPTY_81`; a
   setting in a code piece is written in its source line (`holds_flags:` / `dw !HOLDS_FLAGS`), not by an `org` after it.
@@ -132,7 +134,8 @@ byte: say so and propose the small way (hook the one place, read the game's byte
   macros in the includes only.
 - A routine any patch could take is a **routine macro** in the game layer, put once in a feature's code and called by
   the label it gives: `%full_screen_routines()` (screen_enter ...), `%window_open_routine(layouts, space)`,
-  `%step_box_find_routine(Field.box)`, `%flag_routines(word, bit, own)`. The patch's own variables are parameters;
+  `%flag_routines(word, bit, own)`, `%ai_anchor_routine()` / `%ai_release_routine()`, platform `%pad2_read`. Better still: call the game's own routine and hook where it has the answer
+  (two players ask the step-on search where a character stands through a hook at $8F:AD10, no copy of it). The patch's own variables are parameters;
   everything it reads must be in the includes (a macro that reads a patch constant fails R5).
 - A shift that multiplies names its size (`asl a ; ·ROW_HEIGHT`) and asserts it (`assert ROW_HEIGHT == 16`).
 

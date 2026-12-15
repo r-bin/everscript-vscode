@@ -1,7 +1,7 @@
 ---
 addr: 8FD05E
-size: 74
-end: 8FD0A7
+size: 8
+end: 8FD065
 kind: code
 category: 🧠
 name: ai_companion_boy

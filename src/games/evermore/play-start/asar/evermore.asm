@@ -72,6 +72,7 @@ AI_IDLE_WALK = $000D        ; +$78: the Dog's AI walks straight on, until a wall
 NO_BOX = $FFFF              ; STEP_BOX and the like: none
 NO_SCRIPT = $FFFF           ; SELECT_SCRIPT: none
 NO_WEAPON = $FFFF           ; WEAPON_LOADED: none, so the loader loads the weapon again
+NO_WAYPOINT = $FFFF         ; Character.waypoint: none (what waypoint_node_release returns)
 FREEZE_BOY = $0001          ; freeze_characters, unfreeze_characters: whom (bit 3 would be a child entity)
 FREEZE_DOG = $0002
 
@@ -84,9 +85,19 @@ SLOT_RUNS = $0002           ; ScriptSlot.state: a new or running script
 SLOT_WAITS_FOR_BOX = $0008  ; waits until its box is left (in the game only the desert's wind)
 SCRIPT_SLOT_SIZE = $4F
 SCRIPT_SLOT_COUNT = 20
+assert SCRIPT_RUN_LIST == SCRIPT_SLOTS+(SCRIPT_SLOT_COUNT*SCRIPT_SLOT_SIZE), "the run list follows the last slot"
+; script_slot_next: steps the slot address in <i> (x or y) to the next script slot, and on to <loop> while one is left.
+macro script_slot_next(i, loop)
+    t<i>a
+    clc
+    adc.w #SCRIPT_SLOT_SIZE
+    ta<i>
+    cp<i>.w #SCRIPT_RUN_LIST
+    bcc <loop>
+endmacro
 SOUND_CHARGED = $0018       ; the chime of a full charge
 ATTR_INVINCIBLE = $14       ; attribute_bit selector: invincible, and no contact damage from the character either
-FORM_WOLF = 2               ; DOG_FORM_REQUEST: the Dog's forms (party-tab setup.ts DOG_FORMS)
+FORM_WOLF = 2               ; DOG_FORM_REQUEST: the Dog's forms
 FORM_WOLF_STICK = 4
 FORM_GREYHOUND = 6
 FORM_POODLE = 8
@@ -114,7 +125,7 @@ WINDOW_NO_WRAP = $0400      ; never wrap (a wrap past the last line waits for a 
 WINDOW_CLEAR = $1924        ; Window.fill: see-through
 FADE_TO = $8000             ; FADE: a fade runs, to the brightness in the low byte
 MENU_FADE_ARG = $0010       ; ARG and ARG2 for menu_open_delay_frames_and_input_flush: the fade out every full-screen
-MENU_FADE_ARG2 = $00E0      ; menu asks for (docs/disassembly/ui/full-screen-menus.md)
+MENU_FADE_ARG2 = $00E0      ; menu asks for (knowledge: ring_option_alchemy)
 DB_LOW_MIRROR = $8080       ; pea it : plb : plb: a code bank that mirrors low WRAM, the menus' data bank
 WINDOW_PIXELS = $7FA000     ; $7F:A000-$C7FF: the windows' pixel buffers (Window.pixels, bank $7F)
 WINDOW_PIXELS_END = $7FC800
@@ -177,8 +188,8 @@ window_open:
     rep #$30
     rts
 endmacro
-; A full-screen menu, entered and left as the game's own option screens do (ring_option_alchemy;
-; docs/disassembly/ui/full-screen-menus.md). Nothing of the field is kept: leaving rebuilds it. Put it once in a
+; A full-screen menu, entered and left as the game's own option screens do (ring_option_alchemy,
+; whose knowledge entry tells the steps). Nothing of the field is kept: leaving rebuilds it. Put it once in a
 ; menu's code: %full_screen_routines() gives screen_enter, screen_leave and screen_fade_in (jsr each).
 ; DB = DB_LOW_MIRROR, A/X/Y 16 bits.
 macro full_screen_routines()
@@ -220,74 +231,115 @@ screen_fade_in:                         ; from black to full brightness, as the 
     sta.w FADE
     rts
 endmacro
-; step_box_find: carry set when the character Y stands in a step-on box of the room (STEP_BOXES); its script then
-; goes to <result>. The boxes are StepBox records, in 16-pixel cells; Y walks a record field by field, and a test
-; that fails skips the rest of it. Keeps X and Y. DB=7E, A/X/Y 16 bits.
-macro step_box_find_routine(result)
-step_box_find:
-    lda.w Character.x,y
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    clc
-    adc.w ROOM_ORIGIN_X
-    sta.b POINT_X
-    lda.w Character.y,y
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    clc
-    adc.w ROOM_ORIGIN_Y
-    sta.b POINT_Y
-    lda.w STEP_BOXES            ; the 24-bit pointer, as two overlapping words
-    sta.b LONG_PTR
-    lda.w STEP_BOXES+1
-    sta.b LONG_PTR+1
+; pad_unused_update: the game's own pad rule ($80:847A), for a pad the game does not read itself (two players: pad 2):
+; a button is "not used up" while it is held and was newly pressed or not used up before. <held> and <unused> get the new <read>. A/X/Y 16 bits, any DB that reaches them.
+macro pad_unused_update(held, unused, read)
+    lda.w <held>
+    eor.w <unused>
+    eor.w #$FFFF
+    and.w <read>
+    sta.w <unused>
+    lda.w <read>
+    sta.w <held>
+endmacro
+; ai_anchor: the companion AI takes over the character Y, following the leader's trail from where Y is now
+; (companion_waypoint_anchor_init); nothing when Y has no place on the trail. ai_release: the AI lets go of Y: its
+; waypoint goes back to the pool and it has none. Each keeps Y and the game's ENTITY / ENTITY_ARG; DB=7E, A/X/Y 16 bits.
+macro ai_anchor_routine()
+ai_anchor:
+    ldx.w Character.trail_anchor,y
+    bmi ai_anchored     ; negative: no place on the trail
+    lda.b ENTITY_ARG
+    pha
+    lda.b ENTITY
+    pha
+    stx.b ENTITY_ARG
+    sty.b ENTITY
     phy
-    ldy.w #0
-    sep #$20
-box_next:
-    cpy.w STEP_BOXES_END
-    bcs box_none
-    lda.b POINT_Y
-    cmp.b [LONG_PTR],y          ; StepBox.top
-    bcc box_failed_top
-    iny
-    lda.b POINT_X
-    cmp.b [LONG_PTR],y          ; StepBox.left
-    bcc box_failed_left
-    iny
-    lda.b POINT_Y
-    cmp.b [LONG_PTR],y          ; StepBox.bottom
-    bcs box_failed_bottom
-    iny
-    lda.b POINT_X
-    cmp.b [LONG_PTR],y          ; StepBox.right
-    bcs box_failed_right
-    rep #$20
-    iny
-    lda.b [LONG_PTR],y          ; StepBox.script
-    sta.w <result>
+    jsl companion_waypoint_anchor_init
     ply
+    pla
+    sta.b ENTITY
+    pla
+    sta.b ENTITY_ARG
+ai_anchored:
+    rts
+endmacro
+macro ai_release_routine()
+ai_release:
+    ldx.w Character.waypoint,y
+    bmi ai_released     ; negative: no waypoint
+    phy
+    jsl waypoint_node_release
+    ply
+    sta.w Character.waypoint,y    ; A = NO_WAYPOINT, which waypoint_node_release returns
+ai_released:
+    rts
+endmacro
+; step_box_find: which step-on box the character Y stands in, by the game's own search (step_on_trigger_search),
+; without starting the box's script: carry set and <box> = its script, else carry clear and <box> = NO_BOX. Keeps X, Y
+; and ENTITY. step_found is the target of a jsl hook at $8F:AD10, where the search has found a box (X = its script)
+; and the hook took `ldy.b ENTITY : lda.b SEARCH_ANY_BOX`: while <finding> is not 0 it notes X and leaves the search.
+; Nothing is pushed between the search's entry and $8F:AD10 and step_box_find reaches it by jsl, so pulling the hook's
+; own 3-byte return makes the rtl return to step_box_find. <finding>, <box>: words the patch owns. DB=7E, 16 bits.
+macro step_box_find_routines(finding, box)
+step_box_find:
+    lda.w #NO_BOX
+    sta.w <box>
+    inc.w <finding>
+    lda.b ENTITY
+    pha
+    sty.b ENTITY
+    phx
+    phy
+    jsl step_on_trigger_search
+    ply
+    plx
+    pla
+    sta.b ENTITY
+    stz.w <finding>
+    lda.w <box>
+    cmp.w #NO_BOX
+    beq step_box_none
     sec
     rts
-box_failed_top:                 ; Y at the field that failed: on to the next StepBox
-    iny
-box_failed_left:
-    iny
-box_failed_bottom:
-    iny
-box_failed_right:
-    iny
-    iny                         ; past StepBox.script
-    iny
-    bra box_next
-box_none:
-    rep #$20
-    ply
+step_box_none:
     clc
+    rts
+step_found:
+    lda.w <finding>
+    bne step_found_only
+    ldy.b ENTITY        ; what the hook took
+    lda.b SEARCH_ANY_BOX
+    rtl
+step_found_only:
+    stx.w <box>
+    pla                 ; the hook's own return (3 bytes): the rtl then leaves the search for step_box_find
+    sep #$20
+    pla
+    rep #$20
+    rtl
+endmacro
+; box_waited_for: carry set when a script waits until the step-on box <box> is left (SLOT_WAITS_FOR_BOX). Keeps X, Y.
+macro box_waited_for_routine(box)
+box_waited_for:
+    phx
+    ldx.w #SCRIPT_SLOTS
+box_slot:
+    lda.w ScriptSlot.state,x
+    cmp.w #SLOT_WAITS_FOR_BOX
+    bne box_slot_next
+    lda.w ScriptSlot.box,x
+    cmp.w <box>
+    beq box_held
+box_slot_next:
+    %script_slot_next(x, box_slot)
+    plx
+    clc
+    rts
+box_held:
+    plx
+    sec
     rts
 endmacro
 ; flag_load / flag_store: an owned or known bit of the game's flag tables (WEAPON_FLAG_WORDS and _BITS, ...), at
@@ -408,7 +460,7 @@ BLOCK_SMALL_S = $0B44
 BLOCK_SMALL_T = $0B41
 
 ; ---- Items: the ring items and the game's tables of them -------------------------------------------
-; A ring item id is 2·n (docs/disassembly/ui/ring-menu.md): RING_ITEM_POINTERS by id gives its RingItem in bank $8E.
+; A ring item id is 2·n: RING_ITEM_POINTERS by id gives its RingItem in bank $8E.
 RING_ITEM_POINTERS = $8E8000
 struct RingItem $8E0000
     .name: skip 2           ; in bank TEXTS
@@ -483,4 +535,3 @@ OUR_RAM_END = $AE50
 BODY_RAM = $AE30
 BODY_RAM_END = $AE3A
 OUR_SLOT_RAM = $B000
-; The cheat menu (its structs Menu and Rows): SHOP_MENU_VARS while it is open, and RING_DEBUG..RING_DEBUG_END.

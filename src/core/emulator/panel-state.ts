@@ -41,7 +41,7 @@ interface EmuOptions {
     profile: string; title: string; cdlTools: CdlTools | null; game: GameHost | null; onExportBundle: (() => Promise<string | void> | void) | null; reopenLastRom: boolean;
 }
 interface EmuState {
-    context: vscode.ExtensionContext | null; panel: vscode.WebviewPanel | null; pending: { dataUrl: string; name: string } | null;
+    context: vscode.ExtensionContext | null; panel: vscode.WebviewPanel | null; pending: { dataUrl: string; name: string; pads?: number } | null;
     currentRomBuffer: Uint8Array | null; currentRomName: string; activeDraft: unknown; extensionPath: string;
     readyTimeout: ReturnType<typeof setTimeout> | null; romTimeout: ReturnType<typeof setTimeout> | null; webviewReady: boolean;
     cdl: CdlHost | null; tas: TasHost | null; options: EmuOptions; reopenTried: boolean;
@@ -217,6 +217,7 @@ function _dispatchPendingRom() {
   emu.panel.webview.postMessage({
     command: 'loadRom',
     dataUrl: emu.pending.dataUrl,
+    pads: emu.pending.pads,
     name: emu.pending.name,
     gameData,
     scriptDebug: _scriptDebug.beforeRomLoad(),

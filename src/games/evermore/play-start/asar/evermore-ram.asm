@@ -43,6 +43,7 @@ endmacro
 NUMBER = ARG                ; format_32bit_integer_to_decimal_ascii: a 32-bit number, low word first (to TEXT_PTR)
 POINT_X = $46               ; a point a search tests, in trigger cells
 POINT_Y = $48
+SEARCH_ANY_BOX = $14        ; step_on_trigger_search: not 0 starts the box found even when it is the latched one (cleared at its start)
 ENTITY = $4C                ; the entity a routine works on (the trigger search, the waypoint code)
 ENTITY_ARG = $4E
 SCRIPT_SLOT = $7E           ; the running script's slot (an address in SCRIPT_SLOTS)

@@ -43,27 +43,36 @@ export function assembleSource(file: string, asm: string, at: number, symbols: M
 }
 
 /**
- * `asm` with only the parts a build uses: a block `if A` (or `if A|B`, either) ... `else` ... `endif` keeps
- * the lines of the branch whose names are `on`, and the directives go, so an Asar export shows the code
- * that is in the ROM and nothing about what is not. Blocks nest. Lines that start with `;;` are notes on the
- * source file and go too.
+ * `asm` with only the switches a build has: a block `if !A` (or `if !A || !B`, either) ... `else` ... `endif`
+ * keeps the lines of the branch whose names are `on`. Blocks nest. Lines that start with `;;` are notes on the
+ * source file and go. For the assembler (`switches` false) the directives go too. For an Asar export
+ * (`switches` true) a block whose names are on stays a switch, written with only those names, so a reader can
+ * turn it off; a block with none of them on goes with its directives, its `else` lines stay as plain lines, and
+ * the export says nothing about a switch the build does not have.
  */
-export function selectBlocks(asm: string, on: ReadonlySet<string>): string {
-    const out: string[] = [], keep: boolean[] = [];
+export function selectBlocks(asm: string, on: ReadonlySet<string>, switches = false): string {
+    const out: string[] = [], keep: { live: boolean; shown: boolean }[] = [];
     const lines = asm.split('\n');
     lines.forEach((line, n) => {
-        const code = line.replace(/;.*/, '').trim(), open = /^if\s+([A-Z_][A-Z0-9_]*(?:\|[A-Z_][A-Z0-9_]*)*)$/.exec(code);
-        const live = keep.every(Boolean);
+        const code = line.replace(/;.*/, '').trim(), open = /^if\s+(!\w+(?:\s*\|\|\s*!\w+)*)$/.exec(code);
+        const live = keep.every((k) => k.live), outer = keep.slice(0, -1).every((k) => k.live);
         if (/^\s*;;/.test(line)) return;
-        if (open) keep.push(open[1].split('|').some((name) => on.has(name)));
-        else if (code === 'else') {
-            if (!keep.length) throw new Error(`line ${n + 1}: else without if`);
-            keep.push(!keep.pop());
+        if (open) {
+            const names = open[1].split('||').map((s) => s.trim().slice(1)).filter((name) => on.has(name));
+            keep.push({ live: names.length > 0, shown: switches && names.length > 0 });
+            if (live && switches && names.length) out.push(line.replace(open[1], names.map((name) => `!${name}`).join(' || ')));
+        } else if (code === 'else') {
+            const k = keep.pop();
+            if (!k) throw new Error(`line ${n + 1}: else without if`);
+            keep.push({ live: k.shown || !k.live, shown: k.shown });
+            if (outer && k.shown) out.push(line);
         } else if (code === 'endif') {
-            if (!keep.length) throw new Error(`line ${n + 1}: endif without if`);
-            keep.pop();
+            const k = keep.pop();
+            if (!k) throw new Error(`line ${n + 1}: endif without if`);
+            if (outer && k.shown) out.push(line);
         } else if (live) out.push(line);
     });
     if (keep.length) throw new Error('an if without endif');
-    return out.join('\n');
+    // A dropped block leaves the blank lines around it: one is enough.
+    return out.join('\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n');
 }

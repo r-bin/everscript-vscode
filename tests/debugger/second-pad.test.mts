@@ -10,7 +10,6 @@ import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { buildHtml } = require('../../dist/core/emulator/panel-webview');
-const { TWO_PADS_MARK } = require('../../dist/platform/snes/pads');
 const host = require('../../dist/games/evermore/emulator/host');
 const ROOT = join(import.meta.dirname, '../..'), SHOT = process.env.SECOND_PAD_SHOT;
 const B = 0x8000, RIGHT = 0x0100, START = 0x1000;
@@ -64,14 +63,14 @@ async function main(): Promise<void> {
 
         await js('setSecondPad(false)');
         await js("tasSetPadTwo(core, 0)");
-        await js(`secondPadOnBoot(new TextEncoder().encode('....${TWO_PADS_MARK}....'))`);
-        assert.strictEqual(await js('secondPadOn'), true, 'a ROM with the mark turns it on');
+        await js('setSecondPad(true)');   // what loadRom does for a host that says pads: 2 (a Party build)
+        assert.strictEqual(await js('secondPadOn'), true);
         await page.keyboard.down('p');
         assert.strictEqual((await frame()).two, START);
         await page.evaluate(() => window.dispatchEvent(new Event('blur')));
         assert.strictEqual((await frame()).two, 0, 'focus lost: nothing stays held');
         assert.deepStrictEqual(errors, []);
-        console.log('  ✓ the second controller: menu row, keys, recording, a ROM that asks for it');
+        console.log('  ✓ the second controller: menu row, keys, recording');
     } finally {
         await browser.close();
     }

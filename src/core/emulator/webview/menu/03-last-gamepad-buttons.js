@@ -14,7 +14,7 @@
 
     function currentPads() { return EmuPad.connectedPads(navigator); }
     // The second controller: its pads (EmuPad.splitPads) and keys (EmuPad.PLAYER_TWO_KEYS) are player 2's.
-    // On for a ROM that carries the mark, and by the EMULATION row; not saved.
+    // On when the host says the ROM reads two (`loadRom` pads: 2, a Party build), and by the EMULATION row; not saved.
     let secondPadOn = false;
     let keyInputTwo = 0;
     function setSecondPad(on) {
@@ -22,7 +22,6 @@
       keyInputTwo = 0;
       syncMenuValuesFromRuntime();
     }
-    function secondPadOnBoot(rom) { if (EmuPad.wantsTwoPads(rom)) setSecondPad(true); }
     function secondJoypad() {
       if (!secondPadOn || isMenuOpen) return 0;
       return keyInputTwo | padSnesBits(EmuPad.splitPads(currentPads(), true).two);

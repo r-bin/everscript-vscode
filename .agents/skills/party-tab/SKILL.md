@@ -44,17 +44,19 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
 - The game's word for "in which step-on box" (`$2429`) is kept per character (`LATCH`); a script's turn sees its own player's.
 - One script at a time per interaction: two loot or sign scripts share the words they pass on (`partner_acts`).
 - The game's script allocator overwrites a running script when all 20 slots are in use; leave slots free.
-- Code only some setups run goes into a part: an `if NAME` block (`else`, `if A|B`, nesting), `PARTS` and `partsOf`, and `HOOKS`'
-  fifth field. `selectBlocks` drops the rest and the `;;` notes, so neither ROM nor Asar export has it; a table only a dropped part
-  reads stays out too. The party-rom test assembles every combination and checks the Vanilla export names no other part.
+- Code only some setups run goes into a part: an Asar `if !NAME` block (`else`, `if !A || !B`, nesting), `PARTS` and `partsOf`,
+  and the sites' fifth field. A core feature a reader may want off is a switch (`SWITCHES`, in every build). `selectBlocks` drops
+  what a setup lacks and the `;;` notes (ROM and export alike); the export keeps each kept block as `if !NAME`, declared at the top
+  (`noteSwitches`), so a dropped name must never be read outside its own block (an `assert` on it goes inside `if !NAME`). The
+  `org` of a switched table stays outside its `if`. Settings the code reads are defines (`!JOIN_BUTTON`, `PieceSource.defines`). The party-rom test assembles every combination and checks the Vanilla export names no other part.
 - The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
   [unused-wram.md](../../../docs/unused-wram.md).
 - Derive everything from the game. Never read or copy the older two-player patches (`AGENTS.md` §0.1).
 
 ## Second controller in the built-in emulator
 
-`core/emulator/gamepad.ts` knows no game: a ROM that carries the text `TWO_PADS_MARK` (`platform/snes/pads.ts`) switches it on, EMULATION > *Second
-controller* does it by hand. Two gamepads: the first is player 1's. One: it is player 2's, player 1 has the keyboard. None:
+`core/emulator/gamepad.ts` knows no game: Party Play passes `pads: 2` (`deliver` → `openEmulatorPanel` → `loadRom`), which switches it on; EMULATION > *Second
+controller* does it by hand. The ROM carries no marker (an export must hold only what the patch asked for). Two gamepads: the first is player 1's. One: it is player 2's, player 1 has the keyboard. None:
 player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`platform/tas/movie.ts`).
 
 ## Testing
@@ -63,6 +65,7 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 |---|---|
 | Setup, notes, ROM bytes | `node --test tests/memory/party-setup.test.mts tests/memory/party-rom.test.mts` |
 | Play: every act's start, join, swap, rings, loot | `npm run govern -- -- node tests/debugger/party-play.test.mts` (15 s) |
+| The Vanilla export's switches, each off, applied by Asar and played | `npm run govern -- -- node tests/debugger/party-switches.test.mts` (20 s) |
 | The build menu's starts and extras (`play-start`: intro skip, Jaguar Ring, holds) | `npm run govern -- -- node tests/debugger/play-start.test.mts` (10 s) |
 | The tab, with pictures | `PARTY_TAB_SHOT=<dir outside the repo> node tests/memory/party-tab.test.mts` |
 | The emulator's second controller | `node tests/debugger/second-pad.test.mts` |

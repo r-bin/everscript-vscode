@@ -1,8 +1,5 @@
-// Ownership: pads: how a ROM tells a player of it how many controllers it reads, and the buttons of a pad word by the
-// names include/snes.asm gives them, so an export writes a pad word as Asar reads it (`PAD_B|PAD_A`). Pure, SNES fact only.
-
-/** A ROM that wants a second controller carries these bytes anywhere. The emulator page switches the second pad on for it. */
-export const TWO_PADS_MARK = 'EVS:PADS=2';
+// Ownership: pads: the buttons of a pad word by the names include/snes.asm gives them, so an export writes a pad
+// word as Asar reads it (`PAD_B|PAD_A`). Pure, SNES fact only.
 
 /** Each button's bit, from the top (B) to the bottom (R). */
 const PAD_BITS: readonly (readonly [string, number])[] = [

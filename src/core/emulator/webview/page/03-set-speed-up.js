@@ -247,7 +247,6 @@
         persistSramIfNeeded();
         if (typeof gameRomReset === 'function') gameRomReset();
         if (typeof emuGateRom === 'function') emuGateRom(romData);
-        secondPadOnBoot(romData);
         romStage('core start begin');
         cdlBeforeRomChange();
         tasSnapshot();   // the session ends here: keep where it stood, so it can be continued
