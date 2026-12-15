@@ -42,11 +42,17 @@
     },
     "sprite_blocks_16": {
       "base": "$D9",
-      "table_readers": ["$80:9743+1", "$80:9752", "$80:A2E7"]
+      "table_readers": ["$80:9743+1", "$80:9752", "$80:A2E7"],
+      "cache_lookup_sites": ["$80:923E", "$80:924C", "$80:93DA", "$80:93E8", "$80:9722"],
+      "cache_lookup_home": "$7E:97A9",
+      "cache_lookup_overflow": "$7E:CE00"
     },
     "sprite_blocks_8": {
       "base": "$D1",
-      "table_readers": ["$80:A4FD+1", "$80:A50C", "$80:A801"]
+      "table_readers": ["$80:A4FD+1", "$80:A50C", "$80:A801"],
+      "cache_lookup_sites": ["$80:915F", "$80:916D", "$80:9330", "$80:933E", "$80:A4D9"],
+      "cache_lookup_home": "$7E:7D51",
+      "cache_lookup_overflow": "$7E:CE00"
     },
     "music": {
       "count": "$81:9900",

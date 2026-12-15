@@ -6,14 +6,14 @@
       "block": "dog/dog_block_act0_sniff_walk_north_ai_2_bot",
       "size": 16,
       "x": -7,
-      "y": -9,
+      "y": -7,
       "priority": 1
     },
     {
-      "block": "dog/dog_block_act0_sniff_walk_north_ai_2_top",
+      "block": "dog/dog_block_act0_sniff_walk_north_ai_0_top",
       "size": 16,
       "x": -7,
-      "y": -25,
+      "y": -23,
       "priority": 1
     }
   ]

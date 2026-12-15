@@ -943,7 +943,7 @@ sprites/blocks_8/<owner>/<name>.png        6,265 8×8 sprite blocks (plus the al
   moved/new animation group offsets. 254 records, 256 ENEMY ids max.
 - **Animations (`animations`, v0.465.0).** All 783 animations in one file each, with explicit `facing_mode` (`any`, `4_way` in `$90:815B` order `[N, E, S, W]`, or `8_way`), the symbolic `$C7–$C9` scripts inline (1,595 scripts, re-assembled byte for byte at explode) and programmatic palette attribution (`animation-analysis.mts`, `animation-scripts.mts`). Vanilla `$C4` records keep their offset; a new animation marks `animations/_table` (`vacate_c4`) so `$C4:3C92–$3E39` opens inside bank `$C4`. `animations/animate.json` keeps vanilla's 212 `animate()` ids (key = parameter name) and grows to 2,048. Scripts, records and the table are generated and relocate; format and extending: [animations.md](animations.md).
 - **Sprite blocks.** `sprites/blocks_16/` and `sprites/blocks_8/`, compressed exactly when shorter (plus alias `block_17c5`),
-  21,845 ids each.
+  21,845 ids each. When `sprite_blocks_16` (`> 4,854`) or `sprite_blocks_8` (`> 6,265`) grows past vanilla count, implode also relocates the five Bank-`$80` WRAM forward-lookup operands (`$7E:97A9` / `$7E:7D51`) into tested-free Bank `$7E` WRAM (`$7E:CE00..$7E:FFFD`, staying below `SCRIPT_VM_ZERO_WORD` at `$7E:FFFE`) so added block IDs never overwrite the VRAM LRU queue (`$7E:AB18` / `$7E:96A5`).
 - **Proven (G1).** See [progress.md](progress.md).
 
 ## metasprites — composite sprite frames *(built, S7d; `sprites/` v0.464.0)*

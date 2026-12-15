@@ -269,7 +269,7 @@
     ]
   },
   "verify": {
-    "maxFrames": 1200,
+    "maxFrames": 1500,
     "screenshotExpect": {
       "name": "ever_pupper",
       "minNonBlackPixels": 2500

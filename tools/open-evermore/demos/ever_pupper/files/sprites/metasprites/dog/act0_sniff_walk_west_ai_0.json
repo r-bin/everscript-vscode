@@ -3,18 +3,38 @@
   "version": 1,
   "chunks": [
     {
-      "block": "dog/dog_block_act0_sniff_walk_west_ai_0_left",
+      "block": "dog/dog_block_act0_sniff_walk_west_ai_0_bl",
       "size": 16,
       "x": -16,
-      "y": -12,
+      "y": -8,
       "priority": 1
     },
     {
-      "block": "dog/dog_block_act0_sniff_walk_west_ai_0_right",
+      "block": "dog/dog_block_act0_sniff_walk_west_ai_0_br",
       "size": 16,
       "x": 0,
-      "y": -12,
+      "y": -8,
+      "priority": 1
+    },
+    {
+      "block": "dog/dog_block_act0_sniff_walk_west_ai_0_tl",
+      "size": 16,
+      "x": -16,
+      "y": -24,
+      "priority": 1
+    },
+    {
+      "block": "dog/dog_block_act0_sniff_walk_west_ai_0_tr",
+      "size": 16,
+      "x": 0,
+      "y": -24,
       "priority": 1
     }
-  ]
+  ],
+  "bounds": {
+    "x": -16,
+    "y": -24,
+    "w": 32,
+    "h": 32
+  }
 }

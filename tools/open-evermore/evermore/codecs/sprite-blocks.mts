@@ -14,6 +14,11 @@
 //   shared    8×8 block 6085 reads, raw, the 32 bytes that are blocks 0 and 407 compressed one after the other: a
 //             block whose bytes are other blocks' is an alias, <name>.json { "bytes_of": [...], "compressed" },
 //             and those blocks are placed together, in that order
+//   wram_lut  Bank $80 looks up VRAM cache slots by block id in TIER2_TILE_SLOT_LOOKUP ($7E:97A9, 16×16) and
+//             TIER1_TILE_SLOT_LOOKUP ($7E:7D51, 8×8) via 5 16-bit absolute operands each. Both vanilla tables
+//             already spill slightly into the reverse slot table, and growing past ~121 (16×16) or ~256 (8×8) new
+//             blocks corrupts the LRU queue ($7E:AB18 / $7E:96A5). When count > vanilla, implode relocates the
+//             forward lookup operands to tested-free Bank $7E WRAM ($7E:CE00..$7E:FFFD, below SCRIPT_VM_ZERO_WORD).
 import * as map from '../map.mts';
 import { createRequire } from 'node:module';
 import type { Codec, CountOf, ImplodeContext, Item, NameAt, NameOf, Write } from '../../codec.mts';
@@ -32,9 +37,12 @@ const { readSpriteInfo } = require('../../../../dist/games/evermore/maps/sprites
 const GREY = Array.from({ length: 16 }, (_, i) => [i * 17, i * 17, i * 17]);
 /** Index 0 is transparent on a sprite. */
 const ALPHA = [0, ...Array(15).fill(255)];
-const GROUP = 16, LIMIT = 21845;
+const GROUP = 16, LIMIT = 21845, WRAM_LOOKUP_END = 0xFFFE;
 
-interface Spec { kind: string; size: number; bytes: number; base: number; vanilla: number; readers: Reader[]; where: string }
+interface Spec {
+    kind: string; size: number; bytes: number; base: number; vanilla: number; readers: Reader[]; where: string;
+    cacheLookupSites: number[]; cacheLookupHome: number; cacheLookupOverflow: number;
+}
 
 const hex4 = (id: number): string => id.toString(16).padStart(4, '0');
 const ownerCache = new WeakMap<Uint8Array, Record<16 | 8, Map<number, string>>>();
@@ -187,7 +195,12 @@ function blockCodec(s: Spec): Codec {
             files.set(`${DIR}/${ENUM}`, enumFile({ kind: DIR, limit: LIMIT, names: list.map(e => name(DIR, e.id)), why: `the block table (${s.where}) is read with X = 3·id in 16 bits` }));
             pool.push({ start: table, end: table + 3 * count });
             homes.push({ key: TABLE, at: table, length: 3 * count, sha1: sha1(rom.subarray(table, table + 3 * count)) });
-            return { files, pool, tables: readerSpans(s.readers), homes };
+            return {
+                files,
+                pool,
+                tables: [...readerSpans(s.readers), ...s.cacheLookupSites.map(at => ({ start: at, end: at + 2 }))],
+                homes,
+            };
         },
 
         names({ tree, findings }) {
@@ -254,7 +267,21 @@ function blockCodec(s: Spec): Codec {
                 const f = placed.get(where.key)! + where.offset;
                 table.set([f & 0xFF, (f >> 8) & 0xFF, ((f >> 16) - (s.base - 0xC0)) | (where.compressed ? 0x80 : 0)], 3 * id);
             }
-            return [{ at: tableAt_, bytes: table, file: `${DIR}/${ENUM}` }, ...readerWrites(ctx, s.readers, tableAt_, `${DIR}/${ENUM}`)] satisfies Write[];
+            let lookupAddr = s.cacheLookupHome;
+            if (count > s.vanilla) {
+                lookupAddr = s.cacheLookupOverflow;
+                if (s.size === 8) {
+                    const ids16 = ctx.ids.get('sprite_blocks_16');
+                    const count16 = ids16 ? Math.max(-1, ...ids16.values()) + 1 : 0;
+                    if (count16 > SPEC_16.vanilla) lookupAddr = Math.max(lookupAddr, (SPEC_16.cacheLookupOverflow + count16 + 15) & ~15);
+                }
+                if (lookupAddr + count > WRAM_LOOKUP_END) {
+                    ctx.findings.error('no-space', `${DIR}/${ENUM}`, '', `${DIR} has ${count} blocks; relocated WRAM cache lookup ($7E:${hex4(lookupAddr)}..$7E:${hex4(lookupAddr + count - 1)}) exceeds $7E:FFFD (SCRIPT_VM_ZERO_WORD at $7E:FFFE)`);
+                }
+            }
+            const lookupBytes = Uint8Array.from([lookupAddr & 0xFF, (lookupAddr >> 8) & 0xFF]);
+            const lookupWrites: Write[] = s.cacheLookupSites.map(at => ({ at, bytes: lookupBytes, file: `${DIR}/${ENUM}` }));
+            return [{ at: tableAt_, bytes: table, file: `${DIR}/${ENUM}` }, ...readerWrites(ctx, s.readers, tableAt_, `${DIR}/${ENUM}`), ...lookupWrites] satisfies Write[];
         },
     };
 }
@@ -262,10 +289,16 @@ function blockCodec(s: Spec): Codec {
 const SPEC_16: Spec = {
     kind: 'sprite_blocks_16', size: 16, bytes: 128, base: map.bank('sprite_blocks_16.base'), vanilla: 4854, where: '$EC:0000',
     readers: map.readers('sprite_blocks_16.table_readers'),
+    cacheLookupSites: map.files('sprite_blocks_16.cache_lookup_sites'),
+    cacheLookupHome: map.offset('sprite_blocks_16.cache_lookup_home'),
+    cacheLookupOverflow: map.offset('sprite_blocks_16.cache_lookup_overflow'),
 };
 const SPEC_8: Spec = {
     kind: 'sprite_blocks_8', size: 8, bytes: 32, base: map.bank('sprite_blocks_8.base'), vanilla: 6265, where: '$D8:0000',
     readers: map.readers('sprite_blocks_8.table_readers'),
+    cacheLookupSites: map.files('sprite_blocks_8.cache_lookup_sites'),
+    cacheLookupHome: map.offset('sprite_blocks_8.cache_lookup_home'),
+    cacheLookupOverflow: map.offset('sprite_blocks_8.cache_lookup_overflow'),
 };
 
 const blockTableCache = new WeakMap<Uint8Array, { large: number; small: number }>();

@@ -118,3 +118,60 @@ node tools/open-evermore/open-evermore.mts implode <exploded-dir>
   - Boy Weapons (`$8F:81C9`, `$C4:3874`/`$C4:388E`) overwrite 9 Base slots (leaving `Cast`) and add **2 Boy-only extension slots**: `+$1A` `Idle Fidget` (`$7E:1460`) and `+$1C` `Idle Fidget (rare)` (`$7E:1462`, `null` on spears/bazooka).
   - Dog Forms (`$8F:9471`, `$CF:945F`) overwrite 9 Base slots (`Idle`, `Walk`, `Run`, `Dodge`, `Knockback`, `Attack Lvl 0..3`) and add **6 Dog-only extension slots** (`$7E:1443..$7E:144D`): `Sniff`, `Sniff Walk`, `Sleep`, `Sit`, `Idle Fidget`, `Bark` (**15 slots total per Dog form**).
 - **ROM Facing Modes (783 vanilla animation groups):** Not only 1 or 4 — record byte `+3` encodes **1-way** (`any`, 488 anims), **4-way** (`flags & $40`, 274 anims, all directional Boy/Dog animations), and **8-way** (`flags & $80`, 21 anims, e.g. FootKnight, Guard Bot, Black Lizard, Bone Snake, ForestDrake, Rat, Tentacle Whip).
+
+## 7. WRAM Forward-Lookup Overflow Root Cause & Fix (`$7E:97A9` → `$7E:CE00`)
+
+### Root Cause
+
+Holding R (sniff) and walking around in Brian's room crashed/corrupted background VRAM and sprites due to a **WRAM table overflow in Bank `$80`**, not VRAM exhaustion:
+
+- Five Bank-`$80` instructions read/write the 16×16 sprite block forward cache lookup table `TIER2_TILE_SLOT_LOOKUP` at **`$7E:97A9`** (`$80:923D`, `$80:924B`, `$80:93D9`, `$80:93E7`, `$80:9721` — operands at `$80:923E`, `$80:924C`, `$80:93DA`, `$80:93E8`, `$80:9722`).
+- Immediately after `$7E:97A9` (`4,783` bytes) sit the 96-slot 16×16 VRAM cache control tables:
+  - **`$7E:AA58..$7E:AB17`** (`192` bytes, offset `4,783`): `TIER2_CACHE_SLOT_TILES` (`u16[96]`, slot → block ID)
+  - **`$7E:AB18..$7E:AB77`** (`96` bytes, offset **`4,975`**): `VRAM_TILE_LRU_PREV`
+  - **`$7E:AB78` / `$7E:AB79`**: `VRAM_TILE_LRU_HEAD` / `VRAM_TILE_LRU_MOST_RECENT`
+  - **`$7E:AB7A..$7E:ABD9`** (`96` bytes): `VRAM_TILE_LRU_NEXT`
+  - **`$7E:ABDE..$7E:ADFD`**: Low/High OAM buffers (`LOW_OAM_TABLE_BUF` / `HIGH_OAM_TABLE_BUF`)
+- Vanilla already has `4,854` 16×16 blocks (`0..4853`), spilling 71 bytes into `TIER2_CACHE_SLOT_TILES[0..35]` (harmless cache misses).
+- Adding `134`+ custom blocks (`id = 4854..4987`) pushed block IDs past **`4,975`**: every cache update for `id >= 4975` (`act0_sniff_walk_west_ai_3_right`, `act0_sniff_west_ai_0..2`, `act0_walk_north_ai_0..3`) wrote directly into **`$7E:AB18..$7E:AB24` (`VRAM_TILE_LRU_PREV[0..12]`)**.
+- Why `2H` packing (`v0.572.1`/`v0.572.2`) only masked it: reducing block count shifted which animations landed at `>= 4975`, rather than fixing the `4,975` WRAM ceiling.
+- **MesenCE reproduction (before fix):** Walking while holding R collapsed the 96-slot 16×16 LRU queue (`free + used`) `96 → 82 → 70 → 39 → 25 → 17` with doubly-linked list cycles (`cyc=true`); once `head` hit sentinel `$60`/`$61`, `obj_16x16_tile_allocate` indexed past `$80:9539` and VBlank DMA overwrote BG VRAM and the Boy's sprite tiles.
+
+### Fix (`tools/open-evermore/evermore/codecs/sprite-blocks.mts` + `map/us.json`)
+
+- Declared the 5 16-bit WRAM forward-lookup operand sites for both `sprite_blocks_16` (`$7E:97A9`) and `sprite_blocks_8` (`TIER1_TILE_SLOT_LOOKUP` at `$7E:7D51`: `$80:915F`, `$80:916D`, `$80:9330`, `$80:933E`, `$80:A4D9`, where `id >= 6484` would similarly clobber `OBJ_TILE_LRU_PREV` at `$7E:96A5`).
+- When `count <= vanilla`, implode keeps the vanilla operands (`$7E:97A9` / `$7E:7D51`) so G0 SHA-1 is unchanged.
+- When `count > vanilla`, implode automatically relocates the 5 16-bit operands into tested-free Bank `$7E` WRAM starting at **`$7E:CE00`** (leaving `$7E:AE00..$7E:CDFF` untouched for multiplayer/randomizer, and enforcing `< $7E:FFFE` to protect `SCRIPT_VM_ZERO_WORD`).
+- **MesenCE verification (after fix):** `demo verify ever_pupper --asar` passes all 5 checks (`entered_brians_room`, `dog_form_index_4`, `sprites_and_nmi`, `lru_16x16_intact`, `screenshot_rgb`, Asar byte-exact), and an 1,850-frame Brian's-room stress test (holding R while walking all 4 cardinals + diagonals + standing + running with B) held `minTotalLru = 96`, `cycles = 0`, `badDma = 0`, and `bgDiffs = 2` (normal room animation, zero VRAM corruption).
+
+## 8. `act0_sniff` & `act0_sniff_walk` Rework
+
+- **`act0_sniff` (in-place sniffing):**
+  - **W / E:** Upgraded from `2H` (`32×16`, which chopped off the upright pointed tail at `y=-12`) back to **`4L+0S`** (`bounds: -16, -24, 32, 32`) derived directly from vanilla `act0_eating_north_0/1`. Hindquarters (`tr` + `br`), upright tail (`y=-16`), front paws, and ground shadow (`y=+1..+3`) are 100% locked across `f0..f2`; only the snout/ear tip shifts subtly (`16 px` diff `f0→f1`, `47 px` diff `f0→f2`). Replaced jerky `0→1→2→0` (`sleep 4`) with smooth ping-pong `0→1→0→2` (`sleep 7, 7, 7, 8`).
+  - **N:** Grounded feet/shadow to `y=+1..+5` (previously floating at `y=-18..-1`), rounded shoulder/nape dome at `y=-18`, locked `bot` block identically across `f0..f1`, calmed cadence from `sleep 4, 3` shiver to `sleep 8, 7` (`12 px` subtle ear/nape breath).
+  - **S:** Grounded paws/shadow to `y=+1..+5` (previously floating at `y=-17..0`), locked rump, arched saddle, tail tip, planted front paws, and shadow at `x=[-5..7]` across `f0..f2` (eliminating the `156/191 px` whole-body horizontal wobble), sweeping only muzzle/cheeks 1 px left/right (`0→1→0→2`, `sleep 7`).
+- **`act0_sniff_walk` (sniff walking):**
+  - **W / E:** Upgraded to **`4L+0S`** with full upright pointed tail (`y=-16`), lowered sniffing head, grounded shadow fixed at `y=+1..+3` across all 4 frames (no sprite+shadow hop), and a genuine 4-phase alternating quadruped walk cycle modeled on `act0_walk_west_0..3` (bright `6/7/8` near legs, darker `9/B/C` far legs, clear air gap on passing frames `f1`/`f3`).
+  - **N:** Lowered head/shoulders (`y=-18`, distinct from upright `act0_walk` N `y=-21`) with bold 4-phase alternating hind-leg stride (`y=-2..+4`) over grounded shadow `y=+2..+5`.
+  - **S:** Grounded paws/shadow at `y=+1..+5` with bold 4-phase alternating front-paw reach/tuck (`3–4 px` vertical separation matching `act0_walk` S) and subtle 1 px nose counter-sway (`sleep 8, 8, 8, 7`, `step 2!`).
+
+## 9. Animation Quality & Style-Match Evaluation
+
+Evaluated across all 12 custom Ever Pupper animations (covering all 14 reconstructed/replaced directional + 1-way slots) on 1×/4× audit sheets and in-game MesenCE captures (`out/missing-sprites/previews/`):
+
+| Animation | Slot(s) | Naturalness | Style Match | Strengths & Remaining Polish Notes |
+|---|---|---:|---:|---|
+| `act0_idle` N | `stand` | 9.0 / 10 | 9.0 / 10 | Derived from vanilla `act0_run_north_0`; exact saddle, ears, tail, grounded `y=+5` shadow. |
+| `act0_walk` N | `walk` | 9.0 / 10 | 9.0 / 10 | Crisp 4-phase alternating hind-leg stride, unflipped saddle, zero jitter, grounded shadow. |
+| `act0_sniff` (N/E/S/W) | `sniff` (`slot_9`) | 8.5 / 10 | 9.0 / 10 | Reworked: grounded baselines, intact tail, locked hindquarters/paws, calm ping-pong sniff matching `act0_eating`. |
+| `act0_sniff_walk` (N/E/S/W) | `sniff_look_around` | 8.5 / 10 | 8.5 / 10 | Reworked: full `4L` silhouette, lowered head in all 4 facings, true 4-leg gait with near/far shading. |
+| `act0_run` S | `run` | 8.5 / 10 | 8.5 / 10 | Verified `🟩` in-game; lively 4-frame bounding gallop matching `act0_run` W/N leap arc. |
+| `act0_bark` N | `slot_14` | 8.5 / 10 | 8.5 / 10 | Clean head/ear/tail lift from `act0_idle` N; clear 1× silhouette and authentic `sleep 26, 6` cadence. |
+| `act0_sit` (N/E/S/W) | `idle_wait` | 8.5 / 10 | 8.5 / 10 | W/E profile is expressive and cohesive; S reads well; N rump/tail base slightly flat. |
+| `act0_attack_0` (N/E/S/W) | `attack_0..3` | 8.0 / 10 | 8.0 / 10 | W/E 5-frame lunge mirrors `act2_attack_0`; S frames sit slightly high (`y=[-19..-2]`). |
+| `act0_dodge` (N/E/S/W) | `slot_3` | 7.5 / 10 | 8.0 / 10 | Reuses `act0_attack_0` frame 1 brace pose cleanly; S inherits the slightly high `y=-2` baseline. |
+| `act0_sleep` (`any`) | `steered_still` | 7.5 / 10 | 7.5 / 10 | Charming curled puppy loaf with gentle breath (`sleep 93, 60`); slightly flatter than `act2_sleep`'s 3/4 curl. |
+| `act0_knockback` (N/E/S/W) | `knockback` | 7.5 / 10 | 7.5 / 10 | W/E airborne recoil reads well; S silhouette is slightly stubby/chibi compared to `act0_run` S. |
+| `act0_idle_wait_2` (N/E/S/W) | `idle_wait_2` | 7.0 / 10 | 7.5 / 10 | Cute W/E paw fidget; N/S look more like waving a front paw than a hind-leg ear scratch, and `sleep 3, 2` is slightly fast. |
+
+**Overall verdict:** All 15 Act 0 Dog form slots are stable in-game (`0` WRAM/VRAM corruption), anatomically consistent with Square USA's `act0_*` puppy sprites, and free of Act 1 fallbacks. Next optional polish targets (in priority order): (1) `act0_idle_wait_2` N/S ear-scratch silhouette + calmer cadence, (2) `act0_attack_0` S / `act0_dodge` S ground baseline, (3) `act0_knockback` S limb proportions, (4) `act0_sleep` 3/4 depth.

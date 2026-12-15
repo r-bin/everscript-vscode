@@ -33,8 +33,8 @@ flowchart TD
   - `$7E:AB18,Y`: Forward link of slot `Y`.
   - `$7E:AB7A,X`: Backward link of slot `X`.
 - **Slot Owner Tables**:
-  - `$7E:97A9,X`: Maps 16x16 block ID `X` to current VRAM cache slot `Y`.
-  - `$7E:AA58,X`: Reverse mapping: cache slot `X` to assigned block ID.
+  - `$7E:97A9,X`: Maps 16x16 block ID `X` to current VRAM cache slot `Y` (5 Bank-`$80` operands at `$80:923E`, `$80:924C`, `$80:93DA`, `$80:93E8`, `$80:9722`). Nominally `4,783` bytes (`$7E:97A9..$7E:AA57`); vanilla's `4,854` blocks already spill 71 bytes into `$7E:AA58`, and growing to `id >= 4975` reaches `$7E:AB18` (`VRAM_TILE_LRU_PREV`) and corrupts the LRU queue unless relocated.
+  - `$7E:AA58,X`: Reverse mapping: cache slot `X` to assigned block ID (`u16[96]`, `$7E:AA58..$7E:AB17`).
 - **DMA Upload Queue (`$7E:163C`)**:
   - Each allocated 16x16 block requires a VRAM upload during Vertical Blanking.
   - Destination word address is queried from `$80:9539,X` and queued into `$7E:163C,Y`.

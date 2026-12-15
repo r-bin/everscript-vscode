@@ -3,7 +3,12 @@ local f = 0
 local inRoom = 0
 local nmiStart = nil
 local done = false
-local maxFrames = 1200
+local maxFrames = 1500
+local bg0 = {}
+local minTotalLru = 96
+local lruCycles = 0
+local badDma = 0
+local bgDiffs = 0
 
 local function emit(tag, name, detail)
   local d = tostring(detail or ""):gsub('"', '\\"')
@@ -23,9 +28,33 @@ local function countVisibleSprites()
   return n
 end
 
+local function countChain(startAddr)
+  local cur = emu.read(startAddr, t.snesWorkRam, false)
+  local seen = {}
+  local n = 0
+  local cycle = false
+  while cur < 0x60 and n < 120 do
+    if seen[cur] then cycle = true; break end
+    seen[cur] = true
+    cur = emu.read(0xAB18 + cur, t.snesWorkRam, false)
+    n = n + 1
+  end
+  return n, cycle
+end
+
 emu.addEventCallback(function()
   if inRoom > 15 and inRoom <= 45 then
     emu.setInput({ up = true }, 0)
+  elseif inRoom > 45 and inRoom <= 115 then
+    emu.setInput({ r = true, left = true }, 0)
+  elseif inRoom > 115 and inRoom <= 185 then
+    emu.setInput({ r = true, down = true }, 0)
+  elseif inRoom > 185 and inRoom <= 255 then
+    emu.setInput({ r = true, right = true }, 0)
+  elseif inRoom > 255 and inRoom <= 315 then
+    emu.setInput({ r = true, up = true }, 0)
+  elseif inRoom > 315 and inRoom <= 340 then
+    emu.setInput({ r = true }, 0)
   else
     emu.setInput({}, 0)
   end
@@ -38,7 +67,24 @@ emu.addEventCallback(function()
   if room == 0x15 then
     inRoom = inRoom + 1
     if nmiStart == nil then nmiStart = u16(t.snesWorkRam, 0x0100) end
-    if inRoom == 90 then
+    if inRoom == 15 then
+      for i = 0, 1023 do bg0[i] = emu.read(i * 16, t.snesVideoRam, false) end
+    elseif inRoom > 15 then
+      local nFree, cycFree = countChain(0xAB78)
+      local nUsed, cycUsed = countChain(0xAB79)
+      local total = nFree + nUsed
+      if total < minTotalLru then minTotalLru = total end
+      if cycFree or cycUsed then lruCycles = lruCycles + 1 end
+      local cd = u16(t.snesWorkRam, 0x00CD)
+      for off = 0, math.min(cd, 128) - 2, 2 do
+        local dst = u16(t.snesWorkRam, 0x163C + off)
+        if dst ~= 0 and (dst < 0x6000 or dst >= 0x8000) then badDma = badDma + 1 end
+      end
+    end
+    if inRoom == 345 then
+      for i = 0, 1023 do
+        if bg0[i] ~= nil and bg0[i] ~= emu.read(i * 16, t.snesVideoRam, false) then bgDiffs = bgDiffs + 1 end
+      end
       local formReq = u16(t.snesWorkRam, 0x2363)
       local sprites = countVisibleSprites()
       local nmiNow = u16(t.snesWorkRam, 0x0100)
@@ -52,6 +98,11 @@ emu.addEventCallback(function()
         emit("OE_PASS", "sprites_and_nmi", string.format("oam=%d nmi=%d->%d", sprites, nmiStart, nmiNow))
       else
         emit("OE_FAIL", "sprites_and_nmi", string.format("oam=%d nmi=%d->%d", sprites, nmiStart, nmiNow))
+      end
+      if minTotalLru == 96 and lruCycles == 0 and badDma == 0 and bgDiffs <= 20 then
+        emit("OE_PASS", "lru_16x16_intact", string.format("minLru=%d cycles=%d badDma=%d bgDiffs=%d", minTotalLru, lruCycles, badDma, bgDiffs))
+      else
+        emit("OE_FAIL", "lru_16x16_intact", string.format("minLru=%d cycles=%d badDma=%d bgDiffs=%d", minTotalLru, lruCycles, badDma, bgDiffs))
       end
       local png = emu.takeScreenshot()
       if png and #png > 0 then
