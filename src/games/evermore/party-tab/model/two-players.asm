@@ -26,7 +26,7 @@
 ;; The AI buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's comes in and leaves, a tap
 ;; of player 1's hands player 1's character to the AI and back while both play (alone it is the game's own Select).
 ;; Like the game's Select, they read it alone: pressed while a direction is held, the press is used up and nothing happens
-;; (release the direction, press again).
+;; (release the direction, press again). Limit: a player who is walking has to stop to hand over or to leave.
 
 assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
 if !PARTNER
@@ -1279,6 +1279,10 @@ session_alone:
 ; patch by default). The AI follows the other player's character the way the game's partner
 ; does; nobody switches characters. Player 2's comes in and leaves by it. Player 1's works while both
 ; play: player 2 gets the camera; alone, the game's own matcher gets the press. DB=7E. Carry set: it acted.
+; Carry set = acted (the game's own Select must not see that press as well):
+;   player 2's, alone        -> join            player 2's, both in   -> leave
+;   player 1's, both in      -> hand over (the camera goes to player 2), or take back
+;   a direction held, or player 1's alone -> carry clear: the game's own matcher reads the press
 ai_buttons:
     lda.w Two.unused2
     and.l AI_BUTTON+(PLAYER_2-PLAYER_1)

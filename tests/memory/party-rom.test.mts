@@ -307,6 +307,10 @@ test('every combination of the two-player parts and switches assembles, and a pa
     assert.strictEqual(selectBlocks(src, new Set(['A']), true), 'if !A\nnop\nelse\nclc\nendif\nrts');
     assert.strictEqual(selectBlocks(src, new Set(['A'])), 'nop\nrts');
     assert.throws(() => selectBlocks('if !A\nnop', new Set()), /without endif/);
+    // Two blocks of one condition back to back become one; with an else, or with code between them, they stay two.
+    assert.strictEqual(selectBlocks('if !A || !B\nnop\nendif\n\nif !A\nsec\nendif', new Set(['A']), true), 'if !A\nnop\n\nsec\nendif');
+    assert.strictEqual(selectBlocks('if !A\nnop\nelse\nclc\nendif\nif !A\nsec\nendif', new Set(['A']), true), 'if !A\nnop\nelse\nclc\nendif\nif !A\nsec\nendif');
+    assert.strictEqual(selectBlocks('if !A\nnop\nendif\nrts\nif !A\nsec\nendif', new Set(['A']), true), 'if !A\nnop\nendif\nrts\nif !A\nsec\nendif');
 });
 
 test("a body's run: its walk times the Boy's run over his walk; no running keeps the walk", { skip }, () => {

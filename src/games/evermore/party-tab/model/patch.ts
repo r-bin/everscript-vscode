@@ -53,7 +53,9 @@ export function assembleSource(file: string, asm: string, at: number, symbols: M
  * `assert !NAME, ...` of it goes.
  */
 export function selectBlocks(asm: string, on: ReadonlySet<string>, switches = false, fixed: ReadonlySet<string> = new Set()): string {
-    const out: string[] = [], keep: { live: boolean; shown: boolean }[] = [];
+    const out: string[] = [], keep: { live: boolean; shown: boolean; merged?: boolean; plain?: boolean; opener?: string }[] = [];
+    // The last block the export closed, as long as only blank lines came after it: a block of the same condition right behind it joins it.
+    let closed: { at: number; opener: string } | undefined;
     const lines = asm.split('\n');
     lines.forEach((line, n) => {
         const code = line.replace(/;.*/, '').trim(), open = /^if\s+(!\w+(?:\s*\|\|\s*!\w+)*)$/.exec(code);
@@ -65,17 +67,21 @@ export function selectBlocks(asm: string, on: ReadonlySet<string>, switches = fa
         if (open) {
             const names = open[1].split('||').map((s) => s.trim().slice(1)).filter((name) => on.has(name) || fixed.has(name));
             const always = names.some((name) => fixed.has(name));
-            keep.push({ live: names.length > 0, shown: switches && names.length > 0 && !always });
-            if (live && switches && names.length && !always) out.push(line.replace(open[1], names.map((name) => `!${name}`).join(' || ')));
+            const shown = switches && names.length > 0 && !always, text = line.replace(open[1], names.map((name) => `!${name}`).join(' || '));
+            const merged = live && shown && closed !== undefined && closed.opener === text && out.slice(closed.at + 1).every((l) => l.trim() === '' || l.trim().startsWith(';'));
+            keep.push({ live: names.length > 0, shown, merged, plain: true, opener: text });
+            if (merged) { const between = out.splice(closed!.at).slice(1).filter((l) => l.trim() !== ''); out.push('', ...between); }
+            else if (live && shown) out.push(text);
         } else if (code === 'else') {
             const k = keep.pop();
             if (!k) throw new Error(`line ${n + 1}: else without if`);
-            keep.push({ live: k.shown || !k.live, shown: k.shown });
+            keep.push({ live: k.shown || !k.live, shown: k.shown, merged: k.merged, opener: k.opener });
             if (outer && k.shown) out.push(line);
         } else if (code === 'endif') {
             const k = keep.pop();
             if (!k) throw new Error(`line ${n + 1}: endif without if`);
             if (outer && k.shown) out.push(line);
+            if (outer && k.shown) closed = k.plain ? { at: out.length - 1, opener: k.opener! } : undefined;
         } else if (live) out.push(line);
     });
     if (keep.length) throw new Error('an if without endif');

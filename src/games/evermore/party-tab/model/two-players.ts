@@ -271,7 +271,8 @@ type Switch = Part | typeof SWITCHES[number]['id'];
 const ALWAYS = [
     "Until player 2 presses pad 2's AI button (!AI_BUTTON_P2) the game behaves as its own: pad 1, Select, the AI partner (the hooks answer with the game's own choice).",
     "Pad 2's AI button toggles: a press takes the AI's character, the next gives it back, and the AI follows again as the game's partner does.",
-    "Player 2 takes the character the AI plays; each player moves their own character with their own pad; the camera stays with player 1.",
+    "Player 2 takes the character the AI plays; each player moves their own character with their own pad; the camera stays with player 1 (until player 1's AI button hands player 1's character to the AI: then it goes to player 2).",
+    "Both AI buttons read Select alone, as the game's own Select does: pressed while a direction is held, it does nothing (the press is used up).",
     "While both play, Select does not switch characters (a room's own Select script still runs, for both pads).",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
     'A charge the other pad began stops when a character changes hands (player 2 comes in or leaves, or a player hands to the AI).',
@@ -282,6 +283,7 @@ const LIMITS = [
     'Nothing is saved: a new or a loaded game starts with player 1 alone (the session start lets player 2 go). Neither a load nor a game over with two players has been played yet.',
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game.',
     "While a script waits (a text is open) the buttons to come in and leave are not read: player 2 cannot come in or leave then.",
+    "A player who is walking has to let go of the direction to hand over to the AI, come in or leave.",
     "After player 2 leaves, a script player 2 started answers pad 1.",
     "The game has 20 script slots and its allocator overwrites a running script when all are taken; two players start scripts faster than one. Never seen full in play.",
     "Pad 2 pulled out while player 2 is in reads as no buttons: that character stands until pad 2 is back (then it can leave) or a game is loaded.",
