@@ -18,7 +18,7 @@ body and the two-player code, and the header `ⓘ` popover marks what the ROM le
 
 | | Vanilla (reset) | Default (reset) | Custom |
 |---|---|---|---|
-| Camera & Rules | Camera follows P1 only (Select does not switch; Start swap keeps camera on P1), X opens partner's menu steered by you, Start+dir swaps | Select hands to AI, partner steers X, direction + Start leaves | Any modified rule |
+| Camera & Rules | Select hands the own character to the AI and back (player 2 comes in and leaves by it), Start does nothing, X opens partner's menu steered by you | Select hands to AI, partner steers X, Start joins/swaps/leaves, direction + Start leaves | Any modified rule |
 | Bodies & Colors | Game bodies and colors (Boy one body for all acts, Dog per act) | Game bodies and colors | Any custom body or palette (e.g. pink Raptor), the Boy per act |
 | Roles, buttons, ring menus | Game defaults | Game defaults | Any |
 
@@ -80,5 +80,6 @@ follow, bite and can be controlled.
 | Select switches the character | `knowledge/routines/select_switch_character.md` |
 | The Boy's rings; the Dog has only options, with the collar behind Equipment | `knowledge/routines/RING_FLOWS.md` |
 
-Pads 2 and up have the same buttons, and Start joins, swaps and leaves; a direction and Start leaves the Dog walking.
+Pads 2 and up have the same buttons. Select (both rule sets) brings player 2 in and lets them leave; under Default, Start
+also joins, swaps and leaves, and a direction and Start leaves the Dog walking.
 Call Beads are an item in vanilla, not a ring of their own; here they can be locked separately.

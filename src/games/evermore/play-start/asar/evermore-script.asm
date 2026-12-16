@@ -9,6 +9,7 @@
 SCRIPTS = $928000           ; script pointers count from here: three bytes, the offset (tbl_room_enter_scripts)
 SCRIPT_ENTER_BRIAN = $928084 ; the pointer to Brian's room's enter script (none in the game: 0)
 SCRIPT_INTRO = $92E0CA      ; the intro's first script (room $61's enter script)
+SCRIPT_INTRO_END = $92E3AD  ; its end (after its return at $92:E3AC): a start written over it must stop here
 SCRIPT_SKIP_INTRO_GATE = $92E4AB ; in room $31's enter script: "no save: skip arming Start" (a jump_if_true)
 SCRIPT_SKIP_INTRO_DISTANCE = SCRIPT_SKIP_INTRO_GATE+4 ; its jump distance, a word
 LOOT_SCRIPTS = $92A44C      ; loot_nature, loot_gourd and loot_other_gourd, to LOOT_SCRIPTS_END
@@ -24,11 +25,11 @@ EXPR_DOG = $D1
 
 ; A constant as the last part of an expression: 0-15 and 16-31 in one byte, else a byte or a word.
 macro value(v)
-    if <v> >= 0 && <v> < 16
-        db $B0+<v>
-    elseif <v> >= 16 && <v> < 32
-        db $E0+<v>-16
-    elseif <v> >= 0 && <v> < 256
+    if (<v>) >= 0 && (<v>) < 16
+        db $B0+(<v>)
+    elseif (<v>) >= 16 && (<v>) < 32
+        db $E0+(<v>)-16
+    elseif (<v>) >= 0 && (<v>) < 256
         db $82, <v>
     else
         db $84 : dw <v>
@@ -40,12 +41,18 @@ macro write_word(address, value)
     db $18 : dw <address>-SCRIPT_VARS : db $84 : dw <value>
 endmacro
 
-; write_words: `count` words from `address` each become `value` (a write_word a word).
-macro write_words(address, count, value)
-    !write_words_i #= 0
-    while !write_words_i < <count>
-        %write_word(<address>+(!write_words_i*2), <value>)
-        !write_words_i #= !write_words_i+1
+; write_byte: the byte at `address` (SCRIPT_VARS + a word) becomes `value` (opcode $14).
+macro write_byte(address, value)
+    db $14 : dw (<address>)-SCRIPT_VARS
+    %value(<value>)
+endmacro
+
+; write_bytes: `count` bytes from `address` each become `value` (a write_byte a byte).
+macro write_bytes(address, count, value)
+    !write_bytes_i #= 0
+    while !write_bytes_i < <count>
+        %write_byte((<address>)+!write_bytes_i, <value>)
+        !write_bytes_i #= !write_bytes_i+1
     endwhile
 endmacro
 

@@ -48,19 +48,25 @@ export function assembleSource(file: string, asm: string, at: number, symbols: M
  * source file and go. For the assembler (`switches` false) the directives go too. For an Asar export
  * (`switches` true) a block whose names are on stays a switch, written with only those names, so a reader can
  * turn it off; a block with none of them on goes with its directives, its `else` lines stay as plain lines, and
- * the export says nothing about a switch the build does not have.
+ * the export says nothing about a switch the build does not have. A name in `fixed` is on but no switch: a block
+ * that names it keeps its lines without the directives (the code the build cannot play without), and an
+ * `assert !NAME, ...` of it goes.
  */
-export function selectBlocks(asm: string, on: ReadonlySet<string>, switches = false): string {
+export function selectBlocks(asm: string, on: ReadonlySet<string>, switches = false, fixed: ReadonlySet<string> = new Set()): string {
     const out: string[] = [], keep: { live: boolean; shown: boolean }[] = [];
     const lines = asm.split('\n');
     lines.forEach((line, n) => {
         const code = line.replace(/;.*/, '').trim(), open = /^if\s+(!\w+(?:\s*\|\|\s*!\w+)*)$/.exec(code);
         const live = keep.every((k) => k.live), outer = keep.slice(0, -1).every((k) => k.live);
         if (/^\s*;;/.test(line)) return;
+        // An assert that only asks for a fixed name always holds, and the export has no define for it.
+        const asks = /^assert\s+!(\w+)\s*,/.exec(code);
+        if (asks && fixed.has(asks[1])) return;
         if (open) {
-            const names = open[1].split('||').map((s) => s.trim().slice(1)).filter((name) => on.has(name));
-            keep.push({ live: names.length > 0, shown: switches && names.length > 0 });
-            if (live && switches && names.length) out.push(line.replace(open[1], names.map((name) => `!${name}`).join(' || ')));
+            const names = open[1].split('||').map((s) => s.trim().slice(1)).filter((name) => on.has(name) || fixed.has(name));
+            const always = names.some((name) => fixed.has(name));
+            keep.push({ live: names.length > 0, shown: switches && names.length > 0 && !always });
+            if (live && switches && names.length && !always) out.push(line.replace(open[1], names.map((name) => `!${name}`).join(' || ')));
         } else if (code === 'else') {
             const k = keep.pop();
             if (!k) throw new Error(`line ${n + 1}: else without if`);
@@ -74,5 +80,6 @@ export function selectBlocks(asm: string, on: ReadonlySet<string>, switches = fa
     });
     if (keep.length) throw new Error('an if without endif');
     // A dropped block leaves the blank lines around it: one is enough.
-    return out.join('\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n');
+    // A block left with nothing in it (its only line an assert that went) goes too; then one blank line is enough.
+    return out.join('\n').replace(/^if [^\n]*\n(?:[ \t]*\n)*endif$/gm, '').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n');
 }

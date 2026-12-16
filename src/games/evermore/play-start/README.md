@@ -16,9 +16,11 @@ extras. This folder is the Evermore side of that popup.
 | `cheat-menu/code/cheat_menu.asm` | The cheat menu (docs/open-evermore/cheat-menu.md), also an Open Evermore demo. |
 
 ## Starts
-A start replaces the intro's first script ($92:E0CA, room `0x61`'s enter script) with `load_map`. Before it:
-what the tab hands out (Party: its test kit and the act's Dog). Brian's room (`0x15`) has no enter script in the game, so it
-gets one behind the start (unfreeze, fade in). *Vanilla* (first and the default start) writes nothing: a new game, or the room the tab's own build
+A start replaces the intro's first script ($92:E0CA, room `0x61`'s enter script, 739 bytes to its return at $92:E3AC:
+`writeStart` throws and the export `warnpc`s past `SCRIPT_INTRO_END`) with `load_map`. Before it: what the tab hands
+out (Party: its test kit, the export's `!TEST_KIT`, then the act's Dog form). Brian's room (`0x15`) has no enter script
+in the game, so it gets one behind the start (unfreeze, fade in; the export's `!BRIAN_ENTER`). Counts and ring slots are
+written a byte each (`write_byte`, opcode $14), not packed into words. *Vanilla* (first and the default start) writes nothing: a new game, or the room the tab's own build
 starts in (Dark Forest: the save-point room).
 
 ## Extras

@@ -28,9 +28,13 @@ function constant(v: number): number[] {
 export const writeWord = (address: Named, v: Named, why?: string): ScriptCommand =>
     ({ bytes: [0x18, ...word(value(address) - SCRIPT_VARS), 0x84, ...word(value(v))], line: line('write_word', [text(address), text(v)], why) });
 
-/** `write_words`: `count` words from `address` each become `v` (a `write_word` each). */
-export const writeWords = (address: Named, count: Named, v: Named, why?: string): ScriptCommand =>
-    ({ bytes: Array.from({ length: value(count) }, (_, k) => writeWord(value(address) + 2 * k, v).bytes).flat(), line: line('write_words', [text(address), text(count), text(v)], why) });
+/** `write_byte`: the byte at `address` becomes `v` (opcode $14, the game's form for byte-sized save variables). */
+export const writeByte = (address: Named, v: Named, why?: string): ScriptCommand =>
+    ({ bytes: [0x14, ...word(value(address) - SCRIPT_VARS), ...constant(value(v))], line: line('write_byte', [text(address), text(v)], why) });
+
+/** `write_bytes`: `count` bytes from `address` each become `v` (a `write_byte` each). */
+export const writeBytes = (address: Named, count: Named, v: Named, why?: string): ScriptCommand =>
+    ({ bytes: Array.from({ length: value(count) }, (_, k) => writeByte(value(address) + k, v).bytes).flat(), line: line('write_bytes', [text(address), text(count), text(v)], why) });
 
 /** `attribute_bit`: the Boy or the Dog gets the switch `selector` (opcode $A9). */
 export const attributeBit = (who: 'boy' | 'dog', selector: Named, why?: string): ScriptCommand =>

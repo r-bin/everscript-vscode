@@ -48,7 +48,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   and the sites' fifth field. A core feature a reader may want off is a switch (`SWITCHES`, in every build). `selectBlocks` drops
   what a setup lacks and the `;;` notes (ROM and export alike); the export keeps each kept block as `if !NAME`, declared at the top
   (`noteSwitches`), so a dropped name must never be read outside its own block (an `assert` on it goes inside `if !NAME`). The
-  `org` of a switched table stays outside its `if`. Settings the code reads are defines (`!JOIN_BUTTON`, `PieceSource.defines`). The party-rom test assembles every combination and checks the Vanilla export names no other part.
+  `org` of a switched table stays outside its `if`. Settings the code reads are defines (`!JOIN_BUTTON`, `PieceSource.defines`). The party-rom test assembles every combination and checks the Vanilla export names no other part. A hook group is one switch or the core (`HOOK_GROUPS`): the export puts one `if` around a group whose hooks share a switch, so don't mix switches in a group. Vanilla adds nothing the owner did not ask for: Select toggles AI <-> player (both pads), no Start, no hold frames, no chime, no slot reserve (docs/2p/two-player-mode.md, Script slots).
 - The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
   [unused-wram.md](../../../docs/unused-wram.md).
 - Derive everything from the game. Never read or copy the older two-player patches (`AGENTS.md` §0.1).

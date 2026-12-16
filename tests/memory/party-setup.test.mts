@@ -46,14 +46,14 @@ test("rule sets act as presets and reflect edits without locking any setting", (
     assert.strictEqual(stored.ruleSet, 'custom');
     assert.strictEqual(stored.boyColors.length, 15, '15-color custom body palette survives readSetup');
 
-    // Clicking Vanilla resets everything to the minimal Vanilla 2P setup (Select = none -> P1 camera only).
+    // Clicking Vanilla resets everything to the minimal Vanilla 2P setup (Select hands to the AI and back; P2 comes in with it, not Start).
     const v = withRuleSet(s, 'vanilla');
     assert.strictEqual(v.ruleSet, 'vanilla');
     assert.deepStrictEqual([v.members[0].role, v.members[1].role], ['boy', 'dog']);
     assert.deepStrictEqual(v.members[0].forms, ['boy', 'boy', 'boy', 'boy', 'boy']);
     assert.deepStrictEqual(v.members[1].forms, [...VANILLA_DOG]);
     assert.deepStrictEqual([v.rules, v.leash, v.walkOn, v.boyColors], [{ loot: 'role', rings: 'role', partner: 'steer' }, false, false, null]);
-    assert.deepStrictEqual([v.members[0].buttons.b, v.members[0].buttons.select, v.members[1].buttons.select], ['attack', 'none', 'none']);
+    assert.deepStrictEqual([v.members[0].buttons.b, v.members[0].buttons.select, v.members[1].buttons.select, v.members[1].buttons.start], ['attack', 'ai', 'ai', 'none']);
 
     // Editing after Vanilla (e.g. changing Act 1 Dog to a slime) turns ruleSetOf into 'custom'.
     const modified = JSON.parse(JSON.stringify(v));

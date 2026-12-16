@@ -75,3 +75,21 @@ off and `!TWO_PLAYERS = 0` (vanilla, 0 bytes differ) assemble. Open, all low:
 - `room_enter` stores after `reset_per_room_state` without guarding widths; `set_ctx` pha/pla; title `; Party` →
   `; Two players`; evermore.asm points to evermore-script.asm (not shipped) and names this patch's RAM split.
 - R2 opinion: SLOT_CTX spends ~1.5 KB of free RAM on 20 words; a 20-word table by slot would do.
+
+Done (v0.575.0, owner's review of the export): Select toggles AI <-> player 2 (core when there is no join button)
+and AI <-> player 1 (`P1_TO_AI`); Start, the hold to leave (`LEAVE_FRAMES`) and swap are the part `JOIN`, only when
+pad 2 has a Join button (Default); the chime is gone; the test kit writes a byte per ring slot and count
+(`%write_byte`, `%write_bytes`) and is a switch (`!TEST_KIT`), as is Brian's room's enter script (`!BRIAN_ENTER`);
+`warnpc SCRIPT_INTRO_END`; `%value` parenthesizes its argument (left-to-right math wrote `($B0+6)*2`); the
+party-rom test deletes its temp folders (1,016 of them, 3.3 GB, filled the disk).
+Also v0.575.0: the slot reserve (`!SLOTS_SPARE`) is gone (why it was there: docs/2p/two-player-mode.md, Script
+slots); each switch has one hook group, wrapped in one `if` in the export, its hook count on its Settings line;
+player 1's Select taking the character back brings the camera back; `charge_limit` reads `Field.ai1` (the AI's
+player-1 character stopped charging only by luck). Fresh review: 12/14, values 8/10. Still open (V2, V7, lows):
+`party_tick`'s `if !P1_TO_AI` around labels → own `p1_ai_tick`; "player 1's words back" written 3× and
+`inc busy : jsr : dec busy` 4× → one routine each; two `if !OWN_RINGS` blocks back to back; `!OWN_SCRIPTS ||
+!P2_STEP_ON` = `!OWN_SCRIPTS`; the place assert writes `$F00000` not `FOURTH_MB`; PLAYER_n "even for table
+offsets" vs literal `AI_BUTTON+2`; `AI_BUTTON` as immediates; `step_character` copies the leader test's guard;
+no assert on SLOT_CTX's end (`OUR_SLOT_RAM_END`); RAM split around BODY_RAM unexplained in place; `room_enter`
+width; `%pad2_read`'s outside `done` label; OUR_RAM names belong in evermore-ram.asm; shipped macros
+(`%full_screen_routines`, `%window_open_routine`) call routines names.asm lacks.

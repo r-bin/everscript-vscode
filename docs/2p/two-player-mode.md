@@ -36,16 +36,15 @@ the three reasons above ([Hooks](#hooks)).
 
 | Who | Input | Effect |
 |---|---|---|
-| Player 2, outside | Start | Takes the character the AI plays |
-| Player 2, inside | Tap Start while standing | Swaps the two characters, when both stand free |
-| Player 2, inside | A direction, then Start (Default; Vanilla: a tap, it swaps) | Leaves at once; the Dog's AI walks on that way ([below](#handing-the-dog-to-the-ai)) |
-| Player 2, inside | Hold Start for a second | Leaves; the AI takes over, player 1 gets the camera |
-| Either | Select (*Vanilla* rule set) | Does nothing; camera stays with player 1 (including after Start swaps characters) |
-| Player 1 | Select (*Default* rule set) | Hands the own character to the AI and takes it back; the camera goes to player 2 meanwhile. Before player 2 joins it switches characters as in the game |
-| Player 2 | Select (*Default* rule set) | Joins and leaves, like Start |
+| Player 2 | Select (both rule sets) | Comes in (takes the character the AI plays) and leaves (the AI takes it back): a press toggles, so the AI's own leash takes over as in the game |
+| Player 1 | Select (both rule sets) | Hands the own character to the AI and takes it back; the camera goes to player 2 meanwhile. Before player 2 joins it switches characters as in the game |
+| Player 2, outside | Start (*Default*) | Takes the character the AI plays |
+| Player 2, inside | Tap Start while standing (*Default*) | Swaps the two characters, when both stand free |
+| Player 2, inside | A direction, then Start (*Default*) | Leaves at once; the Dog's AI walks on that way ([below](#handing-the-dog-to-the-ai)) |
+| Player 2, inside | Hold Start for a second (*Default*) | Leaves; the AI takes over, player 1 gets the camera |
 | Either | The other buttons | As in the game, for the own character |
 
-The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (camera follows P1 only, X opens the partner's menu and you steer it), **Default** resets to convenience features (Select hands to the AI, the partner steers the menu X opens, a direction and Start leaves), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. Until player 2 joins the game plays as with one player.
+The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (Select toggles each player's character and the AI, Start does nothing, X opens the partner's menu and you steer it), **Default** resets to convenience features (Select hands to the AI, the partner steers the menu X opens, a direction and Start leaves), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. Until player 2 joins the game plays as with one player.
 
 ### Only the code a setup uses
 
@@ -54,13 +53,15 @@ one talk or check at a time), switches every build has, and parts only some setu
 `two-players.ts` (`SWITCHES`, `partsOf`) keeps the switches and the parts a setup needs; the rest, and the tables only it reads,
 never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!SWAP = 1`), so
 a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
-Vanilla gets the core and the six switches: 21 hooks, no rule table; the join button and the hold to leave are defines
-(`!JOIN_BUTTON = PAD_START`, `!LEAVE_FRAMES = 60`).
+Vanilla gets the core, the four switches and `P1_TO_AI` (player 1's Select hands to the AI and back while both
+play): 21 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Player 2's Select (part `AI`) is then the only way in, so
+it is core with no switch (`selectBlocks`' `fixed`: its blocks lose their `if`, its asserts go); with a join button
+it is a switch like the others. The join button is a part (`JOIN`) of setups whose pad 2 has one (Default: Start), with its own switches
+`SWAP` (a tap while in swaps) and `LEAVE` (holding it `!LEAVE_FRAMES` leaves) and the defines `!JOIN_BUTTON`,
+`!LEAVE_FRAMES`; `WALK_ON` needs it. No sound: the chime on join, swap and leave was dropped (owner, v0.575.0).
 
 | Switch (every build) | 0 leaves |
 |---|---|
-| `SWAP` (a tap of Start while in swaps) | A tap does nothing |
-| `LEAVE` (holding Start `LEAVE_FRAMES` leaves) | Player 2 stays in until power-off |
 | `CHARGE` (player 2 charges past 100 %; `$8F:CC77`) | Player 2's character stops at 100 %, as the AI partner does |
 | `OWN_RINGS` (a ring menu answers its opener; `$8E:A091`) | Both pads steer an open menu |
 | `OWN_SCRIPTS` (a script answers its starter, and *active* is that player's; `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
@@ -155,10 +156,22 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
 - **Enemies prefer the camera's character**, as in the game.
 - **Players 3 and 4** are left out.
 
+#### Script slots: the dropped reserve
+
+Until v0.574 a check or talk also waited while 5 or fewer of the game's 20 script slots were free (`!SLOTS_SPARE = 5`,
+counted in `partner_acts`). The owner had not asked for it, so v0.575.0 dropped it. Why it was there, should it come back:
+the allocator (`$8C:CF18`) takes the first free slot and never checks that one is left; past the 20th it writes beyond the
+slot table ([why-soe102-crashes.md](why-soe102-crashes.md), the vanilla row of its test). One player starts scripts one at
+a time; two players can start a check, a talk and a door in the same frames as the room's own scripts, so the 20 fill
+faster. Keeping a few spare made a crowded room refuse the B press instead of risking that write. Bringing it back: count
+the slots whose `ScriptSlot.state` is not 0 in `partner_acts` and set carry when too few are left (git history of
+`two-players.asm` before v0.575.0).
+
 ## Hooks
 
 Grouped by what they are for, as in `two-players.ts` (`HOOK_GROUPS`) and the Asar export, which tells each hook's
-reason, when it runs, what the game did there and what happens now. Parts in brackets are in only when the setup needs them
+reason, when it runs, what the game did there and what happens now. Each switch has a group of its own, so in the
+export one `if !NAME` stands around all the hooks it takes (`!P2_STEP_ON`: three); the core groups have none. Parts in brackets are in only when the setup needs them
 ([above](#only-the-code-a-setup-uses)).
 
 **Each player's buttons reach the game.** The pads come in at two places in the NMI, and the game decides who acts at
@@ -168,7 +181,7 @@ two more.
 |---|---|---|---|
 | `$80:847A` | Every frame, in the NMI, before the pad update | Updates `$0EC6` / `$0104` from pad 1 | Alone: the same. Both in: notes what the game used up for who acted, puts player 1's words back, and the game updates them itself; skipped (carry) while our code changes them |
 | `$80:84A0` | Every frame, in the NMI, the store | Stores pad 1's words | Also reads pad 2 into its own words; both in: keeps player 1's, then fills the game's words for `CTX` |
-| `$8E:E426` | Every field frame (joypad matcher: Select) | Select switches characters | Join, swap, leave, and Select per pad first |
+| `$8E:E426` | Every field frame (joypad matcher: Select) | Select switches characters | Alone: player 2's Select comes in, else the game's own matcher. Both in: player 2's Select leaves, player 1's hands to the AI and back (with `JOIN`: the join button first) |
 | `$8E:A091` (entry of the routine both ring openers call, `$8E:E520` and `$8E:E53F`) | A ring menu opens (`$05A7`) | Pad 1 steers it | Who asked for it steers it; then nobody acts |
 
 **Both characters are played.** Each question "is this the leader?" becomes "does a player move this one?".
@@ -178,12 +191,12 @@ two more.
 | `$8F:D05E`, `$8F:D0A8` | Every frame, the Boy's and the Dog's behaviour | The leader gets the pad, the other the AI | A joined player gets the own pad |
 | `$8F:CC77` | A character charges its attack | Only the leader charges past 100 % | Every character a player moves does |
 
-**One talk or check at a time.** Two scripts at once would share the words they pass on; the allocator overwrites a
-running script when its 20 slots are full ([why-soe102-crashes.md](why-soe102-crashes.md)).
+**One talk or check at a time.** Two scripts at once would share the words they pass on. Script slots are not counted
+any more ([Script slots](#script-slots-the-dropped-reserve)).
 
 | Address | When | The game | Now |
 |---|---|---|---|
-| `$8F:AC84` (entry; its callers are B in the control code, `$8F:CE49` and `$8F:CF7B`) | A played character presses B | Starts its script | Waits while the partner's script holds the partner, a text waits, or fewer than 6 slots are free |
+| `$8F:AC84` (entry; its callers are B in the control code, `$8F:CE49` and `$8F:CF7B`) | A played character presses B | Starts its script | Waits while the partner's script holds the partner or a text waits |
 | `$8F:AC5D` | The talk code starts a character's script (`$8C:CE4D`) | Starts it | The same wait |
 
 **Doors and step-on areas work for both.** Either player may walk into a door; the script then means that player's
@@ -253,5 +266,5 @@ Nothing is saved: after power-on player 2 presses Start again.
 | Frames the field loop gets done in 1,200 | 1,126 of 1,127, 632 of 639, 1,200 of 1,200 against one player |
 
 **Not checked:** a whole playthrough with two players, bosses, and the rooms listed as trouble spots in
-[progress.md](progress.md). The script allocator itself is still the game's: it has no limit, the mode only starts nothing when
-few slots are left ([why-soe102-crashes.md](why-soe102-crashes.md)).
+[progress.md](progress.md). The script allocator is still the game's, with no limit and, since v0.575.0, no reserve kept by the mode
+([Script slots](#script-slots-the-dropped-reserve)); a full allocator has not been seen in play.

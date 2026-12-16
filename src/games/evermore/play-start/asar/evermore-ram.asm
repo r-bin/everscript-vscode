@@ -174,7 +174,7 @@ WORN_HELM = $0AC2
 WORN_GLOVE = $0AC4
 MONEY = $0AC6               ; 24 bits a currency: talons, jewels, gold coins, credits
 WEAPON_LEVELS = $0ADD       ; a word per weapon, by 2·weapon: the level in the high byte, its progress in the low one
-ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, two formula ids to a word (SELECTED_ALCHEMY_*)
+ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, a byte each: 2·formula, RING_SLOT_EMPTY for none (SELECTED_ALCHEMY_*)
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------
 ALCHEMY_KNOWN = $2258       ; formulas known: a bit each, Acid Rain first (ALCHEMY_KNOWN_FLAGS)

@@ -4,7 +4,7 @@
 // the host reads the cheat menu's .asm and its names (host.ts). Facts and evidence: README.md.
 
 import { hiromFileOffset as fileOf } from '../../../platform';
-import { assembleTold, inFeature, notePiece } from '../../../platform/snes/patch-journal';
+import { assembleTold, inFeature, notePiece, noteSwitches } from '../../../platform/snes/patch-journal';
 
 import { PLAY_STARTS } from './menu';
 import { end, fadeIn, loadMap, scriptBytes, scriptPointer, unfreezeBoyAndDog } from './script';
@@ -27,6 +27,11 @@ export const START_ROOMS: Record<'brian' | 'jungle', StartRoom> = {
 export const INTRO_FIRST_CODE = 0x92e0ca;
 /** Brian's room's enter script pointer: empty in the game, so the room never gives control by itself. */
 const BRIAN_ENTER = 0x928084;
+/** Where room $61's enter script ends (its `return` at $92:E3AC): a start must fit before it. */
+const INTRO_FIRST_END = 0x92e3ad;
+/** Script commands a start runs first that a reader may switch off in the export (`PatchFeature.switches`): what they
+ *  hand out, by name. They run before the prelude, which the start needs. */
+export interface StartKit { id: string; about: string; commands: readonly ScriptCommand[] }
 
 /** Writes `now` at `bus`, where the US ROM has `was`. */
 function patch(rom: Uint8Array, bus: number, was: readonly number[], now: readonly number[]): void {
@@ -35,24 +40,33 @@ function patch(rom: Uint8Array, bus: number, was: readonly number[], now: readon
 }
 
 /**
- * The game begins in `at` instead of the intro: `prelude` (script commands: what to hand out first), then the room.
- * Brian's room gets an enter script of its own, behind the start, unless the build gave it one.
+ * The game begins in `at` instead of the intro: `kit` and `prelude` (script commands: what to hand out first), then the
+ * room. Brian's room gets an enter script of its own, behind the start, unless the build gave it one. Throws when it
+ * all outgrows room $61's enter script.
  */
-export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly ScriptCommand[] = []): void {
-    const start = [...prelude, loadMap(at.x, at.y, at.name ? [at.room, at.name] : at.room, 'ends the script'), end('as every script does')], bytes = scriptBytes(start);
+export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly ScriptCommand[] = [], kit?: StartKit): void {
+    const go = loadMap(at.x, at.y, at.name ? [at.room, at.name] : at.room, 'x, y in 8-pixel cells; ends the script');
+    const gifts = kit?.commands ?? [], bytes = scriptBytes([...gifts, ...prelude, go]);
+    const brian = at.room === START_ROOMS.brian.room && !rom.subarray(fileOf(BRIAN_ENTER), fileOf(BRIAN_ENTER) + 3).some(Boolean);
+    const script = [unfreezeBoyAndDog(), fadeIn(), end()];
+    if (INTRO_FIRST_CODE + bytes.length + (brian ? scriptBytes(script).length : 0) > INTRO_FIRST_END) throw new Error("The start does not fit in room $61's enter script.");
     rom.set(bytes, fileOf(INTRO_FIRST_CODE));
-    notePiece({ kind: 'data', at: INTRO_FIRST_CODE, bytes, org: 'org SCRIPT_INTRO', lines: start.map((c) => c.line),
-        title: `The start: the intro's first script becomes a load_map to room $${at.room.toString(16).toUpperCase()}`,
-        why: `Written over the intro's first script (room $61's enter script); nothing else enters there.${prelude.length ? '\nFirst it hands out what the tab asks for.' : ''}` });
-    if (at.room !== START_ROOMS.brian.room) return;
-    if (rom.subarray(fileOf(BRIAN_ENTER), fileOf(BRIAN_ENTER) + 3).some(Boolean)) return;
+    const switched = gifts.length > 0 && noteSwitches([{ id: kit!.id, about: kit!.about }]);
+    const kitLines = gifts.map((c) => c.line);
+    const lines = [...(switched ? [`if !${kit!.id}`, ...kitLines, 'endif'] : kitLines), ...prelude.map((c) => c.line), go.line, 'warnpc SCRIPT_INTRO_END'];
+    notePiece({ kind: 'data', at: INTRO_FIRST_CODE, bytes, org: 'org SCRIPT_INTRO', lines,
+        title: `The start: the intro's first script becomes a load_map to ${at.name ?? `room $${at.room.toString(16).toUpperCase()}`}`,
+        why: `Written over the intro's first script (room $61's enter script); nothing else enters there.${gifts.length ? `\nFirst it hands out a test kit (!${kit!.id}).` : ''}${prelude.length ? '\nThen what the start itself needs.' : ''}` });
+    if (!brian) return;
     const enter = INTRO_FIRST_CODE + bytes.length, label = 'brian_enter_script';
-    const script = [unfreezeBoyAndDog(), fadeIn(), end()], pointer = scriptPointer(enter, label);
+    const pointer = scriptPointer(enter, label);
     rom.set(scriptBytes(script), fileOf(enter));
-    notePiece({ kind: 'data', at: enter, bytes: scriptBytes(script), label, lines: script.map((c) => c.line), title: "Brian's room's enter script: unfreeze the Boy and the Dog, fade in",
-        why: 'The room has none in the game, so it would never hand over control.' });
+    // Its own switch: the start and the room's new enter script are two things a reader may want apart.
+    const condition = noteSwitches([{ id: 'BRIAN_ENTER', about: "Brian's room gets an enter script that unfreezes the Boy and the Dog and fades in (0: none, as in the game: the start stays frozen and dark)" }]) ? '!BRIAN_ENTER' : undefined;
+    notePiece({ kind: 'data', at: enter, bytes: scriptBytes(script), label, lines: [...script.map((c) => c.line), 'warnpc SCRIPT_INTRO_END'], title: "Brian's room's enter script: unfreeze the Boy and the Dog, fade in",
+        why: 'The room has none in the game, so it would never hand over control.', condition });
     patch(rom, BRIAN_ENTER, [0, 0, 0], pointer.bytes);
-    notePiece({ kind: 'data', at: BRIAN_ENTER, bytes: [...pointer.bytes], org: 'org SCRIPT_ENTER_BRIAN', lines: [pointer.line], title: "Brian's room's enter script pointer: to its new enter script, behind the start" });
+    notePiece({ kind: 'data', at: BRIAN_ENTER, bytes: [...pointer.bytes], org: 'org SCRIPT_ENTER_BRIAN', lines: [pointer.line], title: "Brian's room's enter script pointer: to its new enter script, behind the start", condition });
 }
 
 /**
@@ -74,14 +88,14 @@ export function letStartSkipIntro(rom: Uint8Array): void {
  * edited room there) keeps its spot for `brian`. Returns a new ROM: `rom` is never changed (a host may keep it, as
  * the World tab keeps its seed, and build from it again).
  */
-export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | null, prelude: readonly ScriptCommand[] = []): Uint8Array {
+export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | null, prelude: readonly ScriptCommand[] = [], kit?: StartKit): Uint8Array {
     const rom = Uint8Array.from(source);
     const intro = rom.subarray(fileOf(INTRO_FIRST_CODE), fileOf(INTRO_FIRST_CODE) + 5);
     const inBrians = intro[0] === 0x22 && intro[3] === START_ROOMS.brian.room && intro[4] === 0;
-    if (pick.start !== 'vanilla' && !(pick.start === 'brian' && inBrians && !prelude.length)) {
+    if (pick.start !== 'vanilla' && !(pick.start === 'brian' && inBrians && !prelude.length && !kit?.commands.length)) {
         const name = PLAY_STARTS.find((s) => s.id === pick.start)?.name ?? pick.start;
-        inFeature({ id: 'START', name: `Start: ${name}`, about: `a new game begins in ${name} instead of the intro${prelude.length ? ', after the tab\'s script hands things out' : ''}` },
-            () => writeStart(rom, START_ROOMS[pick.start as keyof typeof START_ROOMS], prelude));
+        inFeature({ id: 'START', name: `Start: ${name}`, about: `a new game begins in ${name} instead of the intro${kit?.commands.length ? '; a test kit first' : prelude.length ? '; a script hands things out first' : ''}` },
+            () => writeStart(rom, START_ROOMS[pick.start as keyof typeof START_ROOMS], prelude, kit));
     }
     if (pick.skipIntro && rom[fileOf(INTRO_SKIP_GATE) + 4] === 0x0c) inFeature({ id: 'SKIP_INTRO', name: 'Start skips the intro', about: 'also without a save' }, () => letStartSkipIntro(rom));
     let out = pick.cheats && code ? inFeature({ id: 'CHEAT_MENU', name: 'Cheat menu', about: 'hold L and R in the field' }, () => addCheatMenu(rom, code)) : rom;

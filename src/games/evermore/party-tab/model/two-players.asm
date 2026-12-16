@@ -10,8 +10,6 @@
 ;; are switches (Asar syntax; `if !A || !B`: either). two-players.ts (`SWITCHES`, `partsOf`) says which a
 ;; setup has; the build keeps their code and drops the rest, and the Asar export keeps each one it has as
 ;; a switch at the top of the patch, so a reader can turn it off. Core switches, in every two-player build:
-;;   SWAP          letting go of the join button while in swaps the two characters (with LEAVE: a press shorter than it)
-;;   LEAVE         holding the join button (LEAVE_FRAMES) leaves
 ;;   CHARGE        a character a player moves charges past 100 %, as the leader does
 ;;   OWN_RINGS     a ring menu answers only the pad that opened it
 ;;   OWN_SCRIPTS   a script answers the pad of the player who started it, and its "active" is that player's
@@ -21,13 +19,17 @@
 ;;   LAYOUT        a pad's buttons differ from the game's: translated before the control code
 ;;   LEASH         a player who leaves the screen walks back
 ;;   CAMERA        a button that takes the camera to the own character
-;;   AI            a button that hands the own character to the AI and takes it back
+;;   AI            player 2's AI button (AI_BUTTON) comes in and leaves; without JOIN the core (no switch)
+;;   P1_TO_AI      with AI: player 1's AI button hands player 1's character to the AI and back while both play
+;;   JOIN          player 2's join button (JOIN_BUTTON): a press joins; while in, as SWAP and LEAVE say
+;;   SWAP          with JOIN: letting go of the join button while in swaps the two characters (with LEAVE: a press shorter than it)
+;;   LEAVE         with JOIN: holding the join button (LEAVE_FRAMES) leaves
 ;;   PARTNER       the partner's ring button does something else than the game's (`PARTNER_RING`)
 ;;   LOOT          somebody else than the Boy loots (`LOOT_RULE`)
 ;;   TWO_BOYS      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
 ;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 joins as the Boy
-;;   WALK_ON       the join button while walking leaves, and the Dog walks on
-;; The settings !JOIN_BUTTON, !LEAVE_FRAMES and !SLOTS_SPARE are defines the build gives (two-players.ts `DEFINES`).
+;;   WALK_ON       the join button while walking leaves, and the Dog walks on (needs JOIN)
+;; With JOIN, the settings !JOIN_BUTTON and !LEAVE_FRAMES are defines the build gives (two-players.ts).
 
 assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
 if !PARTNER
@@ -35,6 +37,12 @@ assert !RINGS, "PARTNER needs RINGS: its choices live in the rule table's code"
 endif
 if !TWO_BOYS
 assert !LOOT, "TWO_BOYS needs LOOT"
+endif
+if !WALK_ON
+assert !JOIN, "WALK_ON needs JOIN: walking on is a press of the join button"
+endif
+if !P1_TO_AI
+assert !AI, "P1_TO_AI needs AI: its press is read with player 2's"
 endif
 
 ; The game's words and values (PAD_HELD, RING_REQUESTS, the script slots, STEP_BOX, BOY, DOG, OTHER, the character
@@ -67,15 +75,16 @@ struct Two OUR_RAM
     .p2: skip 2             ; player 2's character, 0 when not in
     .open_boy: skip 2       ; Two.ctx of who asked for the Boy's ring
     .open_dog: skip 2       ; ... for the Dog's
-    .start: skip 2          ; frames the join button is held; ACTED: already acted on
     .away: skip 2           ; not 0: the AI still steers player 2's character; a player takes it from the AI next frame
     .read2: skip 2          ; pad 2 as read this frame
     .keep: skip 2           ; note_used: the buttons the game used up
     .who: skip 2            ; the player of the character party_tick drives
     .rings_before: skip 2   ; RING_REQUESTS before the control code ran, to tell its new requests
-    .busy_slots: skip 2     ; partner_acts: script slots in use
     .partner_ctx: skip 2    ; partner_acts: the partner's player
     .finding: skip 2        ; not 0: step_on_trigger_search only finds the box (step_found)
+if !JOIN
+    .start: skip 2          ; frames the join button is held; ACTED: already acted on
+endif
 if !RINGS
     .rings_new: skip 2      ; the ring requests the control code just made
 endif
@@ -87,8 +96,8 @@ endif
     .end:
 endstruct
 assert Two.end <= BODY_RAM, "Two runs into BODY_RAM"
-; What the two players do on the field: step-on boxes, handing over, walking on. It starts after BODY_RAM, the words a
-; sibling patch (the Boy's pictures per act) keeps, so the two can be applied together.
+; What the two players do on the field: step-on boxes, handing over, walking on. It starts after BODY_RAM_END:
+; BODY_RAM..BODY_RAM_END is left free (evermore.asm says for what).
 FIELD_BOY = 0           ; Field's pairs of words: the Boy's, then the Dog's
 FIELD_DOG = 2
 struct Field BODY_RAM_END
@@ -97,7 +106,7 @@ struct Field BODY_RAM_END
     .last_x: skip 4         ; where the Boy and the Dog were a frame ago
     .last_y: skip 4
     .box: skip 2            ; the script of the step-on box found (step_box_find)
-if !AI
+if !P1_TO_AI
     .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's
 endif
 if !WALK_ON
@@ -110,10 +119,12 @@ assert Field.end <= OUR_RAM_END, "Field runs past OUR_RAM_END"
 ; indexes it with no arithmetic; of the 1.5 KB that spans, only the 20 words at slot offsets are used.
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS
 
+if !JOIN
 ACTED = $8000           ; Two.start: the press was acted on
 assert !JOIN_BUTTON != 0 && (!JOIN_BUTTON&(!JOIN_BUTTON-1)) == 0, "the join button must be one button"
 if !LEAVE
 assert !LEAVE_FRAMES >= 2 && !LEAVE_FRAMES < ACTED, "leaving takes 2 frames or more (1 is the press that joins), below ACTED"
+endif
 endif
 if !WALK_ON
 WALKING = 20            ; the join button this soon after a direction hands over a walking character
@@ -121,7 +132,6 @@ endif
 if !P2_STEP_ON
 JUMP = 32               ; pixels in one frame: a script moved it
 endif
-assert !SLOTS_SPARE >= 1 && !SLOTS_SPARE < SCRIPT_SLOT_COUNT, "the spare script slots: 1 or more, fewer than the game has"
 
 ; ---------------------------------------------------------------- the pads, once per NMI
 
@@ -269,7 +279,7 @@ tick_joined:
 tick_whose:
     sta.w Two.who
     cpy.w LEADER
-if !AI
+if !P1_TO_AI
     bne tick_partner
     cmp.w #PLAYER_1
     bne drive_who
@@ -484,7 +494,10 @@ charge_limit:
     beq charge_free
     lda.w Two.p2
     beq charge_limited
-    lda.w Two.away
+    lda.w Two.away      ; the AI steers player 2's character only the frame after a join
+if !P1_TO_AI
+    ora.w Field.ai1     ; ... and player 1's while handed to it: both stop at 100 %, as the game's partner
+endif
     beq charge_free
 charge_limited:
     clc
@@ -727,7 +740,7 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS    ; P2_STEP_ON needs OWN_SCRIPTS
+if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 actor:
     lda.l WRAM+Two.p2
@@ -894,6 +907,8 @@ endif
 
 ; B in front of a sign or pot, and talking: not while the partner's own script holds the partner, or a
 ; text waits. Two such scripts at once would share the words they pass on (LOOT_MAILBOX and others).
+;; Until v0.575 it also waited while 5 or fewer of the 20 script slots were free (!SLOTS_SPARE): the allocator
+;; overwrites a running script when all are taken. Dropped as unasked (docs/2p/two-player-mode.md, "Script slots").
 ; DB=7E. check_trigger is hooked at the entry of player_b_trigger_search_box_setup (B in the control code, $8F:CE49
 ; and $8F:CF7B, are its callers); talk replaces the call of script_start_entity_event_script in the talk code.
 check_trigger:
@@ -923,7 +938,6 @@ partner_acts:           ; carry set: wait. Keeps X and Y.
     lda.w Two.ctx
     eor.w #PLAYERS
     sta.w Two.partner_ctx
-    stz.w Two.busy_slots
     lda.w Two.p2
     ldx.w Two.ctx
     cpx.w #PLAYER_2
@@ -933,23 +947,20 @@ partner_is:
     tay
     lda.w Character.flags,y
     and.w #CHAR_SCRIPTED
-    tax                 ; not 0: the partner is held by a script
+    beq partner_none    ; no script holds the partner
     ldy.w #SCRIPT_SLOTS
 partner_slot:
     lda.w ScriptSlot.state,y
-    beq partner_next
-    inc.w Two.busy_slots
-    txa
     beq partner_next
     lda.w SLOT_CTX,y
     cmp.w Two.partner_ctx
     beq partner_found
 partner_next:
     %script_slot_next(y, partner_slot)
-    lda.w Two.busy_slots
-    cmp.w #SCRIPT_SLOT_COUNT-!SLOTS_SPARE ; carry set when too few are left
+partner_none:
     ply
     plx
+    clc
     rts
 partner_found:
     ply
@@ -1008,7 +1019,7 @@ step_jumped:
     stz.w Field.armed,x
 step_walked:
     lda.w Two.away
-if !AI
+if !P1_TO_AI
     ora.w Field.ai1
 endif
     beq step_plays
@@ -1113,7 +1124,7 @@ endif
 
 ; ---------------------------------------------------------------- joining, leaving, the camera
 
-; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426). Alone: player 2's join button, then
+; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426). Alone: player 2's button to come in, then
 ; the game's own matcher (Select switches characters). Both in: Select switches nothing from under a player, but a
 ; room's own Select script (SELECT_SCRIPT) still runs through the game's matcher, for both pads.
 field_pads:
@@ -1130,7 +1141,9 @@ field_pads:
     jsr note_used       ; pads since then, before the join button is read
     dec.w Two.busy
 field_join:
+if !JOIN
     jsr join_button
+endif
 if !AI
     jsr ai_buttons
     bcs field_pads_done ; acted: the game's own Select must not see that press as well
@@ -1138,7 +1151,7 @@ endif
     lda.w Two.p2
     beq pads_vanilla
 if !CAMERA
-if !AI
+if !P1_TO_AI
     lda.w Field.ai1           ; the AI has player 1's character: it cannot have the camera
     bne camera_two
 endif
@@ -1201,6 +1214,7 @@ camera_kept:
     rts
 endif
 
+if !JOIN
 ; Player 2's join button (!JOIN_BUTTON): a press joins. While in, holding it for !LEAVE_FRAMES leaves (LEAVE),
 ; and letting go before that swaps the characters (SWAP). A press is taken from player 2's unused word, so no script
 ; or menu answers it; while the pads are merged it is still in the held word, and in a script's wait (SCRIPT_BUSY)
@@ -1270,7 +1284,7 @@ if !SWAP
     lda.w Two.p2
     beq join_waits
     ; a tap: swap, when both can be controlled and player 1's is not the AI's
-if !AI
+if !P1_TO_AI
     lda.w Field.ai1
     bne join_waits
 endif
@@ -1288,13 +1302,14 @@ else
     tay
     jsr camera_switch
 endif
-    jsr stop_charging
-    jmp chime
+    jmp stop_charging
 else
     stz.w Two.start
     rts
 endif
+endif
 
+; Player 2 comes in: takes the character the AI plays. DB=7E.
 join:
 if !FIRST_IS_DOG
     lda.w #BOY          ; player 1 plays the Dog
@@ -1327,7 +1342,7 @@ join_latch:
 endif
     lda.w #1            ; the companion's target is dropped on its first controlled frame
     sta.w Two.away
-    jmp chime
+    rts
 
 if !LEAVE || !AI || !WALK_ON
 ; Player 2 leaves: the AI takes the character back, player 1 keeps the camera.
@@ -1335,7 +1350,7 @@ leave:
     lda.w Two.p2
     eor.w #OTHER
     tay
-if !AI
+if !P1_TO_AI
     lda.w Field.ai1           ; player 1 gets the own character back
     beq leave_camera
     stz.w Field.ai1
@@ -1361,14 +1376,8 @@ endif
     jsr ai_anchor
 left:
     stz.w Two.away
-    jsr stop_charging   ; and on into chime
+    jmp stop_charging
 endif
-chime:                  ; join, swap and leave are heard (CHIME)
-if !CHIME
-    lda.w #SOUND_CHARGED
-    jsl play_sound
-endif
-    rts
 
 ; Hooked at the entry of gameplay_session_subsystems_init, which a new game and a loaded save run (the calls at
 ; $80:8C74 and $80:B3A0): player 2 is let go and the game's words are player 1's pad again, as after power-on. Any widths and DB;
@@ -1389,9 +1398,11 @@ session_start:
     dec.w Two.busy
 session_alone:
     stz.w Two.ctx
+if !JOIN
     stz.w Two.start
+endif
     stz.w Two.away
-if !AI
+if !P1_TO_AI
     stz.w Field.ai1
 endif
     plb
@@ -1427,9 +1438,9 @@ endif
 
 if !AI
 ; The button that hands the own character to the AI and takes it back (`AI_BUTTON`, Select in the
-; Default rule set). The AI follows the other player's character as the game's partner does, leash and
-; all; nobody switches characters. Player 2's comes in and leaves by it. Player 1's works while both
-; play: player 2 gets the camera. DB=7E. Carry set: it acted.
+; patch as exported). The AI follows the other player's character the way the game's partner
+; does; nobody switches characters. Player 2's comes in and leaves by it. Player 1's (P1_TO_AI) works while both
+; play: player 2 gets the camera; alone, the game's own matcher gets the press. DB=7E. Carry set: it acted.
 ai_buttons:
     lda.w Two.unused2
     and.l AI_BUTTON+2
@@ -1445,6 +1456,7 @@ ai_two_leaves:
     sec
     rts
 ai_one:
+if !P1_TO_AI
     lda.w Two.p2
     beq ai_done
     lda.w Two.unused1
@@ -1470,11 +1482,12 @@ ai_one_back:
     eor.w #OTHER
     tay
     jsr ai_release
+    jsr camera_switch   ; and the camera back to it, as leave does (Y kept)
 ai_acted:
-    jsr chime
     sec
     rts
 ai_done:
+endif
     clc
     rts
 endif

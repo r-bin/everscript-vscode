@@ -88,7 +88,7 @@ The builder notes script data with its commands (a `lines` per command), not as 
   Hook a routine's **entry** (run the instructions the hook took, then `jml routine+n`) rather than each call site, and
   check every caller (CDL): the reset had a third one nobody hooked. Never insert a routine above a fall-through label.
 - **New code as its source**, verbatim, in a `namespace` per file, after only the names it takes that no include has.
-- **Settings by name**: `!JOIN_BUTTON = PAD_START`, `!HOLDS_FLAGS = CHAR_INVINCIBLE`, `!FREE_SPACE = EMPTY_81`; a
+- **Settings by name**: `!AI_BUTTON_P1 = PAD_SELECT`, `!HOLDS_FLAGS = CHAR_INVINCIBLE`, `!FREE_SPACE = EMPTY_81`; a
   setting in a code piece is written in its source line (`holds_flags:` / `dw !HOLDS_FLAGS`), not by an `org` after it.
 - **Tables by name**: a label and `dw` rows, a row per character or pad (`dw RING_BOY, RING_DOG ; player 1's Boy`);
   records by fields (`lines`), colors as `rgb()`
@@ -123,7 +123,8 @@ byte: say so and propose the small way (hook the one place, read the game's byte
   define (`!play_holds_next = cheat_menu_cheat_menu_hook`, the export's way for another feature's label; the code
   then reads `jml !play_holds_next`), a value-only name, or `!BANK = LABEL-(LABEL&$FFFF)`.
 - Math is left to right (xkas style, with a deprecation warning): parenthesize every mixed expression,
-  `WINDOW_MAP+((ROW*32)*2)`; a define that starts with `(` reads as indirect addressing.
+  `WINDOW_MAP+((ROW*32)*2)`; a define that starts with `(` reads as indirect addressing. A macro argument too:
+  `$B0+(<v>)`, or `%value(FORMULA_CURE*2)` writes `$B0+FORMULA_CURE*2` = `($B0+6)*2`.
 - Defines are text: one used in a struct (`skip !ROWS*2`) must come before it.
 - No `pc()`: `warnpc !END`. No `for`: `while` with `!i #= !i+1`. `fill` stops at a bank border.
 - `NAME = a - b` needs no spaces: `$B000-SLOTS`. A made-up ROM needs `--no-title-check`.

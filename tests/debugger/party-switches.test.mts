@@ -20,7 +20,7 @@ const { asarPatch } = require('../../dist/platform/snes/asar-patch');
 const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
 const CORE = join(import.meta.dirname, '../../src/core/emulator/core/snes9x2005-wasm/snes9x_2005.js');
 const ROOM = 0x7e0adb, RING = 0x7e05a9, BOY = 0x4e89, DOG = 0x4f37, LEFT = 0x0200;
-const P2 = 0x7e0000 + TWO_PLAYERS_RAM.p2;
+const P2 = 0x7e0000 + TWO_PLAYERS_RAM.p2, AI1 = 0x7e0000 + TWO_PLAYERS_RAM.ai1;
 /** What a switch needs on: off, it takes these off too (the asserts in two-players.asm). */
 const NEEDS: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON'] };
 
@@ -55,21 +55,27 @@ async function main(): Promise<void> {
         g.HEAPU8.set(rom, p); core._startWithRom(p, rom.length, 44100); core._my_free(p);
         run(820);
         assert.strictEqual(word(ROOM), STARTS[2].room, 'the act starts in its room');
-        run(5, 0, MASK.start); run(40);
-        assert.strictEqual(word(P2), DOG, 'player 2 joins with Start, whatever is switched off');
+        run(5, 0, MASK.select); run(40);
+        assert.strictEqual(word(P2), DOG, 'player 2 comes in with Select, whatever is switched off');
     };
 
     try {
         assert.ok(Buffer.from(romOf([])).equals(Buffer.from(built)), 'as exported: the built ROM');
-        const ids: string[] = SWITCHES.map((s: { id: string }) => s.id);
+        const ids: string[] = [...SWITCHES.map((s: { id: string }) => s.id), 'P1_TO_AI'];
         for (const id of [null, ...ids]) {
             const off = id ? [id, ...(NEEDS[id] ?? [])] : [], has = (s: string) => !off.includes(s), rom = romOf(off), what = id ? `!${id} = 0` : 'all on';
             boot(rom);
+            // Select toggles, one press each way: no hold, no swap, Start does nothing.
             run(6, 0, MASK.start); run(30);
-            assert.strictEqual(word(P2), has('SWAP') ? BOY : DOG, `${what}: a tap of Start ${has('SWAP') ? 'swaps' : 'does nothing'}`);
-            run(80, 0, MASK.start); run(30);
-            // Without LEAVE a long press is a press too: its release swaps back (SWAP), or nothing happens.
-            assert.strictEqual(word(P2), has('LEAVE') ? 0 : DOG, `${what}: holding Start ${has('LEAVE') ? 'leaves' : 'does not leave'}`);
+            assert.strictEqual(word(P2), DOG, `${what}: Start does nothing`);
+            run(6, MASK.select); run(30);
+            assert.strictEqual(word(AI1) !== 0, has('P1_TO_AI'), `${what}: player 1's Select ${has('P1_TO_AI') ? 'hands to the AI' : 'does nothing'}`);
+            if (has('P1_TO_AI')) { run(6, MASK.select); run(30); assert.strictEqual(word(AI1), 0, `${what}: and takes it back`); }
+            assert.strictEqual(word(P2), DOG, `${what}: player 2 stays in`);
+            run(6, 0, MASK.select); run(30);
+            assert.strictEqual(word(P2), 0, `${what}: a tap of player 2's Select leaves`);
+            run(6, 0, MASK.select); run(30);
+            assert.strictEqual(word(P2), DOG, `${what}: the next comes in again`);
             boot(rom);
             run(5, 0, MASK.y); run(40);
             assert.ok(word(RING) & 0x8000, `${what}: player 2's Y opens a ring`);

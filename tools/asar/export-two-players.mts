@@ -23,7 +23,7 @@ const base = new Uint8Array(readFileSync(dist('games').romPath('evermore')));
 const setup = withRuleSet(readSetup(null), 'vanilla');
 const pick = { start: 'vanilla', cheats: false, skipIntro: false };
 const { value: { rom }, pieces, features } = journaled(() => buildPartyRom(base, setup, 1, ASM, { pick, cheats: null }));
-const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base, rom }, 'two-players');
+const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Two players', [], pieces, features), base, rom }, 'two-players');
 
 rmSync(dir, { recursive: true, force: true });
 for (const f of files) {

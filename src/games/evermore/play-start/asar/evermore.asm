@@ -524,7 +524,7 @@ WEAPON_TOP_LEVEL = 3        ; levels 1-3
 FORMULA_TOP_LEVEL = 9       ; levels 0-9
 
 ; ---- Rooms ------------------------------------------------------------------------------------------
-ROOM_BRIAN = $15            ; Brian's room (the Boy's start in the Party tab)
+ROOM_BRIAN = $15            ; Brian's room (a start: the room has no enter script in the game)
 ROOM_JUNGLE = $5B           ; the jungle, Act 1's start
 
 ; ---- WRAM the game never touches, which our patches use --------------------------------------------

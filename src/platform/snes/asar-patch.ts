@@ -191,8 +191,12 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const setting = (group: string, line: string) => { const g = settings.find((s) => s.group === group) ?? settings[settings.push({ group, lines: [] }) - 1]; g.lines.push(line); };
     const pad = (s: string, n = 32) => s.padEnd(n - 1) + ' ';
     for (const g of groups) if (g.f) setting('What goes in: 1 puts a feature in, 0 leaves the game\'s own code and data there', `${pad(`!${g.f.id} = 1`)}; ${g.f.name}`);
-    for (const g of groups) for (const sw of g.f?.switches ?? [])
-        setting(`${g.f!.name}: its parts (1 in, 0 out; what is left still plays)`, `${pad(`!${sw.id} = 1`)}; ${sw.about}`);
+    // Each switch says how many of the game's places it changes: the hooks that stand under its `if` alone.
+    const hooksOf = (g: (typeof groups)[number], id: string) => g.list.filter((p) => p.kind === 'hook' && p.condition === `!${id}`).length;
+    for (const g of groups) for (const sw of g.f?.switches ?? []) {
+        const n = hooksOf(g, sw.id);
+        setting(`${g.f!.name}: its parts (1 in, 0 out; what is left still plays)`, `${pad(`!${sw.id} = 1`)}; ${n ? `${n} hook${n > 1 ? 's' : ''}: ` : ''}${sw.about}`);
+    }
     const usedSpaces = spaces.filter((s) => places.some((pl) => pl.space === s));
     for (const s of usedSpaces) {
         setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${s.name} = ${s.atName ?? bus(s.at)}`)}; ${s.about}`);
@@ -258,7 +262,8 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         } catch { return undefined; }
     };
     let lastHook = '';
-    const hookLines = (p: PatchPiece) => {
+    // inBlock: the hook stands in its group's one `if` (every hook of the group has the same switch), so it has none of its own.
+    const hookLines = (p: PatchPiece, inBlock = false) => {
         const f = hiromFileOffset(p.at), old = Array.from({ length: p.bytes.length }, (_, i) => was(f + i));
         const jump = (p.bytes[0] === 0x22 || p.bytes[0] === 0x5c) && p.bytes.length >= 4 ? p.bytes[1] | p.bytes[2] << 8 | p.bytes[3] << 16 : null;
         const to = jump === null ? undefined : target.get(jump);
@@ -276,7 +281,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const later = overtaken.get(p);
         if (later) out(`;   ${featureName(later.feature!)} writes its own hook here later, which wins while !${later.feature} is 1.`);
         const site = named(p.at);
-        if (p.condition) out(`if ${p.condition}`);
+        if (p.condition && !inBlock) out(`if ${p.condition}`);
         out(`org ${site ?? bus(p.at)}${site ? `    ; ${busColon(p.at)}` : ''}`);
         let rest = p.bytes;
         if (jump !== null) {
@@ -288,7 +293,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         // After a jml the rest only fills what is left of the game's code (asInstructions says so after its own jumps).
         if (jump !== null && p.bytes[0] === 0x5c) lines = lines.map((l) => (/^\s*nop\b(?!.*;)/.test(l) ? `${l}    ; not reached: fills the rest of the replaced code` : l));
         if (lines.length) out(...lines);
-        if (p.condition) out('endif');
+        if (p.condition && !inBlock) out('endif');
         out('');
         if (!later) mark(p);
     };
@@ -390,9 +395,13 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         // Hooks that serve one goal stand together, under what they do together.
         for (const title of [...new Set(hooks.map((h) => h.group?.title))]) {
             const group = hooks.filter((h) => h.group?.title === title), about = group[0].group;
-            if (about) out(`; ---- ${about.title} `.padEnd(RULE.length, '-'), ...commentWrap(about.why), '');
+            // One switch for the whole group: it stands once, around the group, so a reader sees which hooks it takes.
+            const cond = group[0].condition && group.every((h) => h.condition === group[0].condition) ? group[0].condition : undefined;
+            if (about) out(`; ---- ${about.title}${cond ? `    (${cond})` : ''} `.padEnd(RULE.length, '-'), ...commentWrap(about.why), '');
+            if (cond) out(`if ${cond}`, '');
             lastHook = '';
-            group.forEach(hookLines);
+            group.forEach((h) => hookLines(h, !!cond));
+            if (cond) out(`endif    ; ${cond}`, '');
         }
         if (rest.length) out(RULE, `; New code and data (${rest.length})`, RULE, '');
         let pc: number | null = null;

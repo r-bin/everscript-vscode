@@ -14,8 +14,9 @@ import type { BodySource, BoyLooks } from './boy-body';
 import { EMPTY_ROM, word } from './patch';
 import { putTwoPlayers } from './two-players';
 import { applyPlay, START_ROOMS, writeStart } from '../../play-start';
+import type { StartKit } from '../../play-start';
 import type { CheatMenu, PlayPick } from '../../play-start';
-import { attributeBit, writeWord, writeWords } from '../../play-start/script';
+import { attributeBit, writeByte, writeBytes, writeWord } from '../../play-start/script';
 import type { ScriptCommand } from '../../play-start/script';
 
 /** Button masks in the order of the pad register ($4218). */
@@ -105,6 +106,8 @@ const PARTNER_WORDS: Record<PartnerButton, string> = {
 /** A character record for a comment: its name from the ROM, and its number. */
 const charText = (asm: PartyAsm, rom: Uint8Array, id: number): string => { const n = asm.characterName?.(rom, id); return n ? `${n} (character #${id})` : `character #${id}`; };
 
+/** The test kit as a switch of the export's start: what it hands out, by name. */
+const TEST_KIT = { id: 'TEST_KIT', about: "before the start: every weapon, the Laser Lance in hand, Cure, Flash and Heal known and on the alchemy ring, two of each consumable (the Call Beads too; their capacity stays), twenty of each ingredient, and the Boy and the Dog invincible (0: the start hands out nothing)" };
 /** What a start in an act hands out, so every button and menu has something to do: script commands. */
 function testKit(): ScriptCommand[] {
     const out = [
@@ -112,11 +115,13 @@ function testKit(): ScriptCommand[] {
         writeWord([0x2441, 'WEAPON_REQUEST'], [8, 'WEAPON_LASER_LANCE'], 'the Laser Lance in hand'),
         writeWord([0x2258, 'ALCHEMY_KNOWN'], [0x8040, '(1<<FORMULA_CURE)|(1<<FORMULA_FLASH)'], 'formulas known: a bit each'),
         writeWord([0x225a, 'ALCHEMY_KNOWN+2'], [0x0004, '1<<(FORMULA_HEAL-16)']),
-        writeWord([0x0ad2, 'ALCHEMY_RING'], [0x1e0c, '(FORMULA_CURE*2)|((FORMULA_FLASH*2)<<8)'], 'the alchemy ring: 2·formula a byte'),
-        writeWord([0x0ad4, 'ALCHEMY_RING+2'], [0xff24, '(FORMULA_HEAL*2)|(RING_SLOT_EMPTY<<8)']),
+        writeByte([0x0ad2, 'ALCHEMY_RING'], [12, 'FORMULA_CURE*2'], 'the alchemy ring (2·formula a slot), slot 1: Cure'),
+        writeByte([0x0ad3, 'ALCHEMY_RING+1'], [30, 'FORMULA_FLASH*2'], 'slot 2: Flash'),
+        writeByte([0x0ad4, 'ALCHEMY_RING+2'], [36, 'FORMULA_HEAL*2'], 'slot 3: Heal'),
+        writeByte([0x0ad5, 'ALCHEMY_RING+3'], [0xff, 'RING_SLOT_EMPTY'], 'slot 4: empty'),
+        writeBytes([0x2315, 'CONSUMABLES'], [8, 'CONSUMABLE_COUNT'], 2, 'two of each consumable'),
+        writeBytes([0x22ff, 'INGREDIENTS'], [22, 'INGREDIENT_COUNT'], [20, '20'], 'twenty of each ingredient'),
     ];
-    out.push(writeWords([0x2315, 'CONSUMABLES'], [4, 'CONSUMABLE_COUNT/2'], [0x0202, '2|(2<<8)'], 'two of each consumable (a byte each)'));
-    out.push(writeWords([0x22ff, 'INGREDIENTS'], [11, 'INGREDIENT_COUNT/2'], [0x1414, '20|(20<<8)'], 'twenty of each ingredient'));
     return [...out, attributeBit('boy', [0x14, 'ATTR_INVINCIBLE'], 'the Boy and the Dog take no damage'), attributeBit('dog', [0x14, 'ATTR_INVINCIBLE'])];
 }
 
@@ -363,19 +368,20 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'join' && pad[b] !== 'ai' && pad[b] !== 'recast');
 
     const start = act === null ? null : !play ? STARTS[act] : play.pick.start === 'vanilla' ? null : START_ROOMS[play.pick.start];
-    let prelude: ScriptCommand[] = [];
+    let prelude: ScriptCommand[] = [], kit: StartKit | undefined;
     if (act !== null && start) {
         // Contact always has the party on one side, and the bit still protects it: only the party gains.
         // Only a Dog in a creature's body hurts by touch, so only then is it needed.
         if (dog?.forms.some((id) => !id.startsWith('dog:') && !CRASHING_BODIES.includes(id)))
             inFeature(FEATURES.testKit, () => { for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook'); });
         // Outside the act's own rooms, the act's Dog is asked for.
-        prelude = [...testKit(), ...(play ? [writeWord([DOG_FORM_REQUEST, 'DOG_FORM_REQUEST'], formName(Number(VANILLA_DOG[act].slice(4))), "the act's own Dog form")] : [])];
-        if (!play) writeStart(rom, start, prelude);
+        prelude = play ? [writeWord([DOG_FORM_REQUEST, 'DOG_FORM_REQUEST'], formName(Number(VANILLA_DOG[act].slice(4))), "the act's own Dog form")] : [];
+        kit = { ...TEST_KIT, commands: testKit() };
+        if (!play) writeStart(rom, start, prelude, kit);
         report.start = { act, room: start.room };
     }
     if (play) {
-        rom = applyPlay(rom, play.pick, play.cheats, prelude);
+        rom = applyPlay(rom, play.pick, play.cheats, prelude, kit);
         report.cheats = play.pick.cheats && !!play.cheats;
     }
     fixHiromChecksum(rom);

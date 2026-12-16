@@ -107,7 +107,7 @@ export const RECOMMENDED_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'r
  * every setting stays editable at all times.
  */
 export const RULE_SETS = {
-    vanilla: { name: 'Vanilla', tip: 'Reset to minimal two-player rules (camera follows P1 only, game bodies and buttons)' },
+    vanilla: { name: 'Vanilla', tip: "Reset to minimal two-player rules (game bodies and buttons; Select hands your character to the AI and back, player 2 comes in with it)" },
     default: { name: 'Default', tip: 'Reset to recommended convenience rules (Select hands to AI, partner steers X, direction + Start leaves)' },
     custom: { name: 'Custom', tip: 'Your own setup: pick it to keep every choice as it is; changing anything under Vanilla or Default lands here too' },
 } as const;
@@ -169,15 +169,18 @@ export function withBoyOneBody(s: PartySetup, on: boolean, act: number): PartySe
     return out;
 }
 
-/** Pad 1 as in vanilla (Configuration 1); Pad 2 the same, and Start to join. */
+/** Pad 1 as in vanilla (Configuration 1); Pad 2 the same, and Start to join (the Default rule set; Vanilla joins with Select). */
 export function buttonsFor(pad: number): Record<Button, Action> {
     return {
         b: 'attack', a: 'run', y: 'ownRing', x: 'otherRing', l: 'sniff', r: 'sniff',
         select: 'camera', start: pad === 0 ? 'none' : 'join',
     };
 }
-/** What Select does in Vanilla (P1 camera only -> none) and Default (AI toggle). */
-const SELECT: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'none', default: 'ai' };
+/** What Select does in both rule sets: hands the own character to the AI and back, so the AI's leash takes over a
+ *  character as in the game; player 2 comes in and leaves by it. */
+const SELECT: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'ai', default: 'ai' };
+/** What Start does on pad 2: nothing in Vanilla (Select comes in); Default joins, swaps and leaves with it (and walks on). */
+const START: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'none', default: 'join' };
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
 const emptyDogColors = (): (number[] | null)[] => ACTS.map(() => null);
@@ -213,7 +216,7 @@ const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySet
     players,
     members: [
         { role: 'boy', forms: formsFor('boy'), buttons: { ...buttonsFor(0), select: SELECT[set] }, rings: ringsFor('boy') },
-        { role: 'dog', forms: formsFor('dog'), buttons: { ...buttonsFor(1), select: SELECT[set] }, rings: ringsFor('dog') },
+        { role: 'dog', forms: formsFor('dog'), buttons: { ...buttonsFor(1), select: SELECT[set], start: START[set] }, rings: ringsFor('dog') },
     ],
     rules: { ...(set === 'vanilla' ? VANILLA_RULES : RECOMMENDED_RULES) },
     leash: false,
