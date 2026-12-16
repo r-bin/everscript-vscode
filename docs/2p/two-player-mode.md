@@ -38,7 +38,6 @@ the three reasons above ([Hooks](#hooks)).
 |---|---|---|
 | Player 2 | Select (both rule sets) | Comes in (takes the character the AI plays) and leaves (the AI takes it back): a press toggles, so the AI's own leash takes over as in the game |
 | Player 1 | Select (both rule sets) | Hands the own character to the AI and takes it back; the camera goes to player 2 meanwhile. Before player 2 joins it switches characters as in the game |
-| Player 2, inside | A direction, then Select (only with *walk on*, off in both rule sets) | Leaves at once; the Dog's AI walks on that way ([below](#handing-the-dog-to-the-ai)) |
 | Either | Start | Nothing on the field, as in the game |
 | Either | The other buttons | As in the game, for the own character |
 
@@ -51,9 +50,10 @@ one talk or check at a time), switches every build has, and parts only some setu
 `two-players.ts` (`SWITCHES`, `partsOf`) keeps the switches and the parts a setup needs; the rest, and the tables only it reads,
 never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!CHARGE = 1`), so
 a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
-Vanilla gets the core, the four switches and `P1_TO_AI` (player 1's Select hands to the AI and back while both
-play): 21 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Player 2's AI button is the only way in and out, so it is
-core, no switch; a pad 2 without one gets Select (the tab warns). v0.576.0 removed the join button with its swap
+Vanilla gets the core and the four switches: 21 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
+core, no switch (v0.577.0): player 2's is the only way in and out, player 1's toggles player 1's character and the AI
+whenever both play (the aggressive-leash glitch needs it); a pad without one gets Select. Saved setups whose Select
+took the camera get the toggle (`SETUP_VERSION` 3). v0.576.0 removed the join button with its swap
 (`SWAP`), hold to leave (`LEAVE`, `!LEAVE_FRAMES`) and walk-on by it: the owner never asked for them, and a tap of
 Select already does what they did. Setups saved before then lose the button (`readSetup`, `SETUP_VERSION`). No sound:
 the chime on join, swap and leave was dropped (v0.575.0).
@@ -78,7 +78,6 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `LOOT` | Somebody else than the Boy loots | `LOOT_RULE`; the hooks `$8C:DB1B`, `$8C:DAC5` |
 | `TWO_BOYS` | With `LOOT`: the Dog's place looks like the Boy | The hook `$8C:EF20` |
 | `FIRST_IS_DOG` | Player 1 plays the Dog | Player 2 joins as the Boy |
-| `WALK_ON` | A direction and Select leaves, the Dog walking on (off in both rule sets) | [Handing the Dog to the AI](#handing-the-dog-to-the-ai) |
 
 *You steer* needs no code: X then does what the game does, so the two ring hooks stay out.
 
@@ -116,13 +115,14 @@ Both players open doors and set off what they walk into, wherever the camera is;
 
 ### Handing the Dog to the AI
 
-**A direction, then Select** (within 20 frames, with *walk on*): the AI takes over at once and the Dog walks on that way, over doors and areas
-without setting them off, until a wall stops him or the leash calls him back. Select takes him back.
-
-It is the game's own trick with a direction and Select. The Dog's AI has an idle walk, straight on (state `$0D` in `+$78`). In the game
-it goes on only if the AI happened to be in that state when the player took the Dog; the mode sets it. Measured in the vanilla
-game: Act 2's start walks on every time, Act 1's by luck; then he walks about 115 px ahead of the Boy and turns back. The Boy's AI has
-no such walk: he is only handed over.
+Player 2's Select hands the character to the AI the way the game's own Select does: the AI's waypoint starts where the
+character stands (`companion_waypoint_anchor_init`, as `$8C:F1A7` does), and nothing else is touched. Walking on after a
+walk and a Select is then the game's own AI, no code of ours: the Dog's AI has an idle walk straight on (state `$0D` in
+`+$78`), which goes on only if it happened to be in that state. v0.576 set that state by code (`WALK_ON`); v0.577.0
+removed it (owner: no special code). Measured, Act 2's start, walk right then Select: the Dog moves +19 +36 +32 +13
+−4 −21 px over the next 90 frames in 1P (player switching to the Boy), +20 +39 +37 +17 0 −19 in 2P (player 2 leaving). In 1P the
+game's matcher reads Select alone (pressed while a direction is still held it switches nothing); our AI buttons take
+Select with a direction held too.
 
 **The 8-cast.** While the Boy casts, his own ring button does nothing. The Dog's X still opens his menu, because the Dog's code asks only
 whether the Boy is dead or held, so spells stack until the 8 effect slots are full. With *Partner steers* it takes both players: the

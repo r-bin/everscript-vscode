@@ -24,9 +24,8 @@ test('vanilla needs nothing; an empty storage reads as two players under the Def
     assert.strictEqual(s.members[0].buttons.select, 'ai');
     assert.strictEqual(s.members[1].buttons.start, 'none', 'Start does nothing: Select comes in');
     assert.strictEqual(s.rules.partner, 'handOver');
-    assert.strictEqual(s.walkOn, false);
-    const old = readSetup({ members: [{ role: 'boy' }, { role: 'dog', buttons: { start: 'join', select: 'ai' } }], walkOn: true });
-    assert.deepStrictEqual([old.members[1].buttons.start, old.walkOn], ['none', false], 'a setup saved before v0.576 loses the join button it never chose');
+    const old = readSetup({ members: [{ role: 'boy', buttons: { select: 'camera' } }, { role: 'dog', buttons: { start: 'join', select: 'ai' } }], walkOn: true });
+    assert.deepStrictEqual([old.members[0].buttons.select, old.members[1].buttons.start, 'walkOn' in old], ['ai', 'none', false], 'an old saved setup: Select toggles with the AI, no join button, no walking on');
     assert.deepStrictEqual(s.members[1].forms, [...VANILLA_DOG]);
     assert.deepStrictEqual(s.dogColors, [null, null, null, null, null]);
     assert.ok(!notes(s).some((n) => n.level === 'problem'));
@@ -34,7 +33,7 @@ test('vanilla needs nothing; an empty storage reads as two players under the Def
 
 test("rule sets act as presets and reflect edits without locking any setting", () => {
     const s = PRESETS.find((p: { id: string }) => p.id === 'boys').make();
-    Object.assign(s, { leash: true, walkOn: true, boyColors: Array(15).fill(31), dogColors: [Array(15).fill(12), null, null, null, null] });
+    Object.assign(s, { leash: true, boyColors: Array(15).fill(31), dogColors: [Array(15).fill(12), null, null, null, null] });
     s.rules.loot = 'everyone';
     setMemberForm(s, s.members[0], 2, 'char:56');
     assert.deepStrictEqual(s.members[0].forms, Array(5).fill('char:56'), 'Boy uses one body across all acts');
@@ -54,7 +53,7 @@ test("rule sets act as presets and reflect edits without locking any setting", (
     assert.deepStrictEqual([v.members[0].role, v.members[1].role], ['boy', 'dog']);
     assert.deepStrictEqual(v.members[0].forms, ['boy', 'boy', 'boy', 'boy', 'boy']);
     assert.deepStrictEqual(v.members[1].forms, [...VANILLA_DOG]);
-    assert.deepStrictEqual([v.rules, v.leash, v.walkOn, v.boyColors], [{ loot: 'role', rings: 'role', partner: 'steer' }, false, false, null]);
+    assert.deepStrictEqual([v.rules, v.leash, v.boyColors], [{ loot: 'role', rings: 'role', partner: 'steer' }, false, null]);
     assert.deepStrictEqual([v.members[0].buttons.b, v.members[0].buttons.select, v.members[1].buttons.select, v.members[1].buttons.start], ['attack', 'ai', 'ai', 'none']);
 
     // Editing after Vanilla (e.g. changing Act 1 Dog to a slime) turns ruleSetOf into 'custom'.
@@ -66,7 +65,6 @@ test("rule sets act as presets and reflect edits without locking any setting", (
     const d = withRuleSet(modified, 'default');
     assert.strictEqual(d.ruleSet, 'default');
     assert.strictEqual(d.members[0].buttons.select, 'ai');
-    assert.strictEqual(d.walkOn, false, 'walking on is a choice, off in both rule sets');
 
     // Custom keeps all edits intact.
     assert.deepStrictEqual(withRuleSet(s, 'custom'), { ...s, ruleSet: 'custom', customPicked: true });

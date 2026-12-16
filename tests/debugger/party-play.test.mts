@@ -333,18 +333,14 @@ function twoPlayers({ core, word, start }: Deck): void {
     run(400);
     assert.strictEqual(word(DOOR), there, 'and nobody is thrown back');
     assert.deepStrictEqual([word(CONTROLLED), word(P2), word(CTX)], [BOY, DOG, 0], 'player 1 keeps the camera');
-    // With walking on: a direction, then Select: the AI takes the Dog and walks on, into the same box, and sets nothing off.
-    start({ ...preset('coop'), walkOn: true }, 2);
+    // Handed to the AI and put into the door's box: the AI sets nothing off, as in the game.
+    start(preset('coop'), 2);
     join();
-    run(3, 0, LEFT); run(4); run(5, 0, MASK.select);
+    run(5, 0, MASK.select); run(20);
     assert.strictEqual(word(P2), 0, 'handed over at once');
+    poke(DOG + 0x1a, 16); poke(DOG + 0x1c, 160);
     run(150);
-    assert.ok(x(DOG) < 32 && word(DOOR) === HERE, `the Dog stands in the door (${x(DOG)}) and it stays shut`);
-    join();
-    run(60);
-    assert.deepStrictEqual([word(P2), word(DOOR), word(LATCH + 2)], [DOG, HERE, 0x12f], 'taken back there, the door waits until he left it');
-    run(40, 0, RIGHT); run(80, 0, LEFT); run(60);
-    assert.notStrictEqual(word(DOOR), HERE, 'then it opens');
+    assert.strictEqual(word(DOOR), HERE, 'the door stays shut');
     console.log('  ✓ two players: doors, and handing over to the AI');
 
     // The raptors' scene in Act 1: player 2 walks into it, so it holds both and only player 2's B turns its page.

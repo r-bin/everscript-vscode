@@ -96,7 +96,7 @@ width; `%pad2_read`'s outside `done` label; OUR_RAM names belong in evermore-ram
 
 v0.576.0 (owner: "!SWAP still has to go; improve the content, byte identity not needed if proven"): the join button
 is gone from the code (`JOIN`, `SWAP`, `LEAVE`, `!JOIN_BUTTON`, `!LEAVE_FRAMES`, action `join`); player 2's AI
-button (Select) is core; walk-on rides on it (off in both rule sets); saved setups lose the old button
+button (Select) is core; walk-on rides on it (v0.577.0: removed, the game's AI does it); saved setups lose the old button
 (`SETUP_VERSION`). From the two reviews: `p1_ai_tick` out of `party_tick`, `pads_of_one` / `let_go` for the
 repeated pad-word stores, `room_enter` sets its width, `SLOT_CTX` end asserted (`OUR_SLOT_RAM_END`), `Two.away` →
 `p2_from_ai`, `Two.keep` → `used_up`, note_used's fall-through said. A fresh review then: 10/14, values 5/10.
@@ -114,3 +114,16 @@ Still open, biggest first:
 - Generic export: "the build it was exported from" wording, the bare `$F00000` assert, four settings for one space,
   includes naming files not shipped (evermore-script.asm, colors.asm), set_ctx's pha/pla, `Two.partner_ctx` temp,
   what a refused B check returns to its callers.
+
+v0.577.0 (owner: player 1 toggles with the AI freely, the aggressive-leash glitch needs it; no walk-on code, the
+game's own AI does it): both AI buttons core, Select when a pad has none; WALK_ON, `walkOn` and its tab row gone;
+`SETUP_VERSION` 3 turns a saved Select = camera into the AI toggle. `Two.ai_holds_p2` (was `away`) with one comment,
+`step_character`'s states told. Review: 12/14, values 9/10 (V2 before these comments). Open, low:
+- step-on: call `leader_step_on_test+3` with Y per character instead of its copied CHAR_HELD/CELL_TRIGGER test.
+- names.asm: rename `conditional_setup_hook` (ring_menu_run), `expression_sub_ops_54_5b`
+  (expression_camera_on_dog), `trigger_box_test_origin_added_far_edge_exclusive` (step_box_test).
+- `%push_db_of(label)` in snes.asm; room_reset_game's comment says two instructions, the hook took four.
+- merge back-to-back `if !OWN_RINGS` / `if !OWN_SCRIPTS` blocks (move slot_new above them); the P2_STEP_ON assert
+  beside its setting; `actor` not-found error before that assert.
+- neutral free-RAM block in evermore.asm, each patch's range a setting; header: STEP_BOX holds the acting
+  character's box while both play; the base ROM's checksum; bare `$F00000` → FOURTH_MB; SLOT_CTX's 1.5 KB as a limit.

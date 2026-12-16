@@ -12,7 +12,7 @@ import type { PartyAsm } from './rom';
 const BOY = 0x4e89, DOG = 0x4f37;
 
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
-export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, p2FromAi: 0xae12, latch: 0xae3a, ai1: 0xae4c, slots: 0xb000 } as const;
+export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, latch: 0xae3a, ai1: 0xae4c, slots: 0xb000 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -236,9 +236,9 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         PARTNER_RING: who.map(([p, dog]) => PARTNER[partner](p, dog)),
         LOOT_RULE: who.map(([p, dog]) => loots(setup.rules.loot, p, dog)),
         CAMERA_BUTTON: pads.map((pad) => maskOf(pad, 'camera', mask)),
-        // Hands the own character to the AI and takes it back; player 2's also comes in and leaves, so pad 2 always has
-        // one: Select, the game's own button for switching characters, when the setup gave none (assess.ts warns).
-        AI_BUTTON: pads.map((pad, k) => maskOf(pad, 'ai', mask) || (k ? mask.select : 0)),
+        // Hands the own character to the AI and takes it back (player 2's also comes in and leaves), so each pad always
+        // has one: Select, the game's own button for switching characters, when the setup gave none.
+        AI_BUTTON: pads.map((pad) => maskOf(pad, 'ai', mask) || mask.select),
     };
 }
 
@@ -253,7 +253,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'P1_TO_AI', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'WALK_ON'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -261,12 +261,10 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     LAYOUT: "a pad's own button layout (LAYOUT) (0: the game's buttons on both pads)",
     LEASH: 'a player who leaves the screen is walked back by the AI (0: walks on unseen)',
     CAMERA: 'a button takes the camera to the own character (CAMERA_BUTTON) (0: the camera stays with player 1)',
-    P1_TO_AI: "while both play, player 1's AI button hands player 1's character to the AI and takes it back; player 2 gets the camera meanwhile (0: it does nothing then; alone it switches characters as in the game)",
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 joins as the Boy (0: player 2 takes the AI\'s character)',
-    WALK_ON: "a direction, then player 2's AI button: leave, and the Dog walks on (0: the AI stops him where he is)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
@@ -303,12 +301,10 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['LAYOUT', t.LAYOUT_CHANGED.some(Boolean)],
         ['LEASH', setup.leash],
         ['CAMERA', t.CAMERA_BUTTON.some(Boolean)],
-        ['P1_TO_AI', t.AI_BUTTON[0] !== 0],
         ['PARTNER', setup.rules.partner !== 'steer'],
         ['LOOT', loot],
         ['TWO_BOYS', loot && looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms)],
         ['FIRST_IS_DOG', one.role === 'dog' && two.role === 'boy'],
-        ['WALK_ON', setup.walkOn],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));
 }

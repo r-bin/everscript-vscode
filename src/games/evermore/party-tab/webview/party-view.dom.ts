@@ -120,10 +120,6 @@ export function rulesHtml(v: View): string {
         `<h3 class="pty-h">Rules</h3>` +
         ruleSelectHtml('select', 'Select', 'What Select does on both controllers', (Object.keys(SELECTS) as Action[]).map((a) => [a, SELECTS[a]![0]]), SELECTS[select] ? select : 'none', 'data-pty-select-menu') +
         ruleSelectHtml('partner', 'Partner X', "What pressing the partner's ring button (X) does", (Object.keys(PARTNER_BUTTONS) as (keyof typeof PARTNER_BUTTONS)[]).map((k) => [k, PARTNER_BUTTONS[k]]), s.rules.partner, 'data-pty-partner-menu') +
-        ruleSegHtml('walk', 'Start + dir', 'Player 2 pressing Start while moving', [
-            ['off', 'Swaps', 'Swaps characters; hold Start to leave'],
-            ['on', 'Leaves', 'Leaves at once and lets the Dog walk on'],
-        ], s.walkOn ? 'on' : 'off', 'data-pty-walk') +
         ruleSegHtml('onebody', 'Boy body', 'Whether a Boy wears the same body in every act', [
             ['on', 'All acts', 'One body for the Boy in every act'],
             ['off', 'Per act', 'The Boy wears a body of its own in each act, as the Dog does'],

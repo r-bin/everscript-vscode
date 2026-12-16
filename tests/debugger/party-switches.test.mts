@@ -61,7 +61,7 @@ async function main(): Promise<void> {
 
     try {
         assert.ok(Buffer.from(romOf([])).equals(Buffer.from(built)), 'as exported: the built ROM');
-        const ids: string[] = [...SWITCHES.map((s: { id: string }) => s.id), 'P1_TO_AI'];
+        const ids: string[] = SWITCHES.map((s: { id: string }) => s.id);
         for (const id of [null, ...ids]) {
             const off = id ? [id, ...(NEEDS[id] ?? [])] : [], has = (s: string) => !off.includes(s), rom = romOf(off), what = id ? `!${id} = 0` : 'all on';
             boot(rom);
@@ -69,8 +69,8 @@ async function main(): Promise<void> {
             run(6, 0, MASK.start); run(30);
             assert.strictEqual(word(P2), DOG, `${what}: Start does nothing`);
             run(6, MASK.select); run(30);
-            assert.strictEqual(word(AI1) !== 0, has('P1_TO_AI'), `${what}: player 1's Select ${has('P1_TO_AI') ? 'hands to the AI' : 'does nothing'}`);
-            if (has('P1_TO_AI')) { run(6, MASK.select); run(30); assert.strictEqual(word(AI1), 0, `${what}: and takes it back`); }
+            assert.notStrictEqual(word(AI1), 0, `${what}: player 1's Select hands to the AI`);
+            run(6, MASK.select); run(30); assert.strictEqual(word(AI1), 0, `${what}: and takes it back`);
             assert.strictEqual(word(P2), DOG, `${what}: player 2 stays in`);
             run(6, 0, MASK.select); run(30);
             assert.strictEqual(word(P2), 0, `${what}: a tap of player 2's Select leaves`);
