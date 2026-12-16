@@ -17,6 +17,28 @@
       "y": -11,
       "priority": 1,
       "flip_x": true
+    },
+    {
+      "block": "dog/dog_block_act0_sniff_walk_west_ai_3_tl",
+      "size": 16,
+      "x": 0,
+      "y": -27,
+      "priority": 1,
+      "flip_x": true
+    },
+    {
+      "block": "dog/dog_block_act0_sniff_walk_west_ai_3_tr",
+      "size": 16,
+      "x": -16,
+      "y": -27,
+      "priority": 1,
+      "flip_x": true
     }
-  ]
+  ],
+  "bounds": {
+    "x": -16,
+    "y": -27,
+    "w": 32,
+    "h": 32
+  }
 }

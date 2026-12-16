@@ -25,6 +25,14 @@
       "y": -27,
       "priority": 1,
       "flip_x": true
+    },
+    {
+      "block": "dog/dog_block_act0_knockback_west_ai_1_tr",
+      "size": 16,
+      "x": -16,
+      "y": -27,
+      "priority": 1,
+      "flip_x": true
     }
   ],
   "bounds": {

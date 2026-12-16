@@ -17,6 +17,13 @@
       "priority": 1
     },
     {
+      "block": "dog/dog_block_act0_attack_0_west_ai_0_tl",
+      "size": 16,
+      "x": -16,
+      "y": -27,
+      "priority": 1
+    },
+    {
       "block": "dog/dog_block_act0_attack_0_west_ai_0_tr",
       "size": 16,
       "x": 0,
