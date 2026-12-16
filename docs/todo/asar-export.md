@@ -65,3 +65,13 @@ Review 6 (fresh reviewer): values 10/10, R 11/14 (R2 1, R4 1, R6 1). Open from i
 
 Checks: `tests/tools/asar-patch.test.mts` (unit), the Party round trip with every switch off in `tests/memory/party-rom.test.mts`.
 For each builder above, add the same round trip and read the export back before calling it done.
+
+Review 7 (2026-12-16, fresh reviewer with the owner's values V1-V10: least change, readable at once, sub-features
+switched, no number walls, lean main file): **values 10/10, R 13/14 (R4 1), done**. Exact; each part off, all parts
+off and `!TWO_PLAYERS = 0` (vanilla, 0 bytes differ) assemble. Open, all low:
+- R4: name `nmi_count_hdma_and_wait_for_joypad_read+$49` (pad update done) and `expression_inactive_character+$D`
+  (after its `sta ARG`); the no-grow assert uses FOURTH_MB, not `$F00000`.
+- The "game's words become player 1's pad" copy appears three times (+ its reverse in `join`): one local routine.
+- `room_enter` stores after `reset_per_room_state` without guarding widths; `set_ctx` pha/pla; title `; Party` →
+  `; Two players`; evermore.asm points to evermore-script.asm (not shipped) and names this patch's RAM split.
+- R2 opinion: SLOT_CTX spends ~1.5 KB of free RAM on 20 words; a 20-word table by slot would do.
