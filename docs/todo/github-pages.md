@@ -376,9 +376,9 @@ changes, they get an entry.
 
 **Knowledge from others** (as long as it is in what the site shows):
 
-- The room, enemy, item and flag **names** that came from SoETilesViewer and SoEScriptDumper
-  (D3, D4). Credit them as the source of those names for as long as the names stay (L7). Nothing
-  else from those projects is used: no code, tables or layouts (AGENTS.md).
+- The room, enemy, item and flag **names** that came from the two third-party tools named in
+  `AGENTS.md` (D3, D4). Credit them as the source of those names for as long as the names stay
+  (L7). Nothing else from those projects is used: no code, tables or layouts.
 
 **Used to build and check, not part of the site** (a "thanks" section, clearly separated):
 
