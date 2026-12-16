@@ -5,15 +5,15 @@
     {
       "block": "dog/dog_block_act0_knockback_north_ai_0_bot",
       "size": 16,
-      "x": -7,
-      "y": -9,
+      "x": -8,
+      "y": -11,
       "priority": 1
     },
     {
       "block": "dog/dog_block_act0_knockback_north_ai_0_top",
       "size": 16,
-      "x": -7,
-      "y": -25,
+      "x": -8,
+      "y": -27,
       "priority": 1
     }
   ]

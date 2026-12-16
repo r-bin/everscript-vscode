@@ -5,15 +5,15 @@
     {
       "block": "dog/dog_block_act0_sniff_walk_south_ai_1_bot",
       "size": 16,
-      "x": -7,
-      "y": -7,
+      "x": -8,
+      "y": -11,
       "priority": 1
     },
     {
       "block": "dog/dog_block_act0_sniff_walk_south_ai_1_top",
       "size": 16,
-      "x": -7,
-      "y": -23,
+      "x": -8,
+      "y": -27,
       "priority": 1
     }
   ]

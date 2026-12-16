@@ -1,0 +1,44 @@
+{
+  "format": "open-evermore/metasprite",
+  "version": 1,
+  "chunks": [
+    {
+      "block": "dog/dog_block_act0_idle_wait_2_west_ai_4_bl",
+      "size": 16,
+      "x": 0,
+      "y": -11,
+      "priority": 1,
+      "flip_x": true
+    },
+    {
+      "block": "dog/dog_block_act0_idle_wait_2_west_ai_4_br",
+      "size": 16,
+      "x": -16,
+      "y": -11,
+      "priority": 1,
+      "flip_x": true
+    },
+    {
+      "block": "dog/dog_block_act0_idle_wait_2_west_ai_4_tl",
+      "size": 16,
+      "x": 0,
+      "y": -27,
+      "priority": 1,
+      "flip_x": true
+    },
+    {
+      "block": "dog/dog_block_act0_idle_wait_2_west_ai_4_tr",
+      "size": 16,
+      "x": -16,
+      "y": -27,
+      "priority": 1,
+      "flip_x": true
+    }
+  ],
+  "bounds": {
+    "x": -16,
+    "y": -27,
+    "w": 32,
+    "h": 32
+  }
+}

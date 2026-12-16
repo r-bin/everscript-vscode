@@ -6,34 +6,34 @@
       "block": "dog/dog_block_act0_attack_0_west_ai_1_bl",
       "size": 16,
       "x": -16,
-      "y": -8,
+      "y": -11,
       "priority": 1
     },
     {
       "block": "dog/dog_block_act0_attack_0_west_ai_1_br",
       "size": 16,
       "x": 0,
-      "y": -8,
+      "y": -11,
       "priority": 1
     },
     {
       "block": "dog/dog_block_act0_attack_0_west_ai_1_tl",
       "size": 16,
       "x": -16,
-      "y": -24,
+      "y": -27,
       "priority": 1
     },
     {
       "block": "dog/dog_block_act0_attack_0_west_ai_1_tr",
       "size": 16,
       "x": 0,
-      "y": -24,
+      "y": -27,
       "priority": 1
     }
   ],
   "bounds": {
     "x": -16,
-    "y": -24,
+    "y": -27,
     "w": 32,
     "h": 32
   }

@@ -167,11 +167,13 @@ Evaluated across all 12 custom Ever Pupper animations (covering all 14 reconstru
 | `act0_sniff_walk` (N/E/S/W) | `sniff_look_around` | 8.5 / 10 | 8.5 / 10 | Reworked: full `4L` silhouette, lowered head in all 4 facings, true 4-leg gait with near/far shading. |
 | `act0_run` S | `run` | 8.5 / 10 | 8.5 / 10 | Verified `🟩` in-game; lively 4-frame bounding gallop matching `act0_run` W/N leap arc. |
 | `act0_bark` N | `slot_14` | 8.5 / 10 | 8.5 / 10 | Clean head/ear/tail lift from `act0_idle` N; clear 1× silhouette and authentic `sleep 26, 6` cadence. |
-| `act0_sit` (N/E/S/W) | `idle_wait` | 8.5 / 10 | 8.5 / 10 | W/E profile is expressive and cohesive; S reads well; N rump/tail base slightly flat. |
-| `act0_attack_0` (N/E/S/W) | `attack_0..3` | 8.0 / 10 | 8.0 / 10 | W/E 5-frame lunge mirrors `act2_attack_0`; S frames sit slightly high (`y=[-19..-2]`). |
-| `act0_dodge` (N/E/S/W) | `slot_3` | 7.5 / 10 | 8.0 / 10 | Reuses `act0_attack_0` frame 1 brace pose cleanly; S inherits the slightly high `y=-2` baseline. |
-| `act0_sleep` (`any`) | `steered_still` | 7.5 / 10 | 7.5 / 10 | Charming curled puppy loaf with gentle breath (`sleep 93, 60`); slightly flatter than `act2_sleep`'s 3/4 curl. |
-| `act0_knockback` (N/E/S/W) | `knockback` | 7.5 / 10 | 7.5 / 10 | W/E airborne recoil reads well; S silhouette is slightly stubby/chibi compared to `act0_run` S. |
-| `act0_idle_wait_2` (N/E/S/W) | `idle_wait_2` | 7.0 / 10 | 7.5 / 10 | Cute W/E paw fidget; N/S look more like waving a front paw than a hind-leg ear scratch, and `sleep 3, 2` is slightly fast. |
+| `act0_sit` (N/E/S/W) | `idle_wait` | 9.0 / 10 | 9.0 / 10 | User-selected (`options_05_v3` #3): compact S paws, calm neutral muzzle, N tail drape, cohesive W/E profile. |
+| `act0_attack_0` (N/E/S/W) | `attack_0..3` | 9.0 / 10 | 9.0 / 10 | User-selected (`options_10` #10): 5-frame Act 1 savage lunge homage with intact Act 0 face and open biting jaw. |
+| `act0_dodge` (N/E/S/W) | `slot_3` | 9.0 / 10 | 9.0 / 10 | User-selected (`options_09_v2` #6): 3-frame double-skip evade hop (`sleep 7, 5, 7`) with 100% intact Act 0 face. |
+| `act0_sleep` (`any`) | `steered_still` | 9.0 / 10 | 9.0 / 10 | User-selected (`options_06_v11` #4): belly-up pupper with skyward-tilted snout, tiny sleeping blep, dreaming paddle, and cozy breath. |
+| `act0_knockback` (N/E/S/W) | `knockback` | 9.0 / 10 | 9.0 / 10 | User-selected (`options_08_v3` #3): 2-frame airborne arched recoil (`step -16!, -12!`) transitioning into dug-in skid-brake landing (`step -8!, -4!, 0!`). |
+| `act0_idle_wait_2` (N/E/S/W) | `idle_wait_2` | 9.0 / 10 | 9.0 / 10 | User-selected (`options_07_v2` #9): 5-frame playful puppy sneeze ("Ah-... CHOO!") followed by quick fur shake, built on `act0_sit` #3. |
+| `act0_sniff` (N/E/S/W) | `sniff` | 8.5 / 10 | 8.5 / 10 | User-selected hybrid: S (`options_11_v7` #5 double-sniff nod + 3D eye/nose turn + brisk tail wag) + N/W/E (`options_11_v5` #3 curious head-turn + fast tail wag). |
+| `act0_sniff_walk` (N/E/S/W) | `sniff_look_around` | 8.5 / 10 | 8.5 / 10 | User-selected (`options_12_v3` #10): 4-frame relaxed-back W/E stride + alternating S front & subtle hind-paw steps + head sweep & tail wag (`sleep 9, 9, 9, 8`). |
 
-**Overall verdict:** All 15 Act 0 Dog form slots are stable in-game (`0` WRAM/VRAM corruption), anatomically consistent with Square USA's `act0_*` puppy sprites, and free of Act 1 fallbacks. Next optional polish targets (in priority order): (1) `act0_idle_wait_2` N/S ear-scratch silhouette + calmer cadence, (2) `act0_attack_0` S / `act0_dodge` S ground baseline, (3) `act0_knockback` S limb proportions, (4) `act0_sleep` 3/4 depth.
+**Overall verdict:** All 12 custom/reconstructed Act 0 Dog animations were iteratively reviewed and user-selected from 10-option animated GIF sets, baked into `tools/open-evermore/demos/ever_pupper/`, and verified in MesenCE (`0` WRAM/VRAM corruption, `0` Act 1 fallbacks).
