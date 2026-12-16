@@ -102,6 +102,7 @@ Types: `feat` (new token/feature), `fix` (bug), `test` (test-only), `docs` (docs
 - [ ] `npm run typecheck`, `npm run check:circular` pass
 - [ ] `npm run check:dead`, `npm run check:deps` reviewed (advisory/warn)
 - [ ] Tests pass: `npm test`
+- [ ] A changed Asar patch or export (2P: `npm run export:2p`) was judged by a fresh `asar-reviewer`: 10/10 values, or the gap reported
 - [ ] Version bumped in `package.json`
 - [ ] Everything learned about the game this session is recorded (`game-knowledge` skill)
 - [ ] Skills / `AGENTS.md` files that turned out wrong or incomplete are fixed
