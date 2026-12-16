@@ -365,7 +365,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     put(BUTTON_AT.sniff, 0x0030, m.sniff, pad1('sniff'));
     put(BUTTON_AT.control, 0x2000, m.camera, pad1('switch characters'));
     });
-    report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'join' && pad[b] !== 'ai' && pad[b] !== 'recast');
+    report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'ai' && pad[b] !== 'recast');
 
     const start = act === null ? null : !play ? STARTS[act] : play.pick.start === 'vanilla' ? null : START_ROOMS[play.pick.start];
     let prelude: ScriptCommand[] = [], kit: StartKit | undefined;

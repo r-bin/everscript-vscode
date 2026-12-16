@@ -115,13 +115,13 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         if (!used.includes('attack')) add('problem', i, 'No attack button. The same button talks and opens chests.');
         if (m.rings.length && !used.includes('ownRing')) add('problem', i, 'Has ring menus but no button that opens them.');
         if (!m.rings.length && used.includes('ownRing')) add('problem', i, 'Has a ring menu button but no ring menu.');
-        if (s.players > 1 && i > 0 && !used.includes('join') && !used.includes('ai')) add('problem', i, 'No button to join or leave.');
+        if (s.players > 1 && i > 0 && !used.includes('ai')) add('problem', i, 'No button to come in and leave: Select does it.');
         const changed = BUTTONS.filter((b) => m.buttons[b] !== wired[b]);
         // Control Prefs' Configuration 2 swaps exactly these two.
         const isConfig2 = changed.length === 2 && m.buttons.a === 'attack' && m.buttons.b === 'run';
         const name = (b: string) => (b.length > 1 ? b[0].toUpperCase() + b.slice(1) : b.toUpperCase());
         if (i === 0) {
-            const isNew = (b: typeof changed[number]) => m.buttons[b] === 'join' || m.buttons[b] === 'recast' || m.buttons[b] === 'ai';
+            const isNew = (b: typeof changed[number]) => m.buttons[b] === 'recast' || m.buttons[b] === 'ai';
             const moved = changed.filter((b) => !isNew(b)), fresh = changed.filter(isNew);
             if (isConfig2) add('vanilla', i, 'Attack on A and run on B is Configuration 2 in Control Prefs.', 'knowledge: ACTION_BUTTON, RUN_BUTTON');
             else if (moved.length) add('data', i, `Own buttons (${moved.map(name).join(', ')}): numbers in the game's input code. Inside a menu the buttons stay as they are.`, 'knowledge: ACTION_BUTTON, RUN_BUTTON');

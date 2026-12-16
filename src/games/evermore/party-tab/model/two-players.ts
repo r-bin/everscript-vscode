@@ -12,7 +12,7 @@ import type { PartyAsm } from './rom';
 const BOY = 0x4e89, DOG = 0x4f37;
 
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
-export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, away: 0xae12, latch: 0xae3a, ai1: 0xae4c, slots: 0xb000 } as const;
+export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, p2FromAi: 0xae12, latch: 0xae3a, ai1: 0xae4c, slots: 0xb000 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -236,11 +236,9 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         PARTNER_RING: who.map(([p, dog]) => PARTNER[partner](p, dog)),
         LOOT_RULE: who.map(([p, dog]) => loots(setup.rules.loot, p, dog)),
         CAMERA_BUTTON: pads.map((pad) => maskOf(pad, 'camera', mask)),
-        // Hands the own character to the AI and takes it back; player 2's also joins.
-        AI_BUTTON: pads.map((pad) => maskOf(pad, 'ai', mask)),
-        // A define of the code (`!JOIN_BUTTON`), not a table; 0: no join button (the AI button comes in). With neither,
-        // player 2 could never come in: Start joins then.
-        JOIN_BUTTON: [maskOf(two.buttons, 'join', mask) || (maskOf(two.buttons, 'ai', mask) ? 0 : mask.start)],
+        // Hands the own character to the AI and takes it back; player 2's also comes in and leaves, so pad 2 always has
+        // one: Select, the game's own button for switching characters, when the setup gave none (assess.ts warns).
+        AI_BUTTON: pads.map((pad, k) => maskOf(pad, 'ai', mask) || (k ? mask.select : 0)),
     };
 }
 
@@ -255,7 +253,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'AI', 'P1_TO_AI', 'JOIN', 'SWAP', 'LEAVE', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'WALK_ON'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'P1_TO_AI', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'WALK_ON'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -263,20 +261,18 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     LAYOUT: "a pad's own button layout (LAYOUT) (0: the game's buttons on both pads)",
     LEASH: 'a player who leaves the screen is walked back by the AI (0: walks on unseen)',
     CAMERA: 'a button takes the camera to the own character (CAMERA_BUTTON) (0: the camera stays with player 1)',
-    AI: "player 2's AI button (AI_BUTTON) comes in and leaves: the AI takes the character back (0: only the join button)",
     P1_TO_AI: "while both play, player 1's AI button hands player 1's character to the AI and takes it back; player 2 gets the camera meanwhile (0: it does nothing then; alone it switches characters as in the game)",
-    JOIN: "player 2's join button (!JOIN_BUTTON): a press comes in (0: none)",
-    SWAP: 'letting go of the join button while in swaps the two characters (with !LEAVE: before it leaves) (0: nothing; needs !JOIN)',
-    LEAVE: 'holding the join button for !LEAVE_FRAMES leaves; the AI takes the character back (0: player 2 stays in; needs !JOIN)',
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 joins as the Boy (0: player 2 takes the AI\'s character)',
-    WALK_ON: 'a direction, then the join button: leave, and the Dog walks on (0: the join button alone; needs !JOIN)',
+    WALK_ON: "a direction, then player 2's AI button: leave, and the Dog walks on (0: the AI stops him where he is)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
 const ALWAYS = [
+    "Until player 2 presses pad 2's AI button (!AI_BUTTON_P2) the game behaves as its own: pad 1, Select, the AI partner (the hooks answer with the game's own choice).",
+    "Pad 2's AI button toggles: a press takes the AI's character, the next gives it back, and the AI follows again as the game's partner does.",
     "Player 2 takes the character the AI plays; each player moves their own character with their own pad; the camera stays with player 1.",
     "While both play, Select does not switch characters (a room's own Select script still runs, for both pads).",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
@@ -286,17 +282,14 @@ const ALWAYS = [
 const LIMITS = [
     'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone (player 2 may join there).',
     'Nothing is saved: a new or a loaded game starts with player 1 alone (the session start lets player 2 go). Neither a load nor a game over with two players has been played yet.',
-    "A script player 2 started stays player 2's after a swap: its \"active\" is then the other character.",
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game.',
     "While a script waits (a text is open) the buttons to come in and leave are not read: player 2 cannot come in or leave then.",
     "After player 2 leaves, a script player 2 started answers pad 1.",
     "The game has 20 script slots and its allocator overwrites a running script when all are taken; two players start scripts faster than one. Never seen full in play.",
     "Pad 2 pulled out while player 2 is in reads as no buttons: that character stands until pad 2 is back (then it can leave) or a game is loaded.",
 ];
-/** The settings the code reads as defines (`!JOIN_BUTTON`), besides the switches. */
-const LEAVE_FRAMES = 60;
 /** The part that reads each rule table: the table goes in with it. */
-const TABLE_PART: Readonly<Record<string, Part>> = { LAYOUT_CHANGED: 'LAYOUT', LAYOUT: 'LAYOUT', RING_RULE: 'RINGS', PARTNER_RING: 'PARTNER', LOOT_RULE: 'LOOT', CAMERA_BUTTON: 'CAMERA', AI_BUTTON: 'AI' };
+const TABLE_PART: Readonly<Record<string, Part>> = { LAYOUT_CHANGED: 'LAYOUT', LAYOUT: 'LAYOUT', RING_RULE: 'RINGS', PARTNER_RING: 'PARTNER', LOOT_RULE: 'LOOT', CAMERA_BUTTON: 'CAMERA' };
 /** RING_RULE as the game has it: each ring button opens its own character's ring, the partner's the partner's. */
 const GAME_RINGS = [2, 4, 4, 2, 2, 4, 4, 2];
 
@@ -305,23 +298,17 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
     const twoBoys = one.role === 'boy' && two.role === 'boy', dogs = setup.members.slice(0, 2).filter((m) => m.role === 'dog');
     // By role, as in the game, each character loots for itself, and the Dog never does.
     const loot = t.LOOT_RULE.some((who, k) => who !== (k % 2 ? DOG : BOY));
-    const join = t.JOIN_BUTTON[0] !== 0;
     const on: [Part, boolean][] = [
         ['RINGS', setup.rules.partner !== 'steer' || t.RING_RULE.some((w, k) => w !== GAME_RINGS[k])],
         ['LAYOUT', t.LAYOUT_CHANGED.some(Boolean)],
         ['LEASH', setup.leash],
         ['CAMERA', t.CAMERA_BUTTON.some(Boolean)],
-        ['AI', t.AI_BUTTON.some(Boolean)],
         ['P1_TO_AI', t.AI_BUTTON[0] !== 0],
-        // The join button's press, hold and release: only for a pad that has one.
-        ['JOIN', join],
-        ['SWAP', join],
-        ['LEAVE', join],
         ['PARTNER', setup.rules.partner !== 'steer'],
         ['LOOT', loot],
         ['TWO_BOYS', loot && looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms)],
         ['FIRST_IS_DOG', one.role === 'dog' && two.role === 'boy'],
-        ['WALK_ON', setup.walkOn && join],
+        ['WALK_ON', setup.walkOn],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));
 }
@@ -377,41 +364,25 @@ function chosenLines(name: string, words: readonly number[]): { lines?: string[]
 export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: PartyAsm, start: number): number {
     const symbols = new Map<string, number>(asm.shared), data: number[] = [];
     const parts = partsOf(setup, mask), on = new Set<string>([...parts, ...SWITCHES.map((s) => s.id)]);
-    // Without a join button the AI button is player 2's only way in: core, no switch.
-    const fixed = new Set<string>(parts.has('AI') && !parts.has('JOIN') ? ['AI'] : []);
     const text = selectBlocks(asm.twoPlayers, on), uncommented = text.replace(/;.*$/gm, '');
     // How player 2 comes in, by the button this build has.
-    const comesIn = parts.has('JOIN') ? 'presses the join button (!JOIN_BUTTON)' : "presses pad 2's AI button (!AI_BUTTON_P2)";
-    const toggles = parts.has('JOIN') ? [] : ["Pad 2's AI button toggles: a press takes the AI's character, the next gives it back, and the AI follows again as the game's partner does."];
-    // A swap needs SWAP: without it no limit about one.
-    const limits = LIMITS.filter((l) => parts.has('SWAP') || !/\bswap\b/.test(l));
-    noteSwitches([...SWITCHES, ...PARTS.filter((p) => parts.has(p) && !fixed.has(p)).map((id) => ({ id, about: PART_ABOUT[id] }))],
-        [`Until player 2 ${comesIn} the game behaves as its own: pad 1, Select, the AI partner (the hooks answer with the game's own choice).`, ...toggles, ...ALWAYS], limits);
+    noteSwitches([...SWITCHES, ...PARTS.filter((p) => parts.has(p)).map((id) => ({ id, about: PART_ABOUT[id] }))],
+        ALWAYS, LIMITS);
     // Only the tables the kept code reads.
     const tables = Object.entries(ruleTables(setup, mask)).filter(([name]) => new RegExp(`(?<![!\\w])${name}\\b`).test(uncommented));
     for (const [name, words] of tables) {
         symbols.set(name, start + data.length);
         data.push(...words.flatMap(word));
     }
-    const joinButton = ruleTables(setup, mask).JOIN_BUTTON[0];
-    if (parts.has('JOIN')) {
-        symbols.set('!JOIN_BUTTON', joinButton);
-        symbols.set('!LEAVE_FRAMES', LEAVE_FRAMES);
-    }
     const { code, source } = assembleSource('two-players.asm', text, start + data.length, symbols, asm.game, asm.library);
     const end = fill(rom, start, [...data, ...code], 'The two-player code');
     for (const [name, words] of tables)
         notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name],
-            ...chosenLines(name, words), condition: TABLE_PART[name] && !fixed.has(TABLE_PART[name]) ? `!${TABLE_PART[name]}` : undefined });
+            ...chosenLines(name, words), condition: TABLE_PART[name] && `!${TABLE_PART[name]}` });
     // The export reads the source with the switches it has still in it, so a reader can turn each off.
     notePiece({ kind: 'code', at: start + data.length, bytes: code, title: 'Two players: the code',
         why: tables.length ? `The code reads the table${tables.length > 1 ? 's' : ''} above (${tables.map(([n]) => n).join(', ')}).` : undefined,
-        source: { ...source, text: selectBlocks(asm.twoPlayers, on, true, fixed), defines: {
-            ...(parts.has('JOIN') ? {
-                JOIN_BUTTON: { value: padText(joinButton), why: 'The button player 2 joins with (and, while in, swaps or leaves with)' },
-                LEAVE_FRAMES: { value: String(LEAVE_FRAMES), why: 'Frames the join button is held to leave (!LEAVE; 60 is one second)' },
-            } : {}),
-        } } });
+        source: { ...source, text: selectBlocks(asm.twoPlayers, on, true) } });
     for (const { title, why: goal, hooks } of HOOK_GROUPS) for (const { words, sites } of hooks) for (const [bus, was, label, now, when] of sites) {
         const any = when === undefined ? [] : typeof when === 'string' ? [when] : when;
         if (any.length && !any.some((s) => on.has(s))) continue;
@@ -419,7 +390,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         // Every hook site runs with A, X and Y 16 bits (two-players.asm).
         notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `To ${label}`, mx: 0, group: { title, why: goal },
             why: words.why, when: words.when, before: words.before, after: words.after, was: WAS[bus],
-            condition: any.length && !any.some((s) => fixed.has(s)) ? any.filter((s) => on.has(s)).map((s) => `!${s}`).join(' || ') : undefined });
+            condition: any.length ? any.filter((s) => on.has(s)).map((s) => `!${s}`).join(' || ') : undefined });
     }
     return end;
 }

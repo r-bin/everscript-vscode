@@ -18,7 +18,7 @@ body and the two-player code, and the header `ⓘ` popover marks what the ROM le
 
 | | Vanilla (reset) | Default (reset) | Custom |
 |---|---|---|---|
-| Camera & Rules | Select hands the own character to the AI and back (player 2 comes in and leaves by it), Start does nothing, X opens partner's menu steered by you | Select hands to AI, partner steers X, Start joins/swaps/leaves, direction + Start leaves | Any modified rule |
+| Camera & Rules | Select hands the own character to the AI and back (player 2 comes in and leaves by it), Start does nothing, X opens partner's menu steered by you | As Vanilla, and the partner steers the menu X opens | Any modified rule |
 | Bodies & Colors | Game bodies and colors (Boy one body for all acts, Dog per act) | Game bodies and colors | Any custom body or palette (e.g. pink Raptor), the Boy per act |
 | Roles, buttons, ring menus | Game defaults | Game defaults | Any |
 

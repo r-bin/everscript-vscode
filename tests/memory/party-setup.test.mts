@@ -22,9 +22,11 @@ test('vanilla needs nothing; an empty storage reads as two players under the Def
     assert.strictEqual(s.ruleSet, 'default');
     assert.strictEqual(presetOf(s), 'coop');
     assert.strictEqual(s.members[0].buttons.select, 'ai');
-    assert.strictEqual(s.members[1].buttons.start, 'join');
+    assert.strictEqual(s.members[1].buttons.start, 'none', 'Start does nothing: Select comes in');
     assert.strictEqual(s.rules.partner, 'handOver');
-    assert.strictEqual(s.walkOn, true);
+    assert.strictEqual(s.walkOn, false);
+    const old = readSetup({ members: [{ role: 'boy' }, { role: 'dog', buttons: { start: 'join', select: 'ai' } }], walkOn: true });
+    assert.deepStrictEqual([old.members[1].buttons.start, old.walkOn], ['none', false], 'a setup saved before v0.576 loses the join button it never chose');
     assert.deepStrictEqual(s.members[1].forms, [...VANILLA_DOG]);
     assert.deepStrictEqual(s.dogColors, [null, null, null, null, null]);
     assert.ok(!notes(s).some((n) => n.level === 'problem'));
@@ -64,7 +66,7 @@ test("rule sets act as presets and reflect edits without locking any setting", (
     const d = withRuleSet(modified, 'default');
     assert.strictEqual(d.ruleSet, 'default');
     assert.strictEqual(d.members[0].buttons.select, 'ai');
-    assert.strictEqual(d.walkOn, true);
+    assert.strictEqual(d.walkOn, false, 'walking on is a choice, off in both rule sets');
 
     // Custom keeps all edits intact.
     assert.deepStrictEqual(withRuleSet(s, 'custom'), { ...s, ruleSet: 'custom', customPicked: true });

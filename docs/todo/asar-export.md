@@ -93,3 +93,24 @@ offsets" vs literal `AI_BUTTON+2`; `AI_BUTTON` as immediates; `step_character` c
 no assert on SLOT_CTX's end (`OUR_SLOT_RAM_END`); RAM split around BODY_RAM unexplained in place; `room_enter`
 width; `%pad2_read`'s outside `done` label; OUR_RAM names belong in evermore-ram.asm; shipped macros
 (`%full_screen_routines`, `%window_open_routine`) call routines names.asm lacks.
+
+v0.576.0 (owner: "!SWAP still has to go; improve the content, byte identity not needed if proven"): the join button
+is gone from the code (`JOIN`, `SWAP`, `LEAVE`, `!JOIN_BUTTON`, `!LEAVE_FRAMES`, action `join`); player 2's AI
+button (Select) is core; walk-on rides on it (off in both rule sets); saved setups lose the old button
+(`SETUP_VERSION`). From the two reviews: `p1_ai_tick` out of `party_tick`, `pads_of_one` / `let_go` for the
+repeated pad-word stores, `room_enter` sets its width, `SLOT_CTX` end asserted (`OUR_SLOT_RAM_END`), `Two.away` →
+`p2_from_ai`, `Two.keep` → `used_up`, note_used's fall-through said. A fresh review then: 10/14, values 5/10.
+Still open, biggest first:
+- [high] Step-on: `step_character` re-writes the game's leader test and adds jump/armed logic; `step_found`
+  pulls the scanner's return address. By hand: run `leader_step_on_test` once per played character with a
+  "stepper" word and STEP_BOX swapped around each call; arm latches at room_enter. ~-50 lines, needs the
+  party-play door tests.
+- `AI_BUTTON` as immediates (`and.w #!AI_BUTTON_P2`), drop the table and PLAYER_n's "even for offsets" reason.
+- Hooks explained twice (at the hook and at the routine): keep Why/When/Now at the hook only (~-60 lines).
+- Patch RAM named for the patch (`TWO_RAM`, `FIELD_RAM`) instead of gaps around BODY_RAM.
+- Game names that stop a reader: `conditional_setup_hook`, `expression_sub_ops_54_5b`,
+  `trigger_box_test_origin_added_far_edge_exclusive` (knowledge renames).
+- field_pads hooks a call site: hook joypad_sequence_matcher's entry if it has no other caller.
+- Generic export: "the build it was exported from" wording, the bare `$F00000` assert, four settings for one space,
+  includes naming files not shipped (evermore-script.asm, colors.asm), set_ctx's pha/pla, `Two.partner_ctx` temp,
+  what a refused B check returns to its callers.

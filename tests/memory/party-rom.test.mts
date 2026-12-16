@@ -174,7 +174,8 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.match(text, /\nif !TWO_PLAYERS\n[^]*namespace two_players\n/);
     assert.match(text, /\nRING_RULE:\n    dw /, 'the rules are named tables');
     assert.doesNotMatch(text, /\nLAYOUT:/, 'and only those the code reads');
-    assert.match(text, /\n!JOIN_BUTTON = PAD_START /, 'a one-word rule is a setting, by name');
+    assert.match(text, /\n!AI_BUTTON_P2 = PAD_SELECT /, 'a one-word rule is a setting, by name');
+    assert.doesNotMatch(text, /JOIN_BUTTON|LEAVE_FRAMES|!SWAP\b/, 'no join button, hold or swap in any setup');
     assert.match(text, /\n!BRIAN_ENTER = 1 +; Brian's room gets an enter script/, "Brian's room's enter script is a part of the start");
     assert.match(text, /\n!TEST_KIT = 1 +; before the start: every weapon/, 'and so is the test kit, each gift named');
     assert.match(text, /\nif !TEST_KIT\n    %write_word\(WEAPONS_OWNED[^]*\nendif\n    %write_word\(DOG_FORM_REQUEST[^\n]*\n    %load_map\(/, 'the start itself stays outside the kit');
@@ -199,7 +200,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const ids = [...text.matchAll(/^!(\w+) = 1 +; /gm)].map((m) => m[1]);
     vanillaExport(apply, rom);
     // A switch off takes off what needs it (the asserts in two-players.asm), and the rest still assembles.
-    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON'], RINGS: ['PARTNER'], LOOT: ['TWO_BOYS'], JOIN: ['WALK_ON'], AI: ['P1_TO_AI'] };
+    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON'], RINGS: ['PARTNER'], LOOT: ['TWO_BOYS'], };
     for (const id of ids) apply((t) => [id, ...(needs[id] ?? [])].reduce((u, k) => u.replace(`!${k} = 1 `, `!${k} = 0 `), t));
     assert.throws(() => apply((t) => t.replace('!OWN_SCRIPTS = 1 ', '!OWN_SCRIPTS = 0 ')), /P2_STEP_ON needs OWN_SCRIPTS/, 'a switch that another needs says so');
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));
@@ -280,31 +281,25 @@ test('every combination of the two-player parts and switches assembles, and a pa
     const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
     const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
     const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
-    const mark: Record<string, string> = { AI: 'ai_buttons', P1_TO_AI: 'ai_one_back', JOIN: 'join_button', LEASH: 'on_screen', WALK_ON: 'hand_over', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request' };
+    const mark: Record<string, string> = { P1_TO_AI: 'ai_one_back', LEASH: 'on_screen', WALK_ON: 'hand_over', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request' };
     const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
     // What two-players.asm asserts: a switch some other one needs.
-    const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
-        && (!on.has('WALK_ON') || on.has('JOIN')) && (!on.has('P1_TO_AI') || on.has('AI'));
-    // The join button's own switches go with it here (as partsOf puts them), and one by one in the second loop.
-    const joinOwn = ['SWAP', 'LEAVE'], parts: string[] = PARTS.filter((p: string) => !joinOwn.includes(p));
+    const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'));
+    const parts: string[] = [...PARTS];
     const build = (on: Set<string>) => {
         const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>(ASM.shared);
         tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
-        symbols.set('!JOIN_BUTTON', 0x1000);
-        symbols.set('!LEAVE_FRAMES', 60);
         assembleSource('two-players.asm', text, 0x819d00, symbols, ASM.game, ASM.library);
         return text;
     };
     for (let m = 0; m < 1 << parts.length; m++) {
         const on = new Set<string>([...core, ...parts.filter((_: string, i: number) => m & (1 << i))]);
-        if (on.has('JOIN')) joinOwn.forEach((id) => on.add(id));
         if (!valid(on)) continue;
         const text = build(on);
         for (const [part, name] of Object.entries(mark)) if (!on.has(part)) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `${name} without ${part}`);
     }
-    const own = [...core, ...joinOwn];
-    for (let m = 0; m < 1 << own.length; m++) for (const some of [['JOIN'], parts]) {
-        const on = new Set<string>([...own.filter((_, i) => m & (1 << i)), ...some]);
+    for (let m = 0; m < 1 << core.length; m++) {
+        const on = new Set<string>([...core.filter((_, i) => m & (1 << i)), ...parts]);
         if (valid(on)) build(on);
     }
     // The export keeps a switch the build has, by only the names it has; a block of none goes, its else stays.
@@ -356,7 +351,7 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     assert.match(text, /\n!AI_BUTTON_P1 = PAD_SELECT +;[^]*\n!AI_BUTTON_P2 = PAD_SELECT +;/, 'Select hands to the AI and back, and brings player 2 in');
     assert.doesNotMatch(text, /\n!AI = 1 /, "without a join button player 2's Select is the core, no switch");
     assert.match(text, /\n!P1_TO_AI = 1 /, "player 1's hand-over is one");
-    for (const word of ['JOIN_BUTTON', 'LEAVE_FRAMES', 'SLOTS_SPARE', 'chime', 'PAD_START', 'LAYOUT', 'LEASH', 'LOOT_RULE', 'PARTNER_RING', 'hand_over', 'on_screen', 'operand_boy', 'body', 'bodies', 'touch', 'FIRST_IS_DOG', 'if NAME'])
+    for (const word of ['JOIN_BUTTON', 'LEAVE_FRAMES', 'SLOTS_SPARE', 'chime', 'join_button', 'walk_count', 'PAD_START', 'LAYOUT', 'LEASH', 'LOOT_RULE', 'PARTNER_RING', 'hand_over', 'on_screen', 'operand_boy', 'body', 'bodies', 'touch', 'FIRST_IS_DOG', 'if NAME'])
         assert.ok(!new RegExp(`\\b${word}\\b`, 'i').test(text), `no ${word} in the vanilla export`);
     assert.doesNotMatch(text, /!SWAP\b/, 'no swap switch: only a join button swaps');
     assert.ok(!text.includes(';;'), 'nor the notes on the source');

@@ -55,7 +55,6 @@ export const ACTIONS = {
     otherRing: "Open partner's ring menu",
     sniff: 'Send the Dog sniffing',
     camera: 'Take control / the camera',
-    join: 'Join, swap, leave',
     ai: 'Hand to the AI and back',
     recast: 'Cast the last spell again',
 } as const;
@@ -120,7 +119,12 @@ export const BOY_COLOR_COUNT = 11;
 export const DOG_COLOR_COUNT = 15;
 
 /** Two-player party setup (`members` always holds 2: P1 and P2). */
+/** Saved setups older than this had Start = join (an action since removed) and walking on from the old Default rule set,
+ *  not by choice: readSetup drops both. */
+export const SETUP_VERSION = 2;
 export interface PartySetup {
+    /** SETUP_VERSION when saved. */
+    version: number;
     ruleSet: RuleSet;
     /** Custom was picked by hand: it stays even while the setup equals Vanilla or Default. */
     customPicked: boolean;
@@ -137,7 +141,7 @@ export interface PartySetup {
     boyColors: number[] | null;
     /** P2's colors 1-15 per act (`DOG_COLOR_COUNT`, in `ACTS` order), or null for the form's own. */
     dogColors: (number[] | null)[];
-    /** With two players: player 2's join button, pressed while walking, leaves, and the Dog walks on. */
+    /** With two players: player 2's AI button (Select), pressed while walking, leaves, and the Dog walks on. Off in both rule sets. */
     walkOn: boolean;
     /** A Boy wears one body in every act (on by default); off, each act has its own, as the Dog's. */
     boyOneBody: boolean;
@@ -169,23 +173,23 @@ export function withBoyOneBody(s: PartySetup, on: boolean, act: number): PartySe
     return out;
 }
 
-/** Pad 1 as in vanilla (Configuration 1); Pad 2 the same, and Start to join (the Default rule set; Vanilla joins with Select). */
-export function buttonsFor(pad: number): Record<Button, Action> {
+/** Both pads as in vanilla (Configuration 1). Start does nothing on the field: player 2 comes in with Select (`SELECT`);
+ *  any other button for it is only ever a choice of the user's (an `ai` action on pad 2). */
+export function buttonsFor(_pad: number): Record<Button, Action> {
     return {
         b: 'attack', a: 'run', y: 'ownRing', x: 'otherRing', l: 'sniff', r: 'sniff',
-        select: 'camera', start: pad === 0 ? 'none' : 'join',
+        select: 'camera', start: 'none',
     };
 }
 /** What Select does in both rule sets: hands the own character to the AI and back, so the AI's leash takes over a
  *  character as in the game; player 2 comes in and leaves by it. */
 const SELECT: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'ai', default: 'ai' };
-/** What Start does on pad 2: nothing in Vanilla (Select comes in); Default joins, swaps and leaves with it (and walks on). */
-const START: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'none', default: 'join' };
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
 const emptyDogColors = (): (number[] | null)[] => ACTS.map(() => null);
 
 const bare = (players: number, second: Member = member('dog', 1)): PartySetup => ({
+    version: SETUP_VERSION,
     ruleSet: 'vanilla',
     customPicked: false,
     players,
@@ -211,16 +215,17 @@ export const vanillaSetup = (): PartySetup => {
 const copy = (s: PartySetup): PartySetup => JSON.parse(JSON.stringify(s)) as PartySetup;
 
 const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySetup => ({
+    version: SETUP_VERSION,
     ruleSet: set,
     customPicked: false,
     players,
     members: [
         { role: 'boy', forms: formsFor('boy'), buttons: { ...buttonsFor(0), select: SELECT[set] }, rings: ringsFor('boy') },
-        { role: 'dog', forms: formsFor('dog'), buttons: { ...buttonsFor(1), select: SELECT[set], start: START[set] }, rings: ringsFor('dog') },
+        { role: 'dog', forms: formsFor('dog'), buttons: { ...buttonsFor(1), select: SELECT[set] }, rings: ringsFor('dog') },
     ],
     rules: { ...(set === 'vanilla' ? VANILLA_RULES : RECOMMENDED_RULES) },
     leash: false,
-    walkOn: set === 'default',
+    walkOn: false,
     boyOneBody: true,
     bodySpeed: true,
     bodyRuns: true,
@@ -330,6 +335,8 @@ export function readSetup(raw: unknown): PartySetup {
         return Array.isArray(entry) && entry.length === DOG_COLOR_COUNT && entry.every(isColor) ? [...entry as number[]] : null;
     });
     const boyOneBody = r.boyOneBody !== false;
+    // Before SETUP_VERSION the join button (and walking on with it) came with the Default rule set, unasked.
+    const legacy = r.version !== SETUP_VERSION;
     const readMember = (d: Member, i: number): Member => {
         const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);
         const role: Role = m.role === 'boy' || m.role === 'dog' ? m.role : d.role;
@@ -348,6 +355,7 @@ export function readSetup(raw: unknown): PartySetup {
         };
     };
     const out: PartySetup = {
+        version: SETUP_VERSION,
         ruleSet: 'custom',
         customPicked: r.customPicked === true,
         players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : TAB_PLAYERS,
@@ -356,7 +364,7 @@ export function readSetup(raw: unknown): PartySetup {
             partner: Object.keys(PARTNER_BUTTONS).includes(String(rules.partner)) ? rules.partner as PartnerButton : VANILLA_RULES.partner,
         },
         leash: r.leash === true,
-        walkOn: r.walkOn !== false,
+        walkOn: !legacy && r.walkOn === true,
         boyOneBody,
         bodySpeed: r.bodySpeed !== false,
         bodyRuns: r.bodyRuns !== false,

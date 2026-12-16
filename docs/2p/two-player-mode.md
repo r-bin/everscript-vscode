@@ -38,27 +38,25 @@ the three reasons above ([Hooks](#hooks)).
 |---|---|---|
 | Player 2 | Select (both rule sets) | Comes in (takes the character the AI plays) and leaves (the AI takes it back): a press toggles, so the AI's own leash takes over as in the game |
 | Player 1 | Select (both rule sets) | Hands the own character to the AI and takes it back; the camera goes to player 2 meanwhile. Before player 2 joins it switches characters as in the game |
-| Player 2, outside | Start (*Default*) | Takes the character the AI plays |
-| Player 2, inside | Tap Start while standing (*Default*) | Swaps the two characters, when both stand free |
-| Player 2, inside | A direction, then Start (*Default*) | Leaves at once; the Dog's AI walks on that way ([below](#handing-the-dog-to-the-ai)) |
-| Player 2, inside | Hold Start for a second (*Default*) | Leaves; the AI takes over, player 1 gets the camera |
+| Player 2, inside | A direction, then Select (only with *walk on*, off in both rule sets) | Leaves at once; the Dog's AI walks on that way ([below](#handing-the-dog-to-the-ai)) |
+| Either | Start | Nothing on the field, as in the game |
 | Either | The other buttons | As in the game, for the own character |
 
-The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (Select toggles each player's character and the AI, Start does nothing, X opens the partner's menu and you steer it), **Default** resets to convenience features (Select hands to the AI, the partner steers the menu X opens, a direction and Start leaves), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. Until player 2 joins the game plays as with one player.
+The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (Select toggles each player's character and the AI, Start does nothing, X opens the partner's menu and you steer it), **Default** resets to convenience features (as Vanilla, and the partner steers the menu X opens), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. Until player 2 joins the game plays as with one player.
 
 ### Only the code a setup uses
 
 `two-players.asm` has a core it cannot work without (both pads read, `CTX`, player 2 joins, each player drives the own character,
 one talk or check at a time), switches every build has, and parts only some setups have, all as Asar `if !NAME` blocks.
 `two-players.ts` (`SWITCHES`, `partsOf`) keeps the switches and the parts a setup needs; the rest, and the tables only it reads,
-never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!SWAP = 1`), so
+never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!CHARGE = 1`), so
 a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
 Vanilla gets the core, the four switches and `P1_TO_AI` (player 1's Select hands to the AI and back while both
-play): 21 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Player 2's Select (part `AI`) is then the only way in, so
-it is core with no switch (`selectBlocks`' `fixed`: its blocks lose their `if`, its asserts go); with a join button
-it is a switch like the others. The join button is a part (`JOIN`) of setups whose pad 2 has one (Default: Start), with its own switches
-`SWAP` (a tap while in swaps) and `LEAVE` (holding it `!LEAVE_FRAMES` leaves) and the defines `!JOIN_BUTTON`,
-`!LEAVE_FRAMES`; `WALK_ON` needs it. No sound: the chime on join, swap and leave was dropped (owner, v0.575.0).
+play): 21 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Player 2's AI button is the only way in and out, so it is
+core, no switch; a pad 2 without one gets Select (the tab warns). v0.576.0 removed the join button with its swap
+(`SWAP`), hold to leave (`LEAVE`, `!LEAVE_FRAMES`) and walk-on by it: the owner never asked for them, and a tap of
+Select already does what they did. Setups saved before then lose the button (`readSetup`, `SETUP_VERSION`). No sound:
+the chime on join, swap and leave was dropped (v0.575.0).
 
 | Switch (every build) | 0 leaves |
 |---|---|
@@ -80,7 +78,7 @@ it is a switch like the others. The join button is a part (`JOIN`) of setups who
 | `LOOT` | Somebody else than the Boy loots | `LOOT_RULE`; the hooks `$8C:DB1B`, `$8C:DAC5` |
 | `TWO_BOYS` | With `LOOT`: the Dog's place looks like the Boy | The hook `$8C:EF20` |
 | `FIRST_IS_DOG` | Player 1 plays the Dog | Player 2 joins as the Boy |
-| `WALK_ON` | A direction and Start leaves (Default) | [Handing the Dog to the AI](#handing-the-dog-to-the-ai) |
+| `WALK_ON` | A direction and Select leaves, the Dog walking on (off in both rule sets) | [Handing the Dog to the AI](#handing-the-dog-to-the-ai) |
 
 *You steer* needs no code: X then does what the game does, so the two ring hooks stay out.
 
@@ -118,8 +116,8 @@ Both players open doors and set off what they walk into, wherever the camera is;
 
 ### Handing the Dog to the AI
 
-**A direction, then Start** (within 20 frames): the AI takes over at once and the Dog walks on that way, over doors and areas
-without setting them off, until a wall stops him or the leash calls him back. Start takes him back.
+**A direction, then Select** (within 20 frames, with *walk on*): the AI takes over at once and the Dog walks on that way, over doors and areas
+without setting them off, until a wall stops him or the leash calls him back. Select takes him back.
 
 It is the game's own trick with a direction and Select. The Dog's AI has an idle walk, straight on (state `$0D` in `+$78`). In the game
 it goes on only if the AI happened to be in that state when the player took the Dog; the mode sets it. Measured in the vanilla
@@ -181,7 +179,7 @@ two more.
 |---|---|---|---|
 | `$80:847A` | Every frame, in the NMI, before the pad update | Updates `$0EC6` / `$0104` from pad 1 | Alone: the same. Both in: notes what the game used up for who acted, puts player 1's words back, and the game updates them itself; skipped (carry) while our code changes them |
 | `$80:84A0` | Every frame, in the NMI, the store | Stores pad 1's words | Also reads pad 2 into its own words; both in: keeps player 1's, then fills the game's words for `CTX` |
-| `$8E:E426` | Every field frame (joypad matcher: Select) | Select switches characters | Alone: player 2's Select comes in, else the game's own matcher. Both in: player 2's Select leaves, player 1's hands to the AI and back (with `JOIN`: the join button first) |
+| `$8E:E426` | Every field frame (joypad matcher: Select) | Select switches characters | Alone: player 2's Select comes in, else the game's own matcher. Both in: player 2's Select leaves, player 1's hands to the AI and back |
 | `$8E:A091` (entry of the routine both ring openers call, `$8E:E520` and `$8E:E53F`) | A ring menu opens (`$05A7`) | Pad 1 steers it | Who asked for it steers it; then nobody acts |
 
 **Both characters are played.** Each question "is this the leader?" becomes "does a player move this one?".
@@ -252,7 +250,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 | `$7E:B000–B62B` | A word per script slot (slot address + `$8704`): who started each script |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 
-Nothing is saved: after power-on player 2 presses Start again.
+Nothing is saved: after power-on player 2 presses Select again.
 
 ## Checked
 

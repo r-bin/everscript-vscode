@@ -23,7 +23,7 @@ questions it left open and correct it where the game disagreed. Addresses are fo
 |---|---|
 | Why does the original patch crash? | It overwrites a running script when more than 16 run at once (vanilla has room for 20). When that script ends, the CPU stops. Proven in MesenCE. Whether players ever reached that is open: normal play peaks at 6. |
 | Boy + dog, boy + boy, anything + anything? | Boy + dog first. Then player 2 may be a second boy **in the dog's place**. A real third character comes after that, enemies and guests last. |
-| Start to switch boy/dog? | Yes for pads 2+: Start joins, a tap on a joined pad swaps boy/dog, holding it leaves. Select stays "take the camera". |
+| Start to switch boy/dog? | No (v0.576.0, owner): Select toggles a pad's character between the player and the AI; Start does nothing. (Earlier: Start joined, a tap swapped, holding left.) |
 | Who may loot and talk? | Vanilla rules by default: any boy may, the dog may not. "Everyone" is an option. The scripts decide this, not the engine, so it is one switch in one place. |
 | Two independent boys with their own inventory? | Possible. About 0.5 KB per extra boy. The scripts that name "the boy" and "the dog" are the hard part, not the memory. |
 | Can several boys cast at once? | Yes: up to 8 effects already run side by side. Only *choosing* a spell is one at a time, because the ring pauses the game. |
