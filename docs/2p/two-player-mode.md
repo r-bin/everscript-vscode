@@ -121,8 +121,8 @@ walk and a Select is then the game's own AI, no code of ours: the Dog's AI has a
 `+$78`), which goes on only if it happened to be in that state. v0.576 set that state by code (`WALK_ON`); v0.577.0
 removed it (owner: no special code). Measured, Act 2's start, walk right then Select: the Dog moves +19 +36 +32 +13
 −4 −21 px over the next 90 frames in 1P (player switching to the Boy), +20 +39 +37 +17 0 −19 in 2P (player 2 leaving). In 1P the
-game's matcher reads Select alone (pressed while a direction is still held it switches nothing); our AI buttons take
-Select with a direction held too.
+game's matcher reads Select alone (pressed while a direction is still held it switches nothing); since v0.577.1 our AI
+buttons do the same (a direction held: the press is used up and nothing happens, as in the game).
 
 **The 8-cast.** While the Boy casts, his own ring button does nothing. The Dog's X still opens his menu, because the Dog's code asks only
 whether the Boy is dead or held, so spells stack until the 8 effect slots are full. With *Partner steers* it takes both players: the

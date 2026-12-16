@@ -25,6 +25,8 @@
 ;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 joins as the Boy
 ;; The AI buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's comes in and leaves, a tap
 ;; of player 1's hands player 1's character to the AI and back while both play (alone it is the game's own Select).
+;; Like the game's Select, they read it alone: pressed while a direction is held, the press is used up and nothing happens
+;; (release the direction, press again).
 
 assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
 if !PARTNER
@@ -1282,6 +1284,9 @@ ai_buttons:
     and.l AI_BUTTON+(PLAYER_2-PLAYER_1)
     beq ai_one
     trb.w Two.unused2
+    lda.w Two.held2         ; a direction held: the press is used up and nothing happens, as in the game's matcher
+    and.w #PAD_DPAD
+    bne ai_one
     lda.w Two.p2
     bne ai_two_leaves
     jsr join
@@ -1298,6 +1303,9 @@ ai_one:
     and.l AI_BUTTON
     beq ai_done
     trb.w Two.unused1
+    lda.w Two.held1
+    and.w #PAD_DPAD
+    bne ai_done             ; a direction held: nothing, as the game's own Select
     lda.w Field.ai1
     bne ai_one_back
     ldy.w Two.p2            ; the camera to player 2's character first; a held scene refuses it

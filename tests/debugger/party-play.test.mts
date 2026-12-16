@@ -287,6 +287,10 @@ function twoPlayers({ core, word, start }: Deck): void {
     run(3, 0, LEFT); run(4); run(5, 0, MASK.start); run(40);
     assert.strictEqual(word(P2), DOG, 'Start while walking does nothing: no swap, nobody leaves');
     assert.strictEqual(word(CONTROLLED), BOY, 'camera stays on player 1');
+    run(5, MASK.select | LEFT); run(60);
+    assert.strictEqual(word(CONTROLLED), BOY, "player 1's Select with a direction held does nothing, as the game's own");
+    run(5, 0, MASK.select | LEFT); run(40);
+    assert.strictEqual(word(P2), DOG, "player 2's Select with a direction held does not leave");
     run(5, MASK.select); run(60);
     assert.strictEqual(word(CONTROLLED), DOG, "player 1's Select hands the Boy to the AI: the camera goes to player 2");
     run(5, MASK.select); run(60);
