@@ -12,8 +12,8 @@ Hand-written patches (`patches/*.asm`, everscript `hacks/`) are judged by the sa
 
 ## The scorecard (how to tell if an export looks right)
 
-Score each line 0-2 (0 fails, 1 passes with named exceptions, 2 clean). Done means no 0 and at least 10 of 14, and the
-independent review (below) agrees. Count, do not guess: the measures in brackets are what to count.
+Score each line 0-2 (0 fails, 1 passes with named exceptions, 2 clean). Done means no 0, at least 12 of 14, the owner's values
+at 10/10, and the independent review (below) agrees. Count, do not guess: the measures in brackets are what to count.
 
 | # | Metric | 2 means |
 |---|---|---|
@@ -139,12 +139,14 @@ byte: say so and propose the small way (hook the one place, read the game's byte
   everything it reads must be in the includes (a macro that reads a patch constant fails R5).
 - A shift that multiplies names its size (`asl a ; ·ROW_HEIGHT`) and asserts it (`assert ROW_HEIGHT == 16`).
 
-## Independent review
+## Independent review (every patch, no exceptions)
 
-The writer of an export is the worst judge of it. Before calling an export or patch done, spawn the **`asar-reviewer`**
-persona with only the export folder's path (no builder code, no intentions). It scores R1-R7 and lists findings with
-lines. Fix every 0 and every finding it marks high, then run it again (a fresh agent). Put the final score in the
-commit body and open leftovers in `docs/todo/asar-export.md`.
+The writer of an export is the worst judge of it. Every Asar patch or export we create or change is reviewed before it
+is called done: spawn the **`asar-reviewer`** persona with only the export folder's path (no builder code, no
+intentions). It scores the owner's values V1-V10 (least change, readable at once, sub-features switched, no number
+walls, lean main file, ...) and R1-R7. Under 10/10 is bad: fix every 0 and every high finding, then run a fresh
+reviewer. What cannot reach 10/10 with reasonable work is reported to the owner with the reason, not hidden. Put the
+final scores in the commit body and open leftovers in `docs/todo/asar-export.md`.
 
 ## Checks
 
