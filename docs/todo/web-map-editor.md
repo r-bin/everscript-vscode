@@ -1,6 +1,6 @@
 # Map editor on the web (GitHub Pages)
 
-Status: 💡 draft, nothing built (2026-12-16).
+Status: 💡 draft, nothing built (2026-12-16). Stages S1–S2 of [github-pages.md](github-pages.md), the plan for the whole extension on the web.
 
 **Goal.** Anyone can open the map editor in a browser, with no VS Code and no extension: drop in their own
 ROM, browse and edit rooms, and take their result home. The page and the extension share almost all
@@ -15,23 +15,8 @@ our server.
 
 ## 1. The legal model
 
-Every phase below must keep all of these. A phase that breaks one does not ship.
-
-| # | Rule | How it is held |
-|---|---|---|
-| L1 | **No ROM, no ROM bytes, nothing decoded from one** in the deployed site: no tile sheets, previews, room images, palettes, music, text or tables baked in at build time. | The web build only bundles code. A deploy step runs `check:legal` over the source **and** a scan of the built folder: refuse any image, any `.sfc`/`.smc`/`.spc`, any binary over a size cap that is not our WASM. |
-| L2 | **The visitor's ROM never leaves their browser.** No upload, no server, no analytics or error reports that carry ROM bytes, decoded data or file names. | Static hosting only (there is no server to send to). No third-party scripts. The page states it: "Your ROM stays in this browser." |
-| L3 | **Only known ROMs are accepted.** A dropped file is identified by hash (the ROM library's identification, `games-and-roms` skill), and unknown files are refused with a plain message. | The same identification code as the extension, so the web build supports the same releases. |
-| L4 | **What leaves the page is the visitor's own work.** Built ROMs are made locally from the visitor's ROM and saved with a download. To share a mod, the page offers a **patch** (BPS, or the Asar export) by default, not a full ROM. | `core/roms/export` and the Asar export, run in the browser. |
-| L5 | **No trademarks or art of the game.** No logo, box art, screenshots or game music on the landing page. The game's name is used only to describe compatibility ("an unofficial map editor for your Secret of Evermore ROM"). | Landing page review in the first deploy PR; a "not affiliated with Square Enix" line in the footer. |
-| L6 | **Licenses travel with the code.** The snes9x core is licensed for **non-commercial use only** (`src/core/emulator/core/snes9x2005-wasm/copyright`; `docs/license-research.md`). The site carries no ads, paywall or sponsorship gate, ships the core's copyright file, and links its source. | `/licenses` page generated at build time from the bundled components. |
-| L7 | **The names (D3, D4) are decided before launch.** Room, enemy, item and flag names that came from the third-party tools stay in the repo for now (`docs/cleanup.md` D3, D4). A public site shows them far more widely than a repository does. | Owner's call: rewrite them in our own words first (preferred), or ship with ids and our own rewritten names only. |
-| L8 | **Games stay apart** (standing rule 4). Each game's ROM is identified, stored and decoded by its own code; a Mana ROM never unlocks Evermore features or the reverse. | The same `src/games/<game>/` boundaries; the web host only wires them up. |
-
-Storage note: the ROM and the visitor's custom maps are kept in **IndexedDB** on the visitor's machine
-(`navigator.storage.persist()` asks the browser not to evict it). A "Forget ROM" button deletes it.
-All of `r-bin.github.io/*` is one browser origin, so any other project page there could read that
-storage. A custom domain or subdomain for the editor separates it (open question Q2).
+The rules L1–L10, where the visitor's data lives, and the legal page: [github-pages.md](github-pages.md) §1 and §5.
+Every task below keeps them.
 
 ---
 
@@ -123,33 +108,10 @@ page's messages there and posts the replies back, so the editor page cannot tell
 
 ## 4. Deploying
 
-**Deploy when `main` changes, not on every commit.** Agents commit to `develop` many times an
-hour, and half-finished states must not go live. `main` only moves on a deliberate merge, so the
-site follows releases.
-
-- Workflow `.github/workflows/pages.yml`: on `push` to `main`, plus `workflow_dispatch` (a manual
-  "Run workflow" button, for redeploying the same commit).
-- Steps: `npm ci` → `npm run check:legal` → `npm test` (fast tier) → `npm run build:web` → the
-  output scan (L1) → `actions/upload-pages-artifact` → `actions/deploy-pages`. `concurrency: pages`
-  with `cancel-in-progress`, so two quick merges deploy once.
-- Settings: Settings → Pages → Source: **GitHub Actions** (no `gh-pages` branch, no build output in
-  git). Free Pages needs a public repository; this one is.
-- The page footer shows the version from `package.json` and the commit, so a bug report says
-  which build it came from.
-- Optional later: a `beta` environment deployed by hand from `develop` (manual dispatch only),
-  never automatic.
-- Limits: 1 GB per site, a soft limit of 100 GB of traffic a month. The bundle holds only the
-  editor, the decoders and, from E1, the emulator WASM; the full extension bundle is not shipped.
+Only when `main` changes, never on every commit: [github-pages.md](github-pages.md) §4.
 
 ---
 
 ## 5. Open questions (owner)
 
-- **Q1** Names (L7): rewrite D3/D4 names before the first public deploy, or launch with ids?
-- **Q2** Domain: `r-bin.github.io/everscript-vscode/` or a custom domain or subdomain (its own
-  browser storage, a cleaner address)?
-- **Q3** Scope of the first launch: the read-only viewer (W5) alone, or wait for editing plus
-  patch export (W6, W7)?
-- **Q4** Repository licence: MIT today, while the bundled snes9x core is non-commercial
-  (`docs/license-research.md`). The site does not change that clash, but publishing it makes the
-  question more visible.
+In [github-pages.md](github-pages.md) §7 (names, address, first launch, licence).
