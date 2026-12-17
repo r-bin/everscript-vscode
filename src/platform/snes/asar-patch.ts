@@ -517,18 +517,27 @@ function namesFile(used: Map<string, number>, baseName: string): string {
  * until none is left), and then a `; ---- Section ----` heading with nothing under it. Macros, structs and code stay whole.
  */
 function trimUnused(inc: AsarInclude, bodyText: string, all: readonly AsarInclude[]): string {
+    // A macro's removal frees the names it used, so go round until nothing changes.
+    let text = inc.text;
+    for (let before = ''; before !== text;) { before = text; text = trimOnce({ ...inc, text }, bodyText, all); }
+    return text;
+}
+function trimOnce(inc: AsarInclude, bodyText: string, all: readonly AsarInclude[]): string {
     const code = (t: string) => t.split('\n').map((l) => l.replace(/;.*$/, '')).join('\n');   // a name in a comment is not a use
-    const elsewhere = code([bodyText, ...all.filter((k) => k !== inc).map((k) => k.text)].join('\n'));
+    const elsewhere = code([bodyText, ...all.filter((k) => k.file !== inc.file).map((k) => k.text)].join('\n'));
     let lines = inc.text.split('\n');
     for (let changed = true; changed;) {
         changed = false;
         const text = code(lines.join('\n'));
+        let dropping = false;
         lines = lines.filter((l) => {
+            if (dropping && /^\s{8,};/.test(l)) return false;   // the rest of a dropped line's comment
+            dropping = false;
             const m = /^([A-Z_][A-Z0-9_]*)\s*=[^=]/.exec(l);
             if (!m) return true;
             const re = new RegExp(`(?<![\\w!])${m[1]}\\b`, 'g');
             const used = re.test(elsewhere) || (text.match(re)?.length ?? 0) > 1;
-            if (!used) changed = true;
+            if (!used) { changed = true; dropping = true; }
             return used;
         });
     }

@@ -753,7 +753,7 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS
+if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 ; Long reads: the operand hooks run with any data bank.
 actor:
@@ -1028,6 +1028,14 @@ step_both:
 ;   Field.armed  1: it walked to where it stands. 0: a door, a script or the AI put it there (a jump of JUMP pixels
 ;                or more in a frame, or the AI's walk back): it sets off nothing until it has stood outside a box.
 ; The leader is always armed: the game moved it by its own rules.
+; The flow, per character each frame (labels in the order they are reached):
+;   1. detect       not the leader and it moved JUMP or more: armed = 0         (step_jumped)
+;   2. AI           the AI holds it (ai_holds_p2, ai1): armed = 0, latch = none  (-> step_place)
+;   3. is it marked the game's own test: held, or not on a trigger cell: latch = none, armed = 1 (step_arm)
+;   4. which box    on a trigger cell: the box it stands in (step_marked); the same as the latch: nothing new
+;   5. start        a new box and (the leader, or armed): start its script as this player's (step_into);
+;                   otherwise only remember it (step_latch), so it sets off after leaving it once
+;   6. place        remember where it stands (step_place), for step 1 of the next frame
 step_character:
     cpy.w LEADER
     beq step_plays
