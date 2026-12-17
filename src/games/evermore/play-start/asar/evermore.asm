@@ -231,6 +231,8 @@ screen_fade_in:                         ; from black to full brightness, as the 
     sta.w FADE
     rts
 endmacro
+
+; ---- Routines patches share (pads, the AI partner, step-on boxes) ------------------------------------
 ; pad_unused_update: the game's own pad rule ($80:847A), for a pad the game does not read itself (two players: pad 2):
 ; a button is "not used up" while it is held and was newly pressed or not used up before. <held> and <unused> get the new <read>. A/X/Y 16 bits, any DB that reaches them.
 macro pad_unused_update(held, unused, read)

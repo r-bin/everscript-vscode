@@ -131,6 +131,7 @@ endif
 ; player 1's (Two.held1/unused1) and player 2's (Two.held2/unused2). The NMI reads both pads into the Two pairs;
 ; load_ctx copies the pair of Two.ctx into the game's words, and note_used first takes what the game used up of the
 ; old ones back to that pair. While that swap runs Two.busy is not 0 and the NMI leaves the words alone.
+; Two.ctx says whose pad the game's words hold: PLAYER_1, PLAYER_2, or 0 (both pads merged; alone, the game's own).
 
 ; Replaces `lda.w PAD_HELD : eor.w PAD_UNUSED` at $80:847A, where the game starts its pad update. While Two.busy our code
 ; is changing the pad words (a few instructions: a swap of whose pad they are): carry set skips the game's update to its

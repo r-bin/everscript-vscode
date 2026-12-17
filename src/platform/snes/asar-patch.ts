@@ -478,7 +478,12 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         }
     }
     const patchText = [...settings.flatMap((g) => g.lines), bodyText].join('\n');
-    kept = kept.map((inc) => ({ ...inc, text: trimUnused(inc, patchText, kept) }));
+    // What one include drops may be all that another needed, so the includes are trimmed against each other until stable.
+    for (let again = true; again;) {
+        const next = kept.map((inc) => ({ ...inc, text: trimUnused(inc, patchText, kept) }));
+        again = next.some((n, i) => n.text !== kept[i].text);
+        kept = next;
+    }
     const files = kept.map((i) => i.file), grows = rom.length > base.length && !(base.length & 0xffff) && !(rom.length & 0xffff);
     top.push(`; Applies to an unchanged ${x.baseName} ROM, with Asar 1.9 and the include folder beside this file:`,
         `;     asar ${standard ? '' : '--fix-checksum=off '}${stem}.asm rom.sfc`,
