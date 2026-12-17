@@ -27,6 +27,10 @@
 ;; of player 1's hands player 1's character to the AI and back while both play (alone it is the game's own Select).
 ;; Like the game's Select, they read it alone: pressed while a direction is held, the press is used up and nothing happens
 ;; (release the direction, press again). Limit: a player who is walking has to stop to hand over or to leave.
+;; Core, no switch: the AI buttons' code (join, leave, hand-over, the camera hand-over, stop_charging).
+;; What it writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), Boy/Dog flags2 (stop_charging), the camera.
+;; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull); SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words;
+;; a ring menu or full-screen redraw open during a join or leave is settled by the next room enter (Two.ctx reset), not before.
 
 assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
 if !PARTNER
@@ -44,6 +48,9 @@ endif
 PLAYER_1 = 2
 PLAYER_2 = 4
 PLAYERS = PLAYER_1|PLAYER_2 ; eor a player with it: the other one
+AI_BUTTON_P2_OFFSET = PLAYER_2-PLAYER_1 ; offset of player 2's word in AI_BUTTON (one word per player, in player order)
+ARMED = 1               ; Field.armed: it walked to where it stands
+HOLDS_JOINED = 1        ; Two.ai_holds_p2: the frame after a join, the AI still holds a waypoint
 if !PARTNER || !LOOT
 RULE_ROW = 4            ; a rule table: a row per player, a word per character
 endif
@@ -161,6 +168,8 @@ pads_out_done:
 
 ; Puts the pad of Two.ctx A in the game's words; what was used up of the old one is noted first. Alone, anybody
 ; is nobody in particular (0): the game's words are its own. DB=7E. Keeps X and Y.
+; In: A = the wanted ctx. Out: Two.ctx = A while player 2 is in, else 0 (alone, both pads are the game's own). The
+; pha/pla keeps A while the test on Two.p2 sets the flags; X and Y are kept.
 set_ctx:
     pha
     lda.w Two.p2
@@ -447,7 +456,7 @@ layout_out:
     asl a
     tax
     lda.w PAD_UNUSED          ; used up: was set, is not any more
-    eor.w #$FFFF
+    eor.w #ALL_BITS
     and.w Two.moved
     sta.w Two.moved
     ldy.w #8
@@ -498,7 +507,7 @@ if !OWN_RINGS || !RINGS
 ; The ring requests the control code just made: each notes whose pad steers its menu (Two.ctx, who pressed). DB=7E.
 ring_rule:
     lda.w Two.rings_before
-    eor.w #$FFFF
+    eor.w #ALL_BITS ; the requests that were not there before
     and.w RING_REQUESTS
     and.w #BOTH_RINGS
     bne ring_asked
@@ -1027,7 +1036,7 @@ step_plays:             ; played: the game's own leader test, for this character
     lda.w #NO_BOX
     sta.w Field.latch,x
 step_arm:
-    lda.w #1
+    lda.w #ARMED
     sta.w Field.armed,x
 step_place:
     lda.w Character.x,y
@@ -1071,7 +1080,7 @@ step_latch:
 
 is_jump:                ; carry set: the distance A is JUMP or more, either way
     bpl is_jump_far
-    eor.w #$FFFF
+    eor.w #ALL_BITS ; negate: flip and add one
     inc a
 is_jump_far:
     cmp.w #JUMP
@@ -1225,7 +1234,7 @@ join_latch:
     lda.w STEP_BOX
     sta.w Field.latch,x
 endif
-    lda.w #1            ; the companion's target is dropped on its first controlled frame
+    lda.w #HOLDS_JOINED ; the companion's target is dropped on its first controlled frame
     sta.w Two.ai_holds_p2
     rts
 
@@ -1279,13 +1288,15 @@ session_alone:
 ; patch by default). The AI follows the other player's character the way the game's partner
 ; does; nobody switches characters. Player 2's comes in and leaves by it. Player 1's works while both
 ; play: player 2 gets the camera; alone, the game's own matcher gets the press. DB=7E. Carry set: it acted.
-; Carry set = acted (the game's own Select must not see that press as well):
+; The game's own Select must not see a press that acted (carry set):
 ;   player 2's, alone        -> join            player 2's, both in   -> leave
 ;   player 1's, both in      -> hand over (the camera goes to player 2), or take back
-;   a direction held, or player 1's alone -> carry clear: the game's own matcher reads the press
+;   player 1's alone         -> carry clear: the game's own matcher reads the press
+;   a direction held         -> the press is used up and nothing happens (carry clear for player 2's, who then
+;                               falls to player 1's check; player 1's falls through to carry clear)
 ai_buttons:
     lda.w Two.unused2
-    and.l AI_BUTTON+(PLAYER_2-PLAYER_1)
+    and.l AI_BUTTON+AI_BUTTON_P2_OFFSET
     beq ai_one
     trb.w Two.unused2
     lda.w Two.held2         ; a direction held: the press is used up and nothing happens, as in the game's matcher

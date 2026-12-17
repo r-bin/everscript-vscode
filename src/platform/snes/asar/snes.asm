@@ -32,6 +32,7 @@ PAD_A = $0080
 PAD_X = $0040
 PAD_L = $0020
 PAD_R = $0010
+ALL_BITS = $FFFF            ; eor with it: every bit flipped
 PAD_DPAD = $0F00            ; any direction
 
 ; ---- Picture ----------------------------------------------------------------------------------------
