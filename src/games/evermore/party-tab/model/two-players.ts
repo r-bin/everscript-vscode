@@ -101,7 +101,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         hooks: [
             { words: { why: 'Where the allocator marks a new script slot as running.', when: 'A script starts.',
                 before: 'The slot was marked as running.', after: 'Also notes who acts now as the script\'s player.' },
-              sites: [[0x8ccf44, [0xa9, 0x02, 0x00, 0x9d, 0x03, 0x00], 'slot_new', (c) => [...jsl(c), ...nops(2)]]] },
+              sites: [[0x8ccf44, [0xa9, 0x02, 0x00, 0x9d, 0x03, 0x00], 'slot_new', (c) => [...jsl(c), ...nops(2)], ['OWN_SCRIPTS', 'ONE_AT_A_TIME']]] },
         ],
     },
     {

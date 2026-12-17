@@ -34,7 +34,8 @@
 ; (stop_charging), the leader and the camera (hand-over, join, leave).
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
 ; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words; a ring menu or full-screen redraw open during a join or leave
-; is settled by the next room enter (Two.ctx reset), not before.
+; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
+; Another patch may keep its words in BODY_RAM..BODY_RAM_END (evermore.asm): Field is placed around them, so both apply together.
 assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
 if !PARTNER
 assert !RINGS, "PARTNER needs RINGS: its choices live in the rule table's code"
@@ -72,17 +73,24 @@ struct Two OUR_RAM
     .held2: skip 2          ; player 2's pad: held
     .unused2: skip 2        ; held and not yet used up
     .ctx: skip 2            ; who acts: PLAYER_1, PLAYER_2, or 0 for both pads merged
-    .busy: skip 2           ; not 0: the NMI leaves every pad word alone
+    .busy: skip 2           ; not 0: the NMI leaves every pad word alone (set_ctx, let_go, join and field_pads hold it
+                            ; while they swap whose pad the words are: inc, note_used, load, dec)
     .p2: skip 2             ; player 2's character, 0 when not in
+if !OWN_RINGS || !RINGS
     .open_boy: skip 2       ; Two.ctx of who asked for the Boy's ring
     .open_dog: skip 2       ; ... for the Dog's
+endif
     .ai_holds_p2: skip 2    ; not 0: the AI still holds a waypoint for player 2's character (the frame after a join, or
                             ; while it is walked back on screen); player 2's next played frame releases it (party_tick)
     .read2: skip 2          ; pad 2 as read this frame
     .used_up: skip 2        ; note_used: the buttons the game used up
     .who: skip 2            ; the player of the character party_tick drives
+if !OWN_RINGS || !RINGS
     .rings_before: skip 2   ; RING_REQUESTS before the control code ran, to tell its new requests
+endif
+if !ONE_AT_A_TIME
     .partner_ctx: skip 2    ; partner_acts: the partner's player
+endif
     .finding: skip 2        ; not 0: step_on_trigger_search only finds the box (step_found)
 if !RINGS
     .rings_new: skip 2      ; the ring requests the control code just made
@@ -119,6 +127,10 @@ JUMP = 32               ; pixels in one frame: a script moved it
 endif
 
 ; ---------------------------------------------------------------- the pads, once per NMI
+; Three pairs of words (held, and held minus used up): the game's (PAD_HELD, PAD_UNUSED: sixty places read them),
+; player 1's (Two.held1/unused1) and player 2's (Two.held2/unused2). The NMI reads both pads into the Two pairs;
+; load_ctx copies the pair of Two.ctx into the game's words, and note_used first takes what the game used up of the
+; old ones back to that pair. While that swap runs Two.busy is not 0 and the NMI leaves the words alone.
 
 ; Replaces `lda.w PAD_HELD : eor.w PAD_UNUSED` at $80:847A, where the game starts its pad update. While Two.busy our code
 ; is changing the pad words (a few instructions: a swap of whose pad they are): carry set skips the game's update to its
@@ -169,10 +181,9 @@ pads_out_done:
     plb
     rtl
 
-; Puts the pad of Two.ctx A in the game's words; what was used up of the old one is noted first. Alone, anybody
-; is nobody in particular (0): the game's words are its own. DB=7E. Keeps X and Y.
-; In: A = the wanted ctx. Out: Two.ctx = A while player 2 is in, else 0 (alone, both pads are the game's own). The
-; pha/pla keeps A while the test on Two.p2 sets the flags; X and Y are kept.
+; Puts the pad of Two.ctx A in the game's words; what was used up of the old one is noted first. Two.ctx becomes A
+; while player 2 is in, else 0 (alone, anybody is nobody in particular: the game's words are its own). DB=7E.
+; Keeps X and Y. The pha/pla keeps A while the test on Two.p2 sets the flags.
 set_ctx:
     pha
     lda.w Two.p2
@@ -706,6 +717,7 @@ ctx_none:               ; Two.ctx 0. Any widths and DB (it follows game routines
     rtl
 endif
 
+if !OWN_SCRIPTS || !ONE_AT_A_TIME   ; the two that read SLOT_CTX
 ; A new script slot X belongs to whoever acts now. Replaces `lda #SLOT_RUNS : sta ScriptSlot.state,x` of the allocator. DB=7E.
 slot_new:
     lda.w Two.ctx
@@ -713,6 +725,7 @@ slot_new:
     lda.w #SLOT_RUNS
     sta.w ScriptSlot.state,x
     rtl
+endif
 
 if !OWN_SCRIPTS
 ; Around one script's turn in the scheduler ($8C:D011, $8C:D01B). DB=7E.
@@ -740,7 +753,7 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON
+if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 ; Long reads: the operand hooks run with any data bank.
 actor:
@@ -1180,7 +1193,7 @@ field_pads_done:
     jsr load_ctx
     dec.w Two.busy
     lda.w SELECT_SCRIPT
-    bpl pads_vanilla    ; a room's Select script: the game's matcher starts it
+    bpl pads_vanilla    ; bit 15 clear: a room's Select script is set, the game's matcher starts it
     plb
     rtl
 pads_vanilla:

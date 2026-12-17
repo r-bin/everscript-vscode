@@ -517,11 +517,12 @@ function namesFile(used: Map<string, number>, baseName: string): string {
  * until none is left), and then a `; ---- Section ----` heading with nothing under it. Macros, structs and code stay whole.
  */
 function trimUnused(inc: AsarInclude, bodyText: string, all: readonly AsarInclude[]): string {
-    const elsewhere = [bodyText, ...all.filter((k) => k !== inc).map((k) => k.text)].join('\n');
+    const code = (t: string) => t.split('\n').map((l) => l.replace(/;.*$/, '')).join('\n');   // a name in a comment is not a use
+    const elsewhere = code([bodyText, ...all.filter((k) => k !== inc).map((k) => k.text)].join('\n'));
     let lines = inc.text.split('\n');
     for (let changed = true; changed;) {
         changed = false;
-        const text = lines.join('\n');
+        const text = code(lines.join('\n'));
         lines = lines.filter((l) => {
             const m = /^([A-Z_][A-Z0-9_]*)\s*=[^=]/.exec(l);
             if (!m) return true;
@@ -530,6 +531,42 @@ function trimUnused(inc: AsarInclude, bodyText: string, all: readonly AsarInclud
             if (!used) changed = true;
             return used;
         });
+    }
+    // A macro nothing calls goes with the comment lines right above it.
+    for (let changed = true; changed;) {
+        changed = false;
+        const text = code(lines.join('\n'));
+        for (let i = 0; i < lines.length; i++) {
+            const m = /^macro\s+(\w+)\(/.exec(lines[i]);
+            if (!m) continue;
+            let end = i;
+            while (end < lines.length && !/^endmacro/.test(lines[end])) end++;
+            const body = code(lines.slice(i, end + 1).join('\n')), call = `%${m[1]}(`;
+            if (elsewhere.includes(call) || text.replace(body, '').includes(call)) continue;
+            let from = i;
+            while (from > 0 && lines[from - 1].startsWith(';') && !/^; ----/.test(lines[from - 1])) from--;
+            lines.splice(from, end + 1 - from);
+            changed = true;
+            break;
+        }
+    }
+    // A struct nothing names goes the same way.
+    for (let changed = true; changed;) {
+        changed = false;
+        const text = code(lines.join('\n'));
+        for (let i = 0; i < lines.length; i++) {
+            const m = /^struct\s+(\w+)/.exec(lines[i]);
+            if (!m) continue;
+            let end = i;
+            while (end < lines.length && !/^endstruct/.test(lines[end])) end++;
+            const re = new RegExp(`(?<![\\w!])${m[1]}\\b`);
+            if (re.test(elsewhere) || re.test(text.replace(code(lines.slice(i, end + 1).join('\n')), ''))) continue;
+            let from = i;
+            while (from > 0 && lines[from - 1].startsWith(';') && !/^; ----/.test(lines[from - 1])) from--;
+            lines.splice(from, end + 1 - from);
+            changed = true;
+            break;
+        }
     }
     const heading = /^; ----.*-{3,}\s*$/;
     const out: string[] = [];
