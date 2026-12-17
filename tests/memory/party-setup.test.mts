@@ -53,7 +53,7 @@ test("rule sets act as presets and reflect edits without locking any setting", (
     assert.deepStrictEqual([v.members[0].role, v.members[1].role], ['boy', 'dog']);
     assert.deepStrictEqual(v.members[0].forms, ['boy', 'boy', 'boy', 'boy', 'boy']);
     assert.deepStrictEqual(v.members[1].forms, [...VANILLA_DOG]);
-    assert.deepStrictEqual([v.rules, v.leash, v.boyColors], [{ loot: 'role', rings: 'role', partner: 'steer' }, false, null]);
+    assert.deepStrictEqual([v.rules, v.leash, v.boyColors], [{ loot: 'role', rings: 'role', partner: 'handOver' }, false, null]);
     assert.deepStrictEqual([v.members[0].buttons.b, v.members[0].buttons.select, v.members[1].buttons.select, v.members[1].buttons.start], ['attack', 'ai', 'ai', 'none']);
 
     // Editing after Vanilla (e.g. changing Act 1 Dog to a slime) turns ruleSetOf into 'custom'.
@@ -79,7 +79,7 @@ test('Custom can be picked by hand: it changes nothing and stays until Vanilla o
     assert.strictEqual(readSetup(JSON.parse(JSON.stringify(c))).ruleSet, 'custom', 'and after storage');
     const edited = { ...JSON.parse(JSON.stringify(d)), leash: true };
     assert.strictEqual(settledRuleSet(edited), 'custom', 'an edit under Default lands on Custom');
-    assert.strictEqual(settledRuleSet({ ...edited, ruleSet: 'custom', leash: false }), 'default', 'and undoing it back on Default');
+    assert.strictEqual(settledRuleSet({ ...edited, ruleSet: 'custom', leash: false }), 'vanilla', 'and undoing it back on the presets, which since v0.579.0 share every rule (Vanilla is named first)');
     assert.strictEqual(withRuleSet(c, 'vanilla').customPicked, false, 'Vanilla ends the pick');
 });
 

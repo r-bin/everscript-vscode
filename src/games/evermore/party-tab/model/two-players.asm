@@ -1360,6 +1360,9 @@ ai_buttons:
     and.l AI_BUTTON+AI_BUTTON_P2_OFFSET
     beq ai_one
     trb.w Two.unused2
+    lda.w Two.held2         ; another button held: the press is used up and nothing happens, as in the game's matcher
+    and.w #PAD_DPAD
+    bne ai_one
     lda.w Two.p2
     bne ai_two_to_ai
     stz.w Two.p2_ai
@@ -1382,12 +1385,18 @@ ai_one_game_pad:
     and.l AI_BUTTON
     beq ai_done
     trb.w PAD_UNUSED
+    lda.w PAD_HELD
+    and.w #PAD_DPAD
+    bne ai_done
     bra ai_one_pressed
 ai_one_both:
     lda.w Two.unused1
     and.l AI_BUTTON
     beq ai_done
     trb.w Two.unused1
+    lda.w Two.held1
+    and.w #PAD_DPAD
+    bne ai_done
 ai_one_pressed:
     lda.w Field.ai1
     bne ai_one_back

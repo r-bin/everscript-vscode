@@ -285,18 +285,22 @@ function twoPlayers({ core, word, start }: Deck): void {
     run(5, MASK.start); run(5, 0, MASK.start); run(40);
     assert.deepStrictEqual([word(P2), word(CONTROLLED)], [DOG, BOY], 'Vanilla: Start does nothing');
     run(5, MASK.x); run(60);
-    assert.deepStrictEqual(ring(), [DOG, 2], "Vanilla: player 1's X opens the Dog's menu, steered by player 1");
-    run(5, MASK.y); run(80);
-    assert.strictEqual(word(CTX), 0, 'and player 1 closes it');
+    assert.deepStrictEqual(ring(), [DOG, 4], "Vanilla: player 1's X opens the Dog's menu, steered by player 2");
+    run(5, 0, MASK.y); run(80);
+    assert.strictEqual(word(CTX), 0, 'and player 2 closes it');
     run(3, 0, LEFT); run(4); run(5, 0, MASK.start); run(40);
     assert.strictEqual(word(P2), DOG, 'Start while walking does nothing: no swap, nobody leaves');
     assert.strictEqual(word(CONTROLLED), BOY, 'camera stays on player 1');
     run(5, MASK.select | LEFT); run(60);
-    assert.strictEqual(word(CONTROLLED), DOG, "player 1's Select with a direction held hands the Boy to the AI at once: the camera goes to player 2");
+    assert.strictEqual(word(CONTROLLED), BOY, "player 1's Select with a direction held does nothing, as the game's own");
+    run(5, 0, MASK.select | LEFT); run(40);
+    assert.strictEqual(word(P2), DOG, "player 2's Select with a direction held does not leave");
+    run(3, LEFT); run(1); run(5, MASK.select); run(60);
+    assert.strictEqual(word(CONTROLLED), DOG, "a direction tapped and let go, then Select: the Boy goes to the AI, the camera to player 2");
     run(5, MASK.select); run(60);
     assert.strictEqual(word(CONTROLLED), BOY, 'and the next takes him back');
-    run(5, 0, MASK.select | LEFT); run(40);
-    assert.strictEqual(word(P2), 0, "player 2's Select with a direction held hands the Dog to the AI at once");
+    run(3, 0, LEFT); run(1); run(1, 0, MASK.select); run(40);
+    assert.strictEqual(word(P2), 0, "player 2: a direction let go, then Select right after hands the Dog to the AI");
     assert.strictEqual(word(CONTROLLED), BOY, 'camera stays on player 1');
     // Independent: player 1's Select hands the Boy over while the Dog is the AI's, and player 2 takes the Dog back meanwhile.
     run(5, MASK.select); run(60);

@@ -96,8 +96,8 @@ export const PARTNER_BUTTONS = {
 } as const;
 export type PartnerButton = keyof typeof PARTNER_BUTTONS;
 export interface PartyRules { loot: Rule; rings: Rule; partner: PartnerButton }
-/** As in the game: the Boy loots, each opens the menu of the character played, and X opens the partner's, which you steer. */
-export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'steer' };
+/** As in the game: the Boy loots, each opens the menu of the character played, and X opens the partner's, which the partner steers (the game has no partner to hand it to; alone with the AI it is the game's own). */
+export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'handOver' };
 /** Ours: as the game, but the partner's menu goes to the partner, so the Dog's player can call up the Boy's while he casts. */
 export const RECOMMENDED_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'handOver' };
 
@@ -106,8 +106,8 @@ export const RECOMMENDED_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'r
  * every setting stays editable at all times.
  */
 export const RULE_SETS = {
-    vanilla: { name: 'Vanilla', tip: "Reset to minimal two-player rules (game bodies and buttons; player 1 the Boy, player 2 the Dog from the start; Select hands your character to the AI and back, Start does nothing)" },
-    default: { name: 'Default', tip: 'Reset to recommended convenience rules (as Vanilla, and the partner steers the menu X opens)' },
+    vanilla: { name: 'Vanilla', tip: "Reset to minimal two-player rules (game bodies and buttons; player 1 the Boy, player 2 the Dog from the start; Select hands your character to the AI and back, Start does nothing; the partner steers the menu X opens)" },
+    default: { name: 'Default', tip: 'Reset to recommended convenience rules (as Vanilla today)' },
     custom: { name: 'Custom', tip: 'Your own setup: pick it to keep every choice as it is; changing anything under Vanilla or Default lands here too' },
 } as const;
 export type RuleSet = keyof typeof RULE_SETS;

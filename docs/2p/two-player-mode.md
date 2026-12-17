@@ -42,7 +42,7 @@ the three reasons above ([Hooks](#hooks)).
 | Either | Start | Nothing on the field, as in the game |
 | Either | The other buttons | As in the game, for the own character |
 
-The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (player 1 the Boy, player 2 the Dog from the start; Select toggles the own character and the AI, nobody switches characters, Start does nothing, X opens the partner's menu and you steer it), **Default** resets to convenience features (as Vanilla, and the partner steers the menu X opens), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. While the AI has player 2's character the game plays as with one player, except that Select switches nobody (decided 2026-12-17, v0.578.0: "no changing allowed").
+The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (player 1 the Boy, player 2 the Dog from the start; Select toggles the own character and the AI (only with no other button down, as the game's), nobody switches characters, Start does nothing, X opens the partner's menu and the partner steers it, since v0.579.0: "Partner steers"), **Default** resets to convenience features (as Vanilla today), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. While the AI has player 2's character the game plays as with one player, except that Select switches nobody (decided 2026-12-17, v0.578.0: "no changing allowed").
 
 ### Only the code a setup uses
 
@@ -51,7 +51,7 @@ one talk or check at a time), switches every build has, and parts only some setu
 `two-players.ts` (`SWITCHES`, `partsOf`) keeps the switches and the parts a setup needs; the rest, and the tables only it reads,
 never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!CHARGE = 1`), so
 a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
-Vanilla gets the core and the four switches: 21 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
+Vanilla gets the core, the four switches and the partner button (v0.579.0): 23 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
 core, no switch (v0.577.0): player 2's toggles the Dog and the AI, player 1's the Boy and the AI, each independent of the other player and of a held direction (v0.579.0)
 (the aggressive-leash glitch needs it); a pad without one gets Select. Since v0.578.0 player 2 is in from the first field
 frame (`Two.p2_ai` 0, the session start's value) and the game's matcher, whose one entry is Select's character switch,
@@ -126,8 +126,9 @@ walk and a Select is then the game's own AI, no code of ours: the Dog's AI has a
 removed it (owner: no special code). Measured, Act 2's start, walk right then Select: the Dog moves +19 +36 +32 +13
 −4 −21 px over the next 90 frames in 1P (player switching to the Boy), +20 +39 +37 +17 0 −19 in 2P (player 2 leaving). In 1P the
 game's matcher reads Select alone (pressed while a direction is still held it switches nothing); v0.577.1 copied that, and
-v0.579.0 dropped it (owner: Select with a direction held must hand over at once, and the AI's own walk goes on; the copy
-made Select feel dead for a moment after a direction). Scenes (opcode `$98`) that give control to the Dog while player 2
+v0.579.0 first dropped it, then (same day) restored it: the owner's rule is that Select works only with no other button down, as
+in the game. Walk-on measured: after the Dog's AI has run once (state `$0B` before, `$0D` after) the 2P Dog walks on like the 1P one;
+on the first toggle after the start his state is still 0 (he never ran the AI), so he stands. Scenes (opcode `$98`) that give control to the Dog while player 2
 has handed it to the AI are ignored: only player 2 plays the Dog.
 
 **The 8-cast.** While the Boy casts, his own ring button does nothing. The Dog's X still opens his menu, because the Dog's code asks only
