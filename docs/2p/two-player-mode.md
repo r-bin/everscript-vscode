@@ -63,6 +63,7 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `CHARGE` (player 2 charges past 100 %; `$8F:CC77`) | Player 2's character stops at 100 %, as the AI partner does |
 | `OWN_RINGS` (a ring menu answers its opener; `$8E:A091`) | Both pads steer an open menu |
 | `OWN_SCRIPTS` (a script answers its starter, and *active* is that player's; `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
+| `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game |
 | `P2_STEP_ON` (player 2 opens doors and step-on areas; `$8F:B06D`, `$8C:D05C`, `$8F:AD10`; needs `OWN_SCRIPTS`) | Only the leader, as in the game |
 
 `$90:8E90` (the room start) goes in with `OWN_SCRIPTS` or `P2_STEP_ON`.

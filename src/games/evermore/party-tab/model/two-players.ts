@@ -88,10 +88,10 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         hooks: [
             { words: { why: 'The routine that looks for what is in front of a character; the Boy\'s and the Dog\'s control code call it ($8F:CE49, $8F:CF7B).', when: 'A played character presses B.',
                 before: 'What was in front started its script at once.', after: "It waits while the partner's own script holds the partner or a text is open." },
-              sites: [[0x8fac84, [0xa4, 0x4c, 0xb9, 0x1a, 0x00], 'check_trigger', (c) => [...jml(c), ...nops(1)]]] },
+              sites: [[0x8fac84, [0xa4, 0x4c, 0xb9, 0x1a, 0x00], 'check_trigger', (c) => [...jml(c), ...nops(1)], 'ONE_AT_A_TIME']] },
             { words: { why: 'The talk code starting the script of the character talked to.', when: 'A played character talks to someone.',
                 before: 'The script started at once.', after: 'The same wait as for checking.' },
-              sites: [[0x8fac5d, jsl(0x8cce4d), 'talk', jsl]] },
+              sites: [[0x8fac5d, jsl(0x8cce4d), 'talk', jsl, 'ONE_AT_A_TIME']] },
         ],
     },
     {
@@ -250,6 +250,7 @@ export const SWITCHES = [
     { id: 'CHARGE', about: "player 2's character charges past 100 % like the leader (0: it stops at 100 %, as the AI partner does)" },
     { id: 'OWN_RINGS', about: 'a ring menu answers only the pad that opened it (0: both pads steer it)' },
     { id: 'OWN_SCRIPTS', about: 'a text, chest or scene answers the pad that started it, and its "active" character is that player\'s (0: both pads, the leader)' },
+    { id: 'ONE_AT_A_TIME', about: "a check or talk waits while the partner's own script holds the partner, so two such scripts never share their words (0: both start at once, as with the game's one player)" },
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */

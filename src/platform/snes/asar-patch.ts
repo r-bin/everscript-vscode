@@ -477,6 +477,8 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             if (!usesAny(others, namesOf(inc.text))) { kept = kept.filter((k) => k !== inc); changed = true; break; }
         }
     }
+    const patchText = [...settings.flatMap((g) => g.lines), bodyText].join('\n');
+    kept = kept.map((inc) => ({ ...inc, text: trimUnused(inc, patchText, kept) }));
     const files = kept.map((i) => i.file), grows = rom.length > base.length && !(base.length & 0xffff) && !(rom.length & 0xffff);
     top.push(`; Applies to an unchanged ${x.baseName} ROM, with Asar 1.9 and the include folder beside this file:`,
         `;     asar ${standard ? '' : '--fix-checksum=off '}${stem}.asm rom.sfc`,
@@ -508,4 +510,36 @@ function namesFile(used: Map<string, number>, baseName: string): string {
         '; (Everscript\'s knowledge entries). Generated with the patch: only what it needs. Values only.', ''];
     for (const [n, v] of [...used].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))) lines.push(`${n} = $${hex(v, v > 0xffff ? 6 : 4)}`);
     return lines.join('\n') + '\n';
+}
+
+/**
+ * An include as the patch needs it: a single-line `NAME = value` nothing else in the export reads is dropped (repeating
+ * until none is left), and then a `; ---- Section ----` heading with nothing under it. Macros, structs and code stay whole.
+ */
+function trimUnused(inc: AsarInclude, bodyText: string, all: readonly AsarInclude[]): string {
+    const elsewhere = [bodyText, ...all.filter((k) => k !== inc).map((k) => k.text)].join('\n');
+    let lines = inc.text.split('\n');
+    for (let changed = true; changed;) {
+        changed = false;
+        const text = lines.join('\n');
+        lines = lines.filter((l) => {
+            const m = /^([A-Z_][A-Z0-9_]*)\s*=[^=]/.exec(l);
+            if (!m) return true;
+            const re = new RegExp(`(?<![\\w!])${m[1]}\\b`, 'g');
+            const used = re.test(elsewhere) || (text.match(re)?.length ?? 0) > 1;
+            if (!used) changed = true;
+            return used;
+        });
+    }
+    const heading = /^; ----.*-{3,}\s*$/;
+    const out: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+        if (heading.test(lines[i])) {
+            let j = i + 1;
+            while (j < lines.length && !heading.test(lines[j]) && (lines[j].trim() === '' || lines[j].startsWith(';'))) j++;
+            if (j >= lines.length || heading.test(lines[j]) ? true : false) { i = j - 1; continue; }
+        }
+        out.push(lines[i]);
+    }
+    return out.join('\n');
 }

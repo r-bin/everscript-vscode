@@ -13,6 +13,7 @@
 ;;   CHARGE        a character a player moves charges past 100 %, as the leader does
 ;;   OWN_RINGS     a ring menu answers only the pad that opened it
 ;;   OWN_SCRIPTS   a script answers the pad of the player who started it, and its "active" is that player's
+;;   ONE_AT_A_TIME  a check or talk waits while the partner's own script holds the partner
 ;;   P2_STEP_ON    player 2's character opens doors and sets off step-on areas (needs OWN_SCRIPTS)
 ;; Parts, only in setups that ask for them:
 ;;   RINGS         the ring buttons open other menus than the game's (`RING_RULE`), or PARTNER
@@ -739,7 +740,7 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS    ; P2_STEP_ON needs OWN_SCRIPTS
+if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 ; Long reads: the operand hooks run with any data bank.
 actor:
@@ -911,6 +912,7 @@ endif
 ;; overwrites a running script when all are taken. Dropped as unasked (docs/2p/two-player-mode.md, "Script slots").
 ; DB=7E. check_trigger is hooked at the entry of player_b_trigger_search_box_setup (B in the control code, $8F:CE49
 ; and $8F:CF7B, are its callers); talk replaces the call of script_start_entity_event_script in the talk code.
+if !ONE_AT_A_TIME
 check_trigger:
     jsr partner_acts
     bcs check_refused
@@ -927,7 +929,9 @@ talk:
     jsl script_start_entity_event_script
 talk_refused:
     rtl
+endif
 
+if !ONE_AT_A_TIME
 partner_acts:           ; carry set: wait. Keeps X and Y.
     lda.w Two.p2
     beq partner_free
@@ -971,6 +975,11 @@ partner_waits:
 partner_free:
     clc
     rts
+else
+partner_acts:           ; ONE_AT_A_TIME off: nobody waits
+    clc
+    rts
+endif
 
 ; ---------------------------------------------------------------- step-on boxes
 
