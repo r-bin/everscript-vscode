@@ -276,6 +276,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(CTX), 0, 'Nothing: X is dead');
     console.log('  ✓ two players: both from the start, walk, rings, the AI');
 
+    const AI1V = 0x7e0000 + TWO_PLAYERS_RAM.ai1;
     // The Vanilla rule set, the least code: player 1 the Boy, player 2 the Dog from the start; Select toggles the own
     // character and the AI, nobody switches; Start does nothing; X opens the partner's menu for the own pad.
     start(withRuleSet(preset('coop'), 'vanilla'), 1);
@@ -291,23 +292,19 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(P2), DOG, 'Start while walking does nothing: no swap, nobody leaves');
     assert.strictEqual(word(CONTROLLED), BOY, 'camera stays on player 1');
     run(5, MASK.select | LEFT); run(60);
-    assert.strictEqual(word(CONTROLLED), BOY, "player 1's Select with a direction held does nothing, as the game's own");
-    run(5, 0, MASK.select | LEFT); run(40);
-    assert.strictEqual(word(P2), DOG, "player 2's Select with a direction held does not leave");
-    run(5, MASK.select); run(60);
-    assert.strictEqual(word(CONTROLLED), DOG, "player 1's Select hands the Boy to the AI: the camera goes to player 2");
+    assert.strictEqual(word(CONTROLLED), DOG, "player 1's Select with a direction held hands the Boy to the AI at once: the camera goes to player 2");
     run(5, MASK.select); run(60);
     assert.strictEqual(word(CONTROLLED), BOY, 'and the next takes him back');
-    run(5, 0, MASK.select); run(60);
-    assert.strictEqual(word(P2), 0, "player 2's Select hands the Dog to the AI at once");
+    run(5, 0, MASK.select | LEFT); run(40);
+    assert.strictEqual(word(P2), 0, "player 2's Select with a direction held hands the Dog to the AI at once");
     assert.strictEqual(word(CONTROLLED), BOY, 'camera stays on player 1');
+    // Independent: player 1's Select hands the Boy over while the Dog is the AI's, and player 2 takes the Dog back meanwhile.
     run(5, MASK.select); run(60);
-    assert.deepStrictEqual([word(P2), word(CONTROLLED)], [0, BOY], "player 1's Select then switches nothing: one player always plays");
-    const dogFollows = x(DOG);
-    run(60, LEFT);
-    assert.ok(x(BOY) < dogFollows, 'player 1 walks the Boy on');
+    assert.strictEqual(word(AI1V), 1, "player 1's Select hands the Boy to the AI although player 2's Dog is the AI's");
     run(5, 0, MASK.select); run(60);
-    assert.deepStrictEqual([word(P2), word(CONTROLLED)], [DOG, BOY], "player 2's Select takes the Dog back");
+    assert.deepStrictEqual([word(P2), word(AI1V), word(CONTROLLED)], [DOG, 1, DOG], "player 2 takes the Dog back: player 1's Boy stays with the AI, the camera goes to player 2");
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(AI1V), word(CONTROLLED)], [DOG, 0, BOY], "player 1 takes the Boy back");
     console.log('  ✓ two players: the Vanilla rule set');
 
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
@@ -403,7 +400,9 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(CONTROLLED), BOY, 'and the camera is back with player 1: nobody switched characters');
     run(5, MASK.select); run(40);
     run(5, 0, MASK.select); run(40);
-    assert.deepStrictEqual([word(P2), word(AI1), word(CONTROLLED)], [0, 0, BOY], "player 2's Select hands the Dog to the AI: player 1 has the Boy back");
+    assert.deepStrictEqual([word(P2), word(AI1)], [0, 1], "player 2's Select hands the Dog to the AI: player 1's Boy stays with the AI, independent");
+    run(5, MASK.select); run(40);
+    assert.strictEqual(word(AI1), 0, "player 1's Select takes the Boy back while the Dog is the AI's");
     console.log('  ✓ two players: Select hands the own character to the AI');
 
     // A gourd north of (392, 215) in the Act 1 room; what it gives are ingredients ($22FF, a byte each).

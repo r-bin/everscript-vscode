@@ -38,7 +38,7 @@ the three reasons above ([Hooks](#hooks)).
 |---|---|---|
 | Both | Power-on, a new or a loaded game | Player 1 plays the Boy and player 2 the Dog, from the first field frame on (the setup may swap them: `FIRST_IS_DOG`) |
 | Player 2 | Select (both rule sets) | Hands the Dog to the AI and takes it back: a press toggles, so the AI's own leash takes over as in the game |
-| Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back; the camera goes to player 2 meanwhile. While the AI has player 2's Dog it does nothing: one player always plays |
+| Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back, at any time (a direction held or not, whatever player 2 does); the camera goes to player 2 meanwhile if player 2 plays. Neither Select looks at the other player (v0.579.0) |
 | Either | Start | Nothing on the field, as in the game |
 | Either | The other buttons | As in the game, for the own character |
 
@@ -52,7 +52,7 @@ one talk or check at a time), switches every build has, and parts only some setu
 never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!CHARGE = 1`), so
 a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
 Vanilla gets the core and the four switches: 21 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
-core, no switch (v0.577.0): player 2's toggles the Dog and the AI, player 1's the Boy and the AI while player 2 plays
+core, no switch (v0.577.0): player 2's toggles the Dog and the AI, player 1's the Boy and the AI, each independent of the other player and of a held direction (v0.579.0)
 (the aggressive-leash glitch needs it); a pad without one gets Select. Since v0.578.0 player 2 is in from the first field
 frame (`Two.p2_ai` 0, the session start's value) and the game's matcher, whose one entry is Select's character switch,
 runs only for a room's own Select script. Saved setups whose Select
@@ -125,8 +125,10 @@ walk and a Select is then the game's own AI, no code of ours: the Dog's AI has a
 `+$78`), which goes on only if it happened to be in that state. v0.576 set that state by code (`WALK_ON`); v0.577.0
 removed it (owner: no special code). Measured, Act 2's start, walk right then Select: the Dog moves +19 +36 +32 +13
 −4 −21 px over the next 90 frames in 1P (player switching to the Boy), +20 +39 +37 +17 0 −19 in 2P (player 2 leaving). In 1P the
-game's matcher reads Select alone (pressed while a direction is still held it switches nothing); since v0.577.1 our AI
-buttons do the same (a direction held: the press is used up and nothing happens, as in the game).
+game's matcher reads Select alone (pressed while a direction is still held it switches nothing); v0.577.1 copied that, and
+v0.579.0 dropped it (owner: Select with a direction held must hand over at once, and the AI's own walk goes on; the copy
+made Select feel dead for a moment after a direction). Scenes (opcode `$98`) that give control to the Dog while player 2
+has handed it to the AI are ignored: only player 2 plays the Dog.
 
 **The 8-cast.** While the Boy casts, his own ring button does nothing. The Dog's X still opens his menu, because the Dog's code asks only
 whether the Boy is dead or held, so spells stack until the 8 effect slots are full. With *Partner steers* it takes both players: the

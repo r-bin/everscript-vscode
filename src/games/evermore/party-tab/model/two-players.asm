@@ -26,13 +26,11 @@
 ;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 the Boy
 ;; Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. The AI
 ;; buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's hands the Dog to the AI and takes it
-;; back, a tap of player 1's does the same with the Boy while player 2 plays (one of them always plays: the AI
-;; follows a played character). The game's own Select (switch characters) never runs; a room's Select script does,
-;; but only while player 2 is not playing.
-;; Like the game's Select, they read it alone: pressed while a direction is held, the press is used up and nothing happens
-;; (release the direction, press again). Limit: a player who is walking has to stop to hand over or take back.
-;; While the AI has player 2's character, a scene that gives control to it (opcode $98) gives it to pad 1, as the game
-;; does; and a room's own Select script (SELECT_SCRIPT) never runs while both play, as both Selects are AI buttons.
+;; back, a tap of player 1's does the same with the Boy; neither looks at the other player or at a held direction (a
+;; direction held when handing over: the AI's own idle walk goes on, no code of ours). The game's own Select (switch
+;; characters) never runs; a room's Select script does, but only while player 2 is not playing.
+;; While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: only player 2
+;; plays it. A room's own Select script (SELECT_SCRIPT) never runs while both play, as both Selects are AI buttons.
 
 ; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
@@ -297,6 +295,10 @@ p1_follows:
 party_tick:
     lda.w Two.p2
     bne tick_both
+    lda.w Field.ai1     ; player 1 gave the own character to the AI as well: both follow
+    beq tick_solo
+    jmp follow
+tick_solo:
     cpy.w LEADER
     beq tick_alone
     jmp follow
@@ -917,6 +919,15 @@ script_control:
     %push_db(DB_WRAM)
     cmp.w LEADER
     beq script_controls
+    ldx.w Two.p2_ai
+    beq script_swap     ; player 2 plays the Dog (or no second pad): the scene's swap is the game's own
+if !FIRST_IS_DOG
+    cmp.w #DOG
+else
+    cmp.w #BOY
+endif
+    bne script_controls ; the Dog is the AI's (player 2 gave it): only player 2 plays it, so the swap is ignored
+script_swap:
     jsl character_swap_palette_flash_and_camera_retarget
     stz.w Two.ai_holds_p2      ; the new partner was the leader: the AI holds no waypoint of it to release
 script_controls:
@@ -1284,19 +1295,22 @@ takes_latch:
 endif
     lda.w #HOLDS_TAKEN ; the companion's target is dropped on its first controlled frame
     sta.w Two.ai_holds_p2
+    lda.w Field.ai1     ; player 1 gave the own character to the AI meanwhile: the camera goes to the one who plays
+    beq takes_done
+    ldy.w Two.p2
+    jsr camera_switch
+takes_done:
     rts
 
-; Player 2 hands the own character to the AI, which plays it as the game's partner; player 1 keeps the camera and gets the own back.
+; Player 2 hands the own character to the AI, which plays it as the game's partner. Player 1's own is not touched.
 p2_to_ai:
     lda.w Two.p2
     eor.w #OTHER
     tay
-    lda.w Field.ai1           ; player 1 gets the own character back
-    beq to_ai_camera
-    stz.w Field.ai1
-    jsr ai_release
-to_ai_camera:
+    lda.w Field.ai1     ; player 1 gave the own character to the AI: nobody plays, the camera stays
+    bne to_ai_camera
     jsr camera_switch   ; player 1 keeps the own character, when it can have the camera
+to_ai_camera:
     jsr let_go
 if !P2_STEP_ON
     jsr latch_load      ; the game's own word is player 1's again
@@ -1336,20 +1350,16 @@ session_alone:
 
 ; The button that hands the own character to the AI and takes it back (`AI_BUTTON`, Select in the
 ; patch by default). The AI follows the other player's character the way the game's partner
-; does; nobody switches characters. Player 2's hands the Dog over and takes it back. Player 1's works while
-; player 2 plays: player 2 gets the camera. DB=7E. Carry set: it acted.
+; does; nobody switches characters. Player 2's hands the Dog over and takes it back, player 1's the Boy, each
+; independent of the other. DB=7E. Carry set: it acted.
 ;   player 2's, the AI has the Dog -> p2_takes  player 2's, playing   -> p2_to_ai (the Boy back to player 1 too)
-;   player 1's, player 2 plays     -> hand over (the camera goes to player 2), or take back
-;   player 1's, the AI has the Dog -> carry clear, nothing: one of them always plays
-;   a direction held               -> the press is used up and nothing happens
+;   player 1's                     -> hands the Boy over (the camera goes to player 2 when player 2 plays), or takes him back
+;   Neither looks at the other player or at a direction held: each toggles the own character at any time.
 ai_buttons:
     lda.w Two.unused2
     and.l AI_BUTTON+AI_BUTTON_P2_OFFSET
     beq ai_one
     trb.w Two.unused2
-    lda.w Two.held2         ; a direction held: the press is used up and nothing happens, as in the game's matcher
-    and.w #PAD_DPAD
-    bne ai_one
     lda.w Two.p2
     bne ai_two_to_ai
     stz.w Two.p2_ai
@@ -1363,22 +1373,37 @@ ai_two_to_ai:
     rts
 ai_one:
     lda.w Two.p2
+    bne ai_one_both
+    lda.w Two.p2_ai
+    beq ai_done             ; one pad: no second player, the game's own Select
+                            ; player 2 gave the Dog to the AI: the game's words are player 1's pad (Two.unused1 is kept only while player 2 plays)
+ai_one_game_pad:
+    lda.w PAD_UNUSED
+    and.l AI_BUTTON
     beq ai_done
+    trb.w PAD_UNUSED
+    bra ai_one_pressed
+ai_one_both:
     lda.w Two.unused1
     and.l AI_BUTTON
     beq ai_done
     trb.w Two.unused1
-    lda.w Two.held1
-    and.w #PAD_DPAD
-    bne ai_done             ; a direction held: nothing, as the game's own Select
+ai_one_pressed:
     lda.w Field.ai1
     bne ai_one_back
-    ldy.w Two.p2            ; the camera to player 2's character first; a held scene refuses it
-    jsr camera_switch
+    lda.w Two.p2
+    beq ai_one_solo         ; player 2's Dog is the AI's: the camera stays, the Boy goes to the AI as he is
+    tay
+    jsr camera_switch       ; the camera to player 2's character first; a held scene refuses it
     lda.w LEADER
     cmp.w Two.p2
     bne ai_done
+ai_one_solo:
+    lda.w LEADER
+    ldx.w Two.p2
+    beq ai_one_hand
     eor.w #OTHER
+ai_one_hand:
     tay
     jsr ai_anchor
     inc.w Field.ai1
@@ -1386,10 +1411,16 @@ ai_one:
     bra ai_acted
 ai_one_back:
     stz.w Field.ai1
+    lda.w LEADER
+    ldx.w Two.p2
+    beq ai_one_released
     lda.w Two.p2
     eor.w #OTHER
+ai_one_released:
     tay
     jsr ai_release
+    ldx.w Two.p2
+    beq ai_acted
     jsr camera_switch   ; and the camera back to it, as p2_to_ai does (Y kept)
 ai_acted:
     sec
