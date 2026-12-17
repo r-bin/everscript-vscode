@@ -44,5 +44,8 @@ TILE_2BPP_BYTES = 16        ; an 8 × 8 tile of 2 bits a pixel
 macro push_db(banks)
     phb : pea.w <banks> : plb : plb
 endmacro
+macro push_db_of(address)   ; DB = the bank of a label or long address
+    %push_db((<address>/$10000)*$0101)
+endmacro
 OAM_TOP = $30               ; a sprite's attribute byte: priority 3, above every layer; its palette 0-7 is
                             ; bits 1-3 (OAM_TOP|(palette<<1))

@@ -27,11 +27,13 @@
 ;; of player 1's hands player 1's character to the AI and back while both play (alone it is the game's own Select).
 ;; Like the game's Select, they read it alone: pressed while a direction is held, the press is used up and nothing happens
 ;; (release the direction, press again). Limit: a player who is walking has to stop to hand over or to leave.
-;; Core, no switch: the AI buttons' code (join, leave, hand-over, the camera hand-over, stop_charging).
-;; What it writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), Boy/Dog flags2 (stop_charging), the camera.
-;; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull); SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words;
-;; a ring menu or full-screen redraw open during a join or leave is settled by the next room enter (Two.ctx reset), not before.
 
+; Core, no switch: the AI buttons' code (join, leave, hand-over to the AI, the camera hand-over, stop_charging).
+; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
+; (stop_charging), the leader and the camera (hand-over, join, leave).
+; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
+; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words; a ring menu or full-screen redraw open during a join or leave
+; is settled by the next room enter (Two.ctx reset), not before.
 assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
 if !PARTNER
 assert !RINGS, "PARTNER needs RINGS: its choices live in the rule table's code"
@@ -685,7 +687,7 @@ if !P2_STEP_ON
 endif
     bra ctx_none
 room_reset_game:        ; the two instructions the hook took (DB = the routine's bank), then the game's routine
-    %push_db((reset_per_room_state>>16)*$0101)
+    %push_db_of(reset_per_room_state)
     jsl enable_nmi_auto_joypad
     jml reset_per_room_state+7
 endif
@@ -739,6 +741,7 @@ endif
 
 if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS    ; P2_STEP_ON needs OWN_SCRIPTS
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
+; Long reads: the operand hooks run with any data bank.
 actor:
     lda.l WRAM+Two.p2
     beq actor_leader
@@ -1292,8 +1295,7 @@ session_alone:
 ;   player 2's, alone        -> join            player 2's, both in   -> leave
 ;   player 1's, both in      -> hand over (the camera goes to player 2), or take back
 ;   player 1's alone         -> carry clear: the game's own matcher reads the press
-;   a direction held         -> the press is used up and nothing happens (carry clear for player 2's, who then
-;                               falls to player 1's check; player 1's falls through to carry clear)
+;   a direction held         -> the press is used up and nothing happens
 ai_buttons:
     lda.w Two.unused2
     and.l AI_BUTTON+AI_BUTTON_P2_OFFSET
