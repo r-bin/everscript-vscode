@@ -63,10 +63,10 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: 'Pad 1 became the game\'s words.', after: "Player 2's pad is read and kept apart. Both in: player 1's words are kept, and the game's words get the pad of whoever acts (both merged when nobody does)." },
               sites: [[0x8084a0, [0x8d, 0xc6, 0x0e, 0x2d, 0x04, 0x01], 'pads_out', (c) => [...jsl(c), ...nops(2)]]] },
             { words: { why: 'The field tick asks here, once a frame, for the button chords that switch characters.', when: 'Every frame on the field (not in menus or text).',
-                before: 'Select switched between the Boy and the Dog.', after: "Player 2's button to come in (and, while in, to leave) is read first. Alone, the game's own check runs as before; while both play it is skipped, so Select does not take a character from under a player (a setup may give Select a use of its own)." },
+                before: 'Select switched between the Boy and the Dog.', after: "Player 2 takes the Dog on the first field frame with pads in both ports (player 1 plays the Boy). Then each AI button hands the own character to the AI and takes it back. The game's check runs only for a room's own Select script, so Select never switches characters (a setup may give Select a use of its own)." },
               sites: [[0x8ee426, jsl(0x8cf121), 'field_pads', jsl]] },
             { words: { why: 'The start of a game session: a new game and a loaded save run it (the calls at $80:8C74 and $80:B3A0).', when: 'Starting or loading a game (and so after a game over, when the game goes back to a save).',
-                before: 'The session was set up.', after: "Player 2 is let go first and the game's words are player 1's pad again; a loaded game starts alone, as after power-on." },
+                before: 'The session was set up.', after: "Both are reset (player 2's character to the AI, player 1's own back) and the game's words are player 1's pad again; player 2 takes the Dog again on the first field frame." },
               sites: [[0x808cc9, jsl(0x809685), 'session_start', jsl]] },
         ],
     },
@@ -76,7 +76,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + 'With two players both characters are played, each by its own pad.',
         hooks: [
             { words: { why: 'The choice "the leader gets the pad, the other the AI", once in the Boy\'s behaviour and once in the Dog\'s.', when: 'Every frame, for each character.',
-                before: 'Only the leader was played; the partner followed the AI.', after: "A character whose player has joined is played by that player's pad; the other still follows the AI." },
+                before: 'Only the leader was played; the partner followed the AI.', after: "A character a player plays is moved by that player's pad; one handed to the AI still follows it." },
               sites: [[0x8fd05e, [0xcc, 0x42, 0x0f, 0xd0, 0x03, 0x4c, 0x88, 0xcd], 'party_tick', (c) => [...jml(c), ...nops(4)]],
                   [0x8fd0a8, [0xcc, 0x42, 0x0f, 0xd0, 0x03, 0x4c, 0xcc, 0xce], 'party_tick', (c) => [...jml(c), ...nops(4)]]] },
         ],
@@ -236,8 +236,8 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         PARTNER_RING: who.map(([p, dog]) => PARTNER[partner](p, dog)),
         LOOT_RULE: who.map(([p, dog]) => loots(setup.rules.loot, p, dog)),
         CAMERA_BUTTON: pads.map((pad) => maskOf(pad, 'camera', mask)),
-        // Hands the own character to the AI and takes it back (player 2's also comes in and leaves), so each pad always
-        // has one: Select, the game's own button for switching characters, when the setup gave none.
+        // Hands the own character to the AI and takes it back, so each pad always has one: Select, the game's own button
+        // for switching characters, when the setup gave none.
         AI_BUTTON: pads.map((pad) => maskOf(pad, 'ai', mask) || mask.select),
     };
 }
@@ -265,29 +265,31 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
-    FIRST_IS_DOG: 'player 1 plays the Dog, player 2 joins as the Boy (0: player 2 takes the AI\'s character)',
+    FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
 const ALWAYS = [
-    "Until player 2 presses pad 2's AI button (!AI_BUTTON_P2) the game behaves as its own: pad 1, Select, the AI partner (the hooks answer with the game's own choice).",
-    "Pad 2's AI button toggles: a press takes the AI's character, the next gives it back, and the AI follows again as the game's partner does.",
-    "Player 2 takes the character the AI plays; each player moves their own character with their own pad; the camera stays with player 1 (until player 1's AI button hands player 1's character to the AI: then it goes to player 2).",
+    "Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. Each player moves their own character with their own pad; the camera stays with player 1 (until player 1's AI button hands the Boy to the AI: then it goes to player 2). Taking the Dog does not move the camera: if the Dog leads then (a load, a scene), it stays on the Dog until the next hand-over.",
+    "Each AI button toggles (!AI_BUTTON_P1, !AI_BUTTON_P2): a press hands the own character to the AI, which follows the other as the game's partner does, the next takes it back. One player always plays: player 1's does nothing while the AI has player 2's character, and player 2's taking it to the AI gives player 1 the own back.",
+    "While the AI has player 2's Dog (player 1's is Field.ai1, player 2's Two.p2_ai), the game runs as with one player, except that Select does not switch.",
     "Both AI buttons read Select alone, as the game's own Select does: pressed while a direction is held, it does nothing (the press is used up).",
-    "While both play, Select does not switch characters (a room's own Select script still runs, for both pads).",
+    "Select never switches characters: the game's matcher runs only for a room's own Select script, and only while player 2 is not playing.",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
-    'A charge the other pad began stops when a character changes hands (player 2 comes in or leaves, or a player hands to the AI).',
+    'A charge the other pad began stops when a character changes hands (either player presses the AI button).',
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
 const LIMITS = [
-    'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone (player 2 may join there).',
-    'Nothing is saved: a new or a loaded game starts with player 1 alone (the session start lets player 2 go). Neither a load nor a game over with two players has been played yet.',
+    'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone (there the other player has nothing to play).',
+    'Nothing is saved: a new or a loaded game starts with both playing (the session start resets both; player 2 takes the Dog again on the first field frame). Neither a load nor a game over with two players has been played yet.',
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game.',
-    "While a script waits (a text is open) the buttons to come in and leave are not read: player 2 cannot come in or leave then.",
-    "A player who is walking has to let go of the direction to hand over to the AI, come in or leave.",
-    "After player 2 leaves, a script player 2 started answers pad 1.",
+    "While a script waits (a text is open) the AI buttons are not read.",
+    "A player who is walking has to let go of the direction to press the AI button.",
+    "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
+    "While the AI has player 2's character, a scene that gives control to it (opcode $98) gives it to pad 1, as the game does.",
+    "A room's own Select script (SELECT_SCRIPT) never runs while both play: both Selects are AI buttons.",
     "The game has 20 script slots and its allocator overwrites a running script when all are taken; two players start scripts faster than one. Never seen full in play.",
-    "Pad 2 pulled out while player 2 is in reads as no buttons: that character stands until pad 2 is back (then it can leave) or a game is loaded.",
+    "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons: that character stands until pad 2 is back.",
 ];
 /** The part that reads each rule table: the table goes in with it. */
 const TABLE_PART: Readonly<Record<string, Part>> = { LAYOUT_CHANGED: 'LAYOUT', LAYOUT: 'LAYOUT', RING_RULE: 'RINGS', PARTNER_RING: 'PARTNER', LOOT_RULE: 'LOOT', CAMERA_BUTTON: 'CAMERA' };
@@ -349,7 +351,7 @@ const CHOSEN: Record<string, (words: readonly number[]) => { name: string; value
     PARTNER_RING: (words) => BY_CHARACTER.map((who, k) => ({ name: `PARTNER_RING_${CHARACTER_KEYS[k]}`, value: String(words[k]),
         why: `${who}: the partner button: 0 nothing, 1 who pressed steers, 2 the partner steers, 3 as 2 outside an open ring`, who })),
     CAMERA_BUTTON: (words) => words.map((w, k) => ({ name: `CAMERA_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that takes the camera to the own character (0: none)`, who: `player ${k + 1}` })),
-    AI_BUTTON: (words) => words.map((w, k) => ({ name: `AI_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that hands the own character to the AI and takes it back${k ? ' (and so comes in and leaves)' : ''}`, who: `player ${k + 1}` })),
+    AI_BUTTON: (words) => words.map((w, k) => ({ name: `AI_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that hands the own character to the AI and takes it back`, who: `player ${k + 1}` })),
 };
 const CHARACTER_KEYS = ['P1_BOY', 'P1_DOG', 'P2_BOY', 'P2_DOG'];
 /** `tableLines`, with each chosen row as its setting (`dw !AI_BUTTON_P1`). */
@@ -364,7 +366,6 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
     const symbols = new Map<string, number>(asm.shared), data: number[] = [];
     const parts = partsOf(setup, mask), on = new Set<string>([...parts, ...SWITCHES.map((s) => s.id)]);
     const text = selectBlocks(asm.twoPlayers, on), uncommented = text.replace(/;.*$/gm, '');
-    // How player 2 comes in, by the button this build has.
     noteSwitches([...SWITCHES, ...PARTS.filter((p) => parts.has(p)).map((id) => ({ id, about: PART_ABOUT[id] }))],
         ALWAYS, LIMITS);
     // Only the tables the kept code reads.

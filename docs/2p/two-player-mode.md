@@ -36,12 +36,13 @@ the three reasons above ([Hooks](#hooks)).
 
 | Who | Input | Effect |
 |---|---|---|
-| Player 2 | Select (both rule sets) | Comes in (takes the character the AI plays) and leaves (the AI takes it back): a press toggles, so the AI's own leash takes over as in the game |
-| Player 1 | Select (both rule sets) | Hands the own character to the AI and takes it back; the camera goes to player 2 meanwhile. Before player 2 joins it switches characters as in the game |
+| Both | Power-on, a new or a loaded game | Player 1 plays the Boy and player 2 the Dog, from the first field frame on (the setup may swap them: `FIRST_IS_DOG`) |
+| Player 2 | Select (both rule sets) | Hands the Dog to the AI and takes it back: a press toggles, so the AI's own leash takes over as in the game |
+| Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back; the camera goes to player 2 meanwhile. While the AI has player 2's Dog it does nothing: one player always plays |
 | Either | Start | Nothing on the field, as in the game |
 | Either | The other buttons | As in the game, for the own character |
 
-The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (Select toggles each player's character and the AI, Start does nothing, X opens the partner's menu and you steer it), **Default** resets to convenience features (as Vanilla, and the partner steers the menu X opens), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. Until player 2 joins the game plays as with one player.
+The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (player 1 the Boy, player 2 the Dog from the start; Select toggles the own character and the AI, nobody switches characters, Start does nothing, X opens the partner's menu and you steer it), **Default** resets to convenience features (as Vanilla, and the partner steers the menu X opens), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. While the AI has player 2's character the game plays as with one player, except that Select switches nobody (decided 2026-12-17, v0.578.0: "no changing allowed").
 
 ### Only the code a setup uses
 
@@ -51,8 +52,10 @@ one talk or check at a time), switches every build has, and parts only some setu
 never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!CHARGE = 1`), so
 a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
 Vanilla gets the core and the four switches: 21 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
-core, no switch (v0.577.0): player 2's is the only way in and out, player 1's toggles player 1's character and the AI
-whenever both play (the aggressive-leash glitch needs it); a pad without one gets Select. Saved setups whose Select
+core, no switch (v0.577.0): player 2's toggles the Dog and the AI, player 1's the Boy and the AI while player 2 plays
+(the aggressive-leash glitch needs it); a pad without one gets Select. Since v0.578.0 player 2 is in from the first field
+frame (`Two.p2_ai` 0, the session start's value) and the game's matcher, whose one entry is Select's character switch,
+runs only for a room's own Select script. Saved setups whose Select
 took the camera get the toggle (`SETUP_VERSION` 3). v0.576.0 removed the join button with its swap
 (`SWAP`), hold to leave (`LEAVE`, `!LEAVE_FRAMES`) and walk-on by it: the owner never asked for them, and a tap of
 Select already does what they did. Setups saved before then lose the button (`readSetup`, `SETUP_VERSION`). No sound:
@@ -180,7 +183,7 @@ two more.
 |---|---|---|---|
 | `$80:847A` | Every frame, in the NMI, before the pad update | Updates `$0EC6` / `$0104` from pad 1 | Alone: the same. Both in: notes what the game used up for who acted, puts player 1's words back, and the game updates them itself; skipped (carry) while our code changes them |
 | `$80:84A0` | Every frame, in the NMI, the store | Stores pad 1's words | Also reads pad 2 into its own words; both in: keeps player 1's, then fills the game's words for `CTX` |
-| `$8E:E426` | Every field frame (joypad matcher: Select) | Select switches characters | Alone: player 2's Select comes in, else the game's own matcher. Both in: player 2's Select leaves, player 1's hands to the AI and back |
+| `$8E:E426` | Every field frame (joypad matcher: Select) | Select switches characters | Player 2 comes in on the first field frame unless player 2 gave the Dog to the AI; each Select hands the own character to the AI and back. The matcher runs only for a room's Select script (and with no character steered), so nobody switches |
 | `$8E:A091` (entry of the routine both ring openers call, `$8E:E520` and `$8E:E53F`) | A ring menu opens (`$05A7`) | Pad 1 steers it | Who asked for it steers it; then nobody acts |
 
 **Both characters are played.** Each question "is this the leader?" becomes "does a player move this one?".
@@ -207,7 +210,7 @@ character, wherever the camera is.
 | `$8F:AD10` | The search has found a box (X = its script) | Starts it unless latched | The same, except while the patch asks where a character stands: then it notes the box and leaves the search (`rtl` past its own return) |
 | `$8C:D05C` | A script waits until `$2429` changes (the desert's wind) | Until the leader left | Until neither is in there |
 | `$90:8E90` (entry of the per-room reset; callers `$8E:E4F7`, `$8C:DB9C`, `$8E:9898`) | A room starts (entered, loaded by a script, or drawn again after a full-screen ring menu) | Resets the room's state | Also: nobody acts; who lands in an area waits until leaving it once |
-| `$80:8CC9` (entry of the session start; calls at `$80:8C74`, `$80:B3A0`) | A new or a loaded game starts | Sets the session up | Player 2 is let go first and the game's words are player 1's pad again |
+| `$80:8CC9` (entry of the session start; calls at `$80:8C74`, `$80:B3A0`) | A new or a loaded game starts | Sets the session up | Player 2 is let go first and the game's words are player 1's pad again; player 2 comes back on the first field frame |
 
 **A script remembers who started it.** Its buttons stay its player's while the other walks on.
 
@@ -251,7 +254,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 | `$7E:B000–B62B` | A word per script slot (slot address + `$8704`): who started each script |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 
-Nothing is saved: after power-on player 2 presses Select again.
+Nothing is saved: after power-on, a new or a loaded game, both play again (`Two.p2_ai`, `$AE28` in the largest build, is cleared).
 
 ## Checked
 

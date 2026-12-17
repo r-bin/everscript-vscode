@@ -167,6 +167,7 @@ BOY_LEVEL = $0A50
 DOG_MAX_HP = $0A7F
 DOG_XP = $0A93
 DOG_LEVEL = $0A9A
+DOG_CHARGE_MAX = $0A9C      ; four times the Dog's attack level ($0400 a level), set by its level-up ($8F:97DF)
 WEAPON = $0ABA              ; the Boy's weapon in hand: 2·weapon (WEAPON_BAZOOKA ...)
 WORN_COLLAR = $0ABE         ; the armour worn: its record (ARMOR_RECORDS), 0 for none
 WORN_CHEST = $0AC0
@@ -174,6 +175,7 @@ WORN_HELM = $0AC2
 WORN_GLOVE = $0AC4
 MONEY = $0AC6               ; 24 bits a currency: talons, jewels, gold coins, credits
 WEAPON_LEVELS = $0ADD       ; a word per weapon, by 2·weapon: the level in the high byte, its progress in the low one
+DOG_ATTACK_LEVEL = $0B07    ; the Dog's attack level as WEAPON_LEVELS: +2 a kill, stops at $0300 ($8F:97C0)
 ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, a byte each: 2·formula, RING_SLOT_EMPTY for none (SELECTED_ALCHEMY_*)
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------

@@ -29,6 +29,10 @@ Ring requests queue by themselves; effects overlap; looting is decided by script
   effects and the target cursor: [palettes.md](../entities/palettes.md).)
 - [ ] Frame time of a full room with 3–4 players
 - [ ] Highest number of scripts over a whole playthrough (no long recording stayed in sync)
+- [ ] The *Creature Dog* preset in Act 3 (Ivor Tower, room `$62`): from the start spot (672, 536) the creature slides
+  south to (672, 581) with no input, under the AI as well (the game's own Dog stays put). Since v0.578.0 player 2 plays
+  the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
+  or walk animation is the suspect (found 2026-12-17, our snes9x core).
 
 ## Next steps
 
@@ -45,7 +49,7 @@ Ring requests queue by themselves; effects overlap; looting is decided by script
 
 | Question | Recommendation |
 |---|---|
-| Tap Start swaps boy/dog, hold Start leaves? | Yes, for pads 2 and up (built so; the button is a choice in the tab) |
+| Tap Start swaps boy/dog, hold Start leaves? | Decided 2026-12-17 (v0.578.0): no. Player 1 plays the Boy and player 2 the Dog from the start; Select toggles the own character and the AI, nobody switches, Start does nothing |
 | Who loots by default? | Every boy, not the dog (built so; a rule in the tab) |
 | Alchemy with two boys? | Each learns on their own |
 | What stays shared? | Money, key items, trade goods, charms |

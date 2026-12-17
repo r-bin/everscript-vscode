@@ -115,7 +115,7 @@ async function main(): Promise<void> {
             }
             await page.locator('[data-pty-act="1"]').click();
             await page.locator('[data-pty-ruleset="vanilla"]').click();
-            assert.strictEqual(await page.locator('#pty-r-select').inputValue(), 'none', 'Vanilla camera follows P1 only');
+            assert.strictEqual(await page.locator('#pty-r-select').inputValue(), 'ai', 'Vanilla: Select hands the own character to the AI and back');
             const p1BoxBefore = await page.locator('.pty-actor-0').boundingBox();
             const p2BoxBefore = await page.locator('.pty-actor-1').boundingBox();
             const searchBefore = await page.locator('.pty-pane [data-ui-char="search"]').boundingBox();

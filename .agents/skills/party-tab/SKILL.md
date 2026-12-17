@@ -48,7 +48,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   and the sites' fifth field. A core feature a reader may want off is a switch (`SWITCHES`, in every build). `selectBlocks` drops
   what a setup lacks and the `;;` notes (ROM and export alike); the export keeps each kept block as `if !NAME`, declared at the top
   (`noteSwitches`), so a dropped name must never be read outside its own block (an `assert` on it goes inside `if !NAME`). The
-  `org` of a switched table stays outside its `if`. Settings the code reads are defines (`!JOIN_BUTTON`, `PieceSource.defines`). The party-rom test assembles every combination and checks the Vanilla export names no other part. A hook group is one switch or the core (`HOOK_GROUPS`): the export puts one `if` around a group whose hooks share a switch, so don't mix switches in a group. Vanilla adds nothing the owner did not ask for: Select toggles AI <-> player (both pads), no Start, no hold frames, no chime, no slot reserve (docs/2p/two-player-mode.md, Script slots).
+  `org` of a switched table stays outside its `if`. Settings the code reads are defines (`!JOIN_BUTTON`, `PieceSource.defines`). The party-rom test assembles every combination and checks the Vanilla export names no other part. A hook group is one switch or the core (`HOOK_GROUPS`): the export puts one `if` around a group whose hooks share a switch, so don't mix switches in a group. Vanilla adds nothing the owner did not ask for: player 1 the Boy, player 2 the Dog from the first field frame, Select toggles the own character and the AI (both pads), nobody ever switches characters (the game's matcher runs only for a room's Select script), no Start, no hold frames, no chime, no slot reserve (docs/2p/two-player-mode.md, Script slots).
 - The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
   [unused-wram.md](../../../docs/unused-wram.md).
 - Derive everything from the game. Never read or copy the older two-player patches (`AGENTS.md` §0.1).
@@ -72,6 +72,7 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 | The emulator's second controller | `node tests/debugger/second-pad.test.mts` |
 
 - Run `npm run build:ts` first; tests read `dist/`.
+- Player 2 is in from the first field frame: a test's boot must let pad 2 go (a button left held walks the Dog). Player 1 on the Dog is a setup (`members` reversed: `FIRST_IS_DOG`), not a Select.
 - In a script test, place characters by writing `+$1A`/`+$1C` of `$7E:4E89` (Boy) and `$7E:4F37` (Dog), the camera's character first, and
   wait for the camera: with `leash` a player off screen is walked back by the AI and ignores its pad.
 - The build menu is shared (`../play-start`): a new start or extra goes there, never into this tab. Without a pick `buildPartyRom` starts in the act's own room (what party-play uses).

@@ -184,8 +184,8 @@
 | `$7E:0AF3` | [`LEVEL_3_SPEAR`](knowledge/wram/LEVEL_3_SPEAR.md) | `u16` | weapon, combat | Lance spear skill level and experience (`$0100` default, `$8F:8078`). |
 | `$7E:0AF5` | [`LEVEL_4_SPEAR`](knowledge/wram/LEVEL_4_SPEAR.md) | `u16` | weapon, combat | Laser Lance spear skill level and experience (`$0100` default, `$8F:807B`). |
 | `$7E:0AF7` | [`LEVEL_BAZOOKA`](knowledge/wram/LEVEL_BAZOOKA.md) | `u16` | weapon, combat | Bazooka skill level and experience (`$0100` default). |
-| `$7E:0AF9` | [`WEAPON_SKILL_EXP_PADDING`](knowledge/wram/WEAPON_SKILL_EXP_PADDING.md) | `u8[14]` | weapon, unused | 14-byte alignment padding gap (`$7E:0AF9..$7E:0B06`) between `LEVEL_BAZOOKA` and `BOY_CHARGE_CAPACITY` (unused to our knowledge). |
-| `$7E:0B07` | [`BOY_CHARGE_CAPACITY`](knowledge/wram/BOY_CHARGE_CAPACITY.md) | `u16` | boy, combat | Combat Mechanics: Boy stamina charge gauge capacity ($0100 = 100% full attack power threshold) |
+| `$7E:0AF9` | [`WEAPON_SKILL_EXP_PADDING`](knowledge/wram/WEAPON_SKILL_EXP_PADDING.md) | `u8[14]` | weapon, unused | 14-byte alignment padding gap (`$7E:0AF9..$7E:0B06`) between `LEVEL_BAZOOKA` and `DOG_ATTACK_LEVEL` (unused to our knowledge). |
+| `$7E:0B07` | [`DOG_ATTACK_LEVEL`](knowledge/wram/DOG_ATTACK_LEVEL.md) | `u16` | dog, combat | The Dog's attack level (high byte, 1-3) and progress (+2 a kill); stops at `$0300`; a level-up sets the charge maximum `$0A9C` ($8F:97C0). |
 | `$7E:0B09` | [`BOY_AI_AGGRESSION_SETTING`](knowledge/wram/BOY_AI_AGGRESSION_SETTING.md) | `u16` | boy | Boy companion AI attack setting (0 = never attack, 1..5 = attack radius 50..130 pixels). |
 | `$7E:0B0B` | [`ROOM_STEP_TRIGGER`](knowledge/wram/ROOM_STEP_TRIGGER.md) | `u16` | map, script | Pointer to step-on coordinate trigger descriptor table for current room. |
 | `$7E:0B0D` | [`DOG_AI_AGGRESSION_SETTING`](knowledge/wram/DOG_AI_AGGRESSION_SETTING.md) | `u16` | dog | Dog companion AI attack setting (0 = never attack, 1..5 = widest search radius). |

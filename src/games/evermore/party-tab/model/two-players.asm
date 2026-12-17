@@ -23,18 +23,23 @@
 ;;   PARTNER       the partner's ring button does something else than the game's (`PARTNER_RING`)
 ;;   LOOT          somebody else than the Boy loots (`LOOT_RULE`)
 ;;   TWO_BOYS      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
-;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 joins as the Boy
-;; The AI buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's comes in and leaves, a tap
-;; of player 1's hands player 1's character to the AI and back while both play (alone it is the game's own Select).
+;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 the Boy
+;; Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. The AI
+;; buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's hands the Dog to the AI and takes it
+;; back, a tap of player 1's does the same with the Boy while player 2 plays (one of them always plays: the AI
+;; follows a played character). The game's own Select (switch characters) never runs; a room's Select script does,
+;; but only while player 2 is not playing.
 ;; Like the game's Select, they read it alone: pressed while a direction is held, the press is used up and nothing happens
-;; (release the direction, press again). Limit: a player who is walking has to stop to hand over or to leave.
+;; (release the direction, press again). Limit: a player who is walking has to stop to hand over or take back.
+;; While the AI has player 2's character, a scene that gives control to it (opcode $98) gives it to pad 1, as the game
+;; does; and a room's own Select script (SELECT_SCRIPT) never runs while both play, as both Selects are AI buttons.
 
-; Core, no switch: the AI buttons' code (join, leave, hand-over to the AI, the camera hand-over, stop_charging).
+; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
-; (stop_charging), the leader and the camera (hand-over, join, leave), and the companion's waypoint and the waypoint pool
+; (stop_charging), the leader and the camera (the hand-overs), and the companion's waypoint and the waypoint pool
 ; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release).
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
-; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words; a ring menu or full-screen redraw open during a join or leave
+; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words; a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
 ; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
 ; Another patch may keep its words in BODY_RAM..BODY_RAM_END (evermore.asm): Field is placed around them, so both apply together.
 assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
@@ -55,7 +60,7 @@ PLAYER_2 = 4
 PLAYERS = PLAYER_1|PLAYER_2 ; eor a player with it: the other one
 AI_BUTTON_P2_OFFSET = PLAYER_2-PLAYER_1 ; offset of player 2's word in AI_BUTTON (one word per player, in player order)
 ARMED = 1               ; Field.armed: it walked to where it stands
-HOLDS_JOINED = 1        ; Two.ai_holds_p2: the frame after a join, the AI still holds a waypoint
+HOLDS_TAKEN = 1        ; Two.ai_holds_p2: the frame after player 2 takes the own character, the AI still holds a waypoint
 if !PARTNER || !LOOT
 RULE_ROW = 4            ; a rule table: a row per player, a word per character
 endif
@@ -74,14 +79,14 @@ struct Two OUR_RAM
     .held2: skip 2          ; player 2's pad: held
     .unused2: skip 2        ; held and not yet used up
     .ctx: skip 2            ; who acts: PLAYER_1, PLAYER_2, or 0 for both pads merged
-    .busy: skip 2           ; not 0: the NMI leaves every pad word alone (set_ctx, let_go, join and field_pads hold it
+    .busy: skip 2           ; not 0: the NMI leaves every pad word alone (set_ctx, let_go, p2_takes and field_pads hold it
                             ; while they swap whose pad the words are: inc, note_used, load, dec)
-    .p2: skip 2             ; player 2's character, 0 when not in
+    .p2: skip 2             ; player 2's character, 0 while the AI plays it
 if !OWN_RINGS || !RINGS
     .open_boy: skip 2       ; Two.ctx of who asked for the Boy's ring
     .open_dog: skip 2       ; ... for the Dog's
 endif
-    .ai_holds_p2: skip 2    ; not 0: the AI still holds a waypoint for player 2's character (the frame after a join, or
+    .ai_holds_p2: skip 2    ; not 0: the AI still holds a waypoint for player 2's character (the frame after player 2 takes it, or
                             ; while it is walked back on screen); player 2's next played frame releases it (party_tick)
     .read2: skip 2          ; pad 2 as read this frame
     .used_up: skip 2        ; note_used: the buttons the game used up
@@ -101,6 +106,8 @@ if !LAYOUT
     .raw_unused: skip 2     ; ... not yet used up
     .moved: skip 2          ; the translated buttons that were not used up yet
 endif
+    .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI (player 1's: Field.ai1); 0 (the session start): player 2 plays it,
+                            ; taken on the first field frame with two pads (until then Two.p2 is still 0)
     .end:
 endstruct
 assert Two.end <= BODY_RAM, "Two runs into BODY_RAM"
@@ -234,7 +241,7 @@ pads_of_one:
     sta.w PAD_UNUSED
     rts
 
-; Player 2 is let go: the game's words are player 1's pad again, and the game keeps them from now on. DB=7E.
+; Player 2's character goes to the AI: the game's words are player 1's pad again, and the game keeps them from now on. DB=7E.
 let_go:
     inc.w Two.busy      ; the NMI leaves the words alone meanwhile
     jsr pads_of_one
@@ -289,7 +296,7 @@ p1_follows:
 ; reading it (player_human_control_boy/_dog, and the follow through ai_companion_boy_follow).
 party_tick:
     lda.w Two.p2
-    bne tick_joined
+    bne tick_both
     cpy.w LEADER
     beq tick_alone
     jmp follow
@@ -299,7 +306,7 @@ tick_alone:
     jml player_human_control_boy
 tick_alone_dog:
     jml player_human_control_dog
-tick_joined:
+tick_both:
     lda.w #PLAYER_1
     cpy.w Two.p2
     bne tick_whose
@@ -506,7 +513,7 @@ charge_limit:
     beq charge_free
     lda.w Two.p2
     beq charge_limited
-    lda.w Two.ai_holds_p2      ; the AI holds player 2's character only the frame after a join (or while walking it back)
+    lda.w Two.ai_holds_p2      ; the AI holds player 2's character only the frame after player 2 takes it (or while walking it back)
     ora.w Field.ai1     ; ... and player 1's while handed to it: both stop at 100 %, as the game's partner
     beq charge_free
 charge_limited:
@@ -1156,29 +1163,36 @@ latch_loaded:
     rts
 endif
 
-; ---------------------------------------------------------------- joining, leaving, the camera
+; ---------------------------------------------------------------- the AI buttons, the camera
 
-; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426). Alone: player 2's AI button to come in, then
-; the game's own matcher (Select switches characters). Both in: Select switches nothing from under a player, but a
-; room's own Select script (SELECT_SCRIPT) still runs through the game's matcher, for both pads.
+; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426). Player 2 takes the own character on the first
+; field frame with pads in both ports, unless player 2 gave it to the AI; the AI buttons then hand over and take back. Select switches no characters: the
+; game's matcher (whose one entry is that switch) runs only for a room's own Select script (SELECT_SCRIPT), and
+; while no character is steered.
 field_pads:
     %push_db(DB_WRAM)
     lda.w SCRIPT_BUSY
-    bne pads_vanilla    ; a wait inside a script: its pad stays
+    bne pads_select     ; a wait inside a script: its pad stays
     lda.w LEADER
-    beq pads_vanilla    ; 0: no character is steered: the game's own matcher, as is
+    beq pads_vanilla    ; 0: no character is steered: the game's own matcher, as is (its switch has nobody to switch)
     lda.w Two.p2
-    beq field_join      ; alone: the game's words are pad 1's, nothing to note
+    bne field_both
+    lda.w Two.p2_ai
+    bne field_buttons   ; player 2 gave the own character to the AI: the game's words are pad 1's, nothing to note
+    %pads_both(field_buttons) ; one pad: nobody takes it (player 2 does once a second pad is in)
+    jsr p2_takes        ; player 2 plays from the first field frame on
+    bra field_pads_done
+field_both:
     lda.w #0
     jsr set_ctx
     inc.w Two.busy      ; set_ctx notes only when who acts changes: this notes what the game used up of the merged
     jsr note_used       ; pads since then, before the AI buttons are read
     dec.w Two.busy
-field_join:
+field_buttons:
     jsr ai_buttons
     bcs field_pads_done ; acted: the game's own Select must not see that press as well
     lda.w Two.p2
-    beq pads_vanilla
+    beq pads_select
 if !CAMERA
     lda.w Field.ai1           ; the AI has player 1's character: it cannot have the camera
     bne camera_two
@@ -1202,6 +1216,7 @@ field_pads_done:
     inc.w Two.busy
     jsr load_ctx
     dec.w Two.busy
+pads_select:
     lda.w SELECT_SCRIPT
     bpl pads_vanilla    ; bit 15 clear: a room's Select script is set, the game's matcher starts it
     plb
@@ -1238,16 +1253,14 @@ camera_kept:
     rts
 
 
-; Player 2 comes in: takes the character the AI plays. DB=7E.
-join:
-if !FIRST_IS_DOG
-    lda.w #BOY          ; player 1 plays the Dog
-else
-    lda.w LEADER
-    eor.w #OTHER
-endif
+; Player 2 takes the own character from the AI. DB=7E.
+p2_takes:
     inc.w Two.busy      ; player 1's pad goes on from the game's words, which the game kept alone
-    tax
+if !FIRST_IS_DOG
+    ldx.w #BOY          ; player 1 plays the Dog
+else
+    ldx.w #DOG
+endif
     lda.w PAD_HELD
     sta.w Two.held1
     lda.w PAD_UNUSED
@@ -1263,43 +1276,44 @@ if !P2_STEP_ON
     ldx.w #FIELD_BOY
     lda.w LEADER
     cmp.w #DOG
-    bne join_latch
+    bne takes_latch
     ldx.w #FIELD_DOG
-join_latch:
+takes_latch:
     lda.w STEP_BOX
     sta.w Field.latch,x
 endif
-    lda.w #HOLDS_JOINED ; the companion's target is dropped on its first controlled frame
+    lda.w #HOLDS_TAKEN ; the companion's target is dropped on its first controlled frame
     sta.w Two.ai_holds_p2
     rts
 
-; Player 2 leaves: the AI takes the character back, player 1 keeps the camera.
-leave:
+; Player 2 hands the own character to the AI, which plays it as the game's partner; player 1 keeps the camera and gets the own back.
+p2_to_ai:
     lda.w Two.p2
     eor.w #OTHER
     tay
     lda.w Field.ai1           ; player 1 gets the own character back
-    beq leave_camera
+    beq to_ai_camera
     stz.w Field.ai1
     jsr ai_release
-leave_camera:
+to_ai_camera:
     jsr camera_switch   ; player 1 keeps the own character, when it can have the camera
     jsr let_go
 if !P2_STEP_ON
     jsr latch_load      ; the game's own word is player 1's again
 endif
     lda.w Two.ai_holds_p2
-    bne left
+    bne to_ai_done
     lda.w LEADER
     eor.w #OTHER
     tay
     jsr ai_anchor
-left:
+to_ai_done:
     stz.w Two.ai_holds_p2
     jmp stop_charging
 
 ; Hooked at the entry of gameplay_session_subsystems_init, which a new game and a loaded save run (the calls at
-; $80:8C74 and $80:B3A0): player 2 is let go and the game's words are player 1's pad again, as after power-on. Any widths and DB;
+; $80:8C74 and $80:B3A0): both characters are reset (player 2's to the AI, player 1's own back) and the game's words are
+; player 1's pad again; player 2 takes the own character again on the first field frame. Any widths and DB;
 ; keeps every register. Then the instruction the hook took: the game's own call, as a jump (its rtl returns there).
 session_start:
     php
@@ -1310,6 +1324,7 @@ session_start:
     beq session_alone
     jsr let_go
 session_alone:
+    stz.w Two.p2_ai     ; player 2 plays from the first field frame on
     stz.w Two.ctx
     stz.w Two.ai_holds_p2
     stz.w Field.ai1
@@ -1321,13 +1336,12 @@ session_alone:
 
 ; The button that hands the own character to the AI and takes it back (`AI_BUTTON`, Select in the
 ; patch by default). The AI follows the other player's character the way the game's partner
-; does; nobody switches characters. Player 2's comes in and leaves by it. Player 1's works while both
-; play: player 2 gets the camera; alone, the game's own matcher gets the press. DB=7E. Carry set: it acted.
-; The game's own Select must not see a press that acted (carry set):
-;   player 2's, alone        -> join            player 2's, both in   -> leave
-;   player 1's, both in      -> hand over (the camera goes to player 2), or take back
-;   player 1's alone         -> carry clear: the game's own matcher reads the press
-;   a direction held         -> the press is used up and nothing happens
+; does; nobody switches characters. Player 2's hands the Dog over and takes it back. Player 1's works while
+; player 2 plays: player 2 gets the camera. DB=7E. Carry set: it acted.
+;   player 2's, the AI has the Dog -> p2_takes  player 2's, playing   -> p2_to_ai (the Boy back to player 1 too)
+;   player 1's, player 2 plays     -> hand over (the camera goes to player 2), or take back
+;   player 1's, the AI has the Dog -> carry clear, nothing: one of them always plays
+;   a direction held               -> the press is used up and nothing happens
 ai_buttons:
     lda.w Two.unused2
     and.l AI_BUTTON+AI_BUTTON_P2_OFFSET
@@ -1337,12 +1351,14 @@ ai_buttons:
     and.w #PAD_DPAD
     bne ai_one
     lda.w Two.p2
-    bne ai_two_leaves
-    jsr join
+    bne ai_two_to_ai
+    stz.w Two.p2_ai
+    jsr p2_takes
     sec
     rts
-ai_two_leaves:
-    jsr leave
+ai_two_to_ai:
+    inc.w Two.p2_ai
+    jsr p2_to_ai
     sec
     rts
 ai_one:
@@ -1374,7 +1390,7 @@ ai_one_back:
     eor.w #OTHER
     tay
     jsr ai_release
-    jsr camera_switch   ; and the camera back to it, as leave does (Y kept)
+    jsr camera_switch   ; and the camera back to it, as p2_to_ai does (Y kept)
 ai_acted:
     sec
     rts

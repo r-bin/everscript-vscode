@@ -238,7 +238,7 @@ endmacro
 macro pad_unused_update(held, unused, read)
     lda.w <held>
     eor.w <unused>
-    eor.w #$FFFF
+    eor.w #ALL_BITS
     and.w <read>
     sta.w <unused>
     lda.w <read>
@@ -488,6 +488,7 @@ FORMULA_COUNT = 35
 CONSUMABLE_COUNT = 8
 ARMOR_COUNT = 40
 CHARM_COUNT = 20            ; 14 charms, then 6 key items
+KEY_ITEMS_FIRST = 14        ; the charm row of the first key item (they are story flags)
 TRADE_GOOD_COUNT = 13
 CURRENCY_COUNT = 4
 CALL_BEADS = 7              ; CONSUMABLES: the Call Beads (their capacity: CALL_BEADS_CAPACITY)

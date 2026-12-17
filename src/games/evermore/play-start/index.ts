@@ -101,12 +101,13 @@ export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | n
     let out = pick.cheats && code ? inFeature({ id: 'CHEAT_MENU', name: 'Cheat menu', about: 'hold L and R in the field' }, () => addCheatMenu(rom, code)) : rom;
     const held = { flags: (pick.invincible ? HOLD_INVINCIBLE : 0) | (pick.noclip ? HOLD_NOCLIP : 0), atlas: !!pick.atlas, ring: pick.jaguar === true };
     if (code && (held.flags || held.atlas || held.ring)) out = inFeature({ id: 'HOLDS', name: 'Held extras', about: `${heldText(held)}, set again every field frame` }, () => addHolds(out, code, held));
+    if (code && pick.god) out = inFeature({ id: 'GOD', name: 'God mode', about: 'everything at its top once a game, the key items left alone' }, () => addGod(out, code, !pick.cheats));
     return out;
 }
 
 /** The code a build may add (the cheat menu, the held extras), and how its names (game routines, WRAM) become addresses. */
 export interface PlayCode {
-    asm: string; holds: string; resolve(name: string): number | undefined;
+    asm: string; holds: string; god: string; resolve(name: string): number | undefined;
     /** The headers' macros (`%sprite_chunk`), for the code to use as Asar would. */
     library?: string;
 }
@@ -153,13 +154,14 @@ function fieldTickNow(rom: Uint8Array): number {
     return rom[at + 1] | rom[at + 2] << 8 | rom[at + 3] << 16;
 }
 
-/** The cheat menu (hold L and R in the field) written into `rom` when it has 4 MB, else into a 4 MB copy; returns that ROM. Throws when its space is in use. */
-export function addCheatMenu(rom: Uint8Array, menu: CheatMenu): Uint8Array {
+/** The cheat menu (hold L and R in the field) written into `rom` when it has 4 MB, else into a 4 MB copy; returns that ROM. Throws when its space is in use.
+ *  `hook` false: its code only, for God mode (cheat_god_mode), and the field loop calls no menu. */
+export function addCheatMenu(rom: Uint8Array, menu: CheatMenu, hook = true): Uint8Array {
     const { bytes, labels, source } = assemble('cheat_menu.asm', menu.asm, CHEAT_MENU_AT, menu.resolve, menu.library);
     const out = intoMb4(rom, bytes, CHEAT_MENU_AT, HOLDS_AT - CHEAT_MENU_AT, 'The cheat menu');
-    notePiece({ kind: 'code', at: CHEAT_MENU_AT, bytes: [...bytes], source, title: 'The cheat menu: hold L and R in the field',
-        why: "In the last bank of the 4th MB, which no other build uses. Its hook runs the game's field tick as before when the menu is closed." });
-    hookFieldTick(out, FIELD_TICK, labels.get('cheat_menu_hook')!, "cheat_menu_hook opens the menu on L+R, then runs the game's per-frame field tick.");
+    notePiece({ kind: 'code', at: CHEAT_MENU_AT, bytes: [...bytes], source, title: hook ? 'The cheat menu: hold L and R in the field' : "The cheat menu's code, for God mode's fill (no L and R)",
+        why: `In the last bank of the 4th MB, which no other build uses. ${hook ? "Its hook runs the game's field tick as before when the menu is closed." : 'Nothing opens the menu: God mode calls its fill, cheat_god_mode, which sets each category through the menu\'s own load and store.'}` });
+    if (hook) hookFieldTick(out, FIELD_TICK, labels.get('cheat_menu_hook')!, "cheat_menu_hook opens the menu on L+R, then runs the game's per-frame field tick.");
     return out;
 }
 
@@ -173,6 +175,8 @@ const heldText = (held: { flags: number; atlas: boolean; ring?: boolean }): stri
     [held.ring && 'the Jaguar Ring', held.flags & HOLD_INVINCIBLE && 'invincible', held.flags & HOLD_NOCLIP && 'no clip', held.atlas && 'the Atlas glitch'].filter(Boolean).join(', ');
 /** Where holds.asm goes: the end of the cheat menu's bank. */
 export const HOLDS_AT = 0xfff000;
+/** Where god.asm goes: behind the held extras. */
+const GOD_AT = 0xfff800;
 
 /**
  * The held extras (holds.asm): set again every field frame (the Jaguar Ring; for the Boy and the Dog the rest). Chained before whatever the field
@@ -185,7 +189,7 @@ export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number;
     set('holds_flags', held.flags);
     set('holds_atlas', held.atlas ? 1 : 0);
     set('holds_ring', held.ring ? 1 : 0);
-    const out = intoMb4(rom, bytes, HOLDS_AT, BANK - (HOLDS_AT & 0xffff), 'The held extras');
+    const out = intoMb4(rom, bytes, HOLDS_AT, GOD_AT - HOLDS_AT, 'The held extras');
     const told = {
         ...source,
         settings: { holds_flags: { why: 'ORed into the Boy\'s and the Dog\'s flags: CHAR_INVINCIBLE, CHAR_NO_CLIP (evermore.asm), 0 for none', value: flagsText(held.flags) }, holds_atlas: '1: the Atlas glitch (stats overflowed, invincible)', holds_ring: '1: the Jaguar Ring (run without it in the inventory)' },
@@ -195,5 +199,23 @@ export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number;
     notePiece({ kind: 'code', at: HOLDS_AT, bytes: [...bytes], source: told, title: `The held extras (${heldText(held)}): set again every field frame`,
         why: 'The game rebuilds these bits and stats, so holding them once is not enough.' });
     hookFieldTick(out, next, labels.get('play_holds')!, 'play_holds sets the extras, then goes on to what the loop called before (play_holds_next).');
+    return out;
+}
+
+/**
+ * God mode (god.asm): while the Boy is below level 99, the cheat menu's fill (cheat_god_mode) sets everything once,
+ * which lifts him there. The fill reuses the menu's code: `withMenuCode` writes it first, without its L+R hook, when
+ * the build has no cheat menu. Chained before whatever the field loop calls now. Returns the ROM, with a 4th MB.
+ */
+export function addGod(rom: Uint8Array, code: PlayCode, withMenuCode: boolean): Uint8Array {
+    const menu = withMenuCode ? addCheatMenu(rom, code, false) : rom;
+    const fill = assemble('cheat_menu.asm', code.asm, CHEAT_MENU_AT, code.resolve, code.library).labels.get('cheat_god_mode')!;
+    const next = fieldTickNow(menu);
+    const resolve = (name: string) => name === 'play_god_next' ? next : name === 'cheat_god_mode' ? fill : code.resolve(name);
+    const { bytes, labels, source } = assemble('god.asm', code.god, GOD_AT, resolve, code.library);
+    const out = intoMb4(menu, bytes, GOD_AT, BANK - (GOD_AT & 0xffff), 'God mode');
+    notePiece({ kind: 'code', at: GOD_AT, bytes: [...bytes], source: { ...source, otherwise: (next === FIELD_TICK ? {} : { play_god_next: FIELD_TICK }) as Record<string, number> },
+        title: 'God mode: everything at its top, once a game', why: 'A new game starts at level 1: below 99 the fill runs, and it leaves the Boy at 99, so it runs once.' });
+    hookFieldTick(out, next, labels.get('play_god')!, 'play_god fills everything while the Boy is below level 99, then goes on to what the loop called before (play_god_next).');
     return out;
 }

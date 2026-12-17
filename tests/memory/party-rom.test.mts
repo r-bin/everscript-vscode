@@ -351,7 +351,7 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     const files = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base, rom: out }, 'party'), text: string = files[0].text;
     assert.deepStrictEqual([...new Set(pieces.map((p: { feature?: string }) => p.feature))], ['TWO_PLAYERS']);
     assert.match(text, /Hooks: where the game's own code changes \(21\)/);
-    assert.match(text, /- Two players: a second pad joins +\(/, "the game's rules are not spelled out");
+    assert.match(text, /- Two players: player 1 plays the Boy, player 2 the Dog +\(/, "the game's rules are not spelled out");
     assert.match(text, /\n!AI_BUTTON_P1 = PAD_SELECT +;[^]*\n!AI_BUTTON_P2 = PAD_SELECT +;/, 'Select hands to the AI and back, and brings player 2 in');
     assert.doesNotMatch(text, /\n!AI = 1 /, "without a join button player 2's Select is the core, no switch");
     assert.doesNotMatch(text, /\n!P1_TO_AI = /, "player 1's hand-over is core, no switch");

@@ -59,6 +59,35 @@ async function main(): Promise<void> {
     assert.strictEqual(core.readMemory(0x7e2262) & 0x02, 0x02, 'the Jaguar Ring: the Boy can run');
     console.log("  ✓ the Jaguar Ring");
 
+    // God mode (the extra, here without the cheat menu): on the first field frame every category at its top, 666,666 a
+    // purse, both levels 99, the Dog's attack level 3 as the game's level-up writes it ($8F:97C0), the key items left
+    // alone; then it never runs again (spent money stays spent).
+    {
+        const rom = applyPlay(Uint8Array.from(vanilla), { start: 'brian', cheats: false, skipIntro: false, god: true }, cheatMenu());
+        const q = core._my_malloc(rom.length);
+        g.HEAPU8.set(rom, q); core._startWithRom(q, rom.length, 44100); core._my_free(q);
+        for (let f = 0; f < 820; f++) { core._setJoypadInput(0); core._mainLoop(); }
+        const rom16 = (a: number) => vanilla[a] | vanilla[a + 1] << 8; // the charm flag tables: $8C:BBB0 words, $8C:BBD8 bits
+        const keys = [14, 15, 16, 17, 18, 19].map((k) => ({ at: 0x7e0000 + rom16(0x0cbbb0 + 2 * k), bit: rom16(0x0cbbd8 + 2 * k) }));
+        const purse = (c: number) => word(0x7e0ac6 + 3 * c) | core.readMemory(0x7e0ac8 + 3 * c) << 16;
+        for (let c = 0; c < 4; c++) assert.strictEqual(purse(c), 666666, `purse ${c}`);
+        assert.deepStrictEqual([word(0x7e0a50), word(0x7e0a9a)], [99, 99], 'both levels 99');
+        assert.deepStrictEqual([word(0x7e0b07), word(0x7e0a9c)], [0x0300, 0x0c00], "the Dog's attack level 3, charge as the game's level-up");
+        assert.strictEqual(word(0x7e4e89 + 0x2a), word(0x7e0a35), "the Boy's HP full");
+        for (let w = 1; w <= 12; w++) assert.strictEqual(core.readMemory(0x7e0add + 2 * w + 1), 3, `weapon ${w} level 3`);
+        for (let w = 1; w <= 13; w++) assert.ok(word(0x7e0000 + rom16(0x0459a4 + 2 * w)) & rom16(0x0459c0 + 2 * w), `weapon ${w} owned`); // $C4:59A4 words, $C4:59C0 bits
+        assert.strictEqual(core.readMemory(0x7e22ff), 99, 'ingredients');
+        assert.strictEqual(core.readMemory(0x7e231d + 39), 6, 'armour');
+        assert.strictEqual(keys.filter(({ at, bit }) => word(at) & bit).length, 0, 'no key item');
+        core.writeMemory(0x7e0ac6, 0); core.writeMemory(0x7e0ac7, 0); core.writeMemory(0x7e0ac8, 0);
+        for (let f = 0; f < 60; f++) { core._setJoypadInput(0); core._mainLoop(); }
+        assert.strictEqual(purse(0), 0, 'once: spent money is not filled again');
+        const x = word(0x7e4e89 + 0x1a);
+        for (let f = 0; f < 40; f++) { core._setJoypadInput(0x0100); core._mainLoop(); }
+        assert.notStrictEqual(word(0x7e4e89 + 0x1a), x, 'the Boy walks');
+        console.log('  ✓ god mode');
+    }
+
     // The east jungle: a wall a few pixels above the start.
     const boot = (holds: boolean) => {
         const rom = applyPlay(Uint8Array.from(vanilla), { start: 'jungle', cheats: true, skipIntro: true, invincible: holds, noclip: holds, atlas: holds }, cheatMenu());

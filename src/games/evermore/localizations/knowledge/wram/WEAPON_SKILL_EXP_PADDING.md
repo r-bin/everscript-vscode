@@ -6,4 +6,4 @@ tags: [weapon, unused]
 confidence: verified
 evidence: ["cdl: 0 hits in vanilla attract/gameplay traces", "disasm: alignment padding / buffer"]
 ---
-14-byte alignment padding gap (`$7E:0AF9`..`$7E:0B06`) between `LEVEL_BAZOOKA` (`$7E:0AF7`) and `BOY_CHARGE_CAPACITY` (`$7E:0B07`) (unused to our knowledge).
+14-byte alignment padding gap (`$7E:0AF9`..`$7E:0B06`) between `LEVEL_BAZOOKA` (`$7E:0AF7`) and `DOG_ATTACK_LEVEL` (`$7E:0B07`) (unused to our knowledge).

@@ -77,7 +77,8 @@ DESC_WINDOW = WINDOW_2
 ; ANIM_RECORDS: 0-6 the rows' icons, 7-16 the category strip
 
 ; ---- The screen ----------------------------------------------------------------------------------------
-PAGE_MONEY = 8              ; Menu.page: the categories, in the order of the tables at the end
+PAGE_CHARMS = 6             ; Menu.page: the categories, in the order of the tables at the end
+PAGE_MONEY = 8
 PAGE_PARTY = 9
 BAZOOKA_ROW = WEAPON_COUNT-1            ; the weapons' last row
 SHIFT_WORDS = (!ROWS-1)*2   ; a scroll moves every row but one: of a word a row
@@ -178,6 +179,8 @@ MONEY_STEP = 100
 HP_STEP = 10
 PARTY_ROWS = 4              ; the Boy's level and HP, the Dog's
 PARTY_DOG_ROW = 2           ; the Dog's first row
+GOD_MONEY = 666666          ; god mode: every purse
+DOG_ATTACK_TOP = $0300      ; DOG_ATTACK_LEVEL: level 3, where the game's own count stops ($8F:97C3)
 REPEAT_FIRST = 15           ; frames before a held direction repeats
 REPEAT_EVERY = 5            ; ... and between repeats
 
@@ -758,6 +761,59 @@ cm_all_row:
     bcc cm_all_row
     jsr.w cm_list_refresh
     rts
+
+; God mode, the build menu's extra (god.asm calls it): every row of every category as X sets it, outside the
+; menu, with nothing drawn. The key items stay as they are (story flags: they can skip or break events), and every
+; purse gets GOD_MONEY. The party comes last, so the full HP of level 99 counts the armour and charms. Then the
+; Dog's attack level to its top, written as the game's own level-up writes it ($8F:97C0): the level word, and the
+; charge maximum at four times its high byte. Any registers and DB on entry, D = 0; keeps DB.
+cheat_god_mode:
+    php
+    rep #$30
+    %push_db(DB_LOW_MIRROR)
+    stz.w Menu.page
+cm_god_page:
+    stz.w Menu.entry
+cm_god_row:
+    lda.w Menu.page
+    cmp.w #PAGE_CHARMS
+    bne cm_god_take
+    lda.w Menu.entry
+    cmp.w #KEY_ITEMS_FIRST
+    bcs cm_god_next
+cm_god_take:
+    jsr.w cm_load
+    lda.w #1
+    sta.w Menu.own
+    jsr.w cm_to_max
+    lda.w Menu.page
+    cmp.w #PAGE_MONEY
+    bne cm_god_store
+    lda.w #GOD_MONEY&$FFFF
+    sta.w Menu.value
+    lda.w #GOD_MONEY>>16
+    sta.w Menu.value_hi
+cm_god_store:
+    jsr.w cm_store
+cm_god_next:
+    inc.w Menu.entry
+    jsr.w cm_count
+    sta.w Menu.t0
+    lda.w Menu.entry
+    cmp.w Menu.t0
+    bcc cm_god_row
+    inc.w Menu.page
+    lda.w Menu.page
+    cmp.w #!PAGES
+    bcc cm_god_page
+    lda.w #DOG_ATTACK_TOP
+    sta.l WRAM+DOG_ATTACK_LEVEL
+    asl a
+    asl a
+    sta.l WRAM+DOG_CHARGE_MAX
+    plb
+    plp
+    rtl
 
 ; --- drawing the text ---
 ; A new category: first the title with an empty list and description, all in one vertical blank, then row by row.

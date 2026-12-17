@@ -55,8 +55,7 @@ async function main(): Promise<void> {
         g.HEAPU8.set(rom, p); core._startWithRom(p, rom.length, 44100); core._my_free(p);
         run(820);
         assert.strictEqual(word(ROOM), STARTS[2].room, 'the act starts in its room');
-        run(5, 0, MASK.select); run(40);
-        assert.strictEqual(word(P2), DOG, 'player 2 comes in with Select, whatever is switched off');
+        assert.strictEqual(word(P2), DOG, 'player 2 plays the Dog from the start, whatever is switched off');
     };
 
     try {
@@ -73,9 +72,11 @@ async function main(): Promise<void> {
             run(6, MASK.select); run(30); assert.strictEqual(word(AI1), 0, `${what}: and takes it back`);
             assert.strictEqual(word(P2), DOG, `${what}: player 2 stays in`);
             run(6, 0, MASK.select); run(30);
-            assert.strictEqual(word(P2), 0, `${what}: a tap of player 2's Select leaves`);
+            assert.strictEqual(word(P2), 0, `${what}: a tap of player 2's Select hands the Dog to the AI`);
+            run(6, MASK.select); run(30);
+            assert.deepStrictEqual([word(P2), word(AI1)], [0, 0], `${what}: player 1's Select then switches nothing`);
             run(6, 0, MASK.select); run(30);
-            assert.strictEqual(word(P2), DOG, `${what}: the next comes in again`);
+            assert.strictEqual(word(P2), DOG, `${what}: the next takes it back`);
             boot(rom);
             run(5, 0, MASK.y); run(40);
             assert.ok(word(RING) & 0x8000, `${what}: player 2's Y opens a ring`);

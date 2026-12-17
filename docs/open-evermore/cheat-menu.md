@@ -40,6 +40,10 @@ A script's "no weapon" state (`PACIFIED`) is left alone. Editing Call Beads whil
 It is a cheat menu: the six key items on the Charms page are story flags, and X turns them on too, which can skip or
 break story events.
 
+`cheat_god_mode` (a `jsl` entry, no screen) is the build menu's God mode: X on every page without the key items,
+666,666 a purse, then the Dog's attack level ([play-start README](../../src/games/evermore/play-start/README.md)).
+It uses the shop menu's variables outside the menu, in the field, where no shop is open.
+
 ## Building it
 
 ```sh

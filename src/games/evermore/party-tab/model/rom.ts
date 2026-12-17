@@ -298,7 +298,7 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
     // What differs from the game's rules, in words; nothing when nothing does.
     const differs = [loot !== 'role' && `loot: ${RULES[loot]}`, rings !== 'role' && `rings: ${RULES[rings]}`,
         partner !== 'steer' && PARTNER_WORDS[partner], setup.leash && 'on a leash'].filter(Boolean);
-    const twoPlayers = { ...FEATURES.twoPlayers, about: 'a second pad joins' + (differs.length ? '; ' + differs.join(', ') : '') };
+    const twoPlayers = { ...FEATURES.twoPlayers, about: 'player 1 plays the Boy, player 2 the Dog' + (differs.length ? '; ' + differs.join(', ') : '') };
     const free = setup.players > 1 ? inFeature(twoPlayers, () => putTwoPlayers(rom, setup, MASK, asm, EMPTY_ROM.start)) : EMPTY_ROM.start;
     if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free));
 
@@ -351,7 +351,8 @@ export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: numbe
 
     // Player 1's buttons, whoever is controlled.
     // With two pads the game's code keeps its own, and the mode translates each pad before it.
-    // Alone, before player 2 joins, the AI button (or vanilla Select when camera is P1-only) switches characters as in the game.
+    // While the AI has player 2's character the game's words are pad 1's; the matcher (Select) then only starts a room's
+    // own Select script, never the switch (two-players.asm field_pads).
     const pad = setup.members[0].buttons, own = masksOf(pad), alone = own.camera === NO_CHORD ? (own.ai ? masksOf({ ...pad, [BUTTONS.find((b) => pad[b] === 'ai')!]: 'camera' }).camera : MASK.select) : own.camera;
     const m = setup.players > 1 ? { ...masksOf(buttonsFor(0)), sniff: own.sniff, camera: alone } : own;
     const pad1 = (what: string) => `Player 1's buttons: ${what} (a pad mask, $4218 order)`;

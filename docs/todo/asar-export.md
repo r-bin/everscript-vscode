@@ -127,3 +127,4 @@ game's own AI does it): both AI buttons core, Select when a pad has none; WALK_O
   beside its setting; `actor` not-found error before that assert.
 - neutral free-RAM block in evermore.asm, each patch's range a setting; header: STEP_BOX holds the acting
   character's box while both play; the base ROM's checksum; bare `$F00000` → FOURTH_MB; SLOT_CTX's 1.5 KB as a limit.
+- The include pruner (`trimOnce`, `src/platform/snes/asar-patch.ts`) keeps a comment whose names it all dropped: `; A sprite record (direct_sprite_draw_oam)` in the two-player export's `evermore.asm` (asar-reviewer, 2026-12-17). Drop a comment block together with the entries right under it when all of them go.

@@ -106,8 +106,8 @@ export const RECOMMENDED_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'r
  * every setting stays editable at all times.
  */
 export const RULE_SETS = {
-    vanilla: { name: 'Vanilla', tip: "Reset to minimal two-player rules (game bodies and buttons; Select hands your character to the AI and back, player 2 comes in with it)" },
-    default: { name: 'Default', tip: 'Reset to recommended convenience rules (Select hands to AI, partner steers X, direction + Start leaves)' },
+    vanilla: { name: 'Vanilla', tip: "Reset to minimal two-player rules (game bodies and buttons; player 1 the Boy, player 2 the Dog from the start; Select hands your character to the AI and back, Start does nothing)" },
+    default: { name: 'Default', tip: 'Reset to recommended convenience rules (as Vanilla, and the partner steers the menu X opens)' },
     custom: { name: 'Custom', tip: 'Your own setup: pick it to keep every choice as it is; changing anything under Vanilla or Default lands here too' },
 } as const;
 export type RuleSet = keyof typeof RULE_SETS;
@@ -171,7 +171,7 @@ export function withBoyOneBody(s: PartySetup, on: boolean, act: number): PartySe
     return out;
 }
 
-/** Both pads as in vanilla (Configuration 1). Start does nothing on the field: player 2 comes in with Select (`SELECT`);
+/** Both pads as in vanilla (Configuration 1). Start does nothing on the field; player 2 plays the Dog from the start and Select hands it to the AI and back (`SELECT`);
  *  any other button for it is only ever a choice of the user's (an `ai` action on pad 2). */
 export function buttonsFor(_pad: number): Record<Button, Action> {
     return {
@@ -180,7 +180,7 @@ export function buttonsFor(_pad: number): Record<Button, Action> {
     };
 }
 /** What Select does in both rule sets: hands the own character to the AI and back, so the AI's leash takes over a
- *  character as in the game; player 2 comes in and leaves by it. */
+ *  character as in the game. Nobody switches characters. */
 const SELECT: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'ai', default: 'ai' };
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });

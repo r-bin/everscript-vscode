@@ -20,15 +20,16 @@ export const PLAY_MENU = {
         { id: 'invincible', name: 'Invincible', tip: 'The Boy and the Dog take no damage', off: true },
         { id: 'noclip', name: 'No clip', tip: 'The Boy and the Dog walk through walls', off: true },
         { id: 'atlas', name: 'Atlas glitch', tip: 'Stats overflowed as by the Atlas glitch, with its invincibility', off: true },
+        { id: 'god', name: 'God mode', tip: "Everything from the start: every weapon at its top level, all alchemy at level 9, every item, ingredient and armour, all charms (not the key items), 666,666 of each money, the Boy and the Dog at level 99, the Dog's attack at level 3", off: true },
     ],
 } as const;
 /** What a build menu asked for, as the page sends it. */
-export interface PlayPick { start: PlayStart; cheats: boolean; skipIntro: boolean; jaguar?: boolean; invincible?: boolean; noclip?: boolean; atlas?: boolean }
+export interface PlayPick { start: PlayStart; cheats: boolean; skipIntro: boolean; jaguar?: boolean; invincible?: boolean; noclip?: boolean; atlas?: boolean; god?: boolean }
 /** A page's message read as a pick: Vanilla unless it says otherwise; every extra (all cheats) only when asked for. */
 export function playPick(msg: { readonly [k: string]: unknown }): PlayPick {
     return {
         start: PLAY_STARTS.find((s) => s.id === msg.start)?.id as PlayStart ?? 'vanilla',
         cheats: msg.cheats === true, skipIntro: msg.skipIntro === true, jaguar: msg.jaguar === true,
-        invincible: msg.invincible === true, noclip: msg.noclip === true, atlas: msg.atlas === true,
+        invincible: msg.invincible === true, noclip: msg.noclip === true, atlas: msg.atlas === true, god: msg.god === true,
     };
 }

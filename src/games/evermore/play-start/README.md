@@ -7,12 +7,13 @@ extras. This folder is the Evermore side of that popup.
 | File | What |
 |---|---|
 | `menu.ts` | The starts and the extras (`PLAY_MENU`) and how a page's message is read back (`playPick`). No imports: page bundles use it (`tools/bundle-pages.mts` `play-menu` for the map editor's plain-JS page). |
-| `index.ts` | The ROM side, pure: `writeStart`, `letStartSkipIntro`, `addCheatMenu`, `addHolds`, and `applyPlay`, which does what a pick asks. |
+| `index.ts` | The ROM side, pure: `writeStart`, `letStartSkipIntro`, `addCheatMenu`, `addHolds`, `addGod`, and `applyPlay`, which does what a pick asks. |
 | `asar.ts` | Node: the Asar export's Evermore side, names for addresses from `knowledge/routines` (`evermoreAsar`, `extrasText`). Builders tell their pieces (`notePiece`): `asar-export` skill. |
 | `headers.ts`, `asar/` | The Asar headers every Evermore patch includes and every builder assembles against (`evermoreHeader`): `evermore-ram.asm` (WRAM words, direct-page arguments, record structs), `evermore.asm` (ROM layout, tables, values, bits), `evermore-script.asm` (script command macros), after the platform's `snes.asm`. |
 | `script.ts` | Event-script commands as bytes and as the macro line the export shows (`writeWord`, `loadMap`, `end`, ...). |
-| `host.ts` | Node: reads the cheat menu and `holds.asm` and resolves their names; `withPlayMenu(rom, msg)` is what a host calls. |
+| `host.ts` | Node: reads the cheat menu, `holds.asm` and `god.asm` and resolves their names; `withPlayMenu(rom, msg)` is what a host calls. |
 | `holds.asm` | The held extras, set again every field frame. |
+| `god.asm` | God mode: the cheat menu's fill once a game. |
 | `cheat-menu/code/cheat_menu.asm` | The cheat menu (docs/open-evermore/cheat-menu.md), also an Open Evermore demo. |
 
 ## Starts
@@ -42,3 +43,12 @@ Every extra is off until picked (no cheat by default); the button keeps the last
   bit `$02` (invincible), `+$11` bit `$04` (no clip), and for the Atlas glitch the stat words `$0A3F/$0A41`,
   `$0A89/$0A8B`, `+$A0/+$A2` = `$EFFF` with `+$14` bit `$08` — the same holds as the emulator's CHEATS
   (`emulator/webview/bottom-bar/01b-cheats.js`). Every frame, because the game rebuilds them.
+- **God mode** (asked for 2026-12-17): every weapon owned at level 3, all 35 formulas known at level 9, every
+  ingredient, item, armour piece and trade good at its top, the 14 charms (not the 6 key items: story flags), 666,666
+  of each money, the Boy and the Dog at level 99 with full HP, and the Dog's attack level 3 (`$0B07` = `$0300`, charge
+  maximum `$0A9C` = `$0C00`, as its level-up at $8F:97C0 writes them). `god.asm` at $FF:F800, chained like the holds,
+  calls `cheat_god_mode` in `cheat_menu.asm`, which sets each category through the menu's own load and store (the same
+  as X on every page). It runs while the Boy is below level 99, so once a game: a new game or an older save; spent
+  money stays spent. Without the cheat menu picked, the menu's code is written without its L+R hook. Checked:
+  `tests/debugger/play-start.test.mts` (Brian's room; the Vanilla start fills during the intro, which then adds its
+  own 300 talons).

@@ -7,14 +7,19 @@ JOY1L = $004218             ; pad 1 as the auto-read left it, a word (JOY1L, JOY
 JOY2L = $00421A             ; pad 2, the same
 JOYSER_PAD1 = $0001         ; JOYSER0 read as a word: a pad is plugged into port 1
 JOYSER_PAD2 = $0100         ; ... into port 2
+; pads_both: branches to <skip> unless pads are plugged into both ports (a lone pad in port 2 is not a second player).
+; A 16 bits; reads JOYSER0 long, so any DB.
+macro pads_both(skip)
+    lda.l JOYSER0
+    and.w #JOYSER_PAD1|JOYSER_PAD2
+    cmp.w #JOYSER_PAD1|JOYSER_PAD2
+    bne <skip>
+endmacro
 ; pad2_read: <dest> = pad 2's auto-read word when pads are plugged into both ports, else 0 (a lone pad in port 2 is
 ; not a second player). A 16 bits, a DB that reaches <dest>; branches to <done>, which the caller puts right after.
 macro pad2_read(dest, done)
     stz.w <dest>
-    lda.l JOYSER0
-    and.w #JOYSER_PAD1|JOYSER_PAD2
-    cmp.w #JOYSER_PAD1|JOYSER_PAD2
-    bne <done>
+    %pads_both(<done>)
     lda.l JOY2L
     sta.w <dest>
 endmacro

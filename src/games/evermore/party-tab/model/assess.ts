@@ -30,8 +30,8 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
     const theDog = size === 2 && !dogs ? 1 : party.findIndex((m) => m.role === 'dog');
 
     if (!boys) add('problem', null, 'Nobody is the Boy. The scripts move the Boy and wait for him hundreds of times, so the story would stop.', 'docs/2p/features.md');
-    if (s.players > 1) add('code', null, 'Two players: the second joins and leaves with a button, both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera follows one of them, and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true, [
-        'Second player joins and leaves with a button',
+    if (s.players > 1) add('code', null, 'Two players: player 1 plays the Boy and player 2 the Dog from the start, each may hand the own character to the AI with a button; both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera follows one of them, and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true, [
+        'Player 1 the Boy, player 2 the Dog; a button hands yours to the AI and back',
         'Both walk, fight, open ring menus, open doors, and set off step-ons',
         'Camera follows one player; menus and text answer to whoever started them',
         s.leash ? 'Off-screen player walks back on their own' : 'Off-screen player keeps control, unseen',
@@ -139,7 +139,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
     const toAi = party.map((m, i) => (isHuman(s, i) ? BUTTONS.filter((b) => m.buttons[b] === 'ai').map(key) : []));
     if (toAi.some((x) => x.length)) {
         const same = toAi[0].join() === toAi[1]?.join(), who = same ? list(toAi[0]) : toAi.map((x, i) => (x.length ? `${list(x)} (player ${i + 1})` : '')).filter(Boolean).join(' and ');
-        add('code', same ? null : toAi[0].length ? 0 : 1, `${who} hands your character to the AI, which follows the other one and walks back to it like the game's partner; pressed again, you take it back. Nobody switches characters. Player 2 also joins with it. Alone, before player 2 joins, it switches characters as in the game.`, 'docs/2p/two-player-mode.md', s.players > 1);
+        add('code', same ? null : toAi[0].length ? 0 : 1, `${who} hands your character to the AI, which follows the other one and walks back to it like the game's partner; pressed again, you take it back. Nobody switches characters: player 1 plays the Boy and player 2 the Dog, both from the start. One of you always plays, so player 1's does nothing while the AI has the Dog.`, 'docs/2p/two-player-mode.md', s.players > 1);
     }
     const casters = party.filter((m, i) => isHuman(s, i) && m.rings.includes('alchemy')).length;
     if (casters > 1) add('code', null, `${casters} players can cast. Effects may overlap, but only one ring is open at a time: the game pauses while someone chooses.`, 'docs/2p/casting-and-targeting.md', s.players === 2);

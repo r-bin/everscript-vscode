@@ -31,7 +31,8 @@ async function main(): Promise<void> {
         runInThisContext(readFileSync(CORE, 'utf8'), { filename: CORE });
     });
     const word = (a: number): number => core.readMemory(a) | core.readMemory(a + 1) << 8;
-    const run = (frames: number, pad = 0) => { for (let i = 0; i < frames; i++) { core._setJoypadInput(pad); core._mainLoop(); } };
+    // Pad 2 is let go too: player 2 plays from the first field frame, so a button the last test left held would walk the Dog.
+    const run = (frames: number, pad = 0) => { for (let i = 0; i < frames; i++) { core._setJoypadInput(pad); core._setJoypadInput2(0); core._mainLoop(); } };
     const tap = (pad: number) => { run(6, pad); run(50); };
     const spot = (entity: number) => [word(0x7e0000 + entity + 0x1a), word(0x7e0000 + entity + 0x1c)];
     const boot = (setup: object, act: number, play?: object) => {
@@ -71,7 +72,10 @@ async function main(): Promise<void> {
     assert.notDeepStrictEqual(spot(BOY), back, 'Y leaves: the Boy walks again');
     console.log('  ✓ the cheat menu');
 
-    const creatures = PRESETS.find((p: { id: string }) => p.id === 'creatures').make();
+    // The creatures in one player's game, where the game's own Select hands over the Dog. (Two players: player 2 has it
+    // from the start, and Act 3's creature slides south from the start spot into the exit: docs/2p/progress.md.)
+    const creatures = vanillaSetup();
+    creatures.members[1].forms = PRESETS.find((p: { id: string }) => p.id === 'creatures').make().members[1].forms;
     for (let act = 1; act < 5; act++) {
         start(creatures, act);
         tap(MASK.select);
@@ -210,22 +214,21 @@ async function main(): Promise<void> {
 }
 
 type Deck = { core: any; word: (a: number) => number; start: (setup: object, act: number) => void };
-/** Two controllers: join, walk apart, each ring its own pad, swap, loot by the rule, leave. */
+/** Two controllers: player 2 plays from the start, walk apart, each ring its own pad, hand to the AI, loot by the rule. */
 function twoPlayers({ core, word, start }: Deck): void {
     const CTX = 0x7e0000 + TWO_PLAYERS_RAM.ctx, P2 = 0x7e0000 + TWO_PLAYERS_RAM.p2, UP = 0x0800;
     const run = (n: number, one = 0, two = 0) => { for (let i = 0; i < n; i++) { core._setJoypadInput(one); core._setJoypadInput2(two); core._mainLoop(); } };
     const x = (e: number) => word(0x7e0000 + e + 0x1a);
     const poke = (a: number, v: number) => { core._writeMemory(0x7e0000 + a, v & 0xff); core._writeMemory(0x7e0001 + a, v >> 8); };
-    const join = (button = MASK.select) => { run(5, 0, button); run(40); };
+    // Player 2 plays the Dog from the first field frame: nobody presses anything to join.
+    const join = () => assert.strictEqual(word(P2), DOG, 'player 2 plays the Dog from the start');
     const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
-    // Select takes the camera, and the partner steers the menu X opens; pad 2 comes in and leaves with Start (its AI button then).
+    // Select takes the camera, and the partner steers the menu X opens; pad 2 hands the Dog to the AI with Start (its AI button then).
     const camera = (s: { rules: object }) => { const out = withSelect(withRuleSet(s, 'custom'), 'camera'); out.rules.partner = 'handOver'; out.members[1].buttons.start = 'ai'; return out; };
-    const joinCamera = () => join(MASK.start);
+    const toAi2 = (button = MASK.select) => { run(5, 0, button); run(40); };
 
     start(preset('coop'), 1);
-    assert.strictEqual(word(P2), 0, 'the AI has the Dog until Select');
     join();
-    assert.strictEqual(word(P2), DOG, 'player 2 joins as the Dog');
     let boy = x(BOY), dog = x(DOG);
     run(16, LEFT, RIGHT);
     assert.ok(x(BOY) < boy && x(DOG) > dog, 'they walk apart at once');
@@ -239,7 +242,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     // The partner button: the partner's menu, with the partner's pad; inside it, back again.
     const OWNER = 0x7e05a7, ring = () => [word(OWNER), word(CTX)];
     start(camera(preset('coop')), 1);
-    joinCamera();
+    join();
     run(5, MASK.x); run(60);
     assert.deepStrictEqual(ring(), [DOG, 4], "player 1's X opens the Dog's menu for player 2");
     run(5, MASK.y); run(60);
@@ -248,8 +251,8 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual(ring(), [BOY, 2], "player 2's X hands over to the Boy's and player 1");
     run(5, MASK.y); run(80);
     assert.strictEqual(word(CTX), 0, 'closed');
-    joinCamera();
-    assert.strictEqual(word(P2), 0, 'a tap of its AI button leaves: no swap');
+    toAi2(MASK.start);
+    assert.strictEqual(word(P2), 0, 'a tap of its AI button hands the Dog to the AI: no swap');
     run(5, MASK.x); run(60);
     assert.deepStrictEqual([word(CTX), word(OWNER)], [0, DOG], "with the AI as the partner, X opens the partner's menu; alone, the game's own pad steers it");
     const partner = (rule: string, rings = 'role') => {
@@ -271,15 +274,15 @@ function twoPlayers({ core, word, start }: Deck): void {
     join();
     run(5, MASK.x); run(60); run(5, 0, MASK.x); run(60);
     assert.strictEqual(word(CTX), 0, 'Nothing: X is dead');
-    console.log('  ✓ two players: come in, walk, rings, leave');
+    console.log('  ✓ two players: both from the start, walk, rings, the AI');
 
-    // The Vanilla rule set, the least code: Select toggles each player's character and the AI, Start does nothing,
-    // X opens the partner's menu for the own pad, the camera follows player 1.
+    // The Vanilla rule set, the least code: player 1 the Boy, player 2 the Dog from the start; Select toggles the own
+    // character and the AI, nobody switches; Start does nothing; X opens the partner's menu for the own pad.
     start(withRuleSet(preset('coop'), 'vanilla'), 1);
-    run(5, 0, MASK.start); run(40);
-    assert.strictEqual(word(P2), 0, 'Vanilla: Start does not bring player 2 in');
-    join(MASK.select);
-    assert.strictEqual(word(P2), DOG, "Vanilla: player 2's Select does");
+    join();
+    assert.strictEqual(word(CONTROLLED), BOY, 'Vanilla: the camera with player 1');
+    run(5, MASK.start); run(5, 0, MASK.start); run(40);
+    assert.deepStrictEqual([word(P2), word(CONTROLLED)], [DOG, BOY], 'Vanilla: Start does nothing');
     run(5, MASK.x); run(60);
     assert.deepStrictEqual(ring(), [DOG, 2], "Vanilla: player 1's X opens the Dog's menu, steered by player 1");
     run(5, MASK.y); run(80);
@@ -296,8 +299,15 @@ function twoPlayers({ core, word, start }: Deck): void {
     run(5, MASK.select); run(60);
     assert.strictEqual(word(CONTROLLED), BOY, 'and the next takes him back');
     run(5, 0, MASK.select); run(60);
-    assert.strictEqual(word(P2), 0, "player 2's Select leaves at once: the AI has the Dog again");
+    assert.strictEqual(word(P2), 0, "player 2's Select hands the Dog to the AI at once");
     assert.strictEqual(word(CONTROLLED), BOY, 'camera stays on player 1');
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(CONTROLLED)], [0, BOY], "player 1's Select then switches nothing: one player always plays");
+    const dogFollows = x(DOG);
+    run(60, LEFT);
+    assert.ok(x(BOY) < dogFollows, 'player 1 walks the Boy on');
+    run(5, 0, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(CONTROLLED)], [DOG, BOY], "player 2's Select takes the Dog back");
     console.log('  ✓ two players: the Vanilla rule set');
 
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
@@ -340,7 +350,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     // Handed to the AI and put into the door's box: the AI sets nothing off, as in the game.
     start(preset('coop'), 2);
     join();
-    run(5, 0, MASK.select); run(20);
+    toAi2(); 
     assert.strictEqual(word(P2), 0, 'handed over at once');
     poke(DOG + 0x1a, 16); poke(DOG + 0x1c, 160);
     run(150);
@@ -363,7 +373,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     const along = () => (x(DOG) - word(0x7e2401)) << 16 >> 16;
     for (const leash of [false, true]) {
         start({ ...camera(preset('coop')), leash }, 2);
-        joinCamera();
+        join();
         let farthest = 0;
         for (let i = 0; i < 400; i++) { run(1, 0, RIGHT); farthest = Math.max(farthest, along()); }
         if (leash) { assert.ok(farthest < 290, `walked back (${farthest})`); continue; }
@@ -376,8 +386,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     // The Default rule set: Select hands the own character to the AI and takes it back; nobody switches.
     const AI1 = 0x7e0000 + TWO_PLAYERS_RAM.ai1;
     start(preset('coop'), 2);
-    run(5, 0, MASK.select); run(40);
-    assert.strictEqual(word(P2), DOG, "player 2's Select joins");
+    join();
     run(5, MASK.select); run(40);
     assert.deepStrictEqual([word(AI1), word(CONTROLLED), word(P2)], [1, DOG, DOG], "player 1's Select: the AI has the Boy, player 2 the camera");
     boy = x(BOY);
@@ -390,11 +399,11 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(AI1), 0, 'Select again takes him back');
     boy = x(BOY);
     run(40, LEFT);
-    assert.ok(x(BOY) < boy - 20, 'and player 1 walks him');
+    assert.ok(x(BOY) < boy - 20, `and player 1 walks him (${boy} → ${x(BOY)})`);
     assert.strictEqual(word(CONTROLLED), BOY, 'and the camera is back with player 1: nobody switched characters');
     run(5, MASK.select); run(40);
     run(5, 0, MASK.select); run(40);
-    assert.deepStrictEqual([word(P2), word(AI1), word(CONTROLLED)], [0, 0, BOY], 'player 2 leaves by Select: player 1 has the Boy back');
+    assert.deepStrictEqual([word(P2), word(AI1), word(CONTROLLED)], [0, 0, BOY], "player 2's Select hands the Dog to the AI: player 1 has the Boy back");
     console.log('  ✓ two players: Select hands the own character to the AI');
 
     // A gourd north of (392, 215) in the Act 1 room; what it gives are ingredients ($22FF, a byte each).
@@ -402,10 +411,10 @@ function twoPlayers({ core, word, start }: Deck): void {
     const loots = (rule: string, who: number, player: number) => {
         const s = preset('coop');
         s.rules.loot = rule;
+        // Player 1 on the Dog: the setup says so (FIRST_IS_DOG), as nobody switches characters; player 2 plays the Boy.
+        if ((who === DOG) !== (player === 2)) s.members.reverse();
         start(s, 1);
-        // Player 1 on the Dog: Select switches characters first, as in the game; player 2 then takes the Boy.
-        if ((who === DOG) !== (player === 2)) { run(5, MASK.select); run(40); }
-        join();
+        assert.strictEqual(word(P2), (who === DOG) !== (player === 2) ? BOY : DOG, 'player 2 plays from the start');
         const mine = (n: number, pad: number) => (player === 2 ? run(n, 0, pad) : run(n, pad));
         const lead = word(CONTROLLED), other = who === BOY ? DOG : BOY;
         poke(lead + 0x1a, lead === who ? 392 : 340); poke(lead + 0x1c, 215); run(150);
