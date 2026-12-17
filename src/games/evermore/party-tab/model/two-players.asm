@@ -31,7 +31,8 @@
 
 ; Core, no switch: the AI buttons' code (join, leave, hand-over to the AI, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
-; (stop_charging), the leader and the camera (hand-over, join, leave).
+; (stop_charging), the leader and the camera (hand-over, join, leave), and the companion's waypoint and the waypoint pool
+; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release).
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
 ; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words; a ring menu or full-screen redraw open during a join or leave
 ; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
