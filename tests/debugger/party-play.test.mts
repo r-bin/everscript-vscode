@@ -303,7 +303,13 @@ function twoPlayers({ core, word, start }: Deck): void {
     core._writeMemory(CONTROLLED, DOG & 0xff); core._writeMemory(CONTROLLED + 1, DOG >> 8); run(10);
     assert.strictEqual(word(CONTROLLED), BOY, 'the camera is back on the Boy as soon as both play (Camera: Boy)');
     run(3, LEFT); run(1); run(5, MASK.select); run(60);
-    assert.strictEqual(word(CONTROLLED), DOG, "a direction tapped and let go, then Select: the Boy goes to the AI, the camera to player 2");
+    assert.strictEqual(word(CONTROLLED), DOG, "a direction tapped and let go, then Select: the Boy goes to the AI, player 2 leads");
+    // Camera: Boy keeps the camera on the Boy while the AI has him: the Dog put far off does not pull it.
+    const CAMERA_X = 0x7e00bf, viewX = word(CAMERA_X), dogX = x(DOG);
+    assert.ok(Math.abs(x(BOY) - (viewX + 128)) < 96, `the camera is on the Boy (${viewX}, Boy ${x(BOY)})`);
+    poke(DOG + 0x1a, dogX + 300); run(10);
+    assert.ok(Math.abs(word(CAMERA_X) - viewX) < 8, `and stays with him while the Dog is 300 px away (${viewX} → ${word(CAMERA_X)})`);
+    poke(DOG + 0x1a, dogX); run(20);
     run(5, MASK.select); run(60);
     assert.strictEqual(word(CONTROLLED), BOY, 'and the next takes him back');
     run(3, 0, LEFT); run(1); run(1, 0, MASK.select); run(40);

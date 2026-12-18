@@ -139,8 +139,8 @@ export function rulesHtml(v: View): string {
             ['on', 'Walk back', 'AI walks the player back on screen'],
         ], s.leash ? 'on' : 'off', 'data-pty-leash') +
         ruleSegHtml('camera', 'Camera', 'Where the camera stays while both play', [
-            ['boy', 'Boy', "As in the game: back on player 1's character whenever both play (a button that takes the camera turns this off)"],
-            ['auto', 'Auto', 'Stays where a scene, a load or a hand-over put it'],
+            ['boy', 'Boy', "As in the game: on player 1's character, also while the AI walks it (a button that takes the camera turns this off)"],
+            ['auto', 'Auto', "Follows the leader: player 2's character while player 1 has handed the own to the AI; stays where a scene or a load put it"],
         ], s.camera, 'data-pty-camera') +
         (hasCustomBoyBody
             ? ruleSegHtml('speed', 'Body speed', 'Movement speed when wearing another body', (Object.keys(SPEEDS) as Speed[]).map((k) => [k, SPEEDS[k][0], SPEEDS[k][1]]), speed, 'data-pty-speed')

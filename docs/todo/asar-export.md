@@ -57,7 +57,7 @@ Review 6 (fresh reviewer): values 10/10, R 11/14 (R2 1, R4 1, R6 1). Open from i
   take the game's own placement signal, or document the heuristic and what it misses.
 - R4: the no-grow assert prints `$F00000`, not FOURTH_MB; name the camera-on-Dog sub-op entry ($8C:EF5C) and give
   conditional_setup_hook its real name (the ring-menu runner).
-- R6: camera_switch and stop_charging as game-layer routine macros; a platform `%push_db_of(label)`; the game layer
+- R6: make_leader and stop_charging as game-layer routine macros; a platform `%push_db_of(label)`; the game layer
   names this patch's RAM split (OUR_RAM / BODY_RAM, struct names) and should give only free ranges.
 - Small: room_enter stores after a game routine without `rep #$20`; Two.away has four explanations (one name);
   set_ctx's pha/pla; Asar prints `label_not_found 'actor'` before the OWN_SCRIPTS assert; a line that Two/Field

@@ -42,6 +42,7 @@ const WAS: Readonly<Record<number, string>> = {
     0x8cd01b: 'ldx.b RUN_INDEX : inx : inx',
     0x8cef34: 'lda.w LEADER : sta.b ARG',
     0x8cef3e: 'lda.w LEADER : beq expression_inactive_character+$B : eor.w #BOY : eor.w #DOG : sta.b ARG',
+    0x909eb5: 'lda.w Character.x,x : ldy.w Character.y,x',
     0x8eae59: 'lda.w RING_FLAGS : bit.w #RING_OPEN : bne ring_menu_check_companion_toggle+$29',
 };
 
@@ -176,6 +177,17 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: "The camera stays on player 1's character",
+        why: "The camera follows the leader, and the game's AI plays only the other character. When player 1 hands the own character "
+            + "to the AI while player 2 plays, player 2's must lead, so the camera would jump to it. With the camera on the Boy "
+            + '(CAMERA_BOY) it follows player 1\'s character instead, which the AI walks after the leader.',
+        hooks: [
+            { words: { why: "Where the field camera reads where the leader stands (the camera's second actor is untouched).", when: 'Every field frame that follows a character (no fixed scene camera).',
+                before: "The leader's place.", after: "Player 1's character's place while the AI has it and player 2 plays; otherwise the leader's." },
+              sites: [[0x909eb5, [0xbd, 0x1a, 0x00, 0xbc, 0x1c, 0x00], 'camera_target', (c) => [...jsl(c), ...nops(2)], 'CAMERA_BOY']] },
+        ],
+    },
+    {
         title: 'Someone else than the Boy loots',
         why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
             + 'and hold the Boy still while the text shows. With a loot rule other than the game\'s, the looter is whoever the '
@@ -262,7 +274,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     LAYOUT: "a pad's own button layout (LAYOUT) (0: the game's buttons on both pads)",
     LEASH: 'a player who leaves the screen is walked back by the AI (0: walks on unseen)',
     CAMERA: 'a button takes the camera to the own character (CAMERA_BUTTON) (0: the camera stays with player 1)',
-    CAMERA_BOY: "the camera goes back to player 1's character whenever both play, as in the game (0: it stays where a scene, a load or a hand-over put it; also off while a button takes the camera)",
+    CAMERA_BOY: "the camera stays on the Boy (player 1's), also while the AI walks him, and the Boy leads again whenever both play (0: it follows the leader, player 2's Dog while player 1 has handed the Boy to the AI)",
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
@@ -271,7 +283,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
 const ALWAYS = [
-    "Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. Each player moves their own character with their own pad; the camera stays with player 1 (until player 1's AI button hands the Boy to the AI: then it must go to player 2, as the leader is the one played). With the camera on the Boy (CAMERA_BOY, the game's) it is put back on player 1's character as soon as both play; without it, it stays where a load, a scene or a hand-over put it.",
+    "Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. Each player moves their own character with their own pad; the camera stays with player 1. When player 1's AI button hands the Boy to the AI, player 2's character must lead (the AI plays only the partner); with !CAMERA_BOY (the camera follows the Boy, the game's starting leader) it still follows him, and is put back on player 1's character as soon as both play; without it, it goes to the leader and stays where a load, a scene or a hand-over put it.",
     "Each AI button toggles (!AI_BUTTON_P1, !AI_BUTTON_P2): a press hands the own character to the AI, which follows the other as the game's partner does, the next takes it back. Each toggles only its own character, whatever the other does; both may be the AI's, then nobody plays and the camera stays. Player 1's button only ever takes back player 1's character: with player 2 out, pad 1 steers whoever has the camera, so both hand-overs move the camera to player 1's character first, and while a scene holds a character they do nothing.",
     "While the AI has player 2's Dog (player 1's is Field.ai1, player 2's Two.p2_ai), the game runs as with one player, except that Select does not switch.",
     "Both AI buttons act when their button is the only one down, as the game's matcher does: pressed with another button down, the press stays noted and counts as soon as the others are let go.",
@@ -285,6 +297,8 @@ const LIMITS = [
     'Nothing is saved: a new or a loaded game starts with both playing (the session start resets both; player 2 takes the Dog again on the first field frame). Neither a load nor a game over with two players has been played yet.',
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game.',
     "While a script waits (a text is open) the AI buttons are not read.",
+    "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up.",
+    "A room opens centred on the leader (player 2's): a door puts both on one spot, so the view does not move (measured, Act 2's door); an entrance that places them apart would pan once to the Boy (not seen).",
     "A player who is walking has to let go of every other button for the AI button to act.",
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) gives it to pad 1, as the game does.",

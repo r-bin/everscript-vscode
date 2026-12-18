@@ -20,7 +20,8 @@
 ;;   LAYOUT        a pad's buttons differ from the game's: translated before the control code
 ;;   LEASH         a player who leaves the screen walks back
 ;;   CAMERA        a button that takes the camera to the own character
-;;   CAMERA_BOY    the camera goes back to player 1's character whenever both play, as in the game
+;;   CAMERA_BOY    the camera stays on player 1's character: back to it whenever both play, as in the game, and on it
+;;                 while the AI walks it after player 2's
 ;;   PARTNER       the partner's ring button does something else than the game's (`PARTNER_RING`)
 ;;   LOOT          somebody else than the Boy loots (`LOOT_RULE`)
 ;;   TWO_BOYS      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
@@ -1207,7 +1208,7 @@ field_buttons:
     lda.w Two.p2
     beq pads_select
 if !CAMERA_BOY
-    jsr camera_boy
+    jsr p1_leads_again
 endif
 if !CAMERA
     lda.w Field.ai1           ; the AI has player 1's character: it cannot have the camera
@@ -1245,38 +1246,60 @@ if !CAMERA
 ; The camera, and with it the doors, go to the character Y. DB=7E.
 take_camera:
     ldx.w SELECT_SCRIPT ; a room may have put a script on Select: it runs instead
-    bmi camera_switch
+    bmi make_leader
     ldy.w LEADER
     lda.w Character.flags,y
     bit.w #CHAR_SCRIPTED
-    bne camera_kept
+    bne leader_kept
     jsl launch_trigger_script
     lda.w #NO_SCRIPT
     sta.w SELECT_SCRIPT
     rts
 endif
-; The camera to the character Y, unless a scene holds one of them. DB=7E.
-camera_switch:
+; Y becomes the leader, unless a scene holds a character: the doors and the AI follow it, and the camera too unless
+; camera_target (!CAMERA_BOY) keeps it on the Boy. The game's swap flashes the palette. DB=7E.
+make_leader:
     cpy.w LEADER
-    beq camera_kept
+    beq leader_kept
     lda.w Boy.flags
     ora.w Dog.flags
     bit.w #CHAR_SCRIPTED
-    bne camera_kept
+    bne leader_kept
     jsl character_swap_palette_flash_and_camera_retarget
     stz.w Two.ai_holds_p2      ; the new partner was the leader: the AI holds no waypoint of it to release
-camera_kept:
+leader_kept:
     rts
 
 
 if !CAMERA_BOY
-; Both play: the camera is player 1's character's again, as in the game (a scene holding a character refuses it). DB=7E.
-camera_boy:
-    lda.w Field.ai1     ; player 1 gave the own character to the AI: the camera is where the one who plays is
-    bne camera_boy_done
-    jmp p1_camera
-camera_boy_done:
+; Both play: player 1's character leads again, as in the game (after a scene or a load that left the Dog leading; a scene
+; holding a character refuses it). DB=7E.
+p1_leads_again:
+    lda.w Field.ai1     ; player 1 gave the own character to the AI: player 2's leads (camera_target keeps the camera on player 1's)
+    bne p1_leads_again_done
+    jmp p1_leads
+p1_leads_again_done:
     rts
+
+; Replaces `lda.w Character.x,x : ldy.w Character.y,x` at $90:9EB5, where the field camera reads where the leader (X)
+; stands (the camera's second actor after it is untouched). The character below is player 1's, fixed by the setup.
+; Player 1 handed the Boy to the AI while player 2 plays: the leader must be player 2's (the AI plays only the
+; partner), yet the camera stays on the Boy (player 1's), which the AI walks after player 2's. Otherwise the
+; leader, as in the game. DB=7E. Returns A = x, Y = y (the game's deadzone filter reads only those).
+camera_target:
+    lda.w Field.ai1
+    beq camera_target_found
+    lda.w Two.p2
+    beq camera_target_found ; nobody plays: the camera stays with the leader
+if !FIRST_IS_DOG
+    ldx.w #DOG
+else
+    ldx.w #BOY
+endif
+camera_target_found:
+    lda.w Character.x,x
+    ldy.w Character.y,x
+    rtl
 endif
 
 ; Player 2 takes the own character from the AI. DB=7E.
@@ -1313,7 +1336,7 @@ endif
     lda.w Field.ai1     ; player 1 gave the own character to the AI meanwhile: the camera goes to the one who plays
     beq takes_done
     ldy.w Two.p2
-    jsr camera_switch
+    jsr make_leader
 takes_done:
     rts
 
@@ -1361,7 +1384,7 @@ session_alone:
 ; does; nobody switches characters. Player 2's hands the Dog over and takes it back, player 1's the Boy, each
 ; independent of the other. DB=7E. Carry set: it acted.
 ;   player 2's, the AI has the Dog -> p2_takes  player 2's, playing   -> p2_to_ai (player 1's own not touched)
-;   player 1's                     -> hands the Boy over (the camera goes to player 2 when player 2 plays), or takes him back
+;   player 1's                     -> hands the Boy over (player 2's leads; the view goes with it unless !CAMERA_BOY), or takes him back
 ;   Neither looks at the other player: each toggles the own character at any time, when its button is the only one down (the game's
 ;   matcher rule): a press made with another button down stays noted and counts the moment the others are let go.
 ai_buttons:
@@ -1382,7 +1405,7 @@ ai_buttons:
 ai_two_to_ai:
     lda.w Field.ai1
     bne ai_two_hand         ; player 1 gave the own character to the AI: nobody plays, the camera stays
-    jsr p1_camera           ; alone, pad 1 steers whoever has the camera: it must be player 1's character
+    jsr p1_leads           ; alone, pad 1 steers whoever has the camera: it must be player 1's character
     bne ai_idle             ; refused (used up): a scene holds a character, and pad 1 would steer player 2's
 ai_two_hand:
     inc.w Two.p2_ai
@@ -1424,7 +1447,7 @@ ai_one_pressed:
     lda.w Two.p2
     beq ai_one_solo         ; player 2's Dog is the AI's: the camera stays, the Boy goes to the AI as he is
     tay
-    jsr camera_switch       ; the camera to player 2's character first; a held scene refuses it
+    jsr make_leader       ; player 2's leads first (the swap flashes the palette; with !CAMERA_BOY the view stays); a held scene refuses it
     lda.w LEADER
     cmp.w Two.p2
     bne ai_done
@@ -1440,7 +1463,7 @@ ai_one_hand:
     jsr stop_charging
     bra ai_acted
 ai_one_back:
-    jsr p1_camera           ; the camera back to player 1's (when both went to the AI it stayed on player 2's)
+    jsr p1_leads           ; the camera back to player 1's (when both went to the AI it stayed on player 2's)
     beq ai_one_taken
     ldx.w Two.p2
     beq ai_done             ; refused (alone): a scene holds a character, and pad 1 would steer player 2's
@@ -1451,15 +1474,15 @@ ai_acted:
     sec
     rts
 
-; The camera to player 1's character, unless a scene holds one. Returns Y = player 1's character, Z set when it has the camera.
-p1_camera:
+; Player 1's character leads, unless a scene holds one. Returns Y = player 1's character, Z set when it leads.
+p1_leads:
 if !FIRST_IS_DOG
     ldy.w #DOG
 else
     ldy.w #BOY
 endif
     phy
-    jsr camera_switch
+    jsr make_leader
     ply
     cpy.w LEADER
     rts
