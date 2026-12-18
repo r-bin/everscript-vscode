@@ -56,6 +56,11 @@ CHAR_SCRIPTED = $0020       ; a script holds the character: Select will not swit
 CHAR_NO_CLIP = $0400        ; walks through walls
 CHAR_BIT12 = $1000          ; +$10 bit 12: its meaning is not known yet
 CHAR_HELD = CHAR_BIT0|CHAR_SCRIPTED ; not free to walk into a step-on box
+
+; ---- PARTY_UNAVAILABLE's bits (evermore-ram.asm): a scene left the character out, and the HUD drops its box -----------
+; Ivor's kitchen holes into the Dog maze set the Boy's, the pyramid's split room $56 either (the compiler's FLAG.*_UNAVAILABLE).
+DOG_UNAVAILABLE = $0001
+BOY_UNAVAILABLE = $0002     ; the word's other bits are charms (knowledge CHARM_FLAGS), not ours
 CHAR_NOT_FREE = CHAR_HELD|CHAR_BIT12 ; not free to open a ring menu or be handed to the AI
 CHAR2_CHARGING = $0800      ; +$12: an attack is being charged
 PROTECT_ATLAS = $0008       ; +$14: the Atlas glitch's invincibility

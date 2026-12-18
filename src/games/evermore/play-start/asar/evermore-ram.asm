@@ -111,6 +111,7 @@ DOG_PTR = $0F40             ; DOG, kept where scripts read "the Dog" (`camera_on
 BOY = $4E89                 ; the Boy's character record (Boy.hp ...)
 DOG = $4F37                 ; the Dog's, $AE after it
 OTHER = BOY^DOG             ; eor a character with it to get the other one
+PARTY_UNAVAILABLE = $2261   ; a scene left a character out: its bits in evermore.asm (knowledge CHARM_FLAGS bits 0-1, the party split)
 
 ; A character record (knowledge ENTITY_PLAYER_BOY; the Dog's has the same layout). Character.x is the field's
 ; offset, for `lda.w Character.x,y` with Y = the record; Boy.x and Dog.x are the fields themselves.

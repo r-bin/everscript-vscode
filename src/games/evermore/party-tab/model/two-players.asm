@@ -34,6 +34,9 @@
 ;; characters) never runs; a room's Select script does, but only while player 2 is not playing.
 ;; While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: only player 2
 ;; plays it. A room's own Select script (SELECT_SCRIPT) never runs while both play, as both Selects are AI buttons.
+;; A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera,
+;; sets off no step-on box, and its player's AI button does nothing (player 2 cannot hand the Dog over while the Boy is
+;; out: the camera would have nobody to go to). With only the Dog in, pad 1 steers nothing unless player 2 handed it over.
 
 ; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
@@ -1036,10 +1039,10 @@ step_both:
     pha
     ldy.w #BOY
     ldx.w #FIELD_BOY
-    jsr step_character
+    jsr step_present
     ldy.w #DOG
     ldx.w #FIELD_DOG
-    jsr step_character
+    jsr step_present
     pla
     jsr set_ctx
     jsr latch_load
@@ -1059,6 +1062,12 @@ step_both:
 ;   5. start        a new box and (the leader, or armed): start its script as this player's (step_into);
 ;                   otherwise only remember it (step_latch), so it sets off after leaving it once
 ;   6. place        remember where it stands (step_place), for step 1 of the next frame
+step_present:           ; a character a scene left out sets off nothing where it was left (its latch: none)
+    jsr away
+    beq step_character
+    lda.w #NO_BOX
+    sta.w Field.latch,x
+    rts
 step_character:
     cpy.w LEADER
     beq step_plays
@@ -1205,6 +1214,7 @@ field_both:
 field_buttons:
     jsr ai_buttons
     bcs field_pads_done ; acted: the game's own Select must not see that press as well
+    jsr leader_present
     lda.w Two.p2
     beq pads_select
 if !CAMERA_BOY
@@ -1261,6 +1271,8 @@ endif
 make_leader:
     cpy.w LEADER
     beq leader_kept
+    jsr away
+    bne leader_kept     ; the camera never goes to a character a scene left out
     lda.w Boy.flags
     ora.w Dog.flags
     bit.w #CHAR_SCRIPTED
@@ -1291,11 +1303,9 @@ camera_target:
     beq camera_target_found
     lda.w Two.p2
     beq camera_target_found ; nobody plays: the camera stays with the leader
-if !FIRST_IS_DOG
-    ldx.w #DOG
-else
-    ldx.w #BOY
-endif
+    jsr p1_away
+    bne camera_target_found ; a scene left player 1's out: the leader, whom leader_present keeps in
+    tyx
 camera_target_found:
     lda.w Character.x,x
     ldy.w Character.y,x
@@ -1396,6 +1406,8 @@ ai_buttons:
     bne ai_one
     lda.l AI_BUTTON+AI_BUTTON_P2_OFFSET
     trb.w Two.unused2
+    jsr p2_away
+    bne ai_two_used         ; a scene left player 2's out: nothing to hand over (the press is used up)
     lda.w Two.p2
     bne ai_two_to_ai
     stz.w Two.p2_ai
@@ -1410,6 +1422,7 @@ ai_two_to_ai:
 ai_two_hand:
     inc.w Two.p2_ai
     jsr p2_to_ai
+ai_two_used:
     sec
     rts
 ai_one:
@@ -1442,6 +1455,8 @@ ai_one_both:
     lda.l AI_BUTTON
     trb.w Two.unused1
 ai_one_pressed:
+    jsr p1_away
+    bne ai_acted            ; a scene left player 1's out: nothing to hand over (the press is used up)
     lda.w Field.ai1
     bne ai_one_back
     lda.w Two.p2
@@ -1485,6 +1500,49 @@ endif
     jsr make_leader
     ply
     cpy.w LEADER
+    rts
+
+; Z clear (bne): the character Y is away, left out by a scene (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid; the HUD
+; drops its box). Keeps X and Y. DB=7E.
+away:
+    lda.w #DOG_UNAVAILABLE
+    cpy.w #DOG
+    beq away_test
+    lda.w #BOY_UNAVAILABLE
+away_test:
+    and.w PARTY_UNAVAILABLE
+    rts
+p1_away:                ; the same for player 1's character, Y = it
+if !FIRST_IS_DOG
+    ldy.w #DOG
+else
+    ldy.w #BOY
+endif
+    bra away
+p2_away:                ; ... player 2's
+if !FIRST_IS_DOG
+    ldy.w #BOY
+else
+    ldy.w #DOG
+endif
+    bra away
+
+; The camera is never with a character a scene left out: a leader that is away gives it to the other one, if that one
+; is in and no scene holds a character (make_leader). Whoever has the other one plays it, as ever; player 1's handed to
+; the AI comes back when it leads (p1_ai_tick). A safety net: the scenes' own swaps (opcode $98) do it first, this catches
+; what they leave (the game would swap back to the Boy at once: Camera: Boy, a load). Not with nobody joined. DB=7E.
+leader_present:
+    lda.w Two.p2        ; one player (nobody joined, or player 2 handed the own to the AI and the game's own rules run): the game's choice
+    ora.w Two.p2_ai
+    beq present_done
+    ldy.w LEADER        ; BOY or DOG: field_pads left on 0
+    jsr away
+    beq present_done
+    tya
+    eor.w #OTHER
+    tay
+    jmp make_leader
+present_done:
     rts
 
 ; Neither goes on charging an attack the other pad began.

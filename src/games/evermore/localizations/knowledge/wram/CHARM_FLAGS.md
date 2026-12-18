@@ -42,3 +42,8 @@ unfreeze the inactive character (`routines/ivor_dog_maze_hole_gate_72.md`); door
 the Boy back (`script-model/door-fixes.ts` `BOY_UNAVAILABLE`, measured on the Dog-maze exits). The door
 walk set it to fire the `0x72` holes #523–#531 (2026-12-07). Which reading the Barrier code agrees with
 is unchecked.
+
+Two more readers back the party-split reading: the compiler's RAM enum (`everscript` `02_ram.evs`:
+`DOG_UNAVAILABLE = <0x2261, 0x01>`, `BOY_UNAVAILABLE = <0x2261, 0x02>`), and the field HUD, which drops the Dog's
+box on bit 0 and the Boy's on bit 1 (`docs/disassembly/ui/field-hud.md`). The two-player mode keeps the camera off a
+character with its bit set (`PARTY_UNAVAILABLE` in `play-start/asar/evermore-ram.asm`, v0.582.0).

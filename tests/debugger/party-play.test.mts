@@ -334,6 +334,24 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual([word(P2), word(AI1V)], [DOG, 0], 'and player 2 takes the Dog back');
     console.log('  ✓ two players: the Vanilla rule set');
 
+    // A scene that leaves a character out (PARTY_UNAVAILABLE $2261: bit 1 the Boy, bit 0 the Dog; Ivor's maze, the
+    // pyramid): the camera is never with it, and its player's Select hands nothing over. Only the flag is set here.
+    const AWAY = 0x7e2261, away = (bits: number) => { core._writeMemory(AWAY, (core.readMemory(AWAY) & ~3) | bits); run(10); };
+    away(2);
+    assert.strictEqual(word(CONTROLLED), DOG, 'the Boy left out: the Dog leads, Camera: Boy notwithstanding');
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [0, DOG], "player 1's Select hands nobody over and leaves the camera");
+    away(0);
+    assert.strictEqual(word(CONTROLLED), BOY, 'the Boy back: the camera is back on him (Camera: Boy)');
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [1, DOG], 'the Boy to the AI: the Dog leads');
+    away(1);
+    assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [0, BOY], 'the Dog left out meanwhile: the Boy leads, and player 1 plays him again');
+    run(5, 0, MASK.select); run(60);
+    assert.strictEqual(word(P2), DOG, "player 2's Select hands nothing over");
+    away(0);
+    console.log('  ✓ two players: the camera never stays with a character a scene left out');
+
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
     // `opens` presses the ring button, `steers` chooses the spell.
     const casts = (rule: string, opens: number, steers: number, button: number) => {
