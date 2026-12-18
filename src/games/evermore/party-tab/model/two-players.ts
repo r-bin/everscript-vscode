@@ -127,8 +127,9 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         title: 'A script answers its own player',
         why: 'A text, a chest or a scene runs for many frames. The buttons it waits for must be those of the player who '
             + 'started it, even while the other player walks on, so the pads are switched around each script\'s turn. '
-            + 'Scripts also say "the active character" and mean the one the player moves, which in the game is always the '
-            + 'leader; with two players it is the character of the player the script belongs to.',
+            + 'Scripts also say "the active character", which in the game is always the leader. With two players it is '
+            + 'player 1\'s character whoever started the script, as if the game had been made for two: the Dog is "inactive". '
+            + 'Player 2\'s is "active" only when a scene left player 1\'s out, or while a scene put it in control.',
         hooks: [
             { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
                 before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back.' },
@@ -137,10 +138,10 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: "The room's state was reset.", after: 'Also: nobody acts, so the room\'s enter script answers to both pads; a player put into an area by the door waits until leaving it once, so nobody is thrown straight back.' },
               sites: [[0x908e90, [0x8b, 0x4b, 0xab, 0x22, 0x07, 0x85, 0x80], 'room_enter', (c) => [...jml(c), ...nops(3)], ROOM_ENTER]] },
             { words: { why: 'The script command that puts a character in control.', when: 'A scene hands control to the Boy or the Dog.',
-                before: 'The leader changed: the camera moved and the palette flashed.', after: 'The camera moves there; the script goes on as nobody\'s, so that "active" is the character it asked for.' },
+                before: 'The leader changed: the camera moved and the palette flashed.', after: 'The camera moves there; the character it asked for is "active" while it leads; the rest of the scene answers to both pads.' },
               sites: [[0x8ce5a5, [0xcd, 0x42, 0x0f, 0xf0, 0x04, ...jsl(0x8cf1a7)], 'script_control', (c) => [...jsl(c), ...nops(5)], 'OWN_SCRIPTS']] },
             { words: { why: 'The script values "active", "inactive" and "is the camera on the Dog".', when: 'A script reads one of them.',
-                before: 'Each answered by the leader.', after: 'Each answers by who acts: the script\'s player\'s character, or the leader when nobody acts.' },
+                before: 'Each answered by the leader.', after: 'With two players: player 1\'s character, or player 2\'s when a scene left player 1\'s out; the character a scene put in control while it leads; inside the loot scripts, who opened them. Alone, the leader.' },
               sites: [[0x8cef34, [0xad, 0x42, 0x0f, 0x85, 0x02], 'operand_active', (c) => [...jsl(c), 0xea], 'OWN_SCRIPTS'],
                   [0x8cef3e, [0xad, 0x42, 0x0f, 0xf0, 0x06, 0x49, 0x89, 0x4e, 0x49, 0x37, 0x4f, 0x85, 0x02], 'operand_inactive', (c) => [...jsl(c), 0x80, 0x07, ...nops(7)], 'OWN_SCRIPTS'],
                   [0x8cef5e, [0xad, 0x42, 0x0f, 0xcd, 0x40, 0x0f], 'operand_on_dog', (c) => [...jsl(c), ...nops(2)], 'OWN_SCRIPTS']] },
@@ -261,7 +262,7 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
 export const SWITCHES = [
     { id: 'CHARGE', about: "player 2's character charges past 100 % like the leader (0: it stops at 100 %, as the AI partner does)" },
     { id: 'OWN_RINGS', about: 'a ring menu answers only the pad that opened it (0: both pads steer it)' },
-    { id: 'OWN_SCRIPTS', about: 'a text, chest or scene answers the pad that started it, and its "active" character is that player\'s (0: both pads, the leader)' },
+    { id: 'OWN_SCRIPTS', about: 'a text, chest or scene answers the pad that started it, and its "active" character is player 1\'s while both are in (0: both pads, the leader)' },
     { id: 'ONE_AT_A_TIME', about: "a check or talk waits while the partner's own script holds the partner, so two such scripts never share their words (0: both start at once, as with the game's one player)" },
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;

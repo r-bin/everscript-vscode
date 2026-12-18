@@ -76,6 +76,8 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 - In a script test, place characters by writing `+$1A`/`+$1C` of `$7E:4E89` (Boy) and `$7E:4F37` (Dog), the camera's character first, and
   wait for the camera: with `leash` a player off screen is walked back by the AI and ignores its pad.
 - The build menu is shared (`../play-start`): a new start or extra goes there, never into this tab. Without a pick `buildPartyRom` starts in the act's own room (what party-play uses).
+- Any change of cycles in the patch moves the engine's spare-time work, so a walk can end on a wall a few pixels off. The AI
+  follows only once its leader is about 100 px away: walk paths that clear that with room to spare (party-play, Select hands over).
 - A Play start's "no damage" bit hides the party from Heal and Cure: clear `$0002` in `+$10` of both to test them.
 - Our snes9x core does not stop at a crash. Break on `$8C:E8BC`, `$80:885E`, `$80:885F`, or repeat it in MesenCE, which needs its
   second pad switched on (`reference-emulators` skill).

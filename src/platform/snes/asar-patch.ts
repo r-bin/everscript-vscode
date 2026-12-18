@@ -486,7 +486,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     }
     const files = kept.map((i) => i.file), grows = rom.length > base.length && !(base.length & 0xffff) && !(rom.length & 0xffff);
     top.push(`; Applies to an unchanged ${x.baseName} ROM, with Asar 1.9 and the include folder beside this file:`,
-        `;     asar ${standard ? '' : '--fix-checksum=off '}${stem}.asm rom.sfc`,
+        `;     asar --no-title-check ${standard ? '' : '--fix-checksum=off '}${stem}.asm rom.sfc    (the clean ROM's title fails Asar's title check)`,
         `; With the settings as exported it gives the same ROM as the build it was exported from, byte for byte. ${standard ? 'Asar writes the header checksum.' : 'The builder wrote the header checksum (last section).'}`,
         `; Hooks change the game's own code; everything they reach is new code or data in space the game leaves empty.`, '');
     if (settings.length) {

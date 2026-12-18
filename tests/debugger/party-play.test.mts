@@ -406,6 +406,17 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.ok(walks(LEFT) > 20, 'and walks it again');
     away(0);
     assert.strictEqual(word(CONTROLLED), BOY, 'the Boy back: his camera again');
+    // The Boy comes back while the AI still has the Dog: player 1's pad gets the Boy, never player 2's Dog.
+    away(2);
+    run(5, 0, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(CONTROLLED)], [0, DOG], 'only the Dog, handed over');
+    away(0);
+    assert.strictEqual(word(CONTROLLED), BOY, 'the Boy back while the AI has the Dog: the Boy leads');
+    const boyX = x(BOY);
+    run(30, RIGHT); run(10);
+    assert.ok(Math.abs(x(BOY) - boyX) > 10, `pad 1 walks the Boy (${boyX} → ${x(BOY)})`);
+    run(5, 0, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(CONTROLLED)], [DOG, BOY], 'player 2 takes the Dog back; the camera stays on the Boy');
     console.log('  ✓ two players: only the Dog in, handed to the AI: nobody plays it');
 
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
@@ -487,9 +498,12 @@ function twoPlayers({ core, word, start }: Deck): void {
     join();
     run(5, MASK.select); run(40);
     assert.deepStrictEqual([word(AI1), word(CONTROLLED), word(P2)], [1, DOG, DOG], "player 1's Select: the AI has the Boy, player 2 the camera");
+    // Right, down, right: the AI only follows once the Dog is about 100 px off, and a straight walk right ends on a
+    // wall near x 144 when a few cycles move the engine's spare-time work (any change of the patch can do that).
     boy = x(BOY);
-    run(120, 0, RIGHT); run(60);
-    assert.ok(x(BOY) > boy + 40, `the Boy follows the Dog (${boy} → ${x(BOY)})`);
+    const boyY = word(0x7e0000 + BOY + 0x1c);
+    run(80, 0, RIGHT); run(60, 0, 0x0400); run(60, 0, RIGHT); run(150);
+    assert.ok(x(BOY) - boy + Math.abs(word(0x7e0000 + BOY + 0x1c) - boyY) > 40, `the Boy follows the Dog (${boy} → ${x(BOY)})`);
     boy = x(BOY);
     run(60, LEFT);
     assert.ok(Math.abs(x(BOY) - boy) < 24, "player 1's pad does not move him");
