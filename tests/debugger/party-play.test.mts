@@ -295,6 +295,13 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(CONTROLLED), BOY, "player 1's Select with a direction held does nothing, as the game's own");
     run(5, 0, MASK.select | LEFT); run(40);
     assert.strictEqual(word(P2), DOG, "player 2's Select with a direction held does not leave");
+    // The game's matcher fires when the pad becomes Select alone: Select pressed on a held direction counts once it is let go.
+    run(3, LEFT); run(3, LEFT | MASK.select); run(5, MASK.select); run(60);
+    assert.strictEqual(word(AI1V), 1, "Select pressed while a direction is held, then the direction let go: the Boy goes to the AI");
+    run(5, MASK.select); run(60);
+    assert.strictEqual(word(AI1V), 0, 'and back');
+    core._writeMemory(CONTROLLED, DOG & 0xff); core._writeMemory(CONTROLLED + 1, DOG >> 8); run(10);
+    assert.strictEqual(word(CONTROLLED), BOY, 'the camera is back on the Boy as soon as both play (Camera: Boy)');
     run(3, LEFT); run(1); run(5, MASK.select); run(60);
     assert.strictEqual(word(CONTROLLED), DOG, "a direction tapped and let go, then Select: the Boy goes to the AI, the camera to player 2");
     run(5, MASK.select); run(60);

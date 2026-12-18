@@ -95,6 +95,9 @@ export const PARTNER_BUTTONS = {
     nothing: 'Nothing',
 } as const;
 export type PartnerButton = keyof typeof PARTNER_BUTTONS;
+/** Where the camera stays while both players play. */
+export const CAMERA_MODES = { boy: 'Boy', auto: 'Auto' } as const;
+export type CameraMode = keyof typeof CAMERA_MODES;
 export interface PartyRules { loot: Rule; rings: Rule; partner: PartnerButton }
 /** As in the game: the Boy loots, each opens the menu of the character played, and X opens the partner's, which the partner steers (the game has no partner to hand it to; alone with the AI it is the game's own). */
 export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'handOver' };
@@ -133,6 +136,8 @@ export interface PartySetup {
     rules: PartyRules;
     /** With two players: whoever leaves the screen walks back on their own, as the AI partner does. */
     leash: boolean;
+    /** With two players: `boy` (the game's) puts the camera back on player 1's character whenever both play; `auto` leaves it where a scene, a load or a hand-over put it. */
+    camera: CameraMode;
     /** The Boy in another body walks at that body's speed (its walk script's steps), not his own. */
     bodySpeed: boolean;
     /** With `bodySpeed`: he runs as much faster than that walk as the Boy runs faster than his own. False (purist): running moves him at the body's walk. */
@@ -194,6 +199,7 @@ const bare = (players: number, second: Member = member('dog', 1)): PartySetup =>
     members: [{ ...member('boy', 0), buttons: { ...buttonsFor(0), select: SELECT.vanilla } }, second.role === 'dog' && second.buttons.select === 'camera' ? { ...second, buttons: { ...second.buttons, select: SELECT.vanilla } } : second],
     rules: { ...VANILLA_RULES },
     leash: false,
+    camera: 'boy',
     bodySpeed: true,
     bodyRuns: true,
     boyColors: null,
@@ -222,6 +228,7 @@ const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySet
     ],
     rules: { ...(set === 'vanilla' ? VANILLA_RULES : RECOMMENDED_RULES) },
     leash: false,
+    camera: 'boy',
     boyOneBody: true,
     bodySpeed: true,
     bodyRuns: true,
@@ -242,6 +249,7 @@ const signature = (s: PartySetup): string => JSON.stringify({
         partner: s.rules.partner,
     },
     leash: s.leash,
+    camera: s.camera,
     boyOneBody: s.boyOneBody,
     bodySpeed: s.bodySpeed,
     bodyRuns: s.bodyRuns,
@@ -359,6 +367,7 @@ export function readSetup(raw: unknown): PartySetup {
             partner: Object.keys(PARTNER_BUTTONS).includes(String(rules.partner)) ? rules.partner as PartnerButton : VANILLA_RULES.partner,
         },
         leash: r.leash === true,
+        camera: r.camera === 'auto' ? 'auto' : 'boy',
         boyOneBody,
         bodySpeed: r.bodySpeed !== false,
         bodyRuns: r.bodyRuns !== false,

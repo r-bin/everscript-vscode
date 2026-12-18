@@ -38,7 +38,7 @@ the three reasons above ([Hooks](#hooks)).
 |---|---|---|
 | Both | Power-on, a new or a loaded game | Player 1 plays the Boy and player 2 the Dog, from the first field frame on (the setup may swap them: `FIRST_IS_DOG`) |
 | Player 2 | Select (both rule sets) | Hands the Dog to the AI and takes it back: a press toggles, so the AI's own leash takes over as in the game |
-| Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back, at any time (a direction held or not, whatever player 2 does); the camera goes to player 2 meanwhile if player 2 plays. Neither Select looks at the other player (v0.579.0) |
+| Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back, at any time, whatever player 2 does, when Select is the only button down (the game's matcher rule, below); the camera goes to player 2 meanwhile if player 2 plays. Neither Select looks at the other player (v0.579.0) |
 | Either | Start | Nothing on the field, as in the game |
 | Either | The other buttons | As in the game, for the own character |
 
@@ -107,6 +107,10 @@ Two boys, ring menus by role: both have the Boy's menus, so a handed-over menu i
 **Who starts it, steers it.** A menu, text or scene answers only to the player who opened it or set it off. Only X with *Partner
 steers* hands over. A room's enter script is nobody's: both pads answer.
 
+### The camera
+
+The camera follows the leader (`LEADER`), so the played character it follows must be the leader: when player 1 hands the Boy to the AI the Dog has to lead, forced. The *Camera* setting (v0.580.0, `camera` in the setup, part `CAMERA_BOY`) says what happens otherwise: `boy` (the default, the game's) puts the camera back on player 1's character on any field frame where both play (after a load or a scene that left the Dog leading; a scene holding a character refuses the swap); `auto` leaves it where a scene, a load or a hand-over put it. A button that takes the camera (`CAMERA`) turns `boy` off, as it would be undone at once. Checked in `party-play` (Dog forced to lead, Boy again within 10 frames); Dog-only parts of the game with `boy` on are not played.
+
 ### Doors and step-on areas
 
 Both players open doors and set off what they walk into, wherever the camera is; the script then means that player's character by
@@ -127,7 +131,7 @@ removed it (owner: no special code). Measured, Act 2's start, walk right then Se
 −4 −21 px over the next 90 frames in 1P (player switching to the Boy), +20 +39 +37 +17 0 −19 in 2P (player 2 leaving). In 1P the
 game's matcher reads Select alone (pressed while a direction is still held it switches nothing); v0.577.1 copied that, and
 v0.579.0 first dropped it, then (same day) restored it: the owner's rule is that Select works only with no other button down, as
-in the game. Walk-on measured: after the Dog's AI has run once (state `$0B` before, `$0D` after) the 2P Dog walks on like the 1P one;
+in the game. The game's matcher fires whenever the pad *becomes* exactly Select, so Select pressed on a held direction counts the moment the direction is let go, and a quick tap of a direction then Select works: v0.580.0 copies that (a press made with another button down stays noted, as `unused` keeps it while held, and acts when the others are let go); v0.579.1 used the press up at once, so the player had to let go and press again about half a second later. Walk-on measured: after the Dog's AI has run once (state `$0B` before, `$0D` after) the 2P Dog walks on like the 1P one;
 on the first toggle after the start his state is still 0 (he never ran the AI), so he stands. Scenes (opcode `$98`) that give control to the Dog while player 2
 has handed it to the AI are ignored: only player 2 plays the Dog.
 

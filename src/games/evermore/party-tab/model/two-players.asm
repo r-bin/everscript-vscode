@@ -20,14 +20,16 @@
 ;;   LAYOUT        a pad's buttons differ from the game's: translated before the control code
 ;;   LEASH         a player who leaves the screen walks back
 ;;   CAMERA        a button that takes the camera to the own character
+;;   CAMERA_BOY    the camera goes back to player 1's character whenever both play, as in the game
 ;;   PARTNER       the partner's ring button does something else than the game's (`PARTNER_RING`)
 ;;   LOOT          somebody else than the Boy loots (`LOOT_RULE`)
 ;;   TWO_BOYS      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
 ;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 the Boy
 ;; Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. The AI
 ;; buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's hands the Dog to the AI and takes it
-;; back, a tap of player 1's does the same with the Boy; neither looks at the other player or at a held direction (a
-;; direction held when handing over: the AI's own idle walk goes on, no code of ours). The game's own Select (switch
+;; back, a tap of player 1's does the same with the Boy; neither looks at the other player. Each acts when its button is the
+;; only one down, as the game's matcher does (a direction held when handing over: the AI's own idle walk goes on, no
+;; code of ours). The game's own Select (switch
 ;; characters) never runs; a room's Select script does, but only while player 2 is not playing.
 ;; While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: only player 2
 ;; plays it. A room's own Select script (SELECT_SCRIPT) never runs while both play, as both Selects are AI buttons.
@@ -1204,6 +1206,9 @@ field_buttons:
     bcs field_pads_done ; acted: the game's own Select must not see that press as well
     lda.w Two.p2
     beq pads_select
+if !CAMERA_BOY
+    jsr camera_boy
+endif
 if !CAMERA
     lda.w Field.ai1           ; the AI has player 1's character: it cannot have the camera
     bne camera_two
@@ -1263,6 +1268,19 @@ camera_switch:
 camera_kept:
     rts
 
+
+if !CAMERA_BOY
+; Both play: the camera is player 1's character's again, as in the game (a scene holding a character refuses it). DB=7E.
+camera_boy:
+    lda.w Field.ai1     ; player 1 gave the own character to the AI: the camera is where the one who plays is
+    bne camera_boy_done
+    lda.w Two.p2
+    eor.w #OTHER
+    tay
+    jsr camera_switch
+camera_boy_done:
+    rts
+endif
 
 ; Player 2 takes the own character from the AI. DB=7E.
 p2_takes:
@@ -1354,15 +1372,17 @@ session_alone:
 ; independent of the other. DB=7E. Carry set: it acted.
 ;   player 2's, the AI has the Dog -> p2_takes  player 2's, playing   -> p2_to_ai (the Boy back to player 1 too)
 ;   player 1's                     -> hands the Boy over (the camera goes to player 2 when player 2 plays), or takes him back
-;   Neither looks at the other player or at a direction held: each toggles the own character at any time.
+;   Neither looks at the other player: each toggles the own character at any time, when its button is the only one down (the game's
+;   matcher rule): a press made with another button down stays noted and counts the moment the others are let go.
 ai_buttons:
     lda.w Two.unused2
     and.l AI_BUTTON+AI_BUTTON_P2_OFFSET
     beq ai_one
-    trb.w Two.unused2
-    lda.w Two.held2         ; another button held: the press is used up and nothing happens, as in the game's matcher
-    and.w #PAD_DPAD
+    lda.w Two.held2         ; as the game's matcher: it fires when the pad is Select alone. Another button down keeps the press
+    eor.l AI_BUTTON+AI_BUTTON_P2_OFFSET ; noted (not used up): letting the others go then counts, so Select first, then left released, works
     bne ai_one
+    lda.l AI_BUTTON+AI_BUTTON_P2_OFFSET
+    trb.w Two.unused2
     lda.w Two.p2
     bne ai_two_to_ai
     stz.w Two.p2_ai
@@ -1378,25 +1398,30 @@ ai_one:
     lda.w Two.p2
     bne ai_one_both
     lda.w Two.p2_ai
-    beq ai_done             ; one pad: no second player, the game's own Select
+    beq ai_idle             ; one pad: no second player, the game's own Select
                             ; player 2 gave the Dog to the AI: the game's words are player 1's pad (Two.unused1 is kept only while player 2 plays)
 ai_one_game_pad:
     lda.w PAD_UNUSED
     and.l AI_BUTTON
-    beq ai_done
+    beq ai_idle
+    lda.w PAD_HELD          ; Select alone, see player 2's
+    eor.l AI_BUTTON
+    bne ai_idle
+    lda.l AI_BUTTON
     trb.w PAD_UNUSED
-    lda.w PAD_HELD
-    and.w #PAD_DPAD
-    bne ai_done
     bra ai_one_pressed
+ai_idle:                    ; another button is down too: nothing acts yet
+    clc
+    rts
 ai_one_both:
     lda.w Two.unused1
     and.l AI_BUTTON
-    beq ai_done
-    trb.w Two.unused1
+    beq ai_idle
     lda.w Two.held1
-    and.w #PAD_DPAD
-    bne ai_done
+    eor.l AI_BUTTON
+    bne ai_idle
+    lda.l AI_BUTTON
+    trb.w Two.unused1
 ai_one_pressed:
     lda.w Field.ai1
     bne ai_one_back

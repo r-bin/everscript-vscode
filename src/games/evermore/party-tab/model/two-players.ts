@@ -254,7 +254,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -262,6 +262,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     LAYOUT: "a pad's own button layout (LAYOUT) (0: the game's buttons on both pads)",
     LEASH: 'a player who leaves the screen is walked back by the AI (0: walks on unseen)',
     CAMERA: 'a button takes the camera to the own character (CAMERA_BUTTON) (0: the camera stays with player 1)',
+    CAMERA_BOY: "the camera goes back to player 1's character whenever both play, as in the game (0: it stays where a scene, a load or a hand-over put it; also off while a button takes the camera)",
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
@@ -270,10 +271,10 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
 const ALWAYS = [
-    "Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. Each player moves their own character with their own pad; the camera stays with player 1 (until player 1's AI button hands the Boy to the AI: then it goes to player 2). Taking the Dog does not move the camera: if the Dog leads then (a load, a scene), it stays on the Dog until the next hand-over.",
+    "Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. Each player moves their own character with their own pad; the camera stays with player 1 (until player 1's AI button hands the Boy to the AI: then it must go to player 2, as the leader is the one played). With the camera on the Boy (CAMERA_BOY, the game's) it is put back on player 1's character as soon as both play; without it, it stays where a load, a scene or a hand-over put it.",
     "Each AI button toggles (!AI_BUTTON_P1, !AI_BUTTON_P2): a press hands the own character to the AI, which follows the other as the game's partner does, the next takes it back. One player always plays: player 1's does nothing while the AI has player 2's character, and player 2's taking it to the AI gives player 1 the own back.",
     "While the AI has player 2's Dog (player 1's is Field.ai1, player 2's Two.p2_ai), the game runs as with one player, except that Select does not switch.",
-    "Both AI buttons read Select alone, as the game's own Select does: pressed while a direction is held, it does nothing (the press is used up).",
+    "Both AI buttons act when their button is the only one down, as the game's matcher does: pressed with another button down, the press stays noted and counts as soon as the others are let go.",
     "Select never switches characters: the game's matcher runs only for a room's own Select script, and only while player 2 is not playing.",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
     'A charge the other pad began stops when a character changes hands (either player presses the AI button).',
@@ -284,7 +285,7 @@ const LIMITS = [
     'Nothing is saved: a new or a loaded game starts with both playing (the session start resets both; player 2 takes the Dog again on the first field frame). Neither a load nor a game over with two players has been played yet.',
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game.',
     "While a script waits (a text is open) the AI buttons are not read.",
-    "A player who is walking has to let go of the direction to press the AI button.",
+    "A player who is walking has to let go of every other button for the AI button to act.",
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) gives it to pad 1, as the game does.",
     "A room's own Select script (SELECT_SCRIPT) never runs while both play: both Selects are AI buttons.",
@@ -306,6 +307,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['LAYOUT', t.LAYOUT_CHANGED.some(Boolean)],
         ['LEASH', setup.leash],
         ['CAMERA', t.CAMERA_BUTTON.some(Boolean)],
+        ['CAMERA_BOY', setup.camera === 'boy' && !t.CAMERA_BUTTON.some(Boolean)],
         ['PARTNER', setup.rules.partner !== 'steer'],
         ['LOOT', loot],
         ['TWO_BOYS', loot && looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms)],

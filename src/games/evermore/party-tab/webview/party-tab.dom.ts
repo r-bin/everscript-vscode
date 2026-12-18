@@ -312,7 +312,8 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             const k: keyof PartyRules = d.ptyRuleLoot ? 'loot' : 'rings';
             Object.assign(v.setup.rules, { [k]: d.ptyRuleLoot ?? d.ptyRuleRings });
             changed();
-        } else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
+        } else if (d.ptyCamera) { v.setup.camera = d.ptyCamera === 'auto' ? 'auto' : 'boy'; changed(); }
+        else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
         else if (d.ptyOneBody) { v.setup = withBoyOneBody(v.setup, d.ptyOneBody === 'on', v.act); changed(); }
         else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed !== 'boy'; v.setup.bodyRuns = d.ptySpeed !== 'walk'; changed(); }
         else if (d.ptyMember) {
@@ -366,6 +367,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             const next = p.make();
             next.rules = { ...was.rules };
             next.leash = was.leash;
+            next.camera = was.camera;
             next.boyOneBody = was.boyOneBody;
             next.customPicked = was.customPicked;
             next.bodySpeed = was.bodySpeed;
