@@ -139,7 +139,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
     const toAi = party.map((m, i) => (isHuman(s, i) ? BUTTONS.filter((b) => m.buttons[b] === 'ai').map(key) : []));
     if (toAi.some((x) => x.length)) {
         const same = toAi[0].join() === toAi[1]?.join(), who = same ? list(toAi[0]) : toAi.map((x, i) => (x.length ? `${list(x)} (player ${i + 1})` : '')).filter(Boolean).join(' and ');
-        add('code', same ? null : toAi[0].length ? 0 : 1, `${who} hands your character to the AI, which follows the other one and walks back to it like the game's partner; pressed again, you take it back. Nobody switches characters: player 1 plays the Boy and player 2 the Dog, both from the start. One of you always plays, so player 1's does nothing while the AI has the Dog.`, 'docs/2p/two-player-mode.md', s.players > 1);
+        add('code', same ? null : toAi[0].length ? 0 : 1, `${who} hands your character to the AI, which follows the other one and walks back to it like the game's partner; pressed again, you take it back. Nobody switches characters: player 1 plays the Boy and player 2 the Dog, both from the start. Each toggles only your own character, also while the AI has the other; player 1 only ever gets the Boy back.`, 'docs/2p/two-player-mode.md', s.players > 1);
     }
     const casters = party.filter((m, i) => isHuman(s, i) && m.rings.includes('alchemy')).length;
     if (casters > 1) add('code', null, `${casters} players can cast. Effects may overlap, but only one ring is open at a time: the game pauses while someone chooses.`, 'docs/2p/casting-and-targeting.md', s.players === 2);

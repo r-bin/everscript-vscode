@@ -38,7 +38,7 @@ the three reasons above ([Hooks](#hooks)).
 |---|---|---|
 | Both | Power-on, a new or a loaded game | Player 1 plays the Boy and player 2 the Dog, from the first field frame on (the setup may swap them: `FIRST_IS_DOG`) |
 | Player 2 | Select (both rule sets) | Hands the Dog to the AI and takes it back: a press toggles, so the AI's own leash takes over as in the game |
-| Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back, at any time, whatever player 2 does, when Select is the only button down (the game's matcher rule, below); the camera goes to player 2 meanwhile if player 2 plays. Neither Select looks at the other player (v0.579.0) |
+| Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back, at any time, whatever player 2 does, when Select is the only button down (the game's matcher rule, below); the camera goes to player 2 meanwhile if player 2 plays. Neither Select looks at the other player (v0.579.0). Player 1 only ever takes back the Boy, never the Dog: with player 2 out, pad 1 steers whoever has the camera, so both hand-overs bring the camera to player 1's character first (`p1_camera`) and a scene holding it refuses them (v0.580.1: player 1's Select, player 2's, player 1's again used to give player 1 the Dog) |
 | Either | Start | Nothing on the field, as in the game |
 | Either | The other buttons | As in the game, for the own character |
 

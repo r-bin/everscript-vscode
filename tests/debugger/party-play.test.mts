@@ -316,6 +316,16 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual([word(P2), word(AI1V), word(CONTROLLED)], [DOG, 1, DOG], "player 2 takes the Dog back: player 1's Boy stays with the AI, the camera goes to player 2");
     run(5, MASK.select); run(60);
     assert.deepStrictEqual([word(P2), word(AI1V), word(CONTROLLED)], [DOG, 0, BOY], "player 1 takes the Boy back");
+    // Player 1 first, then player 2: the camera went to the Dog and stayed there. Player 1's Select must bring back the Boy, never the Dog.
+    run(5, MASK.select); run(60); run(5, 0, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(AI1V)], [0, 1], 'both handed over: the AI has both');
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(AI1V), word(CONTROLLED)], [0, 0, BOY], "player 1's Select takes the Boy, not the Dog that had the camera");
+    const boyAt = x(BOY);
+    run(30, LEFT);
+    assert.ok(x(BOY) < boyAt, 'pad 1 walks the Boy');
+    run(5, 0, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(AI1V)], [DOG, 0], 'and player 2 takes the Dog back');
     console.log('  ✓ two players: the Vanilla rule set');
 
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
