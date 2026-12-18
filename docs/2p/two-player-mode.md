@@ -65,7 +65,7 @@ the chime on join, swap and leave was dropped (v0.575.0).
 |---|---|
 | `CHARGE` (player 2 charges past 100 %; `$8F:CC77`) | Player 2's character stops at 100 %, as the AI partner does |
 | `OWN_RINGS` (a ring menu answers its opener; `$8E:A091`) | Both pads steer an open menu |
-| `OWN_SCRIPTS` (a script answers its starter, and *active* is that player's; `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
+| `OWN_SCRIPTS` (a script answers its starter; *active* is player 1's character, see [Who is active](#who-is-active); `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
 | `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game |
 | `P2_STEP_ON` (player 2 opens doors and step-on areas; `$8F:B06D`, `$8C:D05C`, `$8F:AD10`; needs `OWN_SCRIPTS`) | Only the leader, as in the game |
 
@@ -113,10 +113,29 @@ The game's camera follows the leader (`LEADER`), and the game's AI plays only th
 
 **A character a scene left out never has the camera** (v0.582.0, owner: "camera can never be with an inactive player"). Ivor's Dog maze and the pyramid set `PARTY_UNAVAILABLE` (`$2261`: bit 0 the Dog, bit 1 the Boy, the bits the HUD drops a box on). Every leader change goes through `make_leader`, which now refuses an away character, so *Camera: Boy*, the AI buttons and the camera button cannot pick one; `camera_target` falls back to the leader when player 1's is away; and on each field frame `leader_present` hands the camera to the other character when the leader is away (unless a scene holds one). An AI button whose own character is away does nothing, and an away character sets off no step-on box where it was left. All of this is off while nobody joined (one pad: the game's own rules). With only the Dog in, player 2 plays it and pad 1 has nothing to steer; with player 2's Dog handed to the AI, pad 1 steers it, as with one player. With only the Boy in, a Boy handed to the AI comes back to player 1 the moment he leads (`p1_ai_tick`). Checked in `party-play` by setting the bits by hand; the real scenes (the Ivor kitchen hole, the pyramid's split rooms) are not played yet.
 
+### Who is active
+
+Vanilla, as if the game had been made for two (owner, v0.583.0). Who plays a character, or hands it to the AI, never changes
+which one is *active* or has the camera:
+
+| Who is in | *active* and the camera | *inactive* |
+|---|---|---|
+| The Boy and the Dog | The Boy (player 1's character) | The Dog, whoever started the script |
+| Only the Boy | The Boy | |
+| Only the Dog (a scene left the Boy out, `BOY_UNAVAILABLE`) | The Dog | |
+| Nobody plays (both handed to the AI) | As above: a script always needs an *active* | |
+
+Two exceptions keep the game's own scenes and rules whole. A character a scene puts in control (opcode `$98`,
+`Two.scene_lead`) is *active* while it leads, so the scene's closing `player_control(inactive())` gives control back. And the
+loot scripts (`$92:A44C`–`A4E0`: sniff spots, gourds, chests) ask who opened them, so the game's own "is it the Boy?" decides
+who may loot: player 2's Dog sniffs and cannot open a gourd, as the Dog in vanilla. With only the Dog in and player 2 handing it to
+the AI, nobody plays: it keeps the camera and stands, pad 1 steers nothing, and player 2's AI button takes it back. Custom setups
+can still give a button the camera (`CAMERA`, e.g. Start): the camera goes to that player's character, never to one left out.
+
 ### Doors and step-on areas
 
-Both players open doors and set off what they walk into, wherever the camera is; the script then means that player's character by
-*active*. A character the AI plays sets off nothing, as in the game.
+Both players open doors and set off what they walk into, wherever the camera is; the script answers that player's pad, and
+its *active* is the Boy all the same ([Who is active](#who-is-active)). A character the AI plays sets off nothing, as in the game.
 
 - Nobody is thrown back through a door: whoever does not have the camera and is put into an area by a script (more than 32 px in
   one frame) or joins while standing in it, sets it off only after leaving it once.
@@ -228,12 +247,12 @@ character, wherever the camera is.
 | `$8C:CF44` | The allocator marks slot X as running | Marks it | Notes who started it |
 | `$8C:D011`, `$8C:D01B` | The scheduler: before and after one script's turn | Every script reads pad 1 | The pads are switched around the turn |
 
-**Scripts ask about the right character.** "The active character" was the leader; now it is the script's player's.
+**Scripts ask about the right character.** "The active character" was the leader; now it follows [Who is active](#who-is-active).
 
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8C:E5A5` | Opcode `$98` gives control to a character | The leader changes | The camera moves; the script goes on as nobody's |
-| `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E` | Script operands *active*, *inactive*, *camera on the Dog* | Answer by the leader | Answer for who acts |
+| `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E` | Script operands *active*, *inactive*, *camera on the Dog* | Answer by the leader | Answer by [Who is active](#who-is-active) (`script_active`) |
 
 **The partner's ring button inside an open menu** (`PARTNER`). X changes to the other character's menu, as the rule allows.
 

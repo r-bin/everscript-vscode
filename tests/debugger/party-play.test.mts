@@ -13,6 +13,8 @@ const { busU16 } = require('../../dist/platform');
 const { PRESETS, vanillaSetup, withRuleSet, withSelect } = require('../../dist/games/evermore/party-tab/model/setup');
 const { walkStep } = require('../../dist/games/evermore/party-tab/model/boy-body');
 const { TWO_PLAYERS_RAM } = require('../../dist/games/evermore/party-tab/model/two-players');
+const { SnesBus } = require('../../dist/platform/snes/snes-bus');
+const { Cpu65816 } = require('../../dist/platform/snes/cpu65816');
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 const { buildPartyRom, MASK, STARTS } = require('../../dist/games/evermore/party-tab/model/rom');
 const { cheatMenu } = require('../../dist/games/evermore/play-start/host');
@@ -20,6 +22,8 @@ const { cheatMenu } = require('../../dist/games/evermore/play-start/host');
 const CORE = join(import.meta.dirname, '../../src/core/emulator/core/snes9x2005-wasm/snes9x_2005.js');
 /** A creature that stands still in its attack. */
 const STILL = 60;
+/** The ROM the last boot played: the operand hooks are run from it on the interpreter. */
+let built = new Uint8Array(0);
 const RIGHT = 0x0100, LEFT = 0x0200, ROOM = 0x7e0adb, CONTROLLED = 0x7e0f42, RING = 0x7e05a9, BOY = 0x4e89, DOG = 0x4f37;
 
 async function main(): Promise<void> {
@@ -37,6 +41,7 @@ async function main(): Promise<void> {
     const spot = (entity: number) => [word(0x7e0000 + entity + 0x1a), word(0x7e0000 + entity + 0x1c)];
     const boot = (setup: object, act: number, play?: object) => {
         const { rom } = buildPartyRom(vanilla, setup, act, ASM, play), p = core._my_malloc(rom.length);
+        built = rom;
         g.HEAPU8.set(rom, p); core._startWithRom(p, rom.length, 44100); core._my_free(p);
         run(820);
     };
@@ -351,6 +356,57 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.strictEqual(word(P2), DOG, "player 2's Select hands nothing over");
     away(0);
     console.log('  ✓ two players: the camera never stays with a character a scene left out');
+
+    // Everscript's `active`: player 1's character while both are in, whoever started the script; player 2's only when a scene
+    // left player 1's out, or while a scene put it in control (opcode $98). The three operand hooks are run on the
+    // interpreter, on this frame's WRAM: active, inactive, and whether `camera_on_dog` holds.
+    const SCENE_LEAD = 0x7e0000 + TWO_PLAYERS_RAM.sceneLead;
+    const seen = (): [number, number, boolean] => {
+        const bus = new SnesBus(built);
+        for (let a = 0; a < 0x20000; a++) bus.wram[a] = core.readMemory(0x7e0000 + a);
+        const ask = (site: number) => {
+            const cpu = new Cpu65816(bus), to = bus.read(site + 1) | bus.read(site + 2) << 8 | bus.read(site + 3) << 16;
+            assert.strictEqual(bus.read(site), 0x22, `a jsl at $${site.toString(16)}`);
+            Object.assign(cpu, { a: 0, x: 0, y: 0, s: 0x1ff0, d: 0, db: 0x7e, p: 0x04 });
+            cpu.call(to);
+            return { arg: bus.wram[2] | bus.wram[3] << 8, z: (cpu.p & 2) !== 0 };
+        };
+        return [ask(0x8cef34).arg, ask(0x8cef3e).arg, ask(0x8cef5e).z];
+    };
+    assert.deepStrictEqual(seen(), [BOY, DOG, false], 'both in: the Boy is active, the Dog inactive');
+    run(5, 0, MASK.y); run(40);
+    assert.deepStrictEqual([word(CTX), ...seen()], [4, BOY, DOG, false], "player 2 acts (its ring open): still the Boy");
+    run(5, 0, MASK.y); run(80);
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(AI1V), word(CONTROLLED), ...seen()], [1, DOG, BOY, DOG, false], 'the AI has the Boy, the Dog leads: still the Boy');
+    run(5, MASK.select); run(60);
+    away(2);
+    assert.deepStrictEqual(seen(), [DOG, BOY, true], 'the Boy left out: the Dog');
+    away(0);
+    core._writeMemory(SCENE_LEAD, DOG & 0xff); core._writeMemory(SCENE_LEAD + 1, DOG >> 8);
+    core._writeMemory(CONTROLLED, DOG & 0xff); core._writeMemory(CONTROLLED + 1, DOG >> 8);
+    assert.deepStrictEqual(seen(), [DOG, BOY, true], 'a scene put the Dog in control and it leads: the Dog, so player_control(inactive()) gives the Boy back');
+    core._writeMemory(CONTROLLED, BOY & 0xff); core._writeMemory(CONTROLLED + 1, BOY >> 8);
+    assert.deepStrictEqual(seen(), [BOY, DOG, false], 'once the Boy leads again: the Boy');
+    core._writeMemory(SCENE_LEAD, 0); core._writeMemory(SCENE_LEAD + 1, 0);
+    console.log('  ✓ two players: scripts see player 1 as active');
+
+    // Only the Dog in, and player 2 hands it to the AI: nobody plays; it keeps the camera and `active` and stands, and pad 1
+    // steers nothing. Player 2's Select takes it back.
+    away(2);
+    const walks = (pad: number) => { const [x0, y0] = [x(DOG), word(0x7e0000 + DOG + 0x1c)]; run(40, 0, pad); run(10); return Math.abs(x(DOG) - x0) + Math.abs(word(0x7e0000 + DOG + 0x1c) - y0); };
+    assert.ok(walks(RIGHT) > 20, 'only the Dog in: player 2 walks it');
+    run(5, 0, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(CONTROLLED), seen()[0]], [0, DOG, DOG], 'handed over: the Dog keeps the camera and active');
+    const stood = x(DOG);
+    run(60, LEFT);
+    assert.ok(Math.abs(x(DOG) - stood) < 4, `pad 1 does not move it (${stood} → ${x(DOG)})`);
+    run(5, 0, MASK.select); run(60);
+    assert.deepStrictEqual([word(P2), word(CONTROLLED)], [DOG, DOG], 'player 2 takes it back');
+    assert.ok(walks(LEFT) > 20, 'and walks it again');
+    away(0);
+    assert.strictEqual(word(CONTROLLED), BOY, 'the Boy back: his camera again');
+    console.log('  ✓ two players: only the Dog in, handed to the AI: nobody plays it');
 
     // The 8-cast: while the Boy casts, only the Dog's X opens his menu again. Heal, until all 8 effect slots are in use.
     // `opens` presses the ring button, `steers` chooses the spell.

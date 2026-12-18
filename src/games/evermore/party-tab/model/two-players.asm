@@ -12,7 +12,7 @@
 ;; a switch at the top of the patch, so a reader can turn it off. Core switches, in every two-player build:
 ;;   CHARGE        a character a player moves charges past 100 %, as the leader does
 ;;   OWN_RINGS     a ring menu answers only the pad that opened it
-;;   OWN_SCRIPTS   a script answers the pad of the player who started it, and its "active" is that player's
+;;   OWN_SCRIPTS   a script answers the pad of the player who started it; its "active" is player 1's character (script_active)
 ;;   ONE_AT_A_TIME  a check or talk waits while the partner's own script holds the partner
 ;;   P2_STEP_ON    player 2's character opens doors and sets off step-on areas (needs OWN_SCRIPTS)
 ;; Parts, only in setups that ask for them:
@@ -34,9 +34,10 @@
 ;; characters) never runs; a room's Select script does, but only while player 2 is not playing.
 ;; While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: only player 2
 ;; plays it. A room's own Select script (SELECT_SCRIPT) never runs while both play, as both Selects are AI buttons.
-;; A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera,
-;; sets off no step-on box, and its player's AI button does nothing (player 2 cannot hand the Dog over while the Boy is
-;; out: the camera would have nobody to go to). With only the Dog in, pad 1 steers nothing unless player 2 handed it over.
+;; Vanilla as if made for two (owner, v0.583.0): the Boy is `active` and has the camera, the Dog `inactive`; with only one in,
+;; that one. A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the
+;; camera, sets off no step-on box, and its player's AI button does nothing. Pad 1 steers nothing while only the Dog is in;
+;; handed to the AI then, the Dog keeps the camera and stands (nobody plays) until player 2 takes it back.
 
 ; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
@@ -92,6 +93,7 @@ if !OWN_RINGS || !RINGS
 endif
     .ai_holds_p2: skip 2    ; not 0: the AI still holds a waypoint for player 2's character (the frame after player 2 takes it, or
                             ; while it is walked back on screen); player 2's next played frame releases it (party_tick)
+    .scene_lead: skip 2     ; OWN_SCRIPTS: the character a scene put in control (opcode $98), `active` while it leads (script_active)
     .read2: skip 2          ; pad 2 as read this frame
     .used_up: skip 2        ; note_used: the buttons the game used up
     .who: skip 2            ; the player of the character party_tick drives
@@ -301,6 +303,16 @@ p1_follows:
 party_tick:
     lda.w Two.p2
     bne tick_both
+    lda.w Two.p2_ai
+    beq tick_one        ; one pad: the game's own
+    phy
+    jsr p1_away
+    beq tick_p1_in      ; (ply would set the flags from Y)
+    ply
+    bra tick_nobody     ; only player 2's is in, and the AI has it
+tick_p1_in:
+    ply
+tick_one:
     lda.w Field.ai1     ; player 1 gave the own character to the AI as well: both follow
     beq tick_solo
     jmp follow
@@ -314,6 +326,33 @@ tick_alone:
     jml player_human_control_boy
 tick_alone_dog:
     jml player_human_control_dog
+; Only player 2's character is in and player 2 handed it to the AI: nobody plays. It keeps the camera and `active` and
+; stands: the game's own control code with no button down (pad 1 has nothing to steer; player 2's AI button takes it back).
+tick_nobody:
+    cpy.w LEADER
+    beq nobody_steers
+    jmp follow
+nobody_steers:
+    inc.w Two.busy      ; the NMI leaves the words alone meanwhile
+    lda.w PAD_HELD
+    pha
+    lda.w PAD_UNUSED
+    pha
+    stz.w PAD_HELD
+    stz.w PAD_UNUSED
+    cpy.w #DOG
+    beq nobody_dog
+    jsl player_human_control_boy
+    bra nobody_done
+nobody_dog:
+    jsl player_human_control_dog
+nobody_done:
+    pla
+    sta.w PAD_UNUSED
+    pla
+    sta.w PAD_HELD
+    dec.w Two.busy
+    rtl
 tick_both:
     lda.w #PLAYER_1
     cpy.w Two.p2
@@ -792,27 +831,62 @@ actor_leader:
 endif
 
 if !OWN_SCRIPTS
+; Everscript's `active`, as the scripts see it (owner, v0.583.0): while both characters are in, player 1's, and player 2's
+; is `inactive`, whoever started the script; player 2's only when a scene left player 1's out (PARTY_UNAVAILABLE). One
+; exception keeps the game's scenes whole: a character a scene put in control (opcode $98, Two.scene_lead) is `active` while
+; it leads, so the scene's closing `player_control(inactive())` gives control back. Alone: the leader, as in the game.
+; The loot scripts (sniff spots, gourds, chests) are the other exception: they ask who opened them (`actor`), so the Dog's
+; player still sniffs and the loot rule still holds. Who acts for the pads and the partner rules is `actor` too.
+; A = the character, Z set if 0; keeps X and Y; any DB.
+script_active:
+    jsr in_loot_script
+    bcc script_active_rule
+    jmp actor
+script_active_rule:
+    lda.l WRAM+Two.p2
+    beq script_active_leader
+    lda.l WRAM+Two.scene_lead
+    beq script_active_p1
+    cmp.l WRAM+LEADER
+    beq script_active_leader ; loaded again: the flags must follow A (operand_inactive tests it), not the compare
+script_active_p1:
+    lda.l WRAM+PARTY_UNAVAILABLE
+if !FIRST_IS_DOG
+    and.w #DOG_UNAVAILABLE
+    bne script_active_p2
+    lda.w #DOG
+else
+    and.w #BOY_UNAVAILABLE
+    bne script_active_p2
+    lda.w #BOY
+endif
+    rts
+script_active_p2:
+    lda.l WRAM+Two.p2
+    rts
+script_active_leader:
+    lda.l WRAM+LEADER
+    rts
+
 ; The script operands `active`, `inactive` and `camera_on_dog`.
 operand_active:
 if !LOOT
-    jsr loot_test
+    jsr loot_test       ; the three loot checks answer by the loot rule
     bcs operand_active_set
-    jsr actor
-operand_active_set:
-else
-    jsr actor
 endif
+    jsr script_active
+operand_active_set:
     sta.b ARG
     rtl
 operand_inactive:
-    jsr actor
+    jsr script_active
     beq operand_inactive_set
     eor.w #OTHER
 operand_inactive_set:
     sta.b ARG
     rtl
-operand_on_dog:         ; Z set: the acting character is the Dog
-    jsr actor
+operand_on_dog:         ; Z set: `active` is the Dog
+    jsr script_active
     cmp.l WRAM+DOG_PTR
     rtl
 endif
@@ -899,7 +973,7 @@ looter_boy:
     rts
 endif
 
-if !LOOT || !TWO_BOYS
+if !LOOT || !TWO_BOYS || !OWN_SCRIPTS
 ; Carry set: the script runs inside loot_nature, loot_gourd or loot_other_gourd.
 in_loot_script:
     lda.b SCRIPT_PC+2
@@ -924,7 +998,7 @@ if !OWN_SCRIPTS
 script_control:
     %push_db(DB_WRAM)
     cmp.w LEADER
-    beq script_controls
+    beq script_leads    ; already in control: the scene's choice all the same
     ldx.w Two.p2_ai
     beq script_swap     ; player 2 plays the Dog (or no second pad): the scene's swap is the game's own
 if !FIRST_IS_DOG
@@ -934,8 +1008,14 @@ else
 endif
     bne script_controls ; the Dog is the AI's (player 2 gave it): only player 2 plays it, so the swap is ignored
 script_swap:
+    pha
     jsl character_swap_palette_flash_and_camera_retarget
+    pla
+    sta.w Two.scene_lead       ; `active` while it leads (script_active)
     stz.w Two.ai_holds_p2      ; the new partner was the leader: the AI holds no waypoint of it to release
+    bra script_controls
+script_leads:
+    sta.w Two.scene_lead
 script_controls:
     ldx.b SCRIPT_SLOT
     stz.w SLOT_CTX,x
@@ -1279,6 +1359,9 @@ make_leader:
     bne leader_kept
     jsl character_swap_palette_flash_and_camera_retarget
     stz.w Two.ai_holds_p2      ; the new partner was the leader: the AI holds no waypoint of it to release
+if !OWN_SCRIPTS
+    stz.w Two.scene_lead       ; our swap: `active` is player 1's again
+endif
 leader_kept:
     rts
 
@@ -1341,8 +1424,11 @@ takes_latch:
     lda.w STEP_BOX
     sta.w Field.latch,x
 endif
+    jsr p1_away
+    bne takes_held      ; only player 2's is in: it led all along, no companion target to drop
     lda.w #HOLDS_TAKEN ; the companion's target is dropped on its first controlled frame
     sta.w Two.ai_holds_p2
+takes_held:
     lda.w Field.ai1     ; player 1 gave the own character to the AI meanwhile: the camera goes to the one who plays
     beq takes_done
     ldy.w Two.p2
@@ -1358,6 +1444,8 @@ if !P2_STEP_ON
 endif
     lda.w Two.ai_holds_p2
     bne to_ai_done
+    jsr p1_away
+    bne to_ai_done      ; only player 2's is in: it leads, and has nobody to follow (party_tick: tick_nobody)
     lda.w LEADER
     eor.w #OTHER
     tay
@@ -1383,6 +1471,9 @@ session_alone:
     stz.w Two.ctx
     stz.w Two.ai_holds_p2
     stz.w Field.ai1
+if !OWN_SCRIPTS
+    stz.w Two.scene_lead
+endif
     plb
     pla
     plp
@@ -1417,6 +1508,8 @@ ai_buttons:
 ai_two_to_ai:
     lda.w Field.ai1
     bne ai_two_hand         ; player 1 gave the own character to the AI: nobody plays, the camera stays
+    jsr p1_away
+    bne ai_two_hand         ; player 1's is out: player 2's keeps the camera and `active`, nobody steers it
     jsr p1_leads           ; alone, pad 1 steers whoever has the camera: it must be player 1's character
     bne ai_idle             ; refused (used up): a scene holds a character, and pad 1 would steer player 2's
 ai_two_hand:
