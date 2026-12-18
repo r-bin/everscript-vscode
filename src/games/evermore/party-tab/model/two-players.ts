@@ -291,10 +291,14 @@ const ALWAYS = [
     "Select never switches characters: the game's matcher runs only for a room's own Select script, and only while player 2 is not playing.",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
     'A charge the other pad began stops when a character changes hands (either player presses the AI button).',
+    "Scripts see the game as if it were made for two: while both characters are in, `active` is player 1's character and `inactive` player 2's, whoever started the script; player 2's is `active` only when a scene left player 1's out. A character a scene puts in control (opcode $98) is `active` while it leads, so the scene's own `player_control(inactive())` gives control back; inside the loot scripts (LOOT_SCRIPTS..LOOT_SCRIPTS_END: sniff spots, gourds, chests) `active` is who opened them, so the game's own Boy/Dog checks decide who loots.",
+    "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera, sets off no step-on area, and its player's AI button does nothing. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and `active` and stands (nobody plays) until player 2 takes it back. When player 1's comes back, it leads again.",
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
 const LIMITS = [
-    'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone (there the other player has nothing to play).',
+    'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone (checked only with PARTY_UNAVAILABLE set by hand; there the other player has nothing to play).',
+    "Player 1's character handed to the AI is still `active`. `camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
+    "A loot script that calls a shared script outside LOOT_SCRIPTS..LOOT_SCRIPTS_END is answered there by the rule for any script (player 1's character).",
     'Nothing is saved: a new or a loaded game starts with both playing (the session start resets both; player 2 takes the Dog again on the first field frame). Neither a load nor a game over with two players has been played yet.',
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game.',
     "While a script waits (a text is open) the AI buttons are not read.",
@@ -302,7 +306,7 @@ const LIMITS = [
     "A room opens centred on the leader (player 2's): a door puts both on one spot, so the view does not move (measured, Act 2's door); an entrance that places them apart would pan once to the Boy (not seen).",
     "A player who is walking has to let go of every other button for the AI button to act.",
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
-    "While the AI has player 2's character, a scene that gives control to it (opcode $98) gives it to pad 1, as the game does.",
+    "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: player 1's keeps the camera (unless player 1's is left out).",
     "A room's own Select script (SELECT_SCRIPT) never runs while both play: both Selects are AI buttons.",
     "The game has 20 script slots and its allocator overwrites a running script when all are taken; two players start scripts faster than one. Never seen full in play.",
     "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons: that character stands until pad 2 is back.",

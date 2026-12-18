@@ -843,7 +843,7 @@ if !OWN_SCRIPTS
 ; it leads, so the scene's closing `player_control(inactive())` gives control back. Alone: the leader, as in the game.
 ; The loot scripts (sniff spots, gourds, chests) are the other exception: they ask who opened them (`actor`), so the Dog's
 ; player still sniffs and the loot rule still holds. Who acts for the pads and the partner rules is `actor` too.
-; A = the character, Z set if 0; keeps X and Y; any DB.
+; A = the character, Z set if 0 (operand_inactive branches on it: each exit ends on a load of A); keeps X and Y; any DB.
 script_active:
     jsr in_loot_script
     bcc script_active_rule
@@ -854,7 +854,9 @@ script_active_rule:
     lda.l WRAM+Two.scene_lead
     beq script_active_p1
     cmp.l WRAM+LEADER
-    beq script_active_leader ; loaded again: the flags must follow A (operand_inactive tests it), not the compare
+    beq script_active_leader
+    lda.w #0            ; it no longer leads: the scene's choice is over
+    sta.l WRAM+Two.scene_lead
 script_active_p1:
     lda.l WRAM+PARTY_UNAVAILABLE
 if !FIRST_IS_DOG
@@ -879,9 +881,11 @@ operand_active:
 if !LOOT
     jsr loot_test       ; the three loot checks answer by the loot rule
     bcs operand_active_set
-endif
     jsr script_active
 operand_active_set:
+else
+    jsr script_active
+endif
     sta.b ARG
     rtl
 operand_inactive:
@@ -1638,12 +1642,14 @@ leader_present:
     lda.w Two.p2        ; nobody joined (one pad): the game's choice
     ora.w Two.p2_ai
     beq present_done
+    ; Player 2 gave the own to the AI and player 1 still plays: pad 1 steers the leader, so player 1's leads (also when it
+    ; comes back after a stretch where only player 2's was in).
     lda.w Two.p2
     bne present_leader
     lda.w Field.ai1
     bne present_leader
-    jsr p1_away         ; player 2 handed the own to the AI and player 1's is in: pad 1 steers the leader, so it must be
-    bne present_leader  ; player 1's (after only player 2's was in, it still leads when player 1's comes back)
+    jsr p1_away
+    bne present_leader
     jmp p1_leads
 present_leader:
     ldy.w LEADER        ; BOY or DOG: field_pads left on 0
