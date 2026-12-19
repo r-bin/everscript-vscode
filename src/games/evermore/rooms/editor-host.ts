@@ -95,7 +95,7 @@ const HANDLERS: Record<string, EditorHandler> = {
                 src.romBuf, src.roomId,
                 Number(msg.originX) || 0, Number(msg.originY) || 0,
                 msg.layer, typeof msg.overlay === 'string' ? msg.overlay : undefined,
-                msg.objectStates, msg.animate === true, msg.header);
+                msg.objectStates, msg.animate === true, msg.header, msg.hideP1 === true);
             // The reply names the room the tab asked about, not the image's slot.
             ctx.post({ ...reply, overlay: { ...overlay, roomId } });
         } catch (err) {

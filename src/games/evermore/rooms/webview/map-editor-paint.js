@@ -84,6 +84,57 @@ function editCropSvg(cls, x, y, grid, uri, w, h, i, inner) {
     + '" style="image-rendering:pixelated"/></svg>';
 }
 
+/** Highlight occurrences of the armed Tile tab graphic: solid when visible, dotted when hidden behind FG/canopy. */
+function editBrushMatchSvg(palette, origin) {
+  if (typeof _editActiveTab === 'undefined' || _editActiveTab !== 'tile') return '';
+  if (typeof _brushTile === 'undefined' || !_brushTile || !palette || !palette.grid) return '';
+  if (typeof editGraphicOfWord !== 'function') return '';
+  var gid = _brushTile.graphic;
+  var blank = typeof editBlankCanopy === 'function' ? editBlankCanopy(palette) : 0xa800;
+  var hideFg = typeof _currentLayer === 'string' && _currentLayer === 'layer2';
+  var hideP1 = typeof _hidePriority1 === 'boolean' && _hidePriority1;
+  var cache = {};
+  var stateOf = function (idx) {
+    if (idx < 0) return 0;
+    if (cache[idx] !== undefined) return cache[idx];
+    var w = editStampWords(palette, idx);
+    if (!w) { cache[idx] = 0; return 0; }
+    var hasFg = w.layer1 !== blank && !(hideP1 && (w.layer1 & 0x2000) !== 0);
+    var mFg = !hideFg && hasFg && editGraphicOfWord(w.layer1) === gid;
+    var mBg = editGraphicOfWord(w.layer2) === gid;
+    var st = mFg ? 1 : (mBg ? ((hasFg && !hideFg) ? 2 : 1) : 0);
+    cache[idx] = st;
+    return st;
+  };
+  var cutOn = typeof editCutLayerOn === 'function' && editCutLayerOn();
+  var cutMap = {};
+  if (palette.cuttable) {
+    palette.cuttable.forEach(function (c) {
+      if (c[2] != null && c[2] >= 0) cutMap[c[0] + ',' + c[1]] = c[2];
+    });
+  }
+  var html = '';
+  for (var y = 0; y < palette.heightTiles; y++) {
+    for (var x = 0; x < palette.widthTiles; x++) {
+      var k = x + ',' + y;
+      var cutIdx = cutOn && typeof editCutAt === 'function' ? editCutAt(x, y) : -1;
+      var active = cutIdx >= 0 ? cutIdx : editCellAt(palette, x, y);
+      var st = stateOf(active);
+      if (!st && cutMap[k] !== undefined) {
+        var cs = stateOf(cutMap[k]);
+        if (cs) st = cutOn ? 2 : cs;
+      }
+      if (!st) continue;
+      var pos = editCellPos(origin, x, y);
+      var behind = st === 2;
+      html += '<rect class="rg-tile-find' + (behind ? ' rg-tile-find-behind' : '') + '" x="' + pos.x + '" y="' + pos.y
+        + '" width="' + EDIT_UNITS + '" height="' + EDIT_UNITS + '"><title>graphic #' + gid
+        + (behind ? ' (behind FG canopy)' : '') + '</title></rect>';
+    }
+  }
+  return html;
+}
+
 /**
  * Rebuild the edit layer: every painted cell, plus the selection outline.
  *
@@ -140,9 +191,11 @@ function renderEditLayer(palette, composed, origin) {
   // Objects and special glyphs go in the overlay group, over the canopy: on a
   // ROM room the host's canopy layer (#rg-fg) sits above this group and hid
   // them. A custom map has no canopy picture, so it looked fine there.
-  var marks = typeof editRoomCutSvg === 'function' ? editRoomCutSvg(palette, origin) : '';
+  var marks = (typeof editCutMarksSvg === 'function' ? editCutMarksSvg(origin) : '')
+    + (typeof editRoomCutSvg === 'function' ? editRoomCutSvg(palette, origin) : '');
   // Off, a ROM room's grass shows what is beneath it (map-editor-cutlayer.js).
   if (typeof editRoomCutBeneathSvg === 'function') marks = editRoomCutBeneathSvg(palette, composed, origin) + marks;
+  if (typeof editBrushMatchSvg === 'function') marks += editBrushMatchSvg(palette, origin);
   // Objects: their areas, and with the Object tab open their tiles on top (map-editor-objects.js).
   if (typeof editObjectSvg === 'function') marks += editObjectSvg(palette, composed, origin);
   if (typeof editAnimSvg === 'function') marks += editAnimSvg(origin);
@@ -192,10 +245,13 @@ function renderEditLayer(palette, composed, origin) {
   // The Boy's start, over the tiles — map-editor-start.js.
   html += editStartSvg(origin);
   g.innerHTML = html;
-  editCanopyMask(svg, romRoom ? Object.keys(cells).filter(function (k) {
+  var maskKeys = romRoom ? Object.keys(cells).concat(
+    typeof editCutLayerOn === 'function' && editCutLayerOn() ? Object.keys(d.cut || {}) : []
+  ).filter(function (k) {
     var c = k.split(',');
     return editInBounds(palette, Number(c[0]), Number(c[1]));
-  }) : [], origin);
+  }) : [];
+  editCanopyMask(svg, maskKeys, origin);
 
   var ovHtml = marks;
   // The Select tool's own outlines: the selected trigger, and a live preview

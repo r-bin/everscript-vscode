@@ -125,10 +125,11 @@ function buildGates(features: RoomFeatures) {
 const RENDER_CACHE = new Map<string, Render>();
 const RENDER_CACHE_MAX = 24;
 
-function renderLayer(rom: Rom, room: RoomData, layer: Layer): PixelBuffer {
-    if (layer === 'layer1') return maps.renderVramLayer(rom, room, room.layer1VramWords);
-    if (layer === 'layer2') return maps.renderVramLayer(rom, room, room.layer2VramWords);
-    return maps.renderRoomComposite(rom, room);
+function renderLayer(rom: Rom, room: RoomData, layer: Layer, hideP1 = false): PixelBuffer {
+    const opts = hideP1 ? { hidePriority1: true } : undefined;
+    if (layer === 'layer1') return maps.renderVramLayer(rom, room, room.layer1VramWords, opts);
+    if (layer === 'layer2') return maps.renderVramLayer(rom, room, room.layer2VramWords, opts);
+    return maps.renderRoomComposite(rom, room, opts);
 }
 
 /**
@@ -169,8 +170,8 @@ function overlayOverCanopy(foreground: PixelBuffer, room: RoomData, opts: Collis
     return painted ? marks : null;
 }
 
-function cachedRender(rom: Rom, roomId: number, layer: Layer, ov: Overlay, stateSpec: string, header: unknown): Render {
-    const key = romFingerprint(rom) + ':' + roomId + ':' + layer + ':' + ov.flags + ':' + stateSpec + ':' + headerSpec(header);
+function cachedRender(rom: Rom, roomId: number, layer: Layer, ov: Overlay, stateSpec: string, header: unknown, hideP1 = false): Render {
+    const key = romFingerprint(rom) + ':' + roomId + ':' + layer + ':' + ov.flags + ':' + stateSpec + ':' + headerSpec(header) + (hideP1 ? ':p0' : '');
     const hit = RENDER_CACHE.get(key);
     if (hit) return hit;
 
@@ -180,11 +181,9 @@ function cachedRender(rom: Rom, roomId: number, layer: Layer, ov: Overlay, state
     const base = maps.decodeRoom(rom, roomId);
     // The editor's header overrides (TM/TS/colour math) change how the layers composite.
     const room = withHeader(maps.applyObjectStates(rom, base, parseObjectStates(stateSpec)), header);
-    const image = renderLayer(rom, room, layer);
-    // The half of the room that is drawn over the characters standing in it,
-    // so the Rooms tab can put enemies under the canopy the way the game does.
-    // Composite only: a single-layer view has no foreground to speak of.
-    const foreground = layer === 'composite' ? maps.renderRoomForeground(rom, room) : null;
+    const image = renderLayer(rom, room, layer, hideP1);
+    // Composite only (and only while P1 is shown): a single-layer or P0-only view has no foreground.
+    const foreground = layer === 'composite' && !hideP1 ? maps.renderRoomForeground(rom, room) : null;
     // Which tiles that foreground genuinely hides, so the overlay can dot
     // their collision rather than claiming the player can see it.
     const hidden = foreground ? maps.hiddenTileMask(room, foreground) : null;
@@ -311,13 +310,13 @@ function invalidateRoomRenders() { RENDER_CACHE.clear(); invalidateObjectPreview
  *                                 '20:1'. Objects not listed show state 0.
  * @param {boolean} [animate]      Include the Section 2 animation overlays.
  */
-function buildRoomTileOverlay(rom: Uint8Array | Buffer, roomId: number, originX: number, originY: number, layer: string, overlay?: string, objectStates?: string, animate = false, header?: unknown) {
+function buildRoomTileOverlay(rom: Uint8Array | Buffer, roomId: number, originX: number, originY: number, layer: string, overlay?: string, objectStates?: string, animate = false, header?: unknown, hideP1 = false) {
     const buf = rom instanceof Uint8Array ? rom : new Uint8Array(rom);
     const which: Layer = LAYERS.indexOf(layer as Layer) >= 0 ? layer as Layer : 'composite';
     const ov = overlayOptions(overlay);
     const spec = typeof objectStates === 'string' ? objectStates : '';
-    const renderKey = romFingerprint(buf) + ':' + roomId + ':' + which + ':' + ov.flags + ':' + spec + ':' + headerSpec(header);
-    const entry = cachedRender(buf, roomId, which, ov, spec, header);
+    const renderKey = romFingerprint(buf) + ':' + roomId + ':' + which + ':' + ov.flags + ':' + spec + ':' + headerSpec(header) + (hideP1 ? ':p0' : '');
+    const entry = cachedRender(buf, roomId, which, ov, spec, header, hideP1);
     const { room, features, imageUri, canopyOverlayUri, width, height } = entry;
     const foregroundUri = foregroundFor(buf, entry, animate);
     const collision = countCollision(room.collisionWords);

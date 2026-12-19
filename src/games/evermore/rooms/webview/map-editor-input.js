@@ -80,12 +80,13 @@ var EDIT_CLICK_KEYS = ['editTool', 'editAct', 'editPick', 'panel',
   'objectSel', 'objectToggle', 'objectFrame', 'objectAddFrame', 'objectRemove', 'objectRemoveFrame',
   'objectConfirmRemoveFrame', 'objectCancelRemoveFrame', 'objectMoveFrame', 'objectPlay', 'editInfoSub', 'editAnimSub', 'familySet',
   'decoFlag', 'mtIndex', 'mtSlot', 'editActiveTab',
-  'editSpecial', 'editSpecialMenu', 'editTriggerMenu', 'editObjectMenu', 'editAnimMenu', 'editMoreMenu',
+  'editSpecial', 'editSpecialMenu', 'editLayersMenu', 'editTriggerMenu', 'editObjectMenu', 'editAnimMenu', 'editMoreMenu',
   'editToolMenu', 'triggerRef', 'triggerRemove', 'triggerKind', 'triggerEnter', 'triggerToggle', 'listLoot', 'editLevel', 'editCollisionMenu', 'collisionMode', 'collPick', 'collMode', 'collSlide', 'collVanilla'];
 
 /** All filter/action dropdown menus sharing one toggle and outside-click sweep. */
 var EDIT_FILTER_MENUS = [
   { key: 'editSpecialMenu', id: 'rg-special-dropdown' },
+  { key: 'editLayersMenu', id: 'rg-layers-dropdown' },
   { key: 'editTriggerMenu', id: 'rg-trigger-dropdown' },
   { key: 'editObjectMenu', id: 'rg-object-dropdown' },
   { key: 'editAnimMenu', id: 'rg-anim-dropdown' },

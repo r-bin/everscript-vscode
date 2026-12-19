@@ -141,7 +141,7 @@ function nbExamplesHtml(c) {
     html += '<div class="rg-nb-ex-head">'
       + '<span class="rg-nb-ex-room" title="' + escH(ex.hexId + ' ' + ex.roomName + ' (' + ex.area + ')') + '">'
       + escH(ex.hexId + ' ' + ex.roomName) + '</span>'
-      + '<span class="rg-nb-ex-count">' + ex.count + '× · ' + ex.layer + '</span>'
+      + '<span class="rg-nb-ex-count">' + ex.count + '× · ' + ex.layer + (ex.cuttable ? ' · cuttable' : '') + '</span>'
       + '</div>';
 
     html += '<div class="rg-nb-patch-grid rg-nb-grid-3">';

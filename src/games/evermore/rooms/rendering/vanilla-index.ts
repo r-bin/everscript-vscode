@@ -265,6 +265,23 @@ function vanillaExamples(rom: Rom, graphic: unknown, limit = 8) {
             patch.push(row);
         }
 
+        const blankUses = new Map<number, number>();
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = maps.metatileIndex(room, grid[y][x]);
+            if (i >= 0 && i < room.metatileCount) blankUses.set(layer1[i] || 0, (blankUses.get(layer1[i] || 0) || 0) + 1);
+        }
+        let blankCanopy = -1, bestBlank = -1;
+        for (const [word, n] of blankUses) if (n > bestBlank) { bestBlank = n; blankCanopy = word; }
+        const cuttable = room.cuttableGrass.table.records.some((rec) => {
+            const chain = [rec.source, ...rec.sequence].map((mid) => maps.metatileIndex(room, mid));
+            if (chain.some((i) => i < 0 || i >= room.metatileCount)) return false;
+            return ([[0, layer1], [1, layer2]] as const).some(([li, words]) => {
+                if (new Set(chain.map((i) => words[i])).size < 2) return false;
+                return chain.some((i) => !(li === 0 && words[i] === blankCanopy)
+                    && tileIds[charIndexToSlot((words[i] || 0) & 0x3ff)] === g);
+            });
+        });
+
         const meta = getRoomMeta(id);
         results.push({
             roomId: id,
@@ -273,6 +290,7 @@ function vanillaExamples(rom: Rom, graphic: unknown, limit = 8) {
             area: meta.area,
             count,
             layer: layerSeen.canopy && layerSeen.terrain ? 'both' : (layerSeen.canopy ? 'canopy' : 'terrain'),
+            cuttable,
             x: bestLoc.x,
             y: bestLoc.y,
             patch,

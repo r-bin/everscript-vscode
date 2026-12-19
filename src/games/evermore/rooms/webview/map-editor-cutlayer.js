@@ -64,7 +64,7 @@ function editCutWrite(x, y, brush, erasing) {
   return idx < 0 ? null : { x: x, y: y, index: idx, layer: 'cut' };
 }
 
-/** The layer, drawn over the cells; outlined while it is the one being edited. */
+/** The cuttable layer's tiles, drawn over the cells while editing (outlines go in editCutMarksSvg). */
 function editCutSvg(palette, composed, origin) {
   var d = editDraft();
   // Off, the map shows what it shows once cut — the tile beneath. The layer
@@ -75,10 +75,23 @@ function editCutSvg(palette, composed, origin) {
     var p = k.split(',');
     var pos = editCellPos(origin, Number(p[0]), Number(p[1]));
     html += editStampSvg(palette, composed, d.cut[k], pos.x, pos.y, 'rg-edit-cell rg-edit-cut');
-    if (_editCutLayer) {
-      html += '<rect class="rg-cut-mark" x="' + pos.x + '" y="' + pos.y + '" width="' + EDIT_UNITS
-        + '" height="' + EDIT_UNITS + '"><title>cuttable — cutting reveals the tile beneath</title></rect>';
-    }
+  });
+  return html;
+}
+
+/** Outlines for `_edit.cut` drawn in the overlay above `#rg-fg`: solid while editing, dotted when off. */
+function editCutMarksSvg(origin) {
+  var d = editDraft();
+  if (!d || !d.cut) return '';
+  var cls = _editCutLayer ? 'rg-cut-mark' : 'rg-cut-mark rg-cut-hint';
+  var tip = _editCutLayer ? 'cuttable — cutting reveals the tile beneath'
+    : 'cuttable — shown cut; turn Cuttable on to edit';
+  var html = '';
+  Object.keys(d.cut).forEach(function (k) {
+    var p = k.split(',');
+    var pos = editCellPos(origin, Number(p[0]), Number(p[1]));
+    html += '<rect class="' + cls + '" x="' + pos.x + '" y="' + pos.y + '" width="' + EDIT_UNITS
+      + '" height="' + EDIT_UNITS + '"><title>' + tip + '</title></rect>';
   });
   return html;
 }

@@ -9,6 +9,8 @@
 
 // Which render the map image is showing: composite | layer1 | layer2.
 var _currentLayer='composite';
+// Hide tiles with tilemap priority bit 13 (0x2000) set.
+var _hidePriority1=false;
 // Play the Section 2 tile animation. On by default — a room with running
 // water or a lit torch reads wrong frozen, and the frames are cheap.
 var _animateOn=true;
@@ -144,6 +146,12 @@ function romVisSegmentHtml(which,label,title){
   return mapViewChipHtml({cls:'rdf-vis',on:romLayerVis(which),attrs:{'vis-layer':which},title:title,label:label});
 }
 
+function romLayerToggleHtml(which,label,title){
+  var on=which==='p1'?!_hidePriority1:romLayerVis(which);
+  var cls=which==='p1'?'rdf-p1-tog':'rdf-layer-tog';
+  return mapViewChipHtml({cls:cls,on:on,attrs:{'layer-toggle':which},title:title,label:label});
+}
+
 /**
  * Keep the panel's class in sync with the baked trigger boxes.
  *
@@ -163,7 +171,8 @@ function syncRomTriggerClass(panel){
 function setupLayerButtons(panel,room){
   function rerender(){
     syncRomTriggerClass(panel);
-    requestRoomTileOverlay(room,{x1:_pendingTileOrigin.x,y1:_pendingTileOrigin.y},_currentLayer);
+    if(typeof renderEditLayer==='function'&&typeof _mtPalette!=='undefined')renderEditLayer(_mtPalette,_editComposed,_editOrigin);
+    if(typeof requestRoomTileOverlay==='function')requestRoomTileOverlay(room,{x1:_pendingTileOrigin.x,y1:_pendingTileOrigin.y},_currentLayer);
   }
   _romRerender=rerender;
   var exportBtn=panel.querySelector('#rg-export');
@@ -196,6 +205,15 @@ function setupLayerButtons(panel,room){
     panel.querySelectorAll('.rdf-vis').forEach(function(b){
       b.classList.toggle('on',romLayerVis(b.dataset.visLayer));
     });
+    panel.querySelectorAll('.rdf-layer-tog').forEach(function(b){
+      b.classList.toggle('on',romLayerVis(b.dataset.layerToggle));
+    });
+    panel.querySelectorAll('.rdf-p1-tog').forEach(function(b){
+      b.classList.toggle('on',!_hidePriority1);
+    });
+    panel.querySelectorAll('[data-edit-layers-menu]').forEach(function(b){
+      b.classList.toggle('on',_currentLayer!=='composite'||_hidePriority1);
+    });
   }
 
   panel.querySelectorAll('.rdf-layer').forEach(function(btn){
@@ -210,12 +228,21 @@ function setupLayerButtons(panel,room){
   // The Background/Foreground segments: two booleans over the one layer
   // choice — see romLayerVis. Both off has no render, so it is refused
   // rather than silently doing nothing to the state.
-  panel.querySelectorAll('.rdf-vis').forEach(function(btn){
+  panel.querySelectorAll('.rdf-vis,.rdf-layer-tog').forEach(function(btn){
     btn.addEventListener('click',function(){
+      var which=btn.dataset.visLayer||btn.dataset.layerToggle;
       var bg=romLayerVis('bg'),fg=romLayerVis('fg');
-      if(btn.dataset.visLayer==='bg')bg=!bg;else fg=!fg;
+      if(which==='bg')bg=!bg;else fg=!fg;
       if(!bg&&!fg)return;
       _currentLayer=(bg&&fg)?'composite':(bg?'layer2':'layer1');
+      syncLayerButtons();
+      rerender();
+    });
+  });
+
+  panel.querySelectorAll('.rdf-p1-tog').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      _hidePriority1=!_hidePriority1;
       syncLayerButtons();
       rerender();
     });

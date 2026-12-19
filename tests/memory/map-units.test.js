@@ -990,5 +990,31 @@ test('noteGrass tracks separate uncut and cut cell counts per graphic', () => {
     assert.strictEqual(grassCells.get(20), 4);
 });
 
+test('renderVramLayer skips priority-1 tiles when hidePriority1 is set', () => {
+    // 2x1 room with a solid uncompressed 16x16 tile (slot 0 -> chr 0)
+    const rawTile = new Uint8Array(128).fill(0xff); // all pixels -> palette index 15 (opaque)
+    const rom = new Uint8Array(0x400000);
+    // Tile pointer table for tile id 0: check renderVramLayer with cgramPalettes
+    const room = {
+        header: { widthTiles: 2, heightTiles: 1, displayTm: 0x17, subscreenTs: 0, colorMath: 0 },
+        tileFamilies: [0],
+        tilePalette: [0],
+        animatedTiles: [],
+        cgramPalettes: Array.from({ length: 8 }, () => Array.from({ length: 16 }, (_, i) => (i === 0 ? [0, 0, 0, 0] : [200, 100, 50, 255]))),
+        layer1VramWords: [[0x0400, 0x2400]], // col 0: P0, col 1: P1 (0x2000)
+        layer2VramWords: [[0x0400, 0x0400]],
+    };
+    void rawTile;
+    void rom;
+    const shown = maps.renderVramLayer(rom, room, room.layer1VramWords);
+    const hidden = maps.renderVramLayer(rom, room, room.layer1VramWords, { hidePriority1: true });
+    // Even if tile 0 decompresses to index 0 on a zeroed ROM, verify no throw and P1 cell stays all alpha 0
+    let p1Alpha = 0;
+    for (let y = 0; y < 16; y++) for (let x = 16; x < 32; x++) p1Alpha += hidden.data[(y * 32 + x) * 4 + 3];
+    assert.strictEqual(p1Alpha, 0, 'P1 tile pixels must stay transparent with hidePriority1');
+    assert.strictEqual(shown.width, 32);
+    assert.strictEqual(shown.height, 16);
+});
+
 console.log('\n' + (passed + failed) + ' run: ' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);

@@ -165,15 +165,31 @@ function copyMapButtonHtml() {
  * the room places besides objects, the trigger tables and grids, the
  * sections below the map, and the two actions (`animate`, `export png`).
  */
+function layersFilterGroupHtml(ctx) {
+  var subs = [];
+  if (ctx.romId) {
+    if (typeof romLayerToggleHtml === 'function') {
+      subs.push(romLayerToggleHtml('fg', 'FG · Parallax / Canopy', 'Show or hide Layer 1 (foreground / parallax canopy)'));
+      subs.push(romLayerToggleHtml('bg', 'BG · Terrain', 'Show or hide Layer 2 (background / terrain)'));
+      subs.push(romLayerToggleHtml('p1', 'Priority (P1) overhead', 'Show or hide high-priority (0x2000) overhead tiles'));
+    }
+    subs.push(viewHideBtnHtml('hide-fg', 'Canopy over sprites',
+      'Draw the foreground over the characters it covers in game, and dash the collision it hides'));
+  }
+  if (ctx.hasMap) subs.push(viewHideBtnHtml('hide-map', 'Map area', 'The map area itself'));
+  if (!subs.length) return '';
+  return filterGroupHtml({
+    flat: '', label: 'Layers', menuAttr: 'edit-layers-menu', id: 'rg-layers-dropdown',
+    caretTitle: 'Hide or show map layers (FG / parallax canopy, BG terrain, P1 priority)', subs: subs,
+  });
+}
+
 function moreFilterGroupHtml(ctx) {
   var layers = [], entities = [], guides = [], acts = [];
-  if (ctx.hasMap) layers.push(viewHideBtnHtml('hide-map', 'Map area', 'The map area itself'));
   if (ctx.romId) {
     layers.push(romLayerButtonHtml('composite', 'Composite'));
     layers.push(romAllOverlaysButtonHtml());
     ['d', 'e', 'p', 'n', 'l'].forEach(function (f) { layers.push(romOverlayButtonHtml(f)); });
-    layers.push(viewHideBtnHtml('hide-fg', 'Canopy over sprites',
-      'Draw the foreground over the characters it covers in game, and dash the collision it hides'));
   }
   if (ctx.hasSpawns) entities.push(viewHideBtnHtml('hide-spawn', 'NPCs', 'NPCs the enter script can place'));
   if (ctx.hasHitbox) entities.push(viewHideBtnHtml('hide-hitbox', 'Hitboxes', 'Collision boxes (2r wide, r tall)'));
@@ -210,6 +226,7 @@ function moreFilterGroupHtml(ctx) {
 function buildViewFilterBarHtml(ctx) {
   var parts = [
     visSegmentsHtml(ctx),
+    layersFilterGroupHtml(ctx),
     triggerFilterGroupHtml(ctx),
     objectFilterGroupHtml(ctx),
     ctx.romId ? buildSpecialFilterChipHtml() : '',

@@ -430,9 +430,19 @@ async function main() {
     // carried is in More. v0.73.0: Collision's caret picks outline or
     // tile-by-tile drawing. v0.91.0: Objects gets a menu again — its number
     // and its sub-frames — and Triggers their type letter and script id.
-    check('six dropdowns, one mechanism',
-        barKeys.ids.join() === 'rg-anim-dropdown,rg-collision-dropdown,rg-more-dropdown,rg-object-dropdown,rg-special-dropdown,rg-trigger-dropdown',
+    check('seven dropdowns, one mechanism',
+        barKeys.ids.join() === 'rg-anim-dropdown,rg-collision-dropdown,rg-layers-dropdown,rg-more-dropdown,rg-object-dropdown,rg-special-dropdown,rg-trigger-dropdown',
         barKeys.ids.join());
+    check('Layers menu exposes FG/parallax canopy, BG terrain, P1 priority, canopy over sprites, and map area',
+        await page.evaluate(() => {
+            const m = document.getElementById('rg-layers-dropdown');
+            if (!m) return false;
+            const txt = m.textContent;
+            return txt.includes('FG · Parallax / Canopy') && txt.includes('BG · Terrain')
+                && txt.includes('Priority (P1) overhead')
+                && !!m.querySelector('[data-hide="hide-fg"]')
+                && !!m.querySelector('[data-hide="hide-map"]');
+        }));
     check('Triggers offers the two kinds, the type letter and the script id',
         await page.evaluate(() => [...document.querySelectorAll('#rg-trigger-dropdown [data-hide], #rg-trigger-dropdown [data-show]')]
             .map((b) => b.dataset.hide || b.dataset.show).join() === 'hide-step,hide-btrig,hide-trig-type,show-trig-id'));
@@ -463,6 +473,7 @@ async function main() {
     const popupShown = (id) => page.$eval('#' + id,
         (n) => !n.hidden && getComputedStyle(n).display !== 'none');
     for (const [attr, id] of [['edit-special-menu', 'rg-special-dropdown'],
+        ['edit-layers-menu', 'rg-layers-dropdown'],
         ['edit-trigger-menu', 'rg-trigger-dropdown'],
         ['edit-more-menu', 'rg-more-dropdown']]) {
         check(id + ' starts closed', await popupHidden(id));
@@ -2384,7 +2395,7 @@ async function main() {
         d.brush = editAddStamp(_mtPalette, { layer1: 0xa800, layer2: 0x0c02, collision: 0x0f });
         editStroke({ x: 0, y: 0 }, 'down');                          // cuttable, over it
         r.cells = JSON.stringify(d.cells); r.cut = JSON.stringify(d.cut);
-        r.marks = document.querySelectorAll('#rg-edit .rg-cut-mark').length;
+        r.marks = document.querySelectorAll('#rg-edit-overlay .rg-cut-mark').length;
         r.payload = romExportPayload({}).cut;
         editUndo(_mtPalette); r.undone = Object.keys(d.cut).length; editRedo(_mtPalette);
         d.tool = 'erase'; editStroke({ x: 0, y: 0 }, 'down');
@@ -3058,6 +3069,59 @@ async function main() {
         check('editObjectsVisible returns false when hide-obj class is present',
             flow.objectsVisibleWhenHidden === false, JSON.stringify(flow));
     }
+
+    const layerTile = await page.evaluate(() => {
+        const savedPal = _mtPalette, savedBrush = _brushTile, savedTab = _editActiveTab;
+        const savedLayer = _currentLayer, savedP1 = _hidePriority1, savedCut = _editCutLayer;
+        const d = editReset(0x25); d.on = true;
+        _mtPalette = {
+            roomId: 0x25, count: 2, baseMetatile: 0, widthTiles: 2, heightTiles: 1,
+            tiles: { count: 2, slots: [[0, 0x00, 100], [1, 0x02, 200]] },
+            entries: [
+                [0, 0xa800, 0x0400, 0x0010, 1],
+                [1, 0x2402, 0x0400, 0x0010, 1],
+            ],
+            grid: [[0, 1]],
+        };
+        _editActiveTab = 'tile';
+        _brushTile = { graphic: 100, family: 1 };
+        _currentLayer = 'composite'; _hidePriority1 = false; _editCutLayer = false;
+        renderEditLayer(_mtPalette, _editComposed, _editOrigin);
+        const ov = document.getElementById('rg-edit-overlay');
+        const beforeAll = ov ? ov.querySelectorAll('.rg-tile-find').length : 0;
+        const beforeBehind = ov ? ov.querySelectorAll('.rg-tile-find-behind').length : 0;
+        const hadReq = typeof window.requestRoomTileOverlay !== 'undefined', oldReq = window.requestRoomTileOverlay;
+        const hadOrig = typeof window._pendingTileOrigin !== 'undefined', oldOrig = window._pendingTileOrigin;
+        window.requestRoomTileOverlay = () => {};
+        window._pendingTileOrigin = { x: 0, y: 0 };
+        if (typeof setupLayerButtons === 'function') setupLayerButtons(document.getElementById('room-detail'), { name: '0x25', romRoomId: 0x25 });
+        const fgBtn = document.querySelector('#rg-layers-dropdown [data-layer-toggle="fg"]');
+        const p1Btn = document.querySelector('#rg-layers-dropdown [data-layer-toggle="p1"]');
+        let layerAfterFg = _currentLayer, fgSegOff = false, behindAfterFg = -1, p1AfterTog = false;
+        if (fgBtn) {
+            fgBtn.click();
+            layerAfterFg = _currentLayer;
+            const seg = document.querySelector('.rdf-vis[data-vis-layer="fg"]');
+            fgSegOff = !!seg && !seg.classList.contains('on');
+            behindAfterFg = ov ? ov.querySelectorAll('.rg-tile-find-behind').length : -1;
+            fgBtn.click();
+        }
+        if (p1Btn) {
+            p1Btn.click();
+            p1AfterTog = _hidePriority1;
+            p1Btn.click();
+        }
+        if (hadReq) window.requestRoomTileOverlay = oldReq; else delete window.requestRoomTileOverlay;
+        if (hadOrig) window._pendingTileOrigin = oldOrig; else delete window._pendingTileOrigin;
+        _mtPalette = savedPal; _brushTile = savedBrush; _editActiveTab = savedTab;
+        _currentLayer = savedLayer; _hidePriority1 = savedP1; _editCutLayer = savedCut;
+        return { beforeAll, beforeBehind, layerAfterFg, fgSegOff, behindAfterFg, p1AfterTog };
+    });
+    check('Layers dropdown hides FG/P1 and switches behind-canopy tile matches from dotted to solid',
+        layerTile.beforeAll === 2 && layerTile.beforeBehind === 1
+        && layerTile.layerAfterFg === 'layer2' && layerTile.fgSegOff
+        && layerTile.behindAfterFg === 0 && layerTile.p1AfterTog === true,
+        JSON.stringify(layerTile));
 
     check('no uncaught errors in any of it', pageErrors.length === 0, pageErrors.join('; '));
 

@@ -235,7 +235,8 @@ var _OVERLAY_CACHE_MAX=16;
 
 function overlayCacheKey(id,layer,ov,states){
   var hdr=typeof infoRenderHeader==='function'?infoRenderHeader(id):null;
-  return id+':'+layer+':'+(ov||'')+':'+(states||'')+':'+(roomAnimateOn()?'a':'')+(hdr?':'+JSON.stringify(hdr):'');
+  var p0=typeof _hidePriority1==='boolean'&&_hidePriority1?':p0':'';
+  return id+':'+layer+':'+(ov||'')+':'+(states||'')+':'+(roomAnimateOn()?'a':'')+p0+(hdr?':'+JSON.stringify(hdr):'');
 }
 
 function cacheOverlay(id,layer,ov,states,overlay){
@@ -279,6 +280,7 @@ function requestRoomTileOverlay(room,svgResult,layer){
   setTileBusy(true,isInitial);
   vs.postMessage({command:'requestRoomTiles',roomId:id,mapName:room.name,
                   layer:which,overlay:romOverlayFlags(),objectStates:states,animate:roomAnimateOn(),
+                  hideP1:typeof _hidePriority1==='boolean'&&_hidePriority1,
                   originX:_pendingTileOrigin.x,originY:_pendingTileOrigin.y,
                   header:typeof infoRenderHeader==='function'?infoRenderHeader(id):null});
 }

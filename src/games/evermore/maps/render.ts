@@ -20,11 +20,10 @@ export interface PixelBuffer {
 export interface RenderOptions {
     /** Backdrop colour for pixels no enabled layer covers. Defaults to opaque black. */
     backdrop?: Rgba;
-    /**
-     * Keep only the pixels that are drawn **in front of sprites**, leaving the
-     * rest transparent. See `renderRoomForeground`.
-     */
+    /** Keep only the pixels that are drawn **in front of sprites**, leaving the rest transparent. */
     foregroundOnly?: boolean;
+    /** Skip tiles with tilemap priority bit 13 (`0x2000`) set. */
+    hidePriority1?: boolean;
 }
 
 const DEFAULT_BACKDROP: Rgba = [0, 0, 0, 255];
@@ -85,12 +84,13 @@ function paletteTileIds(room: RoomData): number[] {
 }
 
 /** Render one VRAM tilemap layer to RGBA. Uncovered pixels stay fully transparent. */
-export function renderVramLayer(rom: Uint8Array, room: RoomData, vramWords: number[][]): PixelBuffer {
+export function renderVramLayer(rom: Uint8Array, room: RoomData, vramWords: number[][], opts?: { hidePriority1?: boolean }): PixelBuffer {
     const wTiles = room.header.widthTiles;
     const hTiles = room.header.heightTiles;
     const width = wTiles * 16;
     const height = hTiles * 16;
     const data = new Uint8Array(width * height * 4);
+    const hideP1 = opts?.hidePriority1 === true;
 
     const palettes = (room.cgramPalettes as Rgba[][]) || buildRoomCgramPalettes(rom, room.tileFamilies);
     const tileIds = paletteTileIds(room);
@@ -99,6 +99,7 @@ export function renderVramLayer(rom: Uint8Array, room: RoomData, vramWords: numb
     for (let r = 0; r < hTiles; r++) {
         for (let c = 0; c < wTiles; c++) {
             const w = vramWords[r][c];
+            if (hideP1 && (w & PRIORITY) !== 0) continue;
             const slot = charIndexToPaletteSlot(w & CHAR_MASK);
             const tileId = slot >= 0 && slot < tileIds.length ? tileIds[slot] : 0;
             const pixels = cache.get(tileId, (w & HFLIP) !== 0, (w & VFLIP) !== 0);
@@ -230,8 +231,9 @@ export function compositeLayers(room: RoomData, l1: PixelBuffer, l2: PixelBuffer
 
 /** Render a room to a composited RGBA image, the way the SNES would display it. */
 export function renderRoomComposite(rom: Uint8Array, room: RoomData, opts: RenderOptions = {}): PixelBuffer {
-    const l1 = renderVramLayer(rom, room, room.layer1VramWords);
-    const l2 = renderVramLayer(rom, room, room.layer2VramWords);
+    const lOpts = opts.hidePriority1 ? { hidePriority1: true } : undefined;
+    const l1 = renderVramLayer(rom, room, room.layer1VramWords, lOpts);
+    const l2 = renderVramLayer(rom, room, room.layer2VramWords, lOpts);
     return compositeLayers(room, l1, l2, opts);
 }
 

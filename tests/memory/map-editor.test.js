@@ -863,7 +863,10 @@ const ui = new Function(`
     setPanelRoom: function (r) { _editPanelRoom = r; }, triggerToggle: triggerToggle, triggerEnterPick: triggerEnterPick,
     triggerScriptWhat: triggerScriptWhat, scriptHighlight: scriptHighlight, lootFilterToggle: lootFilterToggle,
     editPreviewSvg: editPreviewSvg, setPreviewCell: function (c) { _previewCell = c; },
-    editRoomCutBeneathSvg: editRoomCutBeneathSvg, setCutLayer: function (v) { _editCutLayer = v; },
+    editRoomCutBeneathSvg: editRoomCutBeneathSvg, editCutMarksSvg: editCutMarksSvg,
+    editBrushMatchSvg: editBrushMatchSvg, setBrushTile: function (b) { _brushTile = b; },
+    setCurrentLayer: function (l) { _currentLayer = l; }, setHideP1: function (v) { _hidePriority1 = v; },
+    setCutLayer: function (v) { _editCutLayer = v; },
     editGridPatchSvg: editGridPatchSvg, editSpecialAppliedIndex: editSpecialAppliedIndex,
     editCollisionOverlaySvg: editCollisionOverlaySvg, collMaskPath: collMaskPath,
     editCollisionStrokeTest: editCollisionStroke, collPick: collPick, collClick: collClick, collCodeOfQuarters: collCodeOfQuarters,
@@ -2783,6 +2786,54 @@ test('a ROM room’s grass shows what is beneath it while Cuttable is off', () =
     ui.setCutLayer(true);
     assert.strictEqual(ui.editRoomCutBeneathSvg(p, null, { x: 0, y: 0 }), '', 'on: the grass is shown, to be edited');
     ui.setCutLayer(false);
+});
+
+test('editCutMarksSvg draws solid marks when Cuttable is on and dotted hints when off', () => {
+    const d = ui.editReset(0x34);
+    d.cut = { '1,0': 0 };
+    ui.setCutLayer(true);
+    const onSvg = ui.editCutMarksSvg({ x: 0, y: 0 });
+    assert.ok(onSvg.includes('rg-cut-mark') && !onSvg.includes('rg-cut-hint'), 'solid when editing cuttable');
+    ui.setCutLayer(false);
+    const offSvg = ui.editCutMarksSvg({ x: 0, y: 0 });
+    assert.ok(offSvg.includes('rg-cut-mark rg-cut-hint'), 'dotted hint when cuttable is off');
+});
+
+test('editBrushMatchSvg highlights visible matches solid and FG-occluded matches dotted', () => {
+    const p = Object.assign(palette(), {
+        roomId: 0x34, widthTiles: 2, heightTiles: 1,
+        tiles: { count: 2, slots: [[0, 0x00, 10], [1, 0x02, 20]] },
+        // entry 0: blank canopy (0xa800) + terrain chr 0x00 (slot 0 -> graphic 10)
+        // entry 1: real FG canopy chr 0x02 (slot 1 -> graphic 20, P1 0x2000) + terrain chr 0x00 (graphic 10)
+        entries: [
+            [0, 0xa800, 0x0400, 0x0010, 1],
+            [1, 0x2402, 0x0400, 0x0010, 1],
+        ],
+        count: 2,
+        grid: [[0, 1]],
+    });
+    ui.setPalette(p);
+    ui.editReset(0x34);
+    ui.setCutLayer(false);
+    ui.setTab('tile');
+    ui.setBrushTile({ graphic: 10, family: 1 });
+    ui.setCurrentLayer('composite');
+    ui.setHideP1(false);
+    const svg = ui.editBrushMatchSvg(p, { x: 0, y: 0 });
+    assert.strictEqual((svg.match(/<rect /g) || []).length, 2, 'both cells contain graphic 10');
+    assert.strictEqual((svg.match(/rg-tile-find-behind/g) || []).length, 1, 'cell (1,0) is hidden behind FG canopy');
+    ui.setCurrentLayer('layer2');
+    const bgOnly = ui.editBrushMatchSvg(p, { x: 0, y: 0 });
+    assert.strictEqual((bgOnly.match(/rg-tile-find-behind/g) || []).length, 0, 'hiding FG exposes cell (1,0)');
+    ui.setCurrentLayer('composite');
+    ui.setHideP1(true);
+    const p0Only = ui.editBrushMatchSvg(p, { x: 0, y: 0 });
+    assert.strictEqual((p0Only.match(/rg-tile-find-behind/g) || []).length, 0, 'hiding P1 exposes cell (1,0)');
+    ui.setHideP1(false);
+    ui.setTab('info');
+    assert.strictEqual(ui.editBrushMatchSvg(p, { x: 0, y: 0 }), '', 'hidden outside Tile tab');
+    ui.setTab('tile');
+    ui.setBrushTile(null);
 });
 
 test('an object’s tiles get the grid drawn back over them, under the grid toggles’ classes', () => {

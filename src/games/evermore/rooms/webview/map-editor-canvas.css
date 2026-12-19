@@ -7,7 +7,9 @@
    green outline per cuttable cell, the colour upstream render_map.py gives
    cuttable grass. */
 .rg-cut-mark{fill:rgba(60,200,90,.12);stroke:rgb(60,200,90);stroke-width:.18;pointer-events:none}
-.rg-cut-mark.rg-cut-hint{fill:none;stroke-width:.14;stroke-dasharray:.3 .26}
+.rg-cut-mark.rg-cut-hint{fill:rgba(60,200,90,.08);stroke-width:.18;stroke-dasharray:.32 .26}
+.rg-tile-find{fill:color-mix(in srgb,var(--rg-accent) 16%,transparent);stroke:var(--rg-accent);stroke-width:.2;pointer-events:none}
+.rg-tile-find.rg-tile-find-behind{fill:color-mix(in srgb,var(--rg-accent) 8%,transparent);stroke-dasharray:.34 .26}
 
 /* The pencil's badge: what it draws right now (map-editor-drawable.js). */
 .rg-theme .rg-edit-bar .rg-draw-badge{
