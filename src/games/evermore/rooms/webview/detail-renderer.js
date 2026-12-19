@@ -51,7 +51,7 @@ function renderRoomDetail(room){
     // are filled in by map-editor-toolbar.js renderEditHeadActs.
     var tags='';
     if(room.vanillaId)tags+='<span class="rd-vid">'+escH(room.vanillaId)+'</span>';
-    tags+='<span class="rd-file">'+escH(room.relPath||'')+'</span>';
+    if(room.relPath)tags+='<span class="rd-file">'+escH(room.relPath)+'</span>';
     if(typeof room.startLine==='number'&&room.startLine>=0)tags+='<a class="ll" data-line="'+room.startLine+'" href="#">go to code</a>';
     // The variant chosen on the bar at the map's right edge (room-variants.js).
     tags+='<span class="rv-name" id="rv-name"></span>';

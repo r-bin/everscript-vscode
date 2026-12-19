@@ -101,7 +101,7 @@ function triggerSectionHtml(kind) {
 
 /** The kinds, in order: B-triggers first, the default; then the enter script, which has no box. */
 var TRIGGER_SUBTABS = [
-  ['b', 'Trigger', 'B-triggers: run when the Boy presses B facing them — a sign, a chest, a person'],
+  ['b', '', 'B-triggers: run when the Boy presses B facing them — a sign, a chest, a person'],
   ['step', 'Step-on', 'Step-on triggers: run when the Boy walks onto them — a door, a cutscene zone'],
   ['enter', 'Enter', 'Runs as the room loads — shown, not drawn'],
 ];
@@ -122,7 +122,7 @@ function triggerTabPanelHtml() {
     html += '<button class="rg-subtab rg-trigger-kind rg-trigger-kind-' + t[0] + (on ? ' on' : '')
       + '" role="tab" aria-selected="' + on + '"'
       + (t[0] === 'enter' ? ' data-trigger-enter="1"' : ' data-trigger-kind="' + t[0] + '"') + ' title="' + escH(t[2]) + '">'
-      + '<b>' + (t[0] === 'b' ? 'B' : t[0] === 'step' ? 'S' : 'E') + '</b> ' + escH(t[1]) + count + '</button>';
+      + '<b>' + (t[0] === 'b' ? 'B' : t[0] === 'step' ? 'S' : 'E') + '</b>' + (t[1] ? ' ' + escH(t[1]) : '') + count + '</button>';
   });
   html += '</div>';
   if (enter) return html + triggerEnterHtml();

@@ -1437,19 +1437,23 @@ async function main() {
         text: b.textContent.replace(/\s+/g, ' ').trim(),
         h: Math.round(b.getBoundingClientRect().height),
     })));
-    check('all Trigger subtabs fit cleanly on a single line (short B Trigger label)',
-        trigSubtabs.length === 3 && /^B Trigger\b/.test(trigSubtabs[0].text) && trigSubtabs.every((t) => t.h <= 32),
+    check('all Trigger subtabs fit cleanly on a single line (B, S Step-on, E Enter)',
+        trigSubtabs.length === 3 && /^B\s+\d+$/.test(trigSubtabs[0].text) && trigSubtabs.every((t) => t.h <= 32),
         JSON.stringify(trigSubtabs));
 
     await page.click('[data-edit-active-tab="tile"]');
     const famAddCheck = await page.evaluate(() => {
-        editDraft().locked = false;
-        editDraft().families = [58, 187];
+        const d = editDraft();
+        d.locked = false;
+        d.families = [58, 187];
+        d.undo = [];
+        d.redo = [];
         _panelOpen.families = true;
         _famCatalogue = [
             { id: 58, tiles: 12, areas: ['Prehistoria'], names: ['Hut'] },
             { id: 187, tiles: 9, areas: ['Prehistoria'], names: ['Wall'] },
             { id: 99, tiles: 20, areas: ['Gothica'], names: ['Castle'] },
+            { id: 101, tiles: 15, areas: ['Antiqua'], names: ['Market'] },
         ];
         _chipSel = { 58: true };
         renderEditPanels();
@@ -1459,12 +1463,51 @@ async function main() {
         const colStart = cs.gridColumnStart;
         const col = cs.gridColumn;
         btn.click();
-        const flashed = !!document.querySelector('.rg-tile-group[data-group-fam="99"].rg-group-flash');
+        const menu = document.getElementById('rg-fam-menu');
+        const q = document.getElementById('rg-fam-picker-q');
+        if (!menu || !q) return { ok: false, why: 'picker did not open' };
+        q.value = 'goth';
+        q.dispatchEvent(new Event('input', { bubbles: true }));
+        const filteredIds = [...document.querySelectorAll('.rg-fam-pick[data-chip-adopt]')].map((el) => el.dataset.chipAdopt);
+        const pick99 = document.querySelector('[data-chip-adopt="99"]');
+        if (!pick99) return { ok: false, why: 'missing filtered adopt button 99', filteredIds };
+        pick99.click();
+        const adopted = editFamilies().includes(99);
+        const closed = !document.getElementById('rg-fam-menu');
         const selCleared = Object.keys(_chipSel).length === 0;
-        return { ok: colStart === '1' && flashed && selCleared, col, flashed, selCleared };
+        const undoSteps = d.undo.length;
+        return {
+            ok: colStart === '1' && filteredIds.join(',') === '99' && adopted && closed && selCleared && undoSteps === 1,
+            col, filteredIds, adopted, closed, selCleared, undoSteps,
+        };
     });
-    check('+ add a family spans full width, clears active family filter, and flashes unadopted group',
+    check('+ add a family opens inline picker, filters, adopts family 99, closes, and records undo',
         famAddCheck.ok, JSON.stringify(famAddCheck));
+
+    const v5835 = await page.evaluate(() => {
+        const cm = customRoomDetail({ key: 'k1', name: 'Test', borrow: 0x34, w: 16, h: 14 });
+        const savedCat = _famCatalogue, savedSheets = _famSheets, savedFams = editDraft().families.slice();
+        _famCatalogue = [{ id: 145, tiles: 1, rooms: 1, areas: ['Prehistoria'], names: [], dual: 1 }];
+        editDraft().families = [145];
+        _famSheets = { 145: { family: 145, count: 1, columns: 16, cell: 16, imageUri: 'data:,',
+            slots: [[0, 0, 3451, 13910, 79, 21, 0, 90, -1, 0, 3, 0, 0, 0, 0, 0, 0, 4]] } };
+        renderEditPanels();
+        const cell = document.querySelector('[data-fam-tile="3451"]');
+        const hasDualMark = !!document.querySelector('.rg-dual-mark');
+        const hasDualCls = !!cell && cell.classList.contains('rg-tile-dual');
+        const hasNativeTitle = !!cell && cell.hasAttribute('title');
+        if (typeof tileTipShow === 'function' && cell) tileTipShow(cell);
+        const tip = document.getElementById('rg-tile-tip');
+        const tipText = tip && !tip.hidden ? tip.textContent : '';
+        if (typeof tileTipHide === 'function') tileTipHide();
+        _famCatalogue = savedCat; _famSheets = savedSheets; editDraft().families = savedFams;
+        renderEditPanels();
+        return { relPath: cm.relPath, hasDualMark, hasDualCls, hasNativeTitle, tipText };
+    });
+    check('custom map omits relPath noise, dual-layer tiles omit 2L badge, and hover card replaces native title',
+        v5835.relPath === '' && !v5835.hasDualMark && !v5835.hasDualCls && !v5835.hasNativeTitle
+        && /#3451/.test(v5835.tipText) && /13\.9k/.test(v5835.tipText),
+        JSON.stringify(v5835));
 
     check('the filter row is five segmented pills, not loose chips',
         // v0.74.0: all|floor|edge|wall — what to build floors, walls and the filler with.
@@ -1561,11 +1604,18 @@ async function main() {
             document.querySelectorAll('[data-fam-tile]'), (t) => Number(t.dataset.famTile)).sort();
         renderEditPanels();
         document.querySelector('[data-tile-filter="stairs"]').click();
+        const cell911 = document.querySelector('[data-fam-tile="911"]');
+        const hasNativeTitle = cell911 ? cell911.hasAttribute('title') : true;
+        if (typeof tileTipShow === 'function' && cell911) tileTipShow(cell911);
+        const tip911 = document.getElementById('rg-tile-tip');
+        const tipText = tip911 && !tip911.hidden ? tip911.textContent : '';
+        if (typeof tileTipHide === 'function') tileTipHide();
         const r = { on: shown(), families: tileGroupFamilies(),
             onBtn: document.querySelector('[data-tile-filter="stairs"]').classList.contains('on'),
             grassOff: !document.querySelector('[data-tile-filter="grass"]').classList.contains('on'),
             mark: (document.querySelector('[data-fam-tile="911"] .rg-stairs-mark') || {}).textContent || '',
-            title: document.querySelector('[data-fam-tile="911"]').getAttribute('title'),
+            hasNativeTitle,
+            tipText,
             flipped: tileSuggestedCollision(row(911, 1, 0), 'terrain', 0x4000),
             plain: tileSuggestedCollision(row(911, 1, 0), 'terrain', 0),
             notStairs: tileSuggestedCollision(row(912, 0, 0), 'terrain', 0) };
@@ -1580,8 +1630,8 @@ async function main() {
     });
     check('stairs lists only stair tiles — as ground or as front — and drops families with none',
         stairs.onBtn && stairs.on.join() === '911,913' && stairs.families.join() === '51', JSON.stringify(stairs));
-    check('a stair tile carries the flag on its swatch and in its tooltip',
-        stairs.mark === '◢' && /stairs: rises to the right/.test(stairs.title), JSON.stringify(stairs));
+    check('a stair tile carries the flag on its swatch and in its hover card (no verbose native title)',
+        stairs.mark === '◢' && !stairs.hasNativeTitle && /#911/.test(stairs.tipText) && /Stairs\s*◢/.test(stairs.tipText), JSON.stringify(stairs));
     check('painting it writes the stairs flag, mirrored by H; other tiles keep their shape',
         stairs.plain === 0x2001 && stairs.flipped === 0x2002 && stairs.notStairs === 0, JSON.stringify(stairs));
     check('the two filters are one choice: picking cuttable turns stairs off', stairs.grassOff && stairs.switched,

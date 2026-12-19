@@ -168,6 +168,10 @@ function bindEditControls(panel, room) {
       _decoFilter = e.target.value;
       renderEditPanels();
     }
+    if (e.target.id === 'rg-fam-picker-q') {
+      _famPickerFilter = e.target.value;
+      renderEditPanels();
+    }
     if (typeof animInputHandler === 'function' && animInputHandler(e)) return;
   });
 
@@ -271,7 +275,7 @@ function bindEditControls(panel, room) {
     if (t.dataset.editInfoSub) { editInfoSubPick(t.dataset.editInfoSub); return; }
     if (t.dataset.editAnimSub) { editAnimSubPick(t.dataset.editAnimSub); return; }
     if (t.dataset.familySet !== undefined && t.dataset.familySet !== '') { familySetPick(Number(t.dataset.familySet)); return; }
-    if (t.dataset.famAdd) { chipAddFamily(); return; }
+    if (t.dataset.famAdd) { chipAddFamily(t.dataset.famAdd); return; }
     if (t.dataset.brushFlip) { brushFlipToggle(t.dataset.brushFlip); return; }
     if (t.dataset.tileFilter) { tileFilterToggle(t.dataset.tileFilter); return; }
     if (t.dataset.tileFilterClear) { tileFiltersClear(); return; }

@@ -259,28 +259,13 @@ function tileGroupHtml(family, width) {
     var flipCls = armed ? (_brushFlip.h ? ' rg-flip-h' : '') + (_brushFlip.v ? ' rg-flip-v' : '') : '';
     var catFlags = (slot.length > 17 ? slot[17] : 0) || ((slot[16] || 0) >> 8);
     var isUnused = (catFlags & 1) !== 0 || (slot[3] === 0 && !slot[10]);
-    var isDual = (catFlags & 4) !== 0;
     var unusedCls = isUnused ? ' rg-tile-unused' : '';
-    var dualCls = isDual ? ' rg-tile-dual' : '';
-    var placeText = isUnused ? '\nunused in vanilla (0 grid placements)'
-      : '\n' + slot[3] + (slot[10] === 2 ? ' cells show it once their grass is cut' : ' placements in vanilla');
-    var dualText = isDual ? '\nneeds 2 layers with no canopy to look complete (dual-layer ground)' : '';
-    var catMark = isUnused ? '<b class="rg-unused-mark" aria-hidden="true">Ø</b>'
-      : isDual ? '<b class="rg-dual-mark" aria-hidden="true">2L</b>' : '';
+    var catMark = isUnused ? '<b class="rg-unused-mark" aria-hidden="true">Ø</b>' : '';
 
     html += '<i class="rs-mt-cell' + (armed ? ' sel' : '')
-      + (badge[0] ? ' rg-lay-' + badge[0] : '') + unusedCls + dualCls + (rel >= 50 ? ' rg-rel' : '') + flipCls
+      + (badge[0] ? ' rg-lay-' + badge[0] : '') + unusedCls + (rel >= 50 ? ' rg-rel' : '') + flipCls
       + '" data-fam-tile="' + slot[2] + '" data-fam-of="' + family + '"'
-      + ' title="' + escH('graphic ' + slot[2] + ' in family ' + family
-        + placeText
-        + (badge[0] ? '\ndrawn in the ' + badge[0] + (badge[1] ? ' — ' + badge[1] : '') : '')
-        + dualText
-        + (rel ? '\ngoes with what you have placed: ' + rel + '%' : '')
-        + (typeof tileCollisionTitle === 'function' ? tileCollisionTitle(slot) : '')
-        + (slot[10] ? '\ncuttable grass: ' + ['', 'the uncut tile', 'what cut grass turns into',
-          'uncut and cut'][slot[10] & 3] : '')
-        + (typeof tileStairsTitle === 'function' ? tileStairsTitle(slot) : '')
-        + (typeof tileAnimTitle === 'function' ? tileAnimTitle(s, slot) : '')) + '"'
+      + ' aria-label="#' + slot[2] + '"'
       + ' style="background-position:-' + x + 'px -' + y + 'px;' + play.style + '">'
       + (typeof tileCollisionMarkHtml === 'function' ? tileCollisionMarkHtml(slot) : '')
       + (typeof tileStairsMarkHtml === 'function' ? tileStairsMarkHtml(slot) : '')
@@ -304,12 +289,10 @@ function tileGroupShell(family, sheet, badge, expected) {
   var slot = fams.indexOf(family);
   var meta = chipMeta(family);
   var title = 'Family ' + familyName(family)
-    + (meta && meta.areas.length ? '\n' + meta.areas.join(', ') : '')
-    + (meta && meta.names.length ? '\n' + meta.names.slice(0, 3).join('\n') : '')
-    + (slot >= 0 ? '\nin palette slot ' + (slot + 1) : '\nnot loaded — clicking a tile adopts it')
-    + (sheet ? '\n' + sheet.total + ' graphic' + (sheet.total === 1 ? '' : 's')
-      + (sheet.count < sheet.total ? ', the ' + sheet.count + ' most-used shown' : '') : '')
-    + (badge ? '\nbest match with what you have placed: ' + badge : '');
+    + (meta && meta.areas.length ? ' · ' + meta.areas[0] : '')
+    + (slot >= 0 ? ' · slot ' + (slot + 1) : ' · not loaded')
+    + (sheet ? ' · ' + sheet.count + ' tiles' : '')
+    + (badge ? ' · match ' + badge : '');
   return '<div class="rg-tile-group" data-group-fam="' + family + '">'
     + '<div class="rg-group-h" title="' + escH(title) + '">'
     + '<b class="rg-group-name">' + escH(familyName(family)) + '</b>'

@@ -33,6 +33,10 @@
 var _chipSel = {};
 /** The two-tiles-per-family sheet, once fetched. */
 var _chipPreviews = null;
+/** Whether the inline family picker is open, its search query, and locked notice. */
+var _famPickerOpen = false;
+var _famPickerFilter = '';
+var _famLockedHint = false;
 
 /**
  * Ask for every family's chip art.
@@ -72,16 +76,13 @@ function chipMeta(familyId) {
   return importedFamily(familyId);
 }
 
-/** Everything a sentence used to say about one family, as its tooltip. */
+/** Short single-line family tooltip. */
 function chipTitle(familyId, slot) {
   var f = chipMeta(familyId);
   return escH('Family ' + familyName(familyId)
-    + (f ? ' — ' + f.tiles + ' graphics' : '')
-    + (f && f.areas.length ? '\n' + f.areas.join(', ') : '')
-    + (f && f.names.length ? '\n' + f.names.slice(0, 3).join('\n') : '')
-    + (slot >= 0 ? '\nin palette slot ' + (slot + 1)
-      : '\nnot loaded — placing one of its tiles adopts it')
-    + '\nClick to filter the tiles below to it; click again to show everything.');
+    + (f && f.areas.length ? ' · ' + f.areas.join(', ') : '')
+    + (f ? ' · ' + f.tiles + ' tiles' : '')
+    + (slot >= 0 ? ' · slot ' + (slot + 1) : ' · click to load'));
 }
 
 // ---------------------------------------------------------------------------
@@ -128,6 +129,67 @@ function familyCardHtml(f, slot) {
     + '</div>';
 }
 
+function chipArtObj(familyId) {
+  var pv = importedFamily(familyId) ? importedPreviews(familyId) : _chipPreviews;
+  if (!pv || pv === 'pending') return null;
+  var row = pv.families.indexOf(familyId);
+  if (row < 0) return null;
+  return { uri: pv.imageUri, y: row * pv.cell };
+}
+
+function applyFamPickerArt() {
+  var menu = typeof document !== 'undefined' ? document.getElementById('rg-fam-menu') : null;
+  if (!menu) return;
+  var nodes = menu.querySelectorAll('[data-picker-art]');
+  for (var i = 0; i < nodes.length; i++) {
+    var art = chipArtObj(Number(nodes[i].dataset.pickerArt));
+    if (!art) continue;
+    nodes[i].style.backgroundImage = 'url(' + art.uri + ')';
+    nodes[i].style.backgroundPosition = '0 -' + art.y + 'px';
+  }
+}
+
+/** Inline picker for adding an unadopted family into a free palette slot. */
+function familyPickerHtml(fams) {
+  if (!_famCatalogue) {
+    return '<div class="rg-fam-menu" id="rg-fam-menu"><div class="rg-fam-note">loading families…</div></div>';
+  }
+  var q = (_famPickerFilter || '').trim().toLowerCase();
+  var matches = _famCatalogue.filter(function (f) {
+    if (fams.indexOf(f.id) >= 0) return false;
+    if (!q) return true;
+    var hay = (f.id + ' ' + familyName(f.id) + ' ' + (f.areas || []).join(' ') + ' ' + (f.names || []).join(' ')).toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }).sort(function (a, b) {
+    return b.tiles - a.tiles || a.id - b.id;
+  });
+  var shown = matches.slice(0, 60);
+  var html = '<div class="rg-fam-menu" id="rg-fam-menu">'
+    + '<div class="rg-fam-menu-h">'
+    + '<input class="rg-fam-filter" id="rg-fam-picker-q" type="search" autocomplete="off" spellcheck="false"'
+    + ' placeholder="Search id, area, or room…" value="' + escH(_famPickerFilter) + '">'
+    + '<button class="rg-fam-close" data-fam-add="close" title="Close" aria-label="Close">×</button>'
+    + '</div>';
+  if (!shown.length) {
+    return html + '<div class="rg-fam-note">No matching families</div></div>';
+  }
+  html += '<div class="rg-fam-picker-grid">';
+  for (var i = 0; i < shown.length; i++) {
+    var f = shown[i];
+    html += '<button class="rg-fam-pick" data-chip-adopt="' + f.id + '" title="' + chipTitle(f.id, -1) + '">'
+      + '<i class="rg-chip-art" data-picker-art="' + f.id + '"></i>'
+      + '<span class="rg-fam-meta"><b>' + escH(familyName(f.id)) + '</b>'
+      + (f.tiles ? '<span class="rg-fam-n">' + f.tiles + '</span>' : '') + '</span>'
+      + '<span class="rg-fam-where">' + escH((f.areas && f.areas[0]) || 'unused') + '</span>'
+      + '</button>';
+  }
+  html += '</div>';
+  if (matches.length > shown.length) {
+    html += '<div class="rg-fam-note">Showing ' + shown.length + ' of ' + matches.length + ' — type to narrow</div>';
+  }
+  return html + '</div>';
+}
+
 /**
  * The whole section: its own header, then one of the two states.
  *
@@ -144,11 +206,13 @@ function familiesSectionHtml() {
   var used = 0;
   for (var i = 0; i < 7; i++) if (fams[i] !== undefined) used += 1;
   var open = _panelOpen.families !== false;
+  var locked = editLocked();
+  var hasFree = editFreeFamilySlot() >= 0;
+  if (!locked) _famLockedHint = false;
+  if (locked || !hasFree) _famPickerOpen = false;
 
   var html = '<div class="rg-fam-sec">'
-    + '<div class="rg-sec-h" data-panel="families" title="' + escH(used + ' of the seven palette '
-      + 'slots are in use. A family is a colour set a tilemap word names by slot; clicking one '
-      + 'filters the tiles below, and nothing selected shows everything.') + '">'
+    + '<div class="rg-sec-h" data-panel="families" title="' + escH(used + '/7 palette slots · click a family to filter') + '">'
     + '<span class="rg-panel-caret">' + (open ? '▾' : '▸') + '</span>'
     + '<span class="rg-sec-name">tile families</span>'
     + '<span class="rg-sec-count' + (used >= 7 ? ' full' : '') + '">' + used + '/7 active</span>'
@@ -167,10 +231,18 @@ function familiesSectionHtml() {
         if (id === undefined) return '';
         return familyCardHtml(chipMeta(id) || { id: id, tiles: 0, areas: [], names: [] }, slot);
       }).join('')
-      + (editFreeFamilySlot() >= 0 && !editLocked() ? '<button class="rg-fam-card rg-fam-addcard" data-fam-add="1"'
-        + ' title="Go to the other families — picking one of their tiles adopts it">+ add a family</button>' : '')
+      + (hasFree && !locked ? '<button class="rg-fam-card rg-fam-addcard' + (_famPickerOpen ? ' on' : '') + '" data-fam-add="1"'
+        + ' title="' + (_famPickerOpen ? 'Close family picker' : 'Add a tile family to a free slot') + '">'
+        + (_famPickerOpen ? 'Close picker' : '+ add a family') + '</button>' : '')
       + '</div>'
     : familyStripHtml(fams);
+
+  if (_famLockedHint && locked) {
+    html += '<div class="rg-fam-note">Map is locked — click the lock button in the top-right header to unlock</div>';
+  }
+  if (_famPickerOpen && !locked && hasFree) {
+    html += familyPickerHtml(fams);
+  }
 
   var picked = Object.keys(_chipSel).length;
   if (picked) {
@@ -193,13 +265,16 @@ function chipToggle(id) {
   renderEditPanels();
 }
 
-/**
- * A free slot's `+`: scroll to the first family this draft has not loaded —
- * they are listed below the loaded ones while a slot is free. A locked map
- * lists only its own and cannot adopt, so it says so instead.
- */
-function chipAddFamily() {
+/** Open/close the inline family picker, or show an inline hint when locked. */
+function chipAddFamily(mode) {
+  if (mode === 'close') {
+    _famPickerOpen = false;
+    _famPickerFilter = '';
+    renderEditPanels();
+    return;
+  }
   if (editLocked()) {
+    _famLockedHint = true;
     editNote('This map is locked — unlock it in the top-right header to add a family');
     renderEditChrome();
     var lock = document.getElementById('rg-lock-btn');
@@ -211,48 +286,42 @@ function chipAddFamily() {
     }
     return;
   }
-  if (!_famCatalogue) {
-    requestFamilyCatalogue();
-    editNote('Loading the family catalogue…');
+  if (editFreeFamilySlot() < 0) {
+    editNote('All 7 family slots are full — remove one (×) first');
     return;
   }
-  // Clear an active family filter so unadopted candidate families are visible to scroll to.
-  if (Object.keys(_chipSel).length) {
-    _chipSel = {};
+  if (!_famCatalogue) {
+    _famPickerOpen = true;
+    requestFamilyCatalogue();
     renderEditPanels();
+    return;
   }
-  var fams = editFamilies();
-  var groups = document.querySelectorAll('.rg-tile-group[data-group-fam]');
-  for (var i = 0; i < groups.length; i++) {
-    if (fams.indexOf(Number(groups[i].dataset.groupFam)) < 0) {
-      var target = groups[i];
-      var scroller = document.getElementById('rg-tile-scroll');
-      if (scroller && scroller.contains(target)) {
-        scroller.scrollTop = Math.max(0, target.offsetTop - scroller.offsetTop - 4);
-      }
-      if (target.scrollIntoView) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      target.classList.remove('rg-group-flash');
-      void target.offsetWidth;
-      target.classList.add('rg-group-flash');
-      setTimeout(function () { target.classList.remove('rg-group-flash'); }, 950);
-      editNote('Other families — picking one of their tiles adopts it into a free slot');
-      return;
-    }
-  }
-  if (_tileFilter || _tileShape) {
-    editNote('No other families match the active tile filter — clear the filter to browse all');
-  } else if (editFreeFamilySlot() < 0) {
-    editNote('All 7 family slots are full — free a slot (×) to add another');
+  _famPickerOpen = !_famPickerOpen;
+  if (!_famPickerOpen) _famPickerFilter = '';
+  else requestChipPreviews();
+  renderEditPanels();
+  if (_famPickerOpen) {
+    var q = document.getElementById('rg-fam-picker-q');
+    if (q && q.focus) q.focus();
   }
 }
 
-/** Put a family in a free slot, from a candidate card's `+`. */
+/** Put a family in a free slot from the inline picker (undoable). */
 function chipAdopt(id) {
-  var got = editAdoptFamilyFor(Number(id));
-  editNote(got.ok
-    ? (got.added ? 'family ' + id + ' loaded into slot ' + (got.slot + 1)
-      : 'family ' + id + ' is already in slot ' + (got.slot + 1))
-    : got.why);
+  var fid = Number(id);
+  editBegin();
+  var got = editAdoptFamilyFor(fid);
+  editEnd();
+  if (got.ok) {
+    _famPickerOpen = false;
+    _famPickerFilter = '';
+    if (Object.keys(_chipSel).length) _chipSel = {};
+    if (typeof ensureFamilySheet === 'function') ensureFamilySheet(fid);
+    editNote(got.added ? 'family ' + familyName(fid) + ' loaded into slot ' + (got.slot + 1)
+      : 'family ' + familyName(fid) + ' is already in slot ' + (got.slot + 1));
+  } else {
+    editNote(got.why);
+  }
   renderEditChrome();
 }
 

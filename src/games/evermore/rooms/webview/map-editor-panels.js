@@ -198,6 +198,7 @@ function triggerTabHtml() {
 
 /** Redraw the panel column: the tab strip, then whichever tab is active. */
 function renderEditPanels() {
+  if (typeof tileTipHide === 'function') tileTipHide();
   var host = document.getElementById('rg-panels');
   if (!host) return;
   var p = _mtPalette;
@@ -234,7 +235,10 @@ function renderEditPanels() {
     + (typeof editInfoSubtabsHtml === 'function' ? editInfoSubtabsHtml() : '') + body + '</div>';
   var newBody = document.getElementById('rg-tab-body');
   panelRestoreScroll(panelScroller(newBody), anchor);
-  if (_editActiveTab === 'tile') tileLazyObserve();
+  if (_editActiveTab === 'tile') {
+    tileLazyObserve();
+    if (typeof applyFamPickerArt === 'function') applyFamPickerArt();
+  }
   if (_editActiveTab === 'widgets' && typeof decoLazyObserve === 'function') decoLazyObserve();
   // §8a.2 removed the Tile tab's "compose & constructs" panel and the
   // `#rg-compose` host it rendered into, so there is nothing left to
@@ -246,7 +250,8 @@ function renderEditPanels() {
   // character would put the caret back at the start. Only the Widgets search
   // is left since §8a.2 removed the Tile tab's family filter; it is simply
   // not found when that tab is not on screen, and the pair is skipped.
-  [['rg-deco-filter', _decoFilter]].forEach(function (pair) {
+  [['rg-deco-filter', _decoFilter],
+    ['rg-fam-picker-q', typeof _famPickerFilter === 'string' ? _famPickerFilter : '']].forEach(function (pair) {
     var el = document.getElementById(pair[0]);
     if (el && pair[1] && el.value === pair[1] && document.activeElement !== el) {
       el.focus();

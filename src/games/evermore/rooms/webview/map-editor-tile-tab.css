@@ -119,31 +119,33 @@
   transition:border-color var(--ui-t-fast),color var(--ui-t-fast),background var(--ui-t-fast);
 }
 .rg-theme .rg-fam-addcard:hover{border-color:var(--rg-accent);color:var(--rg-text-primary);background:var(--rg-bg-hover)}
-.rg-theme .rg-fam-add{
-  width:100%;
-  margin-top:6px;
-  padding:8px;
-  border:1px solid var(--rg-border);
-  border-radius:9px;
-  background:transparent;
-  color:var(--rg-text-muted);
-  font-family:var(--rg-font-ui);
-  font-size:11px;
-  cursor:pointer;
-}
-.rg-theme .rg-fam-add:hover{color:var(--rg-text-secondary);border-color:var(--rg-border-strong)}
-.rg-theme .rg-fam-add.on{background:var(--rg-accent-soft);border-color:var(--rg-accent);color:var(--rg-accent)}
-.rg-theme .rg-fam-add .rg-fam-n{margin-left:4px}
+.rg-theme .rg-fam-addcard.on{background:var(--rg-accent-soft);border-color:var(--rg-accent);border-style:solid;color:var(--rg-accent)}
 .rg-theme .rg-fam-menu{
-  margin-top:4px;padding:6px;
-  border:1px solid var(--rg-border);border-radius:9px;background:var(--rg-bg-float);
+  margin-top:6px;padding:6px;
+  border:1px solid var(--rg-border-strong);border-radius:9px;background:var(--rg-bg-float);
 }
+.rg-theme .rg-fam-menu-h{display:flex;align-items:center;gap:4px;margin-bottom:6px}
 .rg-theme .rg-fam-menu .rg-fam-filter{
-  margin:0 0 6px;padding:6px 8px;
+  flex:1;min-width:0;margin:0;padding:5px 8px;
   border:1px solid var(--rg-border);border-radius:7px;
   background:var(--rg-bg-hover);color:var(--rg-text-primary);
   font-family:var(--rg-font-ui);font-size:11px;
 }
+.rg-theme .rg-fam-close{
+  flex-shrink:0;width:24px;height:24px;padding:0;border:1px solid var(--rg-border);border-radius:6px;
+  background:transparent;color:var(--rg-text-muted);font:inherit;font-size:14px;line-height:1;cursor:pointer;
+}
+.rg-theme .rg-fam-close:hover{color:var(--rg-text-primary);border-color:var(--rg-border-strong);background:var(--rg-bg-hover)}
+.rg-theme .rg-fam-picker-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:220px;overflow-y:auto;padding-right:2px;
+}
+.rg-theme .rg-fam-pick{
+  display:flex;flex-direction:column;gap:4px;width:100%;padding:6px 7px;
+  border:1px solid var(--rg-border);border-radius:7px;background:var(--rg-bg-app);
+  color:inherit;font-family:var(--rg-font-ui);text-align:left;cursor:pointer;
+}
+.rg-theme .rg-fam-pick:hover{border-color:var(--rg-accent);background:var(--rg-bg-hover)}
+.rg-theme .rg-fam-pick .rg-chip-art{width:32px;height:16px;border-radius:4px}
 .rg-theme .rg-fam-note{font-size:10px;line-height:1.5;color:var(--rg-text-muted);padding:2px 2px 6px}
 .rg-theme .rg-fam-clear{
   display:block;margin-top:6px;padding:0;
@@ -387,11 +389,6 @@
 .rg-theme .rg-group-sheet .rs-mt-cell.rg-tile-unused.sel{opacity:1}
 .rg-unused-mark{position:absolute;left:1px;top:1px;font:700 6px/1 var(--rg-font-mono);
   color:var(--ui-err);background:rgba(0,0,0,.72);padding:0 1px;border-radius:1px;pointer-events:none}
-
-/* Dual-layer ground tiles: needs 2 layers with no canopy to look complete */
-.rg-theme .rg-group-sheet .rs-mt-cell.rg-tile-dual{box-shadow:inset 0 2px 0 var(--ui-info),inset 0 -2px 0 var(--ui-warn)}
-.rg-dual-mark{position:absolute;left:1px;top:1px;font:700 5px/1 var(--rg-font-mono);
-  color:var(--ui-info);background:rgba(0,0,0,.72);padding:0 1px;border-radius:1px;pointer-events:none}
 
 @keyframes rg-flash{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 2px var(--rg-accent)}}
 @keyframes rg-sheet-in{from{opacity:0}to{opacity:1}}
