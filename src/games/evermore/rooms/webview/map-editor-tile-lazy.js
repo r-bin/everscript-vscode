@@ -108,17 +108,106 @@ function tileTipCollRow(sheet, slot, layer) {
     }).join('')
     : '<div class="rg-tt-coll-item">' + tileTipShapeSvg(0, 'no vanilla data')
       + '<span class="rg-tt-coll-pct">—</span></div>';
+  return '<div class="rg-tt-sec"><div class="rg-tt-sec-h">Collision</div>'
+    + '<div class="rg-tt-coll-row">' + items + '</div></div>';
+}
 
-  var flags = [];
-  var sp = slot[16] & 0x0f;
-  if (sp & 1) flags.push('Drift');
-  if (sp & 2) flags.push('Deflect');
-  if (sp & 4) flags.push('Interact');
-  if (sp & 8) flags.push('Step-on');
-  var flagHtml = flags.length ? '<div class="rg-tt-coll-flags">'
-    + flags.map(function (f) { return '<span class="rg-tt-pill">' + f + '</span>'; }).join('') + '</div>' : '';
+function tileTipStatGroup(title, pairs, fmt) {
+  if (!pairs || !pairs.length) return '';
+  var items = pairs.map(function (p) {
+    var info = fmt(p[0]);
+    return '<div class="rg-tt-coll-item" title="' + escH(info.lbl + ' ' + p[1] + '%') + '">'
+      + '<span class="rg-tt-ico ' + info.cls + '" aria-label="' + escH(info.lbl) + '">' + info.txt + '</span>'
+      + '<span class="rg-tt-coll-pct">' + p[1] + '%</span></div>';
+  }).join('');
+  return '<div class="rg-tt-sec rg-tt-metric"><div class="rg-tt-sec-h">' + title + '</div>'
+    + '<div class="rg-tt-stat-row">' + items + '</div></div>';
+}
 
-  return '<div class="rg-tt-coll-row">' + items + flagHtml + '</div>';
+function tileTipFlipSvg(code) {
+  if (code === 0) return '—';
+  var s = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  if (code === 1) return s + '<path d="M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3"/></svg>';
+  if (code === 2) return s + '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3"/></svg>';
+  return s + '<path d="M3 13L13 3M8 3h5v5M3 8v5h5"/></svg>';
+}
+
+function tileTipMetricsHtml(sheet, slot) {
+  var st = sheet.tileStats && sheet.tileStats[slot[2]];
+  var lay = st && st.lay && st.lay.length ? st.lay : null;
+  if (!lay) {
+    var c = slot[4] || 0, t = slot[5] || 0, tot = c + t;
+    if (tot > 0) {
+      lay = [];
+      if (c > 0) lay.push([0, Math.round((c * 100) / tot)]);
+      if (t > 0) lay.push([1, Math.round((t * 100) / tot)]);
+      lay.sort(function (a, b) { return b[1] - a[1] || a[0] - b[0]; });
+      lay = lay.filter(function (p) { return p[1] > 0; });
+    }
+  }
+  var layHtml = tileTipStatGroup('Layer', lay, function (k) {
+    return k === 0 ? { txt: 'FG', cls: 'rg-tt-ico-fg', lbl: 'FG' } : { txt: 'BG', cls: 'rg-tt-ico-bg', lbl: 'BG' };
+  });
+  var flipHtml = tileTipStatGroup('Mirror', st && st.flip, function (k) {
+    var lbl = k === 1 ? 'H-flip' : k === 2 ? 'V-flip' : k === 3 ? 'HV-flip' : 'normal';
+    return { txt: tileTipFlipSvg(k), cls: k === 0 ? 'rg-tt-ico-norm' : 'rg-tt-ico-flip', lbl: lbl };
+  });
+  var priHtml = tileTipStatGroup('Priority', st && st.pri, function (k) {
+    return k === 1 ? { txt: 'P1', cls: 'rg-tt-ico-p1', lbl: 'priority 1' } : { txt: 'P0', cls: 'rg-tt-ico-p0', lbl: 'priority 0' };
+  });
+  var inner = layHtml + flipHtml + priHtml;
+  return inner ? '<div class="rg-tt-metrics">' + inner + '</div>' : '';
+}
+
+function tileTipTagsHtml(sheet, slot, catFlags) {
+  var id = slot[2];
+  var st = sheet.tileStats && sheet.tileStats[id];
+  var items = [];
+  var push = function (pct, html) { items.push({ pct: pct, idx: items.length, html: html }); };
+  var fmtTag = function (k, pct, sub) {
+    if (k === 'cuttable') return '<span class="rg-tt-pill">' + (sub === 'cut' ? 'Cut ' : 'Cuttable ') + pct + '%</span>';
+    if (k === 'drift') return '<span class="rg-tt-pill rg-tt-drift">Drift' + (sub ? ' ' + sub : '') + ' ' + pct + '%</span>';
+    if (k === 'btrig') return '<span class="rg-tt-pill rg-tt-btrig">B-trigger ' + pct + '%</span>';
+    if (k === 'stepon') return '<span class="rg-tt-pill rg-tt-stepon">Step-on ' + pct + '%</span>';
+    if (k === 'deflect') return '<span class="rg-tt-pill">Deflect ' + pct + '%</span>';
+    if (k === 'stairs') return '<span class="rg-tt-pill">Stairs' + (sub ? ' ' + sub : '') + ' ' + pct + '%</span>';
+    if (k === 'canopy') return '<span class="rg-tt-pill rg-tt-lay-front">Canopy ' + pct + '%</span>';
+    if (k === 'dual') return '<span class="rg-tt-pill">2-layer ' + pct + '%</span>';
+    if (k === 'object') return '<span class="rg-tt-pill">Object ' + pct + '%</span>';
+    return '';
+  };
+  if (st && st.tags) {
+    for (var i = 0; i < st.tags.length; i++) {
+      var tg = st.tags[i];
+      var h = fmtTag(tg[0], tg[1], tg[2]);
+      if (h) push(tg[1], h);
+    }
+  } else {
+    if (slot[10]) push(100, '<span class="rg-tt-pill">' + (slot[10] === 2 ? 'Cut' : slot[10] === 1 ? 'Cuttable' : 'Cut±') + '</span>');
+    var sp = slot[16] & 0x0f;
+    if (sp & 1) {
+      var dArr = { 8: '↑', 9: '↗', 10: '→', 11: '↘', 12: '↖', 13: '←', 14: '↙', 15: '↓' }[(slot[16] >> 4) & 0x0f] || '';
+      push(100, '<span class="rg-tt-pill rg-tt-drift">Drift' + (dArr ? ' ' + dArr : '') + '</span>');
+    }
+    if (sp & 2) push(100, '<span class="rg-tt-pill">Deflect</span>');
+    if (sp & 4) push(100, '<span class="rg-tt-pill rg-tt-btrig">B-trigger</span>');
+    if (sp & 8) push(100, '<span class="rg-tt-pill rg-tt-stepon">Step-on</span>');
+    if (catFlags & 2) push(100, '<span class="rg-tt-pill rg-tt-lay-front">Canopy</span>');
+    if (catFlags & 4) push(100, '<span class="rg-tt-pill">2-layer</span>');
+  }
+  if (slot[13] === 1 || slot[13] === 2) {
+    var a = sheet.animations && sheet.animations[slot[14]];
+    var n = a ? a.frames.length : 0;
+    var aTxt = slot[13] === 1 ? ('Anim ' + (n ? n + 'f' : '')) : ('Frame ' + (slot[15] + 1) + (n ? '/' + n : ''));
+    push(100, '<span class="rg-tt-pill rg-tt-anim">' + aTxt.trim() + '</span>');
+  } else if (sheet.paletteCycle && sheet.paletteCycle.tiles && sheet.paletteCycle.tiles[id]) {
+    push(100, '<span class="rg-tt-pill rg-tt-anim">Pal ×' + sheet.paletteCycle.tiles[id].span + '</span>');
+  }
+  var rel = typeof relatedScore === 'function' ? relatedScore(id) : 0;
+  if (rel >= 50) push(rel, '<span class="rg-tt-pill rg-tt-rel">Match ' + rel + '%</span>');
+  if (!items.length) return '';
+  items.sort(function (x, y) { return y.pct - x.pct || x.idx - y.idx; });
+  return '<div class="rg-tt-tags">' + items.map(function (it) { return it.html; }).join('') + '</div>';
 }
 
 function tileTipCombosHtml(sheet, slot) {
@@ -137,39 +226,16 @@ function tileTipCombosHtml(sheet, slot) {
 function tileTipBuildHtml(sheet, slot) {
   var id = slot[2];
   var catFlags = (slot.length > 17 ? slot[17] : 0) || ((slot[16] || 0) >> 8);
-  var isUnused = (catFlags & 1) !== 0 || (slot[3] === 0 && !slot[10]);
+  var isUnused = (catFlags & 1) !== 0;
   var count = isUnused ? 'unused' : tileTipFmtCount(slot[3]);
   var layer = typeof tilePaintLayer === 'function' ? tilePaintLayer(id) : 'terrain';
-  var badge = typeof tileLayerBadge === 'function' ? tileLayerBadge(id) : ['', ''];
-  var layPill = '';
-  if (badge[0]) {
-    var layTxt = (badge[0] === 'front' ? 'Front' : 'Ground')
-      + (badge[1] === 'forced' ? ' (forced)' : badge[1] ? ' ' + badge[1].replace(/\s*in vanilla$/, '') : '');
-    layPill = '<span class="rg-tt-pill rg-tt-lay-' + badge[0] + '">' + escH(layTxt) + '</span>';
-  }
-  var pills = [];
-  if (slot[10]) {
-    var gTxt = slot[10] === 1 ? 'Cuttable' : slot[10] === 2 ? 'Cut' : 'Cut±';
-    pills.push('<span class="rg-tt-pill">' + gTxt + '</span>');
-  }
-  if (slot[13] === 1 || slot[13] === 2) {
-    var a = sheet.animations && sheet.animations[slot[14]];
-    var n = a ? a.frames.length : 0;
-    var aTxt = slot[13] === 1 ? ('Anim ' + (n ? n + 'f' : '')) : ('Frame ' + (slot[15] + 1) + (n ? '/' + n : ''));
-    pills.push('<span class="rg-tt-pill rg-tt-anim">' + aTxt.trim() + '</span>');
-  } else if (sheet.paletteCycle && sheet.paletteCycle.tiles && sheet.paletteCycle.tiles[id]) {
-    pills.push('<span class="rg-tt-pill rg-tt-anim">Pal ×' + sheet.paletteCycle.tiles[id].span + '</span>');
-  }
-  if (catFlags & 2) pills.push('<span class="rg-tt-pill rg-tt-lay-front">Canopy</span>');
-  var rel = typeof relatedScore === 'function' ? relatedScore(id) : 0;
-  if (rel >= 50) pills.push('<span class="rg-tt-pill rg-tt-rel">Match ' + rel + '%</span>');
-
   return '<div class="rg-tt-thumb"><i class="rg-tt-art"></i></div>'
     + '<div class="rg-tt-info">'
-    + '<div class="rg-tt-head"><b class="rg-tt-id">#' + id + '</b>' + layPill + '<span class="rg-tt-cnt">' + escH(count) + '</span></div>'
+    + '<div class="rg-tt-head"><b class="rg-tt-id">#' + id + '</b><span class="rg-tt-cnt">' + escH(count) + '</span></div>'
     + tileTipCollRow(sheet, slot, layer)
+    + tileTipMetricsHtml(sheet, slot)
+    + tileTipTagsHtml(sheet, slot, catFlags)
     + tileTipCombosHtml(sheet, slot)
-    + (pills.length ? '<div class="rg-tt-tags">' + pills.join('') + '</div>' : '')
     + '</div>';
 }
 

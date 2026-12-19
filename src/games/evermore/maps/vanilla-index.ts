@@ -18,6 +18,7 @@ import {
 import { noteGrass } from './vanilla-grass';
 import { StairsTally, noteStairsCell, compactStairs } from './vanilla-stairs';
 import { Animation, AnimationIndex, noteAnimations, compactAnimations } from './vanilla-animation';
+import { TileWordStats, noteWordStats, noteObjectStateGraphics } from './vanilla-tile-stats';
 
 export interface MetatileCombo {
     /** Partner graphic id on the opposite layer. */
@@ -81,8 +82,14 @@ export interface VanillaIndex {
     directional: DirectionalAdjacency;
     /** Graphic id -> grid cells placed in dual-layer configurations with no overhead canopy (P=1). */
     dualNoCanopy: Map<number, number>;
-    /** Literal overhead canopy graphics (Boy walks behind on BG1 P=1, plus Oglin Cave mask). */
-    overheadCanopy: Set<number>;
+    /** Non-blank Layer 1 (FG) placements in parallax screens (`effectVariant === 2`). */
+    parallaxCanopy: Map<number, number>;
+    /** Graphic id -> cell count displayed via Section 3 object-state XOR deltas. */
+    objectCells: Map<number, number>;
+    /** Graphic id -> cell count participating in Section 4 cuttable grass swaps. */
+    grassCells: Map<number, number>;
+    /** Graphic id -> tilemap word mirror & priority bit 13 tallies. */
+    wordStats: Map<number, TileWordStats>;
     /** Graphic id -> most frequent vanilla metatile partner combinations (up to 7 entries). */
     metatileCombos: Map<number, MetatileCombo[]>;
     /** Graphic id -> grid cells it is drawn in. The Jaccard denominator. */
@@ -158,15 +165,16 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
     const collCounts = new Map<number, Map<number, number>>();  // graphic -> collision
     const canopyCollCounts = new Map<number, Map<number, number>>(); // canopy graphic -> collision
     const grass = new Map<number, number>();
+    const grassCells = new Map<number, number>();
+    const objectCells = new Map<number, number>();
+    const wordStats = new Map<number, TileWordStats>();
     const stairs: StairsTally = new Map();
     const anims = new Map<number, Map<string, Animation>>();
     const rooms = new Map<number, number[]>();
     const graphicRooms = new Map<number, Set<number>>();
     const layers = new Map<number, { canopy: number; terrain: number }>();
     const dualNoCanopy = new Map<number, number>();
-    const ovWalk = new Map<number, number>();
-    const ovSolid = new Map<number, number>();
-    const oglinMask = new Set<number>();
+    const parallaxCanopy = new Map<number, number>();
     const comboTallies = new Map<number, Map<string, MetatileCombo>>();
     const noteCombo = (g: number, partner: number, partnerFamily: number, role: 'fg' | 'bg', shape: number, uses: number): void => {
         let inner = comboTallies.get(g);
@@ -226,6 +234,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
                 if (!seen) { seen = { canopy: 0, terrain: 0 }; layers.set(graphic, seen); }
                 if (which === 0) seen.canopy += m.uses;
                 else seen.terrain += m.uses;
+                if (!(which === 0 && word === blankCanopy)) noteWordStats(wordStats, graphic, word, m.uses);
                 const seenIn = graphicRooms.get(graphic);
                 if (seenIn) seenIn.add(id);
                 else graphicRooms.set(graphic, new Set([id]));
@@ -243,11 +252,8 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
                     dualNoCanopy.set(canopy, (dualNoCanopy.get(canopy) || 0) + m.uses);
                     if (terrain !== undefined) dualNoCanopy.set(terrain, (dualNoCanopy.get(terrain) || 0) + m.uses);
                 }
-                if (room.header.effectVariant === 1) oglinMask.add(canopy);
-                if ((m.layer1 & 0x2000) !== 0 && (m.collision & 0x1000) === 0) {
-                    const isWalk = (m.collision & 0x2000) !== 0 || (m.collision & 0x0f) !== 0x0f;
-                    if (isWalk) ovWalk.set(canopy, (ovWalk.get(canopy) || 0) + m.uses);
-                    else ovSolid.set(canopy, (ovSolid.get(canopy) || 0) + m.uses);
+                if (room.header.effectVariant === 2) {
+                    parallaxCanopy.set(canopy, (parallaxCanopy.get(canopy) || 0) + m.uses);
                 }
                 if (terrain !== undefined) {
                     const cw = m.collision;
@@ -265,7 +271,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
         // What cutting grass reveals is never placed, so it is counted here —
         // by the cells that would show it — or no family would list it.
         const graphicOf = (w: number): number | undefined => tileIds[charIndexToSlot(w & 0x3ff)];
-        for (const r of noteGrass(room, graphicOf, blankCanopy, grass)) {
+        for (const r of noteGrass(room, graphicOf, blankCanopy, grass, grassCells)) {
             const fam = fams[((r.word >> 10) & 0x07) - 1];
             if (fam === undefined) continue;
             tally(famCounts, r.graphic, fam, r.uses);
@@ -274,6 +280,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
             if (!seen) { seen = { canopy: 0, terrain: 0 }; layers.set(r.graphic, seen); }
             if (r.layer === 0) seen.canopy += r.uses;
             else { seen.terrain += r.uses; tally(collCounts, r.graphic, r.collision, r.uses); }
+            noteWordStats(wordStats, r.graphic, r.word, r.uses);
             const seenIn = graphicRooms.get(r.graphic);
             if (seenIn) seenIn.add(id); else graphicRooms.set(r.graphic, new Set([id]));
         }
@@ -293,6 +300,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
                 if (!seen) { seen = { canopy: 0, terrain: 0 }; layers.set(graphic, seen); }
                 if (which === 0) seen.canopy += 1;
                 else seen.terrain += 1;
+                if (!(which === 0 && word === blankCanopy)) noteWordStats(wordStats, graphic, word, 1);
                 const seenIn = graphicRooms.get(graphic);
                 if (seenIn) seenIn.add(id); else graphicRooms.set(graphic, new Set([id]));
             }
@@ -301,18 +309,11 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
             const canopy = tileIds[charIndexToSlot(m.layer1 & 0x3ff)];
             if (canopy !== undefined && m.layer1 !== blankCanopy) tally(canopyCollCounts, canopy, m.collision, 1);
         }
+        noteObjectStateGraphics(rom, room, tileIds, charIndexToSlot, blankCanopy, objectCells);
         edges += walkAdjacency(room, tileIds, adjacency, cells, sides);
         noteAnimations(room, anims);
     }
 
-    const overheadCanopy = new Set<number>();
-    for (const [g, seen] of layers) {
-        const w = ovWalk.get(g) || 0;
-        const ov = w + (ovSolid.get(g) || 0);
-        if (oglinMask.has(g) || (seen.canopy > seen.terrain && w > 0 && ov >= 0.25 * seen.canopy && w >= 0.05 * seen.canopy)) {
-            overheadCanopy.add(g);
-        }
-    }
     const metatileCombos = new Map<number, MetatileCombo[]>();
     for (const [g, inner] of comboTallies) {
         const list = [...inner.values()].sort((a, b) => b.uses - a.uses || a.partner - b.partner).slice(0, 7);
@@ -331,12 +332,15 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
         collisions: rank(collCounts),
         canopyCollisions: rank(canopyCollCounts),
         grass,
+        grassCells,
+        objectCells,
+        wordStats,
         stairs: compactStairs(stairs),
         animations: compactAnimations(anims),
         adjacency,
         directional: compactDirectional(sides),
         dualNoCanopy,
-        overheadCanopy,
+        parallaxCanopy,
         metatileCombos,
         cells,
         geometry,

@@ -2031,27 +2031,35 @@ test('tiles list filters by special flags: drift, deflect and interact', () => {
     assert.ok(ui.tileSlotPasses(plain), 'plain tile passes when filter is off');
 });
 
-test('tiles list filters by unused, canopy, and 2-layer', () => {
+test('tiles list filters by unused, canopy, priority, and 2-layer', () => {
     // [slot, chr, graphic, uses, canopyUses, terrainUses, groundShape, groundPct, frontShape, frontPct, grass, gStairs, fStairs, animKind, animFirst, animFrame, specialFlags, categoryFlags]
     const rowWithCat = (uses, canopyUses, terrainUses, catFlags) => [0, 0, 6000, uses, canopyUses, terrainUses, 0, 90, -1, 0, 0, 0, 0, 0, 0, 0, 0, catFlags];
     const unusedTile = rowWithCat(0, 0, 0, 1);
+    const objOnlyTile = rowWithCat(0, 0, 0, 0);
     const canopyTile = rowWithCat(5, 5, 0, 2);
+    const priorityTile = rowWithCat(5, 0, 5, 8);
     const dualTile = rowWithCat(4, 4, 4, 4);
     const plain = rowWithCat(10, 0, 10, 0);
 
-    // Filter unused
+    // Filter unused (object-state tile with uses=0 and catFlags=0 is NOT unused)
     ui.tileFilterToggle('unused');
     assert.ok(ui.tileSlotPasses(unusedTile), 'unused tile passes unused filter');
+    assert.ok(!ui.tileSlotPasses(objOnlyTile), 'object-state tile with catFlags=0 fails unused filter');
     assert.ok(!ui.tileSlotPasses(plain), 'plain tile fails unused filter');
     assert.ok(!ui.tileSlotPasses(canopyTile), 'canopy tile fails unused filter');
 
-    // Filter canopy (only parallax-room overhead canopy bit, not generic front-layer tiles)
+    // Filter canopy (only parallax-room FG canopy bit, not generic front-layer tiles)
     const genericFront = rowWithCat(5, 5, 0, 0);
     ui.tileFilterToggle('canopy');
     assert.ok(ui.tileSlotPasses(canopyTile), 'canopy tile passes canopy filter');
     assert.ok(!ui.tileSlotPasses(genericFront), 'generic front-layer tile fails canopy filter');
     assert.ok(!ui.tileSlotPasses(plain), 'plain tile fails canopy filter');
     assert.ok(!ui.tileSlotPasses(unusedTile), 'unused tile fails canopy filter');
+
+    // Filter priority (tilemap priority bit 13)
+    ui.tileFilterToggle('priority');
+    assert.ok(ui.tileSlotPasses(priorityTile), 'priority tile passes priority filter');
+    assert.ok(!ui.tileSlotPasses(plain), 'non-priority tile fails priority filter');
 
     // Filter FG / BG
     ui.tileFilterToggle('fg');

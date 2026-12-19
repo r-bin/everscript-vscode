@@ -902,10 +902,12 @@ test('proceduralPatch uses directional neighbours to populate adjacent cells', (
     assert.strictEqual(patch[1][2].family, 5);
 });
 
-test('tile category helpers classify unused, canopy, and dual-layer graphics', () => {
+test('tile category helpers classify unused, canopy, priority, dual-layer, and distributions', () => {
     const mockIndex = {
-        cells: new Map([[100, 10], [200, 20], [300, 0]]),
+        cells: new Map([[100, 10], [200, 20], [300, 0], [350, 0], [360, 0]]),
         grass: new Map(),
+        objectCells: new Map([[350, 2]]),
+        animations: { byFirst: new Map(), frameOf: new Map([[360, { first: 100, index: 1 }]]), cycles: new Map() },
         layers: new Map([
             [100, { canopy: 15, terrain: 2 }],
             [200, { canopy: 10, terrain: 10 }],
@@ -913,19 +915,27 @@ test('tile category helpers classify unused, canopy, and dual-layer graphics', (
             [400, { canopy: 12, terrain: 0 }],
         ]),
         dualNoCanopy: new Map([[200, 15]]),
-        overheadCanopy: new Set([100]),
+        parallaxCanopy: new Map([[100, 15]]),
+        wordStats: new Map([[100, { flips: [10, 5, 0, 0], p1: 12, p0: 3 }]]),
         collisions: new Map([[200, [{ value: 0x0f, uses: 7 }, { value: 0x00, uses: 3 }]]]),
         canopyCollisions: new Map(),
     };
 
-    // 300 has 0 cells placed and no grass -> unused
+    // 300 has 0 cells, no grass, no object state, no anim -> unused
+    // 350 (object state) and 360 (animation frame) -> NOT unused
     assert.strictEqual(maps.isUnusedGraphic(mockIndex, 300), true);
+    assert.strictEqual(maps.isUnusedGraphic(mockIndex, 350), false);
+    assert.strictEqual(maps.isUnusedGraphic(mockIndex, 360), false);
     assert.strictEqual(maps.isUnusedGraphic(mockIndex, 100), false);
 
-    // 100 is in overheadCanopy -> canopy; 200 and non-overhead 400 -> false
+    // 100 is in parallaxCanopy -> canopy; 200 and non-parallax 400 -> false
     assert.strictEqual(maps.isCanopyGraphic(mockIndex, 100), true);
     assert.strictEqual(maps.isCanopyGraphic(mockIndex, 200), false);
     assert.strictEqual(maps.isCanopyGraphic(mockIndex, 400), false);
+
+    // Priority bit 13
+    assert.strictEqual(maps.isPriorityGraphic(mockIndex, 100), true);
+    assert.strictEqual(maps.isPriorityGraphic(mockIndex, 200), false);
 
     // FG / BG layer helpers
     assert.strictEqual(maps.isFgGraphic(mockIndex, 100), true);
@@ -933,16 +943,19 @@ test('tile category helpers classify unused, canopy, and dual-layer graphics', (
     assert.strictEqual(maps.isBgGraphic(mockIndex, 200), true);
     assert.strictEqual(maps.isBgGraphic(mockIndex, 400), false);
 
-    // Collision distribution sorted most frequent -> least frequent
+    // Distributions sorted most frequent -> least frequent
     assert.deepStrictEqual(maps.collisionDistribution(mockIndex, 200, 'terrain'), [[0x0f, 70], [0x00, 30]]);
+    assert.deepStrictEqual(maps.flipDistribution(mockIndex.wordStats.get(100)), [[0, 67], [1, 33]]);
+    assert.deepStrictEqual(maps.priorityDistribution(mockIndex.wordStats.get(100)), [[1, 80], [0, 20]]);
+    assert.deepStrictEqual(maps.layerDistribution(mockIndex.layers.get(100)), [[0, 88], [1, 12]]);
 
     // 200 has dualNoCanopy 15 >= singleGround (10 - 15 = 0) -> dual-layer
     assert.strictEqual(maps.isDualLayerGraphic(mockIndex, 200), true);
     assert.strictEqual(maps.isDualLayerGraphic(mockIndex, 100), false);
 
-    // Bitmasks
+    // Bitmasks: 1=unused, 2=canopy, 4=dual, 8=priority
     assert.strictEqual(maps.tileCategoryFlags(mockIndex, 300), 1, 'bit 0 for unused');
-    assert.strictEqual(maps.tileCategoryFlags(mockIndex, 100), 2, 'bit 1 for canopy');
+    assert.strictEqual(maps.tileCategoryFlags(mockIndex, 100), 10, 'bit 1 for canopy + bit 3 for priority');
     assert.strictEqual(maps.tileCategoryFlags(mockIndex, 200), 4, 'bit 2 for dual');
 });
 

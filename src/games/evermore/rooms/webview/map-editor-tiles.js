@@ -258,7 +258,7 @@ function tileGroupHtml(family, width) {
     // not a commitment.
     var flipCls = armed ? (_brushFlip.h ? ' rg-flip-h' : '') + (_brushFlip.v ? ' rg-flip-v' : '') : '';
     var catFlags = (slot.length > 17 ? slot[17] : 0) || ((slot[16] || 0) >> 8);
-    var isUnused = (catFlags & 1) !== 0 || (slot[3] === 0 && !slot[10]);
+    var isUnused = (catFlags & 1) !== 0;
     var unusedCls = isUnused ? ' rg-tile-unused' : '';
     var catMark = isUnused ? '<b class="rg-unused-mark" aria-hidden="true">Ø</b>' : '';
 
@@ -311,7 +311,9 @@ function tilesPanel() {
   if (!families.length) {
     return '<div class="rs-note">' + (Object.keys(_chipSel).length
       ? 'Nothing in the selected families. Clear the family filter above.'
-      : 'loading the families…') + '</div>';
+      : (_famCatalogue && (_tileFilter || _tileShape)
+        ? 'No tiles match the active filter.'
+        : 'loading the families…')) + '</div>';
   }
   // The width the sheets will wrap at: the list's own, known before this
   // render replaces it. Placeholder heights are only honest against it.

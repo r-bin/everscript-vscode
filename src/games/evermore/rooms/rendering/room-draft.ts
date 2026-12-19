@@ -15,7 +15,7 @@ import { romFingerprint } from './rom-fingerprint';
 import { vanillaIndex, budgetSummary } from './vanilla-index';
 import { VANILLA_ROOMS } from '../data/vanilla-data';
 import { overlayOptions } from './tile-overlay';
-import { animationOf, sheetAnimations, shapeCounts, stairsOf, specialFlagsOf } from './graphic-traits';
+import { animationOf, sheetAnimations, shapeCounts, stairsOf, specialFlagsOf, tileTipStats } from './graphic-traits';
 
 /** Tiles per sheet row, matching the metatile atlas. */
 const COLUMNS = 16;
@@ -166,7 +166,9 @@ function buildFamilySheet(rom: Rom, familyId: unknown, borrowFrom: unknown) {
             const seen = index.layers.get(id) || { canopy: 0, terrain: 0 };
             const ground = maps.suggestGeometry(index, id, 'terrain');
             const front = maps.suggestGeometry(index, id, 'canopy');
-            const realUses = index.cells.get(id) || (index.grass.get(id) === 2 ? attested[i].uses : 0);
+            const realUses = index.cells.get(id)
+                || (index.grass.get(id) === 2 ? attested[i].uses : 0)
+                || (index.objectCells ? index.objectCells.get(id) || 0 : 0);
             const catFlags = maps.tileCategoryFlags(index, id);
             return [i, maps.tileSlotChr(i), id, realUses, seen.canopy, seen.terrain,
                 ground ? ground.value : -1, ground ? Math.round(ground.confidence * 100) : 0,
@@ -182,6 +184,7 @@ function buildFamilySheet(rom: Rom, familyId: unknown, borrowFrom: unknown) {
             const c = maps.collisionDistribution(index, id, 'canopy');
             return (t.length || c.length) ? [[id, [t, c]]] : [];
         })),
+        tileStats: Object.fromEntries(ids.map((id) => [id, tileTipStats(index, id)])),
         combos: Object.fromEntries(ids.flatMap((id) => {
             const list = index.metatileCombos ? index.metatileCombos.get(id) : undefined;
             if (!list || list.length < 1 || list.length > 6) return [];
@@ -344,6 +347,7 @@ function buildFamilyCatalogue(rom: Rom) {
             fg: list.filter((a) => maps.isFgGraphic(index, a.value)).length,
             bg: list.filter((a) => maps.isBgGraphic(index, a.value)).length,
             canopy: list.filter((a) => maps.isCanopyGraphic(index, a.value)).length,
+            priority: list.filter((a) => maps.isPriorityGraphic(index, a.value)).length,
             dual: list.filter((a) => maps.isDualLayerGraphic(index, a.value)).length,
             // And for the collision filter (floor / edge / wall): graphics with
             // that suggested shape on either layer — a superset, so a family is

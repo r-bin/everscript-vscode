@@ -1402,8 +1402,8 @@ async function main() {
         dock.style.minWidth = '';
         return btns;
     });
-    check('all 11 tile trait filter buttons fit single-line inside a 300px dock without clipping',
-        tileFilterFit.length === 11
+    check('all 12 tile trait filter buttons fit single-line inside a 300px dock without clipping',
+        tileFilterFit.length === 12
         && tileFilterFit.every((b) => b.w > 0 && b.h <= 26 && b.right <= b.dockRight + 1),
         JSON.stringify(tileFilterFit));
 
@@ -1555,7 +1555,7 @@ async function main() {
         // v0.74.0: all|floor|edge|wall — what to build floors, walls and the filler with.
         // v0.75.0: anim|frames — an animation as one playing swatch, or each frame.
         segs.length === 5 && segs[0] === 'auto|front|ground' && segs[1] === 'H|V' && segs[2] === 'all|floor|edge|wall'
-        && segs[3] === 'anim|frames' && segs[4] === 'cuttable|stairs|drift|deflect|interaction|step-on|unused|FG|BG|canopy|2-layer',
+        && segs[3] === 'anim|frames' && segs[4] === 'cuttable|stairs|drift|deflect|interaction|step-on|unused|FG|BG|canopy|priority|2-layer',
         JSON.stringify(segs));
 
     // v0.76.0: a placed animated stamp plays on the map — its frames stacked,
@@ -1687,6 +1687,14 @@ async function main() {
                 ],
                 collDist: { 510: [[[0x0f, 87], [0x00, 13]], []] },
                 combos: { 510: [[511, 145, 'fg', 0x0f, 42]] },
+                tileStats: {
+                    510: {
+                        lay: [[1, 85], [0, 15]],
+                        flip: [[0, 80], [1, 16], [2, 4]],
+                        pri: [[0, 75], [1, 25]],
+                        tags: [['cuttable', 100, 'uncut'], ['drift', 85, '→'], ['btrig', 80], ['stepon', 40]],
+                    },
+                },
             },
         };
         renderEditPanels();
@@ -1698,18 +1706,32 @@ async function main() {
         const selectedInPlace = !!scrollerAfter.querySelector('[data-fam-tile="510"].sel');
         tileTipShow(scrollerAfter.querySelector('[data-fam-tile="510"]'));
         const tip = document.getElementById('rg-tile-tip');
-        const collItems = [...tip.querySelectorAll('.rg-tt-coll-item')].map((n) => n.textContent.trim());
+        const collItems = [...tip.querySelectorAll('.rg-tt-coll-row .rg-tt-coll-item')].map((n) => n.textContent.trim());
+        const metricHeads = [...tip.querySelectorAll('.rg-tt-metric .rg-tt-sec-h')].map((n) => n.textContent.trim());
+        const tagTexts = [...tip.querySelectorAll('.rg-tt-tags .rg-tt-pill')].map((n) => n.textContent.trim());
         const noSolidWord = !/\bSolid\b/i.test(tip.textContent);
         const comboArt = tip.querySelectorAll('.rg-tt-combo.has-art').length;
         tileTipHide();
+        // Verify object-state tile (uses=0, catFlags=0) is NOT marked unused
+        _famSheets[145].slots.push([0, 0, 4136, 0, 0, 1, 0, 100, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        renderEditPanels();
+        const objCellUnused = !!document.querySelector('[data-fam-tile="4136"] .rg-unused-mark');
+        // Verify empty filter message
+        _tileFilter = 'unused';
+        _famCatalogue = [{ id: 145, tiles: 2, rooms: 1, areas: ['Prehistoria'], names: [], unused: 0 }];
+        const emptyHtml = tilesPanel();
+        _tileFilter = null;
         editDraft().brush = savedBrush; _brushTile = savedBrushTile;
         _famCatalogue = savedCat; _famSheets = savedSheets; editDraft().families = savedFams;
         renderEditPanels();
-        return { reusedScroller, selectedInPlace, collItems, noSolidWord, comboArt };
+        return { reusedScroller, selectedInPlace, collItems, metricHeads, tagTexts, noSolidWord, comboArt, objCellUnused, emptyHtml };
     });
-    check('clicking a tile updates selection in place (no flicker), hover card shows ordered collisions & combos',
+    check('clicking a tile updates selection in place (no flicker), hover card shows ordered collisions, metrics, sorted tags & combos',
         v5837.reusedScroller && v5837.selectedInPlace && v5837.collItems.join(',') === '87%,13%'
-        && v5837.noSolidWord && v5837.comboArt === 1,
+        && v5837.metricHeads.join(',') === 'Layer,Mirror,Priority'
+        && v5837.tagTexts.join('|') === 'Cuttable 100%|Drift → 85%|B-trigger 80%|Step-on 40%'
+        && v5837.noSolidWord && v5837.comboArt === 1 && !v5837.objCellUnused
+        && /No tiles match the active filter/.test(v5837.emptyHtml),
         JSON.stringify(v5837));
 
     check('a stair tile carries the flag on its swatch and in its hover card (no verbose native title)',

@@ -95,8 +95,10 @@ export type { MetatileInfo, MetatileAtlas, MetatileLayer, MetatileDraft, TileLis
 export { buildVanillaIndex } from './vanilla-index';
 export {
     graphicsForFamilies, familyExamples, groupByRooms,
-    isUnusedGraphic, isCanopyGraphic, isFgGraphic, isBgGraphic, isDualLayerGraphic, tileCategoryFlags,
+    isUnusedGraphic, isCanopyGraphic, isPriorityGraphic, isFgGraphic, isBgGraphic, isDualLayerGraphic, tileCategoryFlags,
 } from './vanilla-queries';
+export { flipDistribution, priorityDistribution, layerDistribution } from './vanilla-tile-stats';
+export type { TileWordStats } from './vanilla-tile-stats';
 export { GRASS_UNCUT, GRASS_CUT } from './vanilla-grass';
 export type { GrassReveal } from './vanilla-grass';
 export { suggestFamily, suggestCollision, suggestGeometry, suggestStairs, collisionDistribution, shapeOf, GEOMETRY_BITS, preferredLayer } from './vanilla-suggest';

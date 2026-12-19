@@ -109,5 +109,106 @@ function specialFlagsOf(index: VanillaIndex, graphicId: number): number {
     return ((driftDir & 0x0f) << 4) | (flags & 0x0f);
 }
 
-export type { SheetAnimation };
-export { animationOf, sheetAnimations, shapeCounts, stairsOf, specialFlagsOf };
+/** Compact hover-card stats for one graphic: layer, mirror, priority, and relevance-sorted traits. */
+interface TileTipStats {
+    lay: Array<[number, number]>;
+    flip: Array<[number, number]>;
+    pri: Array<[number, number]>;
+    tags: Array<[string, number, string?]>;
+}
+
+const DRIFT_ARROWS: Record<number, string> = {
+    0x8: '↑', 0x9: '↗', 0xa: '→', 0xb: '↘', 0xc: '↖', 0xd: '←', 0xe: '↙', 0xf: '↓',
+};
+const STAIRS_ARROWS: Record<number, string> = { 0: '⭥', 1: '◢', 2: '◣' };
+const TAG_ORDER: Record<string, number> = {
+    cuttable: 0, drift: 1, btrig: 2, stepon: 3, deflect: 4, stairs: 5, canopy: 6, dual: 7, object: 8,
+};
+
+/**
+ * Compute graphical hover-popout statistics for one graphic:
+ * layer (`FG`/`BG`), mirroring (`none`/`H`/`V`/`HV`), priority (`P1`/`P0`),
+ * and trait tags sorted from highest percentage (most relevant) to lowest.
+ */
+function tileTipStats(index: VanillaIndex, graphicId: number): TileTipStats {
+    const seen = index.layers.get(graphicId);
+    const totalLayers = seen ? seen.canopy + seen.terrain : 0;
+    const cells = index.cells.get(graphicId) || 0;
+    const objUses = index.objectCells ? (index.objectCells.get(graphicId) || 0) : 0;
+    const tags: Array<[string, number, string?]> = [];
+
+    const grassFlag = index.grass.get(graphicId) || 0;
+    if (grassFlag) {
+        const gUses = index.grassCells ? (index.grassCells.get(graphicId) || 0) : 0;
+        const pct = grassFlag === 2 && !cells ? 100
+            : Math.min(100, Math.max(1, Math.round((gUses * 100) / Math.max(1, totalLayers || cells || gUses))));
+        tags.push(['cuttable', pct, grassFlag === 1 ? 'uncut' : grassFlag === 2 ? 'cut' : 'both']);
+    }
+
+    let collTotal = 0, btrig = 0, stepon = 0, deflect = 0, stairs = 0;
+    const driftDirs = new Map<number, number>();
+    const stairsDirs = new Map<number, number>();
+    for (const list of [index.collisions.get(graphicId) || [], index.canopyCollisions.get(graphicId) || []]) {
+        for (const a of list) {
+            const w = a.value;
+            collTotal += a.uses;
+            if ((w & 0x2000) && (w & 0x0f) >= 8) {
+                const d = w & 0x0f;
+                driftDirs.set(d, (driftDirs.get(d) || 0) + a.uses);
+            }
+            if ((w & 0x2000) && (w & 0x0f) <= 2) {
+                stairs += a.uses;
+                const d = w & 0x0f;
+                stairsDirs.set(d, (stairsDirs.get(d) || 0) + a.uses);
+            }
+            if ((w & 0x0100) && ((w >> 8) & 0x0f) === 1) deflect += a.uses;
+            if (w & 0x8000) btrig += a.uses;
+            if (w & 0x4000) stepon += a.uses;
+        }
+    }
+    if (collTotal > 0) {
+        const topDrifts = [...driftDirs].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 2);
+        for (const [d, n] of topDrifts) {
+            const pct = Math.round((n * 100) / collTotal);
+            if (pct >= 1) tags.push(['drift', pct, DRIFT_ARROWS[d] || '']);
+        }
+        const bPct = Math.round((btrig * 100) / collTotal);
+        if (bPct >= 1) tags.push(['btrig', bPct]);
+        const sPct = Math.round((stepon * 100) / collTotal);
+        if (sPct >= 1) tags.push(['stepon', sPct]);
+        const dfPct = Math.round((deflect * 100) / collTotal);
+        if (dfPct >= 1) tags.push(['deflect', dfPct]);
+        const stPct = Math.round((stairs * 100) / collTotal);
+        if (stPct >= 1) {
+            const dom = [...stairsDirs].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+            tags.push(['stairs', stPct, dom ? STAIRS_ARROWS[dom[0]] || '' : '']);
+        }
+    }
+
+    const parUses = index.parallaxCanopy ? (index.parallaxCanopy.get(graphicId) || 0) : 0;
+    if (parUses > 0) {
+        const pct = Math.min(100, Math.max(1, Math.round((parUses * 100) / Math.max(1, totalLayers || parUses))));
+        tags.push(['canopy', pct]);
+    }
+    const dualUses = index.dualNoCanopy ? (index.dualNoCanopy.get(graphicId) || 0) : 0;
+    if (dualUses > 0 && cells > 0) {
+        const pct = Math.min(100, Math.round((dualUses * 100) / cells));
+        if (pct >= 1) tags.push(['dual', pct]);
+    }
+    if (objUses > 0) {
+        const pct = !cells ? 100 : Math.round((objUses * 100) / (cells + objUses));
+        if (pct >= 1) tags.push(['object', pct]);
+    }
+
+    tags.sort((a, b) => b[1] - a[1] || (TAG_ORDER[a[0]] ?? 99) - (TAG_ORDER[b[0]] ?? 99));
+    const ws = index.wordStats ? index.wordStats.get(graphicId) : undefined;
+    return {
+        lay: maps.layerDistribution(seen),
+        flip: maps.flipDistribution(ws),
+        pri: maps.priorityDistribution(ws),
+        tags,
+    };
+}
+
+export type { SheetAnimation, TileTipStats };
+export { animationOf, sheetAnimations, shapeCounts, stairsOf, specialFlagsOf, tileTipStats };

@@ -42,6 +42,7 @@ export function noteGrass(
     graphicOf: (word: number) => number | undefined,
     blankCanopy: number,
     into: Map<number, number>,
+    grassCells?: Map<number, number>,
 ): GrassReveal[] {
     const records = room.cuttableGrass.table.records;
     if (!records.length) return [];
@@ -57,11 +58,16 @@ export function noteGrass(
         const cells = uses.get(rec.source) || 0;
         ([[0, layer1], [1, layer2]] as const).forEach(([layer, words]) => {
             if (new Set(chain.map((i) => words[i])).size < 2) return; // this layer never changes
+            const seenG = new Set<number>();
             chain.forEach((i, k) => {
                 if (layer === 0 && words[i] === blankCanopy) return;
                 const g = graphicOf(words[i] || 0);
                 if (g === undefined) return;
                 into.set(g, (into.get(g) || 0) | (k === 0 ? GRASS_UNCUT : GRASS_CUT));
+                if (grassCells && cells && !seenG.has(g)) {
+                    seenG.add(g);
+                    grassCells.set(g, (grassCells.get(g) || 0) + cells);
+                }
                 if (k > 0 && cells) reveals.push({ graphic: g, word: words[i], layer, uses: cells, collision: collision[i] });
             });
         });

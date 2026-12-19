@@ -65,18 +65,28 @@ export function familyExamples(index: VanillaIndex, family: number, limit = 8): 
 }
 
 /**
- * Check if a graphic is unused in vanilla (0 placements on any room grid).
+ * Check if a graphic is truly unused in vanilla — never shown in any base room
+ * grid, cuttable grass swap, Section 3 object state, or Section 2 animation.
  */
 export function isUnusedGraphic(index: VanillaIndex, graphic: number): boolean {
-    return (index.cells.get(graphic) || 0) === 0 && !index.grass.has(graphic);
+    if ((index.cells.get(graphic) || 0) > 0) return false;
+    if (index.grass.has(graphic)) return false;
+    if (index.objectCells && (index.objectCells.get(graphic) || 0) > 0) return false;
+    if (index.animations && (index.animations.byFirst.has(graphic) || index.animations.frameOf.has(graphic))) return false;
+    return true;
 }
 
 /**
- * Check if a graphic is a literal overhead canopy tile drawn in front of the Boy
- * (BG1 priority 1, sprite-behind bit 12 clear, walkable share, or Oglin Cave mask).
+ * Check if a graphic is used in the foreground (Layer 1) of a parallax screen
+ * (`effectVariant === 2`: jungles, forest, intro Podunk, waterfall).
  */
 export function isCanopyGraphic(index: VanillaIndex, graphic: number): boolean {
-    return Boolean(index.overheadCanopy && index.overheadCanopy.has(graphic));
+    return Boolean(index.parallaxCanopy && (index.parallaxCanopy.get(graphic) || 0) > 0);
+}
+
+/** Check if a graphic is ever drawn with tilemap priority bit 13 (`0x2000`) set. */
+export function isPriorityGraphic(index: VanillaIndex, graphic: number): boolean {
+    return Boolean(index.wordStats && (index.wordStats.get(graphic)?.p1 || 0) > 0);
 }
 
 /** Check if a graphic is predominantly drawn on Layer 1 (FG / front). */
@@ -106,14 +116,16 @@ export function isDualLayerGraphic(index: VanillaIndex, graphic: number): boolea
 
 /**
  * Category flags bitmask for a graphic:
- * - bit 0 (0x01): unused in vanilla
- * - bit 1 (0x02): canopy tile (overhead / front layer)
+ * - bit 0 (0x01): unused in vanilla (never displayed anywhere)
+ * - bit 1 (0x02): canopy tile (FG layer in parallax screens)
  * - bit 2 (0x04): needs 2 layers with no canopy to look complete
+ * - bit 3 (0x08): drawn with tilemap priority bit 13 (P1) set
  */
 export function tileCategoryFlags(index: VanillaIndex, graphic: number): number {
     let f = 0;
     if (isUnusedGraphic(index, graphic)) f |= 1;
     if (isCanopyGraphic(index, graphic)) f |= 2;
     if (isDualLayerGraphic(index, graphic)) f |= 4;
+    if (isPriorityGraphic(index, graphic)) f |= 8;
     return f;
 }
