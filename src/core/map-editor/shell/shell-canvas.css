@@ -46,14 +46,23 @@
  * the two overlapped — and `#rg-outer` is the whole column now, so nudging
  * its own ::after put the badge out beside the panel dock instead of over
  * the map. Re-hung on the card itself, whose box *is* the map. */
+.rg-theme #rg-canvas{transition:opacity var(--ui-t-med,180ms) var(--ui-ease,ease-out)}
+.rg-theme .rg-outer.rg-loading #rg-canvas{opacity:0;transition:none}
+.rg-theme .rg-outer.rg-busy .rg-wrap{opacity:1}
 .rg-theme .rg-outer.rg-busy::after{display:none}
 .rg-theme .rg-outer.rg-busy .rg-canvas-card::after{
-  content:'decoding ROM map…';
-  position:absolute;top:10px;right:10px;z-index:5;
+  content:'updating…';
+  position:absolute;top:10px;right:10px;z-index:var(--ui-z-canvas,20);
   padding:2px 8px;border-radius:9px;
-  background:rgba(20,20,20,.82);color:var(--rg-text-secondary);
-  font-family:var(--rg-font-mono);font-size:10px;pointer-events:none;
+  background:var(--rg-bg-float);color:var(--rg-text-secondary);
+  border:1px solid var(--rg-border);box-shadow:var(--rg-shadow-subtle);
+  font-family:var(--rg-font-ui);font-size:var(--ui-fs-xs,10px);pointer-events:none;
 }
+.rg-theme .rg-outer.rg-loading .rg-canvas-card::after{
+  content:'loading map…';
+  top:50%;left:50%;right:auto;transform:translate(-50%,-50%);
+}
+@media (prefers-reduced-motion:reduce){.rg-theme #rg-canvas{transition:none}}
 
 /* ── Floating tool pill (map-editor-toolbar.js) ───────────────────────────
  * `.rg-edit-bar` lives inside `#rg-edit-chrome`, which map-editor-input.js's

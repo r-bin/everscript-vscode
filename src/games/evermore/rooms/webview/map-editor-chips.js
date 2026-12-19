@@ -199,15 +199,50 @@ function chipToggle(id) {
  * lists only its own and cannot adopt, so it says so instead.
  */
 function chipAddFamily() {
-  if (editLocked()) { editNote('this map is locked — unlock it to add a family'); renderEditChrome(); return; }
+  if (editLocked()) {
+    editNote('This map is locked — unlock it in the top-right header to add a family');
+    renderEditChrome();
+    var lock = document.getElementById('rg-lock-btn');
+    if (lock) {
+      lock.classList.remove('rg-flash');
+      void lock.offsetWidth;
+      lock.classList.add('rg-flash');
+      setTimeout(function () { lock.classList.remove('rg-flash'); }, 750);
+    }
+    return;
+  }
+  if (!_famCatalogue) {
+    requestFamilyCatalogue();
+    editNote('Loading the family catalogue…');
+    return;
+  }
+  // Clear an active family filter so unadopted candidate families are visible to scroll to.
+  if (Object.keys(_chipSel).length) {
+    _chipSel = {};
+    renderEditPanels();
+  }
   var fams = editFamilies();
   var groups = document.querySelectorAll('.rg-tile-group[data-group-fam]');
   for (var i = 0; i < groups.length; i++) {
     if (fams.indexOf(Number(groups[i].dataset.groupFam)) < 0) {
-      if (groups[i].scrollIntoView) groups[i].scrollIntoView({ block: 'start' });
-      editNote('the other families — picking one of their tiles adopts it into a free slot');
+      var target = groups[i];
+      var scroller = document.getElementById('rg-tile-scroll');
+      if (scroller && scroller.contains(target)) {
+        scroller.scrollTop = Math.max(0, target.offsetTop - scroller.offsetTop - 4);
+      }
+      if (target.scrollIntoView) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      target.classList.remove('rg-group-flash');
+      void target.offsetWidth;
+      target.classList.add('rg-group-flash');
+      setTimeout(function () { target.classList.remove('rg-group-flash'); }, 950);
+      editNote('Other families — picking one of their tiles adopts it into a free slot');
       return;
     }
+  }
+  if (_tileFilter || _tileShape) {
+    editNote('No other families match the active tile filter — clear the filter to browse all');
+  } else if (editFreeFamilySlot() < 0) {
+    editNote('All 7 family slots are full — free a slot (×) to add another');
   }
 }
 

@@ -110,7 +110,7 @@ function shellCanvasParts(o: CanvasOptions) {
     // is why the card (not #rg-outer) establishes the positioning context for both.
     + '<div class="rg-canvas-zone" id="rg-canvas-zone">'
     + '<div class="rg-canvas-card" id="rg-canvas-card">'
-    + '<div class="rg-wrap" id="rg-wrap" style="width:' + o.dispW + 'px;height:' + o.dispH + 'px">'
+    + '<div class="rg-wrap" id="rg-wrap">'
     + '<div id="rg-canvas" style="position:absolute;width:' + o.dispW + 'px;height:' + o.dispH + 'px;transform-origin:0 0;will-change:transform">'
     + '<svg class="rg-svg" id="rg-svg" width="' + o.dispW + '" height="' + o.dispH + '" viewBox="' + o.viewBox + '">';
   var close = '</svg></div></div>'   // svg, rg-canvas, rg-wrap

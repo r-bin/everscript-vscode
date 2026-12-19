@@ -1423,6 +1423,49 @@ async function main() {
     check('Undo/Redo buttons are honestly disabled when stacks are empty',
         undoState.u0 && undoState.r0 && !undoState.u1, JSON.stringify(undoState));
 
+    // ── v0.583.4 regressions: #rg-wrap clipping, + add a family, 1-line Trigger subtabs ─
+    const wrapHasInlineSize = await page.evaluate(() => {
+        const html = shellCanvasParts({ dispW: 520, dispH: 400, viewBox: '0 0 32 28' }).open;
+        const m = html.match(/id="rg-wrap"[^>]*>/);
+        return m ? /style=/.test(m[0]) : true;
+    });
+    check('shellCanvasParts omits inline width/height on #rg-wrap so zooming fills the viewport',
+        !wrapHasInlineSize);
+
+    await page.click('[data-edit-active-tab="trigger"]');
+    const trigSubtabs = await page.evaluate(() => [...document.querySelectorAll('.rg-subtab.rg-trigger-kind')].map((b) => ({
+        text: b.textContent.replace(/\s+/g, ' ').trim(),
+        h: Math.round(b.getBoundingClientRect().height),
+    })));
+    check('all Trigger subtabs fit cleanly on a single line (short B Trigger label)',
+        trigSubtabs.length === 3 && /^B Trigger\b/.test(trigSubtabs[0].text) && trigSubtabs.every((t) => t.h <= 32),
+        JSON.stringify(trigSubtabs));
+
+    await page.click('[data-edit-active-tab="tile"]');
+    const famAddCheck = await page.evaluate(() => {
+        editDraft().locked = false;
+        editDraft().families = [58, 187];
+        _panelOpen.families = true;
+        _famCatalogue = [
+            { id: 58, tiles: 12, areas: ['Prehistoria'], names: ['Hut'] },
+            { id: 187, tiles: 9, areas: ['Prehistoria'], names: ['Wall'] },
+            { id: 99, tiles: 20, areas: ['Gothica'], names: ['Castle'] },
+        ];
+        _chipSel = { 58: true };
+        renderEditPanels();
+        const btn = document.querySelector('.rg-fam-addcard');
+        if (!btn) return { ok: false, why: 'missing .rg-fam-addcard' };
+        const cs = getComputedStyle(btn);
+        const colStart = cs.gridColumnStart;
+        const col = cs.gridColumn;
+        btn.click();
+        const flashed = !!document.querySelector('.rg-tile-group[data-group-fam="99"].rg-group-flash');
+        const selCleared = Object.keys(_chipSel).length === 0;
+        return { ok: colStart === '1' && flashed && selCleared, col, flashed, selCleared };
+    });
+    check('+ add a family spans full width, clears active family filter, and flashes unadopted group',
+        famAddCheck.ok, JSON.stringify(famAddCheck));
+
     check('the filter row is five segmented pills, not loose chips',
         // v0.74.0: all|floor|edge|wall — what to build floors, walls and the filler with.
         // v0.75.0: anim|frames — an animation as one playing swatch, or each frame.

@@ -71,7 +71,7 @@ function renderComposer() {
 
 /** All clickable dataset keys (walk-up handles nested icons/spans inside buttons). */
 var EDIT_CLICK_KEYS = ['editTool', 'editAct', 'editPick', 'panel',
-  'famTile', 'construct', 'chip', 'chipDrop', 'chipAdopt',
+  'famTile', 'famAdd', 'construct', 'chip', 'chipDrop', 'chipAdopt',
   'brushFlip', 'tileFilter', 'tileFilterClear', 'tileShape', 'tileFrames', 'strandedFix', 'strandedDrop', 'nbSide', 'nbCentre', 'nbUse',
   'nbMode', 'nbRegenerate', 'nbFillSize', 'nbFillStamp', 'nbExampleStamp', 'nbExampleRoom', 'nbTilePick', 'nbFamPick',
   'layerForce', 'deco', 'decoSave', 'widget', 'widgetArmVar', 'widgetEdit', 'widgetAct', 'animSel', 'animFrame', 'animAct', 'animTiming', 'animPreset',

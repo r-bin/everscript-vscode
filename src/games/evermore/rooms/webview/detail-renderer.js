@@ -64,16 +64,7 @@ function renderRoomDetail(room){
     });
   }
 
-  // The per-room display toggles, and the status bar under them. The
-  // *arrangement* is map-editor-filterbar.js's (Phase 7a: a segmented
-  // Background|Foreground|Collision pill plus four dropdown chips, in place
-  // of the ~25 flat chips this function used to emit inline); what this file
-  // still owns is the answer to "which of them apply to this room", since
-  // that needs the header's own data — hasCoordData, roomVanillaIdNum,
-  // hasIngr — not svg-builder's.
-  //
-  // Both bars are docked below the canvas card rather than under the name
-  // line: see buildRoomSvgSection's filtersHtml/statusHtml params.
+  // Per-room display toggles and status bar docked under the canvas card.
   var filterCtx={
     romId:roomVanillaIdNum(room)!=null,
     hasMap:hasCoordData||!!room.imageUri,
@@ -155,6 +146,13 @@ function renderRoomDetail(room){
   var canvas=document.getElementById('rg-canvas');
   var wrap=document.getElementById('rg-wrap');
 
+  // Mount the dock and apply responsive layout BEFORE setupZoomPan so the very
+  // first fit() computes against the final canvas width (no sideways jump).
+  if(room.custom)customAfterRender(room);
+  else if(roomVanillaIdNum(room)!=null&&editDraft()){editDraft().on=false;editToggle(room,null);}
+  if(typeof layoutApplyCollapsed==='function')layoutApplyCollapsed();
+  if(typeof layoutUpdateCompact==='function')layoutUpdateCompact();
+
   if(svg&&canvas&&wrap){
     var zoomState=svgResult.zoomState;
     var state={panX:0,panY:0,panActive:false,locked:filterCtx.locked,dragEnt:null,selActive:false,
@@ -181,22 +179,10 @@ function renderRoomDetail(room){
     setupClickHandlers(svg,panel,state);
   }
 
-  // ── ROM tile overlay ───────────────────────────────────────────────────────
-  // Ask the host to decode and render this room. Async and on demand: the tree
-  // JSON carries no tile data, so nothing appears until this returns.
-  // Object state picks are per room — index 4 is a different object elsewhere.
-  // The old room's overlay is about to be thrown away with the panel HTML;
-  // stop its timer first so it is not left ticking against detached nodes.
+  // ── ROM tile overlay (async host render; cache hits apply synchronously) ────
   stopRoomAnimation();
   setupLayerButtons(panel,room);
   requestRoomTileOverlay(room,svgResult);
-  if(room.custom)customAfterRender(room);
-  // Every map opens in the editor — there is no `edit` button. The panel was
-  // just rebuilt, so a draft already on is switched on again to rebuild its
-  // tool pill and dock; a locked vanilla room can be looked at, not changed.
-  else if(roomVanillaIdNum(room)!=null&&editDraft()){editDraft().on=false;editToggle(room,null);}
-  if(typeof layoutApplyCollapsed==='function')layoutApplyCollapsed();
-  if(typeof layoutUpdateCompact==='function')layoutUpdateCompact();
 }
 
 /** Whether this room opens locked: a custom map never, anything else yes, unless its draft says otherwise. */
@@ -258,10 +244,13 @@ function cacheOverlay(id,layer,ov,states,overlay){
   _overlayCache[overlayCacheKey(id,layer,ov,states)]=overlay;
 }
 
-/** Show or clear the map-area busy state. */
-function setTileBusy(busy){
+/** Show or clear the map-area busy state (initial empty load also adds rg-loading to fade cleanly). */
+function setTileBusy(busy, initial){
   var outer=document.getElementById('rg-outer');
-  if(outer)outer.classList.toggle('rg-busy',!!busy);
+  if(!outer)return;
+  outer.classList.toggle('rg-busy',!!busy);
+  if(!busy)outer.classList.remove('rg-loading');
+  else if(initial)outer.classList.add('rg-loading');
 }
 
 /** Post a tile-overlay request to the extension host for the rendered room. */
@@ -285,7 +274,9 @@ function requestRoomTileOverlay(room,svgResult,layer){
     return;
   }
 
-  setTileBusy(true);
+  var img=document.getElementById('rg-img');
+  var isInitial=!img||!img.getAttribute('href');
+  setTileBusy(true,isInitial);
   vs.postMessage({command:'requestRoomTiles',roomId:id,mapName:room.name,
                   layer:which,overlay:romOverlayFlags(),objectStates:states,animate:roomAnimateOn(),
                   originX:_pendingTileOrigin.x,originY:_pendingTileOrigin.y,
@@ -319,49 +310,56 @@ function placeMapLayer(id,uri,ov){
 
 function applyRoomTileOverlay(msg){
   if(!msg||msg.mapName!==_pendingTileRoom)return;
-  setTileBusy(false);
+  var outer=document.getElementById('rg-outer');
+  var wasLoading=!!(outer&&outer.classList.contains('rg-loading'));
+  if(msg.error){setTileBusy(false);showTileError(msg.error);return;}
+  if(!msg.overlay){setTileBusy(false);return;}
   var svg=document.getElementById('rg-svg');
-  if(!svg)return;
+  if(!svg){setTileBusy(false);return;}
 
   var old=document.getElementById('rg-tiles');
   if(old&&old.parentNode)old.parentNode.removeChild(old);
 
-  if(msg.error){showTileError(msg.error);return;}
-  if(!msg.overlay)return;
   clearTileError();
   var ov=msg.overlay;
   if(typeof msg.roomId==='number')cacheOverlay(msg.roomId,ov.layer,ov.overlay||'',ov.objectStates||'',ov);
 
   // Swap the render into the SVG's <image>, and resize it to the raster's real
-  // extent in viewBox units (1 unit = one 8px tile). Sizing it here rather
-  // than letting CSS stretch it to the canvas is what keeps the grid aligned:
-  // the viewBox is wider than the map whenever a trigger sits at the edge.
+  // extent in viewBox units (1 unit = one 8px tile).
   if(ov.imageUri){
     var img=document.getElementById('rg-img');
     if(img){
+      var doneFade=false;
+      var reveal=function(){
+        if(doneFade)return;
+        doneFade=true;
+        var run=function(){setTileBusy(false);};
+        if(typeof requestAnimationFrame==='function')requestAnimationFrame(run);
+        else run();
+      };
+      if(wasLoading){
+        img.addEventListener('load',reveal,{once:true});
+        setTimeout(reveal,120);
+      }
       img.setAttribute('href',ov.imageUri);
       img.setAttribute('width',ov.imageWidth/8);
       img.setAttribute('height',ov.imageHeight/8);
       img.setAttribute('x',_pendingTileMapOrigin.x);
       img.setAttribute('y',_pendingTileMapOrigin.y);
       img.classList.add('rg-rom-render');
+      if(!wasLoading)setTileBusy(false);
+    }else{
+      setTileBusy(false);
     }
-    // Two more layers of the same render, each already sized and positioned
-    // like the map: the canopy (the pixels that go over a character, which
-    // sits between the two spawn groups) and the feature overlay redrawn on
-    // the canopy (which sits above everything).
     placeMapLayer('rg-fg',ov.foregroundUri,ov);
     placeMapLayer('rg-canopy-ov',ov.canopyOverlayUri,ov);
+  }else{
+    setTileBusy(false);
   }
 
   // Section 2 tile animation, if the host sent frames for it.
   if(roomAnimateOn())applyRoomAnimation(ov.animation);
   else stopRoomAnimation();
-
-  // The collision / drift / gate / grass / object visualization is baked into
-  // the rendered image by the host (a port of render_map.py, verified
-  // pixel-identical), so there is nothing to draw here — the SVG layer is left
-  // for the interactive entity and trigger overlays that were always there.
 }
 
 /**

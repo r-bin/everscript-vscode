@@ -57,7 +57,7 @@ body.rg-resizing{cursor:col-resize;user-select:none}
 .rg-theme .rg-canvas-zone > .rg-canvas-card{position:absolute;inset:0;max-width:none;padding:0;background:none;
   border:none;border-radius:0;box-shadow:none;overflow:visible}
 .rg-theme.rg-editing .rg-canvas-zone > .rg-canvas-card{padding-top:0}
-.rg-theme .rg-canvas-zone .rg-wrap{width:100%;height:100%;border-radius:0;background:var(--ui-stage-bg,var(--rg-bg-app));overflow:hidden}
+.rg-theme .rg-canvas-zone .rg-wrap{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:var(--ui-stage-bg,var(--rg-bg-app));overflow:hidden}
 .rg-theme .rg-canvas-zone .rg-edit-bar{top:8px;overflow:visible;z-index:var(--ui-z-canvas,20)}
 .rg-theme .rg-canvas-card .rg-zoom{top:8px;right:8px;bottom:auto;left:auto;z-index:var(--ui-z-canvas,20)}
 .rg-theme .rg-canvas-zone .rg-view-filters{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:var(--ui-z-canvas,20);

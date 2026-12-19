@@ -109,10 +109,8 @@ function resizeMapTo(room) {
     svg.setAttribute('width', MAP_DISP_W);
     svg.setAttribute('height', dispH);
   }
-  ['rg-wrap', 'rg-canvas'].forEach(function (id) {
-    var el = document.getElementById(id);
-    if (el) { el.style.width = MAP_DISP_W + 'px'; el.style.height = dispH + 'px'; }
-  });
+  var cv = document.getElementById('rg-canvas');
+  if (cv) { cv.style.width = MAP_DISP_W + 'px'; cv.style.height = dispH + 'px'; }
   // The viewport fills the editor (rooms-layout.css): fit the new extent to it.
   if (typeof _zoomRefit === 'function' && _zoomRefit) _zoomRefit();
   editPlaceResizeGrip();

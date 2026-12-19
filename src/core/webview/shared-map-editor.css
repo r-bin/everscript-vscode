@@ -47,7 +47,9 @@
 .rg-panel-b .rs-mt-sheet{max-height:none;overflow:visible}
 .rg-tile-group{margin-bottom:6px}
 /* Themed notes & errors inside the map editor (replacing unstyled S0 defaults). */
-.rg-theme .rs-note{font-family:var(--ui-font);font-size:var(--ui-fs-sm);line-height:1.45;color:var(--ui-fg-dim);margin:0 0 8px}
+.rg-theme .rs-note{font-family:var(--ui-font);font-size:var(--ui-fs-sm);line-height:1.45;color:var(--ui-fg-dim)}
+.rg-theme div.rs-note{margin:0 0 8px}
+.rg-theme span.rs-note{margin:0;font-size:var(--ui-fs-xs);line-height:1}
 .rg-theme .rs-error{padding:8px 10px;margin-bottom:8px;border:1px solid var(--ui-err);border-radius:var(--ui-r-md);
   background:color-mix(in srgb,var(--ui-err) 12%,transparent);color:var(--ui-fg)}
 /* Progressive disclosure for tab instructional prose walls. */
