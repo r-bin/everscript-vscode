@@ -101,7 +101,7 @@ function triggerSectionHtml(kind) {
 
 /** The kinds, in order: B-triggers first, the default; then the enter script, which has no box. */
 var TRIGGER_SUBTABS = [
-  ['b', '', 'B-triggers: run when the Boy presses B facing them — a sign, a chest, a person'],
+  ['b', 'Interact', 'B-triggers: run when the Boy presses B facing them — a sign, a chest, a person'],
   ['step', 'Step-on', 'Step-on triggers: run when the Boy walks onto them — a door, a cutscene zone'],
   ['enter', 'Enter', 'Runs as the room loads — shown, not drawn'],
 ];

@@ -96,7 +96,7 @@ function tileSlotPasses(slot) {
   if (_tileFilter === 'stepon' && !(slot[16] & 8)) return false;
   var catFlags = (slot.length > 17 ? slot[17] : 0) || ((slot[16] || 0) >> 8);
   if (_tileFilter === 'unused' && !(catFlags & 1 || (slot[3] === 0 && !slot[10]))) return false;
-  if (_tileFilter === 'canopy' && !(catFlags & 2 || (slot[4] > slot[5]))) return false;
+  if (_tileFilter === 'canopy' && !(catFlags & 2)) return false;
   if (_tileFilter === 'dual' && !(catFlags & 4)) return false;
   if (_tileShape && tileShapeClass(slot) !== _tileShape) return false;
   if (!_tileFramesSplit && slot[13] === 2) return false;
@@ -224,7 +224,7 @@ function tileFilterRowHtml() {
       ['interact', 'interaction', 'Show only interactive object tiles (containers, sniff spots, switches — bit 15 set). Off: every tile.'],
       ['stepon', 'step-on', 'Show only tiles vanilla mostly gives bit 14 — the cells a step-on trigger fires on (doorways, warp pads). Off: every tile.'],
       ['unused', 'unused', 'Show only unused tiles (never placed in any vanilla room grid). Off: every tile.'],
-      ['canopy', 'canopy', 'Show only canopy tiles (drawn in the front/canopy layer over characters). Off: every tile.'],
+      ['canopy', 'canopy', 'Show only overhead canopy tiles from parallax/layered rooms (Jungles, Dark Forest, Podunk, Waterfall). Off: every tile.'],
       ['dual', '2-layer', 'Show only tiles that need 2 layers with no canopy to look complete (dual-layer ground). Off: every tile.'],
     ], function (v) { return _tileFilter === v; }, 'rg-tile-seg-wrap')
     + clearBtn

@@ -352,6 +352,11 @@ function setupEditKeys() {
   if (typeof window === 'undefined' || window._editKeysBound) return;
   window._editKeysBound = true;
   window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && typeof _famPickerOpen !== 'undefined' && _famPickerOpen) {
+      if (typeof chipAddFamily === 'function') chipAddFamily('close');
+      e.preventDefault();
+      return;
+    }
     if (!editActive() || editFocusInTextInput(e)) return;
     var pane = typeof document !== 'undefined' && document.querySelector ? document.querySelector('.tab-pane[data-tab="rooms"]') : null;
     if (pane && (pane.style.display === 'none' || !pane.offsetParent)) return;

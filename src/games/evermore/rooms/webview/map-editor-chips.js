@@ -137,6 +137,29 @@ function chipArtObj(familyId) {
   return { uri: pv.imageUri, y: row * pv.cell };
 }
 
+function positionFamPicker() {
+  var menu = typeof document !== 'undefined' ? document.getElementById('rg-fam-menu') : null;
+  if (!menu) return;
+  var anchor = document.querySelector('.rg-fam-addcard') || document.querySelector('.rg-fam-strip') || document.querySelector('.rg-fam-sec');
+  if (!anchor || !anchor.getBoundingClientRect) return;
+  var a = anchor.getBoundingClientRect();
+  var mw = menu.offsetWidth || 320;
+  var mh = menu.offsetHeight || 280;
+  var pad = 8;
+  var vw = (typeof window !== 'undefined' && window.innerWidth) || 1024;
+  var vh = (typeof window !== 'undefined' && window.innerHeight) || 768;
+  var left = a.left - mw - 8;
+  var top = a.top;
+  if (left < pad) {
+    left = Math.max(pad, Math.min(vw - mw - pad, a.left));
+    top = a.bottom + 6;
+  }
+  if (top + mh > vh - pad) top = Math.max(pad, vh - mh - pad);
+  if (top < pad) top = pad;
+  menu.style.left = Math.round(left) + 'px';
+  menu.style.top = Math.round(top) + 'px';
+}
+
 function applyFamPickerArt() {
   var menu = typeof document !== 'undefined' ? document.getElementById('rg-fam-menu') : null;
   if (!menu) return;
@@ -301,6 +324,7 @@ function chipAddFamily(mode) {
   else requestChipPreviews();
   renderEditPanels();
   if (_famPickerOpen) {
+    positionFamPicker();
     var q = document.getElementById('rg-fam-picker-q');
     if (q && q.focus) q.focus();
   }

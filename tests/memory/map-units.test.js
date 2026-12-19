@@ -910,17 +910,20 @@ test('tile category helpers classify unused, canopy, and dual-layer graphics', (
             [100, { canopy: 15, terrain: 2 }],
             [200, { canopy: 10, terrain: 10 }],
             [300, { canopy: 0, terrain: 0 }],
+            [400, { canopy: 12, terrain: 0 }],
         ]),
         dualNoCanopy: new Map([[200, 15]]),
+        parallaxCanopy: new Set([100]),
     };
 
     // 300 has 0 cells placed and no grass -> unused
     assert.strictEqual(maps.isUnusedGraphic(mockIndex, 300), true);
     assert.strictEqual(maps.isUnusedGraphic(mockIndex, 100), false);
 
-    // 100 has canopy 15 > terrain 2 -> canopy
+    // 100 is in parallaxCanopy -> canopy; 200 and non-parallax 400 (even with canopy > terrain) -> false
     assert.strictEqual(maps.isCanopyGraphic(mockIndex, 100), true);
     assert.strictEqual(maps.isCanopyGraphic(mockIndex, 200), false);
+    assert.strictEqual(maps.isCanopyGraphic(mockIndex, 400), false);
 
     // 200 has dualNoCanopy 15 >= singleGround (10 - 15 = 0) -> dual-layer
     assert.strictEqual(maps.isDualLayerGraphic(mockIndex, 200), true);

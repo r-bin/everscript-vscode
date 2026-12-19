@@ -2045,9 +2045,11 @@ test('tiles list filters by unused, canopy, and 2-layer', () => {
     assert.ok(!ui.tileSlotPasses(plain), 'plain tile fails unused filter');
     assert.ok(!ui.tileSlotPasses(canopyTile), 'canopy tile fails unused filter');
 
-    // Filter canopy
+    // Filter canopy (only parallax-room overhead canopy bit, not generic front-layer tiles)
+    const genericFront = rowWithCat(5, 5, 0, 0);
     ui.tileFilterToggle('canopy');
     assert.ok(ui.tileSlotPasses(canopyTile), 'canopy tile passes canopy filter');
+    assert.ok(!ui.tileSlotPasses(genericFront), 'generic front-layer tile fails canopy filter');
     assert.ok(!ui.tileSlotPasses(plain), 'plain tile fails canopy filter');
     assert.ok(!ui.tileSlotPasses(unusedTile), 'unused tile fails canopy filter');
 

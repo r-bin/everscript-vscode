@@ -68,6 +68,8 @@ export interface VanillaIndex {
     directional: DirectionalAdjacency;
     /** Graphic id -> grid cells placed in dual-layer configurations with no overhead canopy (P=1). */
     dualNoCanopy: Map<number, number>;
+    /** Graphics drawn on BG1 (priority 1, sprite-behind bit 12 clear) in parallax/layered rooms (`effectVariant === 2`). */
+    parallaxCanopy: Set<number>;
     /** Graphic id -> grid cells it is drawn in. The Jaccard denominator. */
     cells: Map<number, number>;
     /**
@@ -147,6 +149,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
     const graphicRooms = new Map<number, Set<number>>();
     const layers = new Map<number, { canopy: number; terrain: number }>();
     const dualNoCanopy = new Map<number, number>();
+    const parallaxCanopy = new Set<number>();
     const adjacency = new Map<number, Map<number, number>>();
     const cells = new Map<number, number>();
     const sides = newDirectionalTally();
@@ -214,6 +217,10 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
                     dualNoCanopy.set(canopy, (dualNoCanopy.get(canopy) || 0) + m.uses);
                     if (terrain !== undefined) dualNoCanopy.set(terrain, (dualNoCanopy.get(terrain) || 0) + m.uses);
                 }
+                // Literal overhead canopy in parallax/layered rooms (effectVariant === 2, BG1 P=1, sprite behind)
+                if (room.header.effectVariant === 2 && (m.layer1 & 0x2000) !== 0 && (m.collision & 0x1000) === 0) {
+                    parallaxCanopy.add(canopy);
+                }
             }
             noteStairsCell(stairs, terrain, m.layer1 === blankCanopy ? undefined : canopy, m);
         }
@@ -277,6 +284,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
         adjacency,
         directional: compactDirectional(sides),
         dualNoCanopy,
+        parallaxCanopy,
         cells,
         geometry,
         roomCount,

@@ -72,12 +72,12 @@ export function isUnusedGraphic(index: VanillaIndex, graphic: number): boolean {
 }
 
 /**
- * Check if a graphic is drawn predominantly on the canopy layer (overhead canopy / front layer).
+ * Check if a graphic is an overhead canopy tile from parallax/layered rooms
+ * (`effectVariant === 2`: Jungles, Dark Forest, Podunk 1965, Waterfall),
+ * drawn on BG1 with priority 1 and sprite-behind (collision bit 12 clear).
  */
 export function isCanopyGraphic(index: VanillaIndex, graphic: number): boolean {
-    const seen = index.layers.get(graphic);
-    if (!seen || !seen.canopy) return false;
-    return seen.canopy > seen.terrain;
+    return Boolean(index.parallaxCanopy && index.parallaxCanopy.has(graphic));
 }
 
 /**

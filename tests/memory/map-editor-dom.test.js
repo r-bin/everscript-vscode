@@ -1437,8 +1437,8 @@ async function main() {
         text: b.textContent.replace(/\s+/g, ' ').trim(),
         h: Math.round(b.getBoundingClientRect().height),
     })));
-    check('all Trigger subtabs fit cleanly on a single line (B, S Step-on, E Enter)',
-        trigSubtabs.length === 3 && /^B\s+\d+$/.test(trigSubtabs[0].text) && trigSubtabs.every((t) => t.h <= 32),
+    check('all Trigger subtabs fit cleanly on a single line (B Interact, S Step-on, E Enter)',
+        trigSubtabs.length === 3 && /^B Interact\s+\d+$/.test(trigSubtabs[0].text) && trigSubtabs.every((t) => t.h <= 32),
         JSON.stringify(trigSubtabs));
 
     await page.click('[data-edit-active-tab="tile"]');
@@ -1466,8 +1466,16 @@ async function main() {
         const menu = document.getElementById('rg-fam-menu');
         const q = document.getElementById('rg-fam-picker-q');
         if (!menu || !q) return { ok: false, why: 'picker did not open' };
-        q.value = 'goth';
-        q.dispatchEvent(new Event('input', { bubbles: true }));
+        const isPopup = getComputedStyle(menu).position === 'fixed';
+        // Escape closes the popup even while its search box has focus.
+        q.focus();
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        const escClosed = !document.getElementById('rg-fam-menu');
+        // Re-open, filter, and adopt family 99.
+        document.querySelector('.rg-fam-addcard').click();
+        const q2 = document.getElementById('rg-fam-picker-q');
+        q2.value = 'goth';
+        q2.dispatchEvent(new Event('input', { bubbles: true }));
         const filteredIds = [...document.querySelectorAll('.rg-fam-pick[data-chip-adopt]')].map((el) => el.dataset.chipAdopt);
         const pick99 = document.querySelector('[data-chip-adopt="99"]');
         if (!pick99) return { ok: false, why: 'missing filtered adopt button 99', filteredIds };
@@ -1477,11 +1485,11 @@ async function main() {
         const selCleared = Object.keys(_chipSel).length === 0;
         const undoSteps = d.undo.length;
         return {
-            ok: colStart === '1' && filteredIds.join(',') === '99' && adopted && closed && selCleared && undoSteps === 1,
-            col, filteredIds, adopted, closed, selCleared, undoSteps,
+            ok: colStart === '1' && isPopup && escClosed && filteredIds.join(',') === '99' && adopted && closed && selCleared && undoSteps === 1,
+            col, isPopup, escClosed, filteredIds, adopted, closed, selCleared, undoSteps,
         };
     });
-    check('+ add a family opens inline picker, filters, adopts family 99, closes, and records undo',
+    check('+ add a family opens floating popup picker, Escape closes, filters, adopts family 99, and records undo',
         famAddCheck.ok, JSON.stringify(famAddCheck));
 
     const v5835 = await page.evaluate(() => {
@@ -1499,15 +1507,49 @@ async function main() {
         if (typeof tileTipShow === 'function' && cell) tileTipShow(cell);
         const tip = document.getElementById('rg-tile-tip');
         const tipText = tip && !tip.hidden ? tip.textContent : '';
+        const hasCollRow = !!tip && !!tip.querySelector('.rg-tt-coll-row .rg-tt-coll-box');
         if (typeof tileTipHide === 'function') tileTipHide();
         _famCatalogue = savedCat; _famSheets = savedSheets; editDraft().families = savedFams;
         renderEditPanels();
-        return { relPath: cm.relPath, hasDualMark, hasDualCls, hasNativeTitle, tipText };
+        return { relPath: cm.relPath, hasDualMark, hasDualCls, hasNativeTitle, tipText, hasCollRow };
     });
-    check('custom map omits relPath noise, dual-layer tiles omit 2L badge, and hover card replaces native title',
+    check('custom map omits relPath noise, dual-layer tiles omit 2L badge, and hover card has collision row',
         v5835.relPath === '' && !v5835.hasDualMark && !v5835.hasDualCls && !v5835.hasNativeTitle
-        && /#3451/.test(v5835.tipText) && /13\.9k/.test(v5835.tipText),
+        && v5835.hasCollRow && /#3451/.test(v5835.tipText) && /13\.9k/.test(v5835.tipText),
         JSON.stringify(v5835));
+
+    const v5836 = await page.evaluate(() => {
+        const d = editDraft();
+        const savedBrush = d.brush, savedBrushTile = _brushTile, savedSheets = _famSheets;
+        const savedCells = Object.assign({}, d.cells), savedObjs = d.placed.slice(), savedSel = _objectSel, savedAF = _objectActiveFrame;
+        const blank = editBlankCanopy(_mtPalette);
+        const bgWord = 0x0402, fgWord = 0x0404;
+        const bgStamp = editAddStamp(_mtPalette, { layer1: blank, layer2: bgWord, collision: 0x10 });
+        const fgStamp = editAddStamp(_mtPalette, { layer1: fgWord, layer2: blank, collision: 0x1f });
+        d.cells['2,2'] = bgStamp;
+        _famSheets = { 90: { family: 90, count: 1, columns: 1, cell: 16, imageWidth: 16, imageHeight: 16,
+            imageUri: 'data:image/png;base64,FG_TRANSP', slots: [[0, 0, 7777, 1, 1, 0, -1, 0, 0x0f, 90, 0, 0, 0, 0, 0, 0, 0, 2]] } };
+        _brushTile = { graphic: 7777, family: 90 };
+        d.brush = fgStamp;
+        const ghost = previewBrushSvg(_mtPalette, _editComposed, fgStamp, { x: 2, y: 2 }, { x: 4, y: 4 });
+        // Object frame painting front over ground preserves layer2!
+        const obj = { kind: 'object', uid: 999, x: 2, y: 2, w: 2, h: 2, frames: [{}], layer: {}, activeFrame: 1 };
+        d.placed.push(obj);
+        _objectSel = 999; _objectActiveFrame = 1;
+        objectLayerWrite(obj, { x: 2, y: 2 }, false);
+        const wroteIdx = obj.frames[0]['0,0'];
+        const wroteWords = wroteIdx != null ? editStampWords(_mtPalette, wroteIdx) : null;
+        // Restore
+        d.brush = savedBrush; _brushTile = savedBrushTile; _famSheets = savedSheets;
+        d.cells = savedCells; d.placed = savedObjs; _objectSel = savedSel; _objectActiveFrame = savedAF;
+        return {
+            ghostUsesTranspSheet: ghost.includes('FG_TRANSP'),
+            preservedL2: !!wroteWords && wroteWords.layer1 === fgWord && wroteWords.layer2 === bgWord,
+            wroteWords,
+        };
+    });
+    check('foreground preview uses transparent sheet crop and object frame paint preserves back tile',
+        v5836.ghostUsesTranspSheet && v5836.preservedL2, JSON.stringify(v5836));
 
     check('the filter row is five segmented pills, not loose chips',
         // v0.74.0: all|floor|edge|wall — what to build floors, walls and the filler with.
@@ -1631,7 +1673,7 @@ async function main() {
     check('stairs lists only stair tiles — as ground or as front — and drops families with none',
         stairs.onBtn && stairs.on.join() === '911,913' && stairs.families.join() === '51', JSON.stringify(stairs));
     check('a stair tile carries the flag on its swatch and in its hover card (no verbose native title)',
-        stairs.mark === '◢' && !stairs.hasNativeTitle && /#911/.test(stairs.tipText) && /Stairs\s*◢/.test(stairs.tipText), JSON.stringify(stairs));
+        stairs.mark === '◢' && !stairs.hasNativeTitle && /#911/.test(stairs.tipText) && /◢/.test(stairs.tipText) && /Stairs/.test(stairs.tipText), JSON.stringify(stairs));
     check('painting it writes the stairs flag, mirrored by H; other tiles keep their shape',
         stairs.plain === 0x2001 && stairs.flipped === 0x2002 && stairs.notStairs === 0, JSON.stringify(stairs));
     check('the two filters are one choice: picking cuttable turns stairs off', stairs.grassOff && stairs.switched,

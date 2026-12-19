@@ -236,7 +236,14 @@ function objectLayerWrite(o, cell, erase) {
     delete layer[key];
   } else {
     if (d.brush < 0) { editNote('pick a tile in the Tile tab first — the pencil draws it onto the object'); renderEditChrome(); return; }
-    var idx = typeof editOnLevel === 'function' ? editOnLevel(_mtPalette, d.brush, objectCellLevel(cell)) : d.brush;
+    var brushWords = typeof editStampWords === 'function' ? editStampWords(_mtPalette, d.brush) : null;
+    var blank = typeof editBlankCanopy === 'function' ? editBlankCanopy(_mtPalette) : 0xa800;
+    var resolved = d.brush;
+    if (brushWords && (brushWords.layer1 === blank || brushWords.layer2 === blank) && typeof editResolve === 'function') {
+      var under = (key in layer) ? layer[key] : editCellAt(_mtPalette, cell.x, cell.y);
+      resolved = editResolve(_mtPalette, cell.x, cell.y, d.brush, false, under);
+    }
+    var idx = typeof editOnLevel === 'function' ? editOnLevel(_mtPalette, resolved, objectCellLevel(cell)) : resolved;
     if (layer[key] === idx) return;
     layer[key] = idx;
   }

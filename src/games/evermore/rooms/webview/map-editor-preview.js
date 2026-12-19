@@ -77,8 +77,66 @@ function editPreviewSvg() {
       + previewBoxSvg(c.x, c.y, 1, 1, 'rg-preview-box');
   }
   if (d.brush < 0) return '';
-  return editStampSvg(_mtPalette, _editComposed, d.brush, pos.x, pos.y, 'rg-edit-cell rg-preview-ghost')
+  return previewBrushSvg(_mtPalette, _editComposed, d.brush, c, pos)
     + previewBoxSvg(c.x, c.y, 1, 1, 'rg-preview-box');
+}
+
+/** Read-only lookup for an already-rendered stamp matching both layers (never adds to the draft). */
+function previewFindStamp(palette, composed, l1, l2) {
+  if (palette && palette.entries) {
+    for (var i = 0; i < palette.count; i++) {
+      var e = palette.entries[i];
+      if (e[1] === l1 && e[2] === l2) return i;
+    }
+  }
+  var d = editDraft();
+  if (d && d.added && composed && composed.imageUri && composed.count > 0) {
+    var base = palette ? palette.count : 0;
+    for (var j = 0; j < d.added.length && j < composed.count; j++) {
+      var a = d.added[j];
+      if (a.layer1 === l1 && a.layer2 === l2) return base + j;
+    }
+  }
+  return -1;
+}
+
+/** Brush ghost composited cleanly over the cell beneath (transparent raw crop for uncomposed front brushes). */
+function previewBrushSvg(palette, composed, brushIndex, c, pos) {
+  var brush = editStampWords(palette, brushIndex);
+  var blank = editBlankCanopy(palette);
+  var here = editCellAt(palette, c.x, c.y);
+  var under = here >= 0 ? editStampWords(palette, here) : null;
+  if (brush && brush.layer1 !== blank && brush.layer2 === blank) {
+    if (under && under.layer2 !== blank) {
+      var foundFg = previewFindStamp(palette, composed, brush.layer1, under.layer2);
+      if (foundFg >= 0) return editStampSvg(palette, composed, foundFg, pos.x, pos.y, 'rg-edit-cell rg-preview-ghost');
+    }
+    var sheet = (typeof _brushTile !== 'undefined' && _brushTile && typeof _famSheets !== 'undefined')
+      ? _famSheets[_brushTile.family] : null;
+    if (sheet && sheet !== 'pending' && sheet.imageUri && sheet.slots) {
+      var at = -1;
+      for (var i = 0; i < sheet.slots.length; i++) {
+        if (sheet.slots[i][2] === _brushTile.graphic) { at = i; break; }
+      }
+      if (at >= 0) {
+        var col = at % sheet.columns, row = Math.floor(at / sheet.columns);
+        var cx = col * sheet.cell, cy = row * sheet.cell, sz = sheet.cell;
+        var fh = typeof _brushFlip !== 'undefined' && _brushFlip.h;
+        var fv = typeof _brushFlip !== 'undefined' && _brushFlip.v;
+        var tx = fh ? ' translate(' + (cx * 2 + sz) + ',0) scale(-1,1)' : '';
+        var ty = fv ? ' translate(0,' + (cy * 2 + sz) + ') scale(1,-1)' : '';
+        var inner = '<image class="rg-preview-img" href="' + sheet.imageUri + '" width="' + sheet.imageWidth + '" height="' + sheet.imageHeight + '"/>';
+        if (tx || ty) inner = '<g transform="' + (tx + ty).trim() + '">' + inner + '</g>';
+        return '<svg class="rg-edit-cell rg-preview-ghost" x="' + pos.x + '" y="' + pos.y + '" width="' + EDIT_UNITS
+          + '" height="' + EDIT_UNITS + '" viewBox="' + cx + ' ' + cy + ' ' + sz + ' ' + sz + '">' + inner + '</svg>';
+      }
+    }
+  }
+  if (brush && brush.layer1 === blank && under && under.layer1 !== blank) {
+    var foundBg = previewFindStamp(palette, composed, under.layer1, brush.layer2);
+    if (foundBg >= 0) return editStampSvg(palette, composed, foundBg, pos.x, pos.y, 'rg-edit-cell rg-preview-ghost');
+  }
+  return editStampSvg(palette, composed, brushIndex, pos.x, pos.y, 'rg-edit-cell rg-preview-ghost');
 }
 
 /** The cell as this pen (or eraser) stroke would leave it — the tile it would match, or a "?". */

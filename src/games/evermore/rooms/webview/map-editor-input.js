@@ -149,6 +149,10 @@ function bindGlobalMenuClose() {
     var tgt = e.target;
     if (tgt && tgt.closest && tgt.closest('.rg-filter-group')) return;
     closeAllFilterMenus(null);
+    if (typeof _famPickerOpen !== 'undefined' && _famPickerOpen) {
+      var inside = tgt && tgt.closest && (tgt.closest('#rg-fam-menu') || tgt.closest('[data-fam-add]'));
+      if (!inside && typeof chipAddFamily === 'function') chipAddFamily('close');
+    }
   });
 }
 

@@ -239,9 +239,10 @@
 .rg-theme .rg-hdr-v{font-size:12px;color:var(--rg-text-primary);text-align:right;min-width:0}
 .rg-theme .rg-hdr-ctl{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
 
+.rg-preview-img{image-rendering:pixelated}
 /* ── Compact graphical hover card for tile swatches (map-editor-tile-lazy.js) ── */
 .rg-tile-tip{
-  position:fixed;z-index:40;pointer-events:none;max-width:236px;padding:6px 8px;
+  position:fixed;z-index:40;pointer-events:none;max-width:268px;padding:6px 8px;
   display:flex;gap:8px;align-items:flex-start;box-sizing:border-box;
   background:var(--ui-bg-float);color:var(--ui-fg);
   border:1px solid var(--ui-line-strong);border-radius:var(--ui-r-md);
@@ -250,13 +251,26 @@
 .rg-tile-tip[hidden]{display:none}
 .rg-tt-thumb{
   width:48px;height:48px;flex-shrink:0;overflow:hidden;border-radius:var(--ui-r-sm);
-  border:1px solid var(--ui-line);background:var(--ui-bg);
+  border:1px solid var(--ui-line);
+  background-color:var(--ui-stage-checker-b,var(--ui-bg));background-image:
+    linear-gradient(45deg,var(--ui-stage-checker-a,var(--ui-bg-hover)) 25%,transparent 25%,transparent 75%,var(--ui-stage-checker-a,var(--ui-bg-hover)) 75%),
+    linear-gradient(45deg,var(--ui-stage-checker-a,var(--ui-bg-hover)) 25%,transparent 25%,transparent 75%,var(--ui-stage-checker-a,var(--ui-bg-hover)) 75%);
+  background-size:8px 8px;background-position:0 0,4px 4px;
 }
 .rg-tt-art{display:block;width:16px;height:16px;image-rendering:pixelated;transform:scale(3);transform-origin:0 0}
-.rg-tt-info{display:flex;flex-direction:column;gap:4px;min-width:0}
-.rg-tt-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.rg-tt-info{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.rg-tt-head{display:flex;align-items:center;gap:6px}
 .rg-tt-id{font-family:var(--ui-mono);font-size:var(--ui-fs-sm);font-weight:600;color:var(--ui-fg)}
-.rg-tt-cnt{font-family:var(--ui-mono);font-size:var(--ui-fs-xs);color:var(--ui-fg-dim)}
+.rg-tt-cnt{margin-left:auto;font-family:var(--ui-mono);font-size:var(--ui-fs-xs);color:var(--ui-fg-dim)}
+.rg-tt-coll-row{
+  display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:3px 6px;
+  border-radius:var(--ui-r-sm);background:var(--ui-bg-raised);border:1px solid var(--ui-line);
+}
+.rg-tt-coll-box{width:18px;height:18px;flex-shrink:0;color:var(--ui-info)}
+.rg-tt-coll-glyph{font-size:13px;line-height:1;color:var(--rg-trigger-b)}
+.rg-tt-coll-label{font-weight:600;font-size:var(--ui-fs-xs);color:var(--ui-fg)}
+.rg-tt-coll-pct{font-family:var(--ui-mono);font-size:var(--ui-fs-xs);color:var(--ui-fg-dim)}
+.rg-tt-mixed{border-color:color-mix(in srgb,var(--ui-warn) 45%,transparent);color:var(--ui-warn)}
 .rg-tt-tags{display:flex;flex-wrap:wrap;gap:3px}
 .rg-tt-pill{
   display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border-radius:var(--ui-r-sm);
@@ -267,7 +281,6 @@
 .rg-tt-lay-ground{border-color:color-mix(in srgb,var(--ui-warn) 45%,transparent);color:var(--ui-warn)}
 .rg-tt-anim{border-color:color-mix(in srgb,var(--rg-anim) 45%,transparent);color:var(--rg-anim)}
 .rg-tt-rel{border-color:color-mix(in srgb,var(--ui-ok) 45%,transparent);color:var(--ui-ok)}
-.rg-tt-coll-svg{width:12px;height:12px;flex-shrink:0}
 .rg-theme .rg-hdr-bit{padding:1px 6px;font-size:11px;line-height:16px}
 .rg-theme .rg-hdr-in,.rg-theme .rg-hdr-sel{font-family:var(--rg-font-ui);font-size:11px;
   background:var(--rg-bg-hover);color:var(--rg-text-primary);border:1px solid var(--rg-border);border-radius:4px;padding:2px 6px}

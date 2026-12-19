@@ -121,8 +121,9 @@
 .rg-theme .rg-fam-addcard:hover{border-color:var(--rg-accent);color:var(--rg-text-primary);background:var(--rg-bg-hover)}
 .rg-theme .rg-fam-addcard.on{background:var(--rg-accent-soft);border-color:var(--rg-accent);border-style:solid;color:var(--rg-accent)}
 .rg-theme .rg-fam-menu{
-  margin-top:6px;padding:6px;
-  border:1px solid var(--rg-border-strong);border-radius:9px;background:var(--rg-bg-float);
+  position:fixed;z-index:35;width:320px;max-width:calc(100vw - 16px);
+  padding:8px;border:1px solid var(--rg-border-strong);border-radius:10px;
+  background:var(--rg-bg-float);box-shadow:var(--ui-shadow-md);box-sizing:border-box;
 }
 .rg-theme .rg-fam-menu-h{display:flex;align-items:center;gap:4px;margin-bottom:6px}
 .rg-theme .rg-fam-menu .rg-fam-filter{
@@ -137,7 +138,7 @@
 }
 .rg-theme .rg-fam-close:hover{color:var(--rg-text-primary);border-color:var(--rg-border-strong);background:var(--rg-bg-hover)}
 .rg-theme .rg-fam-picker-grid{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:220px;overflow-y:auto;padding-right:2px;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:260px;overflow-y:auto;padding-right:2px;
 }
 .rg-theme .rg-fam-pick{
   display:flex;flex-direction:column;gap:4px;width:100%;padding:6px 7px;

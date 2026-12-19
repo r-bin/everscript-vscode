@@ -70,25 +70,38 @@ function tileTipFmtCount(n) {
   return '×' + n;
 }
 
-function tileTipCollPill(slot, layer) {
+function tileTipCollRow(slot, layer) {
   var stairs = typeof tileStairsFor === 'function' ? tileStairsFor(slot, layer, 0) : 0;
+  var flags = [];
+  var sp = slot[16] & 0x0f;
+  if (sp & 1) flags.push('Drift');
+  if (sp & 2) flags.push('Deflect');
+  if (sp & 4) flags.push('Interact');
+  if (sp & 8) flags.push('Step-on');
+  var flagHtml = flags.map(function (f) { return '<span class="rg-tt-pill">' + f + '</span>'; }).join('');
   if (stairs) {
     var g = typeof STAIRS_GLYPH !== 'undefined' ? STAIRS_GLYPH[stairs] : '◢';
-    return '<span class="rg-tt-pill rg-tt-coll">Stairs ' + g + '</span>';
+    return '<div class="rg-tt-coll-row"><span class="rg-tt-coll-glyph" aria-hidden="true">' + g + '</span>'
+      + '<b class="rg-tt-coll-label">Stairs</b>' + flagHtml + '</div>';
   }
   var c = typeof tileCollisionFor === 'function' ? tileCollisionFor(slot, layer) : null;
-  if (!c) return '<span class="rg-tt-pill rg-tt-coll"><svg class="rg-tt-coll-svg" viewBox="0 0 16 16" aria-hidden="true">'
-    + '<rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/>'
-    + '</svg>Open</span>';
+  if (!c) {
+    return '<div class="rg-tt-coll-row"><svg class="rg-tt-coll-box" viewBox="0 0 16 16" aria-hidden="true">'
+      + '<rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/>'
+      + '</svg><b class="rg-tt-coll-label">Open</b>' + flagHtml + '</div>';
+  }
   var poly = typeof COLL_SHAPES !== 'undefined' ? COLL_SHAPES[c.shape] : '';
-  var svg = '<svg class="rg-tt-coll-svg" viewBox="0 0 16 16" aria-hidden="true">'
-    + '<rect x="1" y="1" width="14" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1"/>'
-    + (poly ? '<polygon points="' + poly + '" fill="currentColor" fill-opacity=".65"/>' : '')
+  var svg = '<svg class="rg-tt-coll-box" viewBox="0 0 16 16" aria-hidden="true">'
+    + '<rect x="1" y="1" width="14" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"/>'
+    + (poly ? '<polygon points="' + poly + '" fill="currentColor" fill-opacity=".6"/>' : '')
     + '</svg>';
   var label = c.shape === 0x0f ? 'Solid'
     : c.shape === 0x00 ? 'Open'
-    : [0x03, 0x04, 0x0c, 0x0b, 0x08, 0x07].indexOf(c.shape) >= 0 ? 'Half' : 'Diag';
-  return '<span class="rg-tt-pill rg-tt-coll">' + svg + label + ' ' + c.pct + '%</span>';
+    : [0x03, 0x04, 0x0c, 0x0b, 0x08, 0x07].indexOf(c.shape) >= 0 ? 'Half' : 'Diagonal';
+  var mixed = c.pct < 60 ? '<span class="rg-tt-pill rg-tt-mixed">mixed</span>' : '';
+  return '<div class="rg-tt-coll-row">' + svg
+    + '<b class="rg-tt-coll-label">' + label + '</b>'
+    + '<span class="rg-tt-coll-pct">' + c.pct + '%</span>' + mixed + flagHtml + '</div>';
 }
 
 function tileTipBuildHtml(sheet, slot) {
@@ -98,13 +111,13 @@ function tileTipBuildHtml(sheet, slot) {
   var count = isUnused ? 'unused' : tileTipFmtCount(slot[3]);
   var layer = typeof tilePaintLayer === 'function' ? tilePaintLayer(id) : 'terrain';
   var badge = typeof tileLayerBadge === 'function' ? tileLayerBadge(id) : ['', ''];
-  var pills = [];
+  var layPill = '';
   if (badge[0]) {
     var layTxt = (badge[0] === 'front' ? 'Front' : 'Ground')
       + (badge[1] === 'forced' ? ' (forced)' : badge[1] ? ' ' + badge[1].replace(/\s*in vanilla$/, '') : '');
-    pills.push('<span class="rg-tt-pill rg-tt-lay-' + badge[0] + '">' + escH(layTxt) + '</span>');
+    layPill = '<span class="rg-tt-pill rg-tt-lay-' + badge[0] + '">' + escH(layTxt) + '</span>';
   }
-  pills.push(tileTipCollPill(slot, layer));
+  var pills = [];
   if (slot[10]) {
     var gTxt = slot[10] === 1 ? 'Cuttable' : slot[10] === 2 ? 'Cut' : 'Cut±';
     pills.push('<span class="rg-tt-pill">' + gTxt + '</span>');
@@ -117,18 +130,15 @@ function tileTipBuildHtml(sheet, slot) {
   } else if (sheet.paletteCycle && sheet.paletteCycle.tiles && sheet.paletteCycle.tiles[id]) {
     pills.push('<span class="rg-tt-pill rg-tt-anim">Pal ×' + sheet.paletteCycle.tiles[id].span + '</span>');
   }
-  var sp = slot[16] & 0x0f;
-  if (sp & 1) pills.push('<span class="rg-tt-pill">Drift</span>');
-  if (sp & 2) pills.push('<span class="rg-tt-pill">Deflect</span>');
-  if (sp & 4) pills.push('<span class="rg-tt-pill">Interact</span>');
-  if (sp & 8) pills.push('<span class="rg-tt-pill">Step-on</span>');
+  if (catFlags & 2) pills.push('<span class="rg-tt-pill rg-tt-lay-front">Canopy</span>');
   var rel = typeof relatedScore === 'function' ? relatedScore(id) : 0;
   if (rel >= 50) pills.push('<span class="rg-tt-pill rg-tt-rel">Match ' + rel + '%</span>');
 
   return '<div class="rg-tt-thumb"><i class="rg-tt-art"></i></div>'
     + '<div class="rg-tt-info">'
-    + '<div class="rg-tt-head"><b class="rg-tt-id">#' + id + '</b><span class="rg-tt-cnt">' + escH(count) + '</span></div>'
-    + '<div class="rg-tt-tags">' + pills.join('') + '</div>'
+    + '<div class="rg-tt-head"><b class="rg-tt-id">#' + id + '</b>' + layPill + '<span class="rg-tt-cnt">' + escH(count) + '</span></div>'
+    + tileTipCollRow(slot, layer)
+    + (pills.length ? '<div class="rg-tt-tags">' + pills.join('') + '</div>' : '')
     + '</div>';
 }
 
@@ -167,18 +177,24 @@ function tileTipShow(cell) {
     art.style.transform = 'scale(' + sx + ',' + sy + ')';
     art.style.transformOrigin = (sx < 0 ? sheet.cell + 'px ' : '0 ') + (sy < 0 ? sheet.cell + 'px' : '0');
   }
+  var box = tip.querySelector('.rg-tt-coll-box');
+  if (box && typeof LEVEL_COLORS !== 'undefined' && typeof editLevel === 'function') {
+    box.style.color = LEVEL_COLORS[editLevel()];
+  }
   tip.hidden = false;
   var r = cell.getBoundingClientRect();
-  var tw = tip.offsetWidth || 200;
-  var th = tip.offsetHeight || 64;
+  var tw = tip.offsetWidth || 220;
+  var th = tip.offsetHeight || 76;
   var pad = 8;
+  var bottomBar = 60;
   var vw = (typeof window !== 'undefined' && window.innerWidth) || 1024;
   var vh = (typeof window !== 'undefined' && window.innerHeight) || 768;
   var left = r.left - tw - 8;
   var top = r.top;
   if (left < pad) left = Math.min(vw - tw - pad, r.right + 8);
   if (left < pad) left = Math.max(pad, Math.min(vw - tw - pad, r.left));
-  if (top + th > vh - pad) top = vh - th - pad;
+  var maxTop = Math.max(pad, vh - th - bottomBar);
+  if (top > maxTop) top = maxTop;
   if (top < pad) top = pad;
   tip.style.left = Math.round(left) + 'px';
   tip.style.top = Math.round(top) + 'px';

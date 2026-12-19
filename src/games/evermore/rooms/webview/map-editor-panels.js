@@ -238,6 +238,7 @@ function renderEditPanels() {
   if (_editActiveTab === 'tile') {
     tileLazyObserve();
     if (typeof applyFamPickerArt === 'function') applyFamPickerArt();
+    if (typeof positionFamPicker === 'function') positionFamPicker();
   }
   if (_editActiveTab === 'widgets' && typeof decoLazyObserve === 'function') decoLazyObserve();
   // §8a.2 removed the Tile tab's "compose & constructs" panel and the
