@@ -2775,7 +2775,10 @@ test('a ROM room’s grass shows what is beneath it while Cuttable is off', () =
     assert.strictEqual((svg.match(/rg-cut-beneath/g) || []).length, 1, 'the cell with a known cut stamp, only');
     assert.ok(svg.includes('viewBox="32 0 16 16"'), 'drawn with the stamp the swap table names (index 2)');
     d.cells['0,0'] = 1;
-    assert.strictEqual(ui.editRoomCutBeneathSvg(p, null, { x: 0, y: 0 }), '', 'a cell the draft changed is the draft’s');
+    const changed = ui.editRoomCutBeneathSvg(p, null, { x: 0, y: 0 });
+    assert.ok(!changed.includes('rg-cut-beneath'), 'a cell the draft changed is the draft’s');
+    assert.strictEqual((changed.match(/rg-cut-hint/g) || []).length, 1, 'but a cell with no known stamp still gets its dotted hint');
+    assert.strictEqual((svg.match(/rg-cut-hint/g) || []).length, 2, 'every cuttable cell is marked dotted, even shown cut');
     delete d.cells['0,0'];
     ui.setCutLayer(true);
     assert.strictEqual(ui.editRoomCutBeneathSvg(p, null, { x: 0, y: 0 }), '', 'on: the grass is shown, to be edited');

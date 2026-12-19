@@ -7,6 +7,7 @@
    green outline per cuttable cell, the colour upstream render_map.py gives
    cuttable grass. */
 .rg-cut-mark{fill:rgba(60,200,90,.12);stroke:rgb(60,200,90);stroke-width:.18;pointer-events:none}
+.rg-cut-mark.rg-cut-hint{fill:none;stroke-width:.14;stroke-dasharray:.3 .26}
 
 /* The pencil's badge: what it draws right now (map-editor-drawable.js). */
 .rg-theme .rg-edit-bar .rg-draw-badge{

@@ -93,17 +93,23 @@ function editCutSvg(palette, composed, origin) {
 function editRoomCutBeneathSvg(palette, composed, origin) {
   var d = editDraft();
   if (_editCutLayer || !d || !palette || !palette.cuttable || !editOnRomRoom()) return '';
-  var html = '', drawn = [];
+  var html = '', drawn = [], hints = '';
   palette.cuttable.forEach(function (c) {
     var k = c[0] + ',' + c[1];
-    if (c[2] == null || c[2] < 0 || Object.prototype.hasOwnProperty.call(d.cells, k)
+    if (Object.prototype.hasOwnProperty.call(d.cells, k)
       || (d.cut && Object.prototype.hasOwnProperty.call(d.cut, k))) return;
     var at = editCellPos(origin, c[0], c[1]);
-    html += editStampSvg(palette, composed, c[2], at.x, at.y, 'rg-edit-cell rg-cut-beneath');
-    drawn.push(at);
+    if (c[2] != null && c[2] >= 0) {
+      html += editStampSvg(palette, composed, c[2], at.x, at.y, 'rg-edit-cell rg-cut-beneath');
+      drawn.push(at);
+    }
+    // Where the grass is, even though the map shows it cut: a dotted outline in the overlay,
+    // over the canopy picture, so a cuttable cell is never invisible.
+    hints += '<rect class="rg-cut-mark rg-cut-hint" x="' + at.x + '" y="' + at.y + '" width="' + EDIT_UNITS
+      + '" height="' + EDIT_UNITS + '"><title>cuttable — shown cut; turn Cuttable on to edit</title></rect>';
   });
   // Over the map's grid, so the grid goes back on top (map-editor-objects.js).
-  return html + (typeof editGridCellsSvg === 'function' ? editGridCellsSvg(drawn) : '');
+  return html + (typeof editGridCellsSvg === 'function' ? editGridCellsSvg(drawn) : '') + hints;
 }
 
 /**
