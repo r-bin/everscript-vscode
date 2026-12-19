@@ -45,6 +45,13 @@ function tileShapePick(which) {
   renderEditPanels();
 }
 
+/** Clear both tile list filters in one click. */
+function tileFiltersClear() {
+  _tileFilter = null;
+  _tileShape = null;
+  renderEditPanels();
+}
+
 /** A catalogue family the filters keep. */
 function tileFamilyPasses(family) {
   // Combining frames never hides a whole family: only the two list filters do.
@@ -181,6 +188,9 @@ function tileAnimPlay(sheet, slot) {
  * a button — see the plan doc §8a.
  */
 function tileFilterRowHtml() {
+  var clearBtn = (_tileFilter || _tileShape)
+    ? '<button class="rg-tile-seg-clear" data-tile-filter-clear="1" title="Clear active tile filters">Clear ×</button>'
+    : '';
   return '<div class="rg-tile-seg-row">'
     + tileSegHtml('layer-force', [
       ['auto', 'auto', 'Put each tile on the layer vanilla draws it on'],
@@ -216,6 +226,7 @@ function tileFilterRowHtml() {
       ['unused', 'unused', 'Show only unused tiles (never placed in any vanilla room grid). Off: every tile.'],
       ['canopy', 'canopy', 'Show only canopy tiles (drawn in the front/canopy layer over characters). Off: every tile.'],
       ['dual', '2-layer', 'Show only tiles that need 2 layers with no canopy to look complete (dual-layer ground). Off: every tile.'],
-    ], function (v) { return _tileFilter === v; })
+    ], function (v) { return _tileFilter === v; }, 'rg-tile-seg-wrap')
+    + clearBtn
     + '</div>';
 }

@@ -200,6 +200,8 @@ function decoMatches(d, term) {
 function decoFlagsHtml() {
   var html = '<div class="rd-filters rg-deco-flags">';
   Object.keys(DECO_FLAGS).forEach(function (k) {
+    // 'works' is rendered once by decoReadyToggleHtml() ("Ready only") to avoid duplicate toggles.
+    if (k === 'works') return;
     html += '<button class="rdf' + (_decoFlags[k] ? ' on' : '') + '" data-deco-flag="' + k
       + '" title="' + escH(DECO_FLAGS[k][1]) + '">' + k + '</button>';
   });
@@ -352,9 +354,9 @@ function decoCardHtml(d) {
 function decoLibraryHtml() {
   if (!_deco) { requestDeco(); return '<div class="rs-note">loading the vanilla library…</div>'; }
   var list = filterDeco(_deco, _decoFilter);
-  var html = '<div class="rs-note">' + list.length + ' of ' + _deco.length
-    + ' objects, cut automatically out of vanilla rooms and the floor they stood on — some are good, '
-    + 'some are not. The ROM stores no names, so pick by sight; ☆ keeps one as your own.</div>'
+  var html = '<details class="rg-help-disclosure"><summary>ⓘ ' + list.length + ' of ' + _deco.length
+    + ' vanilla objects</summary><p>Cut automatically out of vanilla rooms and the floor they stood on — '
+    + 'some are good, some are not. The ROM stores no names, so pick by sight; ☆ keeps one as your own.</p></details>'
     + decoReadyToggleHtml()
     + decoFlagsHtml()
     + '<input class="rg-fam-filter" id="rg-deco-filter" value="' + escH(_decoFilter)

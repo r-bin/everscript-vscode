@@ -88,7 +88,7 @@
   transition:color 140ms ease-out;
 }
 .rm-grp-h:hover{color:var(--rg-text-primary)}
-.rm-grp-chev{font-size:9px;width:10px;flex-shrink:0;display:inline-block}
+.rm-grp-chev{font-size:var(--ui-fs-xs);width:12px;flex-shrink:0;display:inline-block}
 /* The mock's `groupHeaderStyleSpaced` — extra air above every group but the
    first, so the two groups read as separate lists rather than one run. */
 .rm-grp + .rm-grp > .rm-grp-h{margin-top:16px}
@@ -151,7 +151,7 @@
   background:transparent;
 }
 .rg-rail li.rn-map:hover{background:var(--rg-bg-hover)}
-.rg-rail li.rn-map.rsel{background:var(--rg-accent-soft)}
+.rg-rail li.rn-map.rsel{background:var(--ui-bg-sel);color:var(--ui-fg-sel)}
 .rg-rail li.rn-map.rsel::before{background:var(--rg-accent)}
 
 .rg-rail .rn-map-label,
@@ -166,8 +166,9 @@
   text-overflow:ellipsis;
 }
 .rg-rail li.rn-map.rsel .rn-map-label,
-.rg-rail li.rn-map.rsel .rn-label{
-  color:var(--rg-text-primary);
+.rg-rail li.rn-map.rsel .rn-label,
+.rg-rail li.rn-map.rsel .rn-vid-tag{
+  color:var(--ui-fg-sel);
   font-weight:500;
 }
 /* A room's status (`data-status`, set by the game's page; its title says why): yellow, it works but differs from its
@@ -188,7 +189,7 @@
 .rg-rail .rn-vid-tag,
 .rg-rail .rv-id{
   font-family:var(--rg-font-mono);
-  font-size:9px;
+  font-size:var(--ui-fs-xs);
   color:var(--rg-text-muted);
   opacity:1;
   flex-shrink:0;

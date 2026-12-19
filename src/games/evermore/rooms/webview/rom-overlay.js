@@ -80,8 +80,8 @@ function collisionModeSet(mode){
 /** The three renders the host can bake: both layers, or one on its own. */
 var ROM_LAYER_BUTTONS=[
   ['composite','composite','Composited map as the SNES displays it (Mode 1) — both layers at once'],
-  ['layer2','L2 terrain','Layer 2 only — terrain (BG1)'],
-  ['layer1','L1 canopy','Layer 1 only — canopy (BG2)']
+  ['layer2','L2 terrain','Layer 2 only — terrain (BG2)'],
+  ['layer1','L1 canopy','Layer 1 only — canopy (BG1)']
 ];
 
 /**

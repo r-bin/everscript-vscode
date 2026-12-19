@@ -49,7 +49,7 @@ function animRowHtml(entry, locked, open, many) {
     + escH((e.rom ? 'the room’s own' : e.vanilla ? 'vanilla’s frames' : 'drawn here') + (e.vanilla ? ' · locked until disbanded' : '')
       + '\nclick to ' + (open ? 'close' : 'open it')) + '">'
     + animWhereSvg(entry.cells, many) + (entry.cells.length > 1 ? animGroupSvg(entry, null, 30) : animPreviewHtml(e, fam, 30, entry.cells))
-    + '<span class="rg-trigger-label">' + (set ? animPlural(entry.members.length, 'tile') + ', one timing' : e.frames[0] != null ? e.frames[0] : 'new animated tile') + (e.vanilla ? ' <span class="rg-anim-lock" aria-label="locked">🔒</span>' : '')
+    + '<span class="rg-trigger-label">' + (set ? animPlural(entry.members.length, 'tile') + ', one timing' : e.frames[0] != null ? e.frames[0] : 'new animated tile') + (e.vanilla ? ' <span class="rg-anim-lock" aria-label="locked" title="Locked vanilla animation"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></span>' : '')
     + '<span class="rg-trigger-what">' + animPlural(editAnimRuns(e, entry.members).length, 'frame') + ' · ' + animPlural(entry.cells.length, 'cell')
       + (entry.parts > 1 ? ' · <span title="every copy changes together: frames and ticks are shared">' + (entry.part + 1) + ' of ' + entry.parts + '</span>' : '') + '</span></span>'
     + animBadgeHtml(e, presets, entry.members)
@@ -114,8 +114,9 @@ function animTabHtml() {
   }
   var listed = editAnimsListed(p), locked = editLocked(), open = animOpenEntry(listed);
   var used = editAnimChannels(p).length;
-  var html = '<div class="rs-note">An animated tile changes over time; every cell showing it changes together. '
-    + 'The pencil places one — a new one starts as empty purple frames, each needing a tile; drag a rectangle for several tiles on one timing (a 2×2 fan). ▶ tiles from the Tile tab are the same thing, ready-made. Cmd/Ctrl+C copies the open one, Cmd/Ctrl+V pastes it at the pointer.</div>'
+  var html = '<details class="rg-help-disclosure"><summary>ⓘ How tile animations work</summary>'
+    + '<p>An animated tile changes over time; every cell showing it changes together. '
+    + 'The pencil places one — a new one starts as empty purple frames, each needing a tile; drag a rectangle for several tiles on one timing (a 2×2 fan). ▶ tiles from the Tile tab are the same thing, ready-made. Cmd/Ctrl+C copies the open one, Cmd/Ctrl+V pastes it at the pointer.</p></details>'
     + '<div class="rg-anim-head"><button class="rdf rdf-xs' + (_animOff ? '' : ' on') + '" data-anim-act="toggle-off" aria-pressed="' + !_animOff + '"'
     + ' title="Animation on the whole map: off shows every animated tile on its first frame">Animation: ' + (_animOff ? 'off' : 'on') + '</button>'
     + '<span class="rg-anim-budget" title="One channel per animated tile; vanilla runs at most 42 in a room">' + animPlural(used, 'channel') + '</span></div>'

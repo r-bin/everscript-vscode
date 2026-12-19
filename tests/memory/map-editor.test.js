@@ -2175,10 +2175,11 @@ test('SVG overlay elements for groups and objects carry pointer-events="none"', 
     assert.match(objSvg, /class="rg-obj-area rg-obj-cluster[^"]*"[^>]*pointer-events="none"/, 'object cluster carries pointer-events="none"');
 });
 
-test('More menu includes Copy map button', () => {
-    const html = ui.moreFilterGroupHtml({ romId: 0x34, hasMap: true });
-    assert.match(html, /data-edit-act="copy-map"/, 'More menu has Copy map button');
-    assert.match(html, /Copy map<\/button>/, 'Copy map button text');
+test('Copy map lives in the header overflow menu, not duplicated in More', () => {
+    const more = ui.moreFilterGroupHtml({ romId: 0x34, hasMap: true });
+    assert.ok(!more.includes('data-edit-act="copy-map"'), 'More menu does not duplicate Copy map');
+    const toolbarSrc = fs.readFileSync(path.join(__dirname, '../../src/games/evermore/rooms/webview/map-editor-toolbar.js'), 'utf8');
+    assert.match(toolbarSrc, /\['copy-map',\s*'Copy map'/, 'header ⋯ menu has Copy map');
 });
 
 test('customDuplicateMap duplicates a vanilla room with pre-seeded cells and attachments', () => {

@@ -109,8 +109,9 @@
 /* The icon buttons are square; only the phase pair keeps a text width. */
 .rg-theme .rg-edit-bar .rg-edit-tool-icon{width:28px;padding:0}
 .rg-theme .rg-edit-bar .rdf:hover{background:var(--rg-bg-hover);color:var(--rg-text-primary)}
-.rg-theme .rg-edit-bar .rdf.on{background:var(--rg-accent-soft);color:var(--rg-accent-text);border-color:transparent}
-.rg-theme .rg-edit-bar .rg-edit-icon{font-size:14px;line-height:1}
+.rg-theme .rg-edit-bar .rdf.on{background:var(--ui-bg-sel);color:var(--ui-fg-sel);border-color:transparent}
+.rg-theme .rg-edit-bar .rg-edit-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;font-size:14px;line-height:1}
+.rg-theme .rg-edit-bar .rg-edit-icon svg{width:14px;height:14px;display:block}
 
 /* The filter bar, its chips, the segmented pill and the chip dropdowns moved to
  * src/core/map-editor/view/map-view.css (shared with the Secret of Mana Maps panel). */
@@ -218,8 +219,8 @@
   padding:6px 9px;border-radius:6px;
   background:var(--rg-bg-float);color:var(--rg-text-primary);
   border:1px solid var(--rg-border);box-shadow:var(--rg-shadow-float);
-  font:11px/1.4 var(--rg-font-ui);
-  z-index:20;pointer-events:none;
+  font:var(--ui-fs-xs)/1.4 var(--rg-font-ui);
+  z-index:var(--ui-z-tooltip,50);pointer-events:none;
   visibility:hidden;opacity:0;transition:opacity 80ms ease-out 0s,visibility 0s 80ms;
 }
 .rg-theme .rg-edit-bar [data-tip]:hover::after{
@@ -243,7 +244,7 @@
 .rg-theme .rg-obj-cluster.sel{fill:var(--rg-object);fill-opacity:.06;stroke-width:.18}
 .rg-theme .rg-obj-frame{fill:none;stroke:var(--rg-object);stroke-width:.2;stroke-dasharray:none;pointer-events:none}
 .rg-theme .rg-obj-frame-info{flex:1}
-.rg-theme text.rg-corner-lbl{font-family:var(--rg-font-mono);font-weight:700;paint-order:stroke;stroke:#000;
+.rg-theme text.rg-corner-lbl{font-family:var(--rg-font-mono);font-weight:700;paint-order:stroke;stroke:rgba(0,0,0,.85);
   stroke-width:.06;user-select:none}
 .hide-trig-type .rg-trig-type{display:none}
 .rg-theme .rg-trig-id,.rg-theme .rg-obj-id,.rg-theme .rg-obj-subframe{display:none}
@@ -260,7 +261,7 @@
   background:var(--rg-bg-float);border:1px solid var(--rg-border);border-radius:var(--rg-radius-pill);
   box-shadow:var(--rg-shadow-float);font-family:var(--rg-font-ui);
 }
-.rg-theme .rg-level-h{font-size:8px;letter-spacing:.04em;text-transform:uppercase;color:var(--rg-text-secondary);
+.rg-theme .rg-level-h{font-size:var(--ui-fs-xs);letter-spacing:.04em;text-transform:uppercase;color:var(--rg-text-secondary);
   writing-mode:vertical-rl;transform:rotate(180deg);margin-bottom:2px}
 .rg-theme .rg-level-b{
   position:relative;width:26px;height:26px;border-radius:var(--rg-radius-control);border:1px solid transparent;
@@ -274,7 +275,7 @@
   content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);
   width:max-content;max-width:240px;white-space:normal;text-align:left;padding:6px 9px;border-radius:6px;
   background:var(--rg-bg-float);color:var(--rg-text-primary);border:1px solid var(--rg-border);
-  box-shadow:var(--rg-shadow-float);font:400 11px/1.4 var(--rg-font-ui);z-index:20;pointer-events:none;
+  box-shadow:var(--rg-shadow-float);font:400 11px/1.4 var(--rg-font-ui);z-index:var(--ui-z-tooltip,50);pointer-events:none;
   visibility:hidden;opacity:0;transition:opacity 80ms ease-out 0s,visibility 0s 80ms;
 }
 .rg-theme .rg-level-bar [data-tip]:hover::after{visibility:visible;opacity:1;transition:opacity 80ms ease-out 350ms,visibility 0s 350ms}

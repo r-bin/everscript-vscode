@@ -19,6 +19,7 @@ function shellSavePref(key, value) {
 }
 
 var LAYOUT_MIN = { rail: 160, dock: 300 };
+var LAYOUT_DEFAULT = { rail: 200, dock: 400 };
 // The map column never gets narrower than this while the dock grows.
 var LAYOUT_MAP_MIN = 360;
 var LAYOUT_COMPACT_WIDTH = 1050;
@@ -217,15 +218,38 @@ function setupLayoutResize() {
     document.body.classList.remove('rg-resizing');
     shellSavePref('layoutWidths', _layoutWidths);
   });
+  document.addEventListener('dblclick', function (e) {
+    var h = e.target && e.target.closest ? e.target.closest('[data-split]') : null;
+    if (!h || isCompactMode()) return;
+    var which = h.getAttribute('data-split');
+    if (which !== 'rail' && which !== 'dock') return;
+    _layoutWidths[which] = LAYOUT_DEFAULT[which];
+    layoutApply();
+    shellSavePref('layoutWidths', _layoutWidths);
+  });
+  document.addEventListener('keydown', function (e) {
+    var h = e.target && e.target.closest ? e.target.closest('[data-split]') : null;
+    if (!h || isCompactMode() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    var which = h.getAttribute('data-split');
+    if (which !== 'rail' && which !== 'dock') return;
+    var cur = _layoutWidths[which] || LAYOUT_DEFAULT[which];
+    var step = (e.shiftKey ? 32 : 16) * (which === 'rail' ? (e.key === 'ArrowRight' ? 1 : -1) : (e.key === 'ArrowLeft' ? 1 : -1));
+    var max = Math.max(LAYOUT_MIN[which], (window.innerWidth || 1200) - LAYOUT_MAP_MIN);
+    _layoutWidths[which] = Math.min(max, Math.max(LAYOUT_MIN[which], cur + step));
+    layoutApply();
+    shellSavePref('layoutWidths', _layoutWidths);
+    e.preventDefault();
+  });
 }
 
 function setupLayoutResponsive() {
   if (typeof window === 'undefined') return;
   window.addEventListener('resize', layoutUpdateCompact);
   window.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && isCompactMode() && (!_layoutCollapsed.rail || !_layoutCollapsed.dock)) {
-      closeOverlays();
-    }
+    if (e.key !== 'Escape' || !isCompactMode() || (_layoutCollapsed.rail && _layoutCollapsed.dock)) return;
+    // Close open filter dropdowns before collapsing a compact drawer.
+    if (document.querySelector('.rg-filter-popup:not([hidden])')) return;
+    closeOverlays();
   });
   if (typeof ResizeObserver !== 'undefined' && document.body) {
     var ro = new ResizeObserver(function () {

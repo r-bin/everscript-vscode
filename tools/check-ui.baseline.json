@@ -56,23 +56,9 @@
   "src/core/map-editor/core/map-editor-core.css": {
    "hex": 1
   },
-  "src/core/map-editor/shell/shell-canvas.css": {
-   "hex": 1,
-   "offScaleFont": 1
-  },
-  "src/core/map-editor/shell/shell-layout.css": {
-   "hex": 10,
-   "important": 61,
-   "offScaleFont": 2
-  },
   "src/core/map-editor/shell/shell-rail.css": {
    "important": 1,
-   "offScaleFont": 3
-  },
-  "src/core/map-editor/shell/shell-tabs.css": {
-   "hex": 3,
-   "important": 5,
-   "offScaleFont": 2
+   "offScaleFont": 1
   },
   "src/core/map-editor/view/map-view.css": {
    "important": 2
@@ -81,9 +67,7 @@
    "hex": 1
   },
   "src/core/webview/shared-map-editor.css": {
-   "hex": 61,
-   "important": 2,
-   "offScaleFont": 5
+   "important": 2
   },
   "src/core/webview/shared-tabs.css": {
    "hex": 86,
@@ -220,15 +204,9 @@
   "src/games/evermore/rooms/webview/map-editor-start.js": {
    "inlineStyle": 1
   },
-  "src/games/evermore/rooms/webview/map-editor-theme.css": {
-   "hex": 4,
-   "important": 6,
-   "offScaleFont": 2
-  },
   "src/games/evermore/rooms/webview/map-editor-tile-tab.css": {
-   "hex": 14,
    "important": 1,
-   "offScaleFont": 13
+   "offScaleFont": 6
   },
   "src/games/evermore/rooms/webview/map-editor-tiles.js": {
    "inlineStyle": 3

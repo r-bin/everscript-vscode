@@ -167,25 +167,31 @@ function editToolButtonHtml(key) {
  * replaces in one `outerHTML` write.
  */
 function buildEditToolbarHtml() {
+  var d = editDraft();
   var dis = editLocked();
+  var undoN = (d && d.undo) ? d.undo.length : 0;
+  var redoN = (d && d.redo) ? d.redo.length : 0;
+  var undoSvg = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7H10a3.5 3.5 0 0 1 0 7H7"/><path d="M6 4.5L3.5 7 6 9.5"/></svg>';
+  var redoSvg = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 7H6a3.5 3.5 0 0 0 0 7h3"/><path d="M10 4.5l2.5 2.5L10 9.5"/></svg>';
+  var saveWidgetSvg = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke-dasharray="2.5 2"/><path d="M8 5.5v5M5.5 8h5"/></svg>';
   var groups = EDIT_TOOL_GROUPS.map(function (group, i) {
     var buttons = group.map(function (key) { return editToolButtonHtml(key); });
     if (i === 1) {
       var hasSel = (typeof widgetHasSelection === 'function') ? widgetHasSelection() : !!_editSel;
       if (hasSel) {
-        buttons.push('<button class="rdf rg-edit-tool-icon" data-edit-act="save-widget" data-tip="Save selection as a widget in library" aria-label="save widget"><span class="rg-edit-icon" aria-hidden="true">⬚</span></button>');
+        buttons.push('<button class="rdf rg-edit-tool-icon" data-edit-act="save-widget" data-tip="Save selection as a widget in library" aria-label="save widget"><span class="rg-edit-icon" aria-hidden="true">' + saveWidgetSvg + '</span></button>');
       }
     }
     return buttons;
   });
-  // The room/deco phase pair that used to sit here is gone — §8a.2.
   groups.push([
-    shellActButtonHtml({ act: 'undo', icon: '↶', tip: 'Undo the last change', label: 'undo', disabled: dis }),
-    shellActButtonHtml({ act: 'redo', icon: '↷', tip: 'Redo', label: 'redo', disabled: dis }),
+    shellActButtonHtml({ act: 'undo', icon: undoSvg,
+      tip: dis ? 'Locked — unlock the map to undo' : undoN ? 'Undo (' + undoN + ' step' + (undoN === 1 ? '' : 's') + ')' : 'Nothing to undo',
+      label: 'undo', disabled: dis || !undoN }),
+    shellActButtonHtml({ act: 'redo', icon: redoSvg,
+      tip: dis ? 'Locked — unlock the map to redo' : redoN ? 'Redo (' + redoN + ' step' + (redoN === 1 ? '' : 's') + ')' : 'Nothing to redo',
+      label: 'redo', disabled: dis || !redoN }),
   ]);
-  // The level bar sits at the map's left edge (map-editor-levels.js), the variant bar at its right
-  // (room-variants.js); a converted room's changes are never written anywhere (rooms-imported.js).
-  // The markup of the pill is the shell's (shellPillHtml).
   return shellPillHtml(groups, (typeof buildLevelBarHtml === 'function' ? buildLevelBarHtml() : '')
     + (typeof buildVariantBarHtml === 'function' ? buildVariantBarHtml() : '')
     + (typeof importedNotSavedHtml === 'function' ? importedNotSavedHtml() : ''));

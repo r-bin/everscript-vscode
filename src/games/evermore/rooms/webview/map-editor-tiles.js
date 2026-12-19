@@ -173,8 +173,8 @@ function tileLayerBadge(graphic) {
  * buttons). Reusing the name silently restyled that bar — caught by the
  * regression test that counts the pills in this row.
  */
-function tileSegHtml(key, opts, isOn) {
-  var html = '<div class="rg-tile-seg">';
+function tileSegHtml(key, opts, isOn, extraCls) {
+  var html = '<div class="rg-tile-seg' + (extraCls ? ' ' + extraCls : '') + '">';
   for (var i = 0; i < opts.length; i++) {
     html += '<button class="rg-tile-seg-b' + (isOn(opts[i][0]) ? ' on' : '')
       + '" data-' + key + '="' + opts[i][0] + '"'

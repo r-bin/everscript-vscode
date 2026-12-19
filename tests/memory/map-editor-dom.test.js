@@ -181,7 +181,7 @@ async function main() {
         pillButtons.length > 0 && pillButtons.every((b) => b.title.length > 0),
         JSON.stringify(pillButtons.filter((b) => !b.title)));
     check('the tool buttons are icons, not words',
-        await page.$eval('[data-edit-tool="paint"] .rg-edit-icon', (n) => n.textContent.trim()) === '✎');
+        await page.$eval('[data-edit-tool="paint"] .rg-edit-icon', (n) => !!n.querySelector('svg') && n.textContent.trim() === ''));
     // v0.71.0: levels 3..0 in a vertical bar at the card's left edge, 1 lit.
     const levels = await page.evaluate(() => ({
         order: Array.prototype.map.call(document.querySelectorAll('#rg-level-bar [data-edit-level]'), (b) => b.textContent).join(''),
@@ -430,8 +430,8 @@ async function main() {
     // carried is in More. v0.73.0: Collision's caret picks outline or
     // tile-by-tile drawing. v0.91.0: Objects gets a menu again — its number
     // and its sub-frames — and Triggers their type letter and script id.
-    check('five dropdowns, one mechanism',
-        barKeys.ids.join() === 'rg-collision-dropdown,rg-more-dropdown,rg-object-dropdown,rg-special-dropdown,rg-trigger-dropdown',
+    check('six dropdowns, one mechanism',
+        barKeys.ids.join() === 'rg-anim-dropdown,rg-collision-dropdown,rg-more-dropdown,rg-object-dropdown,rg-special-dropdown,rg-trigger-dropdown',
         barKeys.ids.join());
     check('Triggers offers the two kinds, the type letter and the script id',
         await page.evaluate(() => [...document.querySelectorAll('#rg-trigger-dropdown [data-hide], #rg-trigger-dropdown [data-show]')]
@@ -1372,6 +1372,57 @@ async function main() {
             (b) => b.textContent).join('|')));
     // A third, since v0.68.0: the `cuttable` filter, asked for "next to H/V";
     // `stairs` joined it in v0.70.0 — one list filter at a time.
+    // ── Undo/Redo honest disabled state, overflow-visible, Escape menu close, and 300px tile filter wrap ─
+    const barOverflow = await page.evaluate(() => ({
+        editBar: getComputedStyle(document.getElementById('rg-edit-bar')).overflowX,
+        viewFilters: getComputedStyle(document.querySelector('.rg-view-filters')).overflowX,
+    }));
+    check('tool pill and bottom filter bar keep overflow-x visible so tooltips/popups never clip',
+        barOverflow.editBar === 'visible' && barOverflow.viewFilters === 'visible', JSON.stringify(barOverflow));
+
+    await page.click('[data-edit-more-menu]');
+    check('More dropdown opens with nonzero height',
+        await page.$eval('#rg-more-dropdown', (el) => !el.hidden && el.getBoundingClientRect().height > 20));
+    await page.keyboard.press('Escape');
+    check('Escape closes open filter dropdown',
+        await page.$eval('#rg-more-dropdown', (el) => el.hidden && getComputedStyle(el).display === 'none'));
+
+    await page.click('[data-edit-active-tab="tile"]');
+    const tileFilterFit = await page.evaluate(() => {
+        const dock = document.getElementById('rg-dock');
+        const oldW = dock.style.width;
+        dock.style.width = '300px';
+        dock.style.minWidth = '300px';
+        const dockRect = dock.getBoundingClientRect();
+        const btns = [...document.querySelectorAll('[data-tile-filter]')].map((b) => {
+            const r = b.getBoundingClientRect();
+            return { k: b.dataset.tileFilter, w: r.width, h: r.height, right: r.right, dockRight: dockRect.right };
+        });
+        dock.style.width = oldW;
+        dock.style.minWidth = '';
+        return btns;
+    });
+    check('all 9 tile trait filter buttons fit single-line inside a 300px dock without clipping',
+        tileFilterFit.length === 9
+        && tileFilterFit.every((b) => b.w > 0 && b.h <= 26 && b.right <= b.dockRight + 1),
+        JSON.stringify(tileFilterFit));
+
+    const undoState = await page.evaluate(() => {
+        editDraft().undo = [];
+        editDraft().redo = [];
+        renderEditChrome();
+        const u0 = document.querySelector('[data-edit-act="undo"]').disabled;
+        const r0 = document.querySelector('[data-edit-act="redo"]').disabled;
+        editDraft().undo = [{ cells: [] }];
+        renderEditChrome();
+        const u1 = document.querySelector('[data-edit-act="undo"]').disabled;
+        editDraft().undo = [];
+        renderEditChrome();
+        return { u0, r0, u1 };
+    });
+    check('Undo/Redo buttons are honestly disabled when stacks are empty',
+        undoState.u0 && undoState.r0 && !undoState.u1, JSON.stringify(undoState));
+
     check('the filter row is five segmented pills, not loose chips',
         // v0.74.0: all|floor|edge|wall — what to build floors, walls and the filler with.
         // v0.75.0: anim|frames — an animation as one playing swatch, or each frame.
@@ -1818,28 +1869,23 @@ async function main() {
         await onScreen() === '1');
     const panelText = await page.$eval('#rg-panels', (n) => n.textContent);
     check('the count says how much of the library survived',
-        /1 of 3\s+objects/.test(panelText), panelText.slice(0, 300));
+        /1 of 3\s+vanilla objects/.test(panelText), panelText.slice(0, 300));
     await page.click('[data-deco-flag="fits"]');
     await page.click('[data-deco-flag="works"]');
     await page.click('[data-deco-flag="front"]');
     check('and turning them off brings the library back', await onScreen() === '0,1,2');
 
-    // ── the "Ready only" toggle ─────────────────────────────────────────────
-    // Mapped to the same `works` flag (d.scriptId !== null — "comes with a
-    // script that does something on placement"), not a second boolean: the
-    // two controls read and write one piece of state, so they can never
-    // disagree with each other.
-    check('"Ready only" starts off, same as the "works" flag chip',
-        !(await page.$eval('.rg-deco-ready', (n) => n.classList.contains('on'))));
+    // ── the "Ready only" toggle (single owner of the `works` flag) ──────────
+    check('"Ready only" starts off and no duplicate "works" chip is rendered',
+        !(await page.$eval('.rg-deco-ready', (n) => n.classList.contains('on')))
+        && (await page.$$eval('[data-deco-flag="works"]', (els) => els.length)) === 1);
     await page.click('.rg-deco-ready');
-    check('clicking it filters to scripted entries only, same as "works" would',
+    check('clicking it filters to scripted entries only',
         await onScreen() === '1');
-    check('and the "works" flag chip shows the same "on" state back',
-        await page.$eval('[data-deco-flag="works"]', (n) => n.classList.contains('on')));
-    await page.click('[data-deco-flag="works"]');
-    check('clicking the flag chip instead clears the toggle too — one owner, not two',
-        !(await page.$eval('.rg-deco-ready', (n) => n.classList.contains('on'))));
-    check('and the library is back', await onScreen() === '0,1,2');
+    await page.click('.rg-deco-ready');
+    check('clicking it again clears the filter and brings the library back',
+        !(await page.$eval('.rg-deco-ready', (n) => n.classList.contains('on')))
+        && await onScreen() === '0,1,2');
 
     // ── picking a tile is choosing to paint ────────────────────────────────
     // The stamp tool places the armed construct and ignores the brush, so

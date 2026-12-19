@@ -46,7 +46,7 @@ function editStroke(cell, phase) {
     if (d.tool === 'select' && typeof startSelectGesture === 'function' && startSelectGesture(cell, phase)) return;
     if (phase !== 'down') return;
     if (d.tool === 'select') { if (!(drawKind() === 'anim' && editAnimGesture(d, cell, phase))) triggerSelect(editTriggerAt(cell.x, cell.y)); return; }
-    editNote('this map is locked — unlock it in the bar below the map to change it');
+    editNote('This map is locked — click the lock button in the top-right header to unlock it');
     renderEditChrome();
     return;
   }
@@ -340,33 +340,26 @@ function setupEditGestures() {
   }
 }
 
-/**
- * The text-input guard every keyboard shortcut in this file shares: a
- * shortcut key typed while filtering the family list or naming a new room
- * must reach that input, not the editor. See the webview-dom-safety skill.
- */
+/** Ignore editor shortcuts when focus is inside a text/select control. */
 function editFocusInTextInput(e) {
-  var tag = e.target && e.target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA';
+  var el = e.target;
+  var tag = el && el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!(el && el.isContentEditable);
 }
 
-/**
- * Undo/redo, escape to drop a selection, and the Select tool's own
- * shortcuts (Backspace/Delete, Cmd/Ctrl+C/V) — see
- * map-editor-trigger-select.js, which owns what each of these actually does.
- * All of it is inert while a text input has focus, and while edit mode is
- * off, exactly like the undo/redo shortcuts already here.
- */
+/** Undo/redo, Escape (popups -> selection -> tool), and Select tool shortcuts. */
 function setupEditKeys() {
   if (typeof window === 'undefined' || window._editKeysBound) return;
   window._editKeysBound = true;
   window.addEventListener('keydown', function (e) {
     if (!editActive() || editFocusInTextInput(e)) return;
+    var pane = typeof document !== 'undefined' && document.querySelector ? document.querySelector('.tab-pane[data-tab="rooms"]') : null;
+    if (pane && (pane.style.display === 'none' || !pane.offsetParent)) return;
     var d = editDraft();
     if (e.key === 'Escape') {
+      if (typeof closeAllFilterMenus === 'function' && closeAllFilterMenus(null)) return;
       _editSel = null; _editClip = null; if (typeof _pasteFloat !== 'undefined') _pasteFloat = null;
       if (typeof editDeselectAll === 'function') editDeselectAll();
-      // Whatever is on the pointer goes too (map-editor-drawable.js).
       editPutDown(d);
       renderEditChrome();
       return;

@@ -127,9 +127,10 @@ function triggerTabPanelHtml() {
   html += '</div>';
   if (enter) return html + triggerEnterHtml();
   return html
-    + '<div class="rs-note">The pencil drags out a new one. Select tool: click one to select it, drag its '
+    + '<details class="rg-help-disclosure"><summary>ⓘ How triggers work</summary>'
+    + '<p>The pencil drags out a new one. Select tool: click one to select it, drag its '
     + 'own cells to move it, Delete to remove, Cmd/Ctrl+C/V to copy — or click a row; ▸ shows its script. '
-    + 'Drag a row by ⠿ to reorder it, or onto the other tab to change its kind.</div>'
+    + 'Drag a row by ⠿ to reorder it, or onto the other tab to change its kind.</p></details>'
     + triggerSectionHtml(kind);
 }
 

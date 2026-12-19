@@ -24,7 +24,7 @@ function shellDockMount(outer) {
   var head = row.parentNode.querySelector(':scope > .rd-head');
   if (head) outer.insertBefore(head, outer.firstChild);
   // The handle that resizes the dock (layout.js).
-  row.insertAdjacentHTML('beforeend', '<div class="rg-split" data-split="dock" title="Drag to resize"></div>');
+  row.insertAdjacentHTML('beforeend', '<div class="rg-split" data-split="dock" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize inspector dock" title="Drag to resize · Double-click to reset · Arrow keys to nudge"></div>');
   row.appendChild(dock);
   dock.appendChild(panels);
   return { dock: dock, panels: panels, created: true };

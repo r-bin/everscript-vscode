@@ -12,7 +12,7 @@
  * instruction reads as one row, a wrapped line hangs under its first, and
  * rows alternate their background. */
 .rg-theme .rg-script-line{white-space:normal;overflow-wrap:anywhere;padding:1px 4px 1px 18px;text-indent:-14px;border-radius:3px}
-.rg-theme .rg-script-line:nth-child(even){background:rgba(255,255,255,.035)}
+.rg-theme .rg-script-line:nth-child(even){background:color-mix(in srgb,var(--ui-fg) 4%,transparent)}
 /* Colours in a summary (map-editor-trigger-scripts.js scriptHighlight). */
 .rg-theme .sx-aside{color:var(--rg-text-muted)}
 .rg-theme .sx-aside .sx-num{color:inherit}

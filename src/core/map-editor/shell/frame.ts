@@ -36,7 +36,7 @@ function shellFrameHtml(o: FrameOptions) {
   return '<div class="rm-panels">'
     + o.railHtml
     // The handle that resizes the rail (layout.js).
-    + '<div class="rm-split" data-split="rail" title="Drag to resize"></div>'
+    + '<div class="rm-split" data-split="rail" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize room tree" title="Drag to resize · Double-click to reset · Arrow keys to nudge"></div>'
     + '<div class="rm-right"><div id="room-detail" class="rm-detail-placeholder"><span>'
     + shellEscape(o.placeholder || 'Select a room') + '</span></div></div>'
     + '</div>';
@@ -130,10 +130,18 @@ function shellCanvasParts(o: CanvasOptions) {
   return { open: open, close: close };
 }
 
-/** One glyph per tool, since the pill is icon-only; both games' editors draw their tools with these. */
+/** Crisp monochrome 14x14 SVG tool icons; both games' editors draw their tools with these. */
+function shellToolSvg(paths: string) {
+  return '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+}
 const SHELL_TOOL_ICONS = {
-  select: '↖', paint: '✎', erase: '⌫', pick: '⤵',
-  copy: '⧉', move: '✥', stamp: '❖',
+  select: shellToolSvg('<path d="M3.5 2.5l9 5.5-4 1-1.5 4z"/>'),
+  paint: shellToolSvg('<path d="M11 2.5l2.5 2.5-7 7H4v-2.5zM9.5 4l2.5 2.5"/>'),
+  erase: shellToolSvg('<path d="M3 10.5l5.5-5.5 4.5 4.5L9 13.5H5.5zM2.5 13.5h11"/>'),
+  pick: shellToolSvg('<path d="M10.5 2.5l3 3-1.5 1.5-3-3zM9 5.5l-5 5-.5 2.5 2.5-.5 5-5z"/>'),
+  copy: shellToolSvg('<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1"/><path d="M3 10.5V4a1 1 0 0 1 1-1h6.5"/>'),
+  move: shellToolSvg('<path d="M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6L2 8l2 2M12 6l2 2-2 2"/>'),
+  stamp: shellToolSvg('<path d="M6 7.5a2 2 0 1 1 4 0v1.5h2.5v2.5h-9V9H6zM4 13.5h8"/>'),
 };
 
 /** One tool button of the pill. `o`: {key, icon, tip, label, on, off, badge}. */

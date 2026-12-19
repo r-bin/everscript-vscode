@@ -65,10 +65,28 @@ body {
   --ui-z-tooltip: 50;
   --ui-z-toast: 60;
 
+  /* Stage & pixel-art checkerboards */
+  --ui-stage-bg: var(--vscode-editor-background);
+  --ui-stage-checker-a: color-mix(in srgb, var(--ui-fg) 6%, var(--ui-bg));
+  --ui-stage-checker-b: var(--ui-bg);
+
+  /* Semantic overlay roles (dark-theme defaults) */
+  --ui-role-step: oklch(72% 0.19 350);
+  --ui-role-btrig: oklch(80% 0.17 95);
+  --ui-role-object: oklch(78% 0.13 200);
+  --ui-role-anim: oklch(70% 0.19 295);
+
   /* Motion */
   --ui-t-fast: 120ms;
   --ui-t-med: 200ms;
   --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+body.vscode-light {
+  --ui-role-step: oklch(52% 0.21 350);
+  --ui-role-btrig: oklch(52% 0.15 80);
+  --ui-role-object: oklch(48% 0.14 210);
+  --ui-role-anim: oklch(48% 0.20 295);
 }
 
 body.vscode-high-contrast,

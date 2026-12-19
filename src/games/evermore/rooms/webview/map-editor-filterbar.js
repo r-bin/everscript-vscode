@@ -166,33 +166,35 @@ function copyMapButtonHtml() {
  * sections below the map, and the two actions (`animate`, `export png`).
  */
 function moreFilterGroupHtml(ctx) {
-  var subs = [];
-  if (ctx.hasMap) subs.push(viewHideBtnHtml('hide-map', 'Map area', 'The map area itself'));
+  var layers = [], entities = [], guides = [], acts = [];
+  if (ctx.hasMap) layers.push(viewHideBtnHtml('hide-map', 'Map area', 'The map area itself'));
   if (ctx.romId) {
-    subs.push(romLayerButtonHtml('composite', 'Composite'));
-    subs.push(romAllOverlaysButtonHtml());
-    ['d', 'e', 'p', 'n', 'l'].forEach(function (f) { subs.push(romOverlayButtonHtml(f)); });
-    subs.push(viewHideBtnHtml('hide-fg', 'Canopy over sprites',
+    layers.push(romLayerButtonHtml('composite', 'Composite'));
+    layers.push(romAllOverlaysButtonHtml());
+    ['d', 'e', 'p', 'n', 'l'].forEach(function (f) { layers.push(romOverlayButtonHtml(f)); });
+    layers.push(viewHideBtnHtml('hide-fg', 'Canopy over sprites',
       'Draw the foreground over the characters it covers in game, and dash the collision it hides'));
   }
-  // Placed things that are not object tiles (§8e: "the items should be in misc").
-  if (ctx.hasSpawns) subs.push(viewHideBtnHtml('hide-spawn', 'NPCs', 'NPCs the enter script can place'));
-  if (ctx.hasHitbox) subs.push(viewHideBtnHtml('hide-hitbox', 'Hitboxes', 'Collision boxes (2r wide, r tall)'));
-  if (ctx.romId) subs.push(romOverlayButtonHtml('g', 'Grass'));
-  if (ctx.romId && ctx.hasObjects) subs.push(viewHideBtnHtml('hide-obj', 'Source objects', 'Objects defined in this room’s source'));
-  if (ctx.hasEntrances) subs.push(viewHideBtnHtml('hide-ent', 'Entrances', 'Entrance markers'));
-  if (ctx.hasEnemies) subs.push(viewHideBtnHtml('hide-enem', 'Enemies', 'Enemies'));
-  if (ctx.hasPoi) subs.push(viewHideBtnHtml('hide-poi', 'POI', 'Lua points of interest'));
-  // What used to sit under Triggers without being a trigger.
-  if (ctx.hasScripts) subs.push(viewHideBtnHtml('hide-scripts', 'Script tables', 'Decoded script tables below the map'));
-  if (ctx.romId) subs.push(romOverlayButtonHtml('t', 'ROM triggers'));
-  if (ctx.hasMap) subs.push(viewHideBtnHtml('hide-grid8', '8 px grid', 'The 8 px tile grid'));
-  if (ctx.hasMap) subs.push(viewHideBtnHtml('hide-grid16', '16 px grid', 'The 16 px metatile grid triggers are measured in'));
-  if (ctx.hasIngr) subs.push(viewHideBtnHtml('hide-ingr', '🌿 Item icons', 'The icon of what a B-trigger hands over — ingredients, consumables, armour'));
-  if (ctx.hasArrivals) subs.push(viewHideBtnHtml('hide-arrival', 'Arrivals', 'The doors that lead into this room'));
-  if (ctx.hasHeader) subs.push(viewHideBtnHtml('hide-header', 'ROM header', 'The ROM header section'));
-  if (ctx.romId || ctx.hasMap) subs.push(copyMapButtonHtml());
-  if (ctx.romId) { subs.push(romAnimateButtonHtml()); subs.push(romExportButtonHtml()); }
+  if (ctx.hasSpawns) entities.push(viewHideBtnHtml('hide-spawn', 'NPCs', 'NPCs the enter script can place'));
+  if (ctx.hasHitbox) entities.push(viewHideBtnHtml('hide-hitbox', 'Hitboxes', 'Collision boxes (2r wide, r tall)'));
+  if (ctx.romId) entities.push(romOverlayButtonHtml('g', 'Grass'));
+  if (ctx.romId && ctx.hasObjects) entities.push(viewHideBtnHtml('hide-obj', 'Source objects', 'Objects defined in this room’s source'));
+  if (ctx.hasEntrances) entities.push(viewHideBtnHtml('hide-ent', 'Entrances', 'Entrance markers'));
+  if (ctx.hasEnemies) entities.push(viewHideBtnHtml('hide-enem', 'Enemies', 'Enemies'));
+  if (ctx.hasPoi) entities.push(viewHideBtnHtml('hide-poi', 'POI', 'Lua points of interest'));
+  if (ctx.hasIngr) entities.push(viewHideBtnHtml('hide-ingr', 'Item icons', 'The icon of what a B-trigger hands over — ingredients, consumables, armour'));
+  if (ctx.hasMap) guides.push(viewHideBtnHtml('hide-grid8', '8 px grid', 'The 8 px tile grid'));
+  if (ctx.hasMap) guides.push(viewHideBtnHtml('hide-grid16', '16 px grid', 'The 16 px metatile grid triggers are measured in'));
+  if (ctx.romId) guides.push(romOverlayButtonHtml('t', 'ROM triggers'));
+  if (ctx.hasScripts) guides.push(viewHideBtnHtml('hide-scripts', 'Script tables', 'Decoded script tables below the map'));
+  if (ctx.hasArrivals) guides.push(viewHideBtnHtml('hide-arrival', 'Arrivals', 'The doors that lead into this room'));
+  if (ctx.hasHeader) guides.push(viewHideBtnHtml('hide-header', 'ROM header', 'The ROM header section'));
+  if (ctx.romId) { acts.push(romAnimateButtonHtml()); acts.push(romExportButtonHtml()); }
+  var subs = [];
+  if (layers.length) subs.push('<div class="rg-popup-sec-h">Layers &amp; overlays</div>' + layers.join(''));
+  if (entities.length) subs.push('<div class="rg-popup-sec-h">Entities &amp; items</div>' + entities.join(''));
+  if (guides.length) subs.push('<div class="rg-popup-sec-h">Guides &amp; info</div>' + guides.join(''));
+  if (acts.length) subs.push('<div class="rg-popup-sec-h">Actions</div>' + acts.join(''));
   if (!subs.length) return '';
   return filterGroupHtml({
     flat: '', label: 'More', menuAttr: 'edit-more-menu', id: 'rg-more-dropdown',

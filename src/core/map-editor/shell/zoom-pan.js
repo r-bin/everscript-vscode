@@ -104,15 +104,18 @@ function setupZoomPan(p){
   if(zfitBtn)zfitBtn.addEventListener('click',fit);
 
   // Trackpad pinch arrives as a wheel event with ctrlKey set (Chromium has no
-  // gesture event). A plain two-finger scroll pans the map while it is bigger
-  // than the view that way, and scrolls the panel once there is nothing left
-  // to pan — at fit, or at the map's edge.
+  // gesture event). A plain two-finger scroll pans the map; Shift+Scroll pans
+  // horizontally on scroll-wheel mice. Floating pills and popups scroll freely.
   if(wrap)wrap.addEventListener('wheel',function(e){
+    var tgt=e.target;
+    if(tgt&&tgt.closest&&tgt.closest('.rg-edit-bar,.rg-view-filters,.rg-filter-popup,.rg-zoom,.rg-level-bar,.rg-widget-timeline'))return;
+    var k=e.deltaMode===1?16:e.deltaMode===2?400:1;
     if(!e.ctrlKey&&!e.metaKey){
       var m=getViewportMetrics(),pan=p._getPan();
-      var k=e.deltaMode===1?16:1;
-      var nx=Math.min(m.maxX,Math.max(m.minX,pan.x-e.deltaX*k));
-      var ny=Math.min(m.maxY,Math.max(m.minY,pan.y-e.deltaY*k));
+      var dx=e.deltaX*k,dy=e.deltaY*k;
+      if(e.shiftKey&&dx===0){dx=dy;dy=0;}
+      var nx=Math.min(m.maxX,Math.max(m.minX,pan.x-dx));
+      var ny=Math.min(m.maxY,Math.max(m.minY,pan.y-dy));
       if(nx===pan.x&&ny===pan.y)return;
       e.preventDefault();
       applyPan(nx,ny);
@@ -120,16 +123,37 @@ function setupZoomPan(p){
     }
     e.preventDefault();
     var r=wrap.getBoundingClientRect();
+    var normY=Math.max(-120,Math.min(120,e.deltaY*k));
     // exp() keeps the gesture proportional, so a fast pinch is not 40 steps.
-    zoomAt(getScale(zoomState.scale)*Math.exp(-e.deltaY*0.01),e.clientX-r.left,e.clientY-r.top);
+    zoomAt(getScale(zoomState.scale)*Math.exp(-normY*0.01),e.clientX-r.left,e.clientY-r.top);
   },{passive:false});
+
+  // Keyboard zoom (+/-/0) when the map tab is visible and focus is not in a text control.
+  if(typeof window!=='undefined'&&window.addEventListener&&!window._rgZoomKeysBound){
+    window._rgZoomKeysBound=true;
+    window.addEventListener('keydown',function(e){
+      if(e.metaKey||e.ctrlKey||e.altKey)return;
+      var el=e.target||document.activeElement;
+      if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.tagName==='SELECT'||el.isContentEditable))return;
+      var pane=document.querySelector('.tab-pane[data-tab="rooms"]');
+      if(pane&&(pane.style.display==='none'||!pane.offsetParent))return;
+      var act=e.key==='+'||e.key==='='?'in':e.key==='-'?'out':e.key==='0'?'fit':null;
+      if(!act)return;
+      var btn=document.getElementById(act==='in'?'rg-zin':act==='out'?'rg-zout':'rg-zfit');
+      if(btn){btn.click();e.preventDefault();}
+    });
+  }
 
   _zoomRefit=fit;
   // The viewport changes size with the window and the column handles: a fit
   // map stays fit, a zoomed one keeps its scale and is clamped back in view.
+  // Ignore 0x0 hidden tab dimensions so returning to Maps preserves pan/zoom.
   if(wrap&&typeof ResizeObserver!=='undefined'){
     if(wrap._rgResize)wrap._rgResize.disconnect();
-    wrap._rgResize=new ResizeObserver(function(){if(zoomState.scale)applyZoom(zoomState.scale);else fit();});
+    wrap._rgResize=new ResizeObserver(function(){
+      if(!wrap.clientWidth||!wrap.clientHeight)return;
+      if(zoomState.scale)applyZoom(zoomState.scale);else fit();
+    });
     wrap._rgResize.observe(wrap);
   }
   fit();

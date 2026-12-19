@@ -26,7 +26,7 @@
 | **Memory → WRAM** | `radar` | S0 | ⬜ Todo | `src/games/evermore/memory/` | Restructure out of `shared.css`, fix `rest` double-bind, `mkLinks`, `NaN` arg click |
 | **Memory → PPU** (CGRAM/OAM/VRAM) | `radar` | S2 (`--ppu`) | ⬜ Todo | `src/games/evermore/memory/` | Replace static mock SVG/tables with real ROM/EMU data + honest empty state; fix CGRAM/OAM bugs |
 | **Memory → ROM & Bus** | `rom` | S2 (`--rom`) + S0 | ⬜ Todo | `src/games/evermore/rom/` | Drop `#101010` `<th>`, add `<thead>`, sync Bus sub-bar, narrow breakpoints |
-| **Maps** (`Rooms`) | `rooms` | S1 (`--rg-*`) + S0 | ⬜ Todo | `src/games/evermore/rooms/` | Bridge `--rg-*` → `--ui-*`, fix `overflow-x:auto` popup clip, BG1/BG2 swap, `.rs-note` |
+| **Maps** (`Rooms`) | `rooms` | `--ui-*` | 🟡 In progress | `src/games/evermore/rooms/` | `--rg-*` bridged to `--ui-*`, Light/Dark/HC tokens, clipped tile filters & popups fixed, `BG1`/`BG2` swap fixed, stale lock hint & duplicate `Ready only`/`works` fixed, prose walls moved to `<details>`, Undo/Redo honest disabled states, monochrome SVG tool icons |
 | **Characters** (`Sprites`) | `sprites` | S0 + S2 | ⬜ Todo | `src/games/evermore/sprites/` | Pause hidden `rAF`, read-only stats, fix overlay collision & tooltip clash |
 | **Scaling** | `scaling` | S0 | ⬜ Todo | `src/games/evermore/scaling/` | Fix HTML structure, percentage truncation, detached crosshair drag, move to `--ui-*` |
 | **Docs** | `docs` | S0 | ⬜ Todo | `src/games/evermore/docs-tab/` | Fix percentage bug & 65k drag freeze; port to `--ui-*` or fold into tab `ⓘ` popovers |
@@ -42,7 +42,7 @@
 
 | Surface | Style | Status | Folder / File | Remaining Work |
 |---|---|---|---|---|
-| **Core Map Editor Shell** | S1 (`--rg-*`) | ⬜ Todo | `src/core/map-editor/shell/` | Alias `--rg-*` → `--ui-*`, remove `overflow-x:auto` popup clip, unify z-index ladder, Light theme support |
+| **Core Map Editor Shell** | `--ui-*` | 🟡 In progress | `src/core/map-editor/shell/` | `--rg-*` bridged to `--ui-*` (with safe fallbacks for Mana/Terra), `overflow-x:auto` clip removed, `--ui-z-*` ladder, Light/Dark/HC support, keyboard splitters, `ResizeObserver` `0×0` guard, `Shift+Scroll` & `+/-`/`0` zoom, monochrome SVG icons |
 | **Secret of Mana Maps** | S1 + Core | ⬜ Todo | `src/games/mana/maps/` | Drop `shared-tabs.css` & `hrest hideargs`, align `--ui-*` tokens & plain-English labels |
 | **Terranigma Maps** | S1 + Core | ⬜ Todo | `src/games/terra/maps/` | Style `.forced`, align dock tab order, wire shortcuts, `--ui-*` tokens |
 | **Emulator Panel** (Core + Evermore) | S3 | ⬜ Todo | `src/core/emulator/`, `src/games/evermore/emulator/` | Drop `//@@` splicing, fix Tab 0 `VIEW` & `#screen-overlay-bar`, group 14 tabs → 5, theme OSD & ROM picker on `--ui-*` |

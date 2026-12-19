@@ -23,18 +23,7 @@ function editOnStampPicked(index) {
   return false;
 }
 
-/**
- * A raw graphic the room already loaded was clicked.
- *
- * Two readings, and the armed composer wins because arming it is an
- * explicit request. Otherwise the click does the thing the inverted flow
- * promises: the tile becomes a stamp you can paint with straight away,
- * with the other two words left empty.
- *
- * The composer still refuses a graphic for the collision slot — a tilemap
- * word says which picture and which family, and nothing about what is
- * solid.
- */
+/** Raw graphic clicked: fill armed composer slot or arm as brush. */
 function editOnTilePicked(word, graphicId) {
   var d = editDraft();
   if (!d || !d.on || word == null) return false;
@@ -50,14 +39,7 @@ function editOnTilePicked(word, graphicId) {
     return true;
   }
 
-  // Same precedence as editUseFamilyTile, so the two pick paths cannot
-  // disagree about the same graphic. Through v0.59.0 this passed no `prefer`
-  // at all, which made a raw pick land as ground *unconditionally* — it
-  // ignored the Tile tab's `front` segment outright, and ignored the layer
-  // vanilla actually draws the graphic on. Neither signal needed fetching:
-  // `_famLayerHint` is already populated for the room's own graphics by
-  // applyMetatilePalette (metatile-palette.js), off the host's `vanilla[]`
-  // rows — the same canopy/terrain counts a family sheet carries.
+  // Match editUseFamilyTile precedence: explicit override, else vanilla majority layer hint.
   var prefer = _layerForce || editLayerPreference(graphicId);
   var index = editBrushFromTile(_mtPalette, word, prefer);
   if (index < 0) return false;
@@ -71,14 +53,7 @@ function editOnTilePicked(word, graphicId) {
   return true;
 }
 
-/**
- * Say something in the editor's status slot.
- *
- * Held rather than written straight out, because almost every caller goes
- * on to `renderEditChrome`, which rewrites that slot with the cell/brush
- * summary — every explanation this ever produced was overwritten in the
- * same tick. The next render shows the note instead of the summary, once.
- */
+/** Hold a one-shot message for the next renderEditChrome() status-bar write. */
 var _editPendingNote = '';
 function editNote(text) {
   _editPendingNote = text;
@@ -94,18 +69,10 @@ function renderComposer() {
   renderComposerPreview();
 }
 
-/**
- * Every data attribute a click on this panel can mean.
- *
- * Needed because `e.target` is the *deepest* node under the pointer, which
- * is often a `<span>` inside the button rather than the button. Clicking
- * the caret of a collapsible panel put the span in `e.target`, its dataset
- * was empty, and the panel silently refused to open — proven in a real
- * browser before this walk-up existed.
- */
+/** All clickable dataset keys (walk-up handles nested icons/spans inside buttons). */
 var EDIT_CLICK_KEYS = ['editTool', 'editAct', 'editPick', 'panel',
   'famTile', 'construct', 'chip', 'chipDrop', 'chipAdopt',
-  'brushFlip', 'tileFilter', 'tileShape', 'tileFrames', 'strandedFix', 'strandedDrop', 'nbSide', 'nbCentre', 'nbUse',
+  'brushFlip', 'tileFilter', 'tileFilterClear', 'tileShape', 'tileFrames', 'strandedFix', 'strandedDrop', 'nbSide', 'nbCentre', 'nbUse',
   'nbMode', 'nbRegenerate', 'nbFillSize', 'nbFillStamp', 'nbExampleStamp', 'nbExampleRoom', 'nbTilePick', 'nbFamPick',
   'layerForce', 'deco', 'decoSave', 'widget', 'widgetArmVar', 'widgetEdit', 'widgetAct', 'animSel', 'animFrame', 'animAct', 'animTiming', 'animPreset',
   'palAnimSel', 'palAnimAct', 'palAnimFrame',
@@ -116,17 +83,7 @@ var EDIT_CLICK_KEYS = ['editTool', 'editAct', 'editPick', 'panel',
   'editSpecial', 'editSpecialMenu', 'editTriggerMenu', 'editObjectMenu', 'editAnimMenu', 'editMoreMenu',
   'editToolMenu', 'triggerRef', 'triggerRemove', 'triggerKind', 'triggerEnter', 'triggerToggle', 'listLoot', 'editLevel', 'editCollisionMenu', 'collisionMode', 'collPick', 'collMode', 'collSlide', 'collVanilla'];
 
-/**
- * Every dropdown in the editor's chrome that opens a popup of sub-toggles,
- * keyed by the dataset name its own caret carries.
- *
- * One list drives both the open/close toggle and the close-on-outside-click
- * sweep below, so a new dropdown is one entry here plus one key in
- * EDIT_CLICK_KEYS — never a second mechanism. The first three are the filter
- * bar's (map-editor-filterbar.js, map-editor-special.js); the last is the
- * tool pill's `⋯` overflow (map-editor-toolbar.js), which shares the
- * mechanism even though it opens downward instead of up.
- */
+/** All filter/action dropdown menus sharing one toggle and outside-click sweep. */
 var EDIT_FILTER_MENUS = [
   { key: 'editSpecialMenu', id: 'rg-special-dropdown' },
   { key: 'editTriggerMenu', id: 'rg-trigger-dropdown' },
@@ -152,23 +109,53 @@ function editClickTarget(el, root) {
 /** The room the delegated handler acts on; re-pointed on every render. */
 var _editPanelRoom = null;
 
-/**
- * The editor's own delegated click handler, for the bar and the composer.
- *
- * **Bound once per panel node.** `#room-detail` survives a room re-render —
- * only its `innerHTML` is replaced — so binding again stacks a second
- * handler on the same element and every click fires the handler twice. For
- * a toggle that is a no-op: `edit` turned edit mode on and straight back
- * off, `new room` opened and closed the form. That is exactly what "the
- * edit and new map button work every now and then" was — they worked after
- * an odd number of renders and were dead after an even one, proven in a
- * browser with two binds and four clicks.
- *
- * The room is held in a variable rather than the closure, because the
- * closure is created once and the room changes.
- */
+/** Clamp an open filter popup horizontally within the viewport so it never clips off-screen. */
+function positionFilterPopup(menu) {
+  if (!menu || typeof window === 'undefined') return;
+  menu.style.left = '';
+  menu.style.right = '';
+  menu.style.transform = '';
+  var r = menu.getBoundingClientRect();
+  if (!r.width) return;
+  var pad = 8;
+  if (r.right > window.innerWidth - pad) {
+    menu.style.left = 'auto';
+    menu.style.right = '0';
+    r = menu.getBoundingClientRect();
+  }
+  if (r.left < pad) {
+    menu.style.left = '0';
+    menu.style.right = 'auto';
+    menu.style.transform = 'translateX(' + Math.round(pad - r.left) + 'px)';
+  }
+}
+
+/** Close all open editor filter popups. Returns true if at least one was open. */
+function closeAllFilterMenus(exceptId) {
+  var closed = false;
+  EDIT_FILTER_MENUS.forEach(function (m) {
+    if (m.id === exceptId) return;
+    var menu = document.getElementById(m.id);
+    if (menu && !menu.hidden) { menu.hidden = true; closed = true; }
+  });
+  return closed;
+}
+
+/** Global click-outside dismissal so clicking rail, dock, or top tabs closes open popups. */
+function bindGlobalMenuClose() {
+  if (typeof document === 'undefined' || document._rgMenusBound) return;
+  document._rgMenusBound = true;
+  document.addEventListener('click', function (e) {
+    var tgt = e.target;
+    if (tgt && tgt.closest && tgt.closest('.rg-filter-group')) return;
+    closeAllFilterMenus(null);
+  });
+}
+
+/** Delegated click/input/change handler bound once per panel node. */
 function bindEditControls(panel, room) {
   _editPanelRoom = room;
+  bindGlobalMenuClose();
   if (!panel || panel.dataset.editBound) return;
   panel.dataset.editBound = '1';
 
@@ -210,28 +197,20 @@ function bindEditControls(panel, room) {
     var t = editClickTarget(e.target, panel);
     if (!t || !t.dataset) return;
 
-    // Every dropdown (Special, Triggers, Objects, more, the pill's ⋯) closes
-    // on any click that lands outside it — including a click that goes on to
-    // do something else, like painting a cell, which is why this runs before
-    // the dispatch below rather than being its own listener. The same list
-    // then answers "was this click a caret?", so a new dropdown never needs
-    // an `if` block of its own.
     var hitMenu = null;
-    EDIT_FILTER_MENUS.forEach(function (m) {
-      if (t.dataset[m.key]) hitMenu = m;
-      var menu = document.getElementById(m.id);
-      if (menu && !menu.hidden && !menu.contains(e.target) && !t.dataset[m.key]) {
-        menu.hidden = true;
-      }
-    });
+    EDIT_FILTER_MENUS.forEach(function (m) { if (t.dataset[m.key]) hitMenu = m; });
+    closeAllFilterMenus(hitMenu ? hitMenu.id : (e.target && e.target.closest ? (e.target.closest('.rg-filter-popup') || {}).id : null));
     if (hitMenu) {
       var open = document.getElementById(hitMenu.id);
-      if (open) open.hidden = !open.hidden;
+      if (open) {
+        open.hidden = !open.hidden;
+        if (!open.hidden) positionFilterPopup(open);
+      }
       return;
     }
 
     if (editLocked() && editLockBlocks(t)) {
-      editNote('this map is locked — unlock it in the bar below the map to change it');
+      editNote('This map is locked — click the lock button in the top-right header to unlock it');
       renderEditChrome();
       return;
     }
@@ -295,6 +274,7 @@ function bindEditControls(panel, room) {
     if (t.dataset.famAdd) { chipAddFamily(); return; }
     if (t.dataset.brushFlip) { brushFlipToggle(t.dataset.brushFlip); return; }
     if (t.dataset.tileFilter) { tileFilterToggle(t.dataset.tileFilter); return; }
+    if (t.dataset.tileFilterClear) { tileFiltersClear(); return; }
     if (t.dataset.tileShape) { tileShapePick(t.dataset.tileShape); return; }
     if (t.dataset.tileFrames) { tileFramesPick(t.dataset.tileFrames); return; }
     if (t.dataset.nbSide) { nbSideClick(t.dataset.nbSide); return; }

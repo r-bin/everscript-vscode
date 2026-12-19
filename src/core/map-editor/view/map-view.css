@@ -9,38 +9,35 @@
  */
 .rg-theme,
 .rg-rail{
-  --rg-bg-app: oklch(20% 0.004 250);
-  --rg-bg-chrome: oklch(22% 0.004 250);
-  --rg-bg-float: oklch(24% 0.005 250);
-  --rg-bg-hover: oklch(27% 0.005 250);
-  --rg-border: oklch(32% 0.005 250);
-  --rg-border-strong: oklch(38% 0.005 250);
-  --rg-text-primary: oklch(93% 0.003 250);
-  --rg-text-secondary: oklch(72% 0.005 250);
-  --rg-text-muted: oklch(52% 0.005 250);
-  --rg-accent: oklch(70% 0.14 260);
-  --rg-accent-soft: oklch(70% 0.14 260 / 0.16);
-  --rg-accent-text: oklch(97% 0.01 260);
-  --rg-success: oklch(68% 0.14 150);
-  --rg-warning: oklch(78% 0.14 80);
-  --rg-error: oklch(68% 0.17 25);
-  --rg-stripe-a: oklch(30% 0.006 250);
-  --rg-stripe-b: oklch(26% 0.006 250);
-  /* Trigger accents: step ~ pink, B ~ yellow. Not consumed until the
-     trigger tools land (see docs/map-editor-redesign-plan.md Phase 1/4). */
-  --rg-trigger-step: oklch(72% 0.19 350);
+  --rg-bg-app: var(--ui-bg, oklch(20% 0.004 250));
+  --rg-bg-chrome: var(--ui-bg-raised, oklch(22% 0.004 250));
+  --rg-bg-float: var(--ui-bg-float, oklch(24% 0.005 250));
+  --rg-bg-hover: var(--ui-bg-hover, oklch(27% 0.005 250));
+  --rg-border: var(--ui-line, oklch(32% 0.005 250));
+  --rg-border-strong: var(--ui-line-strong, oklch(38% 0.005 250));
+  --rg-text-primary: var(--ui-fg, oklch(93% 0.003 250));
+  --rg-text-secondary: color-mix(in srgb, var(--rg-text-primary) 80%, var(--rg-bg-app));
+  --rg-text-muted: var(--ui-fg-dim, oklch(62% 0.005 250));
+  --rg-accent: var(--ui-accent, oklch(70% 0.14 260));
+  --rg-accent-soft: var(--ui-accent-soft, oklch(70% 0.14 260 / 0.16));
+  --rg-accent-text: var(--ui-fg, oklch(97% 0.01 260));
+  --rg-success: var(--ui-ok, oklch(68% 0.14 150));
+  --rg-warning: var(--ui-warn, oklch(78% 0.14 80));
+  --rg-error: var(--ui-err, oklch(68% 0.17 25));
+  --rg-stripe-a: color-mix(in srgb, var(--rg-text-primary) 9%, var(--rg-bg-app));
+  --rg-stripe-b: color-mix(in srgb, var(--rg-text-primary) 4%, var(--rg-bg-app));
+  /* Trigger & overlay accents mapped to shared --ui-role-* tokens. */
+  --rg-trigger-step: var(--ui-role-step, oklch(72% 0.19 350));
   /* Animated tiles (map-editor-anim-tab.js): one colour for every animation mark. */
-  --rg-anim: oklch(70% 0.19 295);
-  --rg-trigger-b: oklch(80% 0.17 95);
-  --rg-shadow-float: 0 8px 24px rgba(0,0,0,.45);
-  --rg-shadow-subtle: 0 2px 6px rgba(0,0,0,.3);
+  --rg-anim: var(--ui-role-anim, oklch(70% 0.19 295));
+  --rg-trigger-b: var(--ui-role-btrig, oklch(80% 0.17 95));
+  --rg-object: var(--ui-role-object, oklch(78% 0.13 200));
+  --rg-shadow-float: 0 6px 20px color-mix(in srgb, black 28%, transparent);
+  --rg-shadow-subtle: 0 2px 6px color-mix(in srgb, black 20%, transparent);
   --rg-radius-pill: 12px;
-  --rg-radius-control: 7px;
-  /* System stack for UI chrome text — no network font fetch. The mono
-     stack is the one shared.css already uses (line 3): keep it for
-     coordinates/counts/badges so that register doesn't change. */
-  --rg-font-ui: -apple-system, "Segoe UI", system-ui, sans-serif;
-  --rg-font-mono: "SF Mono","Cascadia Code",monospace;
+  --rg-radius-control: var(--ui-r-md, 6px);
+  --rg-font-ui: var(--ui-font, -apple-system, "Segoe UI", system-ui, sans-serif);
+  --rg-font-mono: var(--ui-mono, "SF Mono", "Cascadia Code", monospace);
 }
 
 /* ── Docked filter bar (map-editor-filterbar.js) ──────────────────────────
@@ -93,8 +90,8 @@
 }
 .rg-theme .rg-view-filters .rdf:hover{background:var(--rg-bg-hover);color:var(--rg-text-primary)}
 .rg-theme .rg-view-filters .rdf.on{
-  background:var(--rg-accent-soft);
-  color:var(--rg-accent-text);
+  background:var(--ui-bg-sel);
+  color:var(--ui-fg-sel);
   border-color:transparent;
 }
 /* The primary row's chips are bordered (the mock's `dockBtnStyle`); the
@@ -107,8 +104,9 @@
   background:var(--rg-bg-float);
 }
 .rg-theme .rg-view-filters > .rdf.on{
-  background:var(--rg-accent-soft);
-  border-color:transparent;
+  background:var(--ui-bg-sel);
+  color:var(--ui-fg-sel);
+  border-color:var(--ui-focus);
 }
 .rg-theme .rg-view-filters > .rg-filter-group{
   gap:0;
@@ -162,12 +160,12 @@
   border-right:1px solid var(--rg-border);
   border-radius:0;
   background:var(--rg-bg-float);
-  color:var(--rg-text-muted);
+  color:var(--rg-text-secondary);
 }
-.rg-theme .rg-view-filters .rg-seg .rdf:last-child{border-right:none}
+.rg-theme .rg-view-filters .rg-seg .rdf:last-of-type{border-right:none}
 .rg-theme .rg-view-filters .rg-seg .rdf.on{
-  background:var(--rg-accent-soft);
-  color:var(--rg-accent);
+  background:var(--ui-bg-sel);
+  color:var(--ui-fg-sel);
 }
 
 /* ── Filter-chip dropdowns: a chip plus a caret that opens a popup ────────
@@ -192,7 +190,7 @@
   border-radius:9px;
   padding:4px;
   box-shadow:var(--rg-shadow-float);
-  z-index:20;
+  z-index:var(--ui-z-popover,40);
   white-space:nowrap;
   min-width:150px;
 }
@@ -200,8 +198,41 @@
  * column of those is taller than the canvas card. */
 .rg-theme .rg-filter-popup-grid{
   display:grid;
-  grid-template-columns:repeat(2,minmax(120px,1fr));
+  grid-template-columns:repeat(2,minmax(140px,1fr));
   gap:2px;
+  max-height:min(82vh,620px);
+  overflow-y:auto;
+}
+.rg-theme .rg-filter-popup .rdf{
+  height:22px;
+  padding:0 8px;
+}
+.rg-theme .rg-filter-popup .rdf.on{
+  background:var(--ui-accent-soft,oklch(70% 0.14 260 / 0.16));
+  color:var(--rg-text-primary);
+  border-color:color-mix(in srgb,var(--rg-accent) 45%,transparent);
+}
+.rg-theme .rg-filter-popup .rdf.on::before{
+  content:'✓';
+  margin-right:5px;
+  font-size:10px;
+  color:var(--rg-accent);
+}
+.rg-theme .rg-popup-sec-h{
+  grid-column:1 / -1;
+  font-size:var(--ui-fs-xs);
+  font-weight:600;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+  color:var(--ui-fg-dim);
+  padding:5px 6px 2px;
+  margin-top:2px;
+  border-top:1px solid var(--ui-line);
+}
+.rg-theme .rg-popup-sec-h:first-child{
+  margin-top:0;
+  padding-top:2px;
+  border-top:none;
 }
 /* The tool pill's own `⋯` hangs off the *top* of the card, so its popup
  * opens downward instead. */
