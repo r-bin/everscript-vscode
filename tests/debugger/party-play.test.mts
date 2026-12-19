@@ -542,6 +542,36 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual([loots('player', DOG, 1), loots('player', BOY, 2)], [true, false]);
     assert.ok(loots('everyone', DOG, 2));
     console.log('  ✓ two players: loot by the rule');
+
+    // Two boys (SECOND_BOY_WEAPON, SECOND_BOY_COLORS, SECOND_BOY_CASTS): the second, in the Dog's records, holds the Boy's weapon and wears its colours; a formula is
+    // cast by the boy whose player steers the ring. Stats records: the Boy's $0A26, the Dog's $0A70 (+$09 palette, +$32-+$40 animations, +$48 dodge).
+    const arms = (stats: number) => [0x09, ...Array.from({ length: 8 }, (_, i) => 0x32 + 2 * i), 0x48].map((f) => word(0x7e0000 + stats + f));
+    start(preset('boys'), 1);
+    join();
+    for (const w of [2, 0x0a, 0x12, 0x1a]) {
+        poke(0x2441, w); run(30);
+        assert.deepStrictEqual(arms(0x0a70), arms(0x0a26), `weapon ${w}: the second boy's animations and colours are the Boy's`);
+    }
+    const castBy = (player: number) => {
+        start(preset('boys'), 1);
+        join();
+        poke(BOY + 0x1a, 232); poke(BOY + 0x1c, 300); poke(DOG + 0x1a, 272); poke(DOG + 0x1c, 300); run(60);
+        for (const e of [BOY, DOG]) poke(e + 0x10, word(0x7e0010 + e) & ~2);
+        poke(BOY + 0x2a, 10);
+        const mine = (n: number, pad: number, each?: () => void) => { for (let i = 0; i < n; i++) { run(1, player === 1 ? pad : 0, player === 2 ? pad : 0); each?.(); } };
+        const open = () => (word(RING) & 0x8000) !== 0;
+        mine(3, MASK.y); for (let i = 0; i < 20 && !open(); i++) run(1);
+        assert.strictEqual(word(OWNER), BOY, "both boys open the Boy's ring");
+        mine(30, 0);
+        for (let i = 0; i < 3; i++) { mine(5, UP); mine(45, 0); }
+        let casting = 0;
+        const pose = () => { casting |= (word(0x7e0016 + BOY) & 0x20 ? 1 : 0) | (word(0x7e0016 + DOG) & 0x20 ? 2 : 0); };
+        mine(4, MASK.b, pose); mine(25, 0, pose); mine(4, MASK.b, pose); mine(300, 0, pose);
+        return [casting, word(OWNER), word(0x7e0000 + BOY + 0x2a) > 10];
+    };
+    assert.deepStrictEqual(castBy(2), [2, DOG, true], "player 2's Heal: the second boy casts it, on the Boy");
+    assert.deepStrictEqual(castBy(1), [1, BOY, true], "player 1's: the Boy casts it");
+    console.log('  ✓ two players: two boys, one weapon, each casts his own');
 }
 await main();
 process.exit(0);

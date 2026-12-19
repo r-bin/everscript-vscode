@@ -1,7 +1,8 @@
 // Writes the Party tab's two-player Vanilla export (the same build as its Export Asar patch) to a folder,
 // so the asar-reviewer persona can be given it after any change that moves the patch's asm.
 //
-//   npm run build:ts && npm run export:2p [-- <dir>]      default out/asar/two-players
+//   npm run build:ts && npm run export:2p [-- <dir>] [--preset <id>]      default out/asar/two-players, the Vanilla setup
+//   --preset: a Party tab preset instead (setup.ts PRESETS, e.g. boys for the two boys' code), with its own rules
 //
 // The folder holds two-players.asm and include/; next to it, built.sfc is the ROM the patch must rebuild.
 // Nothing from the ROM lands in the repo: out/ is ignored.
@@ -16,11 +17,14 @@ const ASM = dist('games/evermore/party-tab/host').partyAsm();
 const { journaled } = dist('platform/snes/patch-journal');
 const { asarPatch } = dist('platform/snes/asar-patch');
 const { evermoreAsar } = dist('games/evermore/play-start/asar');
-const { readSetup, withRuleSet } = dist('games/evermore/party-tab/model/setup');
+const { PRESETS, readSetup, withRuleSet } = dist('games/evermore/party-tab/model/setup');
 
-const dir = resolve(process.argv[2] ?? 'out/asar/two-players');
+const args = process.argv.slice(2), at = args.indexOf('--preset'), presetId = at < 0 ? null : args.splice(at, 2)[1];
+const dir = resolve(args[0] ?? 'out/asar/two-players');
 const base = new Uint8Array(readFileSync(dist('games').romPath('evermore')));
-const setup = withRuleSet(readSetup(null), 'vanilla');
+const preset = presetId && PRESETS.find((p: { id: string }) => p.id === presetId);
+if (presetId && !preset) throw new Error(`no preset ${presetId}: ${PRESETS.map((p: { id: string }) => p.id).join(', ')}`);
+const setup = preset ? preset.make() : withRuleSet(readSetup(null), 'vanilla');
 const pick = { start: 'vanilla', cheats: false, skipIntro: false };
 const { value: { rom }, pieces, features } = journaled(() => buildPartyRom(base, setup, 1, ASM, { pick, cheats: null }));
 const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Two players', [], pieces, features), base, rom }, 'two-players');

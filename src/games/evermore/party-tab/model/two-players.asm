@@ -26,6 +26,9 @@
 ;;   LOOT          somebody else than the Boy loots (`LOOT_RULE`)
 ;;   TWO_BOYS      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
 ;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 the Boy
+;;   SECOND_BOY_WEAPON  two boys: the second (in the Dog's records, with the Boy's pictures) holds the Boy's weapon
+;;   SECOND_BOY_COLORS  with SECOND_BOY_WEAPON: he also wears its colours, when neither boy has other colours
+;;   SECOND_BOY_CASTS   two boys: a formula is cast by the boy whose player steers the ring
 ;; Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. The AI
 ;; buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's hands the Dog to the AI and takes it
 ;; back, a tap of player 1's does the same with the Boy; neither looks at the other player. Each acts when its button is the
@@ -46,7 +49,11 @@
 ; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
 ; (stop_charging), the leader and the camera (the hand-overs), and the companion's waypoint and the waypoint pool
-; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release).
+; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release). Parts write as well:
+; SECOND_BOY_WEAPON the Dog's stats (DogStats.anims, DogStats.dodge; with SECOND_BOY_COLORS DogStats.palette, its word in
+; SPRITE_PALETTES and CGRAM through load_sprite_palette), SECOND_BOY_CASTS RING_CALLER (left on the caster after a cast).
+; Two boys: the second's strikes keep the Dog's strength and level, and his formulas the shared levels and bag; a formula he
+; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
 ; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words; a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
 ; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
@@ -57,6 +64,12 @@ assert !RINGS, "PARTNER needs RINGS: its choices live in the rule table's code"
 endif
 if !TWO_BOYS
 assert !LOOT, "TWO_BOYS needs LOOT"
+endif
+if !SECOND_BOY_COLORS
+assert !SECOND_BOY_WEAPON, "SECOND_BOY_COLORS needs SECOND_BOY_WEAPON"
+endif
+if !SECOND_BOY_CASTS
+assert !OWN_RINGS, "SECOND_BOY_CASTS needs OWN_RINGS: the caster is whoever steers the ring (Two.ctx)"
 endif
 
 ; The game's words and values (PAD_HELD, RING_REQUESTS, the script slots, STEP_BOX, BOY, DOG, OTHER, the character
@@ -117,6 +130,9 @@ if !LAYOUT
     .raw_held: skip 2       ; the pad before translation, held
     .raw_unused: skip 2     ; ... not yet used up
     .moved: skip 2          ; the translated buttons that were not used up yet
+endif
+if !SECOND_BOY_CASTS
+    .caster_was: skip 2     ; RING_CALLER before a formula's cast routine ran (second_boy_casts)
 endif
     .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI (player 1's: Field.ai1); 0 (the session start): player 2 plays it,
                             ; taken on the first field frame with two pads (until then Two.p2 is still 0)
@@ -815,7 +831,7 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON
+if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 ; Long reads: the operand hooks run with any data bank.
 actor:
@@ -960,6 +976,111 @@ operand_the_boy:
 operand_boy_set:
     sta.b ARG
     rtl
+endif
+
+; ---------------------------------------------------------------- the second boy
+; Two boys: the second one lives in the Dog's records with the Boy's pictures (DOG_BODY). He holds the Boy's weapon,
+; and a formula is cast by the boy whose player chooses it.
+
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS
+assert (BOY_PICTURES>>16)+1 == BOY_PICTURES_END>>16, "dog_looks_like_boy tests two banks"
+; Carry set: the Dog's place shows one of the Boy's pictures (BOY_PICTURES..BOY_PICTURES_END), so it is the second boy.
+; Any DB; A is free.
+dog_looks_like_boy:
+    lda.l WRAM+Dog.picture+2 ; its bank
+    and.w #$00FF
+    cmp.w #BOY_PICTURES>>16
+    beq looks_first_bank
+    cmp.w #BOY_PICTURES_END>>16
+    bne looks_not
+    lda.l WRAM+Dog.picture
+    cmp.w #BOY_PICTURES_END&$FFFF
+    bcs looks_not
+    rts                 ; carry clear here: below the end
+looks_first_bank:
+    lda.l WRAM+Dog.picture
+    cmp.w #BOY_PICTURES&$FFFF ; carry set: at or past the start
+    rts
+looks_not:
+    clc
+    rts
+endif
+
+if !SECOND_BOY_WEAPON
+; He carries the Boy's weapon: the animations of the weapon in hand (boy_load_weapon, or the unarmed ones) go from the
+; Boy's stats record into the Dog's, where dog_load_form put the act's form. With SECOND_BOY_COLORS the colours too
+; (the weapon's palette, or a script's), loaded when they change. Only while the Dog's place shows one of the Boy's
+; pictures: a real Dog (an act left as a creature, or DOG_BODY off) keeps its own. Also while the AI plays him (field_pads
+; runs with one pad too). Every field frame. DB=7E; A and X are free.
+second_boy_arms:
+    jsr dog_looks_like_boy
+    bcc arms_done
+    ldx.w #DogStats.anims_end-DogStats.anims-2
+arms_copy:
+    lda.w BoyStats.anims,x
+    sta.w DogStats.anims,x
+    dex
+    dex
+    bpl arms_copy
+    lda.w BoyStats.dodge
+    sta.w DogStats.dodge
+if !SECOND_BOY_COLORS
+    lda.w BoyStats.palette
+    cmp.w DogStats.palette
+    beq arms_done
+    sta.w DogStats.palette
+    ldx.w #SPRITE_SLOT_DOG
+    sta.w SPRITE_PALETTES,x
+    jsl load_sprite_palette ; A = the palette, X = the slot's offset in SPRITE_PALETTES
+endif
+arms_done:
+    rts
+endif
+
+if !SECOND_BOY_CASTS
+; Replaces `lda.l RingItem.index,x : tax` before the alchemy ring's `jsr (ALCHEMY_RING_ACTIONS,x)` (the formulas' cast
+; routines, a table at $8E:A777): each takes its caster from RING_CALLER, the character whose ring is open. The Boy's
+; ring is open for both boys, so the caster becomes the boy of the player who steers it (`actor`, by Two.ctx);
+; second_boy_kept puts the old one back when the routine returns to the ring (no cast). A cast leaves the ring by its
+; own way out (sub_8EAD67) and keeps the caster, as the game keeps the last one. Any DB; returns A = X = the formula's action.
+second_boy_casts:
+    lda.l WRAM+RING_CALLER
+    sta.l WRAM+Two.caster_was
+    cmp.w #BOY
+    bne casts_kept      ; the Dog's own ring: no formulas
+    jsr actor
+    cmp.w #DOG
+    bne casts_kept
+    jsr dog_looks_like_boy  ; a real Dog never casts
+    bcc casts_kept
+    lda.l WRAM+Dog.flags
+    and.w #CHAR_NOT_FREE    ; not free (a script holds him): the Boy casts, as in the game
+    bne casts_kept
+    lda.l WRAM+PARTY_UNAVAILABLE
+    and.w #DOG_UNAVAILABLE  ; left out by a scene: the same
+    bne casts_kept
+    lda.w #DOG
+    sta.l WRAM+RING_CALLER
+casts_kept:
+    lda.l RingItem.index,x
+    tax
+    rtl
+
+; Replaces `bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01` right after that call ($8E:A76E): its rts leaves the
+; ring (carry set), the loop goes on (carry clear), with its own caster again. The ring reads the routine's A and carry,
+; so both are kept, in whatever width it returned.
+second_boy_kept:
+    php
+    rep #$20
+    pha
+    lda.l WRAM+Two.caster_was
+    sta.l WRAM+RING_CALLER
+    pla
+    plp
+    bcs kept_leaves
+    jml ring_alchemy_loop+$01
+kept_leaves:
+    jml ring_alchemy_loop+$A7
 endif
 
 if !LOOT
@@ -1285,6 +1406,9 @@ endif
 ; while no character is steered.
 field_pads:
     %push_db(DB_WRAM)
+if !SECOND_BOY_WEAPON
+    jsr second_boy_arms     ; the second boy holds the Boy's weapon
+endif
     lda.w SCRIPT_BUSY
     bne pads_select     ; a wait inside a script: its pad stays
     lda.w LEADER

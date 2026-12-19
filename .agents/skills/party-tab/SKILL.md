@@ -65,7 +65,7 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 |---|---|
 | Setup, notes, ROM bytes | `node --test tests/memory/party-setup.test.mts tests/memory/party-rom.test.mts` |
 | Play: every act's start, join, swap, rings, loot | `npm run govern -- -- node tests/debugger/party-play.test.mts` (15 s) |
-| The patch, judged (after any change that moves its asm) | `npm run export:2p`, then a fresh `asar-reviewer` on `out/asar/two-players`; under 10/10 is not done (`asar-export` skill) |
+| The patch, judged (after any change that moves its asm) | `npm run export:2p`, then a fresh `asar-reviewer` on `out/asar/two-players`; under 10/10 is not done (`asar-export` skill). Code only a part has: `npm run export:2p -- out/asar/two-boys --preset boys` (any preset id) |
 | The Vanilla export's switches, each off, applied by Asar and played | `npm run govern -- -- node tests/debugger/party-switches.test.mts` (20 s) |
 | The build menu's starts and extras (`play-start`: intro skip, Jaguar Ring, holds) | `npm run govern -- -- node tests/debugger/play-start.test.mts` (10 s) |
 | The tab, with pictures | `PARTY_TAB_SHOT=<dir outside the repo> node tests/memory/party-tab.test.mts` |

@@ -37,7 +37,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         s.leash ? 'Off-screen player walks back on their own' : 'Off-screen player keeps control, unseen',
     ]);
     if (s.players > 1 && (Object.keys(VANILLA_RULES) as (keyof PartyRules)[]).some((k) => s.rules[k] !== VANILLA_RULES[k])) add('code', null, 'Own rules for looting, ring menus or the partner button.', 'docs/2p/two-player-mode.md', true);
-    if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength, bite and sniffing. Scripts still see the Dog.", 'docs/2p/two-boys.md', true, [
+    if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength and sniffing. With two players he holds the Boy's weapon and casts what his player picks; bag, weapon and formulas are shared. Scripts still see the Dog.", 'docs/2p/two-boys.md', true, [
         "Uses the Boy's look with the Dog's strength, bite, and sniffing",
         'Scripts still see the Dog',
     ]);

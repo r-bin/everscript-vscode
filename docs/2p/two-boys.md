@@ -2,6 +2,8 @@
 
 **Yes, this is possible.** Memory is not the problem; the scripts and the save are. Do it in steps that each work alone.
 Built so far (v0.554.0): the Boy's look in the dog's slot, with the Dog's attack and a shared bag ([two-player-mode.md](two-player-mode.md)).
+v0.584.0 (`SECOND_BOY_WEAPON`, `SECOND_BOY_CASTS`): he holds the Boy's weapon (its animations and colours, mirrored each field frame) and casts the formulas
+his player chooses (the caster word `$05A7` around the one formula call); his strikes still hit with the Dog's strength.
 
 ## What exists once, and what exists per character
 
@@ -23,6 +25,25 @@ Built so far (v0.554.0): the Boy's look in the dog's slot, with the Dog's attack
 | C | Own bag | Bag swap, see below |
 | D | Own alchemy | Same swap, bigger block |
 | E | Dog **and** second boy at the same time | A third party character, hidden from scripts |
+
+## Split per boy, each a switch (owner's request, 2026-12-19; design, not built)
+
+The owner asked for each of these on its own toggle: an own weapon in hand (the two boys can and must hold different ones),
+the same known formulas but an own alchemy ring (who opened the menu equips it), an own ingredient bag, own consumables.
+Each is a part of two-players.asm and a setting of the Party tab, off by default (shared, as now).
+
+| Toggle | The words that become per boy | Swapped in when | What else it needs |
+|---|---|---|---|
+| Own weapon | `WEAPON` (`$0ABA`, 2·weapon in hand) | His player's weapon ring opens; while his own attack runs | The look is the weapon's own entry (`weapon_entries`, `$C4:3874`) written into the Dog's stats record instead of the mirror. The damage is the hard part: his strike is the Dog's (stats `$0A70`, `DOG_ATTACK_LEVEL`), so a weapon's power needs the Boy's damage path for the Dog's record; find where the Dog's strike reads its power first. Owned weapons (`WEAPONS_OWNED`) and their levels (`WEAPON_LEVELS`) stay shared unless asked |
+| Own alchemy ring | `ALCHEMY_RING` (`$0AD2`, a byte a slot) | A ring his player steers opens (the hook at `$8E:A091` knows who); back when it closes | Known formulas (`ALCHEMY_KNOWN`) and their levels (`FORMULA_LEVELS`, `FORMULA_PROGRESS`) stay shared, as asked. The cast already reads the caster per boy (`SECOND_BOY`) |
+| Own ingredients | `INGREDIENTS` (`$22FF`, 22 bytes) | His ring opens (the cost is paid inside the ring, while the game is paused); a loot script he opened (the loot hooks know the looter); a shop he started (`SLOT_CTX`) | One holder at a time: while one boy's script holds the bag, the other's bag script waits (`ONE_AT_A_TIME` is the model) |
+| Own consumables | `CONSUMABLES` (`$2315`, 8 bytes) and `CALL_BEADS_CAPACITY` if asked | As ingredients | As ingredients |
+
+Each copy is a few dozen bytes (WRAM from [unused-wram.md](../unused-wram.md)); a swap is a block move, far under a frame. Saving: the
+second boy's copies go into the extra SRAM block of [Saving](#saving); without it a load gives him the first boy's.
+
+**Open questions for the owner.** May both boys hold the same weapon (the game has one of each), or must the second pick another?
+Does the second boy's weapon level count separately? Who pays when a script (not a ring) spends ingredients: whoever started it?
 
 ## Own bag: swap it, don't duplicate the code
 

@@ -32,3 +32,10 @@ Every main sprite his animation scripts name lies in `$CA:0003`-`$CB:17DC` (945 
 one from there (scan of all 783 animations). So his picture can be told from any other by its address. All characters are drawn at
 `$8F:C6C5` (`sprite_sorting_canopy_occlusion_and`), from `+$06` (sprite) and `+$09` (the second one, mostly the shadow). The Party tab swaps the
 Boy's picture there and leaves his scripts alone.
+
+## The stats record's fields it writes (2026-12-19)
+Shared names (play-start `evermore-ram.asm`, struct macro `character_stats`): `BoyStats` `$0A26`, `DogStats` `$0A70`, `.palette`
+`+$09`, `.anims` `+$32`-`+$41` (stand, walk, run, attacks 0-3, knockback), `.dodge` `+$48`; `SPRITE_PALETTES` `$1278` with
+`SPRITE_SLOT_BOY` `$0C`, `SPRITE_SLOT_DOG` `$0E`. It also writes `+$46` = `$414E` (meaning not read; the Dog's stays 0 and a Dog-record caster still casts),
+`$4EFD` = `$0C0C` and `$4E95` = `$000C` (the Boy's character record). `dog_load_form` fills the same fields of the Dog's record, so
+the Party tab's second boy mirrors the Boy's weapon by copying `+$32`-`+$40`, `+$48` and `+$09` (v0.584.0).

@@ -44,6 +44,8 @@ const WAS: Readonly<Record<number, string>> = {
     0x8cef3e: 'lda.w LEADER : beq expression_inactive_character+$B : eor.w #BOY : eor.w #DOG : sta.b ARG',
     0x909eb5: 'lda.w Character.x,x : ldy.w Character.y,x',
     0x8eae59: 'lda.w RING_FLAGS : bit.w #RING_OPEN : bne ring_menu_check_companion_toggle+$29',
+    0x8ea766: 'lda.l RingItem.index,x : tax',
+    0x8ea76e: 'bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01',
 };
 
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
@@ -64,7 +66,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: 'Pad 1 became the game\'s words.', after: "Player 2's pad is read and kept apart. Both in: player 1's words are kept, and the game's words get the pad of whoever acts (both merged when nobody does)." },
               sites: [[0x8084a0, [0x8d, 0xc6, 0x0e, 0x2d, 0x04, 0x01], 'pads_out', (c) => [...jsl(c), ...nops(2)]]] },
             { words: { why: 'The field tick asks here, once a frame, for the button chords that switch characters.', when: 'Every frame on the field (not in menus or text).',
-                before: 'Select switched between the Boy and the Dog.', after: "Player 2 takes the Dog on the first field frame with pads in both ports (player 1 plays the Boy). Then each AI button hands the own character to the AI and takes it back. The game's check runs only for a room's own Select script, so Select never switches characters (a setup may give Select a use of its own)." },
+                before: 'Select switched between the Boy and the Dog.', after: "Player 2 takes the Dog on the first field frame with pads in both ports (player 1 plays the Boy). Then each AI button hands the own character to the AI and takes it back. The game's check runs only for a room's own Select script, so Select never switches characters (a setup may give Select a use of its own). With two boys (SECOND_BOY_WEAPON) it also gives the second boy the Boy's weapon animations, and with SECOND_BOY_COLORS its colours." },
               sites: [[0x8ee426, jsl(0x8cf121), 'field_pads', jsl]] },
             { words: { why: 'The start of a game session: a new game and a loaded save run it (the calls at $80:8C74 and $80:B3A0).', when: 'Starting or loading a game (and so after a game over, when the game goes back to a save).',
                 before: 'The session was set up.', after: "Both are reset (player 2's character to the AI, player 1's own back) and the game's words are player 1's pad again; player 2 takes the Dog again on the first field frame." },
@@ -189,6 +191,20 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: 'The second boy casts his own formulas',
+        why: "With two boys both have the Boy's ring, so the game takes the Boy as the caster of every formula: each formula's cast routine "
+            + 'reads RING_CALLER, the character whose ring is open. Around the one call that starts a formula, RING_CALLER names the boy whose player '
+            + 'steers the ring, and goes back when the ring stays open.',
+        hooks: [
+            { words: { why: "The alchemy ring's call of the chosen formula's cast routine (jsr (ALCHEMY_RING_ACTIONS,x)), just before it.", when: 'A formula is chosen in the alchemy ring.',
+                before: 'The Boy cast it.', after: 'The boy whose player steers the ring casts it.' },
+              sites: [[0x8ea766, [0xbf, 0x06, 0x00, 0x8e, 0xaa], 'second_boy_casts', (c) => [...jsl(c), 0xea], 'SECOND_BOY_CASTS']] },
+            { words: { why: 'Right after that call, when the cast routine returns to the ring (no target chosen, nothing to cast).', when: 'A formula was chosen and not cast.',
+                before: 'The ring went on.', after: 'The ring goes on with its own caster again.' },
+              sites: [[0x8ea76e, [0xb0, 0x03, 0x4c, 0xcd, 0xa6], 'second_boy_kept', (c) => [...jml(c), 0xea], 'SECOND_BOY_CASTS']] },
+        ],
+    },
+    {
         title: 'Someone else than the Boy loots',
         why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
             + 'and hold the Boy still while the text shows. With a loot rule other than the game\'s, the looter is whoever the '
@@ -267,7 +283,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -280,6 +296,9 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
+    SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures (0: he swings the form's sword whatever the Boy holds)",
+    SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
+    SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
@@ -331,6 +350,10 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['LOOT', loot],
         ['TWO_BOYS', loot && looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms)],
         ['FIRST_IS_DOG', one.role === 'dog' && two.role === 'boy'],
+        ['SECOND_BOY_WEAPON', twoBoys && looksLikeBoy(two.forms)],
+        // Other colours chosen for either boy stay theirs.
+        ['SECOND_BOY_CASTS', twoBoys && looksLikeBoy(two.forms)],
+        ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));
 }

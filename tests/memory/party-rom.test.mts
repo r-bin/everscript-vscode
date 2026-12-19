@@ -183,7 +183,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.match(text, /\n    %write_bytes\(CONSUMABLES, CONSUMABLE_COUNT, 2\) +; two of each consumable\n/, 'a count a byte');
     assert.match(text, /in per_frame_field_tick\+\$8, was: jsl joypad_sequence_matcher\norg per_frame_field_tick\+\$8    ; \$8E:E426\n/, 'hooks say where they are, by our names');
     assert.match(text, /\nif !CHEAT_MENU\n    !play_holds_next = cheat_menu_cheat_menu_hook /, 'the held extras chain to the cheat menu by its label, only when it is in');
-    assert.match(text, /\n;     asar party\.asm rom\.sfc\n/, "Asar writes the checksum");
+    assert.match(text, /\n;     asar --no-title-check party\.asm rom\.sfc /, "Asar writes the checksum");
     assert.doesNotMatch(text, /Other changed bytes/, 'every byte is told');
     const apply = (edit: (t: string) => string, which = files) => {
         const dir = mkdtempSync(join(require('node:os').tmpdir(), 'party-asar-'));
@@ -281,10 +281,11 @@ test('every combination of the two-player parts and switches assembles, and a pa
     const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
     const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
     const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
-    const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request' };
+    const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts' };
     const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
     // What two-players.asm asserts: a switch some other one needs.
-    const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'));
+    const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
+        && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('OWN_RINGS'));
     const parts: string[] = [...PARTS];
     const build = (on: Set<string>) => {
         const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>(ASM.shared);

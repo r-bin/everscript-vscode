@@ -180,8 +180,13 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
 - **One ring menu at a time.** It pauses the game. Only the pad that opened it answers.
 - **Off screen** a player keeps control and walks on unseen, up to the room's walls; Select brings the camera over. With the tab's
   *Off the screen: Walk back* (`leash`, off by default) the game's companion AI walks the character back into view instead.
-- **The second boy** is the Boy's look in the Dog's record: the Dog's stats, attack and sniffing. He shares the Boy's bag, weapons
-  and formulas ([two-boys.md](two-boys.md) steps B–E are not built).
+- **The second boy** is the Boy's look in the Dog's record: the Dog's stats, strength and sniffing. Since v0.584.0 (`SECOND_BOY_WEAPON`) he holds
+  the Boy's weapon: each field frame the animations of the weapon in hand (`boy_load_weapon`: stand to knockback, `+$32`-`+$40`,
+  and dodge `+$48` of the stats record `$0A26`) are copied into the Dog's (`$0A70`) while the Dog's place shows one of the Boy's pictures (a real Dog keeps its own), and with `SECOND_BOY_COLORS` (both boys in their
+  own body, no colours chosen for the Dog's place) the weapon's palette too (`+$09`, loaded into the Dog's sprite slot). Before, he
+  swung record 58's sword in the Boy's unarmed colours whatever the Boy held. A formula is cast by the boy whose player steers the
+  ring (below). He still shares the Boy's bag, weapon and formulas ([two-boys.md](two-boys.md) steps B–E are not built; the split
+  is designed there).
 - **Loot for everyone with a real Dog**: the Dog is held while the text shows, but has no bending animation.
 - **Enemies prefer the camera's character**, as in the game.
 - **Players 3 and 4** are left out.
@@ -268,6 +273,19 @@ character, wherever the camera is.
 | `$8C:DB1B`, `$8C:DAC5` | A loot script freezes and unfreezes the Boy | Holds the Boy | Holds the looter |
 | `$8C:EF20` | Script operand *boy*, in the loot script | The Boy | The looter, when it looks like the Boy (`TWO_BOYS`) |
 
+**The second boy casts his own formulas** (`SECOND_BOY_CASTS`). Both boys have the Boy's ring, so `$05A7` (`RING_CALLER`) is the Boy
+for both, and every formula's cast routine reads its caster from there (`$8E:87A1` and the others in `$8E:867F`–`$8E:8CF1`: the
+spell's source, its pose, `sub_8EAD67`'s `+$90`). One call starts every formula, so that is the only place that changes.
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8E:A766` | A formula is chosen in the alchemy ring, before `jsr (ALCHEMY_RING_ACTIONS,x)` | The Boy casts | `RING_CALLER` becomes the character of the player who steers the ring (`actor`), if that is the second boy (the Dog's place shows the Boy's pictures), free (not `CHAR_NOT_FREE`) and not left out by a scene; the old value is kept |
+| `$8E:A76E` | The cast routine came back to the ring (nothing cast) | The ring goes on | The same, with `RING_CALLER` put back; A and carry kept (the ring reads both) |
+
+A cast leaves the ring through `sub_8EAD67`, which resets the stack, so the second hook does not run then: `RING_CALLER` stays the
+caster, as the game leaves it after any ring. Measured (v0.584.0): player 2's Heal puts the second boy in the cast pose (`ACT_CAST`
+on `$4F37`) and heals the Boy; player 1's still comes from the Boy; a formula chosen and not cast leaves the ring as it was.
+
 **Where the loot rule sits.** Ingredients, gourds and the other containers end in three scripts in `$92:A44C–A4E0`. Each asks "is the
 active character the Boy?" once: the operand is fetched with the script pointer (`$82`) at `$92:A450`, `$92:A486` and `$92:A4B7`.
 The hook of *active* answers there by the rule, and by the truth everywhere else.
@@ -278,11 +296,11 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 
 | Where | What |
 |---|---|
-| `$7E:AE00–AE2D`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
+| `$7E:AE00–AE2F`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it; since v0.584.0 `Two` ends right at `BODY_RAM`, `$AE30`: a new word of `Two` needs `Field` or other RAM); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
 | `$7E:B000–B62B` | A word per script slot (slot address + `$8704`): who started each script |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 
-Nothing is saved: after power-on, a new or a loaded game, both play again (`Two.p2_ai`, `$AE28` in the largest build, is cleared).
+Nothing is saved: after power-on, a new or a loaded game, both play again (`Two.p2_ai`, `$AE2E` in the largest build, is cleared).
 
 ## Checked
 
@@ -290,6 +308,7 @@ Nothing is saved: after power-on, a new or a loaded game, both play again (`Two.
 |---|---|
 | Join, walk apart, ring per pad, the Vanilla rule set, every choice for X, the 8-cast, swap, leave, doors by player 2, handing over to the AI, the raptors' scene set off by player 2, loot by each rule (`tests/debugger/party-play.test.mts`) | Pass, our snes9x core |
 | All 24 loot cases: 3 rules × Boy and Dog / two boys × player × character | As in the table above |
+| Two boys: the second's animations and colours with one weapon of each school (`$2441` = 2, `$0A`, `$12`, `$1A`: sword, axe, spear, Bazooka), Heal by each player (`party-play`) | Pass; pictures of all four swings side by side matched (v0.584.0, not in the repo) |
 | A sign read by player 2 | Only player 2's B turns the page; same number of presses as with one player |
 | 216,000 frames of random presses on both pads, acts 1–4, three setups, stop instructions watched (v0.557.0) | No stop, no hang; player 2 started at least 46 of the 123 room changes |
 | The same in MesenCE, acts 2 and 3 and a 4 MB ROM, 9,000 frames each | No stop; rooms change |

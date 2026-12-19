@@ -158,6 +158,26 @@ endmacro
 %character_record(Dog, DOG)
 
 ; ---- Stats and equipment ----------------------------------------------------------------------------
+; A character's stats record ($4A bytes; knowledge CharacterStats): the Boy's at $0A26, the Dog's right after it.
+; boy_load_weapon fills the Boy's look from the weapon in hand, dog_load_form the Dog's from its form.
+macro character_stats(name, at)
+    struct <name> <at>
+        skip $09
+        .palette: skip 2    ; its sprite palette, in bank $90
+        skip $27
+        .anims: skip $10    ; animation ids: stand, walk, run, the four attacks, knockback
+        .anims_end:
+        skip $06
+        .dodge: skip 2      ; the dodge animation
+        .end:
+    endstruct
+endmacro
+%character_stats(BoyStats, $0A26)
+%character_stats(DogStats, $0A70)
+assert DogStats.palette-BoyStats.palette == $4A && BoyStats.end-BoyStats.palette <= $4A-$09, "the stats records are $4A apart"
+SPRITE_PALETTES = $1278     ; a word per sprite slot: the palette load_sprite_palette loads into it (X = the slot's offset)
+SPRITE_SLOT_BOY = $0C       ; the Boy's offset in it (boy_load_weapon)
+SPRITE_SLOT_DOG = $0E       ; the Dog's (dog_load_form)
 BOY_EVADE = $0A3F           ; two of the Boy's stats, which the Atlas glitch overflows
 BOY_MAGIC_DEFENCE = $0A41
 DOG_EVADE = $0A89           ; the same of the Dog's (his stats lie $4A after the Boy's)
