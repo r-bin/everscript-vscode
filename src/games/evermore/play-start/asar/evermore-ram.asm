@@ -198,6 +198,7 @@ MONEY = $0AC6               ; 24 bits a currency: talons, jewels, gold coins, cr
 WEAPON_LEVELS = $0ADD       ; a word per weapon, by 2·weapon: the level in the high byte, its progress in the low one
 DOG_ATTACK_LEVEL = $0B07    ; the Dog's attack level as WEAPON_LEVELS: +2 a kill, stops at $0300 ($8F:97C0)
 ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, a byte each: 2·formula, RING_SLOT_EMPTY for none (SELECTED_ALCHEMY_*)
+ALCHEMY_RING_SLOTS = 9      ; its slots; only the alchemy menu (alchemy_menu_selection_loop) and a new game write them
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------
 ALCHEMY_KNOWN = $2258       ; formulas known: a bit each, Acid Rain first (ALCHEMY_KNOWN_FLAGS)

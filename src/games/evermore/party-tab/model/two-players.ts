@@ -12,7 +12,7 @@ import type { PartyAsm } from './rom';
 const BOY = 0x4e89, DOG = 0x4f37;
 
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
-export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, slots: 0xb000 } as const;
+export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, second: 0xae50, slots: 0xb000 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -46,6 +46,7 @@ const WAS: Readonly<Record<number, string>> = {
     0x8eae59: 'lda.w RING_FLAGS : bit.w #RING_OPEN : bne ring_menu_check_companion_toggle+$29',
     0x8ea766: 'lda.l RingItem.index,x : tax',
     0x8ea76e: 'bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01',
+    0x8cdf9c: 'jsl alchemy_menu_selection_loop',
 };
 
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
@@ -112,7 +113,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         why: 'A ring menu pauses the game and reads the pad words. Without this both pads would steer it.',
         hooks: [
             { words: { why: 'The routine that runs a ring menu the control code asked for; the game calls it from the two places that open one ($8E:E520, $8E:E53F).', when: 'A ring button was pressed and the menu opens (the game pauses).',
-                before: 'Pad 1 steered the menu.', after: 'Who asked for it steers it; the other pad is ignored until it closes. Then nobody acts again.' },
+                before: 'Pad 1 steered the menu.', after: "Who asked for it steers it; the other pad is ignored until it closes. Then nobody acts again. With OWN_ALCHEMY_RING the steering boy's alchemy ring is in ALCHEMY_RING while it is open." },
               sites: [[0x8ea091, [0xad, 0x06, 0x01, 0x89, 0x80, 0x00], 'ring_open', (c) => [...jml(c), ...nops(2)], 'OWN_RINGS']] },
         ],
     },
@@ -205,6 +206,17 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: 'Each boy has his own alchemy ring',
+        why: 'The game keeps one alchemy ring: the nine formulas put on it (ALCHEMY_RING). Only the alchemy menu changes it, in the ring '
+            + "(its Alchemy option, opened through ring_open) or at an alchemist (script opcode $63). While the second boy's player has either "
+            + "open, ALCHEMY_RING holds his ring; afterwards the first boy's again, so the game's save keeps the first boy's.",
+        hooks: [
+            { words: { why: "The alchemist script's call of the alchemy menu.", when: 'An alchemist lets the party put formulas on the ring.',
+                before: "The menu changed the one ring.", after: "It changes the ring of the boy whose player started the script." },
+              sites: [[0x8cdf9c, jsl(0x8db98f), 'alchemist_ring', jsl, 'OWN_ALCHEMY_RING']] },
+        ],
+    },
+    {
         title: 'Someone else than the Boy loots',
         why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
             + 'and hold the Boy still while the text shows. With a loot rule other than the game\'s, the looter is whoever the '
@@ -283,7 +295,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'OWN_ALCHEMY_RING'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -299,6 +311,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures (0: he swings the form's sword whatever the Boy holds)",
     SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
     SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
+    OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; the second boy's is not saved; 1 hook, and ring_open's (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
@@ -353,6 +366,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['SECOND_BOY_WEAPON', twoBoys && looksLikeBoy(two.forms)],
         // Other colours chosen for either boy stay theirs.
         ['SECOND_BOY_CASTS', twoBoys && looksLikeBoy(two.forms)],
+        ['OWN_ALCHEMY_RING', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ring')],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));

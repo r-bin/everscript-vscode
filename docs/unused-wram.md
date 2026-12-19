@@ -31,7 +31,7 @@ No test covers rooms, bosses or spells that nobody recorded.
   among them. Loading a save does not reset them either as far as we know, so a hack should set its values up itself after
   a load.
 - **Not reserved.** Two hacks that pick the same address break each other. Known users: FuSoYa's 2-player patch
-  (`$E6–$FF`), our door-walk test harness (`$25FA–25FF`), the Party tab's ROM (two players `$AE00–AE29`, `$AE3A–AE4F`, `$B000–B62B`; the Boy's body `$AE30–AE39`), Open Evermore grown sprite-block forward lookup tables (`$CE00–FFFD` when `sprite_blocks_16 > 4,854` or `sprite_blocks_8 > 6,265`), and the [door randomizer's plan](plans/door-randomizer.md),
+  (`$E6–$FF`), our door-walk test harness (`$25FA–25FF`), the Party tab's ROM (two players `$AE00–AE29`, `$AE3A–AE4F`, `$B000–B62B`, two boys' own copies `$AE50–AEFF`; the Boy's body `$AE30–AE39`), Open Evermore grown sprite-block forward lookup tables (`$CE00–FFFD` when `sprite_blocks_16 > 4,854` or `sprite_blocks_8 > 6,265`), and the [door randomizer's plan](plans/door-randomizer.md),
   which names the big range.
 
 ### How code reaches them
@@ -98,12 +98,12 @@ Tested in MesenCE with a patched ROM: a script wrote a word to `$7E:B000` (opcod
 | Debug log (script calls, damage rolls) as a ring buffer | big range | 16 bytes × 512 entries = 8 KB |
 | Anything that must survive power-off | save RAM, not here | about 4.9 KB behind the four slots are unused by vanilla |
 
-The multiplayer rows are built in another shape: the Party tab's two-player ROM uses `$AE00–AE29`, `$AE3A–AE4F` and `$B000–B62B`
+The multiplayer rows are built in another shape: the Party tab's two-player ROM uses `$AE00–AE29`, `$AE3A–AE4F`, `$AE50–AEFF` (two boys) and `$B000–B62B`
 ([two-player-mode.md](2p/two-player-mode.md)). The rest is not built. A suggested split of the big range, so that hacks can be combined (a proposal, nothing enforces it):
 
 | Range | Size | For |
 |---|---|---|
-| `$AE00–BDFF` | 4 KB | multiplayer (in use: `$AE00–AE4F`, `$B000–B62B`) |
+| `$AE00–BDFF` | 4 KB | multiplayer (in use: `$AE00–AEFF`, `$B000–B62B`) |
 | `$BE00–CDFF` | 4 KB | variables for scripts and the randomizer |
 | `$CE00–EDFF` | 8 KB | buffers with a short life (in use by Open Evermore when `sprite_blocks_16`/`_8` grow past vanilla: `$CE00+`) |
 | `$EE00–FFFD` | 4.5 KB | debugging, or spare (overflow for Open Evermore grown `sprite_blocks_8` lookup if combined > 8 KB; never touch `$FFFE`) |

@@ -2,8 +2,13 @@
 // (center), per-player settings (right), and build-notes popover. Pure string building with zero
 // inline prose and identical UI across rule sets. party-tab.dom.ts owns state, shared pickers, and events.
 
-import { ACTIONS, ACTS, BOY_FORM, BUTTONS, DOG_FORMS, oneBody, PARTNER_BUTTONS, PRESETS, presetOf, RINGS, RING_IDS, RULE_SETS, RULE_SET_IDS, VANILLA_DOG } from '../model/setup';
-import type { Action, Button, FormId, PartyRules, PartySetup, Ring } from '../model/setup';
+import { ACTIONS, ACTS, BOY_FORM, BUTTONS, DOG_FORMS, oneBody, OWN, PARTNER_BUTTONS, PRESETS, presetOf, RINGS, RING_IDS, RULE_SETS, RULE_SET_IDS, VANILLA_DOG } from '../model/setup';
+import type { Action, Button, FormId, Own, PartyRules, PartySetup, Ring } from '../model/setup';
+
+/** The two boys' splits: label and tooltip (docs/2p/two-boys.md). */
+const OWN_LABELS: Readonly<Record<Own, [string, string]>> = {
+    ring: ['Alchemy ring', "Each boy puts his own formulas on his alchemy ring (in the ring and at an alchemist); both know the same formulas. Only player 1's boy's ring is saved"],
+};
 import { assess } from '../model/assess';
 import type { Level, Note } from '../model/assess';
 import type { PartyForm, PartyIndex } from '../model/pictures';
@@ -142,6 +147,11 @@ export function rulesHtml(v: View): string {
             ['boy', 'Boy', "As in the game: on player 1's character, also while the AI walks it (a button that takes the camera turns this off)"],
             ['auto', 'Auto', "Follows the leader: player 2's character while player 1 has handed the own to the AI; stays where a scene or a load put it"],
         ], s.camera, 'data-pty-camera') +
+        (s.players > 1 && s.members.every((m) => m.role === 'boy')
+            ? `<div class="pty-rule"><span class="pty-label" title="What each boy has his own of; off: both share it, as the game's one Boy">Own</span><div class="pty-seg" role="group" aria-label="Own">` +
+              OWN.map((o) => `<button type="button" class="pty-seg-btn${s.own.includes(o) ? ' is-sel' : ''}" data-pty-own="${o}" data-key="own${o}" aria-pressed="${s.own.includes(o)}" title="${esc(OWN_LABELS[o][1])}">${esc(OWN_LABELS[o][0])}</button>`).join('') +
+              '</div></div>'
+            : '') +
         (hasCustomBoyBody
             ? ruleSegHtml('speed', 'Body speed', 'Movement speed when wearing another body', (Object.keys(SPEEDS) as Speed[]).map((k) => [k, SPEEDS[k][0], SPEEDS[k][1]]), speed, 'data-pty-speed')
             : '');

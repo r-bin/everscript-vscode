@@ -286,6 +286,19 @@ A cast leaves the ring through `sub_8EAD67`, which resets the stack, so the seco
 caster, as the game leaves it after any ring. Measured (v0.584.0): player 2's Heal puts the second boy in the cast pose (`ACT_CAST`
 on `$4F37`) and heals the Boy; player 1's still comes from the Boy; a formula chosen and not cast leaves the ring as it was.
 
+**Each boy's own alchemy ring** (`OWN_ALCHEMY_RING`, the Party tab's *Own: Alchemy ring*). The nine slots `$0AD2` (`ALCHEMY_RING`) are
+written only by the alchemy menu ($8D:B98F), which runs inside an open ring or from script opcode `$63`. While the second boy's player
+has either open, `$0AD2` holds his ring and `Second.ring` (`$7E:AE50`) the first boy's; then they swap back, so a save keeps the
+first boy's. His first use after a new game or a load copies the first boy's ring. The known formulas and their levels stay shared.
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `sub_8EAD67` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring | Swapped in before the ring builds its items, back after |
+| `$8C:DF9C` | An alchemist's script lets the party pick formulas (`jsl alchemy_menu_selection_loop`) | One ring | The ring of the boy whose player started the script |
+
+Measured (v0.585.0, party-play): player 2's first ring is a copy of the first boy's; what changes in it stays his; player 1's ring is
+untouched by it; after player 2's Heal cast the first boy's ring is back. Not played yet: an alchemist's menu (opcode `$63`) with two boys.
+
 **Where the loot rule sits.** Ingredients, gourds and the other containers end in three scripts in `$92:A44C–A4E0`. Each asks "is the
 active character the Boy?" once: the operand is fetched with the script pointer (`$82`) at `$92:A450`, `$92:A486` and `$92:A4B7`.
 The hook of *active* answers there by the rule, and by the truth everywhere else.

@@ -26,11 +26,12 @@ his player chooses (the caster word `$05A7` around the one formula call); his st
 | D | Own alchemy | Same swap, bigger block |
 | E | Dog **and** second boy at the same time | A third party character, hidden from scripts |
 
-## Split per boy, each a switch (owner's request, 2026-12-19; design, not built)
+## Split per boy, each a switch (owner's request, 2026-12-19)
 
 The owner asked for each of these on its own toggle: an own weapon in hand (the two boys can and must hold different ones),
 the same known formulas but an own alchemy ring (who opened the menu equips it), an own ingredient bag, own consumables.
-Each is a part of two-players.asm and a setting of the Party tab, off by default (shared, as now).
+Each is a part of two-players.asm and a setting of the Party tab (*Own*, shown with two boys and two players), off by default (shared, as now).
+Built in this order, one version each: alchemy ring (v0.585.0, `OWN_ALCHEMY_RING`), ingredients, consumables, weapon.
 
 | Toggle | The words that become per boy | Swapped in when | What else it needs |
 |---|---|---|---|
@@ -42,8 +43,10 @@ Each is a part of two-players.asm and a setting of the Party tab, off by default
 Each copy is a few dozen bytes (WRAM from [unused-wram.md](../unused-wram.md)); a swap is a block move, far under a frame. Saving: the
 second boy's copies go into the extra SRAM block of [Saving](#saving); without it a load gives him the first boy's.
 
-**Open questions for the owner.** May both boys hold the same weapon (the game has one of each), or must the second pick another?
-Does the second boy's weapon level count separately? Who pays when a script (not a ring) spends ingredients: whoever started it?
+**The owner's answers (2026-12-19).** The second boy must pick another weapon than the first holds (the game has one of each). His
+strikes hit with the weapon's power, through the Boy's damage path, and he has his own weapon levels (a second copy of
+`WEAPON_LEVELS`). A script that spends or gives ingredients or consumables uses the bag of whoever started it (`SLOT_CTX`); a script
+nobody started uses the first boy's.
 
 ## Own bag: swap it, don't duplicate the code
 

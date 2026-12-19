@@ -19,3 +19,5 @@ Read from the handler's code (direct calls only; data bank tracked, default `$7E
 - Reads WRAM: `$7E:0F3E`
 - Writes WRAM: `$7E:0106` PPU register shadows, copied to the PPU every NMI; `$7E:0B83`
 - Opcode table entry: `$8C:E983` (0x63)
+
+Its one call of the menu, `jsl $8D:B98F` at `$8C:DF9C`, is where the two-player patch's `OWN_ALCHEMY_RING` hooks (`alchemist_ring`): the menu edits the ring of the boy whose player started the script.

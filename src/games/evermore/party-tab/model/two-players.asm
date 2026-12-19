@@ -29,6 +29,7 @@
 ;;   SECOND_BOY_WEAPON  two boys: the second (in the Dog's records, with the Boy's pictures) holds the Boy's weapon
 ;;   SECOND_BOY_COLORS  with SECOND_BOY_WEAPON: he also wears its colours, when neither boy has other colours
 ;;   SECOND_BOY_CASTS   two boys: a formula is cast by the boy whose player steers the ring
+;;   OWN_ALCHEMY_RING   two boys: each has his own alchemy ring (which formulas sit on it); the known formulas stay shared
 ;; Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. The AI
 ;; buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's hands the Dog to the AI and takes it
 ;; back, a tap of player 1's does the same with the Boy; neither looks at the other player. Each acts when its button is the
@@ -51,7 +52,8 @@
 ; (stop_charging), the leader and the camera (the hand-overs), and the companion's waypoint and the waypoint pool
 ; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release). Parts write as well:
 ; SECOND_BOY_WEAPON the Dog's stats (DogStats.anims, DogStats.dodge; with SECOND_BOY_COLORS DogStats.palette, its word in
-; SPRITE_PALETTES and CGRAM through load_sprite_palette), SECOND_BOY_CASTS RING_CALLER (left on the caster after a cast).
+; SPRITE_PALETTES and CGRAM through load_sprite_palette), SECOND_BOY_CASTS RING_CALLER (left on the caster after a cast),
+; OWN_ALCHEMY_RING ALCHEMY_RING (the second boy's in it while his player's ring or alchemist menu is open, the first's otherwise).
 ; Two boys: the second's strikes keep the Dog's strength and level, and his formulas the shared levels and bag; a formula he
 ; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
@@ -70,6 +72,9 @@ assert !SECOND_BOY_WEAPON, "SECOND_BOY_COLORS needs SECOND_BOY_WEAPON"
 endif
 if !SECOND_BOY_CASTS
 assert !OWN_RINGS, "SECOND_BOY_CASTS needs OWN_RINGS: the caster is whoever steers the ring (Two.ctx)"
+endif
+if !OWN_ALCHEMY_RING
+assert !OWN_RINGS, "OWN_ALCHEMY_RING needs OWN_RINGS: the ring is the steering player's boy's (Two.ctx)"
 endif
 
 ; The game's words and values (PAD_HELD, RING_REQUESTS, the script slots, STEP_BOX, BOY, DOG, OTHER, the character
@@ -157,6 +162,33 @@ assert Field.end <= OUR_RAM_END, "Field runs past OUR_RAM_END"
 ; indexes it with no arithmetic; of the 1.5 KB that spans, only the 20 words at slot offsets are used.
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS
 assert SLOT_CTX+SCRIPT_RUN_LIST <= OUR_SLOT_RAM_END, "SLOT_CTX runs past OUR_SLOT_RAM_END"
+if !OWN_ALCHEMY_RING
+; Two boys: the second boy's own copies of what the game keeps once. Each copy is swapped with the game's while his
+; player uses it, so the game's place always holds the first boy's otherwise (and that is what a save keeps).
+struct Second SECOND_BOY_RAM
+    .ring: skip 9           ; the alchemy ring (ALCHEMY_RING_SLOTS; Asar takes no name here) of the boy whose ring is not in ALCHEMY_RING
+    .ring_in: skip 2        ; not 0: ALCHEMY_RING holds the second boy's ring, Second.ring the first's
+    .ring_set: skip 2       ; not 0: Second.ring holds a ring; 0 from the session start, so that his first use copies the
+                            ; first boy's (a new game's empty ring, a loaded save's ring)
+    .end:
+endstruct
+assert Second.end <= SECOND_BOY_RAM_END, "Second runs past SECOND_BOY_RAM_END"
+assert Second.ring_in-Second.ring == ALCHEMY_RING_SLOTS, "Second.ring holds one alchemy ring"
+
+; Calls a routine of ours (DB=7E, A and X free) from any widths and DB; keeps A, X, Y, DB and the flags.
+macro keeping_regs(routine)
+    php
+    rep #$30
+    pha
+    phx
+    %push_db(DB_WRAM)
+    jsr <routine>
+    plb
+    plx
+    pla
+    plp
+endmacro
+endif
 
 if !P2_STEP_ON
 JUMP = 32               ; pixels in one frame: a script moved it
@@ -750,8 +782,16 @@ ring_open_dog:
     lda.w Two.open_dog
 ring_opened:
     jsr set_ctx
+if !OWN_ALCHEMY_RING
+    phx                     ; the game's callers may pass X
+    jsr second_ring_in      ; the ring builds its alchemy ring from ALCHEMY_RING as it opens
+    plx
+endif
     plb
     jsl ring_open_game
+if !OWN_ALCHEMY_RING
+    %keeping_regs(second_ring_out) ; every way out (a cast too: sub_8EAD67 unwinds to the stack it saved) comes back here
+endif
     bra ctx_none
 ring_open_game:         ; the two instructions the hook took, then the game's routine goes on; its rtl comes back here
     lda.w SCREEN_BRIGHTNESS
@@ -831,7 +871,7 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS
+if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 ; Long reads: the operand hooks run with any data bank.
 actor:
@@ -982,7 +1022,7 @@ endif
 ; Two boys: the second one lives in the Dog's records with the Boy's pictures (DOG_BODY). He holds the Boy's weapon,
 ; and a formula is cast by the boy whose player chooses it.
 
-if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING
 assert (BOY_PICTURES>>16)+1 == BOY_PICTURES_END>>16, "dog_looks_like_boy tests two banks"
 ; Carry set: the Dog's place shows one of the Boy's pictures (BOY_PICTURES..BOY_PICTURES_END), so it is the second boy.
 ; Any DB; A is free.
@@ -1003,6 +1043,29 @@ looks_first_bank:
     rts
 looks_not:
     clc
+    rts
+endif
+
+if !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING
+; Carry set: the player who acts (`actor`) plays the second boy, and he is free (no script holds him, CHAR_NOT_FREE) and in
+; (no scene left him out, DOG_UNAVAILABLE). Otherwise the first boy's ring and casts stand, as in the game. Any DB; A is free.
+second_boy_steers:
+    jsr actor
+    cmp.w #DOG
+    bne steers_not
+    jsr dog_looks_like_boy  ; a real Dog has no formulas
+    bcc steers_done
+    lda.l WRAM+Dog.flags
+    and.w #CHAR_NOT_FREE
+    bne steers_not
+    lda.l WRAM+PARTY_UNAVAILABLE
+    and.w #DOG_UNAVAILABLE
+    bne steers_not
+    sec
+    rts
+steers_not:
+    clc
+steers_done:
     rts
 endif
 
@@ -1048,17 +1111,8 @@ second_boy_casts:
     sta.l WRAM+Two.caster_was
     cmp.w #BOY
     bne casts_kept      ; the Dog's own ring: no formulas
-    jsr actor
-    cmp.w #DOG
-    bne casts_kept
-    jsr dog_looks_like_boy  ; a real Dog never casts
+    jsr second_boy_steers
     bcc casts_kept
-    lda.l WRAM+Dog.flags
-    and.w #CHAR_NOT_FREE    ; not free (a script holds him): the Boy casts, as in the game
-    bne casts_kept
-    lda.l WRAM+PARTY_UNAVAILABLE
-    and.w #DOG_UNAVAILABLE  ; left out by a scene: the same
-    bne casts_kept
     lda.w #DOG
     sta.l WRAM+RING_CALLER
 casts_kept:
@@ -1081,6 +1135,69 @@ second_boy_kept:
     jml ring_alchemy_loop+$01
 kept_leaves:
     jml ring_alchemy_loop+$A7
+endif
+
+if !OWN_ALCHEMY_RING
+; Each boy has his own alchemy ring: which formulas sit on its nine slots (ALCHEMY_RING). The formulas both know
+; (ALCHEMY_KNOWN) and their levels stay shared. Only the alchemy menu writes the slots, inside an open ring (the ring's
+; Alchemy option) or from an alchemist's script (opcode $63); both run with Two.ctx on the player who opened them. While
+; the second boy's player has either open, ALCHEMY_RING holds his ring and Second.ring the first boy's; otherwise the
+; other way round, so a save keeps the first boy's (the second boy's is not saved: after a load he starts with a copy).
+
+; The second boy's ring into ALCHEMY_RING, when the player who acts steers him (second_boy_steers). DB=7E; A and X are free.
+; The ring stays whose it was at the open: X handing an open ring to the other player (PARTNER_STEERS) keeps it. Two boys'
+; rules never do that (X does nothing inside their rings, RING_FIELD_ONLY); a table changed to PARTNER_STEERS would.
+second_ring_in:
+    lda.w Second.ring_in
+    bne second_ring_done    ; already his
+    jsr second_boy_steers   ; the same test as his casts (SECOND_BOY_CASTS), so ring and caster agree
+    bcc second_ring_done
+    lda.w Second.ring_set
+    bne second_ring_swap
+    inc.w Second.ring_set   ; his first ring of this game: a copy of the first boy's, already in ALCHEMY_RING
+    inc.w Second.ring_in
+    ldx.w #ALCHEMY_RING_SLOTS-1
+    sep #$20
+second_ring_copy:
+    lda.w ALCHEMY_RING,x
+    sta.w Second.ring,x
+    dex
+    bpl second_ring_copy
+    rep #$20
+    rts
+second_ring_swap:
+    lda.w Second.ring_in
+    eor.w #1
+    sta.w Second.ring_in
+    ldx.w #ALCHEMY_RING_SLOTS-1
+    sep #$20
+second_ring_byte:
+    lda.w ALCHEMY_RING,x
+    xba
+    lda.w Second.ring,x
+    sta.w ALCHEMY_RING,x
+    xba
+    sta.w Second.ring,x
+    dex
+    bpl second_ring_byte
+    rep #$20
+second_ring_done:
+    rts
+
+; The first boy's back into ALCHEMY_RING, when the second boy's is there. DB=7E; A and X are free.
+second_ring_out:
+    lda.w Second.ring_in
+    bne second_ring_swap
+    rts
+
+; Replaces `jsl alchemy_menu_selection_loop` in the alchemist's script opcode ($63, $8C:DF9C): the menu edits the ring of
+; the boy whose player started the script (Two.ctx is the script's starter during its turn, OWN_SCRIPTS; without it, the
+; leader's). Any widths and DB; keeps A, X, Y, DB and the flags on both sides of the menu.
+alchemist_ring:
+    %keeping_regs(second_ring_in)
+    jsl alchemy_menu_selection_loop
+    %keeping_regs(second_ring_out)
+    rtl
 endif
 
 if !LOOT
@@ -1611,6 +1728,10 @@ session_alone:
     stz.w Field.ai1
 if !OWN_SCRIPTS
     stz.w Two.scene_lead
+endif
+if !OWN_ALCHEMY_RING
+    stz.w Second.ring_in    ; no ring is open
+    stz.w Second.ring_set   ; his first use takes the first boy's ring of this game
 endif
     plb
     pla

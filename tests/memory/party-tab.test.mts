@@ -290,8 +290,19 @@ async function main(): Promise<void> {
         });
 
         await test('light theme and narrow blurred overlay mode: nothing wider than the page', async () => {
-            const { page, errors, shot } = await open('light', true);
+            const { page, errors, shot, saved, pump } = await open('light', true);
             await shot('party-light');
+            // Two boys: the Own row appears, each split a toggle, off by default.
+            assert.strictEqual(await page.locator('[data-pty-own]').count(), 0, 'no Own row with a Dog');
+            await page.locator('#pty-preset').selectOption('boys');
+            await pump();
+            const ownRing = page.locator('[data-pty-own="ring"]');
+            assert.strictEqual(await ownRing.getAttribute('aria-pressed'), 'false', 'shared by default');
+            await ownRing.click();
+            await pump();
+            assert.strictEqual(await page.locator('[data-pty-own="ring"]').getAttribute('aria-pressed'), 'true');
+            assert.deepStrictEqual((saved[0] as { own: string[] }).own, ['ring']);
+            await shot('party-light-two-boys');
             await page.setViewportSize({ width: 760, height: 900 });
             await page.waitForTimeout(80);
             await shot('party-light-narrow');

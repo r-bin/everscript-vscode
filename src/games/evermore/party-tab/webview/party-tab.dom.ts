@@ -9,7 +9,7 @@ import { renderCharacterPicker } from '../../../../core/webview/ui/character-pic
 import type { CharacterFilter, CharacterItem } from '../../../../core/webview/ui/character-picker';
 import { renderIndexedSprite, renderPalettePicker } from '../../../../core/webview/ui/palette-picker.dom';
 import type { PaletteItem } from '../../../../core/webview/ui/palette-picker';
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, oneBody, PRESETS, readSetup, ringsFor, setMemberForm, settledRuleSet, TAB_PLAYERS, VANILLA_DOG, withBoyOneBody, withRuleSet, withSelect } from '../model/setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, oneBody, OWN, PRESETS, readSetup, ringsFor, setMemberForm, settledRuleSet, TAB_PLAYERS, VANILLA_DOG, withBoyOneBody, withRuleSet, withSelect } from '../model/setup';
 import type { Action, Button, PartyRules, Ring, Role, RuleSet } from '../model/setup';
 import { boardHtml, esc, formOf, infoPopHtml, leftOut, notesOf, rulesHtml, sideHtml, stageHtml, usesBoyColors } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
@@ -314,6 +314,11 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             changed();
         } else if (d.ptyCamera) { v.setup.camera = d.ptyCamera === 'auto' ? 'auto' : 'boy'; changed(); }
         else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
+        else if (d.ptyOwn) {
+            const o = d.ptyOwn, own = v.setup.own as string[];
+            v.setup.own = OWN.filter((x) => (x === o ? !own.includes(x) : own.includes(x)));
+            changed();
+        }
         else if (d.ptyOneBody) { v.setup = withBoyOneBody(v.setup, d.ptyOneBody === 'on', v.act); changed(); }
         else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed !== 'boy'; v.setup.bodyRuns = d.ptySpeed !== 'walk'; changed(); }
         else if (d.ptyMember) {
@@ -374,6 +379,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             next.bodyRuns = was.bodyRuns;
             next.boyColors = was.boyColors;
             next.dogColors = was.dogColors;
+            next.own = was.own;
             next.members.forEach((m, i) => { m.buttons = { ...was.members[i].buttons }; });
             v.setup = next;
             changed();

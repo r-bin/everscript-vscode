@@ -552,8 +552,8 @@ function twoPlayers({ core, word, start }: Deck): void {
         poke(0x2441, w); run(30);
         assert.deepStrictEqual(arms(0x0a70), arms(0x0a26), `weapon ${w}: the second boy's animations and colours are the Boy's`);
     }
-    const castBy = (player: number) => {
-        start(preset('boys'), 1);
+    const castBy = (player: number, setup: object = preset('boys')) => {
+        start(setup, 1);
         join();
         poke(BOY + 0x1a, 232); poke(BOY + 0x1c, 300); poke(DOG + 0x1a, 272); poke(DOG + 0x1c, 300); run(60);
         for (const e of [BOY, DOG]) poke(e + 0x10, word(0x7e0010 + e) & ~2);
@@ -572,6 +572,35 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual(castBy(2), [2, DOG, true], "player 2's Heal: the second boy casts it, on the Boy");
     assert.deepStrictEqual(castBy(1), [1, BOY, true], "player 1's: the Boy casts it");
     console.log('  ✓ two players: two boys, one weapon, each casts his own');
+
+    // Each boy's own alchemy ring (OWN_ALCHEMY_RING, struct Second at $7E:AE50: .ring 9 bytes, .ring_in +$09). The menu that
+    // edits the ring is stood in for by writing ALCHEMY_RING while player 2's ring is open.
+    const ALCH = 0x7e0ad2, SECOND_RING = 0x7eae50, RING_IN = 0x7eae59;
+    const slots = (at: number) => Array.from({ length: 9 }, (_, i) => core.readMemory(at + i));
+    const ownRing = { ...preset('boys'), own: ['ring'] };
+    const toggle = (player: number, open: boolean) => {
+        run(5, player === 1 ? MASK.y : 0, player === 2 ? MASK.y : 0);
+        run(80);
+        assert.strictEqual(word(CTX), open ? 2 * player : 0, `player ${player}'s ring ${open ? 'opens' : 'closes'}`);
+    };
+    start(ownRing, 1);
+    join();
+    const first = slots(ALCH);
+    toggle(2, true);
+    assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH)], [1, first], "player 2's first ring: his own, a copy of the first boy's");
+    const his = [...first]; his[0] = 0xff;
+    core._writeMemory(ALCH, 0xff);
+    toggle(2, false);
+    assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH), slots(SECOND_RING)], [0, first, his], "closed: the first boy's back, the second's kept");
+    toggle(1, true);
+    assert.deepStrictEqual(slots(ALCH), first, "player 1's ring is the first boy's");
+    toggle(1, false);
+    toggle(2, true);
+    assert.deepStrictEqual(slots(ALCH), his, "player 2's again: the second boy's as he left it");
+    toggle(2, false);
+    assert.deepStrictEqual(castBy(2, ownRing), [2, DOG, true], "with own rings, player 2's Heal: the second boy casts it");
+    assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH)], [0, slots(SECOND_RING)], 'a cast leaves the ring through sub_8EAD67: the first boy\'s ring is back');
+    console.log('  ✓ two players: two boys, each his own alchemy ring');
 }
 await main();
 process.exit(0);

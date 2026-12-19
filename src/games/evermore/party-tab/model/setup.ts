@@ -148,7 +148,13 @@ export interface PartySetup {
     dogColors: (number[] | null)[];
     /** A Boy wears one body in every act (on by default); off, each act has its own, as the Dog's. */
     boyOneBody: boolean;
+    /** With two boys: what each boy has his own of (`OWN`); none: they share it, as the game's one Boy has it. */
+    own: Own[];
 }
+
+/** What two boys may each have their own of (docs/2p/two-boys.md, "Split per boy"), in the order they were built. */
+export const OWN = ['ring'] as const;
+export type Own = typeof OWN[number];
 
 export const MAX_PLAYERS = 2;
 export const TAB_PLAYERS = 2;
@@ -205,6 +211,8 @@ const bare = (players: number, second: Member = member('dog', 1)): PartySetup =>
     boyColors: null,
     dogColors: emptyDogColors(),
     boyOneBody: true,
+    own: [],
+
 });
 
 /** The game as it is: one player, the AI plays the partner. Builds the vanilla ROM byte for byte. */
@@ -234,6 +242,8 @@ const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySet
     bodyRuns: true,
     boyColors: null,
     dogColors: emptyDogColors(),
+    own: [],
+
 });
 
 const signature = (s: PartySetup): string => JSON.stringify({
@@ -255,6 +265,7 @@ const signature = (s: PartySetup): string => JSON.stringify({
     bodyRuns: s.bodyRuns,
     boyColors: s.boyColors,
     dogColors: s.dogColors,
+    own: s.own,
 });
 
 const VANILLA_SIG = signature(resetForSet('vanilla', TAB_PLAYERS));
@@ -373,6 +384,7 @@ export function readSetup(raw: unknown): PartySetup {
         bodyRuns: r.bodyRuns !== false,
         boyColors: colors,
         dogColors,
+        own: OWN.filter((o) => Array.isArray(r.own) && (r.own as unknown[]).includes(o)),
         members: [readMember(base.members[0], 0), readMember(base.members[1], 1)],
     };
     out.ruleSet = settledRuleSet(out);

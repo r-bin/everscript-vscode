@@ -62,7 +62,7 @@ Dog hurts by touch; only a build whose Dog has a creature's body gets that chang
 | Player 1's buttons | The two configuration tables and the masks inside the input code (`BUTTON_AT`) |
 | Locked rings | Their place in `RING_FLOWS` becomes the empty debug ring; with none left the ring button's mask is 0 |
 | Two players | Up to 2.4 KB in the same empty ROM and 26 hooks; only the parts the setup uses (Vanilla: the core and six switches, 24 hooks; [two-player-mode.md](../../../../docs/2p/two-player-mode.md#only-the-code-a-setup-uses)). Until player 2 presses Start it plays as before; with one player in the setup none of it is written |
-| A second boy | The Boy's record and colors in the Dog's forms; stats, strength and sniffing stay the Dog's. With two players he holds the Boy's weapon and casts the formulas his player chooses (`SECOND_BOY_WEAPON`, `SECOND_BOY_CASTS`) |
+| A second boy | The Boy's record and colors in the Dog's forms; stats, strength and sniffing stay the Dog's. With two players he holds the Boy's weapon and casts the formulas his player chooses (`SECOND_BOY_WEAPON`, `SECOND_BOY_CASTS`); *Own* gives him his own copy of what the Boy keeps once, each a toggle: alchemy ring (`OWN_ALCHEMY_RING`), more in [two-boys.md](../../../../docs/2p/two-boys.md) |
 
 Left out: players 3 and 4, Tar Skull and Salabog as the Boy (they are drawn in segments), the small portrait of another body, more rings for the Dog, Equipment or Call Beads locked
 alone, the recast action. Every character record was played as the Act 1 Dog in the bundled core (v0.552.0):
