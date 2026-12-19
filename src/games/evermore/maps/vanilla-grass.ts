@@ -11,6 +11,12 @@ import { metatileIndex } from './metatiles';
 export const GRASS_UNCUT = 1;
 export const GRASS_CUT = 2;
 
+/** Separate uncut and cut cell placements for one graphic in cuttable grass records. */
+export interface GrassCounts {
+    uncut: number;
+    cut: number;
+}
+
 /**
  * A graphic that appears when grass is cut. `uses` is how many cells hold
  * the uncut metatile — how often vanilla would show it once they are cut.
@@ -43,6 +49,7 @@ export function noteGrass(
     blankCanopy: number,
     into: Map<number, number>,
     grassCells?: Map<number, number>,
+    grassCounts?: Map<number, GrassCounts>,
 ): GrassReveal[] {
     const records = room.cuttableGrass.table.records;
     if (!records.length) return [];
@@ -59,6 +66,8 @@ export function noteGrass(
         ([[0, layer1], [1, layer2]] as const).forEach(([layer, words]) => {
             if (new Set(chain.map((i) => words[i])).size < 2) return; // this layer never changes
             const seenG = new Set<number>();
+            const seenUncut = new Set<number>();
+            const seenCut = new Set<number>();
             chain.forEach((i, k) => {
                 if (layer === 0 && words[i] === blankCanopy) return;
                 const g = graphicOf(words[i] || 0);
@@ -67,6 +76,19 @@ export function noteGrass(
                 if (grassCells && cells && !seenG.has(g)) {
                     seenG.add(g);
                     grassCells.set(g, (grassCells.get(g) || 0) + cells);
+                }
+                if (grassCounts && cells) {
+                    if (k === 0 && !seenUncut.has(g)) {
+                        seenUncut.add(g);
+                        const c = grassCounts.get(g) || { uncut: 0, cut: 0 };
+                        c.uncut += cells;
+                        grassCounts.set(g, c);
+                    } else if (k > 0 && !seenCut.has(g)) {
+                        seenCut.add(g);
+                        const c = grassCounts.get(g) || { uncut: 0, cut: 0 };
+                        c.cut += cells;
+                        grassCounts.set(g, c);
+                    }
                 }
                 if (k > 0 && cells) reveals.push({ graphic: g, word: words[i], layer, uses: cells, collision: collision[i] });
             });

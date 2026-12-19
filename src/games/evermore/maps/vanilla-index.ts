@@ -15,7 +15,7 @@ import {
     DirectionalAdjacency, DirectionalTally, ResolvedCell,
     newDirectionalTally, walkResolvedGrid, compactDirectional,
 } from './vanilla-adjacency';
-import { noteGrass } from './vanilla-grass';
+import { GrassCounts, noteGrass } from './vanilla-grass';
 import { StairsTally, noteStairsCell, compactStairs } from './vanilla-stairs';
 import { Animation, AnimationIndex, noteAnimations, compactAnimations } from './vanilla-animation';
 import { TileWordStats, noteWordStats, noteObjectStateGraphics } from './vanilla-tile-stats';
@@ -88,6 +88,8 @@ export interface VanillaIndex {
     objectCells: Map<number, number>;
     /** Graphic id -> cell count participating in Section 4 cuttable grass swaps. */
     grassCells: Map<number, number>;
+    /** Graphic id -> separate uncut and cut cell counts from Section 4 grass swaps. */
+    grassCounts: Map<number, GrassCounts>;
     /** Graphic id -> tilemap word mirror & priority bit 13 tallies. */
     wordStats: Map<number, TileWordStats>;
     /** Graphic id -> most frequent vanilla metatile partner combinations (up to 7 entries). */
@@ -166,6 +168,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
     const canopyCollCounts = new Map<number, Map<number, number>>(); // canopy graphic -> collision
     const grass = new Map<number, number>();
     const grassCells = new Map<number, number>();
+    const grassCounts = new Map<number, GrassCounts>();
     const objectCells = new Map<number, number>();
     const wordStats = new Map<number, TileWordStats>();
     const stairs: StairsTally = new Map();
@@ -271,7 +274,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
         // What cutting grass reveals is never placed, so it is counted here —
         // by the cells that would show it — or no family would list it.
         const graphicOf = (w: number): number | undefined => tileIds[charIndexToSlot(w & 0x3ff)];
-        for (const r of noteGrass(room, graphicOf, blankCanopy, grass, grassCells)) {
+        for (const r of noteGrass(room, graphicOf, blankCanopy, grass, grassCells, grassCounts)) {
             const fam = fams[((r.word >> 10) & 0x07) - 1];
             if (fam === undefined) continue;
             tally(famCounts, r.graphic, fam, r.uses);
@@ -333,6 +336,7 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
         canopyCollisions: rank(canopyCollCounts),
         grass,
         grassCells,
+        grassCounts,
         objectCells,
         wordStats,
         stairs: compactStairs(stairs),

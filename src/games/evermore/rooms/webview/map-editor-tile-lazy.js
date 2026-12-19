@@ -112,27 +112,51 @@ function tileTipCollRow(sheet, slot, layer) {
     + '<div class="rg-tt-coll-row">' + items + '</div></div>';
 }
 
-function tileTipStatGroup(title, pairs, fmt) {
-  if (!pairs || !pairs.length) return '';
-  var items = pairs.map(function (p) {
-    var info = fmt(p[0]);
-    return '<div class="rg-tt-coll-item" title="' + escH(info.lbl + ' ' + p[1] + '%') + '">'
-      + '<span class="rg-tt-ico ' + info.cls + '" aria-label="' + escH(info.lbl) + '">' + info.txt + '</span>'
-      + '<span class="rg-tt-coll-pct">' + p[1] + '%</span></div>';
+function tileTipSlotGrid(title, slots, pairs, fmt) {
+  var map = {};
+  if (pairs) for (var i = 0; i < pairs.length; i++) map[pairs[i][0]] = pairs[i][1];
+  var items = slots.map(function (code) {
+    var pct = map[code] || 0;
+    var info = fmt(code);
+    var off = pct <= 0;
+    return '<div class="rg-tt-coll-item' + (off ? ' rg-tt-slot-off' : '') + '" title="' + escH(info.lbl + (off ? ' (unused)' : ' ' + pct + '%')) + '">'
+      + '<span class="rg-tt-ico ' + (off ? '' : info.cls) + '" aria-label="' + escH(info.lbl) + '">' + info.txt + '</span>'
+      + '<span class="rg-tt-coll-pct">' + (off ? '·' : pct + '%') + '</span></div>';
   }).join('');
   return '<div class="rg-tt-sec rg-tt-metric"><div class="rg-tt-sec-h">' + title + '</div>'
-    + '<div class="rg-tt-stat-row">' + items + '</div></div>';
+    + '<div class="rg-tt-slot-grid rg-tt-cols-' + slots.length + '">' + items + '</div></div>';
 }
 
-function tileTipFlipSvg(code) {
-  if (code === 0) return '—';
-  var s = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
-  if (code === 1) return s + '<path d="M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3"/></svg>';
-  if (code === 2) return s + '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3"/></svg>';
-  return s + '<path d="M3 13L13 3M8 3h5v5M3 8v5h5"/></svg>';
+function tileTipMirrorSvg(code, ariaLabel) {
+  var cls = 'rg-tt-mirror-box' + (code === 0 ? ' rg-tt-mirror-none' : '');
+  var d = code === 0 ? ' stroke-dasharray="2.5 2"/>' : '/>';
+  var b = code === 0 ? '<line x1="5" y1="8" x2="11" y2="8" stroke="currentColor" stroke-opacity=".55" stroke-width="1.4" stroke-linecap="round"/>'
+    : code === 1 ? '<line x1="8" y1="2.2" x2="8" y2="13.8" stroke="currentColor" stroke-opacity=".5" stroke-width="1" stroke-dasharray="1.8 1.5"/><polygon points="6.2,4.5 2.8,8 6.2,11.5" fill="currentColor" fill-opacity=".75"/><polygon points="9.8,4.5 13.2,8 9.8,11.5" fill="currentColor" fill-opacity=".75"/>'
+    : code === 2 ? '<line x1="2.2" y1="8" x2="13.8" y2="8" stroke="currentColor" stroke-opacity=".5" stroke-width="1" stroke-dasharray="1.8 1.5"/><polygon points="4.5,6.2 8,2.8 11.5,6.2" fill="currentColor" fill-opacity=".75"/><polygon points="4.5,9.8 8,13.2 11.5,9.8" fill="currentColor" fill-opacity=".75"/>'
+    : '<line x1="8" y1="3" x2="8" y2="13" stroke="currentColor" stroke-opacity=".4" stroke-width=".9"/><line x1="3" y1="8" x2="13" y2="8" stroke="currentColor" stroke-opacity=".4" stroke-width=".9"/><polygon points="6,4.8 3.2,8 6,11.2" fill="currentColor" fill-opacity=".75"/><polygon points="10,4.8 12.8,8 10,11.2" fill="currentColor" fill-opacity=".75"/><polygon points="5.2,5.6 8,2.9 10.8,5.6" fill="currentColor" fill-opacity=".75"/><polygon points="5.2,10.4 8,13.1 10.8,10.4" fill="currentColor" fill-opacity=".75"/>';
+  return '<svg class="' + cls + '" viewBox="0 0 16 16" aria-label="' + escH(ariaLabel) + '"><rect x="1" y="1" width="14" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"' + d + b + '</svg>';
 }
 
-function tileTipMetricsHtml(sheet, slot) {
+function tileTipMirrorRow(sheet, slot) {
+  var st = sheet.tileStats && sheet.tileStats[slot[2]];
+  var dist = st && st.flip && st.flip.length ? st.flip : null;
+  var items = dist
+    ? dist.map(function (p) {
+      var lbl = p[0] === 1 ? 'H-flip' : p[0] === 2 ? 'V-flip' : p[0] === 3 ? 'HV-flip' : 'normal';
+      return '<div class="rg-tt-coll-item" title="' + escH(lbl + ' ' + p[1] + '%') + '">'
+        + tileTipMirrorSvg(p[0], lbl + ' ' + p[1] + '%') + '<span class="rg-tt-coll-pct">' + p[1] + '%</span></div>';
+    }).join('')
+    : '<div class="rg-tt-coll-item">' + tileTipMirrorSvg(0, 'no mirror data') + '<span class="rg-tt-coll-pct">—</span></div>';
+  return '<div class="rg-tt-sec"><div class="rg-tt-sec-h">Mirror</div><div class="rg-tt-coll-row">' + items + '</div></div>';
+}
+
+function tileTipCutSvg(kind) {
+  var s = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  if (kind === 1) return s + '<path d="M3 13h10M5 13c0-4-1.5-7-2.5-9M8 13V4M11 13c0-4 1.5-7 2.5-9"/></svg>';
+  return s + '<path d="M3 13h10M5 13v-3M8 13v-2.5M11 13v-3M3.5 7.5l9-4"/></svg>';
+}
+
+function tileTipBinaryRowHtml(sheet, slot, catFlags) {
   var st = sheet.tileStats && sheet.tileStats[slot[2]];
   var lay = st && st.lay && st.lay.length ? st.lay : null;
   if (!lay) {
@@ -141,22 +165,37 @@ function tileTipMetricsHtml(sheet, slot) {
       lay = [];
       if (c > 0) lay.push([0, Math.round((c * 100) / tot)]);
       if (t > 0) lay.push([1, Math.round((t * 100) / tot)]);
-      lay.sort(function (a, b) { return b[1] - a[1] || a[0] - b[0]; });
-      lay = lay.filter(function (p) { return p[1] > 0; });
     }
   }
-  var layHtml = tileTipStatGroup('Layer', lay, function (k) {
-    return k === 0 ? { txt: 'FG', cls: 'rg-tt-ico-fg', lbl: 'FG' } : { txt: 'BG', cls: 'rg-tt-ico-bg', lbl: 'BG' };
-  });
-  var flipHtml = tileTipStatGroup('Mirror', st && st.flip, function (k) {
-    var lbl = k === 1 ? 'H-flip' : k === 2 ? 'V-flip' : k === 3 ? 'HV-flip' : 'normal';
-    return { txt: tileTipFlipSvg(k), cls: k === 0 ? 'rg-tt-ico-norm' : 'rg-tt-ico-flip', lbl: lbl };
-  });
-  var priHtml = tileTipStatGroup('Priority', st && st.pri, function (k) {
-    return k === 1 ? { txt: 'P1', cls: 'rg-tt-ico-p1', lbl: 'priority 1' } : { txt: 'P0', cls: 'rg-tt-ico-p0', lbl: 'priority 0' };
-  });
-  var inner = layHtml + flipHtml + priHtml;
-  return inner ? '<div class="rg-tt-metrics">' + inner + '</div>' : '';
+  var pri = st && st.pri && st.pri.length ? st.pri : (catFlags & 8 ? [[1, 100]] : null);
+  return '<div class="rg-tt-row-2col">'
+    + tileTipSlotGrid('Layer', [0, 1], lay, function (k) {
+      return k === 0 ? { txt: 'FG', cls: 'rg-tt-ico-fg', lbl: 'FG (Layer 1)' } : { txt: 'BG', cls: 'rg-tt-ico-bg', lbl: 'BG (Layer 2)' };
+    })
+    + tileTipSlotGrid('Priority', [1, 0], pri, function (k) {
+      return k === 1 ? { txt: 'P1', cls: 'rg-tt-ico-p1', lbl: 'priority 1' } : { txt: 'P0', cls: 'rg-tt-ico-p0', lbl: 'priority 0' };
+    }) + '</div>';
+}
+
+function tileTipStateRowHtml(sheet, slot) {
+  var st = sheet.tileStats && sheet.tileStats[slot[2]], sp = slot[16] & 0x0f;
+  var trig = st && st.trig && st.trig.length ? st.trig
+    : ((sp & 4 ? [[1, 100]] : []).concat(sp & 8 ? [[2, 100]] : []));
+  if (!trig.length && slot[3] > 0) trig = [[0, 100]];
+  var cut = st && st.cut && st.cut.length ? st.cut
+    : slot[10] === 1 ? [[1, 100]] : slot[10] === 2 ? [[2, 100]]
+    : slot[10] === 3 ? [[1, 50], [2, 50]] : (slot[3] > 0 ? [[0, 100]] : []);
+  return '<div class="rg-tt-row-2col">'
+    + tileTipSlotGrid('Trigger', [0, 1, 2], trig, function (k) {
+      return k === 1 ? { txt: 'B', cls: 'rg-tt-ico-trig-b', lbl: 'B-trigger' }
+        : k === 2 ? { txt: 'S', cls: 'rg-tt-ico-trig-s', lbl: 'Step-on trigger' }
+        : { txt: '—', cls: 'rg-tt-ico-none', lbl: 'no trigger' };
+    })
+    + tileTipSlotGrid('Cuttable', [0, 1, 2], cut, function (k) {
+      return k === 1 ? { txt: tileTipCutSvg(1), cls: 'rg-tt-ico-cut-uncut', lbl: 'uncut state' }
+        : k === 2 ? { txt: tileTipCutSvg(2), cls: 'rg-tt-ico-cut-done', lbl: 'cut state' }
+        : { txt: '—', cls: 'rg-tt-ico-none', lbl: 'not cuttable' };
+    }) + '</div>';
 }
 
 function tileTipTagsHtml(sheet, slot, catFlags) {
@@ -165,13 +204,9 @@ function tileTipTagsHtml(sheet, slot, catFlags) {
   var items = [];
   var push = function (pct, html) { items.push({ pct: pct, idx: items.length, html: html }); };
   var fmtTag = function (k, pct, sub) {
-    if (k === 'cuttable') return '<span class="rg-tt-pill">' + (sub === 'cut' ? 'Cut ' : 'Cuttable ') + pct + '%</span>';
     if (k === 'drift') return '<span class="rg-tt-pill rg-tt-drift">Drift' + (sub ? ' ' + sub : '') + ' ' + pct + '%</span>';
-    if (k === 'btrig') return '<span class="rg-tt-pill rg-tt-btrig">B-trigger ' + pct + '%</span>';
-    if (k === 'stepon') return '<span class="rg-tt-pill rg-tt-stepon">Step-on ' + pct + '%</span>';
     if (k === 'deflect') return '<span class="rg-tt-pill">Deflect ' + pct + '%</span>';
-    if (k === 'stairs') return '<span class="rg-tt-pill">Stairs' + (sub ? ' ' + sub : '') + ' ' + pct + '%</span>';
-    if (k === 'canopy') return '<span class="rg-tt-pill rg-tt-lay-front">Canopy ' + pct + '%</span>';
+    if (k === 'canopy') return '<span class="rg-tt-pill rg-tt-lay-front" title="Parallax canopy (Layer 1 in parallax screens)">Canopy ' + pct + '%</span>';
     if (k === 'dual') return '<span class="rg-tt-pill">2-layer ' + pct + '%</span>';
     if (k === 'object') return '<span class="rg-tt-pill">Object ' + pct + '%</span>';
     return '';
@@ -183,16 +218,13 @@ function tileTipTagsHtml(sheet, slot, catFlags) {
       if (h) push(tg[1], h);
     }
   } else {
-    if (slot[10]) push(100, '<span class="rg-tt-pill">' + (slot[10] === 2 ? 'Cut' : slot[10] === 1 ? 'Cuttable' : 'Cut±') + '</span>');
     var sp = slot[16] & 0x0f;
     if (sp & 1) {
       var dArr = { 8: '↑', 9: '↗', 10: '→', 11: '↘', 12: '↖', 13: '←', 14: '↙', 15: '↓' }[(slot[16] >> 4) & 0x0f] || '';
       push(100, '<span class="rg-tt-pill rg-tt-drift">Drift' + (dArr ? ' ' + dArr : '') + '</span>');
     }
     if (sp & 2) push(100, '<span class="rg-tt-pill">Deflect</span>');
-    if (sp & 4) push(100, '<span class="rg-tt-pill rg-tt-btrig">B-trigger</span>');
-    if (sp & 8) push(100, '<span class="rg-tt-pill rg-tt-stepon">Step-on</span>');
-    if (catFlags & 2) push(100, '<span class="rg-tt-pill rg-tt-lay-front">Canopy</span>');
+    if (catFlags & 2) push(100, '<span class="rg-tt-pill rg-tt-lay-front" title="Parallax canopy (Layer 1 in parallax screens)">Canopy</span>');
     if (catFlags & 4) push(100, '<span class="rg-tt-pill">2-layer</span>');
   }
   if (slot[13] === 1 || slot[13] === 2) {
@@ -232,8 +264,10 @@ function tileTipBuildHtml(sheet, slot) {
   return '<div class="rg-tt-thumb"><i class="rg-tt-art"></i></div>'
     + '<div class="rg-tt-info">'
     + '<div class="rg-tt-head"><b class="rg-tt-id">#' + id + '</b><span class="rg-tt-cnt">' + escH(count) + '</span></div>'
+    + tileTipBinaryRowHtml(sheet, slot, catFlags)
     + tileTipCollRow(sheet, slot, layer)
-    + tileTipMetricsHtml(sheet, slot)
+    + tileTipMirrorRow(sheet, slot)
+    + tileTipStateRowHtml(sheet, slot)
     + tileTipTagsHtml(sheet, slot, catFlags)
     + tileTipCombosHtml(sheet, slot)
     + '</div>';

@@ -1692,7 +1692,17 @@ async function main() {
                         lay: [[1, 85], [0, 15]],
                         flip: [[0, 80], [1, 16], [2, 4]],
                         pri: [[0, 75], [1, 25]],
-                        tags: [['cuttable', 100, 'uncut'], ['drift', 85, '→'], ['btrig', 80], ['stepon', 40]],
+                        trig: [[0, 40], [1, 40], [2, 20]],
+                        cut: [[0, 43], [1, 57]],
+                        tags: [['object', 12], ['deflect', 8], ['canopy', 100]],
+                    },
+                    511: {
+                        lay: [[1, 100]],
+                        flip: [[0, 100]],
+                        pri: [[0, 100]],
+                        trig: [[0, 100]],
+                        cut: [[0, 100]],
+                        tags: [],
                     },
                 },
             },
@@ -1706,11 +1716,22 @@ async function main() {
         const selectedInPlace = !!scrollerAfter.querySelector('[data-fam-tile="510"].sel');
         tileTipShow(scrollerAfter.querySelector('[data-fam-tile="510"]'));
         const tip = document.getElementById('rg-tile-tip');
-        const collItems = [...tip.querySelectorAll('.rg-tt-coll-row .rg-tt-coll-item')].map((n) => n.textContent.trim());
-        const metricHeads = [...tip.querySelectorAll('.rg-tt-metric .rg-tt-sec-h')].map((n) => n.textContent.trim());
+        const secHeads = [...tip.querySelectorAll('.rg-tt-sec-h')].map((n) => n.textContent.trim());
+        const collItems = [...tip.querySelectorAll('.rg-tt-sec')][2]
+            ? [...[...tip.querySelectorAll('.rg-tt-sec')][2].querySelectorAll('.rg-tt-coll-item')].map((n) => n.textContent.trim()) : [];
+        const mirrorSvgs = tip.querySelectorAll('.rg-tt-mirror-box').length;
+        const mirrorTinted = [...tip.querySelectorAll('.rg-tt-mirror-box')].some((el) => !!el.style.color);
+        const trigSlots = [...tip.querySelectorAll('.rg-tt-sec')][4]
+            ? [...tip.querySelectorAll('.rg-tt-sec')][4].querySelectorAll('.rg-tt-coll-item').length : 0;
+        const cutSlots = [...tip.querySelectorAll('.rg-tt-sec')][5]
+            ? [...tip.querySelectorAll('.rg-tt-sec')][5].querySelectorAll('.rg-tt-coll-item').length : 0;
         const tagTexts = [...tip.querySelectorAll('.rg-tt-tags .rg-tt-pill')].map((n) => n.textContent.trim());
         const noSolidWord = !/\bSolid\b/i.test(tip.textContent);
         const comboArt = tip.querySelectorAll('.rg-tt-combo.has-art').length;
+        const row1H510 = tip.querySelectorAll('.rg-tt-row-2col')[0].getBoundingClientRect().height;
+        tileTipShow(scrollerAfter.querySelector('[data-fam-tile="511"]'));
+        const row1H511 = tip.querySelectorAll('.rg-tt-row-2col')[0].getBoundingClientRect().height;
+        const off511 = tip.querySelectorAll('.rg-tt-slot-off').length;
         tileTipHide();
         // Verify object-state tile (uses=0, catFlags=0) is NOT marked unused
         _famSheets[145].slots.push([0, 0, 4136, 0, 0, 1, 0, 100, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -1724,12 +1745,16 @@ async function main() {
         editDraft().brush = savedBrush; _brushTile = savedBrushTile;
         _famCatalogue = savedCat; _famSheets = savedSheets; editDraft().families = savedFams;
         renderEditPanels();
-        return { reusedScroller, selectedInPlace, collItems, metricHeads, tagTexts, noSolidWord, comboArt, objCellUnused, emptyHtml };
+        return { reusedScroller, selectedInPlace, secHeads, collItems, mirrorSvgs, mirrorTinted, trigSlots, cutSlots, tagTexts, noSolidWord, comboArt, row1H510, row1H511, off511, objCellUnused, emptyHtml };
     });
-    check('clicking a tile updates selection in place (no flicker), hover card shows ordered collisions, metrics, sorted tags & combos',
-        v5837.reusedScroller && v5837.selectedInPlace && v5837.collItems.join(',') === '87%,13%'
-        && v5837.metricHeads.join(',') === 'Layer,Mirror,Priority'
-        && v5837.tagTexts.join('|') === 'Cuttable 100%|Drift → 85%|B-trigger 80%|Step-on 40%'
+    check('clicking a tile updates selection in place (no flicker), hover card shows fixed binary/3-state rows, geometric mirror, tags & combos',
+        v5837.reusedScroller && v5837.selectedInPlace
+        && v5837.secHeads.join(',') === 'Layer,Priority,Collision,Mirror,Trigger,Cuttable'
+        && v5837.collItems.join(',') === '87%,13%'
+        && v5837.mirrorSvgs === 3 && !v5837.mirrorTinted
+        && v5837.trigSlots === 3 && v5837.cutSlots === 3
+        && v5837.row1H510 === v5837.row1H511 && v5837.off511 === 6
+        && v5837.tagTexts.join('|') === 'Canopy 100%|Object 12%|Deflect 8%'
         && v5837.noSolidWord && v5837.comboArt === 1 && !v5837.objCellUnused
         && /No tiles match the active filter/.test(v5837.emptyHtml),
         JSON.stringify(v5837));

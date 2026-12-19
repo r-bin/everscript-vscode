@@ -109,26 +109,28 @@ function specialFlagsOf(index: VanillaIndex, graphicId: number): number {
     return ((driftDir & 0x0f) << 4) | (flags & 0x0f);
 }
 
-/** Compact hover-card stats for one graphic: layer, mirror, priority, and relevance-sorted traits. */
+/** Compact hover-card stats for one graphic: layer, mirror, priority, trigger, cuttable, and bottom tags. */
 interface TileTipStats {
     lay: Array<[number, number]>;
     flip: Array<[number, number]>;
     pri: Array<[number, number]>;
+    trig: Array<[number, number]>;
+    cut: Array<[number, number]>;
     tags: Array<[string, number, string?]>;
 }
 
 const DRIFT_ARROWS: Record<number, string> = {
     0x8: '↑', 0x9: '↗', 0xa: '→', 0xb: '↘', 0xc: '↖', 0xd: '←', 0xe: '↙', 0xf: '↓',
 };
-const STAIRS_ARROWS: Record<number, string> = { 0: '⭥', 1: '◢', 2: '◣' };
 const TAG_ORDER: Record<string, number> = {
-    cuttable: 0, drift: 1, btrig: 2, stepon: 3, deflect: 4, stairs: 5, canopy: 6, dual: 7, object: 8,
+    object: 0, deflect: 1, canopy: 2, drift: 3, dual: 4,
 };
 
 /**
  * Compute graphical hover-popout statistics for one graphic:
  * layer (`FG`/`BG`), mirroring (`none`/`H`/`V`/`HV`), priority (`P1`/`P0`),
- * and trait tags sorted from highest percentage (most relevant) to lowest.
+ * trigger (`none`/`B`/`step-on`), cuttable (`none`/`uncut`/`cut`),
+ * and bottom trait tags sorted from highest percentage to lowest.
  */
 function tileTipStats(index: VanillaIndex, graphicId: number): TileTipStats {
     const seen = index.layers.get(graphicId);
@@ -138,16 +140,27 @@ function tileTipStats(index: VanillaIndex, graphicId: number): TileTipStats {
     const tags: Array<[string, number, string?]> = [];
 
     const grassFlag = index.grass.get(graphicId) || 0;
-    if (grassFlag) {
-        const gUses = index.grassCells ? (index.grassCells.get(graphicId) || 0) : 0;
-        const pct = grassFlag === 2 && !cells ? 100
-            : Math.min(100, Math.max(1, Math.round((gUses * 100) / Math.max(1, totalLayers || cells || gUses))));
-        tags.push(['cuttable', pct, grassFlag === 1 ? 'uncut' : grassFlag === 2 ? 'cut' : 'both']);
+    const gCounts = index.grassCounts ? index.grassCounts.get(graphicId) : undefined;
+    let uncut = gCounts ? gCounts.uncut : 0;
+    let cutCount = gCounts ? gCounts.cut : 0;
+    if (uncut === 0 && cutCount === 0 && grassFlag !== 0) {
+        const gUses = (index.grassCells ? index.grassCells.get(graphicId) : 0) || 1;
+        if (grassFlag === 1) uncut = gUses;
+        else if (grassFlag === 2) cutCount = gUses;
+        else { uncut = Math.max(1, Math.round(gUses / 2)); cutCount = uncut; }
+    }
+    const cutNone = Math.max(0, totalLayers - uncut - cutCount);
+    const cutTotal = cutNone + uncut + cutCount;
+    const cut: Array<[number, number]> = [];
+    if (cutTotal > 0) {
+        const nPct = Math.round((cutNone * 100) / cutTotal);
+        if (cutNone > 0 && nPct > 0) cut.push([0, nPct]);
+        if (uncut > 0) cut.push([1, Math.min(100, Math.max(1, Math.round((uncut * 100) / cutTotal)))]);
+        if (cutCount > 0) cut.push([2, Math.min(100, Math.max(1, Math.round((cutCount * 100) / cutTotal)))]);
     }
 
-    let collTotal = 0, btrig = 0, stepon = 0, deflect = 0, stairs = 0;
+    let collTotal = 0, trigNone = 0, btrig = 0, stepon = 0, deflect = 0;
     const driftDirs = new Map<number, number>();
-    const stairsDirs = new Map<number, number>();
     for (const list of [index.collisions.get(graphicId) || [], index.canopyCollisions.get(graphicId) || []]) {
         for (const a of list) {
             const w = a.value;
@@ -156,14 +169,20 @@ function tileTipStats(index: VanillaIndex, graphicId: number): TileTipStats {
                 const d = w & 0x0f;
                 driftDirs.set(d, (driftDirs.get(d) || 0) + a.uses);
             }
-            if ((w & 0x2000) && (w & 0x0f) <= 2) {
-                stairs += a.uses;
-                const d = w & 0x0f;
-                stairsDirs.set(d, (stairsDirs.get(d) || 0) + a.uses);
-            }
             if ((w & 0x0100) && ((w >> 8) & 0x0f) === 1) deflect += a.uses;
-            if (w & 0x8000) btrig += a.uses;
-            if (w & 0x4000) stepon += a.uses;
+            const hasB = (w & 0x8000) !== 0;
+            const hasS = (w & 0x4000) !== 0;
+            if (!hasB && !hasS) trigNone += a.uses;
+            if (hasB) btrig += a.uses;
+            if (hasS) stepon += a.uses;
+        }
+    }
+    const trigTotal = trigNone + btrig + stepon;
+    const trig: Array<[number, number]> = [];
+    if (trigTotal > 0) {
+        for (const [code, n] of [[0, trigNone], [1, btrig], [2, stepon]] as const) {
+            const pct = Math.round((n * 100) / trigTotal);
+            if (pct >= 1) trig.push([code, pct]);
         }
     }
     if (collTotal > 0) {
@@ -172,17 +191,8 @@ function tileTipStats(index: VanillaIndex, graphicId: number): TileTipStats {
             const pct = Math.round((n * 100) / collTotal);
             if (pct >= 1) tags.push(['drift', pct, DRIFT_ARROWS[d] || '']);
         }
-        const bPct = Math.round((btrig * 100) / collTotal);
-        if (bPct >= 1) tags.push(['btrig', bPct]);
-        const sPct = Math.round((stepon * 100) / collTotal);
-        if (sPct >= 1) tags.push(['stepon', sPct]);
         const dfPct = Math.round((deflect * 100) / collTotal);
         if (dfPct >= 1) tags.push(['deflect', dfPct]);
-        const stPct = Math.round((stairs * 100) / collTotal);
-        if (stPct >= 1) {
-            const dom = [...stairsDirs].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-            tags.push(['stairs', stPct, dom ? STAIRS_ARROWS[dom[0]] || '' : '']);
-        }
     }
 
     const parUses = index.parallaxCanopy ? (index.parallaxCanopy.get(graphicId) || 0) : 0;
@@ -206,6 +216,8 @@ function tileTipStats(index: VanillaIndex, graphicId: number): TileTipStats {
         lay: maps.layerDistribution(seen),
         flip: maps.flipDistribution(ws),
         pri: maps.priorityDistribution(ws),
+        trig,
+        cut,
         tags,
     };
 }

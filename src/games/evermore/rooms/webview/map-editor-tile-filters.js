@@ -232,7 +232,7 @@ function tileFilterRowHtml() {
       ['unused', 'unused', 'Show only truly unused tiles (never displayed in any room grid, object state, animation, or cuttable grass). Off: every tile.'],
       ['fg', 'FG', 'Show only foreground tiles (mostly drawn on Layer 1 / front). Off: every tile.'],
       ['bg', 'BG', 'Show only background tiles (mostly drawn on Layer 2 / ground). Off: every tile.'],
-      ['canopy', 'canopy', 'Show only canopy tiles used in parallax screens in the foreground (FG) layer. Off: every tile.'],
+      ['canopy', 'canopy', 'Show only parallax canopy tiles (Layer 1 / FG in parallax screens). Off: every tile.'],
       ['priority', 'priority', 'Show only tiles drawn with tilemap priority bit 13 (P1) set. Off: every tile.'],
       ['dual', '2-layer', 'Show only tiles that need 2 layers with no canopy to look complete (dual-layer ground). Off: every tile.'],
     ], function (v) { return _tileFilter === v; }, 'rg-tile-seg-wrap')

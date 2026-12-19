@@ -959,5 +959,36 @@ test('tile category helpers classify unused, canopy, priority, dual-layer, and d
     assert.strictEqual(maps.tileCategoryFlags(mockIndex, 200), 4, 'bit 2 for dual');
 });
 
+test('noteGrass tracks separate uncut and cut cell counts per graphic', () => {
+    const { noteGrass, GRASS_UNCUT, GRASS_CUT } = require('../../dist/games/evermore/maps/vanilla-grass');
+    const room = {
+        baseMetatile: 0,
+        metatileCount: 3,
+        metatileSlices: {
+            layer1: [0x1001, 0x1002, 0x1001], // 0 -> 1 -> 0 (graphic 10 is both uncut & cut; 20 is cut only)
+            layer2: [0x2000, 0x2000, 0x2000], // unchanged layer
+            collision: [0x00, 0x00, 0x00],
+        },
+        layer1MetatileIds: [[0, 0, 0], [0, 8, 16]],
+        cuttableGrass: {
+            table: {
+                records: [{ source: 0, sequence: [8, 16] }],
+            },
+        },
+    };
+    const graphicOf = (w) => ({ 0x1001: 10, 0x1002: 20, 0x2000: 30 }[w]);
+    const into = new Map();
+    const grassCells = new Map();
+    const grassCounts = new Map();
+    noteGrass(room, graphicOf, 0xa800, into, grassCells, grassCounts);
+    assert.strictEqual(into.get(10), GRASS_UNCUT | GRASS_CUT);
+    assert.strictEqual(into.get(20), GRASS_CUT);
+    assert.strictEqual(into.get(30), undefined);
+    assert.deepStrictEqual(grassCounts.get(10), { uncut: 4, cut: 4 });
+    assert.deepStrictEqual(grassCounts.get(20), { uncut: 0, cut: 4 });
+    assert.strictEqual(grassCells.get(10), 4);
+    assert.strictEqual(grassCells.get(20), 4);
+});
+
 console.log('\n' + (passed + failed) + ' run: ' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
