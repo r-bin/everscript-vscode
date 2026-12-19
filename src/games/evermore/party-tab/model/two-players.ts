@@ -47,6 +47,8 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ea766: 'lda.l RingItem.index,x : tax',
     0x8ea76e: 'bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01',
     0x8cdf9c: 'jsl alchemy_menu_selection_loop',
+    0x8ea0ea: 'lda.l WRAM+Character.x,x',
+    0x8ea0f5: 'lda.l WRAM+Character.y,x',
 };
 
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
@@ -206,6 +208,16 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: "The second boy's ring opens around him",
+        why: "With two boys both players open the Boy's ring, so RING_CALLER is the Boy and the game draws the ring around the first boy and keeps "
+            + 'him in frame. RING_CALLER must stay the Boy (it chooses the ring\'s flow and what its choices do); only where the ring is placed changes.',
+        hooks: [
+            { words: { why: "The two reads of RING_CALLER's place an opening ring is drawn around (the game's own lines store them).", when: 'A ring opens.',
+                before: 'Around the Boy.', after: "Around the boy whose player steers it, who is also the camera's second character while it is open." },
+              sites: [[0x8ea0ea, [0xbf, 0x1a, 0x00, 0x7e], 'ring_x', jsl, 'SECOND_BOY_RING'], [0x8ea0f5, [0xbf, 0x1c, 0x00, 0x7e], 'ring_y', jsl, 'SECOND_BOY_RING']] },
+        ],
+    },
+    {
         title: 'Each boy has his own alchemy ring',
         why: 'The game keeps one alchemy ring: the nine formulas put on it (ALCHEMY_RING). Only the alchemy menu changes it, in the ring '
             + "(its Alchemy option, opened through ring_open) or at an alchemist (script opcode $63). While the second boy's player has either "
@@ -295,7 +307,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'OWN_ALCHEMY_RING'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -311,7 +323,8 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures (0: he swings the form's sword whatever the Boy holds)",
     SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
     SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
-    OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; the second boy's is not saved; 1 hook, and ring_open's (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
+    SECOND_BOY_RING: "two boys: the Boy's ring opened by the second boy's player opens around him (0: around the first boy; needs !OWN_RINGS)",
+    OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; the second boy's is not saved; it also swaps inside ring_open (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
@@ -366,6 +379,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['SECOND_BOY_WEAPON', twoBoys && looksLikeBoy(two.forms)],
         // Other colours chosen for either boy stay theirs.
         ['SECOND_BOY_CASTS', twoBoys && looksLikeBoy(two.forms)],
+        ['SECOND_BOY_RING', twoBoys && looksLikeBoy(two.forms)],
         ['OWN_ALCHEMY_RING', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ring')],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];

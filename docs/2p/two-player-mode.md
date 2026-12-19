@@ -286,6 +286,17 @@ A cast leaves the ring through `sub_8EAD67`, which resets the stack, so the seco
 caster, as the game leaves it after any ring. Measured (v0.584.0): player 2's Heal puts the second boy in the cast pose (`ACT_CAST`
 on `$4F37`) and heals the Boy; player 1's still comes from the Boy; a formula chosen and not cast leaves the ring as it was.
 
+**The second boy's ring opens around him** (`SECOND_BOY_RING`, with two boys). Both open the Boy's ring, and the game places an opening
+ring around `RING_CALLER` (the Boy) and keeps him in frame (`$143A`). Owner, 2026-12-19: "p2 still opens p1-boys ring menu".
+`RING_CALLER` must stay the Boy (it picks the ring flow and what each choice does), so only the placing changes.
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8E:A0EA`, `$8E:A0F5` | A ring opens: the reads `lda $7E001A,x` and `lda $7E001C,x` (X = `RING_CALLER`) whose values the game stores in `$0615`, `$0617` | Around the Boy | The steering boy's x and y (`second_boy_steers`), and he is `$143A`; the game's own lines store them, X stays `RING_CALLER` |
+
+Measured (v0.585.1, party-play with pictures): player 2's Boy ring centres on the second boy, player 1's on the first; `RING_CALLER` stays the Boy.
+The remembered place in the ring (`+$90`) is still the Boy's record for both.
+
 **Each boy's own alchemy ring** (`OWN_ALCHEMY_RING`, the Party tab's *Own: Alchemy ring*). The nine slots `$0AD2` (`ALCHEMY_RING`) are
 written only by the alchemy menu ($8D:B98F), which runs inside an open ring or from script opcode `$63`. While the second boy's player
 has either open, `$0AD2` holds his ring and `Second.ring` (`$7E:AE50`) the first boy's; then they swap back, so a save keeps the

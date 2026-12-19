@@ -13,3 +13,5 @@ evidence: ["disasm: sets shop active flag $05A9 |= $8000; loads active NPC point
 Initializes speech bubble and dialogue window positioning for shopkeepers, anchoring coordinates directly above the merchant NPC's world position.
 
 It ends in `stz $95 : rtl` at `$8E:A3E7` (once believed alignment padding, BANK8E_PAD_A3E7); the byte after it is the debug ring's loop (`ring_debug_loop`, a bare `rts`).
+
+Correction (v0.585.1): this is the body of the ring routine entered at `$8E:A091`, not a shop window. It builds the rings (`ring_items_build`, `ring_alchemy_build`), places the ring around `RING_CALLER` (`$8E:A0E4`–`$8E:A0FF`: `$143A`, `$0615`, `$0617`), takes the caller's remembered ring place from its record `+$90` (`$8E:A100`), saves the stack in `$0B1F` (`$8E:A118`) and walks the ring flow `[$97]` to the first ring that may open.

@@ -2,7 +2,7 @@
 // its creature Dog can be controlled, walks and hurts by touch if its kind does, the Boy keeps his act's colors through weapon changes and plays the same in another body, moved buttons and locked rings take effect,
 // and two players have a controller each, under the chosen rules.
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { runInThisContext } from 'node:vm';
@@ -583,6 +583,27 @@ function twoPlayers({ core, word, start }: Deck): void {
         run(80);
         assert.strictEqual(word(CTX), open ? 2 * player : 0, `player ${player}'s ring ${open ? 'opens' : 'closes'}`);
     };
+    // The Boy's ring opened by the second boy's player opens around him (SECOND_BOY_RING): its origin and the camera's second character.
+    const ORIGIN_X = 0x7e0615, CAMERA_SECOND = 0x7e143a;
+    const picture = (name: string) => {
+        const dir = process.env.PARTY_PLAY_SHOT;
+        if (!dir) return;
+        const { encodePng } = require('../../dist/platform/png');
+        const screen = new Uint8Array((globalThis as any).HEAPU8.buffer, core._getScreenBuffer(), 512 * 448 * 4), pixels = new Uint8Array(256 * 224 * 4);
+        for (let y = 0; y < 224; y++) pixels.set(screen.subarray(y * 2048, y * 2048 + 1024), y * 1024);
+        writeFileSync(`${dir}/${name}.png`, encodePng(256, 224, pixels));
+    };
+    start(preset('boys'), 1);
+    join();
+    run(60, LEFT | UP, LEFT | UP); run(10, LEFT, RIGHT); run(60);
+    assert.ok(Math.abs(x(DOG) - x(BOY)) > 24, 'the boys stand apart');
+    for (const [player, who] of [[2, DOG], [1, BOY]] as const) {
+        toggle(player, true);
+        picture(`ring-of-player-${player}`);
+        assert.deepStrictEqual([word(ORIGIN_X), word(CAMERA_SECOND), word(OWNER)], [x(who), who, BOY], `player ${player}'s ring opens around his boy and stays the Boy's ring`);
+        toggle(player, false);
+    }
+    console.log("  ✓ two players: two boys, each boy's ring opens around him");
     start(ownRing, 1);
     join();
     const first = slots(ALCH);

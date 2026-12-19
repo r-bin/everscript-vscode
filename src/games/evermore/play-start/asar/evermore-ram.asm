@@ -255,6 +255,9 @@ WEAPON_LOADED = $1434       ; the weapon whose palette and pictures are loaded
 
 ; ---- Ring menus ------------------------------------------------------------------------------------
 RING_CALLER = $05A7         ; the character whose ring menu is open (RING_MENU_CALLER_ACTOR)
+RING_ORIGIN_X = $0615       ; where the open ring is drawn around: the caller's x (RING_MENU_ORIGIN_X)
+RING_ORIGIN_Y = $0617       ; ... and its y less RING_ORIGIN_RAISE (RING_MENU_ORIGIN_Y)
+RING_ORIGIN_RAISE = 13      ; the ring's centre above the character's feet ($8E:A0FA)
 RING_REQUESTS = $05A9       ; RING_* bits: the ring menus the control code asked for this frame
 RING_FLAGS = $05AB          ; bit 0: a ring menu is open
 SHOP_MENU_VARS = $0D0D      ; the shop and save prompts' menu variables, free while neither is open

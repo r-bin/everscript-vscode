@@ -45,6 +45,20 @@ PALETTE_BUTTONS = $A98B     ; the button pictures of the menus
 PALETTE_PAUSE = $AB0B       ; the pause screen's pictures (charms, trade goods)
 PALETTE_MONEY = $AACB       ; the money window's (the currencies)
 TEXT_COLORS_GREY = $C41EE4  ; four text colors, the last a grey (not a sprite palette: bank $C4)
+; Calls a routine (DB=7E, A and X free) from code in any widths and DB; keeps A, X, Y, DB and the flags.
+macro call_keeping_regs(routine)
+    php
+    rep #$30
+    pha
+    phx
+    %push_db(DB_WRAM)
+    jsr <routine>
+    plb
+    plx
+    pla
+    plp
+endmacro
+
 macro palette(address)
     org PALETTES+<address>+2
 endmacro

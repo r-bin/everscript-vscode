@@ -281,12 +281,12 @@ test('every combination of the two-player parts and switches assembles, and a pa
     const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
     const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
     const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
-    const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_ALCHEMY_RING: 'second_ring_in' };
+    const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_ALCHEMY_RING: 'second_ring_in', SECOND_BOY_RING: 'ring_anchor' };
     const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
     // What two-players.asm asserts: a switch some other one needs.
     const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
         && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('OWN_RINGS'))
-        && (!on.has('OWN_ALCHEMY_RING') || on.has('OWN_RINGS'));
+        && (!on.has('OWN_ALCHEMY_RING') || on.has('OWN_RINGS')) && (!on.has('SECOND_BOY_RING') || on.has('OWN_RINGS'));
     const parts: string[] = [...PARTS];
     const build = (on: Set<string>) => {
         const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>(ASM.shared);

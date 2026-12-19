@@ -12,3 +12,5 @@ Not a group camera. With it set, the camera applies the deadzone to `$0F42` firs
 second one wins once they are too far apart. Measured 2026-12-10 (our snes9x core, Boy fixed, Dog moved up): at 80 px
 apart nothing scrolls, at 120, 160 and 240 px the Dog stays at screen line 104 and the Boy slides to 224, 264 and 344,
 off the screen (`docs/2p/features.md`).
+
+A ring sets it to `RING_CALLER` as it opens (`$8E:A0E7`) and clears it when it closes (`sub_8EAD67`), so the ring's character stays in frame.
