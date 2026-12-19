@@ -15,3 +15,7 @@ Routes shop view modes according to configuration bits in `$7E:0E6C` (Standard i
 ingredients, or Rare/special goods), establishing circular carousel geometry (16px radius,
 $224^\circ$ arc span) and invoking sprite layout routines `$90:CFF0` and `$90:CCA4`.
 Full disassembly and clean C reconstruction: `docs/disassembly/ui/shop-mode-selector.md`.
+
+It does not return by itself: after the catalog and the window set-up it jumps (`jmp $A0DE` at `$8E:A08E`) into the ring routine,
+past that routine's entry `$8E:A091`, and the ring's own `rtl` returns to opcode `0x8A` when the shop closes (read in the ROM,
+2026-12-19; see script_op_8a_open_shop).

@@ -12,3 +12,5 @@ evidence: ["disasm: caller is script_op_8c_save_menu; checks SRAM save slot head
 ---
 Interactive save menu slot picker loop for script opcode `0x8C`. Reads SRAM at `$30:6001`, handles joypad D-pad input to cycle slot index `$0B3B`, and redraws the save dialog window.
 
+
+Called from one place, `$8C:E3CB` in opcode `0x8C`'s handler (a 4-byte `jsl`, a clean hook site: the Party tab's `save_first`).

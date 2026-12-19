@@ -42,7 +42,7 @@ Ring requests queue by themselves; effects overlap; looting is decided by script
 3. [x] **Boy + dog**: join, leave, Select, dialog owner, one trigger at a time (v0.554.0); doors and step-on areas for both, the partner's menu handed over, the Dog handed to the AI while walking (v0.557.0). Entering a room is the game's own placement.
 4. [ ] **Trouble spots** as short tests: the inns and pyramid entrance, colosseum, pyramid switches, desert spin, skeleton
    boat, space-station question, swamp boss.
-5. [ ] **Second boy in the dog's place**, steps B–D of [two-boys.md](two-boys.md). The look is built, with the Dog's attack; since v0.584.0 he holds the Boy's weapon and casts what his player chooses. The split per boy (weapon, alchemy ring, ingredients, consumables, each a toggle) is designed there; v0.585.0 built the own alchemy ring.
+5. [ ] **Second boy in the dog's place**, steps B–D of [two-boys.md](two-boys.md). The look is built, with the Dog's attack; since v0.584.0 he holds the Boy's weapon and casts what his player chooses. The split per boy (weapon, alchemy ring, ingredients, consumables, each a toggle) is designed there; v0.585.0 built the own alchemy ring, v0.586.0 the own ingredients and consumables; left: weapon, weapon levels, formulas, saving (two-boys.md, "Toward two boys").
 6. [ ] **Players 3 and 4.**
 
 ## Decisions for the owner

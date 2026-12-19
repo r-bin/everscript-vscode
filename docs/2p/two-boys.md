@@ -31,22 +31,39 @@ his player chooses (the caster word `$05A7` around the one formula call); his st
 The owner asked for each of these on its own toggle: an own weapon in hand (the two boys can and must hold different ones),
 the same known formulas but an own alchemy ring (who opened the menu equips it), an own ingredient bag, own consumables.
 Each is a part of two-players.asm and a setting of the Party tab (*Own*, shown with two boys and two players), off by default (shared, as now).
-Built in this order, one version each: alchemy ring (v0.585.0, `OWN_ALCHEMY_RING`), ingredients, consumables, weapon.
+Built in this order: alchemy ring (v0.585.0, `OWN_ALCHEMY_RING`), ingredients and consumables (v0.586.0, `OWN_INGREDIENTS`,
+`OWN_CONSUMABLES`: one swap for all three, [two-player-mode.md](two-player-mode.md)), weapon next.
 
 | Toggle | The words that become per boy | Swapped in when | What else it needs |
 |---|---|---|---|
 | Own weapon | `WEAPON` (`$0ABA`, 2·weapon in hand) | His player's weapon ring opens; while his own attack runs | The look is the weapon's own entry (`weapon_entries`, `$C4:3874`) written into the Dog's stats record instead of the mirror. The damage is the hard part: his strike is the Dog's (stats `$0A70`, `DOG_ATTACK_LEVEL`), so a weapon's power needs the Boy's damage path for the Dog's record; find where the Dog's strike reads its power first. Owned weapons (`WEAPONS_OWNED`) and their levels (`WEAPON_LEVELS`) stay shared unless asked |
 | Own alchemy ring | `ALCHEMY_RING` (`$0AD2`, a byte a slot) | A ring his player steers opens (the hook at `$8E:A091` knows who); back when it closes | Known formulas (`ALCHEMY_KNOWN`) and their levels (`FORMULA_LEVELS`, `FORMULA_PROGRESS`) stay shared, as asked. The cast already reads the caster per boy (`SECOND_BOY`) |
-| Own ingredients | `INGREDIENTS` (`$22FF`, 22 bytes) | His ring opens (the cost is paid inside the ring, while the game is paused); a loot script he opened (the loot hooks know the looter); a shop he started (`SLOT_CTX`) | One holder at a time: while one boy's script holds the bag, the other's bag script waits (`ONE_AT_A_TIME` is the model) |
-| Own consumables | `CONSUMABLES` (`$2315`, 8 bytes) and `CALL_BEADS_CAPACITY` if asked | As ingredients | As ingredients |
+| Own ingredients | `INGREDIENTS` (`$22FF`, 22 bytes) | His ring opens (the cost is paid inside the ring, while the game is paused); each turn of a script his player started (`SLOT_CTX`): loot, shops (a shop is a ring run inside its script's turn, entered past `ring_open`) | Built: swapped per script turn, so two boys' scripts running at once each see their own bag, no waiting. The save menu (opcode `$8C`) gets the first boy's |
+| Own consumables | `CONSUMABLES` (`$2315`, 8 bytes) | As ingredients | Built. `CALL_BEADS_CAPACITY` stays shared (not asked) |
 
 Each copy is a few dozen bytes (WRAM from [unused-wram.md](../unused-wram.md)); a swap is a block move, far under a frame. Saving: the
-second boy's copies go into the extra SRAM block of [Saving](#saving); without it a load gives him the first boy's.
+second boy's copies go into the extra SRAM block of [Saving](#saving); without it a load gives him a copy of the first boy's ring and
+an empty bag (built so: nothing is duplicated).
 
 **The owner's answers (2026-12-19).** The second boy must pick another weapon than the first holds (the game has one of each). His
 strikes hit with the weapon's power, through the Boy's damage path, and he has his own weapon levels (a second copy of
 `WEAPON_LEVELS`). A script that spends or gives ingredients or consumables uses the bag of whoever started it (`SLOT_CTX`); a script
 nobody started uses the first boy's.
+
+## Toward two boys as if the game had always had them (owner, 2026-12-19)
+
+The owner asked for options that make the two boys' games completely separate. Each is its own *Own* toggle, off by default.
+What is left, in order (each needs the one before it only where said):
+
+| Toggle | What becomes per boy | Status |
+|---|---|---|
+| Alchemy ring, ingredients, consumables | `$0AD2`, `$22FF`, `$2315` | Built (v0.585.0, v0.586.0) |
+| Weapon in hand | `WEAPON` `$0ABA`, his strikes' power through the Boy's damage path | Designed above; next |
+| Weapon levels | `WEAPON_LEVELS` (a second copy) | Needs the weapon |
+| Known formulas, formula levels | `ALCHEMY_KNOWN` `$2258` (5 bytes), `FORMULA_LEVELS`/`FORMULA_PROGRESS`/cast counts (3 × 70 bytes) | See [Different alchemy per boy](#different-alchemy-per-boy-like-mana): first list the scripts that test a known formula |
+| Saving the second boy | All of `Second` in the spare SRAM after the four slots | Hook: `save_first` (`$8C:E3CB`) already wraps the slot picker; it must learn which slot was written. See [Saving](#saving) |
+
+HP, level, experience and stats are already his own: he lives in the Dog's records (`$0A70`, `$4F37`).
 
 ## Own bag: swap it, don't duplicate the code
 

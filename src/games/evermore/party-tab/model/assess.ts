@@ -9,6 +9,8 @@ import type { FormId, Own, PartyRules, PartySetup, Ring } from './setup';
 /** What each split gives the second boy, for the note (docs/2p/two-boys.md). */
 const OWN_WORDS: Readonly<Record<Own, string>> = {
     ring: 'his own alchemy ring (which formulas sit on it); the formulas known and their levels stay shared',
+    ingredients: 'his own ingredients (what his chests, gourds and shops give him, and what his formulas cost)',
+    consumables: 'his own consumables (petals, nectar, honey, call beads...)',
 };
 
 /** `vanilla` the game does it; `data` a change of tables; `code` new game code; `problem` does not play as set. */
@@ -47,7 +49,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         'Scripts still see the Dog',
     ]);
     const ownBoys = s.players > 1 && size === 2 && !dogs && s.own.length;
-    if (ownBoys) add('code', 1, `Each boy has his own: ${list(s.own.map((o) => OWN_WORDS[o]))}. The game's place holds the first boy's, and his player's menus swap in the second boy's; only the first boy's is saved.`,
+    if (ownBoys) add('code', 1, `Each boy has his own: ${list(s.own.map((o) => OWN_WORDS[o]))}. The game's places hold the first boy's; the second boy's are swapped in while his player's ring is open and while a script his player started runs (chests, shops, alchemists); only the first boy's are saved. Money, weapons, armour, charms and key items stay shared.`,
         'docs/2p/two-boys.md', s.members[1].forms.every((f) => f === BOY_FORM || BOY_RECOLORS.includes(f)), s.own.map((o) => OWN_WORDS[o].replace(/^his/, 'His')));
     if (s.boyColors && boys) {
         const customBoy = !!party[theBoy]?.forms.some((f) => f !== BOY_FORM);

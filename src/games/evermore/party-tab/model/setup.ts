@@ -153,7 +153,7 @@ export interface PartySetup {
 }
 
 /** What two boys may each have their own of (docs/2p/two-boys.md, "Split per boy"), in the order they were built. */
-export const OWN = ['ring'] as const;
+export const OWN = ['ring', 'ingredients', 'consumables'] as const;
 export type Own = typeof OWN[number];
 
 export const MAX_PLAYERS = 2;

@@ -297,18 +297,39 @@ ring around `RING_CALLER` (the Boy) and keeps him in frame (`$143A`). Owner, 202
 Measured (v0.585.1, party-play with pictures): player 2's Boy ring centres on the second boy, player 1's on the first; `RING_CALLER` stays the Boy.
 The remembered place in the ring (`+$90`) is still the Boy's record for both.
 
-**Each boy's own alchemy ring** (`OWN_ALCHEMY_RING`, the Party tab's *Own: Alchemy ring*). The nine slots `$0AD2` (`ALCHEMY_RING`) are
-written only by the alchemy menu ($8D:B98F), which runs inside an open ring or from script opcode `$63`. While the second boy's player
-has either open, `$0AD2` holds his ring and `Second.ring` (`$7E:AE50`) the first boy's; then they swap back, so a save keeps the
-first boy's. His first use after a new game or a load copies the first boy's ring. The known formulas and their levels stay shared.
+**Each boy's own alchemy ring, ingredients and consumables** (`OWN_ALCHEMY_RING`, `OWN_INGREDIENTS`, `OWN_CONSUMABLES`, the Party
+tab's *Own* toggles). The game keeps one of each at fixed places: the nine ring slots `$0AD2` (`ALCHEMY_RING`, written only by the
+alchemy menu $8D:B98F), the ingredients `$22FF` (22 bytes) and the consumables `$2315` (8 bytes, right after them). The second boy's
+copies live in `Second` (`$7E:AE50`: `.ring` 9 bytes, `.in` `+$09`, `.set` `+$0B`, `.bag` `+$0D`, 30 bytes laid out as the game's).
+One swap (`second_put`) moves all owned things at once; `Second.in` says whose are in the game's places. They hold the second boy's
+
+- while his player's ring is open (`ring_open`: the steering boy, `second_boy_steers`), which is where items are used and formulas paid
+  for (`alchemy_deduct_ingredients_and_award_xp` runs inside the ring);
+- during every turn of a script his player started (`slot_turn`/`slot_done`, by `SLOT_CTX`: `second_boy_acts`): chests, gourds, shops,
+  an alchemist. What such a script gives, sells or takes is his.
+
+Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so a save is the first boy's
+and stays a vanilla save. His first use after a new game or a load takes a copy of the first boy's ring and an empty bag (nothing is
+duplicated). Money, weapons, armour, charms and key items stay shared. Script turns of player 2's Dog (a real Dog) swap nothing. An alchemist's menu (opcode `$63`) runs inside its script's turn, so it
+needs no hook of its own (v0.585.0 had one at `$8C:DF9C`, removed in v0.586.0). Fixed with it: `dog_looks_like_boy` answered "not the
+boy" for his pictures in their second bank.
+
+A shop is a ring too: opcode `$8A` calls `shop_mode_catalog_loader` ($8E:9FA8), which sets up and jumps into the ring routine at
+`$8E:A0DE`, past the `ring_open` hook (`$8E:A091`), and returns to the opcode when the shop closes. So the whole shop runs inside its
+script's turn: steered by the script's player (`OWN_SCRIPTS`) and, with two boys, with the starter's things in place.
 
 | Address | When | The game | Now |
 |---|---|---|---|
-| `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `sub_8EAD67` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring | Swapped in before the ring builds its items, back after |
-| `$8C:DF9C` | An alchemist's script lets the party pick formulas (`jsl alchemy_menu_selection_loop`) | One ring | The ring of the boy whose player started the script |
+| `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `sub_8EAD67` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring and bag | The steering boy's in before the ring builds its items; what was there before (`Second.was_ring`) back after |
+| `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One ring and bag | A script the second boy's player started has his things during its turn; the first boy's after every turn |
+| `$8C:E3CB` (`save_first`) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs, then back to what was there |
 
 Measured (v0.585.0, party-play): player 2's first ring is a copy of the first boy's; what changes in it stays his; player 1's ring is
-untouched by it; after player 2's Heal cast the first boy's ring is back. Not played yet: an alchemist's menu (opcode `$63`) with two boys.
+untouched by it; after player 2's Heal cast the first boy's ring is back. Measured (v0.586.0, party-play): player 2's first ring shows
+an empty bag and keeps the first boy's in `Second.bag`; three petals put in it stay his after it closes; player 1's ring shows the
+first boy's; player 2's Heal takes its ingredients from his bag only; a gourd player 2's boy opens (loot rule *Both*) fills his bag and
+the first boy's stays, the first boy's back in place when the script ends; player 1's gourd fills the first boy's. Not played yet: an
+alchemist's menu (opcode `$63`), a shop and a save with two boys.
 
 **Where the loot rule sits.** Ingredients, gourds and the other containers end in three scripts in `$92:A44C–A4E0`. Each asks "is the
 active character the Boy?" once: the operand is fetched with the script pointer (`$82`) at `$92:A450`, `$92:A486` and `$92:A4B7`.

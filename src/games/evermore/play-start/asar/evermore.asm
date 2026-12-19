@@ -505,6 +505,7 @@ WEAPON_COUNT = WEAPON_BAZOOKA/2 ; the bazooka included
 AMMO_COUNT = 3
 FORMULA_COUNT = 35
 CONSUMABLE_COUNT = 8
+assert CONSUMABLES == INGREDIENTS+INGREDIENT_COUNT, "the consumables follow the ingredients (one bag of INGREDIENT_COUNT+CONSUMABLE_COUNT bytes)"
 ARMOR_COUNT = 40
 CHARM_COUNT = 20            ; 14 charms, then 6 key items
 KEY_ITEMS_FIRST = 14        ; the charm row of the first key item (they are story flags)

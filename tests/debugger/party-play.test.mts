@@ -552,10 +552,11 @@ function twoPlayers({ core, word, start }: Deck): void {
         poke(0x2441, w); run(30);
         assert.deepStrictEqual(arms(0x0a70), arms(0x0a26), `weapon ${w}: the second boy's animations and colours are the Boy's`);
     }
-    const castBy = (player: number, setup: object = preset('boys')) => {
+    const castBy = (player: number, setup: object = preset('boys'), prepare?: () => void) => {
         start(setup, 1);
         join();
         poke(BOY + 0x1a, 232); poke(BOY + 0x1c, 300); poke(DOG + 0x1a, 272); poke(DOG + 0x1c, 300); run(60);
+        prepare?.();
         for (const e of [BOY, DOG]) poke(e + 0x10, word(0x7e0010 + e) & ~2);
         poke(BOY + 0x2a, 10);
         const mine = (n: number, pad: number, each?: () => void) => { for (let i = 0; i < n; i++) { run(1, player === 1 ? pad : 0, player === 2 ? pad : 0); each?.(); } };
@@ -622,6 +623,55 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual(castBy(2, ownRing), [2, DOG, true], "with own rings, player 2's Heal: the second boy casts it");
     assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH)], [0, slots(SECOND_RING)], 'a cast leaves the ring through sub_8EAD67: the first boy\'s ring is back');
     console.log('  ✓ two players: two boys, each his own alchemy ring');
+
+    // Each boy's own ingredients and consumables (OWN_INGREDIENTS, OWN_CONSUMABLES: Second.bag at $7E:AE5D, 22 + 8 bytes as the
+    // game lays them out from $7E:22FF). His first use takes the first boy's into Second and leaves him an empty bag.
+    const BAG = 0x7e22ff, SECOND_BAG = 0x7eae5d, IN = 0x7eae59;
+    const bytes = (at: number) => Array.from({ length: 30 }, (_, i) => core.readMemory(at + i));
+    const ownBag = { ...preset('boys'), own: ['ingredients', 'consumables'] };
+    start(ownBag, 1);
+    join();
+    const firstBag = bytes(BAG);
+    assert.ok(firstBag.some(Boolean), "the act's start gives the first boy some ingredients");
+    toggle(2, true);
+    assert.deepStrictEqual([word(IN) & 0xff, bytes(BAG), bytes(SECOND_BAG)], [1, Array(30).fill(0), firstBag], "player 2's first ring: his own bag, empty; the first boy's kept");
+    core._writeMemory(BAG + 22, 3);     // three petals for him
+    toggle(2, false);
+    const hisBag = Array(30).fill(0); hisBag[22] = 3;
+    assert.deepStrictEqual([bytes(BAG), bytes(SECOND_BAG)], [firstBag, hisBag], "closed: the first boy's bag back, the second's kept");
+    toggle(1, true);
+    assert.deepStrictEqual(bytes(BAG), firstBag, "player 1's ring has the first boy's bag");
+    toggle(1, false);
+    // His Heal costs his ingredients, not the first boy's: give him a copy of the first boy's, then cast.
+    let emptied: number[] = [];
+    const cast = castBy(2, ownBag, () => {
+        toggle(2, true); toggle(2, false);
+        emptied = bytes(BAG);
+        firstBag.forEach((n, i) => core._writeMemory(SECOND_BAG + i, n));
+    });
+    assert.deepStrictEqual(cast, [2, DOG, true], "with own bags, player 2's Heal: the second boy casts it");
+    const spent = bytes(SECOND_BAG).reduce((a, n) => a + n, 0), had = firstBag.reduce((a, n) => a + n, 0);
+    assert.deepStrictEqual([bytes(BAG), spent < had], [emptied, true], `the Heal took his ingredients (${had} → ${spent}), the first boy's stay`);
+    // A gourd player 2's boy opens (any boy loots, LOOT 'everyone') fills his bag; the first boy's stays (north of (392, 215), act 1).
+    const gourd = (player: number) => {
+        const s = { ...ownBag, rules: { ...ownBag.rules, loot: 'everyone' } };
+        start(s, 1);
+        join();
+        const who = player === 1 ? BOY : DOG, other = player === 1 ? DOG : BOY;
+        poke(BOY + 0x1a, 392); poke(BOY + 0x1c, 215); run(150);
+        poke(who + 0x1a, 392); poke(who + 0x1c, 215); poke(other + 0x1a, 340); poke(other + 0x1c, 215); run(10);
+        toggle(2, true); toggle(2, false);  // his first use: the first boy's into Second, his empty bag ...
+        const first = bytes(BAG), second = bytes(SECOND_BAG);   // ... back out: first = the first boy's, second = his (empty)
+        run(40, player === 1 ? UP : 0, player === 2 ? UP : 0); run(3);
+        run(5, player === 1 ? MASK.b : 0, player === 2 ? MASK.b : 0); run(160);
+        const sum = (b: number[]) => b.reduce((a, n) => a + n, 0);
+        return [sum(bytes(BAG)) - sum(first), sum(bytes(SECOND_BAG)) - sum(second), word(IN) & 0xff];
+    };
+    const [p2First, p2His, p2In] = gourd(2);
+    assert.ok(p2First === 0 && p2His > 0 && p2In === 0, `player 2's gourd: his bag +${p2His}, the first boy's +${p2First}, the first boy's back after the script`);
+    const [p1First, p1His] = gourd(1);
+    assert.ok(p1First > 0 && p1His === 0, `player 1's gourd: the first boy's bag +${p1First}, his +${p1His}`);
+    console.log('  ✓ two players: two boys, each his own ingredients and consumables (ring, cast, gourd)');
 }
 await main();
 process.exit(0);

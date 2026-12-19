@@ -46,7 +46,7 @@ const WAS: Readonly<Record<number, string>> = {
     0x8eae59: 'lda.w RING_FLAGS : bit.w #RING_OPEN : bne ring_menu_check_companion_toggle+$29',
     0x8ea766: 'lda.l RingItem.index,x : tax',
     0x8ea76e: 'bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01',
-    0x8cdf9c: 'jsl alchemy_menu_selection_loop',
+    0x8ce3cb: 'jsl save_menu_slot_picker_loop',
     0x8ea0ea: 'lda.l WRAM+Character.x,x',
     0x8ea0f5: 'lda.l WRAM+Character.y,x',
 };
@@ -115,7 +115,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         why: 'A ring menu pauses the game and reads the pad words. Without this both pads would steer it.',
         hooks: [
             { words: { why: 'The routine that runs a ring menu the control code asked for; the game calls it from the two places that open one ($8E:E520, $8E:E53F).', when: 'A ring button was pressed and the menu opens (the game pauses).',
-                before: 'Pad 1 steered the menu.', after: "Who asked for it steers it; the other pad is ignored until it closes. Then nobody acts again. With OWN_ALCHEMY_RING the steering boy's alchemy ring is in ALCHEMY_RING while it is open." },
+                before: 'Pad 1 steered the menu.', after: "Who asked for it steers it; the other pad is ignored until it closes. Then nobody acts again. With OWN_ALCHEMY_RING, OWN_INGREDIENTS or OWN_CONSUMABLES the steering boy's own things are in the game's places while it is open." },
               sites: [[0x8ea091, [0xad, 0x06, 0x01, 0x89, 0x80, 0x00], 'ring_open', (c) => [...jml(c), ...nops(2)], 'OWN_RINGS']] },
         ],
     },
@@ -137,7 +137,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + 'Player 2\'s is "active" only when a scene left player 1\'s out, or while a scene put it in control.',
         hooks: [
             { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
-                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back.' },
+                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back. With OWN_ALCHEMY_RING, OWN_INGREDIENTS or OWN_CONSUMABLES a script the second boy\'s player started has his things in the game\'s places during its turns.' },
               sites: [[0x8cd011, [0x86, 0x80, 0x84, 0x7e], 'slot_turn', jsl, 'OWN_SCRIPTS'], [0x8cd01b, [0xa6, 0x80, 0xe8, 0xe8], 'slot_done', jsl, 'OWN_SCRIPTS']] },
             { words: { why: 'The reset of the room\'s state: entering a room, the script command that loads one, and the room drawn again after a full-screen ring menu ($8E:9898).', when: 'A room starts or is drawn again.',
                 before: "The room's state was reset.", after: 'Also: nobody acts, so the room\'s enter script answers to both pads; a player put into an area by the door waits until leaving it once, so nobody is thrown straight back.' },
@@ -218,14 +218,15 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
-        title: 'Each boy has his own alchemy ring',
-        why: 'The game keeps one alchemy ring: the nine formulas put on it (ALCHEMY_RING). Only the alchemy menu changes it, in the ring '
-            + "(its Alchemy option, opened through ring_open) or at an alchemist (script opcode $63). While the second boy's player has either "
-            + "open, ALCHEMY_RING holds his ring; afterwards the first boy's again, so the game's save keeps the first boy's.",
+        title: 'Each boy has his own alchemy ring, ingredients and consumables',
+        why: 'The game keeps one alchemy ring (the nine formulas put on it, ALCHEMY_RING), one ingredient bag and one set of consumables, and reads them '
+            + "at fixed places in many routines. Instead of changing those, the second boy's things are swapped into the places while his player "
+            + 'uses them: in his ring (ring_open) and during the turns of a script his player started (slot_turn: chests, gourds, shops). '
+            + "(an alchemist's menu runs inside its script's turn too). One more place needs it: the save, which must keep the first boy's.",
         hooks: [
-            { words: { why: "The alchemist script's call of the alchemy menu.", when: 'An alchemist lets the party put formulas on the ring.',
-                before: "The menu changed the one ring.", after: "It changes the ring of the boy whose player started the script." },
-              sites: [[0x8cdf9c, jsl(0x8db98f), 'alchemist_ring', jsl, 'OWN_ALCHEMY_RING']] },
+            { words: { why: "The save script's call of the slot picker, which writes the game's places into the chosen save slot.", when: 'A save point opens the save menu.',
+                before: 'The one ring and bag were saved.', after: "The first boy's are saved, whoever started the script; the second boy's come back afterwards." },
+              sites: [[0x8ce3cb, jsl(0x8dd303), 'save_first', jsl, ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES']]] },
         ],
     },
     {
@@ -307,7 +308,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -325,6 +326,8 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
     SECOND_BOY_RING: "two boys: the Boy's ring opened by the second boy's player opens around him (0: around the first boy; needs !OWN_RINGS)",
     OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; the second boy's is not saved; it also swaps inside ring_open (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
+    OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops; that part needs !OWN_SCRIPTS); the second boy's are not saved (0: one bag for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
+    OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_RINGS, and !DOG_BODY to matter)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
@@ -381,6 +384,8 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['SECOND_BOY_CASTS', twoBoys && looksLikeBoy(two.forms)],
         ['SECOND_BOY_RING', twoBoys && looksLikeBoy(two.forms)],
         ['OWN_ALCHEMY_RING', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ring')],
+        ['OWN_INGREDIENTS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ingredients')],
+        ['OWN_CONSUMABLES', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('consumables')],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));

@@ -51,6 +51,10 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   `org` of a switched table stays outside its `if`. Settings the code reads are defines (`!JOIN_BUTTON`, `PieceSource.defines`). The party-rom test assembles every combination and checks the Vanilla export names no other part. A hook group is one switch or the core (`HOOK_GROUPS`): the export puts one `if` around a group whose hooks share a switch, so don't mix switches in a group. Vanilla adds nothing the owner did not ask for: player 1 the Boy, player 2 the Dog from the first field frame, Select toggles the own character and the AI (both pads), nobody ever switches characters (the game's matcher runs only for a room's Select script), no Start, no hold frames, no chime, no slot reserve (docs/2p/two-player-mode.md, Script slots).
 - Never define a macro inside an `if !NAME` block: the export with that switch at 0 stops at the first use (`Emacro_param_outside_macro`). Shared macros go into evermore.asm (`%call_keeping_regs`). Our build never turns a kept part off, so check by hand: set each `!NAME = 1` of the export to 0 and run Asar.
 - A struct field's `skip` takes a number: Asar refuses a name there (`.ring: skip ALCHEMY_RING_SLOTS`), our assembler does not, so only the export review finds it. Write the number and `assert` it against the name.
+- Two boys' own things (`Second`, `second_put`): one swap for ring and bag, decided per script turn (`slot_turn`) and per ring
+  (`ring_open`). A menu a script opens (shop $8A, alchemist $63) runs inside its turn and needs no hook; a shop's ring even enters
+  past `ring_open` ($8E:A0DE). The save ($8C:E3CB, `save_first`) must always see the first boy's. Find whether a menu runs inside the
+  turn before adding a hook for it.
 - The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
   [unused-wram.md](../../../docs/unused-wram.md).
 - Derive everything from the game. Never read or copy the older two-player patches (`AGENTS.md` §0.1).

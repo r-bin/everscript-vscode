@@ -302,6 +302,11 @@ async function main(): Promise<void> {
             await pump();
             assert.strictEqual(await page.locator('[data-pty-own="ring"]').getAttribute('aria-pressed'), 'true');
             assert.deepStrictEqual((saved[0] as { own: string[] }).own, ['ring']);
+            await page.locator('[data-pty-own="consumables"]').click();
+            await pump();
+            await page.locator('[data-pty-own="ingredients"]').click();
+            await pump();
+            assert.deepStrictEqual((saved[0] as { own: string[] }).own, ['ring', 'ingredients', 'consumables'], 'kept in OWN order, whatever the click order');
             await shot('party-light-two-boys');
             await page.setViewportSize({ width: 760, height: 900 });
             await page.waitForTimeout(80);

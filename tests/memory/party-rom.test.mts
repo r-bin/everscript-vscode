@@ -281,13 +281,15 @@ test('every combination of the two-player parts and switches assembles, and a pa
     const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
     const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
     const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
-    const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_ALCHEMY_RING: 'second_ring_in', SECOND_BOY_RING: 'ring_anchor' };
+    const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_ALCHEMY_RING: 'second_ring_byte', OWN_INGREDIENTS: 'BAG_FROM = INGREDIENTS', OWN_CONSUMABLES: 'BAG_TO = CONSUMABLES\\+CONSUMABLE_COUNT', SECOND_BOY_RING: 'ring_anchor' };
     const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
     // What two-players.asm asserts: a switch some other one needs.
     const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
         && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('OWN_RINGS'))
-        && (!on.has('OWN_ALCHEMY_RING') || on.has('OWN_RINGS')) && (!on.has('SECOND_BOY_RING') || on.has('OWN_RINGS'));
-    const parts: string[] = [...PARTS];
+        && ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'SECOND_BOY_RING'].every((p) => !on.has(p) || on.has('OWN_RINGS'));
+    // The two bag parts ride on two of the others' bits (2^16 builds would take minutes): every pair of them still meets every other part.
+    const parts: string[] = PARTS.filter((p: string) => p !== 'OWN_INGREDIENTS' && p !== 'OWN_CONSUMABLES'), bit = (m: number, i: number) => (m >> i) & 1;
+    const bags = (m: number) => [...(bit(m, 0) ^ bit(m, parts.length - 1) ? ['OWN_INGREDIENTS'] : []), ...(bit(m, 1) ^ bit(m, parts.length - 2) ? ['OWN_CONSUMABLES'] : [])];
     const build = (on: Set<string>) => {
         const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>(ASM.shared);
         tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
@@ -295,13 +297,13 @@ test('every combination of the two-player parts and switches assembles, and a pa
         return text;
     };
     for (let m = 0; m < 1 << parts.length; m++) {
-        const on = new Set<string>([...core, ...parts.filter((_: string, i: number) => m & (1 << i))]);
+        const on = new Set<string>([...core, ...parts.filter((_: string, i: number) => m & (1 << i)), ...bags(m)]);
         if (!valid(on)) continue;
         const text = build(on);
         for (const [part, name] of Object.entries(mark)) if (!on.has(part)) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `${name} without ${part}`);
     }
     for (let m = 0; m < 1 << core.length; m++) {
-        const on = new Set<string>([...core.filter((_, i) => m & (1 << i)), ...parts]);
+        const on = new Set<string>([...core.filter((_, i) => m & (1 << i)), ...PARTS]);
         if (valid(on)) build(on);
     }
     // The export keeps a switch the build has, by only the names it has; a block of none goes, its else stays.

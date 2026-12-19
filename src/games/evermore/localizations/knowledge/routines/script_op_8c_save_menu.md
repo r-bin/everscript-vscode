@@ -21,3 +21,8 @@ Read from the handler's code (direct calls only; data bank tracked, default `$7E
 - Reads WRAM: `$7E:0F3E`
 - Writes WRAM: `$7E:0106` PPU register shadows, copied to the PPU every NMI; `$7E:0B83`; `$7E:143A`
 - Opcode table entry: `$8C:E9D5` (0x8c)
+
+## Where the slot is written
+The call `jsl $8D:D303` (`save_menu_slot_picker_loop`) is at `$8C:E3CB`; the picker writes the chosen slot (the DMA blocks
+`$8D:B323`-`$B46F` into SRAM). Everything the save keeps must be in its WRAM places while that call runs. The Party tab's two-boys
+code hooks this call (`save_first`) to put the first boy's ring and bag back for the save (docs/2p/two-player-mode.md).

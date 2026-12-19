@@ -23,3 +23,11 @@ Read from the handler's code (direct calls only; data bank tracked, default `$7E
 - Writes WRAM: `$7E:05A7`
 - Reads ROM: `$8C:E37B`
 - Opcode table entry: `$8C:E9D1` (0x8a)
+
+## The shop runs inside the script's turn
+`jsl $8E:9FA8` sits at `$8C:E374`. `shop_mode_catalog_loader` loads the catalog, sets up the ring's window and jumps
+(`jmp $A0DE` at `$8E:A08E`) into the ring routine, past its entry `$8E:A091` where the two field ring requests come in. The
+shop is a ring, and the whole of it runs before the opcode returns (read in the ROM, 2026-12-19). So whatever the shop buys or
+sells happens during the turn of the script that opened it, with that script's pad. The Party tab's two-player code relies on
+this: with two boys the starter's own bag is in place for the turn, and a hook at `$8E:A091` never sees a shop
+(docs/2p/two-player-mode.md).

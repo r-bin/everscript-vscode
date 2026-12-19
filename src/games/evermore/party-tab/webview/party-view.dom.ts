@@ -8,6 +8,8 @@ import type { Action, Button, FormId, Own, PartyRules, PartySetup, Ring } from '
 /** The two boys' splits: label and tooltip (docs/2p/two-boys.md). */
 const OWN_LABELS: Readonly<Record<Own, [string, string]>> = {
     ring: ['Alchemy ring', "Each boy puts his own formulas on his alchemy ring (in the ring and at an alchemist); both know the same formulas. Only player 1's boy's ring is saved"],
+    ingredients: ['Ingredients', "Each boy has his own ingredients: what his chests, gourds and shops give him, and what his formulas cost. The second boy starts with none; only player 1's boy's are saved"],
+    consumables: ['Consumables', "Each boy has his own petals, nectar, honey and the rest: what his chests and shops give him, and what he uses in his ring. The second boy starts with none; only player 1's boy's are saved"],
 };
 import { assess } from '../model/assess';
 import type { Level, Note } from '../model/assess';

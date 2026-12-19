@@ -3,7 +3,7 @@
 //
 //   npm run build:ts && npm run export:2p [-- <dir>] [--preset <id>]      default out/asar/two-players, the Vanilla setup
 //   --preset: a Party tab preset instead (setup.ts PRESETS, e.g. boys for the two boys' code), with its own rules
-//   --own <list>: with two boys, what each has his own of (setup.ts OWN, comma separated: ring)
+//   --own <list>: with two boys, what each has his own of (setup.ts OWN, comma separated: ring, ingredients, consumables)
 //
 // The folder holds two-players.asm and include/; next to it, <folder>-built.sfc is the ROM the patch must rebuild.
 // Nothing from the ROM lands in the repo: out/ is ignored.
