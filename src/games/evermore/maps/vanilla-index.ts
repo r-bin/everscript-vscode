@@ -19,6 +19,19 @@ import { noteGrass } from './vanilla-grass';
 import { StairsTally, noteStairsCell, compactStairs } from './vanilla-stairs';
 import { Animation, AnimationIndex, noteAnimations, compactAnimations } from './vanilla-animation';
 
+export interface MetatileCombo {
+    /** Partner graphic id on the opposite layer. */
+    partner: number;
+    /** Dominant family id of the partner graphic in that metatile. */
+    partnerFamily: number;
+    /** Whether `partner` sits on layer 1 ('fg') or layer 2 ('bg'). */
+    role: 'fg' | 'bg';
+    /** Collision shape code (0..15) or stairs code (0x101..0x103). */
+    shape: number;
+    /** Total grid placements across vanilla rooms. */
+    uses: number;
+}
+
 /** One observed pairing, with how many grid cells attest to it. */
 export interface Attestation<T> {
     value: T;
@@ -68,8 +81,10 @@ export interface VanillaIndex {
     directional: DirectionalAdjacency;
     /** Graphic id -> grid cells placed in dual-layer configurations with no overhead canopy (P=1). */
     dualNoCanopy: Map<number, number>;
-    /** Graphics drawn on BG1 (priority 1, sprite-behind bit 12 clear) in parallax/layered rooms (`effectVariant === 2`). */
-    parallaxCanopy: Set<number>;
+    /** Literal overhead canopy graphics (Boy walks behind on BG1 P=1, plus Oglin Cave mask). */
+    overheadCanopy: Set<number>;
+    /** Graphic id -> most frequent vanilla metatile partner combinations (up to 7 entries). */
+    metatileCombos: Map<number, MetatileCombo[]>;
     /** Graphic id -> grid cells it is drawn in. The Jaccard denominator. */
     cells: Map<number, number>;
     /**
@@ -149,7 +164,18 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
     const graphicRooms = new Map<number, Set<number>>();
     const layers = new Map<number, { canopy: number; terrain: number }>();
     const dualNoCanopy = new Map<number, number>();
-    const parallaxCanopy = new Set<number>();
+    const ovWalk = new Map<number, number>();
+    const ovSolid = new Map<number, number>();
+    const oglinMask = new Set<number>();
+    const comboTallies = new Map<number, Map<string, MetatileCombo>>();
+    const noteCombo = (g: number, partner: number, partnerFamily: number, role: 'fg' | 'bg', shape: number, uses: number): void => {
+        let inner = comboTallies.get(g);
+        if (!inner) { inner = new Map(); comboTallies.set(g, inner); }
+        const k = partner + ':' + role + ':' + shape;
+        const cur = inner.get(k);
+        if (cur) cur.uses += uses;
+        else inner.set(k, { partner, partnerFamily, role, shape, uses });
+    };
     const adjacency = new Map<number, Map<number, number>>();
     const cells = new Map<number, number>();
     const sides = newDirectionalTally();
@@ -217,9 +243,21 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
                     dualNoCanopy.set(canopy, (dualNoCanopy.get(canopy) || 0) + m.uses);
                     if (terrain !== undefined) dualNoCanopy.set(terrain, (dualNoCanopy.get(terrain) || 0) + m.uses);
                 }
-                // Literal overhead canopy in parallax/layered rooms (effectVariant === 2, BG1 P=1, sprite behind)
-                if (room.header.effectVariant === 2 && (m.layer1 & 0x2000) !== 0 && (m.collision & 0x1000) === 0) {
-                    parallaxCanopy.add(canopy);
+                if (room.header.effectVariant === 1) oglinMask.add(canopy);
+                if ((m.layer1 & 0x2000) !== 0 && (m.collision & 0x1000) === 0) {
+                    const isWalk = (m.collision & 0x2000) !== 0 || (m.collision & 0x0f) !== 0x0f;
+                    if (isWalk) ovWalk.set(canopy, (ovWalk.get(canopy) || 0) + m.uses);
+                    else ovSolid.set(canopy, (ovSolid.get(canopy) || 0) + m.uses);
+                }
+                if (terrain !== undefined) {
+                    const cw = m.collision;
+                    const shape = (cw & 0x2000) && (cw & 0x0f) <= 2
+                        ? 0x100 + ((cw & 0x0f) === 0 ? 3 : (cw & 0x0f))
+                        : (cw & 0x2000 ? 0 : (cw & 0x0f));
+                    const p1Fam = fams[((m.layer1 >> 10) & 0x07) - 1] ?? 0;
+                    const p2Fam = fams[((m.layer2 >> 10) & 0x07) - 1] ?? 0;
+                    noteCombo(canopy, terrain, p2Fam, 'bg', shape, m.uses);
+                    noteCombo(terrain, canopy, p1Fam, 'fg', shape, m.uses);
                 }
             }
             noteStairsCell(stairs, terrain, m.layer1 === blankCanopy ? undefined : canopy, m);
@@ -267,6 +305,20 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
         noteAnimations(room, anims);
     }
 
+    const overheadCanopy = new Set<number>();
+    for (const [g, seen] of layers) {
+        const w = ovWalk.get(g) || 0;
+        const ov = w + (ovSolid.get(g) || 0);
+        if (oglinMask.has(g) || (seen.canopy > seen.terrain && w > 0 && ov >= 0.25 * seen.canopy && w >= 0.05 * seen.canopy)) {
+            overheadCanopy.add(g);
+        }
+    }
+    const metatileCombos = new Map<number, MetatileCombo[]>();
+    for (const [g, inner] of comboTallies) {
+        const list = [...inner.values()].sort((a, b) => b.uses - a.uses || a.partner - b.partner).slice(0, 7);
+        metatileCombos.set(g, list);
+    }
+
     const perGraphic = new Map<number, number[]>();
     for (const [graphic, set] of graphicRooms) perGraphic.set(graphic, [...set].sort((a, b) => a - b));
 
@@ -284,7 +336,8 @@ export function buildVanillaIndex(rom: Uint8Array): VanillaIndex {
         adjacency,
         directional: compactDirectional(sides),
         dualNoCanopy,
-        parallaxCanopy,
+        overheadCanopy,
+        metatileCombos,
         cells,
         geometry,
         roomCount,

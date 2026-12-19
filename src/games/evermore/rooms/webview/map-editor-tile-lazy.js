@@ -31,7 +31,12 @@ function tileGroupSwap(family) {
   if (!body || _editActiveTab !== 'tile') return false;
   var el = body.querySelector('.rg-tile-group[data-group-fam="' + family + '"]');
   if (!el) return false;
+  var wasLazy = !!el.querySelector('.rg-group-lazy');
   el.outerHTML = tileGroupHtml(family, el.getBoundingClientRect().width || 360);
+  if (wasLazy) {
+    var next = body.querySelector('.rg-tile-group[data-group-fam="' + family + '"] .rg-group-sheet:not(.rg-group-lazy)');
+    if (next) next.classList.add('rg-sheet-fade');
+  }
   return true;
 }
 
@@ -70,38 +75,63 @@ function tileTipFmtCount(n) {
   return '×' + n;
 }
 
-function tileTipCollRow(slot, layer) {
-  var stairs = typeof tileStairsFor === 'function' ? tileStairsFor(slot, layer, 0) : 0;
+function tileTipShapeSvg(code, ariaLabel) {
+  if (code >= 0x101 && code <= 0x103) {
+    var k = code - 0x100;
+    var g = typeof STAIRS_GLYPH !== 'undefined' ? STAIRS_GLYPH[k] : '◢';
+    return '<span class="rg-tt-coll-box rg-tt-coll-glyph" aria-label="' + escH(ariaLabel) + '">' + g + '</span>';
+  }
+  var poly = typeof COLL_SHAPES !== 'undefined' ? COLL_SHAPES[code] : '';
+  return '<svg class="rg-tt-coll-box" viewBox="0 0 16 16" aria-label="' + escH(ariaLabel) + '">'
+    + '<rect x="1" y="1" width="14" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"'
+    + (code === 0 ? ' stroke-dasharray="2.5 2"' : '') + '/>'
+    + (poly ? '<polygon points="' + poly + '" fill="currentColor" fill-opacity=".65"/>' : '')
+    + '</svg>';
+}
+
+function tileTipCollRow(sheet, slot, layer) {
+  var id = slot[2];
+  var dist = sheet.collDist && sheet.collDist[id] ? sheet.collDist[id][layer === 'canopy' ? 1 : 0] : null;
+  if (!dist || !dist.length) {
+    var stairs = typeof tileStairsFor === 'function' ? tileStairsFor(slot, layer, 0) : 0;
+    if (stairs) dist = [[0x100 + stairs, 100]];
+    else {
+      var c = typeof tileCollisionFor === 'function' ? tileCollisionFor(slot, layer) : null;
+      dist = c ? [[c.shape, c.pct]] : [];
+    }
+  }
+  var items = dist.length
+    ? dist.map(function (pair) {
+      var lbl = pair[0] >= 0x101 ? 'stairs' : (pair[0] === 0 ? 'open' : pair[0] === 0x0f ? 'solid' : '0x' + pair[0].toString(16));
+      return '<div class="rg-tt-coll-item">' + tileTipShapeSvg(pair[0], lbl + ' ' + pair[1] + '%')
+        + '<span class="rg-tt-coll-pct">' + pair[1] + '%</span></div>';
+    }).join('')
+    : '<div class="rg-tt-coll-item">' + tileTipShapeSvg(0, 'no vanilla data')
+      + '<span class="rg-tt-coll-pct">—</span></div>';
+
   var flags = [];
   var sp = slot[16] & 0x0f;
   if (sp & 1) flags.push('Drift');
   if (sp & 2) flags.push('Deflect');
   if (sp & 4) flags.push('Interact');
   if (sp & 8) flags.push('Step-on');
-  var flagHtml = flags.map(function (f) { return '<span class="rg-tt-pill">' + f + '</span>'; }).join('');
-  if (stairs) {
-    var g = typeof STAIRS_GLYPH !== 'undefined' ? STAIRS_GLYPH[stairs] : '◢';
-    return '<div class="rg-tt-coll-row"><span class="rg-tt-coll-glyph" aria-hidden="true">' + g + '</span>'
-      + '<b class="rg-tt-coll-label">Stairs</b>' + flagHtml + '</div>';
-  }
-  var c = typeof tileCollisionFor === 'function' ? tileCollisionFor(slot, layer) : null;
-  if (!c) {
-    return '<div class="rg-tt-coll-row"><svg class="rg-tt-coll-box" viewBox="0 0 16 16" aria-hidden="true">'
-      + '<rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/>'
-      + '</svg><b class="rg-tt-coll-label">Open</b>' + flagHtml + '</div>';
-  }
-  var poly = typeof COLL_SHAPES !== 'undefined' ? COLL_SHAPES[c.shape] : '';
-  var svg = '<svg class="rg-tt-coll-box" viewBox="0 0 16 16" aria-hidden="true">'
-    + '<rect x="1" y="1" width="14" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"/>'
-    + (poly ? '<polygon points="' + poly + '" fill="currentColor" fill-opacity=".6"/>' : '')
-    + '</svg>';
-  var label = c.shape === 0x0f ? 'Solid'
-    : c.shape === 0x00 ? 'Open'
-    : [0x03, 0x04, 0x0c, 0x0b, 0x08, 0x07].indexOf(c.shape) >= 0 ? 'Half' : 'Diagonal';
-  var mixed = c.pct < 60 ? '<span class="rg-tt-pill rg-tt-mixed">mixed</span>' : '';
-  return '<div class="rg-tt-coll-row">' + svg
-    + '<b class="rg-tt-coll-label">' + label + '</b>'
-    + '<span class="rg-tt-coll-pct">' + c.pct + '%</span>' + mixed + flagHtml + '</div>';
+  var flagHtml = flags.length ? '<div class="rg-tt-coll-flags">'
+    + flags.map(function (f) { return '<span class="rg-tt-pill">' + f + '</span>'; }).join('') + '</div>' : '';
+
+  return '<div class="rg-tt-coll-row">' + items + flagHtml + '</div>';
+}
+
+function tileTipCombosHtml(sheet, slot) {
+  var list = sheet.combos && sheet.combos[slot[2]];
+  if (!list || !list.length || list.length > 6) return '';
+  var chips = list.map(function (m, i) {
+    // [partner, partnerFamily, role, shape, uses]
+    return '<div class="rg-tt-combo" data-combo-i="' + i + '" title="#' + m[0] + ' · ' + m[2].toUpperCase() + ' · ×' + m[4] + '">'
+      + '<i class="rg-tt-combo-bg"></i><i class="rg-tt-combo-fg"></i>'
+      + '<span class="rg-tt-combo-id">#' + m[0] + '</span></div>';
+  }).join('');
+  return '<div class="rg-tt-combos"><div class="rg-tt-combos-h">Combos · ' + list.length + '</div>'
+    + '<div class="rg-tt-combo-list">' + chips + '</div></div>';
 }
 
 function tileTipBuildHtml(sheet, slot) {
@@ -137,7 +167,8 @@ function tileTipBuildHtml(sheet, slot) {
   return '<div class="rg-tt-thumb"><i class="rg-tt-art"></i></div>'
     + '<div class="rg-tt-info">'
     + '<div class="rg-tt-head"><b class="rg-tt-id">#' + id + '</b>' + layPill + '<span class="rg-tt-cnt">' + escH(count) + '</span></div>'
-    + tileTipCollRow(slot, layer)
+    + tileTipCollRow(sheet, slot, layer)
+    + tileTipCombosHtml(sheet, slot)
     + (pills.length ? '<div class="rg-tt-tags">' + pills.join('') + '</div>' : '')
     + '</div>';
 }
@@ -177,9 +208,50 @@ function tileTipShow(cell) {
     art.style.transform = 'scale(' + sx + ',' + sy + ')';
     art.style.transformOrigin = (sx < 0 ? sheet.cell + 'px ' : '0 ') + (sy < 0 ? sheet.cell + 'px' : '0');
   }
-  var box = tip.querySelector('.rg-tt-coll-box');
-  if (box && typeof LEVEL_COLORS !== 'undefined' && typeof editLevel === 'function') {
-    box.style.color = LEVEL_COLORS[editLevel()];
+  var boxes = tip.querySelectorAll('.rg-tt-coll-box:not(.rg-tt-coll-glyph)');
+  if (typeof LEVEL_COLORS !== 'undefined' && typeof editLevel === 'function') {
+    var lvColor = LEVEL_COLORS[editLevel()];
+    for (var bi = 0; bi < boxes.length; bi++) boxes[bi].style.color = lvColor;
+  }
+  var comboList = sheet.combos && sheet.combos[gid];
+  if (comboList && comboList.length <= 6) {
+    var findInSheets = function (targetGid, prefFam) {
+      var order = prefFam != null && _famSheets[prefFam] ? [prefFam, fam] : [fam];
+      for (var oi = 0; oi < order.length; oi++) {
+        var s = _famSheets[order[oi]];
+        if (!s || s === 'pending' || !s.slots || !s.imageUri) continue;
+        for (var si = 0; si < s.slots.length; si++) {
+          if (s.slots[si][2] === targetGid) return { s: s, at: si };
+        }
+      }
+      return null;
+    };
+    var paintMini = function (el, hit) {
+      if (!el || !hit) return false;
+      var col2 = hit.at % hit.s.columns, row2 = Math.floor(hit.at / hit.s.columns);
+      el.style.width = hit.s.cell + 'px';
+      el.style.height = hit.s.cell + 'px';
+      el.style.backgroundImage = 'url(' + hit.s.imageUri + ')';
+      el.style.backgroundPosition = '-' + (col2 * hit.s.cell) + 'px -' + (row2 * hit.s.cell) + 'px';
+      return true;
+    };
+    var cEls = tip.querySelectorAll('.rg-tt-combo[data-combo-i]');
+    for (var ci = 0; ci < cEls.length; ci++) {
+      var m = comboList[Number(cEls[ci].dataset.comboI)];
+      if (!m) continue;
+      var partnerHit = findInSheets(m[0], m[1]);
+      if (!partnerHit) continue;
+      var selfHit = { s: sheet, at: at };
+      var bgHit = m[2] === 'bg' ? partnerHit : selfHit;
+      var fgHit = m[2] === 'fg' ? partnerHit : selfHit;
+      var okBg = paintMini(cEls[ci].querySelector('.rg-tt-combo-bg'), bgHit);
+      var okFg = paintMini(cEls[ci].querySelector('.rg-tt-combo-fg'), fgHit);
+      if (okBg && okFg) {
+        cEls[ci].classList.add('has-art');
+        var lblEl = cEls[ci].querySelector('.rg-tt-combo-id');
+        if (lblEl) lblEl.hidden = true;
+      }
+    }
   }
   tip.hidden = false;
   var r = cell.getBoundingClientRect();

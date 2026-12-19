@@ -177,6 +177,16 @@ function buildFamilySheet(rom: Rom, familyId: unknown, borrowFrom: unknown) {
         // Frame-0 graphic -> {frames, delays} for each animation that starts
         // in this family, so the Tile tab can show it moving.
         animations: sheetAnimations(index, ids, family),
+        collDist: Object.fromEntries(ids.flatMap((id) => {
+            const t = maps.collisionDistribution(index, id, 'terrain');
+            const c = maps.collisionDistribution(index, id, 'canopy');
+            return (t.length || c.length) ? [[id, [t, c]]] : [];
+        })),
+        combos: Object.fromEntries(ids.flatMap((id) => {
+            const list = index.metatileCombos ? index.metatileCombos.get(id) : undefined;
+            if (!list || list.length < 1 || list.length > 6) return [];
+            return [[id, list.map((m) => [m.partner, m.partnerFamily, m.role, m.shape, m.uses])]];
+        })),
         imageUri: null,
         imageWidth: 0,
         imageHeight: 0,
@@ -331,6 +341,8 @@ function buildFamilyCatalogue(rom: Rom) {
             interact: list.filter((a) => (specialFlagsOf(index, a.value) & 4) !== 0).length,
             stepOn: list.filter((a) => (specialFlagsOf(index, a.value) & 8) !== 0).length,
             unused: list.filter((a) => maps.isUnusedGraphic(index, a.value)).length,
+            fg: list.filter((a) => maps.isFgGraphic(index, a.value)).length,
+            bg: list.filter((a) => maps.isBgGraphic(index, a.value)).length,
             canopy: list.filter((a) => maps.isCanopyGraphic(index, a.value)).length,
             dual: list.filter((a) => maps.isDualLayerGraphic(index, a.value)).length,
             // And for the collision filter (floor / edge / wall): graphics with

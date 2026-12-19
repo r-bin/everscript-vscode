@@ -72,12 +72,23 @@ export function isUnusedGraphic(index: VanillaIndex, graphic: number): boolean {
 }
 
 /**
- * Check if a graphic is an overhead canopy tile from parallax/layered rooms
- * (`effectVariant === 2`: Jungles, Dark Forest, Podunk 1965, Waterfall),
- * drawn on BG1 with priority 1 and sprite-behind (collision bit 12 clear).
+ * Check if a graphic is a literal overhead canopy tile drawn in front of the Boy
+ * (BG1 priority 1, sprite-behind bit 12 clear, walkable share, or Oglin Cave mask).
  */
 export function isCanopyGraphic(index: VanillaIndex, graphic: number): boolean {
-    return Boolean(index.parallaxCanopy && index.parallaxCanopy.has(graphic));
+    return Boolean(index.overheadCanopy && index.overheadCanopy.has(graphic));
+}
+
+/** Check if a graphic is predominantly drawn on Layer 1 (FG / front). */
+export function isFgGraphic(index: VanillaIndex, graphic: number): boolean {
+    const seen = index.layers.get(graphic);
+    return Boolean(seen && seen.canopy > seen.terrain);
+}
+
+/** Check if a graphic is predominantly drawn on Layer 2 (BG / ground). */
+export function isBgGraphic(index: VanillaIndex, graphic: number): boolean {
+    const seen = index.layers.get(graphic);
+    return Boolean(seen && seen.terrain > 0 && seen.terrain >= seen.canopy);
 }
 
 /**

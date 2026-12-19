@@ -913,17 +913,28 @@ test('tile category helpers classify unused, canopy, and dual-layer graphics', (
             [400, { canopy: 12, terrain: 0 }],
         ]),
         dualNoCanopy: new Map([[200, 15]]),
-        parallaxCanopy: new Set([100]),
+        overheadCanopy: new Set([100]),
+        collisions: new Map([[200, [{ value: 0x0f, uses: 7 }, { value: 0x00, uses: 3 }]]]),
+        canopyCollisions: new Map(),
     };
 
     // 300 has 0 cells placed and no grass -> unused
     assert.strictEqual(maps.isUnusedGraphic(mockIndex, 300), true);
     assert.strictEqual(maps.isUnusedGraphic(mockIndex, 100), false);
 
-    // 100 is in parallaxCanopy -> canopy; 200 and non-parallax 400 (even with canopy > terrain) -> false
+    // 100 is in overheadCanopy -> canopy; 200 and non-overhead 400 -> false
     assert.strictEqual(maps.isCanopyGraphic(mockIndex, 100), true);
     assert.strictEqual(maps.isCanopyGraphic(mockIndex, 200), false);
     assert.strictEqual(maps.isCanopyGraphic(mockIndex, 400), false);
+
+    // FG / BG layer helpers
+    assert.strictEqual(maps.isFgGraphic(mockIndex, 100), true);
+    assert.strictEqual(maps.isFgGraphic(mockIndex, 200), false);
+    assert.strictEqual(maps.isBgGraphic(mockIndex, 200), true);
+    assert.strictEqual(maps.isBgGraphic(mockIndex, 400), false);
+
+    // Collision distribution sorted most frequent -> least frequent
+    assert.deepStrictEqual(maps.collisionDistribution(mockIndex, 200, 'terrain'), [[0x0f, 70], [0x00, 30]]);
 
     // 200 has dualNoCanopy 15 >= singleGround (10 - 15 = 0) -> dual-layer
     assert.strictEqual(maps.isDualLayerGraphic(mockIndex, 200), true);

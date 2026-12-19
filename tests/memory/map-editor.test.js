@@ -2053,6 +2053,14 @@ test('tiles list filters by unused, canopy, and 2-layer', () => {
     assert.ok(!ui.tileSlotPasses(plain), 'plain tile fails canopy filter');
     assert.ok(!ui.tileSlotPasses(unusedTile), 'unused tile fails canopy filter');
 
+    // Filter FG / BG
+    ui.tileFilterToggle('fg');
+    assert.ok(ui.tileSlotPasses(genericFront), 'FG tile passes fg filter');
+    assert.ok(!ui.tileSlotPasses(plain), 'BG tile fails fg filter');
+    ui.tileFilterToggle('bg');
+    assert.ok(ui.tileSlotPasses(plain), 'BG tile passes bg filter');
+    assert.ok(!ui.tileSlotPasses(genericFront), 'FG tile fails bg filter');
+
     // Filter dual (2-layer)
     ui.tileFilterToggle('dual');
     assert.ok(ui.tileSlotPasses(dualTile), 'dual-layer tile passes dual filter');

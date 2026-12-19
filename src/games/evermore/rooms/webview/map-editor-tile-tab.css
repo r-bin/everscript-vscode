@@ -394,5 +394,5 @@
 @keyframes rg-flash{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 2px var(--rg-accent)}}
 @keyframes rg-sheet-in{from{opacity:0}to{opacity:1}}
 .rg-theme .rg-group-flash,.rg-theme #rg-lock-btn.rg-flash{animation:rg-flash .75s var(--ui-ease);border-radius:6px}
-.rg-theme .rg-group-sheet:not(.rg-group-lazy){animation:rg-sheet-in var(--ui-t-fast) var(--ui-ease)}
-@media (prefers-reduced-motion:reduce){.rg-theme .rg-group-sheet .rs-mt-cell,.rg-theme .rg-group-flash,.rg-theme #rg-lock-btn.rg-flash,.rg-theme .rg-group-sheet:not(.rg-group-lazy){animation:none!important}}
+.rg-theme .rg-group-sheet.rg-sheet-fade{animation:rg-sheet-in var(--ui-t-fast) var(--ui-ease)}
+@media (prefers-reduced-motion:reduce){.rg-theme .rg-group-sheet .rs-mt-cell,.rg-theme .rg-group-flash,.rg-theme #rg-lock-btn.rg-flash,.rg-theme .rg-group-sheet.rg-sheet-fade{animation:none!important}}

@@ -1402,8 +1402,8 @@ async function main() {
         dock.style.minWidth = '';
         return btns;
     });
-    check('all 9 tile trait filter buttons fit single-line inside a 300px dock without clipping',
-        tileFilterFit.length === 9
+    check('all 11 tile trait filter buttons fit single-line inside a 300px dock without clipping',
+        tileFilterFit.length === 11
         && tileFilterFit.every((b) => b.w > 0 && b.h <= 26 && b.right <= b.dockRight + 1),
         JSON.stringify(tileFilterFit));
 
@@ -1555,7 +1555,7 @@ async function main() {
         // v0.74.0: all|floor|edge|wall — what to build floors, walls and the filler with.
         // v0.75.0: anim|frames — an animation as one playing swatch, or each frame.
         segs.length === 5 && segs[0] === 'auto|front|ground' && segs[1] === 'H|V' && segs[2] === 'all|floor|edge|wall'
-        && segs[3] === 'anim|frames' && segs[4] === 'cuttable|stairs|drift|deflect|interaction|step-on|unused|canopy|2-layer',
+        && segs[3] === 'anim|frames' && segs[4] === 'cuttable|stairs|drift|deflect|interaction|step-on|unused|FG|BG|canopy|2-layer',
         JSON.stringify(segs));
 
     // v0.76.0: a placed animated stamp plays on the map — its frames stacked,
@@ -1672,8 +1672,48 @@ async function main() {
     });
     check('stairs lists only stair tiles — as ground or as front — and drops families with none',
         stairs.onBtn && stairs.on.join() === '911,913' && stairs.families.join() === '51', JSON.stringify(stairs));
+    const v5837 = await page.evaluate(() => {
+        const savedCat = _famCatalogue, savedSheets = _famSheets, savedFams = editDraft().families.slice();
+        const savedBrush = editDraft().brush, savedBrushTile = _brushTile;
+        _famCatalogue = [{ id: 145, tiles: 2, rooms: 1, areas: ['Prehistoria'], names: [], canopy: 1 }];
+        editDraft().families = [145];
+        _famSheets = {
+            145: {
+                family: 145, count: 2, columns: 2, cell: 16, imageWidth: 32, imageHeight: 16,
+                imageUri: 'data:image/png;base64,AA',
+                slots: [
+                    [0, 0, 510, 1200, 180, 1020, 0x0f, 87, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                    [0, 0, 511, 400, 350, 50, -1, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 2],
+                ],
+                collDist: { 510: [[[0x0f, 87], [0x00, 13]], []] },
+                combos: { 510: [[511, 145, 'fg', 0x0f, 42]] },
+            },
+        };
+        renderEditPanels();
+        const scrollerBefore = document.getElementById('rg-tile-scroll');
+        const cell510 = document.querySelector('[data-fam-tile="510"]');
+        if (cell510) { _brushTile = { graphic: 510, family: 145 }; renderEditPanels(); }
+        const scrollerAfter = document.getElementById('rg-tile-scroll');
+        const reusedScroller = scrollerBefore === scrollerAfter;
+        const selectedInPlace = !!scrollerAfter.querySelector('[data-fam-tile="510"].sel');
+        tileTipShow(scrollerAfter.querySelector('[data-fam-tile="510"]'));
+        const tip = document.getElementById('rg-tile-tip');
+        const collItems = [...tip.querySelectorAll('.rg-tt-coll-item')].map((n) => n.textContent.trim());
+        const noSolidWord = !/\bSolid\b/i.test(tip.textContent);
+        const comboArt = tip.querySelectorAll('.rg-tt-combo.has-art').length;
+        tileTipHide();
+        editDraft().brush = savedBrush; _brushTile = savedBrushTile;
+        _famCatalogue = savedCat; _famSheets = savedSheets; editDraft().families = savedFams;
+        renderEditPanels();
+        return { reusedScroller, selectedInPlace, collItems, noSolidWord, comboArt };
+    });
+    check('clicking a tile updates selection in place (no flicker), hover card shows ordered collisions & combos',
+        v5837.reusedScroller && v5837.selectedInPlace && v5837.collItems.join(',') === '87%,13%'
+        && v5837.noSolidWord && v5837.comboArt === 1,
+        JSON.stringify(v5837));
+
     check('a stair tile carries the flag on its swatch and in its hover card (no verbose native title)',
-        stairs.mark === '◢' && !stairs.hasNativeTitle && /#911/.test(stairs.tipText) && /◢/.test(stairs.tipText) && /Stairs/.test(stairs.tipText), JSON.stringify(stairs));
+        stairs.mark === '◢' && !stairs.hasNativeTitle && /#911/.test(stairs.tipText) && /◢/.test(stairs.tipText) && /100%/.test(stairs.tipText), JSON.stringify(stairs));
     check('painting it writes the stairs flag, mirrored by H; other tiles keep their shape',
         stairs.plain === 0x2001 && stairs.flipped === 0x2002 && stairs.notStairs === 0, JSON.stringify(stairs));
     check('the two filters are one choice: picking cuttable turns stairs off', stairs.grassOff && stairs.switched,

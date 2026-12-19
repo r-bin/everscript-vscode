@@ -95,13 +95,13 @@ export type { MetatileInfo, MetatileAtlas, MetatileLayer, MetatileDraft, TileLis
 export { buildVanillaIndex } from './vanilla-index';
 export {
     graphicsForFamilies, familyExamples, groupByRooms,
-    isUnusedGraphic, isCanopyGraphic, isDualLayerGraphic, tileCategoryFlags,
+    isUnusedGraphic, isCanopyGraphic, isFgGraphic, isBgGraphic, isDualLayerGraphic, tileCategoryFlags,
 } from './vanilla-queries';
 export { GRASS_UNCUT, GRASS_CUT } from './vanilla-grass';
 export type { GrassReveal } from './vanilla-grass';
-export { suggestFamily, suggestCollision, suggestGeometry, suggestStairs, shapeOf, GEOMETRY_BITS, preferredLayer } from './vanilla-suggest';
+export { suggestFamily, suggestCollision, suggestGeometry, suggestStairs, collisionDistribution, shapeOf, GEOMETRY_BITS, preferredLayer } from './vanilla-suggest';
 export { stairsNibble, stairsForWord, stairsCollision, ALWAYS_WALKABLE, STAIRS_RISE_RIGHT, STAIRS_RISE_LEFT, STAIRS_VERTICAL } from './vanilla-stairs';
-export type { VanillaIndex, Attestation } from './vanilla-index';
+export type { VanillaIndex, Attestation, MetatileCombo } from './vanilla-index';
 export type { GraphicGroup } from './vanilla-queries';
 export { relatedGraphics, relationship, rankByRelationship } from './vanilla-related';
 export type { Related } from './vanilla-related';

@@ -88,6 +88,37 @@ export function suggestGeometry(index: VanillaIndex, graphic: number, layer: 'te
     return suggest(list);
 }
 
+/**
+ * Collision shape distribution for a graphic on one layer, most frequent first.
+ * Returns `[code, pct]` pairs where `code` is `0..15` (geometry shape) or
+ * `0x101..0x103` (stairs right, left, vertical).
+ */
+export function collisionDistribution(
+    index: VanillaIndex,
+    graphic: number,
+    layer: 'terrain' | 'canopy',
+    limit = 5,
+): Array<[number, number]> {
+    const words = (layer === 'canopy' ? index.canopyCollisions : index.collisions).get(graphic);
+    if (!words || !words.length) return [];
+    const byCode = new Map<number, number>();
+    let total = 0;
+    for (const a of words) {
+        const w = a.value;
+        const code = (w & ALWAYS_WALKABLE) && (w & GEOMETRY_BITS) <= 2
+            ? 0x100 + ((w & GEOMETRY_BITS) === 0 ? 3 : (w & GEOMETRY_BITS))
+            : shapeOf(w);
+        byCode.set(code, (byCode.get(code) || 0) + a.uses);
+        total += a.uses;
+    }
+    if (!total) return [];
+    return [...byCode]
+        .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+        .slice(0, limit)
+        .map(([code, uses]) => [code, Math.round((uses * 100) / total)] as [number, number])
+        .filter(([, pct]) => pct > 0);
+}
+
 /** Which collision word vanilla puts under this terrain graphic. */
 export function suggestCollision(index: VanillaIndex, graphic: number): Suggestion | null {
     return suggest(index.collisions.get(graphic));

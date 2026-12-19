@@ -196,12 +196,73 @@ function triggerTabHtml() {
   return triggerTabPanelHtml();
 }
 
+var _tileScrollState = null;
+
+function tileScrollSig() {
+  var d = editDraft();
+  return [
+    typeof tileGroupFamilies === 'function' ? tileGroupFamilies().join(',') : '',
+    typeof _tileFilter !== 'undefined' ? _tileFilter : '',
+    typeof _tileShape !== 'undefined' ? _tileShape : '',
+    typeof _tileFramesSplit !== 'undefined' && _tileFramesSplit ? 1 : 0,
+    typeof _layerForce !== 'undefined' ? _layerForce : '',
+    typeof collisionOn === 'function' && collisionOn() ? 1 : 0,
+    typeof _collisionMode !== 'undefined' ? _collisionMode : '',
+    typeof editLevel === 'function' ? editLevel() : 1,
+    d && d.cells ? Object.keys(d.cells).length : 0,
+    typeof editFamilies === 'function' ? editFamilies().join(',') : '',
+    typeof _chipSel !== 'undefined' ? Object.keys(_chipSel).sort().join(',') : '',
+    typeof _relatedSig !== 'undefined' ? _relatedSig : '',
+  ].join('|');
+}
+
+function tileScrollSyncBrush(scroller) {
+  var prev = scroller.querySelectorAll('.rs-mt-cell.sel, .rs-mt-cell.rg-flip-h, .rs-mt-cell.rg-flip-v');
+  for (var i = 0; i < prev.length; i++) prev[i].classList.remove('sel', 'rg-flip-h', 'rg-flip-v');
+  if (typeof _brushTile === 'undefined' || !_brushTile) return;
+  var el = scroller.querySelector('.rs-mt-cell[data-fam-tile="' + _brushTile.graphic + '"][data-fam-of="' + _brushTile.family + '"]');
+  if (!el) return;
+  el.classList.add('sel');
+  if (typeof _brushFlip !== 'undefined' && _brushFlip.h) el.classList.add('rg-flip-h');
+  if (typeof _brushFlip !== 'undefined' && _brushFlip.v) el.classList.add('rg-flip-v');
+}
+
 /** Redraw the panel column: the tab strip, then whichever tab is active. */
 function renderEditPanels() {
   if (typeof tileTipHide === 'function') tileTipHide();
   var host = document.getElementById('rg-panels');
   if (!host) return;
   var p = _mtPalette;
+  // Fast path on Tile tab: update only the header and brush selection ring so clicking
+  // a tile never tears down #rg-tile-scroll (no flicker, no macOS scrollbar flash).
+  if (_editActiveTab === 'tile' && p && _tileScrollState) {
+    var existingBody = document.getElementById('rg-tab-body');
+    var existingHead = existingBody && existingBody.dataset.tab === 'tile' ? existingBody.querySelector('.rg-tile-head') : null;
+    var existingScroll = existingBody && existingBody.dataset.tab === 'tile' ? existingBody.querySelector('#rg-tile-scroll') : null;
+    var curDraft = editDraft();
+    var curSheets = typeof _famSheets !== 'undefined' ? _famSheets : null;
+    var curCount = curSheets ? Object.keys(curSheets).length : 0;
+    var curSig = tileScrollSig();
+    if (existingHead && existingScroll
+      && _tileScrollState.draft === curDraft
+      && _tileScrollState.sheets === curSheets
+      && _tileScrollState.sheetsCount === curCount
+      && _tileScrollState.sig === curSig) {
+      if (typeof ensureRelated === 'function') ensureRelated();
+      existingHead.innerHTML = strandedBannersHtml() + familiesSectionHtml() + tileFilterRowHtml() + neighbourCardHtml();
+      tileScrollSyncBrush(existingScroll);
+      if (typeof applyFamPickerArt === 'function') applyFamPickerArt();
+      if (typeof positionFamPicker === 'function') positionFamPicker();
+      [['rg-fam-picker-q', typeof _famPickerFilter === 'string' ? _famPickerFilter : '']].forEach(function (pair) {
+        var el = document.getElementById(pair[0]);
+        if (el && pair[1] && el.value === pair[1] && document.activeElement !== el) {
+          el.focus();
+          el.setSelectionRange(el.value.length, el.value.length);
+        }
+      });
+      return;
+    }
+  }
   var body;
   if (_editActiveTab === 'trigger') {
     body = triggerTabHtml();
@@ -235,6 +296,16 @@ function renderEditPanels() {
     + (typeof editInfoSubtabsHtml === 'function' ? editInfoSubtabsHtml() : '') + body + '</div>';
   var newBody = document.getElementById('rg-tab-body');
   panelRestoreScroll(panelScroller(newBody), anchor);
+  if (_editActiveTab === 'tile' && p) {
+    _tileScrollState = {
+      draft: editDraft(),
+      sheets: typeof _famSheets !== 'undefined' ? _famSheets : null,
+      sheetsCount: typeof _famSheets !== 'undefined' ? Object.keys(_famSheets).length : 0,
+      sig: tileScrollSig(),
+    };
+  } else {
+    _tileScrollState = null;
+  }
   if (_editActiveTab === 'tile') {
     tileLazyObserve();
     if (typeof applyFamPickerArt === 'function') applyFamPickerArt();
