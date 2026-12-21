@@ -13,6 +13,7 @@ import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, oneBody, OW
 import type { Action, Button, PartyRules, Ring, Role, RuleSet } from '../model/setup';
 import { boardHtml, esc, formOf, infoPopHtml, leftOut, notesOf, rulesHtml, sideHtml, stageHtml, usesBoyColors } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
+import { PLAY_STARTS } from '../../play-start/menu';
 
 const LEFT = { min: 210, max: 360, start: 256 };
 const SIDE = { min: 280, max: 520, start: 340 };
@@ -456,7 +457,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             setExportButtonBusy('pty-play', !v.index);
             if (msg.error) { showToast(`${msg.target === 'play' ? 'Play' : 'Export'} failed`, String(msg.error), 'err'); return; }
             const out = leftOut(v), start = msg.report.start;
-            const where = started === 'jungle' ? 'east jungle' : started === 'brian' ? "Brian's room" : 'Vanilla start';
+            const where = started === 'vanilla' ? 'Vanilla start' : PLAY_STARTS.find((s) => s.id === started)?.name ?? started;
             const startDesc = start ? `${where} (${ACTS[start.act].name}'s Dog)` : 'Vanilla start';
             const file = msg.target === 'play' ? '' : String(msg.saved ?? '').split(/[\\/]/).pop() ?? '';
             const parts = [file, startDesc, msg.report.cheats ? 'Cheat menu (L+R)' : '', out ? `${out} left out` : ''].filter(Boolean);

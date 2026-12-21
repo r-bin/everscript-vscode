@@ -549,6 +549,7 @@ FORMULA_TOP_LEVEL = 9       ; levels 0-9
 ; ---- Rooms ------------------------------------------------------------------------------------------
 ROOM_BRIAN = $15            ; Brian's room (a start: the room has no enter script in the game)
 ROOM_JUNGLE = $5B           ; the jungle, Act 1's start
+ROOM_BLIMP_SHORE = $4F      ; Crustacia's east shore, outside Blimp's cave (a start: its west entrance)
 
 ; ---- WRAM the game never touches, which our patches use --------------------------------------------
 ; Two players: OUR_RAM..BODY_RAM and BODY_RAM_END..OUR_RAM_END, and a word per script slot from OUR_SLOT_RAM

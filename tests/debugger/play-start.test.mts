@@ -88,6 +88,20 @@ async function main(): Promise<void> {
         console.log('  ✓ god mode');
     }
 
+    // Outside Blimp's cave (act 2): the shore's west entrance, where the game puts a party walking in from Crustacia's
+    // outside. The room's own enter script fades in and hands over control: the Boy walks east.
+    {
+        const rom = applyPlay(Uint8Array.from(vanilla), { start: 'blimp', cheats: false, skipIntro: false }, cheatMenu());
+        const q = core._my_malloc(rom.length);
+        g.HEAPU8.set(rom, q); core._startWithRom(q, rom.length, 44100); core._my_free(q);
+        for (let f = 0; f < 900; f++) { core._setJoypadInput(0); core._mainLoop(); }
+        assert.strictEqual(word(ROOM), START_ROOMS.blimp.room, "the shore outside Blimp's cave");
+        const x = word(0x7e4e89 + 0x1a);
+        for (let f = 0; f < 60; f++) { core._setJoypadInput(0x0100); core._mainLoop(); }
+        assert.ok(word(0x7e4e89 + 0x1a) > x, 'the Boy walks east');
+        console.log("  ✓ outside Blimp's cave");
+    }
+
     // The east jungle: a wall a few pixels above the start.
     const boot = (holds: boolean) => {
         const rom = applyPlay(Uint8Array.from(vanilla), { start: 'jungle', cheats: true, skipIntro: true, invincible: holds, noclip: holds, atlas: holds }, cheatMenu());

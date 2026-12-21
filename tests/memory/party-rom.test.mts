@@ -144,7 +144,7 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     assert.notStrictEqual(out[0x300000], 0x57, 'the bodies in the 4th MB stay');
     assert.notStrictEqual(out[CHEAT_MENU_AT & 0x3fffff], 0xff, 'the menu in its last bank');
     assert.ok(busU16(out, 0x928084) > 0xe0ca - 0x8000, 'Brian has an enter script, behind the start');
-    for (const start of ['jungle', 'vanilla']) assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM, { pick: { start, cheats: false, skipIntro: true }, cheats: null }), start);
+    for (const start of ['jungle', 'blimp', 'vanilla']) assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM, { pick: { start, cheats: false, skipIntro: true }, cheats: null }), start);
     assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM), "the act's own room (the emulator tests)");
     const plain = buildPartyRom(rom, setup(), 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }).rom;
     assert.ok(Buffer.from(plain).equals(Buffer.from(rom)), 'a new game without the extras is vanilla');

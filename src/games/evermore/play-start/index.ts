@@ -18,9 +18,11 @@ export type { PlayPick, PlayStart, StartChoice } from './menu';
 export interface StartRoom { room: number; x: number; y: number; name?: string }
 
 /** The room and spot of a start; null for the game's own beginning. */
-export const START_ROOMS: Record<'brian' | 'jungle', StartRoom> = {
+export const START_ROOMS: Record<'brian' | 'jungle' | 'blimp', StartRoom> = {
     brian: { room: 0x15, x: 0x17, y: 0x28, name: 'ROOM_BRIAN' },
     jungle: { room: 0x5b, x: 4, y: 55, name: 'ROOM_JUNGLE' },
+    // The game's own west entrance: Crustacia's outside ($68) walks in with load_map($4F, 1, 75).
+    blimp: { room: 0x4f, x: 1, y: 75, name: 'ROOM_BLIMP_SHORE' },
 };
 
 /** The intro's first script. A start replaces it; nothing else enters there. */

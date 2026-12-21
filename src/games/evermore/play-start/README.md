@@ -23,6 +23,9 @@ out (Party: its test kit, the export's `!TEST_KIT`, then the act's Dog form). Br
 in the game, so it gets one behind the start (unfreeze, fade in; the export's `!BRIAN_ENTER`). Counts and ring slots are
 written a byte each (`write_byte`, opcode $14), not packed into words. *Vanilla* (first and the default start) writes nothing: a new game, or the room the tab's own build
 starts in (Dark Forest: the save-point room).
+*Blimp's cave, outside* (act 2) is Crustacia's east shore (`0x4F`) at its west entrance (1, 75): the spot where the
+game's own door from Crustacia's outside (`0x68`) puts the party (`load_map($4F, 1, 75)`, door graph edge 453). The
+room's enter script fades in and hands over control itself; Blimp's cave (`0x2E`) opens off this shore.
 
 ## Extras
 Every extra is off until picked (no cheat by default); the button keeps the last choices per tab.
