@@ -39,6 +39,7 @@ const WAS: Readonly<Record<number, string>> = {
     0x908e90: 'phb : phk : plb : jsl enable_nmi_auto_joypad',
     0x8ccf44: 'lda.w #SLOT_RUNS : sta.w ScriptSlot.state,x',
     0x8cd011: 'stx.b RUN_INDEX : sty.b SCRIPT_SLOT',
+    0x8fc03e: 'lda.w Character.stats,x : tax : lda.l StatsBank.attack,x',
     0x8cd01b: 'ldx.b RUN_INDEX : inx : inx',
     0x8cef34: 'lda.w LEADER : sta.b ARG',
     0x8cef3e: 'lda.w LEADER : beq expression_inactive_character+$B : eor.w #BOY : eor.w #DOG : sta.b ARG',
@@ -245,6 +246,17 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: 'The second boy strikes with the weapon in his hand',
+        why: "Every attack takes its power from the attacker's stats record in one routine, scale_damage_by_stamina, before the charge scales it. "
+            + "The Boy's record holds his weapon's power; the Dog's, where the second boy lives, holds none. So for the Dog's character, while his place "
+            + "shows the second boy, the weapon he holds is added there, as the game adds the Boy's.",
+        hooks: [
+            { words: { why: "scale_damage_by_stamina reads the attacker's attack (+$19 of its stats record).", when: 'Every strike, shot and contact hit, for any attacker.',
+                before: "The Dog's attack, whatever the second boy holds.", after: "The Dog's attack plus the power of the weapon he holds (his own, or the first boy's he mirrors), a quarter more for the swords and the bone, as the Boy's. Unarmed, with the Bazooka and for anyone else: the game's." },
+              sites: [[0x8fc03e, [0xbd, 0x60, 0x00, 0xaa, 0xbf, 0x19, 0x00, 0x8e], 'weapon_power', (c) => [...jsl(c), ...nops(4)], 'SECOND_BOY_WEAPON']] },
+        ],
+    },
+    {
         title: 'Each boy holds his own weapon',
         why: "The game keeps one weapon in hand (WEAPON) and reads it in its weapons ring in three places: where the cursor starts, the attack shown beside "
             + "the chosen weapon's, and the small face on the weapon in hand. The second boy's (Second.weapon) is read there instead while his player steers "
@@ -260,7 +272,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: "One face, on the Boy's weapon.", after: "A face on each boy's weapon: two, or one when both hold the bone." },
               sites: [[0x8eb476, [0xae, 0xba, 0x0a, 0xe4, 0x12, 0xf0, 0x03, 0x4c, 0xcd, 0xb4], 'ring_face', (c) => [...jsl(c), 0xf0, 0x04, 0x4c, 0xcd, 0xb4, 0xea], 'OWN_WEAPON']] },
             { words: { why: "The weapons ring's choice, before it asks for the Bazooka's ammunition or the weapon (WEAPON_REQUEST).", when: 'A weapon is chosen in the weapons ring.',
-                before: 'The Boy took it.', after: "The other boy's weapon (but the bone) is refused and the ring stays open; the second boy's player's choice becomes his weapon (no Bazooka) and the ring closes; the first boy's goes on as in the game." },
+                before: 'The Boy took it.', after: "The other boy's weapon (but the bone) closes the ring with nothing changed, as the weapon in hand does; the second boy's player's choice becomes his weapon and the ring closes (his Bazooka is refused, the ring stays open); the first boy's goes on as in the game." },
               sites: [[0x8e91d0, [0xc9, 0x1a, 0x00, 0xd0, 0x13], 'ring_pick', (c) => [...jml(c), 0xea], 'OWN_WEAPON']] },
         ],
     },
@@ -357,14 +369,14 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     LOOT_HANDOVER: "player 1's AI button pressed between opening a container and the loot script's question makes the other character the looter, as the game's own Select does (the Dog's empty pickup: vanilla glitches keep working); no hook, in the loot scripts' question; needs !OWN_SCRIPTS or !LOOT (0: whoever opened it loots)",
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
-    SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures (0: he swings the form's sword whatever the Boy holds)",
+    SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures, and his strikes add its power to the Dog's attack (0: he swings the form's sword with the Dog's attack alone, whatever the Boy holds)",
     SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
     SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
     SECOND_BOY_RING: "two boys: the Boy's ring opened by the second boy's player opens around him (0: around the first boy; needs !OWN_RINGS)",
     OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; a formula sits on one boy's ring only (the alchemist refuses one the other has on his); the second boy's starts empty and is not saved; it also swaps inside ring_open (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
     OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops; that part needs !OWN_SCRIPTS); the second boy's are not saved (0: one bag for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
     OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_RINGS, and !DOG_BODY to matter)",
-    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes keep the Dog's strength; not saved, he holds the bone after a load (0: he holds the first boy's weapon; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
+    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON); not saved, he holds the bone after a load (0: he holds the first boy's weapon; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */

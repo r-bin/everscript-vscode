@@ -140,7 +140,9 @@ macro character_record(name, at)
         .stamina: skip 2    ; the attack's charge
         skip $0C
         .cell_flags: skip 2 ; the collision cell it stands on (CELL_* bits)
-        skip $2C
+        skip $22
+        .stats: skip 2      ; its stats record, in bank $8E (the Boy's and the Dog's in the WRAM mirror: BoyStats, DogStats)
+        skip $08
         .waypoint: skip 2   ; the waypoint the AI walks to, negative for none
         skip $0C
         .ai_state: skip 2   ; the companion AI's state (AI_*)
@@ -166,7 +168,10 @@ macro character_stats(name, at)
     struct <name> <at>
         skip $09
         .palette: skip 2    ; its sprite palette, in bank $90
-        skip $27
+        skip $0E
+        .attack: skip 2     ; read by every attack (scale_damage_by_stamina); the Boy's holds his weapon's power
+        .defence: skip 2    ; a quarter of it is taken off a hit (physical_damage_into_pending_0x76)
+        skip $15
         .anims: skip $0E    ; animation ids: stand, walk, run, the four attacks
         .knockback: skip 2  ; ... and the knockback, the word after .anims
         .anims_end:
@@ -175,16 +180,18 @@ macro character_stats(name, at)
         .end:
     endstruct
 endmacro
+%character_stats(CharacterStats, 0)
+%character_stats(StatsBank, $8E0000) ; any character's record by its address in X: bank $8E (the Boy's and the Dog's through the WRAM mirror)
 %character_stats(BoyStats, $0A26)
 %character_stats(DogStats, $0A70)
+assert CharacterStats.attack == $19 && CharacterStats.anims == $32 && Character.stats == $60, "the records' fields (character_records)"
 assert DogStats.palette-BoyStats.palette == $4A && BoyStats.end-BoyStats.palette <= $4A-$09, "the stats records are $4A apart"
 SPRITE_PALETTES = $1278     ; a word per sprite slot: the palette load_sprite_palette loads into it (X = the slot's offset)
 SPRITE_SLOT_BOY = $0C       ; the Boy's offset in it (boy_load_weapon)
 SPRITE_SLOT_DOG = $0E       ; the Dog's (dog_load_form)
-BOY_EVADE = $0A3F           ; two of the Boy's stats, which the Atlas glitch overflows
-BOY_MAGIC_DEFENCE = $0A41
-DOG_EVADE = $0A89           ; the same of the Dog's (his stats lie $4A after the Boy's)
-DOG_MAGIC_DEFENCE = $0A8B
+; The Atlas glitch overflows the attack (+$19) and the defence (+$1B) of both: scale_damage_by_stamina reads the one,
+; physical_damage_into_pending_0x76 the other
+BAZOOKA_BASE_ATTACK_POWER = $1468 ; the Boy's attack with the Bazooka: scale_damage_by_stamina reads it instead of his record's
 BOY_MAX_HP = $0A35          ; the Boy's stats; the Dog's lie $4A after them
 BOY_XP = $0A49              ; 24 bits
 BOY_LEVEL = $0A50

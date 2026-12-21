@@ -60,9 +60,9 @@
 ; OWN_ALCHEMY_RING ALCHEMY_RING, OWN_INGREDIENTS INGREDIENTS, OWN_CONSUMABLES CONSUMABLES (the second boy's in them while his
 ; player's ring is open and during the turns of a script his player started; the first's otherwise, always while the game saves),
 ; OWN_WEAPON Second.weapon (a weapon ring the second boy's player steers chooses his, not WEAPON_REQUEST) and RING_PICKED
-; (a refused choice: nothing picked),
+; (his refused Bazooka: nothing picked),
 ; SECOND_BOY_RING CAMERA_SECOND (the second boy while his player's Boy ring is open; the game clears it when the ring closes).
-; Two boys: the second's strikes keep the Dog's strength and level, and his formulas the shared levels and bag; a formula he
+; Two boys: the second's strikes take the Dog's attack plus his weapon's power (weapon_power), with the Dog's level and charge, and his formulas the shared levels and bag; a formula he
 ; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
 ; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 slots of two words (player, B's character); a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
@@ -1232,12 +1232,71 @@ else
     rts
 endif
 endif
+
+; His strikes hit with the weapon in his hand. Every attack takes its power from the attacker's stats record (+$19, the
+; attack) in scale_damage_by_stamina, before the charge scales it. The Boy's attack holds his weapon's power
+; (character_defense_and_buff_rebuild adds WeaponRecord.attack, a quarter of it again for school 0: $8F:8485-$8F:84B4); the
+; Dog's has no weapon in it (companion_stats_scaling_and_form_rebuild). So for the Dog's character while his place shows the
+; second boy, the weapon he holds (second_boy_arms gives him its look) is added here, as the Boy's is there. Nothing is
+; stored, so the Dog's own attack, its level and the Atlas stay the game's; a sum past $FFFF stays $FFFF. Not with the
+; Bazooka: its power is the Boy's own word (BAZOOKA_BASE_ATTACK_POWER), and the second boy never fires its shots.
+; Replaces `lda.w Character.stats,x : tax : lda.l StatsBank.attack,x` at $8F:C03E. X = the attacker's
+; character record, Y kept, DB the game's (the record is read as the game reads it); A = the power; X is free (the game's
+; plx follows).
+weapon_power:
+    lda.w Character.stats,x
+    cpx.w #DOG
+    bne power_game
+    pha
+    jsr dog_looks_like_boy
+    bcc power_game_pull
+if !OWN_WEAPON
+    jsr second_weapon_found ; his own weapon, 0 while he mirrors the first boy's
+    bne power_weapon
+endif
+    lda.l WRAM+WEAPON
+    beq power_game_pull     ; unarmed: the Dog's own strike
+power_weapon:
+    cmp.w #WEAPON_BAZOOKA
+    beq power_game_pull
+    phy
+    tay                     ; Y = 2·weapon
+    tax
+    lda.l weapon_entries,x  ; its record, in WEAPON_RECORDS' bank
+    tax
+    lda.l WEAPON_RECORDS+WeaponRecord.attack,x
+    tyx
+    pha
+    lda.l WEAPON_SCHOOL,x
+    bne power_add           ; school 0 (the swords, the bone): a quarter more, as the Boy's
+    lda 1,s
+    lsr a
+    lsr a
+    clc
+    adc 1,s
+    sta 1,s
+power_add:
+    pla                     ; the weapon's power
+    ply
+    plx                     ; the Dog's stats record
+    clc
+    adc.l StatsBank.attack,x
+    bcc power_done
+    lda.w #$FFFF            ; the Atlas glitch's attack plus a weapon: the most, not a wrap to a weak hit
+power_done:
+    rtl
+power_game_pull:
+    pla
+power_game:
+    tax
+    lda.l StatsBank.attack,x
+    rtl
 endif
 
 if !OWN_WEAPON
 ; Each boy holds his own weapon: the game's WEAPON stays the first boy's, Second.weapon is the second boy's. The weapons
 ; are shared (WEAPONS_OWNED), but one boy cannot take the weapon the other holds; only the bone, the first one found, may
-; be in both hands. His strikes still hit with the Dog's strength (DogStats, DOG_ATTACK_LEVEL): the weapon is his look.
+; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); the charge stays DOG_ATTACK_LEVEL's.
 ; The Bazooka stays the first boy's: its shots are the Boy's code. Second.weapon is not saved: after a load he holds the bone.
 ; His reach stays the form's (%weapon_look copies the look, not the record's range). While a script holds the second boy
 ; (CHAR_NOT_FREE), a weapons ring his player opens is the first boy's, as in the game: its choice is the first boy's weapon.
@@ -1318,9 +1377,10 @@ face_not:
     rtl
 
 ; Replaces `cmp.w #WEAPON_BAZOOKA : bne <equip>` in the weapons ring's choice (ring_weapons_choose,
-; $8E:91D0; A = the chosen weapon, X its ring item): the other boy's weapon is refused, unless it is the bone, and the
-; ring stays open; the second boy's player chooses Second.weapon and the ring closes; the first boy's choice goes on as
-; in the game (WEAPON_REQUEST, or the Bazooka's ammunition ring). Any DB; entered by jml, left by jml into the routine.
+; $8E:91D0; A = the chosen weapon, X its ring item): the other boy's weapon, unless it is the bone, closes the ring with
+; nothing changed, as choosing the weapon in hand does (owner, 2026-12-21); the second boy's player chooses Second.weapon and the
+; ring closes; the first boy's choice goes on as in the game (WEAPON_REQUEST, or the Bazooka's ammunition ring). The second
+; boy's Bazooka is refused and the ring stays open. Any DB; entered by jml, left by jml into the routine.
 ring_pick:
     phx
     pha
@@ -1328,7 +1388,7 @@ ring_pick:
     bcs pick_second
     jsr second_weapon       ; the other boy's
     jsr pick_taken
-    bcs pick_refused
+    bcs pick_kept
     pla
     plx
     cmp.w #WEAPON_BAZOOKA
@@ -1342,11 +1402,15 @@ pick_second:
     beq pick_refused        ; its shots are the Boy's code
     lda.l WRAM+WEAPON
     jsr pick_taken
-    bcs pick_refused
+    bcs pick_kept
     pla
     sta.l WRAM+Second.weapon ; second_boy_arms gives him its look on the next field frame
     plx
     jml ring_close          ; the ring closes, as after the game's choice
+pick_kept:                  ; the other boy's: each keeps his weapon, the ring closes
+    pla
+    plx
+    jml ring_close
 pick_refused:
     lda.w #RING_PICKED_NONE ; nothing chosen, as before the first B: the next Y closes the ring
     sta.l WRAM+RING_PICKED

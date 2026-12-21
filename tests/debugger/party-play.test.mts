@@ -818,15 +818,31 @@ function twoPlayers({ core, word, start, boot }: Deck): void {
     assert.deepStrictEqual([word(WEAPON), word(SECOND_WEAPON), looks()], [8, 0, recordAnims(2)], 'the second boy holds the bone until his player chooses');
     assert.strictEqual(choose(2, 8), 0x28, "player 2's weapons ring starts on his bone");
     picture('weapons-ring-of-player-2');
-    assert.deepStrictEqual([isOpen(), word(SECOND_WEAPON), word(0x7e0bf9)], [true, 0, 0xffff], "the first boy's Neutron Blade is refused: the ring stays open, nothing picked");
-    turnTo(2, 6);                           // the refusal's way back into the ring (carry clear: `jmp ring_weapons_loop`), then another pick
-    run(4, 0, MASK.b); run(30); run(4, 0, MASK.b); run(60);
+    assert.deepStrictEqual([isOpen(), word(SECOND_WEAPON), word(WEAPON)], [false, 0, 8], "the first boy's Neutron Blade: the ring closes, each keeps his weapon, as with the weapon in hand");
+    choose(2, 6);
     assert.deepStrictEqual([isOpen(), word(SECOND_WEAPON), word(WEAPON)], [false, 6, 8], 'the Crusader Sword is his; the ring closes, the first boy keeps his');
     run(20);
     assert.deepStrictEqual(looks(), recordAnims(6), "he swings the Crusader Sword's animations");
+    // His strikes hit with it: scale_damage_by_stamina (hooked at $8F:C03E, weapon_power) run on the interpreter on this frame's WRAM,
+    // a full charge (+$2E = $400: the power as it is). The Dog's attack plus the sword's, a quarter more (school 0), as the Boy's.
+    const power = (who: number) => {
+        const bus = new SnesBus(built), cpu = new Cpu65816(bus);
+        for (let a = 0; a < 0x20000; a++) bus.wram[a] = core.readMemory(0x7e0000 + a);
+        bus.wram[who + 0x2e] = 0x00; bus.wram[who + 0x2f] = 0x04;
+        assert.strictEqual(bus.read(0x8fc03e), 0x22, 'scale_damage_by_stamina is hooked');
+        Object.assign(cpu, { a: 0, x: who, y: 0x1234, s: 0x1ff0, d: 0, db: 0x7e, p: 0x04 });
+        cpu.call(0x8fc02b);
+        return [cpu.a, cpu.y];
+    };
+    const swordAttack = (w: number) => {
+        const bus = new SnesBus(built), rd = (a: number) => bus.read(a) | bus.read(a + 1) << 8, attack = rd(0xc40000 + rd(0xc43874 + w));
+        return rd(0xc459dc + w) === 0 ? attack + (attack >> 2) : attack;
+    };
+    assert.deepStrictEqual(power(DOG), [word(0x7e0a70 + 0x19) + swordAttack(6), 0x1234], "the second boy's strike: the Dog's attack plus the Crusader Sword's power");
+    assert.deepStrictEqual(power(BOY), [word(0x7e0a26 + 0x19), 0x1234], "the first boy's: his own attack, which holds his Neutron Blade");
     assert.strictEqual(choose(1, 6), 0x28 + 6, "player 1's weapons ring starts on the first boy's Neutron Blade");
     picture('weapons-ring-of-player-1');
-    assert.deepStrictEqual([isOpen(), word(WEAPON)], [true, 8], "the second boy's Crusader Sword is refused");
+    assert.deepStrictEqual([isOpen(), word(WEAPON), word(SECOND_WEAPON)], [false, 8, 6], "the second boy's Crusader Sword: the ring closes, nothing changes");
     close(1);
     choose(1, 2); run(60);
     assert.deepStrictEqual([isOpen(), word(WEAPON)], [false, 2], 'the bone is free for the first boy');

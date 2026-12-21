@@ -18,3 +18,7 @@ the Boy (`$4E89`) with weapon `$0ABA` = `$1A` uses `$1468` instead. The stamina 
 - 100% (`< $0800`): power as it is.
 - Level 2 charge (`< $0C00`): `$2\times$`.
 - Level 3 charge (from `$0C00`): `$4\times$`.
+
+## Patched by the Party tab (2026-12-21)
+`$8F:C03E`-`$8F:C045` (`lda $0060,x : tax : lda $8E0019,x`) is the one place every attacker's power is read. The Party tab's
+`weapon_power` hooks it to add the second boy's weapon to the Dog's attack (docs/2p/two-player-mode.md).

@@ -193,6 +193,12 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
   swung record 58's sword in the Boy's unarmed colours whatever the Boy held. A formula is cast by the boy whose player steers the
   ring (below). He still shares the Boy's bag, weapon and formulas ([two-boys.md](two-boys.md) steps B–E are not built; the split
   is designed there).
+  Since v0.601.0 (`weapon_power`, hook `$8F:C03E`) his strikes hit with the weapon he holds. Every attack takes its power from
+  the attacker's stats record (`+$19`, the attack) in `scale_damage_by_stamina`. The Boy's attack holds his weapon's power
+  (`character_defense_and_buff_rebuild` adds `WeaponRecord.attack`, plus a quarter for school 0: the bone and the swords). The Dog's holds none
+  (`companion_stats_scaling_and_form_rebuild`). So for the Dog's character, while it shows the second boy, the hook adds the power of
+  his weapon (his own with `OWN_WEAPON`, else the first boy's) the same way. Nothing is stored. Unarmed or with the Bazooka he strikes
+  as the Dog. His charge stays the Dog's (`DOG_ATTACK_LEVEL`). Checked on the interpreter on live WRAM (`party-play`).
 - **Loot for everyone with a real Dog**: the Dog is held while the text shows, but has no bending animation.
 - **Enemies prefer the camera's character**, as in the game.
 - **Players 3 and 4** are left out.
@@ -353,7 +359,7 @@ his player chooses, which means the Bone Crusher (weapon 2) once found. Neither 
 be in both hands. The weapons (`WEAPONS_OWNED`) and their levels stay shared. His look comes from his weapon's record (`weapon_entries`
 `$C4:3874` → `WeaponRecord`: `.anims` `+8`-`+$14`, `.dodge` `+$16`, `.knockback` `+$18`, `.palette` `+4`), written into the Dog's stats
 record by `second_boy_arms` each field frame, as `boy_load_weapon` writes the Boy's; with the first boy unarmed (`WEAPON` 0: Act 0, a place
-that takes weapons away) he mirrors him as before. Not done: his strikes still hit with the Dog's strength (`DOG_ATTACK_LEVEL`), the
+that takes weapons away) he mirrors him as before. Not done: the
 Bazooka is the first boy's only (its shots are the Boy's code), and his weapon is not saved (after a load he holds the bone). His reach stays the Dog form's (the record's range is not copied). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
 
 The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; each is hooked:

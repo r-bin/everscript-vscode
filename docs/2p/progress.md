@@ -54,12 +54,15 @@ With the second boy in the Dog's place, the menus still treat him as the Dog. Ea
 
 His weapon (`Second.weapon`, [two-player-mode.md](two-player-mode.md), *Each boy's own weapon*) so far is only a look:
 
-- [ ] **Strength.** His hits still use the Dog's strength (`DOG_ATTACK_LEVEL`, stats `$0A70`). They should hit with his
-  weapon's power through the Boy's damage path. First find where the Dog's strike reads its power.
+- [x] **Strength.** v0.601.0: his strikes add his weapon's power to the Dog's attack, as the Boy's attack holds his weapon's
+  (`weapon_power`, [two-player-mode.md](two-player-mode.md), *The second boy*). His charge levels stay the Dog's (`DOG_ATTACK_LEVEL`)
+  until he has his own weapon levels.
 - [ ] **Reach.** His reach stays the Dog form's. The weapon record's range is not copied into the Dog's record.
 - [ ] **Bazooka.** He can't use it: `ring_pick` refuses it for him because its shots are the Boy's code.
 - [ ] **Saving.** His weapon isn't saved. After a load he holds the bone (`Second` is not in SRAM; see
   [two-boys.md](two-boys.md), *Saving*).
+- [ ] **Picking the other boy's weapon.** Right now it does nothing: the ring stays open. It should do what picking your own
+  weapon does: close the ring with nothing changed (owner, 2026-12-21).
 
 ## Next steps
 

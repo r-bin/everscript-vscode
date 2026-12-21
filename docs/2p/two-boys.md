@@ -3,7 +3,7 @@
 **Yes, this is possible.** Memory is not the problem; the scripts and the save are. Do it in steps that each work alone.
 Built so far (v0.554.0): the Boy's look in the dog's slot, with the Dog's attack and a shared bag ([two-player-mode.md](two-player-mode.md)).
 v0.584.0 (`SECOND_BOY_WEAPON`, `SECOND_BOY_CASTS`): he holds the Boy's weapon (its animations and colours, mirrored each field frame) and casts the formulas
-his player chooses (the caster word `$05A7` around the one formula call); his strikes still hit with the Dog's strength.
+his player chooses (the caster word `$05A7` around the one formula call); his strikes hit with the Dog's strength. Since v0.601.0 (`weapon_power`) they add the power of the weapon he holds.
 
 ## What exists once, and what exists per character
 
@@ -62,7 +62,7 @@ What is left, in order (each needs the one before it only where said):
 | Toggle | What becomes per boy | Status |
 |---|---|---|
 | Alchemy ring, ingredients, consumables | `$0AD2`, `$22FF`, `$2315` | Built (v0.585.0, v0.586.0); v0.599.0: a formula sits on one boy's ring only, his first ring is empty |
-| Weapon in hand | `WEAPON` `$0ABA` → `Second.weapon`; each weapon in one hand, the bone in both | Built (v0.599.0, `OWN_WEAPON`, [two-player-mode.md](two-player-mode.md)): look, ring, faces. Open: his strikes' power through the Boy's damage path, the Bazooka, saving it |
+| Weapon in hand | `WEAPON` `$0ABA` → `Second.weapon`; each weapon in one hand, the bone in both | Built (v0.599.0, `OWN_WEAPON`, [two-player-mode.md](two-player-mode.md)): look, ring, faces; v0.601.0 his strikes' power. Open: reach, the Bazooka, saving it |
 | Weapon levels | `WEAPON_LEVELS` (a second copy) | Needs the weapon |
 | Armour worn: body, helmet, arm guard | Each piece worn by one boy, like the weapon: own ring choice, own defence | Asked 2026-12-21 ([progress.md](progress.md)). The worn-armour addresses are not pinned yet |
 | Known formulas, formula levels | `ALCHEMY_KNOWN` `$2258` (5 bytes), `FORMULA_LEVELS`/`FORMULA_PROGRESS`/cast counts (3 × 70 bytes) | See [Different alchemy per boy](#different-alchemy-per-boy-like-mana): first list the scripts that test a known formula |

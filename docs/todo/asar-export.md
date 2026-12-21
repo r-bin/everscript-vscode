@@ -140,3 +140,13 @@ Also found 2026-12-21: `tests/memory/party-rom.test.mts` "…bodies, the cheat m
 already: the vanilla two-player export is 1912 lines, its budget 1650 (`vanillaExport`). Start button review leftovers:
 a hook's `was:` line prints `bit #imm` as bytes (`bytes 89 00 08`); a `%start_script(label)` macro for code that starts a
 script (packed pointer, allocate, entity, queue).
+
+v0.601.0 (the second boy's strike power, `weapon_power` at $8F:C03E; the other boy's weapon closes the ring): review of
+the two-boys export (`--preset boys`) 9/14, values 6/10. Fixed: `StatsBank` instead of a bare `$8E0000`,
+`BAZOOKA_BASE_ATTACK_POWER`, an assert on `Character.stats`, the sum capped at $FFFF, comments true without OWN_WEAPON. Open:
+- **Owner's choice (V1):** `weapon_power` and `second_boy_arms` act with one pad too, whenever the Dog's place shows the
+  Boy. (a) Gate both on `Two.p2`, or (b) say two boys is a DOG_BODY feature and move SECOND_BOY_* under it.
+- DOG_BODY's six 40-byte form records, raw (`db $67,$18,$CB` a 24-bit pointer): a `%dog_form` macro and names in evermore.asm.
+- The export's header and evermore.asm name OWN_*, `Second`, RING_PICKED, WEAPON_REQUEST, INGREDIENTS... that a build
+  without the OWN_* parts lacks: the exporter should drop them.
+- `opcode $98` → the script command's name; `power_weapon:` is used only with OWN_WEAPON (kept); `arms_palette:` unused without colours.

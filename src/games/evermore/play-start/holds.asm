@@ -24,10 +24,10 @@ ph_atlas:
     lda.l holds_atlas
     beq ph_done
     lda.w #ATLAS_STAT           ; the value the Atlas glitch overflows the stat words to
-    sta.l WRAM+BOY_EVADE
-    sta.l WRAM+BOY_MAGIC_DEFENCE
-    sta.l WRAM+DOG_EVADE
-    sta.l WRAM+DOG_MAGIC_DEFENCE
+    sta.l WRAM+BoyStats.attack
+    sta.l WRAM+BoyStats.defence
+    sta.l WRAM+DogStats.attack
+    sta.l WRAM+DogStats.defence
     sta.l WRAM+Boy.boost_attack
     sta.l WRAM+Boy.boost_defend
     sta.l WRAM+Dog.boost_attack

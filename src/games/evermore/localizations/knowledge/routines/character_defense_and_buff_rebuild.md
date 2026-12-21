@@ -16,3 +16,10 @@ current HP (`$4EB3`), calculates Physical Evade (`$0A3F`), Magic Defense (`$0A41
 Barrier buff, Magic Evade (`$0A43`) gated by Reflect buff, and Critical Hit Rate (`$0A45`)
 gated by Speed/Agility buff.
 Full disassembly and clean C reconstruction: `docs/disassembly/combat/defense-buffs.md`.
+
+## Which stat is which (2026-12-21)
+Read with the record's readers, the words are: `$0A3F` (`+$19`) the **attack**, which `scale_damage_by_stamina` reads for every
+strike. This routine adds the held weapon's `WeaponRecord.attack` to it, plus a quarter for school 0 (`$8F:8485`-`$8F:84B4`, `WEAPON_SCHOOL`).
+`$0A41` (`+$1B`) is the defence, a quarter of which `physical_damage_into_pending_0x76` takes off a hit. The names *Evade* / *Magic Defense*
+above for these two words come from an earlier read and are wrong (the bound C already says attack and defense). The Dog's
+counterpart, `companion_stats_scaling_and_form_rebuild`, adds no weapon. The Party tab's second boy gets one at strike time (`weapon_power`, docs/2p/two-player-mode.md).
