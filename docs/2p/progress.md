@@ -34,6 +34,20 @@ Ring requests queue by themselves; effects overlap; looting is decided by script
   the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
   or walk animation is the suspect (found 2026-12-17, our snes9x core).
 
+### Two boys: found in play (owner, 2026-12-21, v0.599.0)
+
+With the second boy in the Dog's place, the menus still treat him as the Dog. Each needs a fix and a check in play:
+
+- [ ] **Stats.** On the second player's stats page (R, *Other player*), the name is empty ("'s Stats"), and the page shows the
+  Dog's figures and *Attack Skill* line instead of a boy's page.
+- [ ] **Action.** The bottom row of the Action screen (*Search … Fight*, levels 0–3) still draws the Dog. It should show
+  the second boy, with a boy's labels.
+- [ ] **Alchemy.** The *Alchemy Formulas* screen is broken with two boys. The exact symptom is not written down yet.
+  Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
+- [ ] **Armour per boy.** Body armour, helmet and arm guard need the same split as the weapon: each piece worn by one boy,
+  each boy with his own ring choice and look. It becomes a row in the two-boys table
+  ([two-boys.md](two-boys.md), "Toward two boys").
+
 ## Next steps
 
 1. [ ] **Script allocator with a limit.** With 20 running, refuse or queue. Test: the overflow table in

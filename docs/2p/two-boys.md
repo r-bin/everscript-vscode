@@ -64,6 +64,7 @@ What is left, in order (each needs the one before it only where said):
 | Alchemy ring, ingredients, consumables | `$0AD2`, `$22FF`, `$2315` | Built (v0.585.0, v0.586.0); v0.599.0: a formula sits on one boy's ring only, his first ring is empty |
 | Weapon in hand | `WEAPON` `$0ABA` → `Second.weapon`; each weapon in one hand, the bone in both | Built (v0.599.0, `OWN_WEAPON`, [two-player-mode.md](two-player-mode.md)): look, ring, faces. Open: his strikes' power through the Boy's damage path, the Bazooka, saving it |
 | Weapon levels | `WEAPON_LEVELS` (a second copy) | Needs the weapon |
+| Armour worn: body, helmet, arm guard | Each piece worn by one boy, like the weapon: own ring choice, own defence | Asked 2026-12-21 ([progress.md](progress.md)). The worn-armour addresses are not pinned yet |
 | Known formulas, formula levels | `ALCHEMY_KNOWN` `$2258` (5 bytes), `FORMULA_LEVELS`/`FORMULA_PROGRESS`/cast counts (3 × 70 bytes) | See [Different alchemy per boy](#different-alchemy-per-boy-like-mana): first list the scripts that test a known formula |
 | Saving the second boy | All of `Second` in the spare SRAM after the four slots | Hook: `save_first` (`$8C:E3CB`) already wraps the slot picker; it must learn which slot was written. See [Saving](#saving) |
 
