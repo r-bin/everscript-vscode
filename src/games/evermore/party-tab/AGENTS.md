@@ -29,6 +29,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - Each checkbox's writes run inside `inFeature` (`FEATURES` in `model/rom.ts`): one switch of the Asar export. The .asm files take shared names (BOY, DOG, LEADER) from `play-start/asar/evermore.asm` (`PartyAsm.shared`), never their own copy.
 - `boy-body.asm` changes pictures and colors and adds the slide of the body's attack, never an animation script or a record: a body without a slide plays exactly as the Boy.
 - The vanilla setup with the Vanilla start and no extras builds the vanilla ROM byte for byte.
+- A build never changes the ROM it is given: the host passes its cached ROM, a Node `Buffer`, whose `slice()` is a view, so `buildPartyRom` copies it first (a two-boys build once wrote its bodies into the cache, and every later build kept them).
 - `model/` has no ROM, DOM or Node dependency: the page bundles it.
 - A stored setup is only ever read through `readSetup`; a new field needs its default there.
 - Notes repeat what `docs/2p/` and the knowledge entries found. When those change, change `assess.ts`; never add a claim only here.

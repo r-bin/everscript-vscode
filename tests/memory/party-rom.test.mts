@@ -24,6 +24,15 @@ test('the vanilla setup is the vanilla ROM, checksum included', { skip }, () => 
     assert.ok(Buffer.from(buildPartyRom(rom, setup(), null).rom).equals(Buffer.from(rom)));
 });
 
+test('a build leaves its base ROM alone, also a Node Buffer as the host caches it', { skip }, () => {
+    // Buffer.slice is a view: a Dog entry read with slice() and changed wrote two boys into the cached ROM,
+    // so every later build, a Vanilla one too, still had them (v0.587.0).
+    const base = readFileSync(path), before = Buffer.from(base);
+    buildPartyRom(base, preset('boys'), 1, ASM);
+    assert.ok(base.equals(before), 'the base ROM is unchanged');
+    assert.deepStrictEqual(buildPartyRom(base, preset('coop'), 1, ASM).report.dogs, []);
+});
+
 test('a Dog per act: a creature, another form, and the stick wolf with Act 1', { skip }, () => {
     const s = setup();
     s.members[1].forms = ['dog:12', 'char:89', 'char:105', 'dog:8', 'dog:2'];

@@ -219,7 +219,10 @@ function bodySource(rom: Uint8Array, id: FormId): BodySource {
  * nothing is handed out. Throws on any ROM but the US one.
  * `asm` holds the texts of boy-body.asm and two-players.asm, needed for another body and for a second player.
  */
-export function buildPartyRom(vanilla: Uint8Array, setup: PartySetup, act: number | null, asm: PartyAsm, play: PartyPlay | null = null): { rom: Uint8Array; report: PartyReport } {
+export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number | null, asm: PartyAsm, play: PartyPlay | null = null): { rom: Uint8Array; report: PartyReport } {
+    // Our own copy: the host passes its cached ROM, a Node Buffer, whose slice() is a view, so an entry read
+    // with slice() and then changed would change the cached ROM, and every later build with it (v0.587.0).
+    const vanilla = Uint8Array.from(base);
     let rom: Uint8Array = Uint8Array.from(vanilla);
     // The export reads the two-player mode first, then the buttons and rings, then the looks: bodies, then colors.
     featureOrder(['TWO_PLAYERS', 'BUTTONS', 'LOCKED_RINGS', 'BOY_BODY', 'DOG_BODY', 'COLORS', 'TOUCH_HURTS']);
