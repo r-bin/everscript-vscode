@@ -20,6 +20,12 @@ doors **inside each act** so that the placement stays beatable. Evermizer decide
 items are. We decide where the doors lead, and only accept a door seed that our own solver
 proves beatable with those items.
 
+**The spoiler log is the one source of information** (owner's decision, 2026-12-21). Everything
+the logic needs about the Evermizer seed (version, seed, settings, where each item is) is read
+from the log the user gives, not decoded from the Evermizer ROM. The ROM is only the target the
+door patch is written into, after two safety checks (§4.7). Without a spoiler log there is no
+door seed on an Evermizer ROM.
+
 Why inside an act: every room of an act shares the currency (`$2348`), the Dog's form (`$2443`)
 and roughly the enemies' strength. A door seed that never crosses an act boundary does not
 need cross-act hygiene (P1, P5), and the player does not meet Omnitopia enemies with a
@@ -29,8 +35,10 @@ level-3 Boy (P16).
 
 Evermizer is GPLv3 ([AGENTS.md](../../AGENTS.md) §0.1: no code or data from other projects).
 
-- We read **the user's Evermizer ROM** and, if they have one, **their spoiler log**, at run time
-  only. Neither enters the repo.
+- We read **the user's spoiler log** at run time, and write into **their Evermizer ROM**.
+  Neither enters the repo.
+- We do not build or run Evermizer ourselves to make logs. The user generates the ROM and its log
+  on evermizer.com (or their own copy).
 - We never copy Evermizer's tables: its check list, its requirements, its patches, its
   location names. Every requirement in our logic comes **from the game**: scripts, collision
   maps, objects, and the door walk.
@@ -54,8 +62,9 @@ throw-away and are not in the repo. Rerun: compare both files byte by byte, then
 | `0x3D0000` | `$FD:0000` | 8 bytes seed (little endian), then the version as ASCII (`051`), then the settings string (`n`), zero-padded to 48 bytes. The game copies this into WRAM at boot. |
 | `0x3D0040` | `$FD:0040` | 64-byte id block (multiworld); zero here. |
 
-So we **detect an Evermizer ROM, its version, seed and settings from the ROM itself**. We do
-not need the file name or the spoiler log for this.
+The version, seed and settings come from the spoiler log's header (§3.5). This ROM header is
+used only as a **safety check**: its seed, version and settings must equal the log's, otherwise
+the log belongs to another ROM and we stop.
 
 ### 3.2 It is 4 MiB, and the 4th MB is not free
 
@@ -109,10 +118,17 @@ coupled pairs 184 → 185. Door-relevant changes:
 | new scene chains | | `0x05`/`0x06` → `0x2f` Horace's camp, `0x4a` → `0x59` |
 
 Of the 441 shufflable `load_map` sites, **11 lie inside bytes Evermizer changed and 12 are at
-other addresses than in vanilla**. Consequence: **build the door seed from the Evermizer ROM,
-never from vanilla offsets**. The door walk's verdicts ([door-walk.md](door-walk.md),
-`script-model/door-walk.json`, US vanilla) do not apply to those doors until they are walked
-on this ROM.
+other addresses than in vanilla**. The door patch must not use the vanilla offsets for those doors.
+
+How the spoiler-log approach handles this: these changes do not depend on the seed. They come
+from Evermizer's version and settings, which the log names. We measure them **once per
+(version, settings)**: the gate changes above and the moved `load_map` sites. We keep the result
+as our own table, an **Evermizer profile**: the door graph's edits as our names and flags, and
+the moved sites as addresses. A log whose (version, settings) has no profile is refused until we
+measure it. Only settings that touch doors or scripts need a profile of their own; which settings
+those are is measured too (open question §6). The door walk's verdicts ([door-walk.md](door-walk.md),
+`script-model/door-walk.json`, US vanilla) do not apply to the changed doors until they are
+walked on a ROM with that profile.
 
 ### 3.5 Its logic and its spoiler log
 
@@ -166,17 +182,22 @@ like a one-way door (P10).
 4. **Hand overrides** last, each with its evidence line, for what 1–3 cannot see (a boss that
    needs a weapon class to damage, an NPC that blocks until talked to).
 
-### 4.3 The item placement
+### 4.3 The item placement, from the spoiler log
 
-- **Read it from the ROM.** The item givers are script calls our decoder already reads
-  ([../scripts/](../scripts/), the loot docs). Each check node knows its script, so it knows
-  what the ROM gives there: this is the placement, for any settings, spoiler log or not.
-- **The spoiler log is a cross-check**, not the source: when given, each of its rows must
-  match a check the ROM gives; a mismatch stops the seed (wrong log, or a check we do not
-  decode yet).
+- **Parse the log** (§3.5): the header gives version, seed and settings. Each table row gives
+  a place and what it holds: alchemy formulas (and their ingredients, which the Ingredienizer
+  changes), boss drops, alchemist drops, gourd drops and sniff drops.
+- **Place → check node.** Each row's place maps to one check node (a room and its spot). This
+  mapping table is ours, keyed by **section and row number per Evermizer version**, written in
+  our own room names. The log's place text is compared only at run time, as a check that the
+  row is the one we expect. A row we have no mapping for stops the seed.
+- **What a log does not list.** Places it leaves out (gourds when gourds are not shuffled,
+  sniff spots unless they are pooled, NPC gifts such as the Jaguar Ring) hold their vanilla item,
+  from our own vanilla loot table ([../scripts/](../scripts/)).
 - **Tokens**: each item maps to the tokens it gives (a weapon to its classes, an alchemy
   formula to its token, rocket parts and the Energy Core to the goal). This table is ours,
   from the game's item and weapon records.
+- **No ROM decoding for placement.** The ROM is never read to find items.
 
 ### 4.4 What shuffles and what stays
 
@@ -224,14 +245,18 @@ means a token per trick, each proven by a walk.
 
 ### 4.7 Building the ROM
 
-- **Detect** the Evermizer header (§3.1); refuse unknown versions until measured.
+- **Inputs**: the spoiler log (all information) and the Evermizer ROM (the target).
+- **Safety check 1**: the ROM's header (§3.1) has the log's seed, version and settings.
+- **Safety check 2**: the log's (version, settings) has an Evermizer profile (§3.4). The door
+  graph is vanilla plus the profile's edits, and the patch sites are vanilla plus the profile's
+  moved sites. Before writing, every patch site must hold the `load_map` bytes the profile
+  expects. Any mismatch stops the build.
 - **Find free space**: scan the 4th MB for runs of zero (Evermizer) or `FF` (our extension),
   treat any non-empty 64 KB bank half as taken plus a margin, and also reserve the ranges its
   settings may write (`0x30FF00`, `0x310000`). Give `ExtensionAllocator` a list of reserved
   ranges and move the derived marker to a free place.
 - **Do not mirror** the `$B0` sky zone when the image is already 4 MiB (keep Evermizer's bytes).
-- **Extract from this ROM**: the door graph, the extraction and the fixes all run on the
-  Evermizer ROM (§3.4); doors whose bytes Evermizer touched are walked again.
+- **Doors the profile changed** are walked once on a ROM with that profile, then kept with it.
 - **Patch collisions**: list the bytes both write before shipping (`patch-collisions` skill).
   Goal 0 overlaps.
 - Write the door spoiler next to the user's ROM (`out/`, never in the repo) and the door seed
@@ -239,7 +264,7 @@ means a token per trick, each proven by a walk.
 
 ### 4.8 In the World tab
 
-Seed bar: when the loaded ROM is an Evermizer ROM, show its version, seed and settings, a
+Seed bar: a **Spoiler log** picker; with a log loaded, show its version, seed and settings, a
 **Logic** toggle next to Chaos, and the check nodes on the Map Atlas (coloured by the sphere
 they unlock in). The matrix of a room opens from the room's panel; each cell shows its
 source (script, flood fill, walk, hand) and whether the walk proved it.
@@ -249,10 +274,10 @@ source (script, flood fill, walk, hand) and whether the walk proved it.
 | # | Step | Done when |
 |---|---|---|
 | E0 | Guard: refuse a 4 MiB input whose 4th MB is not empty, until E4 | `door:rando` on an Evermizer ROM stops with a clear message |
-| E1 | Detect an Evermizer ROM (§3.1); door graph diff vs vanilla as a CLI report | the report reproduces §3.4 |
+| E1 | Spoiler-log parser (header, every table); the v051 profile for the measured settings (§3.4) as a checked-in table plus the CLI that measures a profile | the parser reads a real v051 log (from the owner); the profile reproduces §3.4 |
 | E2 | Door and check nodes per room; matrix from scripts + collision flood fill, one act (Prehistoria) | every Prehistoria room has a matrix; `0x5b` west→north reads `cut` |
-| E3 | Placement from the ROM; spoiler-log cross-check | every row of a spoiler log matches a decoded check |
-| E4 | Allocator with reserved ranges; build an Evermizer + doors ROM; door walk on it | the built ROM boots; replay-free walk of every shuffled connection |
+| E3 | Place → check-node table for v051 (section + row number); vanilla loot for the places a log leaves out | every row of the owner's log maps to a check node |
+| E4 | Allocator with reserved ranges; both safety checks; build an Evermizer + doors ROM; door walk on it | the built ROM boots; replay-free walk of every shuffled connection |
 | E5 | Solver (sphere search, no traps) + reject-and-retry, one act | a Prehistoria door seed on an Evermizer ROM is played to Thraxx and through the volcano by hand |
 | E6 | All acts; acceptance rate per act; constructive growth if needed | a full seed beaten by hand |
 
@@ -261,5 +286,10 @@ source (script, flood fill, walk, hand) and whether the walk proved it.
 1. Which Evermizer versions to support: only the newest (v051), or every one we can measure?
 2. Doors inside an act only, or later across acts (needs P1/P5 for each act boundary)?
 3. Shuffle boss rooms when the logic can prove the weapon to win (P15), or keep them vanilla?
-4. Should a door seed also work on a vanilla ROM (our own item tokens, vanilla placement)? The
+4. **Needed to start E1:** the spoiler log for the measured ROM. Use the same ROM, seed
+   `10e17e7a96b70f8a` and settings, with Spoiler Log **On**. Two unknowns: whether turning the
+   log on changes the placement (the settings string gains `l`), and which settings change doors
+   or scripts and therefore need a profile of their own. Comparing ROMs built with and without the log
+   answers the first.
+5. Should a door seed also work on a vanilla ROM (our own item tokens, vanilla placement)? The
    same solver does both. A vanilla ROM is simply a placement with no Evermizer header.
