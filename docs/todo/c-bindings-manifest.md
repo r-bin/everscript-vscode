@@ -66,7 +66,7 @@ with their references. Per generic row (`run-stats.mts --stats` on 01 and 02):
 | started in C, handed over to compiled ROM code at a call (the callee met the slice's refresh-stop deadline) | 75 |
 | declined by the DB gate: SRAM checksums with DB `$30` (`sram_compute_checksum`, `sram_verify_all_save_slots`, `sub_8DB481`), `sub_9099CE` (DB `$8E`, Y stepped in a loop) | 4 |
 | longer than a frame: `spc700_ipl_stream_uploader`, `apu_wait_ready_timeout` (APU waits), `window_tilemap_buffer_init` | 3 |
-| never entered on 01 or 02: `sub_90D342`, `sub_80B151`, `format_32bit_integer_to_decimal_ascii`, `sub_8E9B16`, `sub_8EAD67`, `mode7_flight_sprite_render`, `anim_select_attack_tier3` | 7 |
+| never entered on 01 or 02: `sub_90D342`, `sub_80B151`, `format_32bit_integer_to_decimal_ascii`, `sub_8E9B16`, `ring_close`, `mode7_flight_sprite_render`, `anim_select_attack_tier3` | 7 |
 
 What it took (2026-12-07/08; bugs: recomp `docs/bugs-and-todos.md`, 2026-12-07):
 - The 12 parked rows: bounds measured on the master clock (the old "longest" counted only the walk after the last I/O or
@@ -90,7 +90,7 @@ named four wrong rows; all four are fixed, and 05, 06 and 07 now stay identical 
 
 | Row | Fault | Fix |
 |---|---|---|
-| `sub_8EAD67` | the asm's `LDA $0B1F; TCS; PLY` (back onto the stack the ring menu saved) was a plain `Y = $0B1F`; A at the RTL `$4000`, not 0 | `soe_tcs` (soe.h, runtime.s): the recomp's walk moves S, the ROM build hands the rest to the ROM bytes |
+| `ring_close` | the asm's `LDA $0B1F; TCS; PLY` (back onto the stack the ring menu saved) was a plain `Y = $0B1F`; A at the RTL `$4000`, not 0 | `soe_tcs` (soe.h, runtime.s): the recomp's walk moves S, the ROM build hands the rest to the ROM bytes |
 | `alchemy_all_slots_frame_tick` | DB left at `$7E` after a slot ran; the asm's `PLB` restores the caller's | restore the entry DB |
 | `combat_attacker_attribution_bind` | the `PHA` of a loaded value had no `SOE_PUSH`: the stack byte below S stayed stale | `SOE_PUSH(0xC197, ...)` |
 | `entity_anim_set_walk` | the C is right; its `RTL` returns from `ai_wander` (`ai_keep_going` drops its own JSR frame), and the recomp's helper returned to the host caller | recomp glue: a return whose frame is not provably the host call's goes to the ROM's own `RTL` |

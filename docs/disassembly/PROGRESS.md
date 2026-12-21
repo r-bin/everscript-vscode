@@ -71,7 +71,7 @@
      - `spc700_ipl_stream_uploader` (`$8C:805B`): SPC700 IPL bootloader dynamic music package uploader and handshake stream transfer engine (`reconstructed-c/8C/8C805B_spc700_ipl_stream_uploader.c`).
      - `window_system_reset_and_buffers_clear` (`$8C:AB10`): Window manager reset, descriptor slot alignment, font DMA staging, and UI CGRAM base palette loader (`reconstructed-c/8C/8CAB10_window_system_reset_and_buffers_clear.c`).
      - `window_tilemap_buffer_init` (`$8C:AF2B`): Window tilemap line buffer and font glyph DMA staging initializer (`reconstructed-c/8C/8CAF2B_window_tilemap_buffer_init.c`).
-     - `sub_8EAD67` (`$8E:AD67`): Ring menu exit restoration, stack frame unwinding, sprite coordinate realignment, and window closure (`reconstructed-c/8E/8EAD67_sub_8EAD67.c`).
+     - `ring_close` (`$8E:AD67`): Ring menu exit restoration, stack frame unwinding, sprite coordinate realignment, and window closure (`reconstructed-c/8E/8EAD67_sub_8EAD67.c`).
      - `mode7_flight_sprite_render` (`$8E:B520`): Mode 7 Windwalker vehicle perspective projection and screen elevation render (`reconstructed-c/8E/8EB520_mode7_flight_sprite_projection.c`).
      - `ai_behaviour_table` (`$8F:CBE0`): Master 15-entry enemy AI archetype behaviour jump table and dispatch interface (`reconstructed-c/8F/8FCBE0_ai_behaviour_table.c`).
      - `combat_weapon_charge_attack_hit_detection` (`$8F:B8F0`): Level 2/3 weapon charge swing spatial collision, 4-corner bounding probe against Bank $7F metatile collision grid, and weapon rebound SFX handler (`reconstructed-c/8F/8FB8F0_combat_weapon_charge_attack_hit_detection.c`).

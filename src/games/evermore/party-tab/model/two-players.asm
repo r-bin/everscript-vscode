@@ -33,6 +33,7 @@
 ;;   OWN_ALCHEMY_RING   two boys: each has his own alchemy ring (which formulas sit on it); the known formulas stay shared
 ;;   OWN_INGREDIENTS    two boys: each has his own ingredients
 ;;   OWN_CONSUMABLES    two boys: each has his own consumables (petals, nectar, ... call beads)
+;;   OWN_WEAPON         two boys: each holds his own weapon; only the bone both at once
 ;; Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. The AI
 ;; buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's hands the Dog to the AI and takes it
 ;; back, a tap of player 1's does the same with the Boy; neither looks at the other player. Each acts when its button is the
@@ -58,6 +59,8 @@
 ; SPRITE_PALETTES and CGRAM through load_sprite_palette), SECOND_BOY_CASTS RING_CALLER (left on the caster after a cast),
 ; OWN_ALCHEMY_RING ALCHEMY_RING, OWN_INGREDIENTS INGREDIENTS, OWN_CONSUMABLES CONSUMABLES (the second boy's in them while his
 ; player's ring is open and during the turns of a script his player started; the first's otherwise, always while the game saves),
+; OWN_WEAPON Second.weapon (a weapon ring the second boy's player steers chooses his, not WEAPON_REQUEST) and RING_PICKED
+; (a refused choice: nothing picked),
 ; SECOND_BOY_RING CAMERA_SECOND (the second boy while his player's Boy ring is open; the game clears it when the ring closes).
 ; Two boys: the second's strikes keep the Dog's strength and level, and his formulas the shared levels and bag; a formula he
 ; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
@@ -83,6 +86,10 @@ assert !OWN_RINGS, "SECOND_BOY_CASTS needs OWN_RINGS: the caster is whoever stee
 endif
 if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
 assert !OWN_RINGS, "OWN_ALCHEMY_RING, OWN_INGREDIENTS and OWN_CONSUMABLES need OWN_RINGS: the ring is the steering player's boy's (Two.ctx)"
+endif
+if !OWN_WEAPON
+assert !OWN_RINGS, "OWN_WEAPON needs OWN_RINGS: the weapons ring chooses for the steering player's boy (Two.ctx)"
+assert !SECOND_BOY_WEAPON, "OWN_WEAPON needs SECOND_BOY_WEAPON: his own weapon's look goes where the Boy's is copied"
 endif
 
 ; The game's words and values (PAD_HELD, RING_REQUESTS, the script slots, STEP_BOX, BOY, DOG, OTHER, the character
@@ -173,7 +180,7 @@ assert Field.end <= OUR_RAM_END, "Field runs past OUR_RAM_END"
 ; indexes it with no arithmetic; of the 1.5 KB that spans, only the 20 words at slot offsets are used.
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS
 assert SLOT_CTX+SCRIPT_RUN_LIST <= OUR_SLOT_RAM_END, "SLOT_CTX runs past OUR_SLOT_RAM_END"
-if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
+if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !OWN_WEAPON
 ; Two boys: the second boy's own copies of what the game keeps once. They are swapped with the game's while his player
 ; uses them, so the game's places hold the first boy's otherwise (and always while the game saves).
 struct Second SECOND_BOY_RAM
@@ -185,6 +192,7 @@ struct Second SECOND_BOY_RAM
                             ; only the owned part (BAG_FROM..BAG_TO) is used
     .was_ring: skip 2       ; Second.in before an opening ring put in its steering boy's (second_ring_in)
     .was_menu: skip 2       ; Second.in before the save put in the first boy's (save_first)
+    .weapon: skip 2         ; OWN_WEAPON: his weapon in hand as WEAPON (2·weapon), 0 until his player chooses one (second_weapon)
     .end:
 endstruct
 assert Second.end <= SECOND_BOY_RAM_END, "Second runs past SECOND_BOY_RAM_END"
@@ -799,7 +807,7 @@ endif
     plb
     jsl ring_open_game
 if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
-    %call_keeping_regs(second_ring_out) ; every way out (a cast too: sub_8EAD67 unwinds to the stack it saved) comes back here
+    %call_keeping_regs(second_ring_out) ; every way out (a cast too: ring_close unwinds to the stack it saved) comes back here
 endif
     bra ctx_none
 ring_open_game:         ; the two instructions the hook took, then the game's routine goes on; its rtl comes back here
@@ -899,7 +907,7 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING
+if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING || !OWN_WEAPON
 if !LOOT_HANDOVER
 ; A = the looter: the character a loot script means (`actor`: who opened it), unless player 1's AI button handed player 1's
 ; to the AI before the script asked "is it the Boy?": then the other one, as the game's own Select makes it in that window
@@ -1139,7 +1147,7 @@ looks_not:
     rts
 endif
 
-if !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING
+if !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING || !OWN_WEAPON
 ; Carry set: a player acts (Two.ctx) and plays the second boy (`actor`). Any DB; A is free.
 second_boy_acts:
     lda.l WRAM+Two.p2
@@ -1179,6 +1187,10 @@ if !SECOND_BOY_WEAPON
 second_boy_arms:
     jsr dog_looks_like_boy
     bcc arms_done
+if !OWN_WEAPON
+    jsr second_weapon_found ; a weapon of his own: its record's animations, not the first boy's
+    bne arms_own
+endif
     ldx.w #DogStats.anims_end-DogStats.anims-2
 arms_copy:
     lda.w BoyStats.anims,x
@@ -1190,6 +1202,7 @@ arms_copy:
     sta.w DogStats.dodge
 if !SECOND_BOY_COLORS
     lda.w BoyStats.palette
+arms_palette:           ; A = the palette he wears
     cmp.w DogStats.palette
     beq arms_done
     sta.w DogStats.palette
@@ -1198,6 +1211,161 @@ if !SECOND_BOY_COLORS
     jsl load_sprite_palette ; A = the palette, X = the slot's offset in SPRITE_PALETTES
 endif
 arms_done:
+    rts
+if !OWN_WEAPON
+; A = his own weapon: what boy_load_weapon writes into the Boy's stats record from the weapon's, written into the Dog's.
+arms_own:
+    tax
+    lda.l weapon_entries,x  ; its record, in WEAPON_RECORDS' bank
+    tax
+    %weapon_look(DogStats)
+if !SECOND_BOY_COLORS
+    lda.w SCRIPT_PALETTE    ; as boy_load_weapon: a script's palette (a dark room) wins, else the weapon's
+    beq arms_own_palette
+    clc
+    adc.w #PALETTE_BOY_WEAPONS
+    bra arms_palette
+arms_own_palette:
+    lda.l WEAPON_RECORDS+WeaponRecord.palette,x
+    bra arms_palette
+else
+    rts
+endif
+endif
+endif
+
+if !OWN_WEAPON
+; Each boy holds his own weapon: the game's WEAPON stays the first boy's, Second.weapon is the second boy's. The weapons
+; are shared (WEAPONS_OWNED), but one boy cannot take the weapon the other holds; only the bone, the first one found, may
+; be in both hands. His strikes still hit with the Dog's strength (DogStats, DOG_ATTACK_LEVEL): the weapon is his look.
+; The Bazooka stays the first boy's: its shots are the Boy's code. Second.weapon is not saved: after a load he holds the bone.
+; His reach stays the form's (%weapon_look copies the look, not the record's range). While a script holds the second boy
+; (CHAR_NOT_FREE), a weapons ring his player opens is the first boy's, as in the game: its choice is the first boy's weapon.
+
+; A = the second boy's weapon (2·weapon), 0 when he has none of his own and mirrors the first boy (SECOND_BOY_WEAPON):
+; no second boy, nobody joined (one pad: the game plays as with one player), the first boy unarmed (Act 0, a place that takes the weapon away), or no bone found yet. None chosen,
+; or the game itself handed the first boy his (a room's WEAPON_REQUEST): the bone. Any DB; keeps X and Y; ends on A's flags.
+second_weapon:
+    jsr dog_looks_like_boy
+    bcc held_none
+second_weapon_found:    ; ... once the Dog's place is known to show the Boy (second_boy_arms)
+    lda.l WRAM+WEAPON
+    beq held_none
+    lda.l WRAM+Two.p2       ; nobody joined: his weapon is the first boy's, no second face on the ring
+    ora.l WRAM+Two.p2_ai
+    beq held_none
+    lda.l WRAM+Second.weapon
+    beq held_bone
+    cmp.l WRAM+WEAPON
+    bne held_done
+    cmp.w #WEAPON_BONE
+    beq held_done
+held_bone:
+    phx
+    %weapon_owned(WEAPON_BONE)
+    plx
+    and.w #ALL_BITS
+    beq held_none
+    lda.w #WEAPON_BONE
+held_done:
+    and.w #ALL_BITS
+    rts
+held_none:
+    lda.w #0
+    rts
+
+; A = the weapon in hand of the boy whose player steers the ring (second_boy_steers). Any DB; keeps X and Y.
+ring_held:
+    jsr second_boy_steers   ; carry set: the Dog's place shows the second boy (dog_looks_like_boy)
+    bcc held_first
+    jsr second_weapon_found
+    bne held_his
+held_first:
+    lda.l WRAM+WEAPON
+held_his:
+    rts
+
+; Replaces `ldx.w WEAPON : cpx.b RING_WEAPON` in calc_equipped_armor_defense ($8E:9A13; despite its name it builds the weapons ring)
+; and puts its cursor on the weapon in hand: on the steering boy's. Its flags go to the game's `bne`. Any DB; keeps Y.
+ring_held_cmp:
+    jsr ring_held
+    tax
+    cpx.b RING_WEAPON
+    rtl
+
+; Replaces `ldx.w WEAPON : lda.l weapon_entries,x` in ring_weapons_loop ($8E:A49A): the attack shown beside the chosen
+; weapon's ("held ^ chosen") is the steering boy's weapon's. The game's `tax` follows. Any DB; keeps Y.
+ring_held_entry:
+    jsr ring_held
+    tax
+    lda.l weapon_entries,x
+    rtl
+
+; Replaces `ldx.w WEAPON : cpx.b RING_WEAPON : beq <face> : jmp <next>` in ring_draw_items ($8E:B476): the small
+; Boy's face goes on the first boy's weapon and on the second boy's, so two faces (one when both hold the bone). Zero
+; flag set: draw it (the hook's `beq`). Any DB; keeps X and Y.
+ring_face:
+    lda.l WRAM+WEAPON
+    cmp.b RING_WEAPON
+    beq face_done
+    jsr second_weapon
+    beq face_not        ; none of his own: he holds the first boy's
+    cmp.b RING_WEAPON
+face_done:
+    rtl
+face_not:
+    lda.w #1            ; zero flag clear: no face
+    rtl
+
+; Replaces `cmp.w #WEAPON_BAZOOKA : bne <equip>` in the weapons ring's choice (ring_weapons_choose,
+; $8E:91D0; A = the chosen weapon, X its ring item): the other boy's weapon is refused, unless it is the bone, and the
+; ring stays open; the second boy's player chooses Second.weapon and the ring closes; the first boy's choice goes on as
+; in the game (WEAPON_REQUEST, or the Bazooka's ammunition ring). Any DB; entered by jml, left by jml into the routine.
+ring_pick:
+    phx
+    pha
+    jsr second_boy_steers   ; keeps X
+    bcs pick_second
+    jsr second_weapon       ; the other boy's
+    jsr pick_taken
+    bcs pick_refused
+    pla
+    plx
+    cmp.w #WEAPON_BAZOOKA
+    bne pick_first
+    jml ring_weapons_choose+$29 ; $8E:91D5: the Bazooka's ammunition ring
+pick_first:
+    jml ring_weapons_choose+$3C ; $8E:91E8: WEAPON_REQUEST, the ring closes and the game equips him
+pick_second:
+    lda $01,s               ; the chosen weapon (pha above)
+    cmp.w #WEAPON_BAZOOKA
+    beq pick_refused        ; its shots are the Boy's code
+    lda.l WRAM+WEAPON
+    jsr pick_taken
+    bcs pick_refused
+    pla
+    sta.l WRAM+Second.weapon ; second_boy_arms gives him its look on the next field frame
+    plx
+    jml ring_close          ; the ring closes, as after the game's choice
+pick_refused:
+    lda.w #RING_PICKED_NONE ; nothing chosen, as before the first B: the next Y closes the ring
+    sta.l WRAM+RING_PICKED
+    pla
+    plx
+    clc                     ; carry clear: the ring goes on (jmp ring_weapons_loop, a path vanilla never takes; measured: a pick after it works)
+    jml ring_weapons_choose+$3B ; $8E:91E7: its rts
+
+; Carry set: A, the other boy's weapon, is the one chosen and not the bone. The chosen weapon is ring_pick's pha, at
+; $03,s here (above it this call's return address).
+pick_taken:
+    cmp $03,s               ; the chosen weapon
+    bne taken_not
+    cmp.w #WEAPON_BONE
+    beq taken_not
+    sec
+    rts
+taken_not:
+    clc
     rts
 endif
 
@@ -1244,7 +1412,7 @@ if !SECOND_BOY_CASTS
 ; routines, a table at $8E:A777): each takes its caster from RING_CALLER, the character whose ring is open. The Boy's
 ; ring is open for both boys, so the caster becomes the boy of the player who steers it (`actor`, by Two.ctx);
 ; second_boy_kept puts the old one back when the routine returns to the ring (no cast). A cast leaves the ring by its
-; own way out (sub_8EAD67) and keeps the caster, as the game keeps the last one. Any DB; returns A = X = the formula's action.
+; own way out (ring_close) and keeps the caster, as the game keeps the last one. Any DB; returns A = X = the formula's action.
 second_boy_casts:
     lda.l WRAM+RING_CALLER
     sta.l WRAM+Two.caster_was
@@ -1282,8 +1450,8 @@ if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
 ; places hold the second boy's while his player has a ring open and during every turn of a script his player started
 ; (a chest, a gourd, a shop, an alchemist): what such a script gives, sells or spends is his. Otherwise, and always while
 ; the game saves (save_first), they hold the first boy's, so a save keeps the first boy's (the second boy's is not saved:
-; after a load he starts with a copy of the first boy's ring and an empty bag). Money, weapons, armour, charms and key
-; items stay shared.
+; after a load he starts with an empty ring and an empty bag). Money, weapons, armour, charms and key items stay shared.
+; A formula sits on one boy's ring only: the alchemist's menu refuses one the other boy has on his (alchemy_put).
 
 ; The game's places get the second boy's things (A not 0) or the first boy's (A 0). DB=7E; A and X are free.
 second_put_carry:       ; ... the second boy's if carry is set
@@ -1294,8 +1462,8 @@ second_put:
     beq second_put_done     ; already so
     lda.w Second.set
     bne second_swap
-    ; His first use of this game: Second gets the first boy's things; the game's places become his: a copy of the first
-    ; boy's ring (a new game's empty one, a loaded save's) and an empty bag. Nothing is duplicated but the ring.
+    ; His first use of this game: Second gets the first boy's things; the game's places become his: an empty ring and an
+    ; empty bag. Nothing is duplicated: a formula sits on one boy's ring only (alchemy_put).
     inc.w Second.set
     sep #$20
 if !OWN_ALCHEMY_RING
@@ -1303,6 +1471,8 @@ if !OWN_ALCHEMY_RING
 second_ring_copy:
     lda.w ALCHEMY_RING,x
     sta.w Second.ring,x
+    lda.b #RING_SLOT_EMPTY
+    sta.w ALCHEMY_RING,x
     dex
     bpl second_ring_copy
 endif
@@ -1372,6 +1542,34 @@ second_ring_out:
 menu_out:
     lda.w Second.was_menu
     jmp second_put
+
+if !OWN_ALCHEMY_RING
+; Replaces `jsl alchemy_ring_put` (which puts formula X into the first empty slot of ALCHEMY_RING;
+; carry set: the ring is full) in the alchemist's menu (alchemy_menu_selection_loop, $8D:BCAD, opcode $63): a formula on
+; the other boy's ring is refused the same way, so the menu goes on and nothing changes. The menu runs inside its script's
+; turn, so ALCHEMY_RING is the ring of the boy whose player started it, Second.ring the other's. DB is the menu's; keeps X, Y.
+alchemy_put:
+    lda.l WRAM+Second.set
+    beq put_game            ; no ring of the second boy's yet (his first one starts empty)
+    phx
+    txa
+    sep #$20
+    ldx.w #ALCHEMY_RING_SLOTS-1
+put_other:
+    cmp.l WRAM+Second.ring,x
+    beq put_taken
+    dex
+    bpl put_other
+    rep #$20
+    plx
+put_game:
+    jml alchemy_ring_put
+put_taken:
+    rep #$20
+    plx
+    sec                     ; as a full ring
+    rtl
+endif
 
 ; Replaces `jsl save_menu_slot_picker_loop` in the save script's opcode ($8C, $8C:E3CB): the picker writes the game's
 ; places into the save slot, so they hold the first boy's things while it runs, whoever started the script; his own
@@ -1941,7 +2139,10 @@ if !OWN_SCRIPTS
 endif
 if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
     stz.w Second.in         ; the game's places hold what the new or loaded game put there: the first boy's
-    stz.w Second.set        ; his first use takes a copy of the first boy's ring of this game and an empty bag
+    stz.w Second.set        ; his first use takes an empty ring and an empty bag
+endif
+if !OWN_WEAPON
+    stz.w Second.weapon     ; he holds the bone (second_weapon)
 endif
     plb
     pla

@@ -64,7 +64,7 @@ static uint16_t mode7_exchange_bytes(uint16_t value) {
 }
 
 /** Reconstructs the sample and entity dispatch loop at $8E:B33D-$8E:B505. */
-void mode7_flight_sample_and_sprite_dispatch(void) {
+void ring_draw_items(void) {
     uint16_t y = host_read_dp_word(0x95u);
     g_dp_0a = host_read_data_bank_word_y(0x0000u, y);
     g_dp_32 = 0;
@@ -262,7 +262,7 @@ void mode7_flight_frame_engine(int16_t turn_delta, uint16_t vehicle_attr) {
     mode7_flight_sprite_render();
 
     // 2. Flight sample and entity dispatch
-    mode7_flight_sample_and_sprite_dispatch();
+    ring_draw_items();
 
     // 3. Subsystem physics and HDMA gradient refresh
     update_entity_physics();

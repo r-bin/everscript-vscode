@@ -395,7 +395,7 @@
           "soe://ram/0e70.json",
           "soe://rom/code/script_op_99_mode7_scene/info.md",
           "soe://rom/code/mode7_flight_sprite_render/info.md",
-          "soe://rom/code/mode7_flight_sample_and_sprite_dispatch/info.md"
+          "soe://rom/code/ring_draw_items/info.md"
         ],
         "source": "SecretOfEvermoreRecomp docs/widescreen/ (2026-11-09)"
       }

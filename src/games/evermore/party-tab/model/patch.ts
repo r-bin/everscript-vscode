@@ -23,6 +23,14 @@ export const EMPTY_ROM = { start: 0x819bdc, end: 0x81a758, filler: 0x57 } as con
 /** Room behind the 3 MB for what does not fit into the empty ROM: the first bank of a 4th. */
 export const FOURTH_MB = { start: 0xf00000, end: 0xf10000, size: 0x400000 } as const;
 
+/** `rom` with a 4th MB of empty ROM behind it (FOURTH_MB), or `rom` itself when it has one. */
+export function withFourthMb(rom: Uint8Array): Uint8Array {
+    if (rom.length >= FOURTH_MB.size) return rom;
+    const grown = new Uint8Array(FOURTH_MB.size).fill(EMPTY_ROM.filler);
+    grown.set(rom);
+    return grown;
+}
+
 /** Writes into the empty ROM; returns the first address after it. */
 export function fill(rom: Uint8Array, bus: number, bytes: readonly number[], what: string, end: number = EMPTY_ROM.end): number {
     if (bus + bytes.length > end) throw new Error(what + ' does not fit into the empty ROM.');

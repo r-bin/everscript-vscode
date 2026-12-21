@@ -4,7 +4,7 @@
 
 import { padText } from '../../../../platform/snes/pads';
 import { notePiece, noteSwitches } from '../../../../platform/snes/patch-journal';
-import { assembleSource, fill, jml, jsl, nops, patch, selectBlocks, word } from './patch';
+import { assembleSource, EMPTY_ROM, fill, jml, jsl, nops, patch, selectBlocks, word } from './patch';
 import { BOY_FORM, BOY_RECOLORS, BUTTONS } from './setup';
 import type { Action, Button, PartnerButton, PartySetup, Rule } from './setup';
 import type { PartyAsm } from './rom';
@@ -49,6 +49,11 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ce3cb: 'jsl save_menu_slot_picker_loop',
     0x8ea0ea: 'lda.l WRAM+Character.x,x',
     0x8ea0f5: 'lda.l WRAM+Character.y,x',
+    0x8e9a13: 'ldx.w WEAPON : cpx.b RING_WEAPON',
+    0x8ea49a: 'ldx.w WEAPON : lda.l weapon_entries,x',
+    0x8eb476: 'ldx.w WEAPON : cpx.b RING_WEAPON : beq ring_draw_items+$143 : jmp ring_draw_items+$190',
+    0x8e91d0: 'cmp.w #WEAPON_BAZOOKA : bne ring_weapons_choose+$3C',
+    0x8dbcad: 'jsl alchemy_ring_put',
 };
 
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
@@ -230,6 +235,36 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: 'A formula sits on one boy\'s ring only',
+        why: "With each boy's own alchemy ring, the alchemist's menu (opcode $63) puts formulas on the ring of the boy whose player started it "
+            + '(it runs inside its script\'s turn). Its one call that adds a formula is where a formula already on the other boy\'s ring is refused.',
+        hooks: [
+            { words: { why: "The alchemist's menu's call that puts the chosen formula into the first empty slot of the ring.", when: 'A formula not on the ring is chosen in the menu.',
+                before: 'It went on the one ring, unless the ring was full.', after: "It goes on the starter's ring, unless that is full or the other boy has it on his: then nothing changes, as with a full ring." },
+              sites: [[0x8dbcad, [0x22, 0x90, 0xcc, 0x91], 'alchemy_put', jsl, 'OWN_ALCHEMY_RING']] },
+        ],
+    },
+    {
+        title: 'Each boy holds his own weapon',
+        why: "The game keeps one weapon in hand (WEAPON) and reads it in its weapons ring in three places: where the cursor starts, the attack shown beside "
+            + "the chosen weapon's, and the small face on the weapon in hand. The second boy's (Second.weapon) is read there instead while his player steers "
+            + "the ring, both boys' weapons get a face, and the ring's choice goes to the steering boy; neither may take the other's weapon but the bone.",
+        hooks: [
+            { words: { why: 'The weapons ring builder (calc_equipped_armor_defense, misnamed: it builds the weapons ring) puts its cursor on the weapon in hand.', when: 'The weapons ring opens.',
+                before: "On the Boy's weapon.", after: "On the weapon of the boy whose player steers it." },
+              sites: [[0x8e9a13, [0xae, 0xba, 0x0a, 0xe4, 0x12], 'ring_held_cmp', (c) => [...jsl(c), 0xea], 'OWN_WEAPON']] },
+            { words: { why: "The weapons ring shows the held weapon's attack beside the chosen one's.", when: 'Every redraw of the weapons ring.',
+                before: "The Boy's weapon's.", after: "The steering boy's weapon's." },
+              sites: [[0x8ea49a, [0xae, 0xba, 0x0a, 0xbf, 0x74, 0x38, 0xc4], 'ring_held_entry', (c) => [...jsl(c), ...nops(3)], 'OWN_WEAPON']] },
+            { words: { why: "The ring's item drawing puts a small face on the weapon in hand.", when: 'Every frame the weapons ring is drawn, for each weapon.',
+                before: "One face, on the Boy's weapon.", after: "A face on each boy's weapon: two, or one when both hold the bone." },
+              sites: [[0x8eb476, [0xae, 0xba, 0x0a, 0xe4, 0x12, 0xf0, 0x03, 0x4c, 0xcd, 0xb4], 'ring_face', (c) => [...jsl(c), 0xf0, 0x04, 0x4c, 0xcd, 0xb4, 0xea], 'OWN_WEAPON']] },
+            { words: { why: "The weapons ring's choice, before it asks for the Bazooka's ammunition or the weapon (WEAPON_REQUEST).", when: 'A weapon is chosen in the weapons ring.',
+                before: 'The Boy took it.', after: "The other boy's weapon (but the bone) is refused and the ring stays open; the second boy's player's choice becomes his weapon (no Bazooka) and the ring closes; the first boy's goes on as in the game." },
+              sites: [[0x8e91d0, [0xc9, 0x1a, 0x00, 0xd0, 0x13], 'ring_pick', (c) => [...jml(c), 0xea], 'OWN_WEAPON']] },
+        ],
+    },
+    {
         title: 'Someone else than the Boy loots',
         why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
             + 'and hold the Boy still while the text shows. With a loot rule other than the game\'s, the looter is whoever the '
@@ -308,7 +343,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once; player 1's under the AI sets off none, even while it leads (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -326,9 +361,10 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
     SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
     SECOND_BOY_RING: "two boys: the Boy's ring opened by the second boy's player opens around him (0: around the first boy; needs !OWN_RINGS)",
-    OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; the second boy's is not saved; it also swaps inside ring_open (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
+    OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; a formula sits on one boy's ring only (the alchemist refuses one the other has on his); the second boy's starts empty and is not saved; it also swaps inside ring_open (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
     OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops; that part needs !OWN_SCRIPTS); the second boy's are not saved (0: one bag for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
     OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_RINGS, and !DOG_BODY to matter)",
+    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes keep the Dog's strength; not saved, he holds the bone after a load (0: he holds the first boy's weapon; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
@@ -389,6 +425,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['OWN_ALCHEMY_RING', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ring')],
         ['OWN_INGREDIENTS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ingredients')],
         ['OWN_CONSUMABLES', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('consumables')],
+        ['OWN_WEAPON', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('weapon')],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));
@@ -441,8 +478,9 @@ function chosenLines(name: string, words: readonly number[]): { lines?: string[]
     return { lines: choices.map((c) => `    ${`dw !${c.name}`.padEnd(36)}; ${c.who}`), choices };
 }
 
-/** Writes the two-player mode into `rom` at `start` in the empty ROM (hook sites untouched so far); returns the first address after it. */
-export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: PartyAsm, start: number): number {
+/** Writes the two-player mode into `rom` at `start`, up to `end` (the empty ROM by default; hook sites untouched so far); returns the
+ *  first address after it. Throws, and changes nothing but the switches noted, when it does not fit. */
+export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: PartyAsm, start: number, end: number = EMPTY_ROM.end): number {
     const symbols = new Map<string, number>(asm.shared), data: number[] = [];
     const parts = partsOf(setup, mask), on = new Set<string>([...parts, ...SWITCHES.map((s) => s.id)]);
     const text = selectBlocks(asm.twoPlayers, on), uncommented = text.replace(/;.*$/gm, '');
@@ -455,7 +493,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         data.push(...words.flatMap(word));
     }
     const { code, source } = assembleSource('two-players.asm', text, start + data.length, symbols, asm.game, asm.library);
-    const end = fill(rom, start, [...data, ...code], 'The two-player code');
+    const after = fill(rom, start, [...data, ...code], 'The two-player code', end);
     for (const [name, words] of tables)
         notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name],
             ...chosenLines(name, words), condition: TABLE_PART[name] && `!${TABLE_PART[name]}` });
@@ -472,5 +510,5 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
             why: words.why, when: words.when, before: words.before, after: words.after, was: WAS[bus],
             condition: any.length ? any.filter((s) => on.has(s)).map((s) => `!${s}`).join(' || ') : undefined });
     }
-    return end;
+    return after;
 }

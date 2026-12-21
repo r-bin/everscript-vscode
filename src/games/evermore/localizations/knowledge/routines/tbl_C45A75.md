@@ -11,4 +11,4 @@ tags: ["table","cdl","lookup","lookup"]
 evidence: ["CDL recorded table: 2 entries × 3B (out/recomp/asar/tables/tables.json)"]
 ---
 
-CDL lookup table at $C4:5A75 (6 bytes, 2 entries × 3B). Index: #$0000. Result: sta $7E0026. Read by mode7_flight_sample_and_sprite_dispatch+$0177 (8E:B4B4), mode7_flight_sample_and_sprite_dispatch+$017D (8E:B4BA).
+CDL lookup table at $C4:5A75 (6 bytes, 2 entries × 3B). Index: #$0000. Result: sta $7E0026. Read by ring_draw_items+$0177 (8E:B4B4), ring_draw_items+$017D (8E:B4BA).

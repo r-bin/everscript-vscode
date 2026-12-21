@@ -16,8 +16,13 @@ BOY_PICTURES = $CA0003      ; the Boy's own pictures, $CA:0003-$CB:17DC; nobody 
 BOY_PICTURES_END = $CB17DD
 WEAPON_RECORDS = $C40000    ; the bank of the weapons' records (boy_load_weapon has one in X)
 struct WeaponRecord 0
-    skip 4
+    .attack: skip 2         ; added to the Boy's attack (character_defense_and_buff_rebuild)
+    .name: skip 2           ; in bank TEXTS
     .palette: skip 2        ; the Boy's palette with this weapon, in bank $90
+    .range: skip 2
+    .anims: skip 14         ; stand, walk, run, attacks 0-3: the stats record's first seven anims words (boy_load_weapon)
+    .dodge: skip 2          ; the stats record's dodge
+    .knockback: skip 2      ; the stats record's word after its .anims
 endstruct
 ARMOR_RECORDS = $C43896     ; by 2·armour: its record's address
 struct ArmorRecord $C40000
@@ -57,6 +62,37 @@ macro call_keeping_regs(routine)
     plx
     pla
     plp
+endmacro
+
+; Z clear when weapon <weapon> (a constant, 2·weapon) has been found (WEAPONS_OWNED, by its flag word and bit). Any DB; X is free.
+macro weapon_owned(weapon)
+    lda.l WEAPON_FLAG_WORDS+<weapon>
+    tax
+    lda.l WEAPON_FLAG_BITS+<weapon>
+    and.l WRAM,x
+endmacro
+
+; X = a weapon's record (in WEAPON_RECORDS' bank): its look into the stats record <stats> (DB=7E), as boy_load_weapon writes
+; the Boy's: the seven animations, the knockback and the dodge. The game has no routine for another record than the Boy's.
+macro weapon_look(stats)
+    lda.l WEAPON_RECORDS+WeaponRecord.anims+0,x  ; stand
+    sta.w <stats>.anims+0
+    lda.l WEAPON_RECORDS+WeaponRecord.anims+2,x  ; walk
+    sta.w <stats>.anims+2
+    lda.l WEAPON_RECORDS+WeaponRecord.anims+4,x  ; run
+    sta.w <stats>.anims+4
+    lda.l WEAPON_RECORDS+WeaponRecord.anims+6,x  ; attacks 0-3
+    sta.w <stats>.anims+6
+    lda.l WEAPON_RECORDS+WeaponRecord.anims+8,x
+    sta.w <stats>.anims+8
+    lda.l WEAPON_RECORDS+WeaponRecord.anims+10,x
+    sta.w <stats>.anims+10
+    lda.l WEAPON_RECORDS+WeaponRecord.anims+12,x
+    sta.w <stats>.anims+12
+    lda.l WEAPON_RECORDS+WeaponRecord.knockback,x
+    sta.w <stats>.knockback
+    lda.l WEAPON_RECORDS+WeaponRecord.dodge,x
+    sta.w <stats>.dodge
 endmacro
 
 macro palette(address)
@@ -500,6 +536,7 @@ RING_ITEM_INGREDIENTS = $118 ; not in ingredient order (RingItem.index)
 RING_ITEM_INGREDIENTS_LAST = $142
 RING_ITEM_ATLAS_AMULET = RING_ITEM_INGREDIENTS+(10*2) ; among the ingredients' ring items
 WEAPON_BAZOOKA = $1A        ; WEAPON: the bazooka, the last (weapons count by 2; 0, the fist, has no record)
+WEAPON_BONE = 2             ; WEAPON: the Bone Crusher, the first weapon
 INGREDIENT_COUNT = 22
 WEAPON_COUNT = WEAPON_BAZOOKA/2 ; the bazooka included
 AMMO_COUNT = 3

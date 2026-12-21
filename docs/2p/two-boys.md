@@ -45,6 +45,10 @@ Each copy is a few dozen bytes (WRAM from [unused-wram.md](../unused-wram.md)); 
 second boy's copies go into the extra SRAM block of [Saving](#saving); without it a load gives him a copy of the first boy's ring and
 an empty bag (built so: nothing is duplicated).
 
+**The owner's rules (2026-12-21).** The only weapon both boys can hold is the bone; every other weapon is in one hand at a time, so the
+weapons ring shows two faces most of the time. A formula on one boy's alchemy ring cannot go on the other's; whoever's player steers the
+alchemist's selection menu picks for his own boy.
+
 **The owner's answers (2026-12-19).** The second boy must pick another weapon than the first holds (the game has one of each). His
 strikes hit with the weapon's power, through the Boy's damage path, and he has his own weapon levels (a second copy of
 `WEAPON_LEVELS`). A script that spends or gives ingredients or consumables uses the bag of whoever started it (`SLOT_CTX`); a script
@@ -57,8 +61,8 @@ What is left, in order (each needs the one before it only where said):
 
 | Toggle | What becomes per boy | Status |
 |---|---|---|
-| Alchemy ring, ingredients, consumables | `$0AD2`, `$22FF`, `$2315` | Built (v0.585.0, v0.586.0) |
-| Weapon in hand | `WEAPON` `$0ABA`, his strikes' power through the Boy's damage path | Designed above; next |
+| Alchemy ring, ingredients, consumables | `$0AD2`, `$22FF`, `$2315` | Built (v0.585.0, v0.586.0); v0.599.0: a formula sits on one boy's ring only, his first ring is empty |
+| Weapon in hand | `WEAPON` `$0ABA` → `Second.weapon`; each weapon in one hand, the bone in both | Built (v0.599.0, `OWN_WEAPON`, [two-player-mode.md](two-player-mode.md)): look, ring, faces. Open: his strikes' power through the Boy's damage path, the Bazooka, saving it |
 | Weapon levels | `WEAPON_LEVELS` (a second copy) | Needs the weapon |
 | Known formulas, formula levels | `ALCHEMY_KNOWN` `$2258` (5 bytes), `FORMULA_LEVELS`/`FORMULA_PROGRESS`/cast counts (3 × 70 bytes) | See [Different alchemy per boy](#different-alchemy-per-boy-like-mana): first list the scripts that test a known formula |
 | Saving the second boy | All of `Second` in the spare SRAM after the four slots | Hook: `save_first` (`$8C:E3CB`) already wraps the slot picker; it must learn which slot was written. See [Saving](#saving) |

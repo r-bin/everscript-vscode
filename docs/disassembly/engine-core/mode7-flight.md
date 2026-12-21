@@ -2,7 +2,7 @@
 
 - **ROM Locations**:
   - `mode7_flight_frame_engine`: `$8E:B02C` – `$8E:B05A`
-  - `mode7_flight_sample_and_sprite_dispatch` (host-side translation): `$8E:B33D` – `$8E:B505`
+  - `ring_draw_items` (host-side translation): `$8E:B33D` – `$8E:B505`
   - `mode7_flight_sprite_render`: `$8E:B520` – `$8E:B559`
   - `$8E:B506` – `$8E:B51F`: indexed data read by `$8E:B4AA` and `$8E:B4C0`; not code
   - `$8E:B55A` begins the enemy-index word table; not code

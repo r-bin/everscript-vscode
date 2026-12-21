@@ -4,7 +4,7 @@ end: 8EAD7E
 size: 24
 kind: code
 category: 🧠
-name: sub_8EAD67
+name: ring_close
 title: Ring menu exit restoration, stack unwinding, and window closure
 confidence: confirmed
 tags: [ring-menu, ui, window, stack, reconstructed-c]
@@ -20,3 +20,5 @@ Master cleanup and screen restoration routine executed when closing or exiting t
 - Closes main ring window `$034D` via `$8C:ADE5`.
 - Tests and clears bit 0 of `$05AB`; if set, closes sub-action window `$03DD` via `$8C:ADE5`.
 - Clears bit 14 of `$0F84` and zeroes scratch registers `$0BFB`, `$0BFD`, `$95`, and `$05AB`.
+
+Previously named `sub_8EAD67`; renamed for what it does: it closes a ring menu (2026-12-21).

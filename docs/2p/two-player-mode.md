@@ -281,14 +281,14 @@ character, wherever the camera is.
 
 **The second boy casts his own formulas** (`SECOND_BOY_CASTS`). Both boys have the Boy's ring, so `$05A7` (`RING_CALLER`) is the Boy
 for both, and every formula's cast routine reads its caster from there (`$8E:87A1` and the others in `$8E:867F`–`$8E:8CF1`: the
-spell's source, its pose, `sub_8EAD67`'s `+$90`). One call starts every formula, so that is the only place that changes.
+spell's source, its pose, `ring_close`'s `+$90`). One call starts every formula, so that is the only place that changes.
 
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8E:A766` | A formula is chosen in the alchemy ring, before `jsr (ALCHEMY_RING_ACTIONS,x)` | The Boy casts | `RING_CALLER` becomes the character of the player who steers the ring (`actor`), if that is the second boy (the Dog's place shows the Boy's pictures), free (not `CHAR_NOT_FREE`) and not left out by a scene; the old value is kept |
 | `$8E:A76E` | The cast routine came back to the ring (nothing cast) | The ring goes on | The same, with `RING_CALLER` put back; A and carry kept (the ring reads both) |
 
-A cast leaves the ring through `sub_8EAD67`, which resets the stack, so the second hook does not run then: `RING_CALLER` stays the
+A cast leaves the ring through `ring_close`, which resets the stack, so the second hook does not run then: `RING_CALLER` stays the
 caster, as the game leaves it after any ring. Measured (v0.584.0): player 2's Heal puts the second boy in the cast pose (`ACT_CAST`
 on `$4F37`) and heals the Boy; player 1's still comes from the Boy; a formula chosen and not cast leaves the ring as it was.
 
@@ -315,8 +315,9 @@ One swap (`second_put`) moves all owned things at once; `Second.in` says whose a
   an alchemist. What such a script gives, sells or takes is his.
 
 Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so a save is the first boy's
-and stays a vanilla save. His first use after a new game or a load takes a copy of the first boy's ring and an empty bag (nothing is
-duplicated). Money, weapons, armour, charms and key items stay shared. Script turns of player 2's Dog (a real Dog) swap nothing. An alchemist's menu (opcode `$63`) runs inside its script's turn, so it
+and stays a vanilla save. His first use after a new game or a load gives him an empty ring and an empty bag (nothing is
+duplicated; until v0.598 his first ring was a copy of the first boy's, so both had the same formulas). A formula sits on one boy's
+ring only (owner, 2026-12-21): the alchemist's menu refuses one the other boy has on his (`alchemy_put`, below). Money, weapons, armour, charms and key items stay shared. Script turns of player 2's Dog (a real Dog) swap nothing. An alchemist's menu (opcode `$63`) runs inside its script's turn, so it
 needs no hook of its own (v0.585.0 had one at `$8C:DF9C`, removed in v0.586.0). Fixed with it: `dog_looks_like_boy` answered "not the
 boy" for his pictures in their second bank.
 
@@ -326,16 +327,52 @@ script's turn: steered by the script's player (`OWN_SCRIPTS`) and, with two boys
 
 | Address | When | The game | Now |
 |---|---|---|---|
-| `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `sub_8EAD67` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring and bag | The steering boy's in before the ring builds its items; what was there before (`Second.was_ring`) back after |
+| `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `ring_close` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring and bag | The steering boy's in before the ring builds its items; what was there before (`Second.was_ring`) back after |
 | `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One ring and bag | A script the second boy's player started has his things during its turn; the first boy's after every turn |
 | `$8C:E3CB` (`save_first`) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs, then back to what was there |
+| `$8D:BCAD` (`alchemy_put`, `OWN_ALCHEMY_RING`) | The alchemist's menu (`alchemy_menu_selection_loop`, opcode `$63`) puts a chosen formula on the ring: `jsl $91:CC90` (first empty slot from the last one down; carry set: full). B on a formula already on the ring takes it off (`$91:CCAB`) | Onto the one ring | Onto the starter's ring, unless it is on the other boy's (`Second.ring`): then carry set, as a full ring, and nothing changes |
 
-Measured (v0.585.0, party-play): player 2's first ring is a copy of the first boy's; what changes in it stays his; player 1's ring is
+The menu's B: `$8D:BC80` asks `$91:CCC3` (carry clear: the formula is on the ring, Y its slot), then removes it (`$91:CCAB`) or puts it on
+(`$91:CC90`); only the putting-on is hooked. Measured (v0.599.0, party-play, `alchemy_put` on the interpreter): a formula on the other
+boy's ring is refused, another one goes on.
+
+Measured (v0.585.0, party-play; since v0.599.0 his first ring is empty): player 2's first ring is a copy of the first boy's; what changes in it stays his; player 1's ring is
 untouched by it; after player 2's Heal cast the first boy's ring is back. Measured (v0.586.0, party-play): player 2's first ring shows
 an empty bag and keeps the first boy's in `Second.bag`; three petals put in it stay his after it closes; player 1's ring shows the
 first boy's; player 2's Heal takes its ingredients from his bag only; a gourd player 2's boy opens (loot rule *Both*) fills his bag and
 the first boy's stays, the first boy's back in place when the script ends; player 1's gourd fills the first boy's. Not played yet: an
 alchemist's menu (opcode `$63`), a shop and a save with two boys.
+
+**Each boy's own weapon** (`OWN_WEAPON`, the *Own* toggle *Weapon*, v0.599.0; owner, 2026-12-21: "the only weapon both boys can
+equip is the bone - all other weapons are singleton (so there should be 2 portraits in the ring menu most of the time)"). The game keeps
+one weapon in hand, `WEAPON` (`$0ABA`, 2·weapon); it stays the first boy's, and `Second.weapon` (`$7E:AE7F`) is the second boy's: 0 until
+his player chooses, which means the Bone Crusher (weapon 2) once found. Neither boy can take the weapon the other holds; only the bone may
+be in both hands. The weapons (`WEAPONS_OWNED`) and their levels stay shared. His look comes from his weapon's record (`weapon_entries`
+`$C4:3874` → `WeaponRecord`: `.anims` `+8`-`+$14`, `.dodge` `+$16`, `.knockback` `+$18`, `.palette` `+4`), written into the Dog's stats
+record by `second_boy_arms` each field frame, as `boy_load_weapon` writes the Boy's; with the first boy unarmed (`WEAPON` 0: Act 0, a place
+that takes weapons away) he mirrors him as before. Not done: his strikes still hit with the Dog's strength (`DOG_ATTACK_LEVEL`), the
+Bazooka is the first boy's only (its shots are the Boy's code), and his weapon is not saved (after a load he holds the bone). His reach stays the Dog form's (the record's range is not copied). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
+
+The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; each is hooked:
+
+| Address | The game | Now |
+|---|---|---|
+| `$8E:9A13` (`ring_held_cmp`) | `calc_equipped_armor_defense` builds the ring and puts its cursor on `WEAPON` | On the steering boy's weapon (`ring_held`: `second_boy_steers`) |
+| `$8E:A49A` (`ring_held_entry`) | `ring_weapons_loop` prints "held ^ chosen" attack (`WeaponRecord.attack` of both) | The steering boy's weapon's attack |
+| `$8E:B476` (`ring_face`) | The ring's item drawing (`$8E:B46E`, rings with `RING_FLAGS` bit 6) puts the small face (`$C4:5A75` entry 0, the Boy's) on the item equal to `WEAPON` | A face on each boy's weapon: two, one when both hold the bone |
+| `$8E:91D0` (`ring_pick`) | The ring's B on a weapon (`ring_weapons_choose`, named `alchemy_formula_select_and_confirm` before v0.599.0): Bazooka → its ammunition ring (`$8E:91D5`), else `WEAPON_REQUEST` and the ring closes (`$8E:91E8`); the field code equips him later (`$8F:92B2`) | The other boy's weapon (not the bone) is refused: `RING_PICKED` cleared, carry clear, the ring goes on (`$8E:91E7`'s `rts`). The second boy's player's choice goes into `Second.weapon` and the ring closes (`ring_close`); he cannot take the Bazooka. The first boy's goes on as in the game |
+
+How the ring confirms (flag `$0002` of `RING_FLAGS`, the weapons and armour rings): the first B marks the slot in `RING_PICKED` (`$0BF9`,
+it blinks), a second B on it confirms, Y clears the mark and a second Y closes the ring (`$8E:AE0B`, `$8E:AE3A`). The armour ring draws
+the same face on the Boy's four pieces and the Dog's face (by form, `$7E:2363` → `$8E:B512` → entries 3-12 of `$C4:5A75`) on the collar.
+Measured (v0.599.0, party-play with both pads and pictures): the second boy holds the bone and swings its animations until his player
+chooses; player 2's weapons ring starts on his bone; the first boy's Neutron Blade is refused and the ring stays open; the Crusader Sword
+becomes his and he swings its animations; player 1's ring starts on the Neutron Blade, shows both faces and refuses the Crusader Sword;
+the bone is taken by both.
+
+The two-player code with every *Own* toggle no longer fits the empty ROM in bank `$81` (2.9 KB): then `buildPartyRom` puts it into a
+4th MB (`$F0:0000`, `withFourthMb`) and leaves the empty ROM to the Boy's bodies. It runs from any bank: it reads its tables with long
+addresses and never points the data bank at itself.
 
 **Where the loot rule sits.** Ingredients, gourds and the other containers end in three scripts in `$92:A44C–A4E0`. Each asks "is the
 active character the Boy?" once: the operand is fetched with the script pointer (`$82`) at `$92:A450`, `$92:A486` and `$92:A4B7`.

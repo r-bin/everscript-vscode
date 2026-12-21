@@ -56,7 +56,10 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   past `ring_open` ($8E:A0DE). The save ($8C:E3CB, `save_first`) must always see the first boy's. Find whether a menu runs inside the
   turn before adding a hook for it.
 - The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
-  [unused-wram.md](../../../docs/unused-wram.md).
+  [unused-wram.md](../../../docs/unused-wram.md). Two boys with every *Own* toggle no longer fit: `buildPartyRom` then puts the two-player code into the 4th MB (`withFourthMb`, `$F0:0000`).
+  It runs from any bank only while it reads its own tables with `lda.l` and never sets DB to its own bank: keep it so.
+- One weapon in hand (`WEAPON`) per boy: `Second.weapon` is the second's, read by the weapons ring in its three places and chosen in `ring_pick`
+  (two-player-mode.md, *Each boy's own weapon*). A ring with `RING_FLAGS` bit 1 confirms in two steps: the first B marks `RING_PICKED`, Y clears it.
 - Derive everything from the game. Never read or copy the older two-player patches (`AGENTS.md` §0.1).
 
 ## Second controller in the built-in emulator
@@ -85,5 +88,7 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 - Any change of cycles in the patch moves the engine's spare-time work, so a walk can end on a wall a few pixels off. The AI
   follows only once its leader is about 100 px away: walk paths that clear that with room to spare (party-play, Select hands over).
 - A Play start's "no damage" bit hides the party from Heal and Cure: clear `$0002` in `+$10` of both to test them.
+- In a test, a ring is open while `Two.ctx` is a player (`ring_open`); bit 15 of `RING_REQUESTS` stays set after it closes. Find the weapons ring by its buffer in
+  dp `$95` (`$07A4`), its cursor at buffer `+2`, the item ids from `+4`.
 - Our snes9x core does not stop at a crash. Break on `$8C:E8BC`, `$80:885E`, `$80:885F`, or repeat it in MesenCE, which needs its
   second pad switched on (`reference-emulators` skill).

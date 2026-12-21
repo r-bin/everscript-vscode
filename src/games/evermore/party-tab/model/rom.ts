@@ -11,7 +11,7 @@ import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRA
 import type { Action, Button, FormId, PartnerButton, PartySetup, Ring } from './setup';
 import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
-import { EMPTY_ROM, word } from './patch';
+import { EMPTY_ROM, FOURTH_MB, withFourthMb, word } from './patch';
 import { putTwoPlayers } from './two-players';
 import { applyPlay, START_ROOMS, writeStart } from '../../play-start';
 import type { StartKit } from '../../play-start';
@@ -302,8 +302,19 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
     const differs = [loot !== 'role' && `loot: ${RULES[loot]}`, rings !== 'role' && `rings: ${RULES[rings]}`,
         partner !== 'steer' && PARTNER_WORDS[partner], setup.leash && 'on a leash'].filter(Boolean);
     const twoPlayers = { ...FEATURES.twoPlayers, about: 'player 1 plays the Boy, player 2 the Dog' + (differs.length ? '; ' + differs.join(', ') : '') };
-    const free = setup.players > 1 ? inFeature(twoPlayers, () => putTwoPlayers(rom, setup, MASK, asm, EMPTY_ROM.start)) : EMPTY_ROM.start;
-    if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free));
+    // The two-player code goes into the empty ROM; when that cannot hold it (two boys with many things of their own), into a 4th
+    // MB, and the empty ROM stays for the Boy's bodies (behind the code there when they need the 4th MB too).
+    let free: number = EMPTY_ROM.start, fourth: number = FOURTH_MB.start;
+    if (setup.players > 1) inFeature(twoPlayers, () => {
+        try {
+            free = putTwoPlayers(rom, setup, MASK, asm, EMPTY_ROM.start);
+        } catch (e) {
+            if (!/does not fit/.test(String(e))) throw e;
+            rom = withFourthMb(rom);
+            fourth = putTwoPlayers(rom, setup, MASK, asm, FOURTH_MB.start, FOURTH_MB.end);
+        }
+    });
+    if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free, fourth));
 
     // The colors, the Boy's and the Dog's together: a palette is 16 words in bank $90, color 0 see-through.
     // `paint` writes colors 1, 2, ... of one palette and tells it as `%palette(address)` and `rgb` rows (or `lines`).

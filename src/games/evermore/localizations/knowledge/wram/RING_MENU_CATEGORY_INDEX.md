@@ -12,7 +12,7 @@ see: [knowledge/wram/FLIGHT_PITCH_ANGLE.md, knowledge/wram/RING_MENU_CURSOR_SECT
 ---
 Overworld Mode 7 flight simulation display flags and entity sprite projection selector.
 
-Evaluated by `mode7_flight_sample_and_sprite_dispatch` (`$8E:B02C`):
+Evaluated by `ring_draw_items` (`$8E:B02C`):
 - Bit `$0040`: Selects current equipped vehicle weapon sprite (`$7E:0ABA`)
 - Bit `$0008`: Indexes vehicle armor sprite lookup table (`$C4:3894`)
 - Bitmask `$007C`: Enables landmark and overworld entity OAM projections along the flight perspective frustum

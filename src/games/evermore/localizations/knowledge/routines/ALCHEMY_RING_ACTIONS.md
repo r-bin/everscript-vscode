@@ -20,5 +20,5 @@ The call sits at `$8E:A76B`, after `lda RING_ITEM_POINTERS,x : tax : lda RingIte
 Every cast routine takes its caster from `RING_MENU_CALLER_ACTOR` (`$05A7`): `alchemy_cast_action_direct_targeting` copies it to
 `$4C` before `calc_spell_power_and_cast` (`$8E:87A1`), and the others read it at `$8E:867F`-`$8E:8CF1`. On return, carry set leaves
 the ring (`$8E:A773` rts), carry clear goes on (`jmp $8E:A6CD`), and the ring reads A as well. A cast does not return: it ends in
-`sub_8EAD67`, which resets the stack from `$0B1F` and writes the caster's `+$90`. The Party tab's two boys set `$05A7` around this
+`ring_close`, which resets the stack from `$0B1F` and writes the caster's `+$90`. The Party tab's two boys set `$05A7` around this
 call to the boy whose player steers the ring (v0.584.0); with the Dog's record as the caster the cast pose and the spell work.

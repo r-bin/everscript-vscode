@@ -8,7 +8,7 @@ import { runAnimation } from '../../maps/animation-vm';
 import type { VmFrame } from '../../maps/animation-vm';
 import { notePiece } from '../../../../platform/snes/patch-journal';
 import type { PieceSource } from '../../../../platform/snes/asar-patch';
-import { assembleSource, EMPTY_ROM, fill, FOURTH_MB, jsl, nops, patch, word } from './patch';
+import { assembleSource, EMPTY_ROM, fill, FOURTH_MB, jsl, nops, patch, withFourthMb, word } from './patch';
 import type { PartyAsm } from './rom';
 
 /** The animations a body is read from (records in bank $C4; 0 for none), and its palette (bank $90). */
@@ -212,13 +212,13 @@ const WALK_HOOK = { group: DRAWN, site: [0x908678, [0x85, 0x02, 0xb9, 0x22, 0x00
 
 /**
  * Writes the looks into `rom` at `at` in the empty ROM. When not even the fewest poses fit there, behind the
- * two-player code with many different bodies, they go into a 4th MB. Returns the ROM: `rom`, or the longer copy.
+ * two-player code with many different bodies, they go into a 4th MB from `fourth` (behind the two-player code when
+ * that went there). Returns the ROM: `rom`, or the longer copy.
  */
-export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number): Uint8Array {
+export function putBoyLooks(rom: Uint8Array, looks: BoyLooks, asm: PartyAsm, at: number, fourth: number = FOURTH_MB.start): Uint8Array {
     if (placeLooks(rom, looks, asm, at, EMPTY_ROM.end)) return rom;
-    const grown = new Uint8Array(FOURTH_MB.size).fill(EMPTY_ROM.filler);
-    grown.set(rom);
-    if (!placeLooks(grown, looks, asm, FOURTH_MB.start, FOURTH_MB.end)) throw new Error('So many different bodies for the Boy do not fit.');
+    const grown = withFourthMb(rom);
+    if (!placeLooks(grown, looks, asm, fourth, FOURTH_MB.end)) throw new Error('So many different bodies for the Boy do not fit.');
     return grown;
 }
 

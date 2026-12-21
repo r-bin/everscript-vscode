@@ -88,7 +88,7 @@ From the CDL decompilation worklist (`soe://rom/code/todo.md`), following the re
 3. **`$8E:AD67` (7 callers)**:
    - Callers: `ring_menu_select_and_cost_check`, `shop_vendor_buy_commit`, `ring_menu_subitem_select`, `weapon_equip_and_experience_update`, `consumable_item_satchel_deduct`.
    - Purpose: Universal inventory satchel quantity subtraction and clamping routine.
-   - Target: Write `src/games/evermore/localizations/knowledge/routines/sub_8EAD67.md`, reconstruct C.
+   - Target: Write `src/games/evermore/localizations/knowledge/routines/ring_close.md`, reconstruct C.
 4. **`$8E:E08B` (6 callers)**:
    - Callers: `main_loop_entry`, `script_op_63_select_alchemy`, `script_op_7f_name_entry`, `script_op_8c_save_menu`, `script_op_99_mode7_scene`.
    - Purpose: Field transition recovery, screen fade-in, and camera anchor re-attachment to active actor `$0F3E`.

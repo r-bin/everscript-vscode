@@ -14,3 +14,6 @@ see: ["docs/open-evermore/resources.md"]
 Runs the weapons ring while it is open: shows the selected item's name, its level from the weapon records (`$C4:3874`), and on confirm equips the weapon.
 
 Previously believed: "Shop sell inventory item selection prompt loop" (shop_sell_inventory_item_select_prompt_loop).
+
+Note (v0.599.0): the number line is "attack of the weapon in hand ^ attack of the chosen one" (`WeaponRecord.attack` of `WEAPON` and of
+the item, `$8E:A49A`/`$8E:A4C4`). A confirmed B (A = `$0040`, after `RING_PICKED`'s two-step confirm) calls `$8E:91AC`, the choice.

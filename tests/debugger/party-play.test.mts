@@ -651,7 +651,8 @@ function twoPlayers({ core, word, start }: Deck): void {
         if (!dir) return;
         const { encodePng } = require('../../dist/platform/png');
         const screen = new Uint8Array((globalThis as any).HEAPU8.buffer, core._getScreenBuffer(), 512 * 448 * 4), pixels = new Uint8Array(256 * 224 * 4);
-        for (let y = 0; y < 224; y++) pixels.set(screen.subarray(y * 2048, y * 2048 + 1024), y * 1024);
+        // The core draws 512 × 448, every pixel doubled: every second pixel of every second row is the picture.
+        for (let y = 0; y < 224; y++) for (let x = 0; x < 256; x++) pixels.set(screen.subarray(y * 4096 + x * 8, y * 4096 + x * 8 + 4), y * 1024 + x * 4);
         writeFileSync(`${dir}/${name}.png`, encodePng(256, 224, pixels));
     };
     start(preset('boys'), 1);
@@ -669,9 +670,9 @@ function twoPlayers({ core, word, start }: Deck): void {
     join();
     const first = slots(ALCH);
     toggle(2, true);
-    assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH)], [1, first], "player 2's first ring: his own, a copy of the first boy's");
-    const his = [...first]; his[0] = 0xff;
-    core._writeMemory(ALCH, 0xff);
+    assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH), slots(SECOND_RING)], [1, Array(9).fill(0xff), first], "player 2's first ring: his own, empty (a formula sits on one ring only); the first boy's kept");
+    const his = Array(9).fill(0xff); his[0] = first.find((f) => f !== 0xff) ?? 0;
+    core._writeMemory(ALCH, his[0]);
     toggle(2, false);
     assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH), slots(SECOND_RING)], [0, first, his], "closed: the first boy's back, the second's kept");
     toggle(1, true);
@@ -680,8 +681,10 @@ function twoPlayers({ core, word, start }: Deck): void {
     toggle(2, true);
     assert.deepStrictEqual(slots(ALCH), his, "player 2's again: the second boy's as he left it");
     toggle(2, false);
-    assert.deepStrictEqual(castBy(2, ownRing), [2, DOG, true], "with own rings, player 2's Heal: the second boy casts it");
-    assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH)], [0, slots(SECOND_RING)], 'a cast leaves the ring through sub_8EAD67: the first boy\'s ring is back');
+    // His ring starts empty: the first boy's formulas go onto his, as an alchemist's menu would put them.
+    const giveHim = () => { toggle(2, true); first.forEach((f, i) => core._writeMemory(ALCH + i, f)); toggle(2, false); };
+    assert.deepStrictEqual(castBy(2, ownRing, giveHim), [2, DOG, true], "with own rings, player 2's Heal: the second boy casts it");
+    assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH)], [0, slots(SECOND_RING)], 'a cast leaves the ring through ring_close: the first boy\'s ring is back');
     console.log('  ✓ two players: two boys, each his own alchemy ring');
 
     // Each boy's own ingredients and consumables (OWN_INGREDIENTS, OWN_CONSUMABLES: Second.bag at $7E:AE5D, 22 + 8 bytes as the
@@ -732,6 +735,77 @@ function twoPlayers({ core, word, start }: Deck): void {
     const [p1First, p1His] = gourd(1);
     assert.ok(p1First > 0 && p1His === 0, `player 1's gourd: the first boy's bag +${p1First}, his +${p1His}`);
     console.log('  ✓ two players: two boys, each his own ingredients and consumables (ring, cast, gourd)');
+
+    // The alchemist's menu (opcode $63) refuses a formula the other boy has on his ring: alchemy_put, run on the interpreter
+    // on this frame's WRAM with formula X, the second boy's ring in Second.ring.
+    const put = (formula: number, theirs: number[]) => {
+        const bus = new SnesBus(built);
+        for (let a = 0; a < 0x20000; a++) bus.wram[a] = core.readMemory(0x7e0000 + a);
+        theirs.forEach((f, i) => { bus.wram[SECOND_RING - 0x7e0000 + i] = f; });
+        Array(9).fill(0xff).forEach((f, i) => { bus.wram[ALCH - 0x7e0000 + i] = f; });
+        bus.wram[0xae5b] = 1;                       // Second.set: the second boy has a ring
+        const site = 0x8dbcad, cpu = new Cpu65816(bus), to = bus.read(site + 1) | bus.read(site + 2) << 8 | bus.read(site + 3) << 16;
+        assert.strictEqual(bus.read(site), 0x22, 'alchemy_put is hooked');
+        Object.assign(cpu, { a: formula, x: formula, y: 0, s: 0x1ff0, d: 0, db: 0x80, p: 0x04 });
+        cpu.call(to);
+        return [(cpu.p & 1) !== 0, Array.from({ length: 9 }, (_, i) => bus.wram[ALCH - 0x7e0000 + i]).includes(formula)];  // the game fills from the last slot
+    };
+    start(ownRing, 1);
+    join();
+    assert.deepStrictEqual(put(0x0a, [0x0a, ...Array(8).fill(0xff)]), [true, false], 'a formula on the other boy\'s ring: refused as with a full ring');
+    assert.deepStrictEqual(put(0x0a, [0x0c, ...Array(8).fill(0xff)]), [false, true], 'one he does not have: it goes on the ring');
+    console.log("  ✓ two players: two boys, a formula sits on one boy's ring only");
+
+    // Each boy's own weapon (OWN_WEAPON, Second.weapon at $7E:AE7F): the weapons ring, steered by each pad. The second boy holds the
+    // bone until his player chooses; neither takes the other's weapon, only the bone may be in both hands.
+    const WEAPON = 0x7e0aba, SECOND_WEAPON = 0x7eae7f, RING_PTR = 0x7e0095, WEAPONS_RING = 0x07a4, DOWN = 0x0400;
+    const ownWeapon = { ...preset('boys'), own: ['weapon'] };
+    const recordAnims = (w: number) => {
+        const bus = new SnesBus(built), rd = (a: number) => bus.read(a) | bus.read(a + 1) << 8, at = 0xc40000 + rd(0xc43874 + w);
+        return [...Array.from({ length: 7 }, (_, i) => rd(at + 8 + 2 * i)), rd(at + 0x18), rd(at + 0x16)];
+    };
+    const looks = () => [...Array.from({ length: 8 }, (_, i) => word(0x7e0a70 + 0x32 + 2 * i)), word(0x7e0a70 + 0x48)];
+    const isOpen = () => word(CTX) !== 0;  // a player steers an open ring (ring_open), nobody once it closes
+    /** Turns the open weapons ring until weapon `w` is under the cursor. */
+    const turnTo = (player: number, w: number) => {
+        for (let i = 0; i < 16 && word(0x7e0000 + WEAPONS_RING + 4 + 2 * word(0x7e0000 + WEAPONS_RING + 2)) !== 0x28 + w - 2; i++) { run(4, player === 1 ? RIGHT : 0, player === 2 ? RIGHT : 0); run(30); }
+    };
+    /** Player `player` opens the Boy's ring, goes to the weapons ring, turns to weapon `w` and confirms it (B twice). The ring is left as it is. */
+    const choose = (player: number, w: number): number => {
+        const pad = (b: number) => (player === 1 ? [b, 0] : [0, b]) as [number, number];
+        run(5, ...pad(MASK.y)); run(40);
+        assert.strictEqual(word(CTX), 2 * player, `player ${player}'s ring is open`);
+        for (let i = 0; i < 8 && word(RING_PTR) !== WEAPONS_RING; i++) { run(4, ...pad(DOWN)); run(40); }
+        assert.strictEqual(word(RING_PTR), WEAPONS_RING, 'the weapons ring');
+        const held = core.readMemory(0x7e0000 + WEAPONS_RING + 4 + 2 * word(0x7e0000 + WEAPONS_RING + 2));
+        turnTo(player, w);
+        run(4, ...pad(MASK.b)); run(30); run(4, ...pad(MASK.b)); run(60);
+        return held;
+    };
+    const close = (player: number) => { if (isOpen()) { run(5, player === 1 ? MASK.y : 0, player === 2 ? MASK.y : 0); run(80); } assert.ok(!isOpen(), 'the ring is closed'); };
+    start(ownWeapon, 1);
+    join();
+    poke(BOY + 0x1a, 232); poke(BOY + 0x1c, 300); poke(DOG + 0x1a, 272); poke(DOG + 0x1c, 300); run(60);    // both in the middle of the view
+    poke(0x22da, 0x3ffe);                   // every weapon found
+    poke(0x2441, 8); run(40);               // the first boy takes the Neutron Blade
+    assert.deepStrictEqual([word(WEAPON), word(SECOND_WEAPON), looks()], [8, 0, recordAnims(2)], 'the second boy holds the bone until his player chooses');
+    assert.strictEqual(choose(2, 8), 0x28, "player 2's weapons ring starts on his bone");
+    picture('weapons-ring-of-player-2');
+    assert.deepStrictEqual([isOpen(), word(SECOND_WEAPON), word(0x7e0bf9)], [true, 0, 0xffff], "the first boy's Neutron Blade is refused: the ring stays open, nothing picked");
+    turnTo(2, 6);                           // the refusal's way back into the ring (carry clear: `jmp ring_weapons_loop`), then another pick
+    run(4, 0, MASK.b); run(30); run(4, 0, MASK.b); run(60);
+    assert.deepStrictEqual([isOpen(), word(SECOND_WEAPON), word(WEAPON)], [false, 6, 8], 'the Crusader Sword is his; the ring closes, the first boy keeps his');
+    run(20);
+    assert.deepStrictEqual(looks(), recordAnims(6), "he swings the Crusader Sword's animations");
+    assert.strictEqual(choose(1, 6), 0x28 + 6, "player 1's weapons ring starts on the first boy's Neutron Blade");
+    picture('weapons-ring-of-player-1');
+    assert.deepStrictEqual([isOpen(), word(WEAPON)], [true, 8], "the second boy's Crusader Sword is refused");
+    close(1);
+    choose(1, 2); run(60);
+    assert.deepStrictEqual([isOpen(), word(WEAPON)], [false, 2], 'the bone is free for the first boy');
+    choose(2, 2); run(20);
+    assert.deepStrictEqual([isOpen(), word(SECOND_WEAPON), word(WEAPON), looks()], [false, 2, 2, recordAnims(2)], 'and both may hold it');
+    console.log('  ✓ two players: two boys, each his own weapon (only the bone in both hands)');
 }
 await main();
 process.exit(0);

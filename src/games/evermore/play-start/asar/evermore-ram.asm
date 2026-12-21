@@ -50,6 +50,8 @@ SCRIPT_SLOT = $7E           ; the running script's slot (an address in SCRIPT_SL
 RUN_INDEX = $80             ; where the scheduler is in its run list
 SCRIPT_PC = $82             ; the next byte of the running script, 24 bits ($82 address, $84 bank)
 
+RING_WEAPON = $12           ; the weapon of the ring slot the weapons ring builds or draws (calc_equipped_armor_defense: despite its name it builds it; ring_draw_items)
+
 ; ---- Pads (the game reads pad 1 only) ----------------------------------------------------------------
 PAD_UNUSED = $0104          ; pad 1's held buttons minus those an action already used up (joypad_acknowledge_or_clear_buttons)
 SCREEN_BRIGHTNESS = $0106   ; the INIDISP shadow the NMI writes to $2100: brightness 0-15, bit 7 forced blank
@@ -165,7 +167,8 @@ macro character_stats(name, at)
         skip $09
         .palette: skip 2    ; its sprite palette, in bank $90
         skip $27
-        .anims: skip $10    ; animation ids: stand, walk, run, the four attacks, knockback
+        .anims: skip $0E    ; animation ids: stand, walk, run, the four attacks
+        .knockback: skip 2  ; ... and the knockback, the word after .anims
         .anims_end:
         skip $06
         .dodge: skip 2      ; the dodge animation
@@ -215,7 +218,7 @@ TRADE_GOODS = $2517         ; a word per trade good
 FORMULA_PROGRESS = $2F52    ; a word per formula: progress to the next level
 FORMULA_LEVELS = $2F98      ; a word per formula: its level
 DOG_FORM_INDEX = $2363      ; the Dog's form now, 2 per form: stands for the act
-SCRIPT_PALETTE = $23CD      ; a palette a script gave the Boy (a dark room), 0 for none
+SCRIPT_PALETTE = $23CD      ; a palette a script gave the Boy (a dark room): an offset from PALETTE_BOY_WEAPONS, 0 for none
 WEAPON_REQUEST = $2441      ; the weapon a room hands the Boy when it loads; cleared then
 DOG_FORM_REQUEST = $2443    ; the Dog's next form, asked for by a room
 
@@ -260,6 +263,8 @@ RING_ORIGIN_Y = $0617       ; ... and its y less RING_ORIGIN_RAISE (RING_MENU_OR
 RING_ORIGIN_RAISE = 13      ; the ring's centre above the character's feet ($8E:A0FA)
 RING_REQUESTS = $05A9       ; RING_* bits: the ring menus the control code asked for this frame
 RING_FLAGS = $05AB          ; bit 0: a ring menu is open
+RING_PICKED = $0BF9         ; the slot of the open ring chosen once (it blinks): B on it again confirms it, Y clears it (RING_MENU_CURSOR_SECTOR)
+RING_PICKED_NONE = $FFFF    ; RING_PICKED: nothing chosen
 SHOP_MENU_VARS = $0D0D      ; the shop and save prompts' menu variables, free while neither is open
 SHOP_MENU_VARS_END = $0D63
 RING_DEBUG = $0F5A          ; the debug ring: count, cursor, 16 items; never filled in this release (RING_DEBUG_COUNT)

@@ -1667,9 +1667,9 @@ cm_formula_store:
     bne cm_formula_level
     jsr.w cm_formula_x                  ; forgotten: take it out of the selected nine
     phb
-    jsl alchemy_inventory_find_ingredient_slot
+    jsl alchemy_ring_find
     bcs cm_formula_not_selected
-    jsl alchemy_inventory_shift_slots_down
+    jsl alchemy_ring_take_off
 cm_formula_not_selected:
     rep #$30
     plb

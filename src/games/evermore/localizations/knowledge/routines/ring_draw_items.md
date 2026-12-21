@@ -4,8 +4,8 @@ size: 415
 end: 8EB4DB
 kind: code
 category: 🧠
-name: mode7_flight_sample_and_sprite_dispatch
-title: Mode 7 flight sample and sprite dispatch loop
+name: ring_draw_items
+title: Draw the open ring menu's items, with the face on what is held or worn
 confidence: confirmed
 tags: [mode7, flight, rendering, widescreen, widescreen.mode7]
 evidence: ["disasm: clean vanilla VFS range $8E:B33D-$8E:B505; initializes a counted loop, forms masked indexed samples from $061B and hardware quotient $4214, and writes signed-sample results to DP $02/$04", "disasm: calls $90:80D2 and dispatches indexed sprite/record paths using $05AB, $8E:B506/$8E:B512 data, $80:9033, and $90:81BD; returns at $8E:B505", "caller: $8E:B02C invokes this entry after $8E:B520"]
@@ -18,3 +18,13 @@ The routine then calls `$90:80D2`, adjusts its scratch coordinates using DP `$59
 Previously believed: this entry directly integrated sine/cosine velocity deltas into `$0615`/`$0617`. The disassembly contradicts that model; it reads those addresses but does not store to them.
 
 The full ROM control flow is documented in `docs/disassembly/engine-core/mode7-flight.md`. The C translation models the observed flow using explicit memory and hardware-operation interfaces; opaque pointer and field meanings remain unresolved.
+
+Correction (v0.599.0): this draws the open ring menu's items, not a Mode 7 flight. `$0615`/`$0617` are the ring's origin
+(`RING_ORIGIN_X`/`_Y`), `$32` the slot drawn, `($95)` the ring's buffer. From `$8E:B44D`, rings whose `RING_FLAGS` (`$05AB`) has a bit of
+`$007C` mark an item: bit 6 (the weapons ring) puts a small face (`$C4:5A75` entry 0, the Boy's) on the weapon equal to `WEAPON`
+(`$8E:B46E`); bit 3 (armour) puts the Boy's face on his four pieces (`$0AC0`, `$0AC2`, `$0AC4`, `$0ABE`... the Boy's three and the Dog's
+collar `$0ABE`, which gets the Dog's face by form: `$7E:2363` → `$8E:B512` → entries 3-12). `$C4:5A75` holds five 3-byte sprite
+records (the Boy's face, the Dog's per form), their palettes at `$8E:B506`. `$8E:B4CD`: the slot in `RING_PICKED` (`$0BF9`, chosen once)
+blinks with bit 3 of the frame counter. The two-player patch hooks `$8E:B476` (`ring_face`) to put a face on each boy's weapon.
+
+Previously named `mode7_flight_sample_and_sprite_dispatch` (v0.599.0 renamed it for what it does).

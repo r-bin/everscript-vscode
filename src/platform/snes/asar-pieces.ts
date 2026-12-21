@@ -113,9 +113,11 @@ export function asInstructions(bytes: readonly number[], at: number, mx: number 
     if (!Array.isArray(d)) return null;
     const parts: string[] = [];
     for (const { ins, i } of d) {
-        // Only what reads better as words than as bytes: nops and branches.
-        if (ins.mnemonic !== 'NOP' && ins.mode !== 'rel8') return null;
-        const text = formatInstruction(ins, at + i, (t, w) => (w === 'rel' ? rel(t) : null));
+        // Only what reads better as words than as bytes: nops, branches and a jmp to a named place.
+        const jmp = ins.mnemonic === 'JMP' && ins.mode === 'abs';
+        if (ins.mnemonic !== 'NOP' && ins.mode !== 'rel8' && !jmp) return null;
+        if (jmp && !rel(((at + i) & 0xff0000) | ins.operand)) return null;
+        const text = formatInstruction(ins, at + i, (t, w) => (w === 'rel' || (jmp && w === 16) ? rel(t) : null));
         if (!text) return null;
         parts.push(text);
     }
