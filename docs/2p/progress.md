@@ -42,6 +42,8 @@ With the second boy in the Dog's place, the menus still treat him as the Dog. Ea
   Dog's figures and *Attack Skill* line instead of a boy's page.
 - [ ] **Action.** The bottom row of the Action screen (*Search … Fight*, levels 0–3) still draws the Dog. It should show
   the second boy, with a boy's labels.
+- [ ] **HUD portrait.** The second player's HP box in the field HUD shows the Dog's face next to his HP. It should show a
+  boy's portrait.
 - [ ] **Alchemy.** The *Alchemy Formulas* screen is broken with two boys. The exact symptom is not written down yet.
   Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
 - [ ] **Armour per boy.** Body armour, helmet and arm guard need the same split as the weapon: each piece worn by one boy,
