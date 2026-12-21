@@ -109,7 +109,7 @@ const charText = (asm: PartyAsm, rom: Uint8Array, id: number): string => { const
 /** The test kit as a switch of the export's start: what it hands out, by name. */
 const TEST_KIT = { id: 'TEST_KIT', about: "before the start: every weapon, the Laser Lance in hand, Cure, Flash and Heal known and on the alchemy ring, two of each consumable (the Call Beads too; their capacity stays), twenty of each ingredient, and the Boy and the Dog invincible (0: the start hands out nothing)" };
 /** What a start in an act hands out, so every button and menu has something to do: script commands. */
-function testKit(): ScriptCommand[] {
+function testKit(noDamage = true): ScriptCommand[] {
     const out = [
         writeWord([0x22da, 'WEAPONS_OWNED'], [0x3ffe, 'ALL_WEAPONS'], 'every weapon'),
         writeWord([0x2441, 'WEAPON_REQUEST'], [8, 'WEAPON_LASER_LANCE'], 'the Laser Lance in hand'),
@@ -122,7 +122,7 @@ function testKit(): ScriptCommand[] {
         writeBytes([0x2315, 'CONSUMABLES'], [8, 'CONSUMABLE_COUNT'], 2, 'two of each consumable'),
         writeBytes([0x22ff, 'INGREDIENTS'], [22, 'INGREDIENT_COUNT'], [20, '20'], 'twenty of each ingredient'),
     ];
-    return [...out, attributeBit('boy', [0x14, 'ATTR_INVINCIBLE'], 'the Boy and the Dog take no damage'), attributeBit('dog', [0x14, 'ATTR_INVINCIBLE'])];
+    return noDamage ? [...out, attributeBit('boy', [0x14, 'ATTR_INVINCIBLE'], 'the Boy and the Dog take no damage'), attributeBit('dog', [0x14, 'ATTR_INVINCIBLE'])] : out;
 }
 
 export interface PartyReport {
@@ -371,23 +371,26 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
     });
     report.buttons = BUTTONS.filter((b) => pad[b] !== 'none' && pad[b] !== 'ai' && pad[b] !== 'recast');
 
+    // Two players with God mode: the Atlas glitch is the invincibility (below), so the kit leaves out its "no damage", the
+    // friendly bit, which drops a character from the target list of Heal and Cure ($8C:8658).
+    const atlasGod = !!play?.pick.god && report.players > 1;
     const start = act === null ? null : !play ? STARTS[act] : play.pick.start === 'vanilla' ? null : START_ROOMS[play.pick.start];
     let prelude: ScriptCommand[] = [], kit: StartKit | undefined;
     if (act !== null && start) {
         // Contact always has the party on one side, and the bit still protects it: only the party gains.
         // Only a Dog in a creature's body hurts by touch, so only then is it needed.
-        if (dog?.forms.some((id) => !id.startsWith('dog:') && !CRASHING_BODIES.includes(id)))
+        if (!atlasGod && dog?.forms.some((id) => !id.startsWith('dog:') && !CRASHING_BODIES.includes(id)))
             inFeature(FEATURES.testKit, () => { for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook'); });
         // Outside the act's own rooms, the act's Dog is asked for.
         prelude = play ? [writeWord([DOG_FORM_REQUEST, 'DOG_FORM_REQUEST'], formName(Number(VANILLA_DOG[act].slice(4))), "the act's own Dog form")] : [];
-        kit = { ...TEST_KIT, commands: testKit() };
+        kit = { ...TEST_KIT, commands: testKit(!atlasGod) };
         if (!play) writeStart(rom, start, prelude, kit);
         report.start = { act, room: start.room };
     }
     if (play) {
         // Two players: God mode also holds the Atlas glitch. Its invincibility (+$14 bit $08) still lets magic target the
         // party (Heal, Cure, the partner's spells), which the plain Invincible flag (+$10 bit $02) hides it from.
-        const pick = play.pick.god && report.players > 1 ? { ...play.pick, atlas: true } : play.pick;
+        const pick = atlasGod ? { ...play.pick, atlas: true } : play.pick;
         rom = applyPlay(rom, pick, play.cheats, prelude, kit);
         report.cheats = play.pick.cheats && !!play.cheats;
     }

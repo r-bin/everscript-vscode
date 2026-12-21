@@ -151,6 +151,11 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     const god = (p: ReturnType<typeof preset>) => journaled(() => buildPartyRom(rom, p, 2, ASM, { pick: { start: 'brian', cheats: false, skipIntro: false, god: true }, cheats: cheatMenu() })).features.map((f: { id: string }) => f.id);
     assert.ok(god(preset('coop')).includes('HOLDS'), 'two players: God mode holds the Atlas glitch');
     assert.ok(!god(setup()).includes('HOLDS'), 'one player: God mode alone');
+    // The kit's "no damage" is the friendly bit, which hides the party from Heal and Cure: two players with God mode go without it.
+    const kitText = (p: ReturnType<typeof preset>, pick: object) => JSON.stringify(journaled(() => buildPartyRom(rom, p, 2, ASM, { pick: { start: 'brian', cheats: false, skipIntro: false, ...pick }, cheats: cheatMenu() })).pieces);
+    assert.ok(kitText(preset('coop'), {}).includes('ATTR_INVINCIBLE'), 'the kit makes the party invincible');
+    assert.ok(!kitText(preset('coop'), { god: true }).includes('ATTR_INVINCIBLE'), 'two players with God mode: no friendly bit');
+    assert.ok(kitText(setup(), { god: true }).includes('ATTR_INVINCIBLE'), 'one player with God mode: the kit as before');
     const plain = buildPartyRom(rom, setup(), 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }).rom;
     assert.ok(Buffer.from(plain).equals(Buffer.from(rom)), 'a new game without the extras is vanilla');
     // A host may keep a 4 MB ROM and build from it again (the World tab's seed): the build works on a copy.
