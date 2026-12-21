@@ -571,7 +571,7 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual(handOver(false), [1, 1], 'the option off: the Boy who opened it loots');
     console.log('  ✓ two players: Select during a loot hands it to the other character');
 
-    // A script B started means the character that pressed it by `active`, whatever Select does the next frame (the stamp in the
+    // A script B started means the character that pressed it by `active`, and, as in the game, the other one when Select hands the presser to the AI the very next frame (the stamp in the
     // slot, one word after its player): the Dog's player's talk is the Dog's, the Boy's is the Boy's even when player 1's Select hands him
     // to the AI at once. The gourd stands in for a talk: all three start through the same B.
     const SLOTS = 0x7e0000 + TWO_PLAYERS_RAM.slots, TALKER = 0x7e0000 + TWO_PLAYERS_RAM.talker;
@@ -599,7 +599,8 @@ function twoPlayers({ core, word, start }: Deck): void {
     };
     assert.deepStrictEqual(stamps(1, false), [BOY, BOY, 0], "player 1's B: the Boy's script, the mark used up");
     assert.deepStrictEqual(stamps(2, false), [DOG, DOG, 0], "player 2's B: the Dog's");
-    assert.deepStrictEqual(stamps(1, true), [BOY, BOY, 0], "player 1's Select the next frame changes nothing");
+    assert.deepStrictEqual(stamps(1, true), [BOY, DOG, 0], "B, then player 1's Select alone the next frame: the script means the Dog, as the game's glitch");
+    assert.deepStrictEqual(stamps(2, true), [DOG, BOY, 0], "and player 2's: the Boy");
     console.log('  ✓ two players: a script B started is its presser\'s');
 
     // Two boys (SECOND_BOY_WEAPON, SECOND_BOY_COLORS, SECOND_BOY_CASTS): the second, in the Dog's records, holds the Boy's weapon and wears its colours; a formula is

@@ -977,7 +977,25 @@ script_active_rule:
     lda.l WRAM+SLOT_CTX+2,x ; a talk, sign or pot: the character that pressed B, even if Select handed it to the AI since
     plx
     cmp.w #0
-    bne script_active_done
+    beq script_active_unstamped
+    ; B started it: its presser, unless player 1's Select handed that character to the AI before the script asked (the one
+    ; frame it can: from the next the script holds him), then the other, as the game's own Select makes it (like loot_actor).
+if !FIRST_IS_DOG
+    cmp.w #DOG
+else
+    cmp.w #BOY
+endif
+    bne script_active_done  ; player 2's character: handing it over leaves Two.p2 0, the leader answers above
+    pha
+    lda.l WRAM+Field.ai1
+    beq script_active_own
+    pla
+    eor.w #OTHER            ; handed over meanwhile: the other character
+    rts
+script_active_own:
+    pla
+    rts
+script_active_unstamped:
     lda.l WRAM+Two.scene_lead
     beq script_active_p1
     cmp.l WRAM+LEADER
