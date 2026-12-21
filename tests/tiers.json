@@ -11,6 +11,7 @@
   "tests/memory/dark-forest-shifting.test.mts",
   "tests/tools/heat-govern.test.mts",
   "tests/tools/ips.test.mts",
+  "tests/tools/patch-collisions.test.mts",
   "tests/tools/asar-patch.test.mts",
   "tests/tools/evermore-asar-header.test.mts",
   "tests/tools/skins.test.mts",

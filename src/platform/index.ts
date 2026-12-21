@@ -6,6 +6,7 @@ export * from './roms/library';
 export * from './snes/hirom';
 export * from './crc32';
 export * from './ips';
+export * from './bps';
 export * from './png';
 export * from './hex';
 export * from './source-dir';
