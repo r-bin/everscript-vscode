@@ -107,7 +107,8 @@ Square USA left a complete debug ring menu inside the retail ROM but blocked pla
 ### Combining it with an Everscript build (Patcher, 2026-12-21)
 Measured with the Patcher (`src/core/patcher/`) on the US ROM, Debug Menu v1.3 against an Everscript
 `everscript.combined.ips`:
-- v1.3 grows the ROM to 4 MB with `$00` RLE records over all of `$F0:0000-$FF:FFFF`; its own code is 688 bytes,
+- v1.3 grows the ROM to 4 MB with `$00` RLE records over all of `$F0:0000-$FF:FFFF` (1,047,888 bytes of fill that the
+  Patcher and `patch:collisions` take out when reading it); its own code is 688 bytes,
   at `$FE:xxxx`, reached by 3 `JSL` hooks in bank `$CE` (the debug ring code).
 - The Everscript build also puts code at `$FE:0000`; Autocorrect moves it a bank up (`$FF`), cleanly.
 - Left in the game's own bytes, so not autocorrectable: both rewrite text at `$C4:6695-$C4:669F`, and both hook

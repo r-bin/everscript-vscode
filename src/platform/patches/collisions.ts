@@ -14,6 +14,8 @@ export interface AppliedPatch {
     image: Uint8Array;
     /** Byte ranges [start, end) the format says it writes (IPS records), unchanged bytes included; null: only what changed counts. */
     writes: Array<[number, number]> | null;
+    /** Bytes of growth fill ($00 past the clean end, after its last own byte) taken out when it was read (files.ts). */
+    removedFill?: number;
 }
 
 /**

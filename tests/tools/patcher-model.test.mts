@@ -115,6 +115,9 @@ fill.add('code.ips', ips([[0x180000, [0xea, 0xea, 0x6b]]], 0x100), null);
 v = patcherView(clean, 'test.sfc', fill.entries, fill.options);
 assert.strictEqual(v.counts.conflict + v.counts.revert, 0, 'growth fill past the end does not clash');
 assert.strictEqual(v.patches[0].bytes, 1, 'growth fill is not counted as written');
+assert.strictEqual(v.patches[0].removedFill, 0x80000, 'the $00 records growing the ROM are taken out of the patch');
+assert.strictEqual(fill.entries[0].applied!.image.length, clean.length, 'its image ends at its last own byte');
+assert.strictEqual(buildMerged(clean, fill.entries, { autocorrect: false, fixChecksum: false }).length, 0x200000, 'a grown ROM is padded to a real size without Fix Checksum too');
 
 // What a patch changes, named by the game's annotator; collisions say where.
 const index = new RegionIndex({

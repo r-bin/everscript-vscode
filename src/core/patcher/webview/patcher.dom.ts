@@ -69,7 +69,8 @@ function patchRow(p: PatchRow, i: number): string {
     }).join('') : '';
     const broken = p.hooks.filter((h) => h.broken).length;
     const hooks = p.enabled && p.hooks.length ? `<span class="pt-touch${broken ? ' is-err' : ''}" title="Long jumps (JSL/JML) it writes into the game that land in the extension; hover the row to see them on the map${broken ? `. ${broken} land where no patch writes anything` : ''}"><b>${plural(p.hooks.length, 'hook')}</b>${broken ? ` · ${broken} into empty space` : ''}</span>` : '';
-    const moved = p.moves.map((m) => `<div class="pt-sub" title="${esc(m.warnings.join('\n') || `${m.rewrites} pointer and bank bytes rewritten`)}">Moved ${hex(m.from)} → ${hex(m.to)}${m.warnings.length ? ` · ⚠ ${m.warnings.length} to check` : ''}</div>`).join('');
+    const fill = p.removedFill >= 256 ? `<div class="pt-sub" title="It grew the ROM by writing $00 past the game's end, after its own last byte. Those bytes carry nothing and would clash with every other patch there; they are left out, and the built ROM is padded to its size anyway.">Fill removed: ${size(p.removedFill)}</div>` : '';
+    const moved = fill + p.moves.map((m) => `<div class="pt-sub" title="${esc(m.warnings.join('\n') || `${m.rewrites} pointer and bank bytes rewritten`)}">Moved ${hex(m.from)} → ${hex(m.to)}${m.warnings.length ? ` · ⚠ ${m.warnings.length} to check` : ''}</div>`).join('');
     return `<li class="pt-patch pt-c${p.color % PALETTE_SIZE}${p.enabled ? '' : ' is-off'}${p.error ? ' is-err' : ''}" draggable="true" data-id="${p.id}" data-index="${i}">
   <span class="pt-grip" aria-hidden="true" title="Drag to reorder: earlier patches stay put, later ones win">⋮⋮</span>
   <input type="checkbox" class="pt-switch" data-toggle="${p.id}" ${p.enabled ? 'checked' : ''} aria-label="Use ${esc(p.name)}" ${p.error ? 'disabled' : ''}>

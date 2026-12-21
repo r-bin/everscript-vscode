@@ -8,7 +8,9 @@
 - Side: patch files dropped anywhere on the page (VS Code asks for Shift while dropping; a drop that carries no file opens the file dialog) or added with Add Patch…;
   switch them on and off, drag to reorder (earlier stays put under Autocorrect, later wins in the merge), remove.
   The same bytes twice are refused. The list (files with a path) is remembered between sessions.
-- Each patch has its own color (`--pt-c0…9`, muted, no red); two patches on a cell show as stripes, with a red edge
+- Growth fill a patch writes ($00 past the game's end, only there to make the file bigger) is taken out when it is
+  read (`platform/patches/files.ts`); the row says "Fill removed"; the built ROM is padded to its size anyway.
+- Each patch has its own color (`--pt-c0…9`: far-apart hues, light and dark alternating; red is left to conflicts); two patches on a cell show as stripes, with a red edge
   when they conflict. Hovering a patch outlines its cells and draws its hooks (JSL/JML it writes into the game
   that land in the extension) as curved arrows; dashed red: the target is empty.
 - What each patch changes, by kind, when the game registered an annotator (`annotate.ts`; Evermore's is

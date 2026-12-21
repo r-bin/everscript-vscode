@@ -3,23 +3,23 @@
 
 body {
   --pt-clean: color-mix(in srgb, var(--ui-fg) 13%, var(--ui-bg));
-  --pt-ext: color-mix(in srgb, var(--ui-info) 22%, var(--ui-bg));
+  --pt-ext: color-mix(in srgb, var(--ui-info) 9%, color-mix(in srgb, var(--ui-fg) 6%, var(--ui-bg)));
   --pt-ok: var(--ui-ok);
   --pt-err: var(--ui-err);
   --pt-warn: var(--ui-warn);
   --pt-mb: color-mix(in srgb, var(--ui-fg) 55%, var(--ui-bg));
   --pt-side: 340px;
-  /* Patch colors (PALETTE_SIZE in cells.ts): muted, far from red, which marks conflicts. */
-  --pt-c0: oklch(74% 0.1 155);
-  --pt-c1: oklch(74% 0.1 245);
-  --pt-c2: oklch(74% 0.1 305);
-  --pt-c3: oklch(74% 0.1 195);
-  --pt-c4: oklch(74% 0.1 85);
-  --pt-c5: oklch(74% 0.1 125);
-  --pt-c6: oklch(74% 0.1 275);
-  --pt-c7: oklch(74% 0.1 60);
-  --pt-c8: oklch(74% 0.1 220);
-  --pt-c9: oklch(74% 0.1 335);
+  /* Patch colors (PALETTE_SIZE in cells.ts): far-apart hues, light and dark alternating; red is left to conflicts. */
+  --pt-c0: oklch(78% 0.17 60);
+  --pt-c1: oklch(68% 0.19 255);
+  --pt-c2: oklch(82% 0.2 145);
+  --pt-c3: oklch(68% 0.25 330);
+  --pt-c4: oklch(90% 0.18 100);
+  --pt-c5: oklch(80% 0.14 205);
+  --pt-c6: oklch(60% 0.22 295);
+  --pt-c7: oklch(90% 0.2 125);
+  --pt-c8: oklch(58% 0.09 45);
+  --pt-c9: oklch(95% 0 0);
   margin: 0;
   padding: 0;
   height: 100vh;
@@ -30,16 +30,16 @@ body {
 }
 
 body.vscode-light {
-  --pt-c0: oklch(60% 0.12 155);
-  --pt-c1: oklch(60% 0.12 245);
-  --pt-c2: oklch(60% 0.12 305);
-  --pt-c3: oklch(60% 0.12 195);
-  --pt-c4: oklch(60% 0.12 85);
-  --pt-c5: oklch(60% 0.12 125);
-  --pt-c6: oklch(60% 0.12 275);
-  --pt-c7: oklch(60% 0.12 60);
-  --pt-c8: oklch(60% 0.12 220);
-  --pt-c9: oklch(60% 0.12 335);
+  --pt-c0: oklch(62% 0.17 60);
+  --pt-c1: oklch(50% 0.2 255);
+  --pt-c2: oklch(58% 0.18 145);
+  --pt-c3: oklch(52% 0.24 330);
+  --pt-c4: oklch(72% 0.17 100);
+  --pt-c5: oklch(58% 0.12 205);
+  --pt-c6: oklch(45% 0.22 295);
+  --pt-c7: oklch(68% 0.2 125);
+  --pt-c8: oklch(45% 0.08 45);
+  --pt-c9: oklch(40% 0 0);
 }
 
 .pt-app { display: flex; flex-direction: column; height: 100vh; }

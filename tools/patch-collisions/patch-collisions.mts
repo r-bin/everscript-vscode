@@ -27,7 +27,7 @@ import type { AppliedPatch, Collision, Correction, Report } from '../../src/plat
 // The comparison, autocorrect and merge live in src/platform/patches (shared with the Patcher panel); tools read its build.
 const require = createRequire(import.meta.url);
 const { ipsDiff, layoutName, readHeader, stripCopierHeader } = require('../../dist/platform') as typeof import('../../src/platform/index.ts');
-const { applyPatchFile, autocorrect, busOf, fileOf, findCollisions, fixMergedChecksum, mergePatches, patchFormatOf } =
+const { applyPatchFile, autocorrect, busOf, fileOf, findCollisions, fixMergedChecksum, mergePatches, padGrown, patchFormatOf } =
     require('../../dist/platform/patches') as typeof import('../../src/platform/patches/index.ts');
 const REPO = resolve(dirname(new URL(import.meta.url).pathname), '..', '..');
 
@@ -129,7 +129,10 @@ const left = report.collisions.filter(isBad).length;
 
 if (!json) {
     console.log(`ROM ${basename(romFile)}: ${clean.length} bytes${map ? `, ${layoutName(map)}` : ', map unknown'}`);
-    for (const p of report.patches) console.log(`  ${p.name}: owns ${p.bytes} bytes${p.size !== clean.length ? `, ROM size ${p.size}` : ''}`);
+    for (const p of report.patches) {
+        const fill = patches.find((q) => q.name === p.name)?.removedFill;
+        console.log(`  ${p.name}: owns ${p.bytes} bytes${p.size !== clean.length ? `, ROM size ${p.size}` : ''}${fill ? `; ${fill} bytes of $00 growth fill taken out` : ''}`);
+    }
     if (correction) printCorrection(correction, first.collisions.filter(isBad).length);
     print(report);
 }
@@ -143,7 +146,11 @@ if (outArg || fixing || fixChecksum) {
         let merged = mergePatches(clean, patches);
         const fixed = fixChecksum ? fixMergedChecksum(merged, clean.length) : null;
         if (fixed) merged = fixed;
-        else if (fixChecksum) console.error('--fixchecksum: no cartridge header found; checksum not written');
+        else {
+            // Patches' growth fill was taken out when they were read: a grown ROM still gets a real size.
+            merged = padGrown(merged, clean.length).rom;
+            if (fixChecksum) console.error('--fixchecksum: no cartridge header found; checksum not written');
+        }
         const header = fixed;
         mkdirSync(dirname(out), { recursive: true });
         writeFileSync(out, merged);

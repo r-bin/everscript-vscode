@@ -6,7 +6,7 @@
 
 import { readHeader, layoutName } from '../../platform/roms/header';
 import type { MapKind } from '../../platform/roms/header';
-import { autocorrect, bankSizeOf, busOf, findCollisions, fixMergedChecksum, mergePatches, ownership } from '../../platform/patches';
+import { autocorrect, bankSizeOf, busOf, findCollisions, fixMergedChecksum, mergePatches, ownership, padGrown } from '../../platform/patches';
 import type { AppliedPatch, Collision, Move, PatchFormat } from '../../platform/patches';
 import { EXTENSION, UNMAPPED } from './annotate';
 import type { RegionIndex } from './annotate';
@@ -45,6 +45,8 @@ export interface Touch { kind: string; bytes: number; items: string[]; more: num
 export interface PatchRow {
     id: string; name: string; path: string | null; format: PatchFormat; fileSize: number; enabled: boolean; color: number;
     error?: string;
+    /** Growth fill ($00 past the game's end) taken out of the patch when it was read. */
+    removedFill: number;
     /** Bytes it writes (after a move) and how many of them clash with another patch. */
     bytes: number; clashes: number;
     /** Its cells, as [first, last] runs, for the map's hover highlight. */
@@ -118,6 +120,7 @@ export function patcherView(clean: Uint8Array | null, romName: string, entries: 
     const rowsOf = (n: number) => Math.ceil(n / bankBytes);
     const row = (e: PatchEntry): PatchRow => ({
         id: e.id, name: e.name, path: e.path, format: e.format, fileSize: e.fileSize, enabled: e.enabled, color: e.color, error: e.error,
+        removedFill: e.applied?.removedFill ?? 0,
         bytes: 0, clashes: 0, runs: [], moves: [], touches: [], hooks: [],
     });
     const out = entries.map(row);
@@ -203,5 +206,6 @@ export function patcherView(clean: Uint8Array | null, romName: string, entries: 
 /** The ROM the Export button builds: the enabled patches merged in list order, the checksum fixed when asked. */
 export function buildMerged(clean: Uint8Array, entries: PatchEntry[], opts: PatcherOptions): Uint8Array {
     const merged = mergePatches(clean, effectivePatches(clean, entries, opts).patches);
-    return (opts.fixChecksum ? fixMergedChecksum(merged, clean.length) : null) ?? merged;
+    // A grown ROM always gets a real size (patches' growth fill was taken out when they were read).
+    return (opts.fixChecksum ? fixMergedChecksum(merged, clean.length) : null) ?? padGrown(merged, clean.length).rom;
 }

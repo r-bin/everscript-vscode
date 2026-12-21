@@ -86,9 +86,11 @@ own bytes never move (the game reaches them by addresses nobody rewrites); clash
 - **Built ROMs carry their own collisions.** A built `.sfc` owns every byte it differs in, its
   checksum and size byte included; compare builds of the same base ROM only.
 - **Bytes past the clean ROM's end** count when they are not `$00` (the fill Asar and IPS growth use),
-  also inside IPS records: an RLE record of `$00` that grows the ROM (Debug Menu v1.3 fills all of the 4th MB) is
-  not the patch's (before v0.594.0 it was, and clashed as REVERT with everything there). A patch that grows the
-  ROM with another fill owns all of it: read the run before calling it a clash.
+  also inside IPS records. Growth fill (a patch growing the ROM by writing `$00`, e.g. Debug Menu v1.3's RLE
+  records over all of the 4th MB) is taken out of the patch when it is read (`withoutGrowthFill`, files.ts: the
+  image ends at its last own byte, `removedFill` counts it; the CLI prints it, the Patcher row says "Fill removed");
+  a merged ROM that grew is always padded to a real size (`padGrown`). A patch that grows the ROM with another
+  fill (`$FF`) owns all of it: read the run before calling it a clash.
 - **A byte nobody shares can still clash.** The tool sees bytes, not meaning: a hook that jumps into
   code another patch changes, or two patches using the same free WRAM, do not show. For WRAM, see
   `memory-map`; for hooks, read each patch's `org`s next to the other's writes.
