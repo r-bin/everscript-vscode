@@ -128,3 +128,15 @@ game's own AI does it): both AI buttons core, Select when a pad has none; WALK_O
 - neutral free-RAM block in evermore.asm, each patch's range a setting; header: STEP_BOX holds the acting
   character's box while both play; the base ROM's checksum; bare `$F00000` → FOURTH_MB; SLOT_CTX's 1.5 KB as a limit.
 - The include pruner (`trimOnce`, `src/platform/snes/asar-patch.ts`) keeps a comment whose names it all dropped: `; A sprite record (direct_sprite_draw_oam)` in the two-player export's `evermore.asm` (asar-reviewer, 2026-12-17). Drop a comment block together with the entries right under it when all of them go.
+
+Found 2026-12-21 (v0.600.0, the Start button): **God mode's Asar export does not assemble** when the build also has the
+held extras (two players with God mode add the Atlas glitch, so every two-player God build). God mode writes two
+pieces, the cheat menu's code at $FF:0000 (without the cheat menu) and `god.asm` at $FF:F800, and the held extras sit
+between them ($FF:F000). A feature's place spans its lowest to its highest piece (`places`, `src/platform/snes/asar-patch.ts`),
+so `!GOD_END = !HOLDS_AT`, and the `warnpc !GOD_END` after `god.asm` fails ("FFF815 is after FFF000"). Fix: a place per
+run of pieces not split by another feature's, or each piece's `warnpc` at the next piece of any feature.
+
+Also found 2026-12-21: `tests/memory/party-rom.test.mts` "…bodies, the cheat menu and the holds…" fails at HEAD v0.599.0
+already: the vanilla two-player export is 1912 lines, its budget 1650 (`vanillaExport`). Start button review leftovers:
+a hook's `was:` line prints `bit #imm` as bytes (`bytes 89 00 08`); a `%start_script(label)` macro for code that starts a
+script (packed pointer, allocate, entity, queue).

@@ -39,7 +39,7 @@ the three reasons above ([Hooks](#hooks)).
 | Both | Power-on, a new or a loaded game | Player 1 plays the Boy and player 2 the Dog, from the first field frame on (the setup may swap them: `FIRST_IS_DOG`) |
 | Player 2 | Select (both rule sets) | Hands the Dog to the AI and takes it back: a press toggles, so the AI's own leash takes over as in the game |
 | Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back, at any time, whatever player 2 does, when Select is the only button down (the game's matcher rule, below); the camera goes to player 2 meanwhile if player 2 plays. Neither Select looks at the other player (v0.579.0). Nor at the other character (owner, 2026-12-21, v0.591.0): Select toggles the own character whenever it is controllable (not left out, no script holding it), as the AI leash needs it most of the time; when player 2's cannot take the lead (left out, as on the Blimp start's shore, or held by a scene) the Boy goes to the AI keeping the lead and the game's AI walks him, as when both are the AI's. Only player 1's Select takes him back: a scene that leaves the Dog out no longer hands him back to player 1 (before v0.591.0 it did). Under the AI he sets off no step-on area and stops charging at 100 %, leading or not Player 1 only ever takes back the Boy, never the Dog: with player 2 out, pad 1 steers whoever has the camera, so both hand-overs bring the camera to player 1's character first (`p1_leads`) and a scene holding it refuses them (v0.580.1: player 1's Select, player 2's, player 1's again used to give player 1 the Dog) |
-| Either | Start | Nothing on the field, as in the game |
+| Either | Start | Nothing on the field, as in the game; the build menu's *Start button: Alchemy selection* opens the alchemists' selection for the presser (play-start README, "Start button") |
 | Either | The other buttons | As in the game, for the own character |
 
 The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (player 1 the Boy, player 2 the Dog from the start; Select toggles the own character and the AI (only with no other button down, as the game's), nobody switches characters, Start does nothing, X opens the partner's menu and the partner steers it, since v0.579.0: "Partner steers"), **Default** resets to convenience features (as Vanilla today), and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. While the AI has player 2's character the game plays as with one player, except that Select switches nobody (decided 2026-12-17, v0.578.0: "no changing allowed").
@@ -341,7 +341,10 @@ untouched by it; after player 2's Heal cast the first boy's ring is back. Measur
 an empty bag and keeps the first boy's in `Second.bag`; three petals put in it stay his after it closes; player 1's ring shows the
 first boy's; player 2's Heal takes its ingredients from his bag only; a gourd player 2's boy opens (loot rule *Both*) fills his bag and
 the first boy's stays, the first boy's back in place when the script ends; player 1's gourd fills the first boy's. Not played yet: an
-alchemist's menu (opcode `$63`), a shop and a save with two boys.
+alchemist's menu (opcode `$63`), a shop and a save with two boys. The alchemists' selection itself was played with two boys
+on 2026-12-21 through the build menu's Start button (party-play, our snes9x core): player 2's opens on his empty ring, a
+formula on the first boy's ring is refused, others go on his, player 1's pad does nothing meanwhile, and the first boy's
+ring is back when it closes. A real alchemist's talk and MesenCE are still to do.
 
 **Each boy's own weapon** (`OWN_WEAPON`, the *Own* toggle *Weapon*, v0.599.0; owner, 2026-12-21: "the only weapon both boys can
 equip is the bone - all other weapons are singleton (so there should be 2 portraits in the ring menu most of the time)"). The game keeps

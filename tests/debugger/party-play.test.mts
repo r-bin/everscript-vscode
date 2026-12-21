@@ -215,12 +215,12 @@ async function main(): Promise<void> {
     start(s, 1);
     tap(MASK.l); assert.strictEqual(word(RING), 0, 'every ring locked: none opens');
     console.log('  ✓ buttons and rings');
-    twoPlayers({ core, word, start });
+    twoPlayers({ core, word, start, boot });
 }
 
-type Deck = { core: any; word: (a: number) => number; start: (setup: object, act: number) => void };
+type Deck = { core: any; word: (a: number) => number; start: (setup: object, act: number) => void; boot: (setup: object, act: number, play?: object) => void };
 /** Two controllers: player 2 plays from the start, walk apart, each ring its own pad, hand to the AI, loot by the rule. */
-function twoPlayers({ core, word, start }: Deck): void {
+function twoPlayers({ core, word, start, boot }: Deck): void {
     const CTX = 0x7e0000 + TWO_PLAYERS_RAM.ctx, P2 = 0x7e0000 + TWO_PLAYERS_RAM.p2, UP = 0x0800;
     const run = (n: number, one = 0, two = 0) => { for (let i = 0; i < n; i++) { core._setJoypadInput(one); core._setJoypadInput2(two); core._mainLoop(); } };
     const x = (e: number) => word(0x7e0000 + e + 0x1a);
@@ -686,6 +686,33 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.deepStrictEqual(castBy(2, ownRing, giveHim), [2, DOG, true], "with own rings, player 2's Heal: the second boy casts it");
     assert.deepStrictEqual([word(RING_IN) & 0xff, slots(ALCH)], [0, slots(SECOND_RING)], 'a cast leaves the ring through ring_close: the first boy\'s ring is back');
     console.log('  ✓ two players: two boys, each his own alchemy ring');
+
+    // The build menu's Start button (play-start start_alchemy.asm): the alchemists' selection, run as a script by the player who
+    // pressed Start. Player 2's opens with his pad and his ring (God mode: all formulas known); the first formula listed is
+    // on the first boy's ring, so B refuses it (alchemy_put); two further down go on his. Player 1's answers player 1.
+    {
+        const SCRIPT_BUSY = 0x7e1436;
+        boot(ownRing, 1, { pick: { start: 'brian', cheats: false, skipIntro: false, god: true, startAlchemy: true }, cheats: cheatMenu() });
+        join();
+        const first = slots(ALCH);
+        run(5, 0, MASK.start); run(80);
+        assert.deepStrictEqual([word(SCRIPT_BUSY), word(CTX), slots(ALCH)], [1, 4, Array(9).fill(0xff)], "player 2's Start: the selection, steered by player 2, on his own empty ring");
+        run(5, MASK.b); run(60);
+        run(5, 0, MASK.b); run(60);
+        assert.deepStrictEqual(slots(ALCH), Array(9).fill(0xff), "player 1's B does nothing; player 2's on a formula of the first boy's ring is refused");
+        for (let k = 0; k < 3; k++) { run(5, 0, 0x0400); run(30); run(5, 0, MASK.b); run(60); }
+        const his = slots(ALCH);
+        assert.ok(his.some((f) => f !== 0xff && !first.includes(f)), `further down, formulas go on his ring (${his})`);
+        run(5, 0, MASK.y); run(300);
+        assert.deepStrictEqual([word(SCRIPT_BUSY), slots(ALCH), slots(SECOND_RING)], [0, first, his], "closed: the first boy's ring back, the second's kept");
+        run(5, MASK.start); run(80);
+        assert.deepStrictEqual([word(SCRIPT_BUSY), word(CTX), slots(ALCH)], [1, 2, first], "player 1's Start: steered by player 1, on the first boy's ring");
+        run(5, MASK.y); run(300);
+        const from = [x(BOY), x(DOG)];
+        run(40, RIGHT, LEFT);
+        assert.ok(x(BOY) !== from[0] && x(DOG) !== from[1], 'both boys walk again');
+        console.log("  ✓ two players: Start opens the alchemists' selection for its presser");
+    }
 
     // Each boy's own ingredients and consumables (OWN_INGREDIENTS, OWN_CONSUMABLES: Second.bag at $7E:AE5D, 22 + 8 bytes as the
     // game lays them out from $7E:22FF). His first use takes the first boy's into Second and leaves him an empty bag.

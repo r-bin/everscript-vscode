@@ -88,6 +88,31 @@ async function main(): Promise<void> {
         console.log('  ✓ god mode');
     }
 
+    // The Start button's alchemy selection: Start in the field runs select_alchemy (opcode $63) as a script, B puts the
+    // formula under the cursor on the ring (God mode: all known), Y closes it, the Boy walks again; Start opens it again.
+    {
+        const rom = applyPlay(Uint8Array.from(vanilla), { start: 'brian', cheats: false, skipIntro: false, god: true, startAlchemy: true }, cheatMenu());
+        const q = core._my_malloc(rom.length);
+        g.HEAPU8.set(rom, q); core._startWithRom(q, rom.length, 44100); core._my_free(q);
+        const press = (pad: number, wait: number) => { for (let f = 0; f < 3 + wait; f++) { core._setJoypadInput(f < 3 ? pad : 0); core._mainLoop(); } };
+        const SCRIPT_BUSY = 0x7e1436, RING = 0x7e0ad2, ring = () => Array.from({ length: 9 }, (_, i) => core.readMemory(RING + i));
+        press(0, 820);
+        const empty = ring();
+        assert.strictEqual(word(SCRIPT_BUSY), 0, 'the field');
+        press(START, 60);
+        assert.strictEqual(word(SCRIPT_BUSY), 1, 'Start: the selection runs inside its script');
+        press(0x8000, 60);
+        assert.notDeepStrictEqual(ring(), empty, 'B puts a formula on the ring');
+        press(0x4000, 300);
+        assert.strictEqual(word(SCRIPT_BUSY), 0, 'Y closes it');
+        const x = word(0x7e4e89 + 0x1a);
+        for (let f = 0; f < 40; f++) { core._setJoypadInput(0x0100); core._mainLoop(); }
+        assert.notStrictEqual(word(0x7e4e89 + 0x1a), x, 'the Boy walks again');
+        press(START, 60);
+        assert.strictEqual(word(SCRIPT_BUSY), 1, 'Start opens it again');
+        console.log('  ✓ the Start button: alchemy selection');
+    }
+
     // Outside Blimp's cave (act 2): the shore's west entrance, where the game puts a party walking in from Crustacia's
     // outside, the Dog left out ($2261 bit 0), after the door's own room-change setup (call_id $1D). The room's enter
     // script parks the Dog in the top-left corner and walks the Boy in east; he is free, the Dog stays put. Invincible:

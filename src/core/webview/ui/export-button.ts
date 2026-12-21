@@ -24,8 +24,8 @@ export const EXPORT_ITEMS: [ExportTarget, string, string][] = [
 
 /** A start a tab offers: its id, its name, and one line about it (the tooltip). */
 export interface ExportStart { id: string; name: string; tip?: string }
-/** An extra a tab offers: on unless `off`. */
-export interface ExportExtra { id: string; name: string; tip?: string; off?: boolean }
+/** An extra a tab offers: on unless `off`; under its own heading when it names a `group` (else under Extras). */
+export interface ExportExtra { id: string; name: string; tip?: string; off?: boolean; group?: string }
 /** Everything the popup was set to when the build button was pressed: `extras` by id. */
 export interface ExportPick { target: ExportTarget; start?: string; extras?: Record<string, boolean> }
 export interface ExportOptions {
@@ -64,13 +64,16 @@ export function exportButtonHtml(id: string, opts: ExportOptions = {}): string {
     const group = (title: string, body: string) => `<fieldset class="ui-export-group"><legend class="ui-export-h">${esc(title)}</legend>${body}</fieldset>`;
     const outputs = EXPORT_ITEMS.map(([k, label, tip]) => option('radio', `ui-export-target-${id}`, 'data-ui-export-target', k, k === pick.target, label, tip)).join('');
     const starts = (opts.starts ?? []).map((s) => option('radio', `ui-export-start-${id}`, 'data-ui-export-start', s.id, s.id === pick.start, s.name, s.tip ?? '')).join('');
-    const extras = (opts.extras ?? []).map((e) => option('checkbox', `ui-export-extra-${id}-${e.id}`, 'data-ui-export-extra', e.id, !!pick.extras?.[e.id], e.name, e.tip ?? '')).join('');
+    const extra = (e: ExportExtra) => option('checkbox', `ui-export-extra-${id}-${e.id}`, 'data-ui-export-extra', e.id, !!pick.extras?.[e.id], e.name, e.tip ?? '');
+    const all = opts.extras ?? [], extras = all.filter((e) => !e.group).map(extra).join('');
+    const headings = [...new Set(all.map((e) => e.group).filter((g): g is string => !!g))];
+    const grouped = headings.map((g) => group(g, all.filter((e) => e.group === g).map(extra).join(''))).join('');
     return `<span class="ui-export" data-ui-export="${esc(id)}">` +
         `<button type="button" class="ui-export-main" id="${esc(id)}" data-ui-export-go="${esc(id)}" title="${esc(opts.tip ?? '')}"${dis}>` +
         `<span class="ui-export-label">${esc(EXPORT_LABEL[pick.target])}</span></button>` +
         `<button type="button" class="ui-export-caret" data-ui-export-menu="${esc(id)}" aria-haspopup="dialog" aria-expanded="false" aria-label="What to build" title="What to build: the output, the start, the extras"${dis}>▾</button>` +
         `<span class="ui-export-panel" role="dialog" aria-label="Build" hidden>` +
-        group('Make', outputs) + (starts ? group('Start in', starts) : '') + (extras ? group('Extras', extras) : '') +
+        group('Make', outputs) + (starts ? group('Start in', starts) : '') + (extras ? group('Extras', extras) : '') + grouped +
         `</span></span>`;
 }
 

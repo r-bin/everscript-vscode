@@ -108,12 +108,13 @@ export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | n
     const held = { flags: (pick.invincible ? HOLD_INVINCIBLE : 0) | (pick.noclip ? HOLD_NOCLIP : 0), atlas: !!pick.atlas, ring: pick.jaguar === true };
     if (code && (held.flags || held.atlas || held.ring)) out = inFeature({ id: 'HOLDS', name: 'Held extras', about: `${heldText(held)}, set again every field frame` }, () => addHolds(out, code, held));
     if (code && pick.god) out = inFeature({ id: 'GOD', name: 'God mode', about: 'everything at its top once a game, the key items left alone' }, () => addGod(out, code, !pick.cheats));
+    if (code && pick.startAlchemy) out = inFeature({ id: 'START_ALCHEMY', name: 'Start button: alchemy selection', about: "Start in the field opens the alchemists' selection for the character that pressed it" }, () => addStartAlchemy(out, code));
     return out;
 }
 
 /** The code a build may add (the cheat menu, the held extras), and how its names (game routines, WRAM) become addresses. */
 export interface PlayCode {
-    asm: string; holds: string; god: string; resolve(name: string): number | undefined;
+    asm: string; holds: string; god: string; start: string; resolve(name: string): number | undefined;
     /** The headers' macros (`%sprite_chunk`), for the code to use as Asar would. */
     library?: string;
 }
@@ -183,6 +184,8 @@ const heldText = (held: { flags: number; atlas: boolean; ring?: boolean }): stri
 export const HOLDS_AT = 0xfff000;
 /** Where god.asm goes: behind the held extras. */
 const GOD_AT = 0xfff800;
+/** Where start_alchemy.asm goes: behind God mode, to the bank's end (its script must lie in the bank's upper half). */
+const START_AT = 0xfffc00;
 
 /**
  * The held extras (holds.asm): set again every field frame (the Jaguar Ring; for the Boy and the Dog the rest). Chained before whatever the field
@@ -219,9 +222,39 @@ export function addGod(rom: Uint8Array, code: PlayCode, withMenuCode: boolean): 
     const next = fieldTickNow(menu);
     const resolve = (name: string) => name === 'play_god_next' ? next : name === 'cheat_god_mode' ? fill : code.resolve(name);
     const { bytes, labels, source } = assemble('god.asm', code.god, GOD_AT, resolve, code.library);
-    const out = intoMb4(menu, bytes, GOD_AT, BANK - (GOD_AT & 0xffff), 'God mode');
+    const out = intoMb4(menu, bytes, GOD_AT, START_AT - GOD_AT, 'God mode');
     notePiece({ kind: 'code', at: GOD_AT, bytes: [...bytes], source: { ...source, otherwise: (next === FIELD_TICK ? {} : { play_god_next: FIELD_TICK }) as Record<string, number> },
         title: 'God mode: everything at its top, once a game', why: 'A new game starts at level 1: below 99 the fill runs, and it leaves the Boy at 99, so it runs once.' });
     hookFieldTick(out, next, labels.get('play_god')!, 'play_god fills everything while the Boy is below level 99, then goes on to what the loop called before (play_god_next).');
+    return out;
+}
+
+/** The entries of the Boy's and the Dog's control code (player_human_control_boy, _dog), which the game runs only for
+ *  a character a player steers, and the instructions there that the Start button's hooks take over. */
+const CONTROL_BOY = 0x8fcd88, CONTROL_DOG = 0x8fcecc;
+const CONTROL_BOY_WAS = [0xad, 0x64, 0x14, 0x85, 0x10], CONTROL_DOG_WAS = [0xad, 0xb8, 0x0e, 0x89, 0x00, 0x08];
+/** What the Start button leaves open (the export's Limits). */
+const START_LIMITS = [
+    'Each press takes one of the 20 script slots until the screen closes; both players pressing in the same frame queue two screens, one after the other.',
+    'Not checked: Start during a door fade, a running scene, a boss fight or on the Windwalker (the control code may not run there, then Start does nothing).',
+];
+
+/**
+ * The Start button's "Alchemy selection" (start_alchemy.asm): Start in the field starts a script that opens the alchemists'
+ * selection (opcode $63) for the character whose player pressed it. Hooked at the entry of both characters' control
+ * code, so the press is the steering player's and the two-player patch gives the script to that player. Returns the
+ * ROM, with a 4th MB.
+ */
+export function addStartAlchemy(rom: Uint8Array, code: PlayCode): Uint8Array {
+    const { bytes, labels, source } = assemble('start_alchemy.asm', code.start, START_AT, code.resolve, code.library);
+    noteSwitches([], [], START_LIMITS);
+    const out = intoMb4(rom, bytes, START_AT, BANK - (START_AT & 0xffff), 'The Start button');
+    notePiece({ kind: 'code', at: START_AT, bytes: [...bytes], source, title: "Start opens the alchemists' selection for the character that pressed it",
+        why: "A new Start press in a character's control code starts a two-command script: select_alchemy, end. The control code runs only for a character a player steers, with that player's pad: the press is that player's, and so is the script.\nIn the 4th MB: a script must lie in a bank from $92 on, where the 3 MB game has no free space." });
+    for (const [at, was, label, who] of [[CONTROL_BOY, CONTROL_BOY_WAS, 'boy', "the Boy's"], [CONTROL_DOG, CONTROL_DOG_WAS, 'dog', "the Dog's"]] as const) {
+        const now = [...jsl(labels.get(label)!), ...Array<number>(was.length - 4).fill(0xea)];
+        patch(out, at, was, now);
+        notePiece({ kind: 'hook', at, bytes: now, title: `${who} control code first looks for Start`, why: 'A new Start press starts the script; then the instructions the hook took (nop: the rest of their bytes).' });
+    }
     return out;
 }

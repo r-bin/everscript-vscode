@@ -37,9 +37,9 @@ export function cheatMenu(): CheatMenu {
         }
         return undefined;
     };
-    const holds = readFileSync(join(here, 'holds.asm'), 'utf8'), god = readFileSync(join(here, 'god.asm'), 'utf8');
+    const holds = readFileSync(join(here, 'holds.asm'), 'utf8'), god = readFileSync(join(here, 'god.asm'), 'utf8'), start = readFileSync(join(here, 'start_alchemy.asm'), 'utf8');
     const header = evermoreHeader().values;
-    _menu = { asm, holds, god, resolve: (name) => header.get(name) ?? memory.get(name) ?? entry(name), library: evermoreHeader().files.map((f) => f.text).join('\n') };
+    _menu = { asm, holds, god, start, resolve: (name) => header.get(name) ?? memory.get(name) ?? entry(name), library: evermoreHeader().files.map((f) => f.text).join('\n') };
     return _menu;
 }
 

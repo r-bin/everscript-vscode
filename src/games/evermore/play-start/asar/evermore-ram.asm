@@ -234,6 +234,8 @@ struct ScriptSlot 0
     skip $03
     .state: skip 2          ; SLOT_* (evermore.asm)
     .box: skip 2            ; the step-on box a SLOT_WAITS_FOR_BOX script waits to be left
+    skip $06
+    .entity: skip 2         ; the script's own character or object (a room's enter script: the leader; a talk: who is talked to)
 endstruct
 
 ; ---- Rooms, the camera and triggers -----------------------------------------------------------------

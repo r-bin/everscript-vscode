@@ -11,9 +11,10 @@ extras. This folder is the Evermore side of that popup.
 | `asar.ts` | Node: the Asar export's Evermore side, names for addresses from `knowledge/routines` (`evermoreAsar`, `extrasText`). Builders tell their pieces (`notePiece`): `asar-export` skill. |
 | `headers.ts`, `asar/` | The Asar headers every Evermore patch includes and every builder assembles against (`evermoreHeader`): `evermore-ram.asm` (WRAM words, direct-page arguments, record structs), `evermore.asm` (ROM layout, tables, values, bits), `evermore-script.asm` (script command macros), after the platform's `snes.asm`. |
 | `script.ts` | Event-script commands as bytes and as the macro line the export shows (`writeWord`, `loadMap`, `end`, ...). |
-| `host.ts` | Node: reads the cheat menu, `holds.asm` and `god.asm` and resolves their names; `withPlayMenu(rom, msg)` is what a host calls. |
+| `host.ts` | Node: reads the cheat menu, `holds.asm`, `god.asm` and `start_alchemy.asm` and resolves their names; `withPlayMenu(rom, msg)` is what a host calls. |
 | `holds.asm` | The held extras, set again every field frame. |
 | `god.asm` | God mode: the cheat menu's fill once a game. |
+| `start_alchemy.asm` | The Start button: the alchemists' selection for the character that pressed Start. |
 | `cheat-menu/code/cheat_menu.asm` | The cheat menu (docs/open-evermore/cheat-menu.md), also an Open Evermore demo. |
 
 ## Starts
@@ -63,3 +64,24 @@ Every extra is off until picked (no cheat by default); the button keeps the last
   money stays spent. Without the cheat menu picked, the menu's code is written without its L+R hook. Checked:
   `tests/debugger/play-start.test.mts` (Brian's room; the Vanilla start fills during the intro, which then adds its
   own 300 talons).
+
+## Start button
+A group of its own in the popup (an extra with a `group`, `core/webview/ui/export-button.ts`). In the game Start does
+nothing in the field.
+- **Alchemy selection** (asked for 2026-12-21): Start in the field opens the alchemists' formula selection (script
+  opcode $63, `select_alchemy()`, the screen an alchemist's talk opens) for the character whose player pressed it.
+  `start_alchemy.asm` at $FF:FC00 hooks the entry of both characters' control code (`player_human_control_boy` $8F:CD88,
+  `_dog` $8F:CECC), which the game runs only for a character a player steers, with that player's pad in `PAD_UNUSED`
+  (the two-player patch's `drive_who` sets it): never for the AI, never while a script holds the character. A new Start
+  press is used up and starts a two-command script (`select_alchemy`, `end`) in the same bank, bound to the presser
+  (`ScriptSlot.entity`, as a room's enter script is bound to the leader): `script_allocate_slot` with a packed pointer
+  (bank `$92 + p >> 15`, address `$8000 | p & $7FFF`), then `script_queue_thread`. With two players the allocator's
+  `slot_new` gives the script to the player whose pad acts, so the menu answers that player only and, with two boys, holds
+  his ring (`OWN_ALCHEMY_RING`). Checked (our snes9x core): one player in `tests/debugger/play-start.test.mts`; two boys
+  in `tests/debugger/party-play.test.mts`: player 2's Start opens on his empty ring, a formula on the first boy's ring is
+  refused, others go on his, player 1's B does nothing meanwhile, player 1's Start opens on the first boy's ring.
+  Limits (the export's): each press takes a script slot until the screen closes; both players pressing in the same
+  frame get two screens, player 2's then player 1's (checked); Start during a door fade, a scene, a boss fight or on
+  the Windwalker is not checked. asar-reviewer 2026-12-21: 11/14, values 3/10 before its fixes (names, test Start
+  first, Limits); still open: the hooks' `was:` lines by name (the export prints `bit #imm` as bytes), a
+  `%start_script(label)` macro in evermore-script.asm for code that starts a script.

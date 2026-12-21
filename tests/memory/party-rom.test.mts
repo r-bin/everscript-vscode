@@ -189,6 +189,34 @@ test("the Asar export of the start outside Blimp's cave (set_flag, call_id) rebu
     } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("the Asar export of the Start button's alchemy selection rebuilds it byte for byte; its switch off still assembles", { skip: skip || asarSkip() }, () => {
+    const { spawnSync } = require('node:child_process');
+    const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+    const { join } = require('node:path');
+    const { cheatMenu } = require('../../dist/games/evermore/play-start/host');
+    const { journaled } = require('../../dist/platform/snes/patch-journal');
+    const { asarPatch } = require('../../dist/platform/snes/asar-patch');
+    const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
+    const pick = { start: 'brian', cheats: false, skipIntro: false, startAlchemy: true };
+    const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, preset('coop'), 2, ASM, { pick, cheats: cheatMenu() }));
+    assert.ok(features.some((f: { id: string }) => f.id === 'START_ALCHEMY'), 'a switch of its own');
+    const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party');
+    assert.match(files[0].text, /\n    %select_alchemy\(\)\n    %end\(\)\n/, 'its script by macro');
+    const apply = (edit: (t: string) => string) => {
+        const dir = mkdtempSync(join(require('node:os').tmpdir(), 'party-asar-'));
+        try {
+            for (const f of files) { require('node:fs').mkdirSync(require('node:path').dirname(join(dir, f.path)), { recursive: true }); writeFileSync(join(dir, f.path), f === files[0] ? edit(f.text) : f.text); }
+            writeFileSync(join(dir, 'r.sfc'), rom);
+            const r = spawnSync('asar', [join(dir, 'party.asm'), join(dir, 'r.sfc')], { encoding: 'utf8', timeout: 60_000 });
+            assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+            return readFileSync(join(dir, 'r.sfc'));
+        } finally { rmSync(dir, { recursive: true, force: true }); }
+    };
+    assert.ok(apply((t) => t).equals(Buffer.from(out)), 'it rebuilds the ROM');
+    const off = apply((t) => t.replace('!START_ALCHEMY = 1 ', '!START_ALCHEMY = 0 '));
+    for (const at of [0x0fcd88, 0x0fcecc]) assert.strictEqual(off[at], rom[at], 'off: the control code as in the game');
+});
+
 test('the Asar export of a two-player build with bodies, the cheat menu and the holds rebuilds it byte for byte; each switch off still assembles', { skip: skip || asarSkip() }, () => {
     const { spawnSync } = require('node:child_process');
     const { mkdirSync, mkdtempSync, writeFileSync } = require('node:fs');

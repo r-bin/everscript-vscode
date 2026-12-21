@@ -21,3 +21,8 @@ Core per-frame human movement and controller input handler for the Boy:
   `BOY_IDLE_ANIMATION_RARE` (`$8F:CEB6`); no idle when `$1460` is 0.
 - Dispatches Ring Menu triggers on Y button (`$05A7 = $4E89`, `$05A9 |= 0x0002`) and attack swing via `$8C:ABED`.
 Full clean C decompilation: `docs/disassembly/engine-core/player-movement.md`.
+
+Its first instructions (`lda BOY_IDLE_TIMER : sta $10`, 5 bytes) are taken by the build menu's Start button
+(play-start `start_alchemy.asm`, `boy`). The game calls this routine only for a Boy a player steers, with that
+player's pad in `PAD_UNUSED` (with two players the patch's `drive_who` calls it with the steering player's pad), so a
+hook at its entry sees that player's presses and never the AI's.

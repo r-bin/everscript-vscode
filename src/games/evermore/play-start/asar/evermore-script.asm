@@ -88,6 +88,12 @@ macro unfreeze_boy_and_dog()
     db $C1
 endmacro
 
+; select_alchemy: the alchemists' formula selection screen, as an alchemist's talk opens it (opcode $63, no operands;
+; Everscript's optional preselect, a formula just learned, is a write to PRESELECT_ALCHEMY before it).
+macro select_alchemy()
+    db $63
+endmacro
+
 ; end: the script ends (opcode $00).
 macro end()
     db $00
