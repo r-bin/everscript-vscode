@@ -36,7 +36,7 @@ For valid slots, it extracts the protagonist\'s name, current level, elapsed pla
 Inside this entry, `$8D:B323`-`$B46F` writes a slot: per block it sets DMA channel 1 B-bus `$2180` (WMDATA) to SRAM bank
 `$30` at the slot base (`$C4:599A`: `$6002`, `$6333`, `$6664`, `$6995`, stride `$331`) plus an offset, and runs it; then
 `sram_compute_checksum` over `$32F` bytes. The loader (`$8D:B648`-`$B7D5`, inside the entry called
-`alchemy_menu_formula_card_and_ingredients_formatter`, which is misnamed there) runs the same blocks the other way.
+`save_slot_load`, which is misnamed there) runs the same blocks the other way.
 
 | slot offset | WRAM | bytes |
 |---|---|---|

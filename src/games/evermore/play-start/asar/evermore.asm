@@ -29,6 +29,7 @@ struct ArmorRecord $C40000
     skip 2
     .defence: skip 2        ; the defence the status screen shows
 endstruct
+SAVE_SLOT_BASES = $C4599A   ; by slot·2 (ACTIVE_SAVE_SLOT): the slot's address in SRAM, $331 bytes from its checksum word (sram_compute_checksum)
 BOY_UNARMED_COLORS = $8F9342 ; stamina_prime_and_weapon_slice_dispatch+$53: the Boy without a weapon takes his palette and loads it (to its rtl)
 
 ; ---- Sprite palettes -------------------------------------------------------------------------------
@@ -599,3 +600,6 @@ SECOND_BOY_RAM = $AE50      ; two boys: the second boy's own copies of what the 
 SECOND_BOY_RAM_END = $AF00
 OUR_SLOT_RAM = $B000
 OUR_SLOT_RAM_END = $B62C     ; past the word of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
+; Battery RAM the game never touches (past SAVE_SLOTS_END, evermore-ram.asm), which our patches use.
+SECOND_SAVE_SRAM = $7F00    ; two boys: a block per save slot with the second boy's things (struct SecondSave)
+SECOND_SAVE_SRAM_END = $8000

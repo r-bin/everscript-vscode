@@ -320,8 +320,8 @@ One swap (`second_put`) moves all owned things at once; `Second.in` says whose a
 - during every turn of a script his player started (`slot_turn`/`slot_done`, by `SLOT_CTX`: `second_boy_acts`): chests, gourds, shops,
   an alchemist. What such a script gives, sells or takes is his.
 
-Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so a save is the first boy's
-and stays a vanilla save. His first use after a new game or a load gives him an empty ring and an empty bag (nothing is
+Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so the slot is the first boy's
+and stays a vanilla save; his own go beside it (*Saving the second boy*, below). His first use after a new game gives him an empty ring and an empty bag (nothing is
 duplicated; until v0.598 his first ring was a copy of the first boy's, so both had the same formulas). A formula sits on one boy's
 ring only (owner, 2026-12-21): the alchemist's menu refuses one the other boy has on his (`alchemy_put`, below). Money, weapons, armour, charms and key items stay shared. Script turns of player 2's Dog (a real Dog) swap nothing. An alchemist's menu (opcode `$63`) runs inside its script's turn, so it
 needs no hook of its own (v0.585.0 had one at `$8C:DF9C`, removed in v0.586.0). Fixed with it: `dog_looks_like_boy` answered "not the
@@ -335,7 +335,8 @@ script's turn: steered by the script's player (`OWN_SCRIPTS`) and, with two boys
 |---|---|---|---|
 | `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `ring_close` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring and bag | The steering boy's in before the ring builds its items; what was there before (`Second.was_ring`) back after |
 | `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One ring and bag | A script the second boy's player started has his things during its turn; the first boy's after every turn |
-| `$8C:E3CB` (`save_first`) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs, then back to what was there |
+| `$8C:E3CB` (`save_first`, any Own toggle) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs; the slot whose checksum changed gets his `SecondSave` block; then back to what was there |
+| `$8D:B4DD` (`second_load`, any Own toggle) | The load path (`$8D:B492`) loads the chosen slot (`jsl save_slot_load`, its one call) | One ring, bag and weapon loaded | Then his block, if it belongs to that save, into `Second`; the session start keeps it (`Second.loaded`) |
 | `$8D:BCAD` (`alchemy_put`, `OWN_ALCHEMY_RING`) | The alchemist's menu (`alchemy_menu_selection_loop`, opcode `$63`) puts a chosen formula on the ring: `jsl $91:CC90` (first empty slot from the last one down; carry set: full). B on a formula already on the ring takes it off (`$91:CCAB`) | Onto the one ring | Onto the starter's ring, unless it is on the other boy's (`Second.ring`): then carry set, as a full ring, and nothing changes |
 
 The menu's B: `$8D:BC80` asks `$91:CCC3` (carry clear: the formula is on the ring, Y its slot), then removes it (`$91:CCAB`) or puts it on
@@ -360,7 +361,7 @@ be in both hands. The weapons (`WEAPONS_OWNED`) and their levels stay shared. Hi
 `$C4:3874` → `WeaponRecord`: `.anims` `+8`-`+$14`, `.dodge` `+$16`, `.knockback` `+$18`, `.palette` `+4`), written into the Dog's stats
 record by `second_boy_arms` each field frame, as `boy_load_weapon` writes the Boy's; with the first boy unarmed (`WEAPON` 0: Act 0, a place
 that takes weapons away) he mirrors him as before. Not done: the
-Bazooka is the first boy's only (its shots are the Boy's code), and his weapon is not saved (after a load he holds the bone). His reach stays the Dog form's (the record's range is not copied). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
+Bazooka is the first boy's only (its shots are the Boy's code), and his reach stays the Dog form's (the record's range is not copied). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
 
 The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; each is hooked:
 
@@ -405,7 +406,27 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 
-Nothing is saved: after power-on, a new or a loaded game, both play again (`Two.p2_ai`, `$AE2E` in the largest build, is cleared).
+| SRAM `$30:7F00–7FFF` | Two boys: the second boy's things, a 64-byte `SecondSave` block per save slot (*Saving the second boy*) |
+
+Who plays is not saved: after power-on, a new or a loaded game, both play again (`Two.p2_ai`, `$AE2E` in the largest build, is cleared).
+
+### Saving the second boy (v0.603.0, any Own toggle)
+
+A vanilla slot is `$331` bytes at `$30:6002`, `$6333`, `$6664`, `$6995` (`SAVE_SLOT_BASES`, `$C4:599A`); the game never touches
+`$30:6CC6`-`$7FFF`. The second boy's things (`Second.weapon`, and `Second.ring` to `Second.was_ring`: his ring, `.in`, `.set`, his bag)
+go into a block per slot at `SECOND_SAVE_SRAM` (`$30:7F00` + slot·64): magic `$4232`, the slot's checksum word as written, a sum
+of its bytes, then the things. The vanilla slot is never changed, so saves load in both directions.
+
+- **Which slot was written.** The picker tells no one, and the player may leave it without saving. `save_in` notes the four slots'
+  checksum words, `save_second` writes the block of the one that changed. Missed: a save whose checksum equals the slot's old one
+  (1 in 65,536, and the play time is in it).
+- **Load.** `save_slot_load` (`$8D:B4FA`) is called once, from the load path; the session start (`$80:8C74`) runs after it, a new
+  game's (`$80:B3A0`) does not. `second_restore` takes the block only if magic, slot checksum and sum match: a slot saved later by a
+  ROM without him, or damaged, gives him nothing of his own, as a new game.
+- Measured (party-rom, on the interpreter with the picker and loader stubbed): the changed slot gets the block, the others not; a
+  load gives back ring, bag and weapon, the session start keeps them, a session start without a load clears them; a slot without
+  a block, a changed slot and a damaged block give nothing. Not played yet: a real save point and a title-screen load in the emulator,
+  a game over (whether it goes through the load path).
 
 ## Checked
 

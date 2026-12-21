@@ -42,8 +42,8 @@ Built in this order: alchemy ring (v0.585.0, `OWN_ALCHEMY_RING`), ingredients an
 | Own consumables | `CONSUMABLES` (`$2315`, 8 bytes) | As ingredients | Built. `CALL_BEADS_CAPACITY` stays shared (not asked) |
 
 Each copy is a few dozen bytes (WRAM from [unused-wram.md](../unused-wram.md)); a swap is a block move, far under a frame. Saving: the
-second boy's copies go into the extra SRAM block of [Saving](#saving); without it a load gives him a copy of the first boy's ring and
-an empty bag (built so: nothing is duplicated).
+second boy's copies go into the extra SRAM block of [Saving](#saving) (built v0.603.0); a save without a block of his gives him an
+empty ring and an empty bag, as a new game (nothing is duplicated).
 
 **The owner's rules (2026-12-21).** The only weapon both boys can hold is the bone; every other weapon is in one hand at a time, so the
 weapons ring shows two faces most of the time. A formula on one boy's alchemy ring cannot go on the other's; whoever's player steers the
@@ -62,11 +62,11 @@ What is left, in order (each needs the one before it only where said):
 | Toggle | What becomes per boy | Status |
 |---|---|---|
 | Alchemy ring, ingredients, consumables | `$0AD2`, `$22FF`, `$2315` | Built (v0.585.0, v0.586.0); v0.599.0: a formula sits on one boy's ring only, his first ring is empty |
-| Weapon in hand | `WEAPON` `$0ABA` → `Second.weapon`; each weapon in one hand, the bone in both | Built (v0.599.0, `OWN_WEAPON`, [two-player-mode.md](two-player-mode.md)): look, ring, faces; v0.601.0 his strikes' power. Open: reach, the Bazooka, saving it |
+| Weapon in hand | `WEAPON` `$0ABA` → `Second.weapon`; each weapon in one hand, the bone in both | Built (v0.599.0, `OWN_WEAPON`, [two-player-mode.md](two-player-mode.md)): look, ring, faces; v0.601.0 his strikes' power; v0.603.0 saved. Open: reach, the Bazooka |
 | Weapon levels | `WEAPON_LEVELS` (a second copy) | Needs the weapon |
-| Armour worn: body, helmet, arm guard | Each piece worn by one boy, like the weapon: own ring choice, own defence | Asked 2026-12-21 ([progress.md](progress.md)). The worn-armour addresses are not pinned yet |
+| Armour worn: body, helmet, arm guard | Each piece worn by one boy, like the weapon: own ring choice, own defence | Asked 2026-12-21 ([progress.md](progress.md)). Worn: `WORN_COLLAR`..`WORN_GLOVE` (`$0ABE`-`$0AC4`, evermore-ram.asm) |
 | Known formulas, formula levels | `ALCHEMY_KNOWN` `$2258` (5 bytes), `FORMULA_LEVELS`/`FORMULA_PROGRESS`/cast counts (3 × 70 bytes) | See [Different alchemy per boy](#different-alchemy-per-boy-like-mana): first list the scripts that test a known formula |
-| Saving the second boy | All of `Second` in the spare SRAM after the four slots | Hook: `save_first` (`$8C:E3CB`) already wraps the slot picker; it must learn which slot was written. See [Saving](#saving) |
+| Saving the second boy | His weapon, ring and bag in a block per slot in the spare SRAM (`$30:7F00`) | Built (v0.603.0, any Own toggle; [two-player-mode.md](two-player-mode.md), *Saving the second boy*). Each new per-boy copy (weapon levels, formulas, armour) joins `SecondSave` |
 
 HP, level, experience and stats are already his own: he lives in the Dog's records (`$0A70`, `$4F37`).
 

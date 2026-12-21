@@ -193,8 +193,29 @@ struct Second SECOND_BOY_RAM
     .was_ring: skip 2       ; Second.in before an opening ring put in its steering boy's (second_ring_in)
     .was_menu: skip 2       ; Second.in before the save put in the first boy's (save_first)
     .weapon: skip 2         ; OWN_WEAPON: his weapon in hand as WEAPON (2·weapon), 0 until his player chooses one (second_weapon)
+    .sums: skip 8           ; each save slot's checksum word as the save menu opened (save_in): the picked slot's changed: it was written
+    .loaded: skip 2         ; not 0: second_load just took his things from the save loaded; the session start keeps them
     .end:
 endstruct
+; His things in battery RAM: a block per save slot from SECOND_SAVE_SRAM, written with the slot (save_second), taken back
+; with it (second_load). The vanilla slot is never changed, so saves load in both directions; a slot saved without
+; him (another ROM, a vanilla save) has a block whose .slot_sum does not match it, and he starts with nothing of his own.
+SECOND_SAVE_MAGIC = $4232   ; "2B"
+SECOND_THINGS = Second.was_ring-Second.ring
+struct SecondSave 0
+    .magic: skip 2          ; SECOND_SAVE_MAGIC
+    .slot_sum: skip 2       ; the save slot's checksum word when this block was written: the block belongs to that save
+    .sum: skip 2            ; SECOND_SAVE_MAGIC plus every byte from .weapon on (second_block_sum)
+    .weapon: skip 2         ; Second.weapon
+    .things: skip 43        ; SECOND_THINGS (Asar takes no name here): his alchemy ring, .in (cleared by a load), .set, his bag
+    .end:
+endstruct
+assert SecondSave.end-SecondSave.things == SECOND_THINGS, "SecondSave.things holds Second.ring..Second.was_ring"
+SECOND_SAVE_BLOCK = 64      ; a block's size
+assert SECOND_SAVE_BLOCK == 64, "block_offset shifts slot·2 left 5 times"
+assert SecondSave.end <= SECOND_SAVE_BLOCK, "a SecondSave block fits its 64 bytes"
+assert SECOND_SAVE_SRAM+(4*SECOND_SAVE_BLOCK) <= SECOND_SAVE_SRAM_END, "four SecondSave blocks fit SECOND_SAVE_SRAM"
+assert SECOND_SAVE_SRAM >= SAVE_SLOTS_END, "SECOND_SAVE_SRAM lies past the game's save slots"
 assert Second.end <= SECOND_BOY_RAM_END, "Second runs past SECOND_BOY_RAM_END"
 assert Second.in-Second.ring == ALCHEMY_RING_SLOTS, "Second.ring holds one alchemy ring"
 assert Second.was_ring-Second.bag == INGREDIENT_COUNT+CONSUMABLE_COUNT, "Second.bag holds the ingredients and the consumables"
@@ -1297,7 +1318,7 @@ if !OWN_WEAPON
 ; Each boy holds his own weapon: the game's WEAPON stays the first boy's, Second.weapon is the second boy's. The weapons
 ; are shared (WEAPONS_OWNED), but one boy cannot take the weapon the other holds; only the bone, the first one found, may
 ; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); the charge stays DOG_ATTACK_LEVEL's.
-; The Bazooka stays the first boy's: its shots are the Boy's code. Second.weapon is not saved: after a load he holds the bone.
+; The Bazooka stays the first boy's: its shots are the Boy's code. Second.weapon is saved beside the save slot (save_second, second_load).
 ; His reach stays the form's (%weapon_look copies the look, not the record's range). While a script holds the second boy
 ; (CHAR_NOT_FREE), a weapons ring his player opens is the first boy's, as in the game: its choice is the first boy's weapon.
 
@@ -1513,8 +1534,8 @@ if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
 ; the formulas both know, ALCHEMY_KNOWN, and their levels stay shared), the ingredients, the consumables. The game's
 ; places hold the second boy's while his player has a ring open and during every turn of a script his player started
 ; (a chest, a gourd, a shop, an alchemist): what such a script gives, sells or spends is his. Otherwise, and always while
-; the game saves (save_first), they hold the first boy's, so a save keeps the first boy's (the second boy's is not saved:
-; after a load he starts with an empty ring and an empty bag). Money, weapons, armour, charms and key items stay shared.
+; the game saves (save_first), they hold the first boy's, so the slot keeps the first boy's (the second boy's go into its SecondSave
+; block, save_second, and come back with a load, second_load). Money, weapons, armour, charms and key items stay shared.
 ; A formula sits on one boy's ring only: the alchemist's menu refuses one the other boy has on his (alchemy_put).
 
 ; The game's places get the second boy's things (A not 0) or the first boy's (A 0). DB=7E; A and X are free.
@@ -1603,10 +1624,6 @@ second_ring_out:
     lda.w Second.was_ring
     jmp second_put
 
-menu_out:
-    lda.w Second.was_menu
-    jmp second_put
-
 if !OWN_ALCHEMY_RING
 ; Replaces `jsl alchemy_ring_put` (which puts formula X into the first empty slot of ALCHEMY_RING;
 ; carry set: the ring is full) in the alchemist's menu (alchemy_menu_selection_loop, $8D:BCAD, opcode $63): a formula on
@@ -1635,19 +1652,165 @@ put_taken:
     rtl
 endif
 
-; Replaces `jsl save_menu_slot_picker_loop` in the save script's opcode ($8C, $8C:E3CB): the picker writes the game's
-; places into the save slot, so they hold the first boy's things while it runs, whoever started the script; his own
-; come back after it. Any widths and DB; keeps A, X, Y, DB and the flags on both sides.
+endif
+
+if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !OWN_WEAPON
+; Replaces `jsl save_menu_slot_picker_loop` in the save script's opcode ($8C, $8C:E3CB). The picker writes the game's places
+; into the save slot the player picks, so they hold the first boy's things while it runs, whoever started the script; his
+; own come back after it. The second boy's go into the slot's SecondSave block. The picker leaves its slot in ACTIVE_SAVE_SLOT
+; but tells no one whether it wrote it (the player may leave), so each slot's checksum word is noted before; if the picked
+; slot's changed, it was written. (A save whose checksum comes out as the slot's old one is missed: 1 in 65,536, and the
+; play time is part of it.) Part of the Own switches, no switch of its own. Any widths and DB; keeps A, X, Y, DB and the flags.
 save_first:
     %call_keeping_regs(save_in)
     jsl save_menu_slot_picker_loop
-    %call_keeping_regs(menu_out)
+    %call_keeping_regs(save_second)
     rtl
 save_in:
+    ldx.w #6
+save_note:
+    jsr slot_sum
+    sta.w Second.sums,x
+    dex
+    dex
+    bpl save_note
+if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
     lda.w Second.in
     sta.w Second.was_menu
     lda.w #0
     jmp second_put
+else
+    rts
+endif
+save_second:              ; also keeps Y (the blocks' loops use it)
+    phy
+    lda.w Second.set
+    ora.w Second.weapon
+    beq save_nothing        ; nothing of his yet (one player, or he never chose): the game's slot alone
+    ldx.w ACTIVE_SAVE_SLOT
+    jsr slot_sum
+    cmp.w Second.sums,x
+    beq save_nothing        ; the picked slot was not written
+    jsr second_block_write
+save_nothing:
+    ply
+if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
+    lda.w Second.was_menu
+    jmp second_put
+else
+    rts
+endif
+
+; A = the checksum word of save slot X (slot·2) as it is in battery RAM. Keeps X. DB=7E.
+slot_sum:
+    phx
+    lda.l SAVE_SLOT_BASES,x
+    tax
+    lda.l SRAM,x
+    plx
+    rts
+
+; Writes the second boy's things into the SecondSave block of slot X (slot·2), whose checksum word is A. Keeps X. DB=7E.
+; Called after the picker, before his things go back into the game's places: Second holds his own then.
+second_block_write:
+    phx
+    pha
+    jsr block_offset
+    tax
+    pla
+    sta.l SRAM+SECOND_SAVE_SRAM+SecondSave.slot_sum,x
+    lda.w #SECOND_SAVE_MAGIC
+    sta.l SRAM+SECOND_SAVE_SRAM+SecondSave.magic,x
+    lda.w Second.weapon
+    sta.l SRAM+SECOND_SAVE_SRAM+SecondSave.weapon,x
+    phx
+    ldy.w #0
+    sep #$20
+block_write_byte:
+    lda.w Second.ring,y
+    sta.l SRAM+SECOND_SAVE_SRAM+SecondSave.things,x
+    inx
+    iny
+    cpy.w #SECOND_THINGS
+    bne block_write_byte
+    rep #$20
+    plx
+    jsr second_block_sum
+    sta.l SRAM+SECOND_SAVE_SRAM+SecondSave.sum,x
+    plx
+    rts
+
+; A = the offset of the SecondSave block of slot X (slot·2): slot·2·32 = slot·SECOND_SAVE_BLOCK. Keeps X.
+block_offset:
+    txa
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    rts
+
+; A = SECOND_SAVE_MAGIC plus every byte of the block at offset X from .weapon to its end. Keeps X.
+second_block_sum:
+    phx
+    lda.w #SECOND_SAVE_MAGIC
+    pha
+    ldy.w #SecondSave.end-SecondSave.weapon
+block_sum_byte:
+    lda.l SRAM+SECOND_SAVE_SRAM+SecondSave.weapon,x
+    and.w #$00FF
+    clc
+    adc 1,s
+    sta 1,s
+    inx
+    dey
+    bne block_sum_byte
+    pla
+    plx
+    rts
+
+; Replaces `jsl save_slot_load` in the load path ($8D:B4DD): the save chosen is loaded, then the second boy's things come
+; from its SecondSave block, if the block belongs to that save (magic, the slot's checksum word, its own sum). The session
+; start, which runs next (gameplay_session_subsystems_init from $80:8C74), keeps them (Second.loaded). Any widths and DB;
+; keeps A, X, Y, DB and the flags on both sides.
+second_load:
+    jsl save_slot_load
+    %call_keeping_regs(second_restore)
+    rtl
+second_restore:         ; also keeps Y
+    phy
+    stz.w Second.loaded
+    ldx.w ACTIVE_SAVE_SLOT
+    jsr slot_sum
+    pha
+    jsr block_offset
+    tax
+    pla
+    cmp.l SRAM+SECOND_SAVE_SRAM+SecondSave.slot_sum,x
+    bne restore_none        ; saved without him, or by another ROM
+    lda.l SRAM+SECOND_SAVE_SRAM+SecondSave.magic,x
+    cmp.w #SECOND_SAVE_MAGIC
+    bne restore_none
+    jsr second_block_sum
+    cmp.l SRAM+SECOND_SAVE_SRAM+SecondSave.sum,x
+    bne restore_none        ; damaged
+    lda.l SRAM+SECOND_SAVE_SRAM+SecondSave.weapon,x
+    sta.w Second.weapon
+    ldy.w #0
+    sep #$20
+restore_byte:
+    lda.l SRAM+SECOND_SAVE_SRAM+SecondSave.things,x
+    sta.w Second.ring,y
+    inx
+    iny
+    cpy.w #SECOND_THINGS
+    bne restore_byte
+    rep #$20
+    stz.w Second.in         ; the game's places hold what the save put there: the first boy's
+    inc.w Second.loaded
+restore_none:
+    ply
+    rts
 endif
 
 if !LOOT
@@ -2201,12 +2364,14 @@ session_alone:
 if !OWN_SCRIPTS
     stz.w Two.scene_lead
 endif
-if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
+if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !OWN_WEAPON
     stz.w Second.in         ; the game's places hold what the new or loaded game put there: the first boy's
+    lda.w Second.loaded
+    stz.w Second.loaded
+    bne session_kept        ; a save just loaded gave him his things (second_load)
     stz.w Second.set        ; his first use takes an empty ring and an empty bag
-endif
-if !OWN_WEAPON
     stz.w Second.weapon     ; he holds the bone (second_weapon)
+session_kept:
 endif
     plb
     pla

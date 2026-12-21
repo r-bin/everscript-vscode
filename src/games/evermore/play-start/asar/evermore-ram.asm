@@ -229,6 +229,11 @@ SCRIPT_PALETTE = $23CD      ; a palette a script gave the Boy (a dark room): an 
 WEAPON_REQUEST = $2441      ; the weapon a room hands the Boy when it loads; cleared then
 DOG_FORM_REQUEST = $2443    ; the Dog's next form, asked for by a room
 
+; ---- Saves: battery RAM (SRAM, 8 KB at $30:6000-$7FFF) ---------------------------------------------
+ACTIVE_SAVE_SLOT = $0B3B    ; the save slot chosen, as slot·2 (an index into SAVE_SLOT_BASES)
+SRAM = $300000              ; battery RAM's bank: a slot's address is SRAM+its word in SAVE_SLOT_BASES
+SAVE_SLOTS_END = $6CC6      ; past the fourth slot: $6CC6-$7FFF the game never reads or writes
+
 ; ---- Event scripts ----------------------------------------------------------------------------------
 SCRIPT_VARS = $2258         ; where a script's `write_word` addresses count from (%write_word)
 SCRIPT_SLOTS = $28FC        ; the script slots, SCRIPT_SLOT_SIZE bytes each (VM_SCRIPT_SLOTS)

@@ -6,4 +6,4 @@ tags: []
 confidence: verified
 evidence: ["cdl", "disasm"]
 ---
-SRAM save slot index (0..3); read from battery RAM $30:6001.
+SRAM save slot, as slot·2 (0, 2, 4, 6: an index into the slot base table $C4:599A); read from battery RAM $30:6001 at boot (and #7).

@@ -7,10 +7,10 @@ import type { Action, Button, FormId, Own, PartyRules, PartySetup, Ring } from '
 
 /** The two boys' splits: label and tooltip (docs/2p/two-boys.md). */
 const OWN_LABELS: Readonly<Record<Own, [string, string]>> = {
-    ring: ['Alchemy ring', "Each boy puts his own formulas on his alchemy ring at an alchemist, and whoever's player talks to the alchemist chooses; a formula on one boy's ring cannot go on the other's. Both know the same formulas. The second boy's ring starts empty; only player 1's boy's is saved"],
-    ingredients: ['Ingredients', "Each boy has his own ingredients: what his chests, gourds and shops give him, and what his formulas cost. The second boy starts with none; only player 1's boy's are saved"],
-    consumables: ['Consumables', "Each boy has his own petals, nectar, honey and the rest: what his chests and shops give him, and what he uses in his ring. The second boy starts with none; only player 1's boy's are saved"],
-    weapon: ['Weapon', "Each boy holds his own weapon, chosen in the weapons ring his player opens; neither can take the one the other holds, only the Bone Crusher may be in both hands. The ring shows a face on each boy's weapon. The Bazooka is player 1's boy's; the second boy's strikes add his weapon's power to the Dog's attack. He holds the bone after a load"],
+    ring: ['Alchemy ring', "Each boy puts his own formulas on his alchemy ring at an alchemist, and whoever's player talks to the alchemist chooses; a formula on one boy's ring cannot go on the other's. Both know the same formulas. The second boy's ring starts empty; both boys' rings are saved"],
+    ingredients: ['Ingredients', "Each boy has his own ingredients: what his chests, gourds and shops give him, and what his formulas cost. The second boy starts with none; both boys' are saved"],
+    consumables: ['Consumables', "Each boy has his own petals, nectar, honey and the rest: what his chests and shops give him, and what he uses in his ring. The second boy starts with none; both boys' are saved"],
+    weapon: ['Weapon', "Each boy holds his own weapon, chosen in the weapons ring his player opens; neither can take the one the other holds, only the Bone Crusher may be in both hands. The ring shows a face on each boy's weapon. The Bazooka is player 1's boy's; the second boy's strikes add his weapon's power to the Dog's attack. Both boys' weapons are saved"],
 };
 import { assess } from '../model/assess';
 import type { Level, Note } from '../model/assess';

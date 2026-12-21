@@ -150,3 +150,14 @@ the two-boys export (`--preset boys`) 9/14, values 6/10. Fixed: `StatsBank` inst
 - The export's header and evermore.asm name OWN_*, `Second`, RING_PICKED, WEAPON_REQUEST, INGREDIENTS... that a build
   without the OWN_* parts lacks: the exporter should drop them.
 - `opcode $98` → the script command's name; `power_weapon:` is used only with OWN_WEAPON (kept); `arms_palette:` unused without colours.
+
+v0.603.0 (saving the second boy: `save_first`/`save_second` at $8C:E3CB, `second_load` at $8D:B4DD, `SecondSave` in SRAM
+$7F00): review of the two-boys export with every Own toggle, 9/14, values 8/10. Fixed: `BANK8D_PAD_B492` was the load path
+(now `load_saved_game`), only the picked slot is compared, no block without anything of his, `SAVE_SLOT_BASES` moved to
+evermore.asm, the session start's and the limits' words, `block_offset`'s comment and assert. The vanilla export is now
+1916 lines (+4, the session start's words). Open:
+- **Hook the slot writer itself** (inside `save_menu_sram_slot_checksum_and_validator`, $8D:B323-$B46F, after its checksum
+  store): no checksum comparison, no 1-in-65,536 miss, ~20 lines fewer. Needs an emulator check (the entry is a guess).
+- `slot_sum` as a `%save_slot_checksum()` macro in evermore.asm; the two byte loops as `mvn`.
+- DOG_BODY's six form rows (above): `%dog_form_as_boy(picture, face)` and Boy animation names; the first row's label
+  `asset_8f936d_dog_form_4` sits under a "form 10" comment, one of them is wrong.

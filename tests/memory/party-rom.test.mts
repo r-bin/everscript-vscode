@@ -439,3 +439,64 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
 function asarSkip(): string | false {
     try { require('node:child_process').execFileSync('asar', ['--version'], { stdio: 'ignore' }); return false; } catch { return 'asar is not on the PATH'; }
 }
+
+test("two boys: the second boy's things are saved beside the save slot and come back with a load, only with that save", { skip }, () => {
+    // On the interpreter. The slot picker and the slot loader are stubbed: the picker "saves" slot 1 by changing its checksum
+    // word, the loader does nothing (the vanilla slot is the game's). Second (struct in two-players.asm) at $7E:AE50.
+    const { SnesBus } = require('../../dist/platform/snes/snes-bus');
+    const { Cpu65816 } = require('../../dist/platform/snes/cpu65816');
+    const own = { ...preset('boys'), own: ['ring', 'ingredients', 'consumables', 'weapon'] };
+    const built: Uint8Array = Uint8Array.from(buildPartyRom(rom, own, 1, ASM).rom);
+    const stub = (bus: number, bytes: number[]) => bytes.forEach((b, i) => { built[(bus & 0x3fffff) + i] = b; });
+    // picker: lda #$1234 : sta.l $306333 (slot 1's checksum) : lda #2 : sta ACTIVE_SAVE_SLOT (slot 1) : rtl
+    stub(0x8dd303, [0xa9, 0x34, 0x12, 0x8f, 0x33, 0x63, 0x30, 0xa9, 0x02, 0x00, 0x8d, 0x3b, 0x0b, 0x6b]);
+    stub(0x8db4fa, [0x6b]);                                             // save_slot_load: rtl
+    stub(0x809685, [0x6b]);                                             // init_entity_pool (session_start's tail): rtl
+    const bus = new SnesBus(built);
+    const RING = 0xae50, IN = 0xae59, SET = 0xae5b, BAG = 0xae5d, WEAPON = 0xae7f, LOADED = 0xae89, SLOT = 0x0b3b, BLOCK = 0x1f00 + 64;
+    const w = (a: number) => bus.wram[a] | bus.wram[a + 1] << 8;
+    const poke = (a: number, v: number) => { bus.wram[a] = v & 0xff; bus.wram[a + 1] = v >> 8; };
+    const call = (site: number) => {
+        assert.strictEqual(bus.read(site), 0x22, `$${site.toString(16)} is hooked`);
+        const cpu = new Cpu65816(bus);
+        Object.assign(cpu, { a: 0, x: 0x55, y: 0x66, s: 0x1ff0, d: 0, db: 0x80, p: 0x04 });
+        cpu.call(bus.read(site + 1) | bus.read(site + 2) << 8 | bus.read(site + 3) << 16);
+        return cpu;
+    };
+    const his = () => [Array.from(bus.wram.subarray(RING, RING + 9)), w(SET), bus.wram[BAG + 22], w(WEAPON)];
+    const theirs = [[0x0a, 0x0c, ...Array(7).fill(0xff)], 1, 3, 6];  // two formulas on his ring, three petals, the Crusader Sword
+    [0x6002, 0x6333, 0x6664, 0x6995].forEach((s, i) => { bus.sram[s - 0x6000] = 0x10 + i; });   // four slots' checksums
+    call(0x8ce3cb);
+    assert.ok(bus.sram.subarray(0x1f00, 0x2000).every((b: number) => b === 0), 'nothing of his yet (one player): no block written');
+    bus.sram[0x6333 - 0x6000] = 0x11; bus.sram[0x6334 - 0x6000] = 0;   // slot 1 as it was
+    theirs[0].forEach((f: number, i: number) => { bus.wram[RING + i] = f; });
+    poke(SET, 1); bus.wram[BAG + 22] = 3; poke(WEAPON, 6);
+
+    const saved = call(0x8ce3cb);
+    assert.deepStrictEqual([saved.x, saved.y], [0x55, 0x66], 'save_first keeps X and Y');
+    const s16 = (o: number) => bus.sram[BLOCK + o] | bus.sram[BLOCK + o + 1] << 8;
+    assert.deepStrictEqual([s16(0), s16(2), s16(6)], [0x4232, 0x1234, 6], "slot 1's block: magic, the slot's new checksum, his weapon");
+    assert.ok(bus.sram.subarray(0x1f00, 0x1f00 + 64).every((b: number) => b === 0), "slot 0's block is untouched (its checksum did not change)");
+
+    const load = (slot: number) => {
+        bus.wram.fill(0, RING, RING + 0x40);
+        poke(SLOT, 2 * slot);
+        return call(0x8db4dd);
+    };
+    const loaded = load(1);
+    assert.deepStrictEqual([loaded.x, loaded.y], [0x55, 0x66], 'second_load keeps X and Y');
+    assert.deepStrictEqual([his(), bus.wram[IN], w(LOADED)], [theirs, 0, 1], 'loading slot 1 gives him his ring, bag and weapon back');
+    call(0x808cc9);
+    assert.deepStrictEqual([his(), w(LOADED)], [theirs, 0], 'the session start after the load keeps them');
+    call(0x808cc9);
+    assert.deepStrictEqual([w(SET), w(WEAPON)], [0, 0], 'a session start with no load (a new game): nothing of his own');
+
+    load(0);
+    assert.deepStrictEqual([w(SET), w(WEAPON), w(LOADED)], [0, 0, 0], 'slot 0 has no block of his: nothing');
+    bus.sram[0x6333 - 0x6000] ^= 1;     // slot 1 saved again by a ROM without him
+    load(1);
+    assert.deepStrictEqual([w(SET), w(WEAPON), w(LOADED)], [0, 0, 0], "a block whose slot changed since: not his any more");
+    bus.sram[0x6333 - 0x6000] ^= 1; bus.sram[BLOCK + 8] ^= 0x40;   // the slot back, the block damaged
+    load(1);
+    assert.strictEqual(w(LOADED), 0, 'a damaged block: nothing');
+});

@@ -15,6 +15,8 @@ export class SnesBus implements Bus {
     readonly wram = new Uint8Array(0x20000);
     readonly vram = new Uint8Array(0x10000);
     readonly cgram = new Uint8Array(0x200);
+    /** A HiROM cartridge's battery RAM (8 KB): banks $20-$3F and $A0-$BF, $6000-$7FFF, each bank the same 8 KB. */
+    readonly sram = new Uint8Array(0x2000);
     /** Characters (32-byte units of VRAM) written since the last `takeDirtyChars`. */
     private dirty = new Set<number>();
     private io = new Uint8Array(0x2000);       // $2100-$21FF and $4200-$43FF shadows, last written
@@ -52,6 +54,7 @@ export class SnesBus implements Bus {
         if ((bank & 0x40) === 0) {                    // $00-$3F, $80-$BF
             if (a < 0x2000) return this.wram[a];
             if (a >= 0x8000) return this.romRead(((bank & 0x3F) << 16) | a);
+            if (a >= 0x6000 && (bank & 0x20)) return this.sram[a & 0x1FFF];
             return this.readIo(a);
         }
         return this.romRead(hiromFileOffset(addr));           // $40-$7D, $C0-$FF: HiROM
@@ -62,6 +65,7 @@ export class SnesBus implements Bus {
         if (bank === 0x7E || bank === 0x7F) { this.wram[addr & 0x1FFFF] = v; return; }
         if ((bank & 0x40) === 0) {
             if (a < 0x2000) { this.wram[a] = v; return; }
+            if (a >= 0x6000 && a < 0x8000 && (bank & 0x20)) { this.sram[a & 0x1FFF] = v; return; }
             if (a < 0x8000) this.writeIo(a, v);
         }
     }

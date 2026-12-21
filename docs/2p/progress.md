@@ -38,8 +38,9 @@ completeness, then looks, then optional work and research.
 
 ### 2. Two boys: correct data and screens that work
 
-7. [ ] **Saving the second boy.** His weapon, alchemy ring, ingredients and consumables are not saved: after a load he
-   holds the bone and has an empty ring and bag (`Second` is not in SRAM; [two-boys.md](two-boys.md), *Saving*).
+7. [ ] **Saving the second boy.** Built v0.603.0: his weapon, ring and bag go into a block per slot in spare SRAM and come
+   back with a load ([two-player-mode.md](two-player-mode.md), *Saving the second boy*). Open: play it once in the emulator
+   (a save point, a title-screen load, a game over).
 8. [ ] **Alchemy screen.** The *Alchemy Formulas* screen is broken with two boys. The exact symptom is not written down yet.
    Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
 9. [ ] **Stats page.** On the second player's stats page (R, *Other player*), the name is empty ("'s Stats"), and the page
@@ -52,7 +53,7 @@ completeness, then looks, then optional work and research.
 12. [ ] **Weapon reach.** His reach stays the Dog form's. The weapon record's range is not copied into the Dog's record.
 13. [ ] **Known formulas and formula levels per boy** (after item 10).
 14. [ ] **Armour per boy.** Body armour, helmet and arm guard need the same split as the weapon: each piece worn by one boy,
-    each boy with his own ring choice and look. The worn-armour addresses are not pinned yet.
+    each boy with his own ring choice and look. Worn: `WORN_COLLAR`..`WORN_GLOVE` (`$0ABE`-`$0AC4`).
 
 ### 4. Two boys: looks
 

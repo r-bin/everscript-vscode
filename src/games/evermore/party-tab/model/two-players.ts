@@ -48,6 +48,7 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ea766: 'lda.l RingItem.index,x : tax',
     0x8ea76e: 'bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01',
     0x8ce3cb: 'jsl save_menu_slot_picker_loop',
+    0x8db4dd: 'jsl save_slot_load',
     0x8ea0ea: 'lda.l WRAM+Character.x,x',
     0x8ea0f5: 'lda.l WRAM+Character.y,x',
     0x8e9a13: 'ldx.w WEAPON : cpx.b RING_WEAPON',
@@ -56,6 +57,9 @@ const WAS: Readonly<Record<number, string>> = {
     0x8e91d0: 'cmp.w #WEAPON_BAZOOKA : bne ring_weapons_choose+$3C',
     0x8dbcad: 'jsl alchemy_ring_put',
 };
+
+/** Any of the two boys' Own toggles: they keep Second, which is saved with the save. */
+const OWN_ANY: readonly Switch[] = ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON'];
 
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
 const ROOM_ENTER: readonly Switch[] = ['OWN_SCRIPTS'];   // P2_STEP_ON needs it
@@ -78,7 +82,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: 'Select switched between the Boy and the Dog.', after: "Player 2 takes the Dog on the first field frame with pads in both ports (player 1 plays the Boy). Then each AI button hands the own character to the AI and takes it back. The game's check runs only for a room's own Select script, so Select never switches characters (a setup may give Select a use of its own). With two boys (SECOND_BOY_WEAPON) it also gives the second boy the Boy's weapon animations, and with SECOND_BOY_COLORS its colours." },
               sites: [[0x8ee426, jsl(0x8cf121), 'field_pads', jsl]] },
             { words: { why: 'The start of a game session: a new game and a loaded save run it (the calls at $80:8C74 and $80:B3A0).', when: 'Starting or loading a game (and so after a game over, when the game goes back to a save).',
-                before: 'The session was set up.', after: "Both are reset (player 2's character to the AI, player 1's own back) and the game's words are player 1's pad again; player 2 takes the Dog again on the first field frame." },
+                before: 'The session was set up.', after: "Both are reset (player 2's character to the AI, player 1's own back) and the game's words are player 1's pad again; player 2 takes the Dog again on the first field frame. With an Own toggle the second boy's ring, bag and weapon are reset too, unless a save was just loaded (Second.loaded, second_load)." },
               sites: [[0x808cc9, jsl(0x809685), 'session_start', jsl]] },
         ],
     },
@@ -224,15 +228,18 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
-        title: 'Each boy has his own alchemy ring, ingredients and consumables',
-        why: 'The game keeps one alchemy ring (the nine formulas put on it, ALCHEMY_RING), one ingredient bag and one set of consumables, and reads them '
-            + "at fixed places in many routines. Instead of changing those, the second boy's things are swapped into the places while his player "
-            + 'uses them: in his ring (ring_open) and during the turns of a script his player started (slot_turn: chests, gourds, shops). '
-            + "(an alchemist's menu runs inside its script's turn too). One more place needs it: the save, which must keep the first boy's.",
+        title: "The second boy's things are saved and loaded with the save",
+        why: "The game keeps one alchemy ring, one bag and one weapon in hand; the second boy's own (Second) are swapped into those places while his player uses them "
+            + "(ring_open, slot_turn). A save slot keeps the game's places only, so the save must have the first boy's in them, and the second boy's own go into a block per slot "
+            + 'in the battery RAM the game never uses (SECOND_SAVE_SRAM, past the four slots); the vanilla slot stays as it is, so saves load in both '
+            + "directions. The block carries the slot's checksum word: a slot saved later without him does not match it, and he starts with nothing of his own.",
         hooks: [
             { words: { why: "The save script's call of the slot picker, which writes the game's places into the chosen save slot.", when: 'A save point opens the save menu.',
-                before: 'The one ring and bag were saved.', after: "The first boy's are saved, whoever started the script; the second boy's come back afterwards." },
-              sites: [[0x8ce3cb, jsl(0x8dd303), 'save_first', jsl, ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES']]] },
+                before: 'The one ring, bag and weapon were saved.', after: "The first boy's are saved, whoever started the script; the slot whose checksum changed gets the second boy's block; his things come back afterwards." },
+              sites: [[0x8ce3cb, jsl(0x8dd303), 'save_first', jsl, OWN_ANY]] },
+            { words: { why: "The load path's one call of the routine that copies the chosen slot into WRAM; the session start runs after it.", when: 'A save is loaded from the title menu (a game over that goes back to a save was not checked).',
+                before: 'Only the one ring, bag and weapon came back.', after: "Then the second boy's block, if it belongs to that save, gives him his weapon, ring and bag; the session start keeps them." },
+              sites: [[0x8db4dd, jsl(0x8db4fa), 'second_load', jsl, OWN_ANY]] },
         ],
     },
     {
@@ -373,10 +380,10 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
     SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
     SECOND_BOY_RING: "two boys: the Boy's ring opened by the second boy's player opens around him (0: around the first boy; needs !OWN_RINGS)",
-    OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; a formula sits on one boy's ring only (the alchemist refuses one the other has on his); the second boy's starts empty and is not saved; it also swaps inside ring_open (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
-    OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops; that part needs !OWN_SCRIPTS); the second boy's are not saved (0: one bag for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
+    OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring, the formulas known stay shared; a formula sits on one boy's ring only (the alchemist refuses one the other has on his); the second boy's starts empty and is saved in battery RAM beside the save (SECOND_SAVE_SRAM); it also swaps inside ring_open (0: one ring for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
+    OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops; that part needs !OWN_SCRIPTS); the second boy's are saved beside the save (0: one bag for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
     OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_RINGS, and !DOG_BODY to matter)",
-    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON); not saved, he holds the bone after a load (0: he holds the first boy's weapon; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
+    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON); saved beside the save (0: he holds the first boy's weapon; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
@@ -396,7 +403,7 @@ const LIMITS = [
     'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone (checked only with PARTY_UNAVAILABLE set by hand; there the other player has nothing to play).',
     "Player 1's character handed to the AI is still `active`. `camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
     "A loot script that calls a shared script outside LOOT_SCRIPTS..LOOT_SCRIPTS_END is answered there by the rule for any script (player 1's character).",
-    'Nothing is saved: a new or a loaded game starts with both playing (the session start resets both; player 2 takes the Dog again on the first field frame). Neither a load nor a game over with two players has been played yet.',
+    'The players are not saved: a new or a loaded game starts with both playing (the session start resets both; player 2 takes the Dog again on the first field frame). With an Own toggle the second boy\'s things are saved beside the slot (SRAM $7F00-$7FFF); a save whose checksum comes out as the slot\'s old one is missed (1 in 65,536). Checked on the interpreter only: a real save point, a title-screen load and a game over (save_slot_load has one caller, so it either comes through second_load or reloads nothing) are not played yet.',
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game.',
     "While a script waits (a text is open) the AI buttons are not read.",
     "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up.",

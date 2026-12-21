@@ -51,7 +51,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         'Scripts still see the Dog',
     ]);
     const ownBoys = s.players > 1 && size === 2 && !dogs && s.own.length;
-    if (ownBoys) add('code', 1, `Each boy has his own: ${list(s.own.map((o) => OWN_WORDS[o]))}. The game's places hold the first boy's; the second boy's are swapped in while his player's ring is open and while a script his player started runs (chests, shops, alchemists); only the first boy's are saved. Money, the weapons owned, armour, charms and key items stay shared.`,
+    if (ownBoys) add('code', 1, `Each boy has his own: ${list(s.own.map((o) => OWN_WORDS[o]))}. The game's places hold the first boy's; the second boy's are swapped in while his player's ring is open and while a script his player started runs (chests, shops, alchemists); a save keeps both boys' (the second boy's beside the slot, in battery RAM the game does not use). Money, the weapons owned, armour, charms and key items stay shared.`,
         'docs/2p/two-boys.md', s.members[1].forms.every((f) => f === BOY_FORM || BOY_RECOLORS.includes(f)), s.own.map((o) => OWN_WORDS[o].replace(/^his/, 'His')));
     if (s.boyColors && boys) {
         const customBoy = !!party[theBoy]?.forms.some((f) => f !== BOY_FORM);
