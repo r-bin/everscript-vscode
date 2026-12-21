@@ -50,6 +50,17 @@ With the second boy in the Dog's place, the menus still treat him as the Dog. Ea
   each boy with his own ring choice and look. It becomes a row in the two-boys table
   ([two-boys.md](two-boys.md), "Toward two boys").
 
+### Two boys: the second boy's weapon (owner, 2026-12-21, v0.600.0, *Own weapon* on)
+
+His weapon (`Second.weapon`, [two-player-mode.md](two-player-mode.md), *Each boy's own weapon*) so far is only a look:
+
+- [ ] **Strength.** His hits still use the Dog's strength (`DOG_ATTACK_LEVEL`, stats `$0A70`). They should hit with his
+  weapon's power through the Boy's damage path. First find where the Dog's strike reads its power.
+- [ ] **Reach.** His reach stays the Dog form's. The weapon record's range is not copied into the Dog's record.
+- [ ] **Bazooka.** He can't use it: `ring_pick` refuses it for him because its shots are the Boy's code.
+- [ ] **Saving.** His weapon isn't saved. After a load he holds the bone (`Second` is not in SRAM; see
+  [two-boys.md](two-boys.md), *Saving*).
+
 ## Next steps
 
 1. [ ] **Script allocator with a limit.** With 20 running, refuse or queue. Test: the overflow table in
