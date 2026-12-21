@@ -4,7 +4,7 @@
 // (../panel.ts) holds the list and sends the whole view after every change; this page keeps no patch state.
 
 import { bindExportButton, exportButtonHtml, exportDoneText, isFileTarget, setExportButtonBusy } from '../../webview/ui/export-button.dom';
-import { CELL } from '../cells';
+import { CELL, PALETTE_SIZE } from '../cells';
 import type { PatcherView, PatchRow } from '../model';
 import { RomMap } from './patcher-map.dom';
 
@@ -43,7 +43,7 @@ app.innerHTML = `
     <div class="pt-legend" id="pt-legend"></div>
   </section>
   <aside class="pt-side">
-    <div class="pt-drop" id="pt-dropzone">Drop patch files here<span class="pt-dim">.ips · .bps · .asm · patched ROM — from the Explorer, hold Shift</span></div>
+    <div class="pt-drop" id="pt-dropzone">Drop patch files here<span class="pt-dim">.ips · .bps · .asm · patched ROM — VS Code asks you to hold Shift while dropping</span></div>
     <h2 class="pt-h">Patches <span class="pt-dim" id="pt-patch-count"></span></h2>
     <ol class="pt-list" id="pt-patches"></ol>
     <h2 class="pt-h">Collisions <span class="pt-dim" id="pt-coll-count"></span></h2>
@@ -63,11 +63,17 @@ function patchRow(p: PatchRow, i: number): string {
         : !p.enabled ? '<span class="pt-badge">Off</span>'
         : p.clashes ? `<span class="pt-badge is-err">${plural(p.clashes, 'byte')} clash</span>`
         : `<span class="pt-badge is-ok">${size(p.bytes)}</span>`;
+    const touch = p.enabled && !p.error ? p.touches.map((t) => {
+        const items = t.items.length ? ` — ${t.items.join(', ')}${t.more ? ` and ${t.more} more` : ''}` : '';
+        return `<span class="pt-touch" title="${esc(`${t.kind}: ${t.bytes} bytes${items}`)}"><b>${esc(t.kind)}</b> ${size(t.bytes)}</span>`;
+    }).join('') : '';
+    const broken = p.hooks.filter((h) => h.broken).length;
+    const hooks = p.enabled && p.hooks.length ? `<span class="pt-touch${broken ? ' is-err' : ''}" title="Long jumps (JSL/JML) it writes into the game that land in the extension; hover the row to see them on the map${broken ? `. ${broken} land where no patch writes anything` : ''}"><b>${plural(p.hooks.length, 'hook')}</b>${broken ? ` · ${broken} into empty space` : ''}</span>` : '';
     const moved = p.moves.map((m) => `<div class="pt-sub" title="${esc(m.warnings.join('\n') || `${m.rewrites} pointer and bank bytes rewritten`)}">Moved ${hex(m.from)} → ${hex(m.to)}${m.warnings.length ? ` · ⚠ ${m.warnings.length} to check` : ''}</div>`).join('');
-    return `<li class="pt-patch${p.enabled ? '' : ' is-off'}${p.error ? ' is-err' : ''}" draggable="true" data-id="${p.id}" data-index="${i}">
+    return `<li class="pt-patch pt-c${p.color % PALETTE_SIZE}${p.enabled ? '' : ' is-off'}${p.error ? ' is-err' : ''}" draggable="true" data-id="${p.id}" data-index="${i}">
   <span class="pt-grip" aria-hidden="true" title="Drag to reorder: earlier patches stay put, later ones win">⋮⋮</span>
   <input type="checkbox" class="pt-switch" data-toggle="${p.id}" ${p.enabled ? 'checked' : ''} aria-label="Use ${esc(p.name)}" ${p.error ? 'disabled' : ''}>
-  <span class="pt-name"><span class="pt-file" title="${esc(p.path ?? p.name)}">${esc(p.name)}</span><span class="pt-dim">${FORMAT[p.format]} · ${size(p.fileSize)}${p.error ? ' · ' + esc(p.error) : ''}</span>${moved}</span>
+  <span class="pt-name"><span class="pt-file" title="${esc(p.path ?? p.name)}">${esc(p.name)}</span><span class="pt-dim">${FORMAT[p.format]} · ${size(p.fileSize)}${p.error ? ' · ' + esc(p.error) : ''}</span>${touch || hooks ? `<span class="pt-touches">${touch}${hooks}</span>` : ''}${moved}</span>
   ${state}
   <button type="button" class="pt-icon" data-remove="${p.id}" title="Remove from the list" aria-label="Remove ${esc(p.name)}">✕</button>
 </li>`;
@@ -86,13 +92,13 @@ function render(v: PatcherView): void {
     $('pt-colls').innerHTML = (v.collisions.length ? v.collisions.map((c, i) => `<li class="pt-coll is-${c.kind}" tabindex="0" data-coll="${i}">
   <span class="pt-badge ${c.kind === 'same' ? '' : 'is-err'}">${c.kind === 'same' ? 'Shared' : c.kind === 'revert' ? 'Revert' : 'Conflict'}</span>
   <span class="pt-mono">${hex(c.at)}${c.bus !== null ? ` <span class="pt-dim">${bus(c.bus)}</span>` : ''} · ${plural(c.length, 'byte')}</span>
-  <span class="pt-sub">${c.patches.map((p) => esc(p.name)).join(' · ')}</span>
+  <span class="pt-sub">${c.where ? `<b>${esc(c.where)}</b> · ` : ''}${c.patches.map((p) => esc(p.name)).join(' · ')}</span>
 </li>`).join('') : `<li class="pt-empty">${v.patches.length ? 'None: no two patches write the same bytes.' : 'Nothing to compare yet.'}</li>`)
         + v.stuck.map((s) => `<li class="pt-coll is-conflict"><span class="pt-badge is-err">Stuck</span><span class="pt-sub">${esc(s)}</span></li>`).join('')
         + (v.counts.total > v.counts.listed ? `<li class="pt-empty">${v.counts.total - v.counts.listed} more not listed</li>` : '');
     const ext = v.layout.rows > v.layout.cleanRows;
-    $('pt-legend').innerHTML = `<span><i class="pt-sw is-ok"></i>Written</span><span><i class="pt-sw is-err"></i>Conflict</span>`
-        + `<span><i class="pt-sw is-warn"></i>Checksum to fix</span><span><i class="pt-sw"></i>Game</span>${ext ? '<span><i class="pt-sw is-ext"></i>Extension</span>' : ''}`;
+    $('pt-legend').innerHTML = `<span><i class="pt-sw is-patch"></i>Each patch in its color</span><span><i class="pt-sw is-err"></i>Conflict (striped, red edge)</span>`
+        + `<span><i class="pt-sw is-shared"></i>Same bytes (striped)</span><span><i class="pt-sw is-warn"></i>Checksum to fix</span><span><i class="pt-sw"></i>Game</span>${ext ? '<span><i class="pt-sw is-ext"></i>Extension</span>' : ''}`;
     setExportButtonBusy('pt-export', busy || !!v.blocked);
     const btn = document.getElementById('pt-export');
     if (btn) btn.title = v.blocked ?? 'Build the ROM with every patch that is on, in list order';
@@ -147,16 +153,18 @@ document.addEventListener('change', (e) => {
 // The list ↔ the map: a patch under the pointer outlines its cells.
 $('pt-patches').addEventListener('mouseover', (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('.pt-patch');
-    map.link(li && view ? view.patches.find((p) => p.id === li.dataset.id)?.runs ?? [] : []);
+    const p = li && view ? view.patches.find((x) => x.id === li.dataset.id) : undefined;
+    map.link(p && p.enabled ? p : null);
 });
-$('pt-patches').addEventListener('mouseleave', () => map.link([]));
+$('pt-patches').addEventListener('mouseleave', () => map.link(null));
 const canvas = $('pt-canvas');
 canvas.addEventListener('mousemove', (e) => {
     const h = map.hit(e);
     if (!h) return hud(null);
     const state = h.state & 7;
     const what = state === CELL.conflict ? 'conflict' : state === CELL.stale ? 'header checksum, to recompute' : state === CELL.checksum ? 'header checksum, fixed' : h.state & CELL.ext ? 'extension' : '';
-    hud(`${hex(h.from)}–${hex(h.to)}${h.bus !== null ? ` · ${bus(h.bus)}` : ''}${h.owners.length ? ` · ${h.owners.join(', ')}` : ''}${what ? ` · ${what}` : ''}`);
+    const coll = view?.collisions.find((c) => h.cell >= c.first && h.cell <= c.last);
+    hud(`${coll?.where ? coll.where + ' · ' : ''}${hex(h.from)}–${hex(h.to)}${h.bus !== null ? ` · ${bus(h.bus)}` : ''}${h.owners.length ? ` · ${h.owners.join(', ')}` : ''}${what ? ` · ${what}` : ''}`);
 });
 canvas.addEventListener('mouseleave', () => hud(null));
 canvas.addEventListener('click', (e) => {
@@ -183,6 +191,7 @@ $('pt-patches').addEventListener('dragend', () => { dragging = null; document.qu
 const isRow = (e: DragEvent) => !!dragging || !!e.dataTransfer?.types.includes(ROW_TYPE);
 document.addEventListener('dragover', (e) => {
     e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = isRow(e) ? 'move' : 'copy';
     if (isRow(e)) {
         document.querySelectorAll('.is-drop-target').forEach((n) => n.classList.remove('is-drop-target'));
         (e.target as HTMLElement).closest('.pt-patch')?.classList.add('is-drop-target');
@@ -199,7 +208,7 @@ document.addEventListener('drop', async (e) => {
     }
     const dt = e.dataTransfer;
     if (!dt) return;
-    const uris = (dt.getData('text/uri-list') || '').split(/\r?\n/).filter((l) => l && !l.startsWith('#'));
+    const uris = droppedUris(dt);
     if (uris.length) return post({ command: 'drop', uris });
     const files = await Promise.all([...dt.files].map(async (f) => {
         const bytes = new Uint8Array(await f.arrayBuffer());
@@ -207,9 +216,21 @@ document.addEventListener('drop', async (e) => {
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         return { name: f.name, data: btoa(bin) };
     }));
-    if (files.length) post({ command: 'dropFiles', files });
-    else toast('Nothing to add: hold Shift while dropping from the Explorer', 'info');
+    // Nothing readable came with the drop (VS Code keeps some drags to itself): the file dialog instead.
+    post(files.length ? { command: 'dropFiles', files } : { command: 'dropNothing' });
 });
+
+/** Every file a drag names, in the forms VS Code and the OS use: URI lists, the Explorer's resource and file lists. */
+function droppedUris(dt: DataTransfer): string[] {
+    const out = new Set<string>();
+    const lines = (t: string) => t.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+    for (const type of ['text/uri-list', 'application/vnd.code.uri-list']) for (const l of lines(dt.getData(type) || '')) out.add(l);
+    for (const type of ['resourceurls', 'codefiles']) {
+        try { for (const u of JSON.parse(dt.getData(type) || '[]') as string[]) out.add(u); } catch { /* not this form */ }
+    }
+    if (!out.size) for (const l of lines(dt.getData('text/plain') || '')) if (/^(file:\/\/|\/|[A-Za-z]:\\)/.test(l)) out.add(l);
+    return [...out];
+}
 
 bindExportButton('pt-export', (target) => {
     busy = true;

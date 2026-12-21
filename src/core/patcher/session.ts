@@ -10,6 +10,7 @@ import * as path from 'path';
 import { crc32 } from '../../platform/crc32';
 import { applyPatchFile, patchFormatOf } from '../../platform/patches';
 import type { PatchEntry, PatcherOptions } from './model';
+import { PALETTE_SIZE } from './cells';
 
 export interface AddResult { added: PatchEntry | null; message?: string }
 
@@ -58,7 +59,8 @@ export class PatcherSession {
         const crc = crc32(bytes);
         const twin = this.entries.find((e) => e.crc === crc && e.fileSize === bytes.length);
         if (twin) return { added: null, message: `${name} is already in the list${twin.name !== name ? ` as ${twin.name}` : ''} (same bytes)` };
-        const entry: PatchEntry = { id: `p${this.next++}`, name: this.uniqueName(name), path: filePath, format, crc, fileSize: bytes.length, enabled, applied: null };
+        const entry: PatchEntry = { id: `p${this.next++}`, name: this.uniqueName(name), path: filePath, format, crc, fileSize: bytes.length, enabled,
+            color: this.freeColor(), applied: null };
         this.raw.set(entry.id, bytes);
         this.apply(entry);
         this.entries.push(entry);
@@ -86,6 +88,11 @@ export class PatcherSession {
     /** What to remember between sessions: files with a path, in order, on or off. */
     remembered(): Array<{ path: string; enabled: boolean }> {
         return this.entries.filter((e) => e.path).map((e) => ({ path: e.path!, enabled: e.enabled }));
+    }
+
+    /** The first palette color no listed patch has (the page has PALETTE_SIZE; past that they repeat). */
+    private freeColor(): number {
+        for (let c = 0; ; c++) if (!this.entries.some((e) => e.color === c)) return c % PALETTE_SIZE;
     }
 
     private uniqueName(name: string): string {

@@ -16,6 +16,8 @@ import { onDidChangeRoms } from '../roms/host';
 import { exportTargetOf } from '../webview/ui/export-button';
 import { buildMerged, patcherView } from './model';
 import { PatcherSession } from './session';
+import { annotatorFor } from './annotate';
+import type { RegionIndex } from './annotate';
 
 const PAGE = path.join(sourceDir(__dirname), 'webview');
 const UI = path.join(sourceDir(__dirname), '..', 'webview', 'ui');
@@ -26,12 +28,15 @@ type Msg = { command: string; id?: string; index?: number; key?: string; on?: bo
 
 let panel: vscode.WebviewPanel | null = null;
 
-function selectedClean(): { rom: Uint8Array | null; name: string; path: string | null } {
+/** The selected ROM, its file, and the game's names for its regions (built once per ROM: the catalogue is not free). */
+function selectedClean(): { rom: Uint8Array | null; name: string; path: string | null; index: RegionIndex | null } {
     const entry = lib.selectedRom();
-    if (!entry) return { rom: null, name: '', path: null };
+    const none = { rom: null, name: '', path: null, index: null };
+    if (!entry) return none;
     try {
-        return { rom: lib.stripCopierHeader(new Uint8Array(fs.readFileSync(entry.path))), name: path.basename(entry.path), path: entry.path };
-    } catch { return { rom: null, name: '', path: null }; }
+        const rom = lib.stripCopierHeader(new Uint8Array(fs.readFileSync(entry.path)));
+        return { rom, name: path.basename(entry.path), path: entry.path, index: annotatorFor(entry.game, rom) };
+    } catch { return none; }
 }
 
 function html(webview: vscode.Webview): string {
@@ -49,7 +54,7 @@ function openPatcher(context: vscode.ExtensionContext): void {
     if (panel) { panel.reveal(); return; }
     const clean = selectedClean();
     const s = new PatcherSession(clean.rom);
-    let romName = clean.name, romPath = clean.path;
+    let romName = clean.name, romPath = clean.path, index = clean.index;
     for (const f of context.globalState.get<Array<{ path: string; enabled: boolean }>>(REMEMBER, [])) {
         try { s.add(path.basename(f.path), new Uint8Array(fs.readFileSync(f.path)), f.path, f.enabled); } catch { /* moved or deleted: dropped */ }
     }
@@ -61,7 +66,7 @@ function openPatcher(context: vscode.ExtensionContext): void {
     const post = (m: object) => void created.webview.postMessage(m);
     const toast = (text: string, kind: 'ok' | 'err' | 'info' = 'info') => post({ command: 'toast', text, kind });
     const push = () => {
-        post({ command: 'state', view: patcherView(s.rom, romName, s.entries, s.options) });
+        post({ command: 'state', view: patcherView(s.rom, romName, s.entries, s.options, index) });
         void context.globalState.update(REMEMBER, s.remembered());
     };
     const addFile = (name: string, bytes: Uint8Array, file: string | null) => {
@@ -71,7 +76,7 @@ function openPatcher(context: vscode.ExtensionContext): void {
     const subs: vscode.Disposable[] = [];
     subs.push(onDidChangeRoms(() => {
         const next = selectedClean();
-        romName = next.name; romPath = next.path;
+        romName = next.name; romPath = next.path; index = next.index;
         s.setRom(next.rom);
         push();
     }));
@@ -79,7 +84,8 @@ function openPatcher(context: vscode.ExtensionContext): void {
         try {
             switch (msg.command) {
                 case 'ready': return push();
-                case 'add': {
+                // A drop that carried nothing readable: the file dialog instead.
+                case 'add': case 'dropNothing': {
                     const picked = await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Add Patch',
                         filters: { 'Patches': ['ips', 'bps', 'asm', 'asar', 'sfc', 'smc', 'bin', 'rom'] } });
                     for (const u of picked ?? []) addFile(path.basename(u.fsPath), new Uint8Array(fs.readFileSync(u.fsPath)), u.fsPath);
@@ -87,7 +93,8 @@ function openPatcher(context: vscode.ExtensionContext): void {
                 }
                 case 'drop':
                     for (const u of msg.uris ?? []) {
-                        const file = vscode.Uri.parse(u).fsPath;
+                        // A URI (file://…) from the Explorer or the OS, or a plain path (VS Code's codefiles list).
+                        const file = /^([a-z][\w+.-]+:)\/\//i.test(u) ? vscode.Uri.parse(u).fsPath : u;
                         try { addFile(path.basename(file), new Uint8Array(fs.readFileSync(file)), file); } catch { toast(`Cannot read ${path.basename(file)}`, 'err'); }
                     }
                     return push();

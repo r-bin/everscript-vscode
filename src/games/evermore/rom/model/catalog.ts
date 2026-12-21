@@ -50,14 +50,24 @@ function roomRegions(rom: Uint8Array, R: Claim, rooms: Map<number, { name?: stri
     return worldsOfGraphic;
 }
 
+const STRING_KEYS = 0x11D000, STRING_COUNT = 3002;
+
+/** Every string key: its number, the file offset of its string, and whether it is compressed (bit 23). */
+export function stringKeys(rom: Uint8Array): { id: number; off: number; comp: boolean }[] {
+    const keys: { id: number; off: number; comp: boolean }[] = [];
+    for (let i = 0; i < STRING_COUNT; i++) {
+        const o = STRING_KEYS + i * 3, v = rom[o] | rom[o + 1] << 8 | rom[o + 2] << 16, p = v & 0x7FFFFF;
+        keys.push({ id: i, off: ((p >> 15) << 16) | (p & 0x7FFF), comp: !!(v & 0x800000) });
+    }
+    return keys;
+}
+
 function textRegions(rom: Uint8Array, R: Claim): void {
-    const KEYS = 0x11D000, COUNT = 3002;
+    const KEYS = STRING_KEYS, COUNT = STRING_COUNT;
     const r24 = (o: number): number => rom[o] | rom[o + 1] << 8 | rom[o + 2] << 16;
     R(KEYS, KEYS + COUNT * 3, '📋', 'String key table', `${COUNT} × 3 bytes: \`(bank<<15)|(addr&$7FFF)\` from \`$C0:0000\`, bit 23 = compressed`);
     const byBank = new Map<number, { off: number; comp: boolean }[]>();
-    for (let i = 0; i < COUNT; i++) {
-        const v = r24(KEYS + i * 3), p = v & 0x7FFFFF;
-        const k = { off: ((p >> 15) << 16) | (p & 0x7FFF), comp: !!(v & 0x800000) };
+    for (const k of stringKeys(rom)) {
         const list = byBank.get(k.off >> 16) ?? [];
         list.push(k);
         byBank.set(k.off >> 16, list);

@@ -104,6 +104,20 @@ Square USA left a complete debug ring menu inside the retail ROM but blocked pla
    - Unlocks all alchemy formulas and sets levels to Level 9:99 (`$7E2F52..$7E2FD7`).
    - Grants all charms (`$7E2261`) and 99 of all trade goods (`$7E2517`).
 
+### Combining it with an Everscript build (Patcher, 2026-12-21)
+Measured with the Patcher (`src/core/patcher/`) on the US ROM, Debug Menu v1.3 against an Everscript
+`everscript.combined.ips`:
+- v1.3 grows the ROM to 4 MB with `$00` RLE records over all of `$F0:0000-$FF:FFFF`; its own code is 688 bytes,
+  at `$FE:xxxx`, reached by 3 `JSL` hooks in bank `$CE` (the debug ring code).
+- The Everscript build also puts code at `$FE:0000`; Autocorrect moves it a bank up (`$FF`), cleanly.
+- Left in the game's own bytes, so not autocorrectable: both rewrite text at `$C4:6695-$C4:669F`, and both hook
+  `$CE:A439` with a `JSL` to different targets. The build also writes the same hook bytes as v1.3 at
+  `$CE:9A86-$CE:9A8B` and `$CE:A3EA` (it carries part of the debug menu): after its code moves to `$FF`, its
+  copy of the `$CE:9A89` hook points there and becomes a conflict. Combining them needs a hand merge.
+- `$C4:60AB-$C4:7737` (5.7 KB) is plain ASCII text with `$00` separators that the string key table (banks
+  `$C0-$C3`) does not point into: menu/debug text read by code. The Patcher's Evermore annotator calls it
+  "Text outside the string table" (found by scanning for long printable runs no catalogued region covers).
+
 ---
 
 ## 5. Everscript Internal ASM Patches & Hooks

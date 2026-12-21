@@ -24,6 +24,8 @@ import { readLibrary } from '../../platform/cdl/library-read';
 import * as emulatorHost from './emulator/host';
 import { exportRoomMaps } from './rooms/export-maps';
 import { registerBuildAndRun } from './language/build-and-run';
+import { registerPatchAnnotator } from '../../core/patcher/annotate';
+import { evermorePatchAnnotator } from './rom/patch-regions';
 
 // ── Activation ────────────────────────────────────────────────────────────────
 
@@ -50,6 +52,8 @@ async function syncDerivedSettingsFromRepoPath() {
 }
 
 function activate(context: vscode.ExtensionContext): void {
+    // The Patcher names what a patch changes in Evermore (strings by number, rooms, scripts, …).
+    registerPatchAnnotator('evermore', evermorePatchAnnotator);
     radar.context = context;
     const idx = lp.loadIndex(context.extensionPath);
 

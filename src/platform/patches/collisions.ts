@@ -53,7 +53,8 @@ export function ownership(clean: Uint8Array, p: AppliedPatch, size: number): Uin
     const changes = (i: number) => (i < clean.length ? p.image[i] !== clean[i] : i < p.image.length && p.image[i] !== GROW_FILL);
     if (p.writes) {
         for (const [start, end] of p.writes) {
-            for (let i = start; i < Math.min(end, size); i++) own[i] = changes(i) ? 1 : 2;
+            // Past the clean end there is no clean value to write back: a record's fill there (growing the ROM) is not the patch's.
+            for (let i = start; i < Math.min(end, size); i++) own[i] = changes(i) ? 1 : i < clean.length ? 2 : 0;
         }
     } else {
         for (let i = 0; i < Math.min(p.image.length, size); i++) if (changes(i)) own[i] = 1;

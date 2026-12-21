@@ -17,6 +17,7 @@ Reference: the everscript wiki's ROM map (`wiki/rom/Rom-Map.md`), whose §4 this
 |---|---|
 | `index.js` | Public API: `buildRomModel`, `handlesRomMessage` / `handleRomMessage`, `buildRomTabHtml` |
 | `build.js` | ROM bytes (+ CDL, room names) → model. Pure |
+| `patch-regions.ts` | The Patcher's annotator (`src/core/patcher/annotate.ts`): the catalogue in plain kinds, strings by key number, loose ASCII text; registered by `extension.ts` |
 | `host.js` | The webview's `romMapRequest` / `romReaders`, and the WRAM view's `wramCdlRequest` (access flags + word starts from the CDL library); caches one model per ROM hash. No `vscode` |
 | `render-rom-tab.ts` | The pane scaffold; content arrives by message |
 | `model/catalog.ts` | Fixed-place content: header, rooms, palettes, strings, scripts, entities, alchemy |

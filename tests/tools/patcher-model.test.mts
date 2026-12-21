@@ -11,6 +11,7 @@ const { ipsDiff, readHeader } = require('../../dist/platform') as typeof import(
 const { patcherView, buildMerged } = require('../../dist/core/patcher/model') as typeof import('../../src/core/patcher/model.ts');
 const { CELL, CELLS_PER_ROW } = require('../../dist/core/patcher/cells') as typeof import('../../src/core/patcher/cells.ts');
 const { PatcherSession } = require('../../dist/core/patcher/session') as typeof import('../../src/core/patcher/session.ts');
+const { RegionIndex } = require('../../dist/core/patcher/annotate') as typeof import('../../src/core/patcher/annotate.ts');
 
 // A 1.5 MB HiROM with a header at $FFC0, so the map, the MB and the checksum cell are known.
 const clean = new Uint8Array(0x180000);
@@ -91,6 +92,42 @@ s.move(c2.id, 0);
 assert.deepStrictEqual(s.entries.map((e) => e.name), ['c2.ips', 'a.ips', 'c1.ips']);
 v = patcherView(clean, 'test.sfc', s.entries, s.options);
 assert.strictEqual(v.patches.find((p) => p.id === c1.id)!.moves.length, 1);
+
+// Colors: each listed patch its own; hooks: c1's JSL at $2000 lands in its code past the end.
+assert.strictEqual(new Set(s.entries.map((e) => e.color)).size, s.entries.length, 'every patch its own color');
+s.options = { ...s.options, autocorrect: false };
+v = patcherView(clean, 'test.sfc', s.entries, s.options);
+const c1Row = v.patches.find((p) => p.id === c1.id)!;
+assert.deepStrictEqual(c1Row.hooks.map((h) => [h.op, h.at, h.target, h.broken]), [['JSL', 0x2000, 0x180000, false]], 'a JSL into the extension is a hook');
+assert.strictEqual(v.own1[extCell] - 1, s.entries.find((e) => e.id === c2.id)!.color, 'a cell takes its first patch\'s color');
+assert.ok(v.own2[extCell] > 0, 'a clashing cell carries the second color too');
+
+// A hook into extension memory nobody fills: broken.
+const lone = new PatcherSession(clean);
+lone.add('lone.ips', ips([[0x3000, [0x5c, 0x00, 0x10, 0xd8]]], 0x2000), null);
+const loneRow = patcherView(clean, 'test.sfc', lone.entries, lone.options).patches[0];
+assert.deepStrictEqual(loneRow.hooks.map((h) => [h.op, h.broken]), [['JML', true]], 'a jump into empty space is broken');
+
+// Fill past the end (an IPS growing the ROM with $00 records) is not the patch's: no clash with another's code there.
+const fill = new PatcherSession(clean);
+fill.add('grow.ips', ips([[0x4000, [flip(0x4000)]]], 0x80000), null);
+fill.add('code.ips', ips([[0x180000, [0xea, 0xea, 0x6b]]], 0x100), null);
+v = patcherView(clean, 'test.sfc', fill.entries, fill.options);
+assert.strictEqual(v.counts.conflict + v.counts.revert, 0, 'growth fill past the end does not clash');
+assert.strictEqual(v.patches[0].bytes, 1, 'growth fill is not counted as written');
+
+// What a patch changes, named by the game's annotator; collisions say where.
+const index = new RegionIndex({
+    regions: [{ s: 0x1000, e: 0x2000, kind: 'Strings', name: 'Strings' }, { s: 0, e: 0x10000, kind: 'Tables', name: 'Big table' }],
+    detail: (o, r) => (r.kind === 'Strings' ? `String #${o >> 4}` : null),
+}, clean.length);
+const named = new PatcherSession(clean);
+named.add('x.ips', ips([[0x1000, [flip(0x1000)]], [0x5000, [flip(0x5000)]]]), null);
+named.add('y.ips', ips([[0x1000, [flip(0x1000) ^ 1]]]), null);
+v = patcherView(clean, 'test.sfc', named.entries, named.options, index);
+assert.deepStrictEqual(v.patches[0].touches.map((t) => [t.kind, t.bytes, t.items]), [['Strings', 1, ['String #256']], ['Tables', 1, ['Big table']]],
+    'the smaller region wins, a string is named by its detail');
+assert.strictEqual(v.collisions[0].where, 'String #256 · Strings');
 
 // No ROM: rows without bytes, export blocked.
 s.setRom(null);

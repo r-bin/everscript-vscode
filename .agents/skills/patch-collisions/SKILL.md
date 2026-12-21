@@ -33,7 +33,10 @@ npm run patch:collisions -- <rom> <patch>... [--same] [--json] [--asar <bin>] [-
 - Needs `dist/` (`npm run build:ts`; `npm test` builds it).
 
 In VS Code: **Everscript: Open Patcher** (`src/core/patcher/`) shows the same over a ROM map, drop files in,
-toggle, reorder, Autocorrect, Fix Checksum, export.
+toggle, reorder, Autocorrect, Fix Checksum, export. Each patch has its own color; hovering one draws its hooks
+(JSL/JML from the game into the extension; dashed red: into bytes no patch fills). A game's annotator
+(`registerPatchAnnotator`, Evermore: `src/games/evermore/rom/patch-regions.ts`) names what each patch changes
+(strings by key number, rooms, scripts, tables) and where each collision is.
 
 Code: `src/platform/patches/` (`collisions.ts` the comparison and merge, `relocate.ts` autocorrect, `files.ts`
 reading patch files and the merged checksum), CLI `tools/patch-collisions/patch-collisions.mts`, BPS reader `src/platform/bps.ts`, checksum `writeChecksum` in
@@ -82,8 +85,10 @@ own bytes never move (the game reaches them by addresses nobody rewrites); clash
   apply them in one Asar run instead and check the result with the next trap in mind.
 - **Built ROMs carry their own collisions.** A built `.sfc` owns every byte it differs in, its
   checksum and size byte included; compare builds of the same base ROM only.
-- **Bytes past the clean ROM's end** count when they are not `$00` (the fill Asar and IPS growth use).
-  A patch that grows the ROM with another fill owns all of it: read the run before calling it a clash.
+- **Bytes past the clean ROM's end** count when they are not `$00` (the fill Asar and IPS growth use),
+  also inside IPS records: an RLE record of `$00` that grows the ROM (Debug Menu v1.3 fills all of the 4th MB) is
+  not the patch's (before v0.594.0 it was, and clashed as REVERT with everything there). A patch that grows the
+  ROM with another fill owns all of it: read the run before calling it a clash.
 - **A byte nobody shares can still clash.** The tool sees bytes, not meaning: a hook that jumps into
   code another patch changes, or two patches using the same free WRAM, do not show. For WRAM, see
   `memory-map`; for hooks, read each patch's `org`s next to the other's writes.
