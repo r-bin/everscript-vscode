@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { crc32 } from '../../platform/crc32';
-import { applyPatchFile, patchFormatOf } from '../../platform/patches';
+import { applyPatchFile, patchFormatOf, withoutGrowthFill } from '../../platform/patches';
 import type { PatchEntry, PatcherOptions } from './model';
 import { PALETTE_SIZE } from './cells';
 
@@ -38,6 +38,9 @@ function assemble(clean: Uint8Array, file: string): Uint8Array {
 export class PatcherSession {
     entries: PatchEntry[] = [];
     options: PatcherOptions = { autocorrect: false, fixChecksum: true };
+    /** When soloing a single patch, its id and the previous enabled states so clicking Solo again restores them. */
+    soloId: string | null = null;
+    private soloRestore: Map<string, boolean> | null = null;
     /** Each entry's file bytes (Asar sources are read again from their path). */
     private raw = new Map<string, Uint8Array>();
     private next = 1;
@@ -59,6 +62,7 @@ export class PatcherSession {
         const crc = crc32(bytes);
         const twin = this.entries.find((e) => e.crc === crc && e.fileSize === bytes.length);
         if (twin) return { added: null, message: `${name} is already in the list${twin.name !== name ? ` as ${twin.name}` : ''} (same bytes)` };
+        this.clearSolo();
         const entry: PatchEntry = { id: `p${this.next++}`, name: this.uniqueName(name), path: filePath, format, crc, fileSize: bytes.length, enabled,
             color: this.freeColor(), applied: null };
         this.raw.set(entry.id, bytes);
@@ -69,12 +73,76 @@ export class PatcherSession {
 
     toggle(id: string, on?: boolean): void {
         const e = this.entries.find((x) => x.id === id);
-        if (e) e.enabled = on ?? !e.enabled;
+        if (!e) return;
+        this.clearSolo();
+        e.enabled = on ?? !e.enabled;
+    }
+
+    /** Turns on only `id` (saving the prior states), or restores the prior states when `id` is already soloed. */
+    solo(id: string): void {
+        const target = this.entries.find((x) => x.id === id);
+        if (!target || target.error) return;
+        if (this.soloId === id && this.soloRestore) {
+            for (const e of this.entries) {
+                const prev = this.soloRestore.get(e.id);
+                if (prev !== undefined && !e.error) e.enabled = prev;
+            }
+            this.clearSolo();
+            return;
+        }
+        const snap = new Map<string, boolean>();
+        for (const e of this.entries) snap.set(e.id, e.enabled);
+        this.soloRestore = snap;
+        this.soloId = id;
+        for (const e of this.entries) {
+            if (!e.error) e.enabled = e.id === id;
+        }
+    }
+
+    setAllEnabled(on: boolean): void {
+        this.clearSolo();
+        for (const e of this.entries) if (!e.error) e.enabled = on;
     }
 
     remove(id: string): void {
+        this.clearSolo();
         this.entries = this.entries.filter((e) => e.id !== id);
         this.raw.delete(id);
+    }
+
+    clear(): void {
+        this.clearSolo();
+        this.entries = [];
+        this.raw.clear();
+    }
+
+    /** Re-reads files with a disk path (one entry when `id` is given, or all) and re-applies them. */
+    reload(id?: string): { reloaded: number; errors: string[] } {
+        const targets = id ? this.entries.filter((e) => e.id === id) : this.entries.filter((e) => !!e.path);
+        let reloaded = 0;
+        const errors: string[] = [];
+        for (const e of targets) {
+            if (!e.path) continue;
+            try {
+                const bytes = new Uint8Array(fs.readFileSync(e.path));
+                this.raw.set(e.id, bytes);
+                e.crc = crc32(bytes);
+                e.fileSize = bytes.length;
+                this.apply(e);
+                reloaded++;
+                if (e.error) errors.push(`${e.name}: ${e.error}`);
+            } catch (err) {
+                e.applied = null;
+                e.error = `cannot read file: ${(err as Error).message}`;
+                errors.push(`${e.name}: ${e.error}`);
+            }
+        }
+        return { reloaded, errors };
+    }
+
+    private clearSolo(): void {
+        this.soloId = null;
+        this.soloRestore = null;
     }
 
     /** Moves an entry to `index` in the list: order decides which patch stays put (Autocorrect) and which wins (merge). */
@@ -108,7 +176,7 @@ export class PatcherSession {
         try {
             if (e.format === 'asar' && !e.path) throw new Error('an Asar source needs its folder: add it from VS Code or with Add Patch…');
             e.applied = e.format === 'asar'
-                ? { name: e.name, image: assemble(this.clean, e.path!), writes: null }
+                ? withoutGrowthFill(this.clean, { name: e.name, image: assemble(this.clean, e.path!), writes: null })
                 : applyPatchFile(this.clean, e.name, this.raw.get(e.id)!, e.format);
         } catch (err) {
             e.applied = null;

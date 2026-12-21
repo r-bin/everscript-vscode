@@ -116,39 +116,60 @@ window.dispatchEvent(new MessageEvent('message', { data: { command: 'state', sta
 </script></body></html>`;
 }
 
-/** The Patcher page (src/core/patcher) with a view from its model: none (No ROM), or a synthetic 3 MB HiROM with two
- *  clashing patches, one switched off and code past the end (no game bytes). */
-function buildPatcherHtml(theme: 'dark' | 'light', withRom: boolean): string {
+/** The Patcher page (src/core/patcher) with a view from its model: none (No ROM), or a synthetic 3 MB HiROM with
+ *  regions, hooks, clashing patches (game + extension), one switched off and code past the end (no game bytes). */
+function buildPatcherHtml(theme: 'dark' | 'light', withRom: boolean, openInspector = false): string {
     const css = ['src/core/webview/ui/tokens.css', 'src/core/webview/ui/export-button.css', 'src/core/patcher/webview/patcher.css']
         .map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
     const js = readFileSync(join(ROOT, 'dist/webview/patcher.js'), 'utf8');
     const { patcherView } = require(join(ROOT, 'dist/core/patcher/model.js'));
+    const { inspectCell } = require(join(ROOT, 'dist/core/patcher/inspect.js'));
     const { PatcherSession } = require(join(ROOT, 'dist/core/patcher/session.js'));
+    const { RegionIndex } = require(join(ROOT, 'dist/core/patcher/annotate.js'));
     const { ipsDiff } = require(join(ROOT, 'dist/platform'));
     let view;
+    let initInspection = null;
     if (withRom) {
         const clean = new Uint8Array(0x300000);
         for (let i = 0; i < clean.length; i++) clean[i] = (i * 7 + (i >> 9)) & 0xff;
         clean.set([...'SYNTHETIC ROM'].map((c) => c.charCodeAt(0)), 0xffc0);
         clean[0xffd5] = 0x21; clean[0xffd7] = 0x0c; clean.set([0x34, 0x12, 0xcb, 0xed], 0xffdc);
-        const ips = (writes: Array<[number, number]>, grow = 0) => {
+        const ips = (writes: Array<[number, number, number[]?]>, grow = 0, tag = 0x5a) => {
             const t = new Uint8Array(clean.length + grow); t.set(clean);
-            for (const [at, n] of writes) for (let k = 0; k < n; k++) t[at + k] = (clean[at + k] ^ 0x5a ^ grow) & 0xff;
+            for (const [at, n, raw] of writes) {
+                if (raw) t.set(raw, at);
+                else for (let k = 0; k < n; k++) t[at + k] = (clean[at + k] ^ tag) & 0xff;
+            }
             return ipsDiff(clean, t);
         };
+        const idx = new RegionIndex({
+            regions: [
+                { s: 0x00000, e: 0x10000, kind: 'Header', name: 'Header & vectors' },
+                { s: 0x10000, e: 0x60000, kind: 'Strings', name: 'Dialogue strings' },
+                { s: 0x60000, e: 0x100000, kind: 'Scripts', name: 'Event scripts' },
+                { s: 0x100000, e: 0x200000, kind: 'Maps', name: 'Overworld maps' },
+            ],
+            detail: (o: number, r: { kind: string }) => (r.kind === 'Strings' ? `String #${(o - 0x10000) >> 4}` : null),
+        }, clean.length);
         const s = new PatcherSession(clean);
-        s.add('widescreen-hud.ips', ips([[0x12000, 40], [0x300000, 0x2400]], 0x4000), '/patches/widescreen-hud.ips');
-        s.add('faster-menus.bps.ips', ips([[0x12010, 8], [0x84000, 300], [0x300800, 0x800]], 0x1000), '/patches/faster-menus.ips');
-        const off = s.add('debug-text.ips', ips([[0x1c0000, 3000]]), '/patches/debug-text.ips').added;
+        s.add('widescreen-hud.ips', ips([[0x12000, 12], [0x02000, 4, [0x22, 0x00, 0x00, 0xf0]], [0x300000, 0x2400]], 0x4000, 0x5a), '/patches/widescreen-hud.ips');
+        s.add('faster-menus.bps.ips', ips([[0x12004, 6], [0x84000, 300], [0x300800, 0x800]], 0x1000, 0x3c), '/patches/faster-menus.ips');
+        const off = s.add('debug-text.ips', ips([[0x1c0000, 3000]], 0, 0x77), '/patches/debug-text.ips').added;
         s.toggle(off.id, false);
-        view = patcherView(clean, 'synthetic.sfc', s.entries, s.options);
+        view = patcherView(clean, 'synthetic.sfc', s.entries, s.options, idx, s.soloId);
+        if (openInspector && view.collisions.length) {
+            initInspection = inspectCell(clean, s.entries, s.options, view.collisions[0].first, idx);
+        }
     } else view = patcherView(null, '', [], { autocorrect: false, fixChecksum: true });
     const cls = theme === 'dark' ? 'vscode-dark' : 'vscode-light';
+    const postInsp = initInspection
+        ? `document.querySelector('[data-coll="0"]')?.click(); window.dispatchEvent(new MessageEvent('message', { data: { command: 'inspected', inspection: ${JSON.stringify(initInspection)}, focusAt: ${view.collisions[0].at} } }));`
+        : '';
     return `<!doctype html><html><head><meta charset="utf-8"><style>${VS_THEMES[theme]}\n${css}</style></head>
 <body class="${cls}"><main id="app" class="pt-app"></main>
 <script>window.acquireVsCodeApi = function () { return { postMessage: function () {}, getState: function () { return null; }, setState: function () {} }; };</script>
 <script>${js}</script>
-<script>window.dispatchEvent(new MessageEvent('message', { data: { command: 'state', view: ${JSON.stringify(view)} } }));</script>
+<script>window.dispatchEvent(new MessageEvent('message', { data: { command: 'state', view: ${JSON.stringify(view)} } })); ${postInsp}</script>
 </body></html>`;
 }
 
@@ -221,12 +242,12 @@ async function main(): Promise<void> {
                 await page.screenshot({ path: join(outDir, `roms-${theme}-norom.png`) });
                 await page.close();
             }
-            for (const withRom of wantPatcher ? [false, true] : []) {
+            for (const mode of wantPatcher ? ['norom', 'synthetic', 'inspector'] as const : []) {
                 const page = await ctx.newPage();
                 page.on('pageerror', (err: Error) => errors.push(`[${theme}/patcher] ${err.message}`));
-                await page.setContent(buildPatcherHtml(theme, withRom), { waitUntil: 'load' });
+                await page.setContent(buildPatcherHtml(theme, mode !== 'norom', mode === 'inspector'), { waitUntil: 'load' });
                 await page.waitForTimeout(150);
-                await page.screenshot({ path: join(outDir, `patcher-${theme}-${withRom ? 'synthetic' : 'norom'}.png`) });
+                await page.screenshot({ path: join(outDir, `patcher-${theme}-${mode}.png`) });
                 await page.close();
             }
         }

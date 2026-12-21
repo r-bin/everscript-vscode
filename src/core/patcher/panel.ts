@@ -14,7 +14,9 @@ import { pageBundlePath } from '../webview/page-bundle';
 import { exportBuiltRom } from '../roms/export';
 import { onDidChangeRoms } from '../roms/host';
 import { exportTargetOf } from '../webview/ui/export-button';
-import { buildMerged, patcherView } from './model';
+import { buildMerged, effectivePatches, patcherView } from './model';
+import type { PatcherOptions } from './model';
+import { inspectCell } from './inspect';
 import { PatcherSession } from './session';
 import { annotatorFor } from './annotate';
 import type { RegionIndex } from './annotate';
@@ -22,8 +24,9 @@ import type { RegionIndex } from './annotate';
 const PAGE = path.join(sourceDir(__dirname), 'webview');
 const UI = path.join(sourceDir(__dirname), '..', 'webview', 'ui');
 const REMEMBER = 'everscript.patcher.files';
+const REMEMBER_OPTS = 'everscript.patcher.options';
 
-type Msg = { command: string; id?: string; index?: number; key?: string; on?: boolean; uris?: string[];
+type Msg = { command: string; id?: string; index?: number; key?: string; on?: boolean; cell?: number; focusAt?: number | null; uris?: string[];
     files?: Array<{ name: string; data: string }>; target?: string };
 
 let panel: vscode.WebviewPanel | null = null;
@@ -54,6 +57,13 @@ function openPatcher(context: vscode.ExtensionContext): void {
     if (panel) { panel.reveal(); return; }
     const clean = selectedClean();
     const s = new PatcherSession(clean.rom);
+    const savedOpts = context.globalState.get<Partial<PatcherOptions>>(REMEMBER_OPTS);
+    if (savedOpts) {
+        s.options = {
+            autocorrect: !!savedOpts.autocorrect,
+            fixChecksum: savedOpts.fixChecksum !== undefined ? !!savedOpts.fixChecksum : true,
+        };
+    }
     let romName = clean.name, romPath = clean.path, index = clean.index;
     for (const f of context.globalState.get<Array<{ path: string; enabled: boolean }>>(REMEMBER, [])) {
         try { s.add(path.basename(f.path), new Uint8Array(fs.readFileSync(f.path)), f.path, f.enabled); } catch { /* moved or deleted: dropped */ }
@@ -66,8 +76,9 @@ function openPatcher(context: vscode.ExtensionContext): void {
     const post = (m: object) => void created.webview.postMessage(m);
     const toast = (text: string, kind: 'ok' | 'err' | 'info' = 'info') => post({ command: 'toast', text, kind });
     const push = () => {
-        post({ command: 'state', view: patcherView(s.rom, romName, s.entries, s.options, index) });
+        post({ command: 'state', view: patcherView(s.rom, romName, s.entries, s.options, index, s.soloId) });
         void context.globalState.update(REMEMBER, s.remembered());
+        void context.globalState.update(REMEMBER_OPTS, s.options);
     };
     const addFile = (name: string, bytes: Uint8Array, file: string | null) => {
         const r = s.add(name, bytes, file);
@@ -102,6 +113,41 @@ function openPatcher(context: vscode.ExtensionContext): void {
                     for (const f of msg.files ?? []) addFile(f.name, new Uint8Array(Buffer.from(f.data, 'base64')), null);
                     return push();
                 case 'toggle': s.toggle(msg.id ?? '', msg.on); return push();
+                case 'solo': s.solo(msg.id ?? ''); return push();
+                case 'setAll': s.setAllEnabled(!!msg.on); return push();
+                case 'clear': s.clear(); toast('Cleared patch list', 'info'); return push();
+                case 'reload': {
+                    const res = s.reload(msg.id);
+                    if (res.errors.length) toast(res.errors[0], 'err');
+                    else if (res.reloaded) toast(`Reloaded ${res.reloaded} patch${res.reloaded === 1 ? '' : 'es'}`, 'ok');
+                    else toast('No disk-backed patches to reload', 'info');
+                    return push();
+                }
+                case 'inspect': {
+                    const inspection = s.rom && typeof msg.cell === 'number'
+                        ? inspectCell(s.rom, s.entries, s.options, msg.cell, index)
+                        : null;
+                    return post({ command: 'inspected', inspection, focusAt: msg.focusAt ?? null });
+                }
+                case 'exportMoved': {
+                    if (!s.rom) throw new Error('No ROM selected: Switch ROM first');
+                    const entry = s.entries.find((e) => e.id === msg.id);
+                    if (!entry) return;
+                    const eff = effectivePatches(s.rom, s.entries, s.options);
+                    const movedIdx = eff.on.findIndex((e) => e.id === entry.id);
+                    if (movedIdx < 0) return;
+                    const stem = path.basename(entry.name, path.extname(entry.name)) + '.moved';
+                    const file = exportBuiltRom({
+                        rom: eff.patches[movedIdx].image,
+                        base: s.rom,
+                        basePath: romPath,
+                        name: stem,
+                        target: 'ips',
+                        storageDir: context.globalStorageUri?.fsPath,
+                    });
+                    toast(`Wrote ${path.basename(file)}`, 'ok');
+                    return;
+                }
                 case 'remove': s.remove(msg.id ?? ''); return push();
                 case 'move': s.move(msg.id ?? '', msg.index ?? 0); return push();
                 case 'option':

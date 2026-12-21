@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { ipsDiff, readHeader } = require('../../dist/platform') as typeof import('../../src/platform/index.ts');
 const { patcherView, buildMerged } = require('../../dist/core/patcher/model') as typeof import('../../src/core/patcher/model.ts');
+const { inspectCell } = require('../../dist/core/patcher/inspect') as typeof import('../../src/core/patcher/inspect.ts');
 const { CELL, CELLS_PER_ROW } = require('../../dist/core/patcher/cells') as typeof import('../../src/core/patcher/cells.ts');
 const { PatcherSession } = require('../../dist/core/patcher/session') as typeof import('../../src/core/patcher/session.ts');
 const { RegionIndex } = require('../../dist/core/patcher/annotate') as typeof import('../../src/core/patcher/annotate.ts');
@@ -131,6 +132,53 @@ v = patcherView(clean, 'test.sfc', named.entries, named.options, index);
 assert.deepStrictEqual(v.patches[0].touches.map((t) => [t.kind, t.bytes, t.items]), [['Strings', 1, ['String #256']], ['Tables', 1, ['Big table']]],
     'the smaller region wins, a string is named by its detail');
 assert.strictEqual(v.collisions[0].where, 'String #256 · Strings');
+assert.strictEqual(v.counts.gameConflicts, 1);
+assert.strictEqual(v.counts.extConflicts, 0);
+assert.strictEqual(v.collisions[0].isExt, false);
+assert.strictEqual(v.collisions[0].patches[0].order, 1);
+assert.strictEqual(v.collisions[0].patches[0].color, named.entries[0].color);
+assert.ok(v.cellRegion.length > 0 && v.regionKinds.includes('Strings'), 'RLE cell regions populated');
+assert.strictEqual(v.checksumCell, (0xffdc / v.layout.cellBytes) | 0, 'checksumCell exposed separately');
+
+// inspectCell: returns clean vs patch bytes, conflict kind, region name, and hooks.
+const insp = inspectCell(clean, named.entries, named.options, v.collisions[0].first, index)!;
+assert.ok(insp);
+assert.strictEqual(insp.regionKind, 'Strings');
+assert.strictEqual(insp.runs.length, 1);
+assert.strictEqual(insp.runs[0].kind, 'conflict');
+assert.strictEqual(insp.runs[0].clean.length, 1);
+assert.strictEqual(insp.runs[0].patches.length, 2);
+assert.strictEqual(insp.runs[0].where, 'String #256 · Strings');
+
+// Solo, setAllEnabled, clear, and Autocorrect rewriteList.
+const soloSess = new PatcherSession(clean);
+const s1 = soloSess.add('s1.ips', code(0, [0xea, 0xea, 0x6b]), null).added!;
+const s2 = soloSess.add('s2.ips', code(0x10, [0xa9, 0x01, 0x6b]), null).added!;
+const s3 = soloSess.add('s3.ips', ips([[0x5000, [flip(0x5000)]]]), null).added!;
+soloSess.toggle(s3.id, false);
+soloSess.solo(s2.id);
+assert.strictEqual(soloSess.soloId, s2.id);
+assert.deepStrictEqual(soloSess.entries.map((e) => e.enabled), [false, true, false], 'solo enables only target');
+soloSess.solo(s2.id);
+assert.strictEqual(soloSess.soloId, null);
+assert.deepStrictEqual(soloSess.entries.map((e) => e.enabled), [true, true, false], 'unsolo restores prior states');
+
+soloSess.options = { autocorrect: true, fixChecksum: true };
+const autoView = patcherView(clean, 'test.sfc', soloSess.entries, soloSess.options);
+assert.ok(autoView.patches.find((p) => p.id === s2.id)!.moves[0].rewriteList.length >= 1, 'moves expose rewriteList');
+const hookInsp = inspectCell(clean, soloSess.entries, soloSess.options, (0x2000 / autoView.layout.cellBytes) | 0)!;
+assert.ok(hookInsp.hooks.some((h) => h.direction === 'out' && h.op === 'JSL' && !h.broken), 'inspectCell reports outgoing hooks');
+const extTargetCell = (0x190000 / autoView.layout.cellBytes) | 0;
+const inInsp = inspectCell(clean, soloSess.entries, soloSess.options, extTargetCell)!;
+assert.ok(inInsp.hooks.some((h) => h.direction === 'in' && h.patchId === s2.id), 'inspectCell reports incoming hooks after Autocorrect');
+
+soloSess.setAllEnabled(false);
+assert.deepStrictEqual(soloSess.entries.map((e) => e.enabled), [false, false, false]);
+soloSess.setAllEnabled(true);
+assert.deepStrictEqual(soloSess.entries.map((e) => e.enabled), [true, true, true]);
+soloSess.clear();
+assert.strictEqual(soloSess.entries.length, 0);
+void s1;
 
 // No ROM: rows without bytes, export blocked.
 s.setRom(null);

@@ -119,6 +119,7 @@
   "tests/memory/world-tab.test.mts",
   "tests/memory/dark-forest.test.mts",
   "tests/memory/party-tab.test.mts",
+  "tests/memory/patcher-dom.test.mts",
   "tests/memory/code-tab.test.mts",
   "tests/mana/mana-panel-dom.test.js",
   "tests/mana/mana-map-editor-dom.test.js",

@@ -4,30 +4,36 @@
 
 - Left: the ROM map, one row per bank (64 KiB HiROM/ExHiROM, 32 KiB LoROM), 128 cells a row, MB lines and bank
   labels in the gutter. Past the game's end the map grows by whole MB in the extension tint, once a patch writes there.
-  Green: bytes a patch writes; red: a conflict or revert; amber: the header checksum still to recompute.
-- Side: patch files dropped anywhere on the page (VS Code asks for Shift while dropping; a drop that carries no file opens the file dialog) or added with Add Patch…;
-  switch them on and off, drag to reorder (earlier stays put under Autocorrect, later wins in the merge), remove.
-  The same bytes twice are refused. The list (files with a path) is remembered between sessions.
-- Growth fill a patch writes ($00 past the game's end, only there to make the file bigger) is taken out when it is
-  read (`platform/patches/files.ts`); the row says "Fill removed"; the built ROM is padded to its size anyway.
-- Each patch has its own color (`--pt-c0…9`: far-apart hues, light and dark alternating; red is left to conflicts); two patches on a cell show as stripes, with a red edge
-  when they conflict. Hovering a patch outlines its cells and draws its hooks (JSL/JML it writes into the game
-  that land in the extension) as curved arrows; dashed red: the target is empty.
-- What each patch changes, by kind, when the game registered an annotator (`annotate.ts`; Evermore's is
-  `games/evermore/rom/patch-regions.ts`): Strings (by key number), Maps, Scripts, Tables, …; Extension; "Code or
-  unmapped" for the rest. Collisions say where they are.
-- Autocorrect and Fix Checksum are toggles over the whole list; the shared Export button plays or writes the merged
-  ROM (blocked while a collision is left).
+  Each patch has its own color (`--pt-c0…9`); two patches on a cell show as stripes, with a red edge when they
+  conflict. The header checksum is drawn as a border + top-right corner triangle (amber: stale; green: fixed) so it
+  never hides a patch color.
+- Floating bottom-center pill dock: toggle **Regions** (subtle tint on untouched clean cells from the game's annotator),
+  cycle **Hooks** (`Selected` / `All` / `Off`), and zoom (`−`, `Fit`/percent, `+`; also `Ctrl`/`⌘`+wheel and `+`/`-`/`0`).
+- Collapsible **Inspector** drawer below the map: click any cell or collision to inspect byte-by-byte Hex + ASCII diffs
+  (clean ROM vs each patch, winner tag, Off/Solo actions, entering/leaving hooks with jump buttons); click a patch card
+  to pin it (dims unrelated cells, draws its hooks) and inspect its touched regions, hooks, Autocorrect moves/rewrites,
+  warnings, growth fill, and `.moved.ips` export.
+- Right side rail (resizable via drag splitter, persisted): smart drop zone (compact once patches are loaded; VS Code
+  asks for Shift while dropping), bulk actions (`Reload all`, `All off`/`All on`, two-step `Clear`), priority hint,
+  2-row patch cards (`#order`, toggle, `Solo`, `Reload`, `Reveal`, `Remove`, drag-to-reorder with insertion line,
+  `Alt+↑/↓`), conflict summary splitting Extension vs Game memory, filter chips (`All` / `To fix` / `Shared`), and
+  3-line collision cards with colored patch chips.
+- Growth fill (`$00` past the game's end) is stripped on load for IPS, BPS, built ROMs, and Asar assemblies; the built
+  ROM is padded to a valid power-of-two size anyway.
+- `Autocorrect` and `Fix Checksum` persist across sessions alongside the disk-backed patch list; the shared Export
+  button plays or writes the merged ROM (blocked while a collision is left). `ⓘ` opens a portal-mounted guide popover.
 
 | File | What |
 |---|---|
-| `panel.ts` | VS Code side: the panel, messages, remembering the list, building the export |
-| `session.ts` | The list: add (applied alone; Asar assembled), refuse twins, on/off, order, re-apply on a ROM switch |
-| `model.ts` | Pure: what the page draws (cells, rows, collisions), the merged ROM |
+| `panel.ts` | VS Code side: the panel, messages (inspect, reload, solo, clear, exportMoved, reveal), persistence, export |
+| `session.ts` | The list: add (applied alone; Asar assembled + fill stripped), refuse twins, toggle, solo, reload, clear, reorder |
+| `model.ts` | Pure: what the page draws (cells, rows, collisions, RLE region map, ext/game split, move rewrites), merged ROM |
+| `inspect.ts` | Pure: single-cell byte runs (written/conflict/revert/same/checksum), clean vs patch bytes, hooks in/out |
 | `cells.ts` | Cell states and the palette size, shared by the model and the page |
 | `annotate.ts` | The annotator registry (a game names its ROM's regions) and the byte → region index |
 | `hooks.ts` | Long jumps from the game into the extension, read from a patch's bytes |
-| `webview/` | `patcher.dom.ts` (page), `patcher-map.dom.ts` (canvas map), `patcher.css` |
+| `webview/` | `patcher.dom.ts` (page), `patcher-map.dom.ts` (canvas map), `patcher-inspector.dom.ts` (drawers, icons, popover), `patcher.css` |
 
 The comparison and moves are `src/platform/patches/` (same code as `npm run patch:collisions`); how to read a result:
-the `patch-collisions` skill. Test: `tests/tools/patcher-model.test.mts`; screenshots: `node tools/ui/shoot.mts --tabs patcher`.
+the `patch-collisions` skill. Tests: `tests/tools/patcher-model.test.mts`, `tests/memory/patcher-dom.test.mts`;
+screenshots: `node tools/ui/shoot.mts --tabs patcher`.
