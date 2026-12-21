@@ -62,7 +62,7 @@
 ; Two boys: the second's strikes keep the Dog's strength and level, and his formulas the shared levels and bag; a formula he
 ; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
-; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 words; a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
+; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 slots of two words (player, B's character); a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
 ; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
 ; Another patch may keep its words in BODY_RAM..BODY_RAM_END (evermore.asm): Field is placed around them, so both apply together.
 assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
@@ -163,6 +163,9 @@ struct Field BODY_RAM_END
     .last_y: skip 4
     .box: skip 2            ; the script of the step-on box found (step_box_find)
     .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's (or, leading, as both AI's)
+if !OWN_SCRIPTS
+    .talker: skip 2         ; the character that just pressed B at a person, sign or pot: the script that starts takes it (slot_new), 0 once one did
+endif
     .end:
 endstruct
 assert Field.end <= OUR_RAM_END, "Field runs past OUR_RAM_END"
@@ -846,6 +849,11 @@ if !OWN_SCRIPTS || !ONE_AT_A_TIME   ; the two that read SLOT_CTX
 slot_new:
     lda.w Two.ctx
     sta.w SLOT_CTX,x
+if !OWN_SCRIPTS
+    lda.w Field.talker      ; B started it: its `active` is who pressed B, whatever Select does meanwhile (script_active)
+    sta.w SLOT_CTX+2,x      ; a slot is SCRIPT_SLOT_SIZE bytes on: the word after its player is its own
+    stz.w Field.talker
+endif
     lda.w #SLOT_RUNS
     sta.w ScriptSlot.state,x
     rtl
@@ -964,6 +972,12 @@ script_active:
 script_active_rule:
     lda.l WRAM+Two.p2
     beq script_active_leader
+    phx
+    ldx.b SCRIPT_SLOT
+    lda.l WRAM+SLOT_CTX+2,x ; a talk, sign or pot: the character that pressed B, even if Select handed it to the AI since
+    plx
+    cmp.w #0
+    bne script_active_done
     lda.l WRAM+Two.scene_lead
     beq script_active_p1
     cmp.l WRAM+LEADER
@@ -987,6 +1001,7 @@ script_active_p2:
     rts
 script_active_leader:
     lda.l WRAM+LEADER
+script_active_done:
     rts
 
 ; The script operands `active`, `inactive` and `camera_on_dog`.
@@ -1423,6 +1438,7 @@ script_leads:
 script_controls:
     ldx.b SCRIPT_SLOT
     stz.w SLOT_CTX,x
+    stz.w SLOT_CTX+2,x      ; nobody's: the scene's own choice (Two.scene_lead) is `active`, not who talked
     lda.w #0
     jsr set_ctx
     plb
@@ -1439,6 +1455,7 @@ if !ONE_AT_A_TIME
 check_trigger:
     jsr partner_acts
     bcs check_refused
+    jsr note_talker
     ldy.b ENTITY            ; the two instructions the hook took
     lda.w Character.x,y
     jml player_b_trigger_search_box_setup+5
@@ -1449,12 +1466,24 @@ talk:
     jsr partner_acts
     pla
     bcs talk_refused
+    jsr note_talker
     jsl script_start_entity_event_script
 talk_refused:
     rtl
 endif
 
 if !ONE_AT_A_TIME
+; B at a person, sign or pot: the character that pressed it is the one the script that starts means by `active`, however
+; the leader changes before the script asks (player 1's Select the frame after B). Kept A, X, Y and the carry flag. DB=7E.
+note_talker:
+if !OWN_SCRIPTS
+    pha
+    jsr actor
+    sta.w Field.talker
+    pla
+endif
+    rts
+
 partner_acts:           ; carry set: wait. Keeps X and Y.
     lda.w Two.p2
     beq partner_free
@@ -1683,6 +1712,9 @@ endif
 ; while no character is steered.
 field_pads:
     %push_db(DB_WRAM)
+if !OWN_SCRIPTS
+    stz.w Field.talker      ; a B that found nothing to start leaves no mark for a script of another origin
+endif
 if !SECOND_BOY_WEAPON
     jsr second_boy_arms     ; the second boy holds the Boy's weapon
 endif

@@ -125,6 +125,11 @@ which one is *active* or has the camera:
 | Only the Dog (a scene left the Boy out, `BOY_UNAVAILABLE`) | The Dog | |
 | Nobody plays (both handed to the AI) | As above: a script always needs an *active* | |
 
+A third, since v0.596.0 (owner: a Boy's talk and a Dog's talk must give different dialogues): a script B starts (a person, a sign,
+a pot) means the character that pressed B, kept in its slot (`SLOT_CTX+2`, stamped by `note_talker` at `$8F:AC84` / `$8F:AC5D`, `Field.talker` `$AE4E`),
+so player 1's Select the frame after B (the Boy to the AI, the Dog leads) no longer turns the Boy's talk into the Dog's. A scene's
+opcode `$98` drops the stamp. Alone (nobody joined) the game's own rule holds: the leader. The loot scripts keep their own rule below.
+
 Two exceptions keep the game's own scenes and rules whole. A character a scene puts in control (opcode `$98`,
 `Two.scene_lead`) is *active* while it leads, so the scene's closing `player_control(inactive())` gives control back. And the
 loot scripts (`$92:A44C`–`A4E0`: sniff spots, gourds, chests) ask who opened them, so the game's own "is it the Boy?" decides
@@ -350,7 +355,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 | Where | What |
 |---|---|
 | `$7E:AE00–AE2F`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it; since v0.584.0 `Two` ends right at `BODY_RAM`, `$AE30`: a new word of `Two` needs `Field` or other RAM); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
-| `$7E:B000–B62B` | A word per script slot (slot address + `$8704`): who started each script |
+| `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 
 Nothing is saved: after power-on, a new or a loaded game, both play again (`Two.p2_ai`, `$AE2E` in the largest build, is cleared).
