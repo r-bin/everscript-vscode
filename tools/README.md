@@ -10,7 +10,7 @@ Node 26 runs the `.mts` files directly. Tools find a ROM through the ROM library
 | `check-knowledge.mts` | Every address in code has a knowledge entry; coverage of the CDL | `npm run check:knowledge` |
 | `check-ai-context.mts` | AI files within budget; no broken links in any Markdown | `npm run check:ai-context` |
 | `check-ui.mts` | UI debt ratchet (raw hex, `!important`, `<10px` fonts, inline `style=`, command lint) | `npm run check:ui` |
-| `patch-collisions/` | Bytes two patches (IPS, BPS, Asar, built ROMs) both write, each applied alone to the clean ROM; the goal is 0 ([skill](../.agents/skills/patch-collisions/SKILL.md)) | `npm run patch:collisions -- <rom> <patch>...` |
+| `patch-collisions/` | Bytes two patches (IPS, BPS, Asar, built ROMs) both write, each applied alone to the clean ROM (goal 0); `--autocorrect` moves extension code apart by whole banks, `--out --fixchecksum` merges ([skill](../.agents/skills/patch-collisions/SKILL.md)) | `npm run patch:collisions -- <rom> <patch>...` |
 | `asar/export-two-players.mts` | The Party tab's two-player Vanilla export to `out/asar/two-players`, for the `asar-reviewer` | `npm run export:2p` |
 | `ui/shoot.mts` | Captures Dark, Light, and No-ROM webview screenshots outside the repo ([README](ui/README.md)) | `node tools/ui/shoot.mts --out <dir>` |
 | `*.baseline.json`, `*.allow.json` | Known findings of the checks; they only shrink | `--baseline` on each check |

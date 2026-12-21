@@ -96,3 +96,50 @@ assert.deepStrictEqual(applyBps(src, bps), target, 'BPS round trip');
 assert.throws(() => applyBps(clean.subarray(1, 65), bps), /another ROM/);
 
 console.log('patch-collisions: ok');
+
+// --autocorrect: B's code sits where A's does, past the clean ROM's end. B moves a whole bank up; its hook
+// (JSL), its pointer (dl) and its data bank set-up (LDA #bank : PHA : PLB) follow; its JSR inside the bank stays.
+{
+    const { autocorrect } = await import('../../tools/patch-collisions/relocate.mts');
+    const { mergePatches } = await import('../../tools/patch-collisions/collisions.mts');
+    const grow = (code: number[], hookAt: number, hook: number[]) => {
+        const t = new Uint8Array(0x20000 + 0x100);
+        t.set(clean);
+        t.set(code, 0x20000);
+        t.set(hook, hookAt);
+        return t;
+    };
+    const A = asDiff('a', grow([0xea, 0xea, 0x6b], 0x1000, [0x22, 0x00, 0x00, 0xc2]));
+    const bCode = [0xa9, 0xc2, 0x48, 0xab, 0x20, 0x20, 0x00, 0x6b, 0x04, 0x00, 0xc2];
+    const B = asDiff('b', grow(bCode, 0x2000, [0x22, 0x00, 0x00, 0xc2]));
+    assert.ok(findCollisions(clean, [A, B]).collisions.some((c) => c.kind === 'conflict'), 'they collide first');
+    const fix = autocorrect(clean, [A, B], 'hirom', []);
+    assert.deepStrictEqual(fix.stuck, []);
+    assert.strictEqual(fix.moves.length, 1);
+    assert.deepStrictEqual([fix.moves[0].patch, fix.moves[0].from, fix.moves[0].to], ['b', 0x20000, 0x30000]);
+    const b = fix.patches[1].image;
+    assert.deepStrictEqual([...b.subarray(0x2000, 0x2004)], [0x22, 0x00, 0x00, 0xc3], 'the hook follows');
+    assert.deepStrictEqual([...b.subarray(0x30000, 0x3000b)], [0xa9, 0xc3, 0x48, 0xab, 0x20, 0x20, 0x00, 0x6b, 0x04, 0x00, 0xc3],
+        'bank set-up and pointer follow, JSR stays');
+    assert.ok(b.subarray(0x20000, 0x20100).every((v) => v === 0), 'the old place is empty');
+    assert.deepStrictEqual(findCollisions(clean, fix.patches).collisions.filter((c) => c.kind !== 'same'), [], 'no collision left');
+    const merged = mergePatches(clean, fix.patches);
+    assert.deepStrictEqual([...merged.subarray(0x20000, 0x20003)], [0xea, 0xea, 0x6b], "A's code stays");
+    assert.strictEqual(merged[0x30001], 0xc3);
+
+    // A collision in the game's own memory does not move.
+    const inGame = autocorrect(clean, [asDiff('a', edit([[0x600, [1]]])), asDiff('b', edit([[0x600, [2]]]))], 'hirom', []);
+    assert.strictEqual(inGame.moves.length, 0);
+    assert.strictEqual(inGame.stuck.length, 1);
+}
+
+// The checksum writer gives a pair the header reader accepts.
+{
+    const { writeChecksum, readHeader } = require('../../dist/platform');
+    const rom = clean.slice();
+    rom.set([0, 0, 0, 0], 0xffdc);
+    writeChecksum(rom, 0xffdc);
+    assert.ok(readHeader(rom).checksumPairOk);
+}
+
+console.log('patch-collisions autocorrect: ok');

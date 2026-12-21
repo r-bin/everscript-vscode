@@ -1,6 +1,6 @@
 ---
 name: patch-collisions
-description: Use before shipping, combining or reviewing ROM patches (IPS, BPS, Asar .asm, a built ROM): list the bytes two patches both write. The goal is 0 collisions.
+description: Use before shipping, combining or reviewing ROM patches (IPS, BPS, Asar .asm, a built ROM): list bytes two patches both write (goal 0), move extension code apart, merge with a fixed checksum.
 ---
 
 # Patch collisions
@@ -11,6 +11,7 @@ applies every patch **alone** to the clean ROM and compares what each one writes
 
 ```
 npm run patch:collisions -- <rom> <patch>... [--same] [--json] [--asar <bin>] [-D<name>[=<value>]...]
+    [--autocorrect] [--free <from>-<to>]... [--out <merged.sfc>] [--fixchecksum] [--force]
 ```
 
 - `<rom>`: the clean ROM the patches are made for (Evermore: `npm run roms` shows the base ROM's path).
@@ -22,11 +23,18 @@ npm run patch:collisions -- <rom> <patch>... [--same] [--json] [--asar <bin>] [-
     patch's folder so `incsrc` works; `-D` defines go to every Asar run; Asar from `--asar`, `ASAR`,
     `PATH` or `../asar/asar/bin/asar`);
   - `.sfc` / `.smc` / `.bin` / `.rom`: a built ROM, by its difference from the clean ROM.
-- Exit 0: no conflict and no revert. 1: at least one. 2: a patch could not be read or assembled.
+- `--out <file>`: all patches merged in command-line order. Refused while a conflict or revert is left
+  (`--force` writes it anyway: the later patch wins). Default with `--autocorrect` / `--fixchecksum`:
+  `out/patch-collisions/merged.sfc`.
+- `--fixchecksum`: the merged ROM's header checksum pair, its ROM size byte grown to fit, and a grown ROM
+  padded with `$00` to that size (Asar stops at its last byte; the console's sum needs a real size).
+- Exit 0: no conflict and no revert (after `--autocorrect`: none left). 1: at least one. 2: a patch could
+  not be read or assembled.
 - Needs `dist/` (`npm run build:ts`; `npm test` builds it).
 
-Code: `tools/patch-collisions/` (`collisions.mts` the comparison, `patch-collisions.mts` the CLI),
-BPS reader `src/platform/bps.ts`, test `tests/tools/patch-collisions.test.mts`.
+Code: `tools/patch-collisions/` (`collisions.mts` the comparison and merge, `relocate.mts` autocorrect,
+`patch-collisions.mts` the CLI), BPS reader `src/platform/bps.ts`, checksum `writeChecksum` in
+`src/platform/snes/hirom.ts`, test `tests/tools/patch-collisions.test.mts`.
 
 ## Reading the result
 
@@ -41,6 +49,27 @@ A run is a stretch of bytes owned by the same set of patches; it takes its worst
 
 Each run prints its file offset, the bus address in the map the header names, the clean bytes and
 each patch's bytes (16 at most; `--json` has them all).
+
+## --autocorrect
+
+Moves only **extension memory**: bytes past the clean ROM's end, plus ranges you declare free with
+`--free $F0:0000-$F0:FFFF` (bus, in the ROM's map) or `--free 300000-30FFFF` (file offsets). The game's
+own bytes never move (the game reaches them by addresses nobody rewrites); clashes there are `STUCK`.
+
+- The earlier patch (command-line order) stays; a later one whose extension bytes differ from an
+  earlier one's moves. Identical bytes (a shared include) stay shared.
+- A patch's footprint in one bank moves as one piece, by **whole banks** (upward first, up to the map's
+  limit: 4 MB HiROM/LoROM), so its 16-bit addresses (JSR, tables, reads with PHK : PLB) stay right.
+- Rewritten in the bytes that patch writes: every 24-bit value pointing into the piece (JSL/JML in its
+  hooks, long loads, `dl` tables), `LDA #bank : PHA : PLB` (8- or 16-bit A), `PEA` + `PLB`, `MVN`/`MVP`.
+  Every rewrite is listed; `CHECK` lines are bank bytes it could not tell apart (another `LDA #bank`):
+  read them.
+- Not seen: a 24-bit value in data that happens to look like a pointer into the piece (it gets rewritten:
+  read the list), and a patch that calls into another patch's moved code.
+- Each moved patch is written as `<name>.moved.ips` next to the merged ROM (relative to the clean ROM).
+  An Asar source still says the old `org`: change it there for good, the `.moved.ips` is the proof of where.
+- Proof it was done right: assemble the moved Asar patch at the new bank and compare with the
+  `.moved.ips` result (done for v0.588.0: byte-identical).
 
 ## Traps
 
@@ -63,7 +92,8 @@ each patch's bytes (16 at most; `--json` has them all).
 
 1. Build or collect every patch for the same clean ROM.
 2. `npm run patch:collisions -- <rom> <every patch>`; the goal is `0 collisions`.
-3. For each `CONFLICT` / `REVERT`: move one patch's `org` / free space, or merge the two changes into
-   one patch. Rerun until 0.
-4. Then apply them all and play-test (`sample-playbacks`, `replay-testing`); no collision is not
+3. For each `CONFLICT` / `REVERT` in extension memory: `--autocorrect` (read its rewrites and `CHECK`s).
+   In the game's own memory: move one patch's hook, or merge the two changes into one patch. Rerun until 0.
+4. `--out <rom> --fixchecksum` writes the merged ROM.
+5. Then play-test (`sample-playbacks`, `replay-testing`); no collision is not
    proof that the patches work together.

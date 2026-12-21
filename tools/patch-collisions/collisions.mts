@@ -46,10 +46,12 @@ export interface Report {
 }
 
 /** Bytes a patch writes past the clean ROM's end count only when not this fill (what patchers pad a grown ROM with). */
-const GROW_FILL = 0x00;
+export const GROW_FILL = 0x00;
+/** Fill bytes between a patch's bytes past the clean end that still belong to it (most code has a $00 within this). */
+export const GROW_GAP = 32;
 
-/** The bytes a patch owns, as a mask over `size` bytes: 1 changes the byte, 2 writes the clean value back. */
-function ownership(clean: Uint8Array, p: AppliedPatch, size: number): Uint8Array {
+/** The bytes a patch owns, as a mask over `size` bytes: 1 changes the byte (or fills a short gap past the clean end), 2 writes the clean value back. */
+export function ownership(clean: Uint8Array, p: AppliedPatch, size: number): Uint8Array {
     const own = new Uint8Array(size);
     const changes = (i: number) => (i < clean.length ? p.image[i] !== clean[i] : i < p.image.length && p.image[i] !== GROW_FILL);
     if (p.writes) {
@@ -58,6 +60,13 @@ function ownership(clean: Uint8Array, p: AppliedPatch, size: number): Uint8Array
         }
     } else {
         for (let i = 0; i < Math.min(p.image.length, size); i++) if (changes(i)) own[i] = 1;
+    }
+    // Past the clean end a $00 inside the patch's code (an operand) is its byte too: short fill gaps belong to it.
+    let last = -1;
+    for (let i = clean.length; i < Math.min(p.image.length, size); i++) {
+        if (!own[i]) continue;
+        if (last >= 0 && i - last > 1 && i - last <= GROW_GAP) own.fill(1, last + 1, i);
+        last = i;
     }
     return own;
 }
@@ -109,4 +118,35 @@ export function busOf(offset: number, map: MapKind | null): number | null {
     if (map === 'exhirom') return offset < 0x400000 ? 0xc00000 | offset : offset < 0x7e0000 ? offset : null;
     if (map === 'lorom') return offset < 0x400000 ? ((0x80 | (offset >> 15)) << 16) | 0x8000 | (offset & 0x7fff) : null;
     return null;
+}
+
+/** The file offset a bus address reads (null: not ROM, e.g. WRAM, registers, a lower half in a HiROM system bank). */
+export function fileOf(bus: number, map: MapKind | null): number | null {
+    const bank = bus >>> 16, addr = bus & 0xffff;
+    if (bank === 0x7e || bank === 0x7f || bank > 0xff) return null;
+    if (map === 'lorom') return addr >= 0x8000 ? ((bank & 0x7f) << 15) | (addr & 0x7fff) : null;
+    if (map !== 'hirom' && map !== 'exhirom') return null;
+    const full = (bank & 0x7f) >= 0x40;                  // $40-$7D, $C0-$FF: the whole bank is ROM
+    if (!full && addr < 0x8000) return null;             // $00-$3F, $80-$BF: only the upper half
+    const low4 = ((bank & 0x3f) << 16) | addr;
+    // ExHiROM: $C0-$FF and $80-$BF read the first 4 MB, $40-$7D and $00-$3F the second.
+    return map === 'exhirom' && bank < 0x80 ? 0x400000 + low4 : low4;
+}
+
+/** Bytes of file per bank in the map: a move by whole banks keeps every 16-bit address inside the bank. */
+export const bankSizeOf = (map: MapKind | null) => (map === 'lorom' ? 0x8000 : 0x10000);
+
+/** The largest file the map can address (HiROM, LoROM: 4 MB; ExHiROM: up to the banks WRAM shadows). */
+export const romLimitOf = (map: MapKind | null) => (map === 'exhirom' ? 0x7e0000 : 0x400000);
+
+/** The clean ROM with every patch applied in order (later patches win where they collide). */
+export function mergePatches(clean: Uint8Array, patches: AppliedPatch[]): Uint8Array {
+    const size = Math.max(clean.length, ...patches.map((p) => p.image.length));
+    const out = new Uint8Array(size);
+    out.set(clean);
+    for (const p of patches) {
+        const own = ownership(clean, p, size);
+        for (let i = 0; i < size; i++) if (own[i]) out[i] = p.image[i];
+    }
+    return out;
 }
