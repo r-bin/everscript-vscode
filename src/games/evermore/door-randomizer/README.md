@@ -11,6 +11,7 @@ walk, audit) through thin wrappers. Design: [docs/door-randomizer/](../../../../
 | `chaos.ts` | Chaos wiring (2-way involution, one-way derangement), the arrival ops' encoding (hygiene, fixes) |
 | `extract.ts` | Which triggers are doors, their `load_map` sites, the moved prep, the chaos fix per arrival, one arrival's script |
 | `randomize.ts` | `runDoorRandomizer`: one run on the pseudo-room graph, start to verified image and spoiler (one pipeline, split from extract.ts) |
+| `evermizer.ts` | Reading an Evermizer seed: the spoiler-log parser (the one source of its seed information), the seed/version/settings block in its ROM, the log/ROM match; `runDoorRandomizer` refuses an Evermizer ROM ([evermizer-logic.md](../../../../docs/door-randomizer/evermizer-logic.md)) |
 | `report.ts` | Markdown report and spoiler log |
 | `seed.ts` | `seedView`: the rewired graph + one connection per exit with its workarounds and proof ([world-tab-seeds.md](../../../../docs/door-randomizer/world-tab-seeds.md)) |
 | `types.ts`, `seed-types.ts` | Result and seed shapes (`seed-types.ts` is safe for the webview) |

@@ -17,6 +17,7 @@ its status and its fix: [open-problems.md](../door-randomizer/open-problems.md) 
 - ✅ v0.523.0–v0.524.0 pseudo rooms (castle sides, act 1 fire pits, waterfall halves) drawn and shuffled as rooms ([pseudo-rooms.md](../door-randomizer/pseudo-rooms.md))
 - ✅ v0.525.0–v0.526.0 Doors lens checked (`door:compat`), readable door contract
 - ✅ v0.527.0 flights, scene rooms, landing pads, the pyramid switch and each act's dog form and currency read from the scripts ([world-from-scripts.md](../door-randomizer/world-from-scripts.md))
+- ✅ v0.604.0 Evermizer: spoiler-log parser, ROM header check, `door:rando` refuses an Evermizer ROM (E0, E1 part 1; [evermizer-logic.md](../door-randomizer/evermizer-logic.md))
 
 ## Open
 
@@ -29,7 +30,6 @@ its status and its fix: [open-problems.md](../door-randomizer/open-problems.md) 
 | 🟡 | Music for rooms with no single song (hubs, boss rooms): pick it by the arrival's selector | P4 |
 | 🟡 | Pseudo rooms for the hubs (`0x35`, `0x3e`, `0x48`, `0x51`, `0x63`, `0x74`, `0x7d`); the specs' split cell and palettes from the enter scripts | P2, [world-from-scripts.md](../door-randomizer/world-from-scripts.md) S1, S3 |
 | 🟡 | Replace the remaining hand room lists with script derivations: hubs and selector cells, cutscene chains, Dark Forest areas, acts, boss rooms | [world-from-scripts.md](../door-randomizer/world-from-scripts.md) S1–S6 |
-| 🔴 | Guard: `door:rando` must refuse a 4 MiB input whose 4th MB is used (an Evermizer ROM has code at `0x318000`, our default extension start) | [evermizer-logic.md](../door-randomizer/evermizer-logic.md) §3.2, E0 |
 | 🟡 | Logic on top of an Evermizer ROM: everything from the spoiler log (placement, settings) + per-version Evermizer profiles, room matrices, sphere solver, doors inside an act; needs the owner's v051 spoiler log | [evermizer-logic.md](../door-randomizer/evermizer-logic.md) E1–E6 |
 | 🔴 | Reachability check, retry the seed until every region reaches the next goal | P9, P10 |
 | 🔴 | Logic (assumed fill over items, formulas, gates) | P12, P13, P15 |

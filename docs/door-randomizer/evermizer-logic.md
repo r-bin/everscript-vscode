@@ -1,6 +1,7 @@
 # Door randomizer on top of Evermizer: a concept (2026-12-21)
 
-Back to [README.md](README.md). Status: 💡 concept, nothing built. Problems it closes:
+Back to [README.md](README.md). Status: 💡 concept; E0 and the log parser of E1 built (v0.604.0,
+`door-randomizer/evermizer.ts`). Problems it closes:
 [open-problems.md](open-problems.md) P1, P5, P9, P10, P12, P13 (and part of P16).
 
 ## 1. Why
@@ -84,9 +85,10 @@ Other settings write more (seen in its source: `0x30FF00+`, `0x310000+`, which i
 marker's offset**). It also leaves the `$B0` Mode 2 sky-read zone (`0x30E293–0x30E6D1`) at
 zero instead of mirroring it the way `extendRomTo4Mb` does.
 
-**Trap, today:** `extendRomTo4Mb` accepts any 4 MiB image as it is, and `ExtensionAllocator`
-starts at `0x318000`. An Evermizer ROM fed to `door:rando` gets its code silently overwritten.
-Fix before anything else (E0).
+**Trap:** `extendRomTo4Mb` accepts any 4 MiB image as it is, and `ExtensionAllocator`
+starts at `0x318000`, so an Evermizer ROM would get its code silently overwritten. Since v0.604.0
+`runDoorRandomizer` refuses a ROM with the §3.1 block (E0), until the allocator learns reserved
+ranges (E4).
 
 ### 3.3 What it changes in the first 3 MiB
 
@@ -142,6 +144,24 @@ and Money%. Then fixed-width tables, each a header row, a row of dashes, `(NN) n
 rows and another row of dashes: alchemy (formula, two ingredients with amounts, where it
 drops), boss drops, alchemist drops, and, only when shuffled, gourd drops (`(NNN)`) and sniff
 drops. It names **places, not rooms**. Mapping a place to a room is our job (§4.3).
+
+Checked on the owner's v051 log for the measured ROM (2026-12-21; the log stays outside the repo):
+
+- **The header matches the ROM block** (§3.1): `settings n`, the same seed. Turning the log
+  on does not add `l` to the printed settings string or to the ROM's, so a log made later for
+  the same seed and settings belongs to the same ROM.
+- **Table sizes for v051 with these settings**: 34 formulas, 19 bosses, 34 alchemists,
+  286 gourd rows (`000`–`285`); no sniff table (sniffs not pooled).
+- **Row numbers are not always a count**: the formula table skips a number (its rows carry
+  Evermizer's own formula ids). Key by the printed number, never by the row's position.
+- **Place names repeat** (one place name for many gourd rows), and some carry a hint
+  such as "w/ weapon". The name cannot be the key; section + row number is (§4.3). The hint is
+  Evermizer's logic, so it is not our requirement (§2).
+- **Formula locations name other formulas**: an alchemy row's location column names the
+  alchemist whose spot teaches it, so it reads like a formula name. The alchemists table holds the
+  same facts from the other side.
+- The parser cuts each row at its table's title columns and refuses a value that runs into the
+  next column, rather than guessing (`parseEvermizerSpoilerLog`).
 
 ## 4. The concept
 
@@ -273,8 +293,8 @@ source (script, flood fill, walk, hand) and whether the walk proved it.
 
 | # | Step | Done when |
 |---|---|---|
-| E0 | Guard: refuse a 4 MiB input whose 4th MB is not empty, until E4 | `door:rando` on an Evermizer ROM stops with a clear message |
-| E1 | Spoiler-log parser (header, every table); the v051 profile for the measured settings (§3.4) as a checked-in table plus the CLI that measures a profile | the parser reads a real v051 log (from the owner); the profile reproduces §3.4 |
+| E0 ✅ | Guard: `runDoorRandomizer` refuses an Evermizer ROM, until E4 (v0.604.0) | `door:rando` on an Evermizer ROM stops with a clear message |
+| E1 🟨 | Spoiler-log parser (✅ v0.604.0, reads the owner's v051 log whole) (header, every table); the v051 profile for the measured settings (§3.4) as a checked-in table plus the CLI that measures a profile | the parser reads a real v051 log (from the owner); the profile reproduces §3.4 |
 | E2 | Door and check nodes per room; matrix from scripts + collision flood fill, one act (Prehistoria) | every Prehistoria room has a matrix; `0x5b` west→north reads `cut` |
 | E3 | Place → check-node table for v051 (section + row number); vanilla loot for the places a log leaves out | every row of the owner's log maps to a check node |
 | E4 | Allocator with reserved ranges; both safety checks; build an Evermizer + doors ROM; door walk on it | the built ROM boots; replay-free walk of every shuffled connection |
@@ -286,10 +306,7 @@ source (script, flood fill, walk, hand) and whether the walk proved it.
 1. Which Evermizer versions to support: only the newest (v051), or every one we can measure?
 2. Doors inside an act only, or later across acts (needs P1/P5 for each act boundary)?
 3. Shuffle boss rooms when the logic can prove the weapon to win (P15), or keep them vanilla?
-4. **Needed to start E1:** the spoiler log for the measured ROM. Use the same ROM, seed
-   `10e17e7a96b70f8a` and settings, with Spoiler Log **On**. Two unknowns: whether turning the
-   log on changes the placement (the settings string gains `l`), and which settings change doors
-   or scripts and therefore need a profile of their own. Comparing ROMs built with and without the log
-   answers the first.
+4. ✅ The owner's v051 log arrived (2026-12-21, §3.5). Still open: which settings change doors
+   or scripts and therefore need a profile of their own.
 5. Should a door seed also work on a vanilla ROM (our own item tokens, vanilla placement)? The
    same solver does both. A vanilla ROM is simply a placement with no Evermizer header.

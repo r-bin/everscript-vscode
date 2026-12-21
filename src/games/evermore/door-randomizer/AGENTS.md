@@ -22,5 +22,6 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `seed-types.ts` imports nothing but graph types (the webview typecheck follows imports).
 
 ## Tests
-- `tests/door-randomizer/door-randomizer.test.mts` (unit: encoders, wiring, fixes, proof),
+- `tests/door-randomizer/door-randomizer.test.mts` (unit: encoders, wiring, fixes, proof), `evermizer.test.mts`
+  (unit: spoiler log, ROM header, guard; a made-up log: never check in a real one),
   `door-randomizer-rom.test.mts` (ROM), `tests/memory/world-tab.test.mts` (DOM: Generate, Play).

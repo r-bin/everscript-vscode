@@ -13,6 +13,7 @@ import {
     ExtensionAllocator, OPCODE_END, encodeCallAndEnd, encodeDispatcher, encodeNops, extendRomTo4Mb, finalizeHiRom, findSafeNopPreps,
     parseExtensionOffset, readHiRomChecksum,
 } from './bytecode';
+import { readEvermizerRomHeader } from './evermizer';
 import { buildChaosWiring, detourFollowers, hashSeed, planArrivalMusic } from './chaos';
 import {
     arrivalScript, buildExtractedEdge, collectExcludedLoadMapAddrs, formatTriggerLabel, isUsRom, matchesPool, planArrivalFixes,
@@ -105,6 +106,14 @@ export function runDoorRandomizer(romBytes: Uint8Array, options: DoorRandoOption
     const numericSeed = hashSeed(options.seed ?? (chaos ? 1 : 0));
     const roomFilter = options.rooms && options.rooms.length ? new Set(options.rooms) : null;
 
+    // An Evermizer ROM's 4th MB holds its code, where the allocator starts (evermizer-logic.md §3.2, E0).
+    const evermizer = readEvermizerRomHeader(romBytes);
+    if (evermizer) {
+        throw new Error(
+            `This is an Evermizer ROM (v${evermizer.version}, seed ${evermizer.seed}): its code fills the 4th MB the door randomizer ` +
+            'writes to. Door seeds on Evermizer ROMs are not supported yet (docs/door-randomizer/evermizer-logic.md).',
+        );
+    }
     const { base, image } = extendRomTo4Mb(romBytes);
     const rom = new ScriptRom(base);
     // Pseudo rooms (the castle sides, the fire pits, the waterfall halves) are rooms of their own.

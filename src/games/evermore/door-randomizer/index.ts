@@ -6,6 +6,8 @@ export { hashSeed, mulberry32, buildCrossActHygiene, encodeArrivalOps, buildChao
 export type { ExistingPrepWrites } from './chaos';
 export { RANDOMISABLE_POOLS, isRandomisableDoor, planArrivalFixes, arrivalScript } from './extract';
 export { runDoorRandomizer } from './randomize';
+export { parseEvermizerSpoilerLog, readEvermizerRomHeader, spoilerLogMismatches } from './evermizer';
+export type { EvermizerRomHeader, EvermizerSpoilerLog, SpoilerFormula, SpoilerIngredient, SpoilerRow, SpoilerSection } from './evermizer';
 export { formatReportMarkdown, formatSpoilerMarkdown } from './report';
 export { seedView, proveConnection } from './seed';
 export type * from './types';
