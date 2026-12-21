@@ -162,7 +162,7 @@ struct Field BODY_RAM_END
     .last_x: skip 4         ; where the Boy and the Dog were a frame ago
     .last_y: skip 4
     .box: skip 2            ; the script of the step-on box found (step_box_find)
-    .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's
+    .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's (or, leading, as both AI's)
     .end:
 endstruct
 assert Field.end <= OUR_RAM_END, "Field runs past OUR_RAM_END"
@@ -345,23 +345,6 @@ load_done:
 
 ; ---------------------------------------------------------------- characters
 
-; Player 1's character while player 1 handed it to the AI (Field.ai1). Y = the character, A = Two.who. Carry set: the
-; AI follows with it. Given the camera by a script meanwhile, it is played again. DB=7E.
-p1_ai_tick:
-    cmp.w #PLAYER_1
-    bne p1_played
-    lda.w Field.ai1
-    beq p1_played
-    cpy.w LEADER
-    bne p1_follows
-    stz.w Field.ai1
-    jsr ai_release
-p1_played:
-    clc
-    rts
-p1_follows:
-    sec
-    rts
 
 ; Replaces the choice "leader: the pad, other: the AI" of both party behaviours ($8F:D05E, $8F:D0A8).
 ; Alone, it is the game's own choice. Y = the character. DB=7E. A is free: each routine it goes on to loads A before
@@ -426,8 +409,13 @@ tick_both:
     lda.w #PLAYER_2
 tick_whose:
     sta.w Two.who
-    jsr p1_ai_tick
-    bcc tick_played
+    ; Player 1's handed to the AI (Field.ai1): the AI walks it, leading or not (player 2's left out, a scene holding it,
+    ; a scene's swap): only player 1's AI button takes it back.
+    lda.w Field.ai1
+    beq tick_played
+    lda.w Two.who
+    cmp.w #PLAYER_1
+    bne tick_played
     jmp follow
 tick_played:
     cpy.w LEADER
@@ -622,12 +610,16 @@ if !CHARGE
 charge_limit:
     cpy.w #BOY
     bcc charge_free
+    lda.w Field.ai1     ; player 1's handed to the AI stops at 100 %, as the game's partner, leading or not
+    beq charge_who
+    cpy.w Two.p2
+    bne charge_limited
+charge_who:
     cpy.w LEADER
     beq charge_free
     lda.w Two.p2
     beq charge_limited
     lda.w Two.ai_holds_p2      ; the AI holds player 2's character only the frame after player 2 takes it (or while walking it back)
-    ora.w Field.ai1     ; ... and player 1's while handed to it: both stop at 100 %, as the game's partner
     beq charge_free
 charge_limited:
     clc
@@ -1509,7 +1501,7 @@ step_both:
 ; The leader is always armed: the game moved it by its own rules.
 ; The flow, per character each frame (labels in the order they are reached):
 ;   1. detect       not the leader and it moved JUMP or more: armed = 0         (step_jumped)
-;   2. AI           the AI holds it (ai_holds_p2, ai1): armed = 0, latch = none  (-> step_place)
+;   2. AI           the AI holds it (ai1 for player 1's, leader or not; ai_holds_p2): armed = 0, latch = none  (-> step_place)
 ;   3. is it marked the game's own test: held, or not on a trigger cell: latch = none, armed = 1 (step_arm)
 ;   4. which box    on a trigger cell: the box it stands in (step_marked); the same as the latch: nothing new
 ;   5. start        a new box and (the leader, or armed): start its script as this player's (step_into);
@@ -1522,6 +1514,11 @@ step_present:           ; a character a scene left out sets off nothing where it
     sta.w Field.latch,x
     rts
 step_character:
+    lda.w Field.ai1
+    beq step_who
+    cpy.w Two.p2
+    bne step_ai             ; player 1's, the AI's: it sets off nothing, leading or not
+step_who:
     cpy.w LEADER
     beq step_plays
     lda.w Character.x,y       ; the follower is put down next to the leader, at times on the door they came through
@@ -1538,8 +1535,8 @@ step_jumped:
     stz.w Field.armed,x
 step_walked:
     lda.w Two.ai_holds_p2
-    ora.w Field.ai1
     beq step_plays
+step_ai:
     stz.w Field.armed,x       ; the AI walks it back
     lda.w #NO_BOX
     sta.w Field.latch,x
@@ -1868,7 +1865,7 @@ endif
 ; does; nobody switches characters. Player 2's hands the Dog over and takes it back, player 1's the Boy, each
 ; independent of the other. DB=7E. Carry set: it acted.
 ;   player 2's, the AI has the Dog -> p2_takes  player 2's, playing   -> p2_to_ai (player 1's own not touched)
-;   player 1's                     -> hands the Boy over (player 2's leads; the view goes with it unless !CAMERA_BOY), or takes him back
+;   player 1's                     -> hands the Boy over (player 2's leads if it can; the view goes with it unless !CAMERA_BOY), or takes him back
 ;   Neither looks at the other player: each toggles the own character at any time, when its button is the only one down (the game's
 ;   matcher rule): a press made with another button down stays noted and counts the moment the others are let go.
 ai_buttons:
@@ -1935,20 +1932,16 @@ ai_one_pressed:
     bne ai_acted            ; a scene left player 1's out: nothing to hand over (the press is used up)
     lda.w Field.ai1
     bne ai_one_back
-    lda.w Two.p2
-    beq ai_one_solo         ; player 2's Dog is the AI's: the camera stays, the Boy goes to the AI as he is
-    tay
-    jsr make_leader       ; player 2's leads first (the swap flashes the palette; with !CAMERA_BOY the view stays); a held scene refuses it
-    lda.w LEADER
-    cmp.w Two.p2
-    bne ai_done
-ai_one_solo:
-    lda.w LEADER
-    ldx.w Two.p2
-    beq ai_one_hand
-    eor.w #OTHER
+    lda.w Character.flags,y ; Y = player 1's character (p1_away)
+    bit.w #CHAR_NOT_FREE
+    bne ai_acted            ; a script holds player 1's: not the player's to hand over (the press is used up)
+    phy
+    ldy.w Two.p2
+    beq ai_one_hand         ; player 2's is the AI's: the camera stays, player 1's goes to the AI as it is
+    jsr make_leader       ; player 2's leads first (the swap flashes the palette; with !CAMERA_BOY the view stays). Left out,
+                          ; or a scene holding it, it cannot: player 1's goes to the AI all the same, leading on as when both are the AI's
 ai_one_hand:
-    tay
+    ply
     jsr ai_anchor
     inc.w Field.ai1
     jsr stop_charging
@@ -2005,7 +1998,7 @@ endif
 
 ; The camera is never with a character a scene left out: a leader that is away gives it to the other one, if that one
 ; is in and no scene holds a character (make_leader). Whoever has the other one plays it, as ever; player 1's handed to
-; the AI comes back when it leads (p1_ai_tick). A safety net: the scenes' own swaps (opcode $98) do it first, this catches
+; the AI stays the AI's when it leads (p1_ai_tick). A safety net: the scenes' own swaps (opcode $98) do it first, this catches
 ; what they leave (the game would swap back to the Boy at once: Camera: Boy, a load). Not with nobody joined. DB=7E.
 leader_present:
     lda.w Two.p2        ; nobody joined (one pad): the game's choice

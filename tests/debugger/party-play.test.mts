@@ -351,7 +351,17 @@ function twoPlayers({ core, word, start }: Deck): void {
     run(5, MASK.select); run(60);
     assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [1, DOG], 'the Boy to the AI: the Dog leads');
     away(1);
-    assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [0, BOY], 'the Dog left out meanwhile: the Boy leads, and player 1 plays him again');
+    // Player 1's Select does not depend on the Dog (owner, 2026-12-21): only it takes the Boy back, and it hands him over with the Dog out.
+    assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [1, BOY], 'the Dog left out meanwhile: the Boy leads, and the AI keeps him');
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [0, BOY], "player 1's Select takes him back");
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [1, BOY], "the Dog left out: player 1's Select still hands the Boy to the AI, who keeps the lead");
+    const handedAt = x(BOY);
+    run(40, LEFT);
+    assert.ok(x(BOY) > handedAt - 24, `pad 1 does not walk him left (${handedAt} → ${x(BOY)})`);
+    run(5, MASK.select); run(60);
+    assert.deepStrictEqual([word(AI1V), word(CONTROLLED)], [0, BOY], 'and the next Select takes him back');
     run(5, 0, MASK.select); run(60);
     assert.strictEqual(word(P2), DOG, "player 2's Select hands nothing over");
     away(0);

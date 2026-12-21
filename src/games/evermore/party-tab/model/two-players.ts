@@ -185,7 +185,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: "The camera stays on player 1's character",
         why: "The camera follows the leader, and the game's AI plays only the other character. When player 1 hands the own character "
-            + "to the AI while player 2 plays, player 2's must lead, so the camera would jump to it. With the camera on the Boy "
+            + "to the AI while player 2 plays, player 2's takes the lead, so the camera would jump to it. With the camera on the Boy "
             + '(CAMERA_BOY) it follows player 1\'s character instead, which the AI walks after the leader.',
         hooks: [
             { words: { why: "Where the field camera reads where the leader stands (the camera's second actor is untouched).", when: 'Every field frame that follows a character (no fixed scene camera).',
@@ -301,11 +301,11 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
  * (`if !NAME` in two-players.asm). What is left without one still plays; what each leaves to the game, in `about`.
  */
 export const SWITCHES = [
-    { id: 'CHARGE', about: "player 2's character charges past 100 % like the leader (0: it stops at 100 %, as the AI partner does)" },
+    { id: 'CHARGE', about: "player 2's character charges past 100 % like the leader, and player 1's under the AI stops at 100 % even while it leads (0: the game's rule, the leader alone charges past)" },
     { id: 'OWN_RINGS', about: 'a ring menu answers only the pad that opened it (0: both pads steer it)' },
     { id: 'OWN_SCRIPTS', about: 'a text, chest or scene answers the pad that started it, and its "active" character is player 1\'s while both are in (0: both pads, the leader)' },
     { id: 'ONE_AT_A_TIME', about: "a check or talk waits while the partner's own script holds the partner, so two such scripts never share their words (0: both start at once, as with the game's one player)" },
-    { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
+    { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once; player 1's under the AI sets off none, even while it leads (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
 export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES'] as const;
@@ -332,8 +332,8 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
 const ALWAYS = [
-    "Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. Each player moves their own character with their own pad; the camera stays with player 1. When player 1's AI button hands the Boy to the AI, player 2's character must lead (the AI plays only the partner); with !CAMERA_BOY (the camera follows the Boy, the game's starting leader) it still follows him, and is put back on player 1's character as soon as both play; without it, it goes to the leader and stays where a load, a scene or a hand-over put it.",
-    "Each AI button toggles (!AI_BUTTON_P1, !AI_BUTTON_P2): a press hands the own character to the AI, which follows the other as the game's partner does, the next takes it back. Each toggles only its own character, whatever the other does; both may be the AI's, then nobody plays and the camera stays. Player 1's button only ever takes back player 1's character: with player 2 out, pad 1 steers whoever has the camera, so both hand-overs move the camera to player 1's character first, and while a scene holds a character they do nothing.",
+    "Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. Each player moves their own character with their own pad; the camera stays with player 1. When player 1's AI button hands the Boy to the AI, player 2's character takes the lead if it can; left out or held by a scene it cannot, and the game's AI walks the Boy as the leader on his own trail (he wanders near where he was handed over); with !CAMERA_BOY (the camera follows the Boy, the game's starting leader) it still follows him, and is put back on player 1's character as soon as both play; without it, it goes to the leader and stays where a load, a scene or a hand-over put it.",
+    "Each AI button toggles (!AI_BUTTON_P1, !AI_BUTTON_P2): a press hands the own character to the AI, which follows the other as the game's partner does, the next takes it back. Each toggles only its own character, whatever the other does; both may be the AI's, then nobody plays and the camera stays. Player 1's button only ever takes back player 1's character: with player 2 out, pad 1 steers whoever has the camera, so both hand-overs move the camera to player 1's character first. Player 1's hands the own character over whenever it is controllable (not left out, no script holding it), whatever player 2's does; only that button takes it back.",
     "While the AI has player 2's Dog (player 1's is Field.ai1, player 2's Two.p2_ai), the game runs as with one player, except that Select does not switch.",
     "Both AI buttons act when their button is the only one down, as the game's matcher does: pressed with another button down, the press stays noted and counts as soon as the others are let go.",
     "Select never switches characters: the game's matcher runs only for a room's own Select script, and only while player 2 is not playing.",
@@ -355,6 +355,7 @@ const LIMITS = [
     "A player who is walking has to let go of every other button for the AI button to act.",
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: player 1's keeps the camera (unless player 1's is left out).",
+    "A scene that puts player 1's character in control (opcode $98) while the AI has it leaves it to the AI, leading, until player 1's AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT) never runs while both play: both Selects are AI buttons.",
     "The game has 20 script slots and its allocator overwrites a running script when all are taken; two players start scripts faster than one. Never seen full in play.",
     "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons: that character stands until pad 2 is back.",
