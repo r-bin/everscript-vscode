@@ -1,14 +1,11 @@
 // Where patches meant to go into one ROM write the same bytes. Each patch is applied to the clean ROM on its
 // own; a byte belongs to a patch when the patch changes it (or, for formats that say which bytes they write,
 // writes it at all). A byte two patches own is a collision. No game: file offsets, the header from
-// src/platform, bus addresses from the map the header names.
+// roms/header.ts, bus addresses from the map the header names. Used by the Patcher panel (src/core/patcher/) and
+// the patch:collisions CLI (tools/patch-collisions/).
 
-import { createRequire } from 'node:module';
-import type { MapKind } from '../../src/platform/roms/header.ts';
-
-// src/platform is TypeScript with extensionless imports: tools read its build (`npm run build:ts`), as tools/rom.js does.
-const require = createRequire(import.meta.url);
-const { readHeader } = require('../../dist/platform') as typeof import('../../src/platform/index.ts');
+import { readHeader } from '../roms/header';
+import type { MapKind } from '../roms/header';
 
 /** One patch, applied alone to the clean ROM. */
 export interface AppliedPatch {

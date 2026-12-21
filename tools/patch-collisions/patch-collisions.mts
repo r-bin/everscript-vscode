@@ -1,5 +1,6 @@
 // Lists where patches meant to go into the same ROM collide: bytes two patches both write. Every patch is
-// applied alone to the clean ROM, then their footprints are compared (collisions.mts). The goal is 0.
+// applied alone to the clean ROM, then their footprints are compared (src/platform/patches/). The goal is 0.
+// The same in VS Code, drawn over the ROM: the Patcher panel (src/core/patcher/).
 //
 //   node tools/patch-collisions/patch-collisions.mts <rom> <patch>... [--json] [--same] [--asar <bin>] [-D<def>...]
 //        [--autocorrect] [--free <from>-<to>]... [--out <merged.sfc>] [--fixchecksum] [--force]
@@ -8,7 +9,7 @@
 // Patches: .ips (records: also bytes written back unchanged), .bps (CRC-checked against the ROM),
 // .asm / .asar (assembled by Asar onto a copy of the ROM, checksum fixing off), or a patched ROM
 // (.sfc / .smc / .bin: its difference from the clean ROM). A copier header is dropped from every ROM.
-// --autocorrect moves later patches' extension memory out of the way (relocate.mts) and writes each moved
+// --autocorrect moves later patches' extension memory out of the way (src/platform/patches/relocate.ts) and writes each moved
 // patch as <name>.moved.ips next to the merged ROM. --out writes all patches merged in order (refused while a
 // conflict or revert is left, unless --force); --fixchecksum writes its header checksum, grows its size byte and pads a
 // grown ROM to that size.
@@ -21,14 +22,13 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { findAsar } from '../open-evermore/asar-project.mts';
-import { busOf, fileOf, findCollisions, mergePatches } from './collisions.mts';
-import type { AppliedPatch, Collision, Report } from './collisions.mts';
-import { autocorrect } from './relocate.mts';
-import type { Correction } from './relocate.mts';
+import type { AppliedPatch, Collision, Correction, Report } from '../../src/platform/patches/index.ts';
 
+// The comparison, autocorrect and merge live in src/platform/patches (shared with the Patcher panel); tools read its build.
 const require = createRequire(import.meta.url);
-const { applyBps, applyIps, ipsDiff, readIps, layoutName, readHeader, stripCopierHeader, writeChecksum } =
-    require('../../dist/platform') as typeof import('../../src/platform/index.ts');
+const { ipsDiff, layoutName, readHeader, stripCopierHeader } = require('../../dist/platform') as typeof import('../../src/platform/index.ts');
+const { applyPatchFile, autocorrect, busOf, fileOf, findCollisions, fixMergedChecksum, mergePatches, patchFormatOf } =
+    require('../../dist/platform/patches') as typeof import('../../src/platform/patches/index.ts');
 const REPO = resolve(dirname(new URL(import.meta.url).pathname), '..', '..');
 
 const USAGE = 'usage: patch-collisions.mts <rom> <patch>... [--json] [--same] [--asar <bin>] [-D<name>[=<value>]...]\n'
@@ -76,17 +76,10 @@ function viaAsar(asm: string): Uint8Array {
 }
 
 function load(file: string): AppliedPatch {
-    const bytes = new Uint8Array(readFileSync(file));
     const name = basename(file);
-    const ext = extname(file).toLowerCase();
-    if (ext === '.ips') {
-        const { records } = readIps(bytes);
-        return { name, image: applyIps(clean, bytes), writes: records.map((r) => [r.at, r.at + r.bytes.length] as [number, number]) };
-    }
-    if (ext === '.bps') return { name, image: applyBps(clean, bytes), writes: null };
-    if (ext === '.asm' || ext === '.asar') return { name, image: viaAsar(file), writes: null };
-    if (['.sfc', '.smc', '.bin', '.rom'].includes(ext)) return { name, image: new Uint8Array(stripCopierHeader(bytes)), writes: null };
-    throw new Error(`unknown patch type ${ext || '(none)'}: .ips, .bps, .asm or a patched ROM`);
+    const format = patchFormatOf(file);
+    if (format === 'asar') return { name, image: viaAsar(file), writes: null };
+    return applyPatchFile(clean, name, new Uint8Array(readFileSync(file)), format);
 }
 
 let patches: AppliedPatch[] = [];
@@ -148,19 +141,10 @@ if (outArg || fixing || fixChecksum) {
         if (!json) console.log(`\nNot writing ${out}: ${left} collision${left === 1 ? '' : 's'} left (--force writes it anyway).`);
     } else {
         let merged = mergePatches(clean, patches);
-        const header = readHeader(merged);
-        if (fixChecksum && header) {
-            // A grown ROM (Asar stops at its last byte) is padded to the next size the header can name.
-            let log2 = header.romSizeLog2Kb;
-            while (log2 < 0x10 && (1024 << log2) < merged.length) log2++;
-            if (merged.length > clean.length && merged.length < (1024 << log2)) {
-                const padded = new Uint8Array(1024 << log2);
-                padded.set(merged);
-                merged = padded;
-            }
-            merged[header.offset + 0x17] = log2;
-            writeChecksum(merged, header.offset + 0x1c);
-        } else if (fixChecksum) console.error('--fixchecksum: no cartridge header found; checksum not written');
+        const fixed = fixChecksum ? fixMergedChecksum(merged, clean.length) : null;
+        if (fixed) merged = fixed;
+        else if (fixChecksum) console.error('--fixchecksum: no cartridge header found; checksum not written');
+        const header = fixed;
         mkdirSync(dirname(out), { recursive: true });
         writeFileSync(out, merged);
         written.push(out);

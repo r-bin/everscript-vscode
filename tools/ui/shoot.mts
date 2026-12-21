@@ -116,10 +116,46 @@ window.dispatchEvent(new MessageEvent('message', { data: { command: 'state', sta
 </script></body></html>`;
 }
 
+/** The Patcher page (src/core/patcher) with a view from its model: none (No ROM), or a synthetic 3 MB HiROM with two
+ *  clashing patches, one switched off and code past the end (no game bytes). */
+function buildPatcherHtml(theme: 'dark' | 'light', withRom: boolean): string {
+    const css = ['src/core/webview/ui/tokens.css', 'src/core/webview/ui/export-button.css', 'src/core/patcher/webview/patcher.css']
+        .map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
+    const js = readFileSync(join(ROOT, 'dist/webview/patcher.js'), 'utf8');
+    const { patcherView } = require(join(ROOT, 'dist/core/patcher/model.js'));
+    const { PatcherSession } = require(join(ROOT, 'dist/core/patcher/session.js'));
+    const { ipsDiff } = require(join(ROOT, 'dist/platform'));
+    let view;
+    if (withRom) {
+        const clean = new Uint8Array(0x300000);
+        for (let i = 0; i < clean.length; i++) clean[i] = (i * 7 + (i >> 9)) & 0xff;
+        clean.set([...'SYNTHETIC ROM'].map((c) => c.charCodeAt(0)), 0xffc0);
+        clean[0xffd5] = 0x21; clean[0xffd7] = 0x0c; clean.set([0x34, 0x12, 0xcb, 0xed], 0xffdc);
+        const ips = (writes: Array<[number, number]>, grow = 0) => {
+            const t = new Uint8Array(clean.length + grow); t.set(clean);
+            for (const [at, n] of writes) for (let k = 0; k < n; k++) t[at + k] = (clean[at + k] ^ 0x5a ^ grow) & 0xff;
+            return ipsDiff(clean, t);
+        };
+        const s = new PatcherSession(clean);
+        s.add('widescreen-hud.ips', ips([[0x12000, 40], [0x300000, 0x2400]], 0x4000), '/patches/widescreen-hud.ips');
+        s.add('faster-menus.bps.ips', ips([[0x12010, 8], [0x84000, 300], [0x300800, 0x800]], 0x1000), '/patches/faster-menus.ips');
+        const off = s.add('debug-text.ips', ips([[0x1c0000, 3000]]), '/patches/debug-text.ips').added;
+        s.toggle(off.id, false);
+        view = patcherView(clean, 'synthetic.sfc', s.entries, s.options);
+    } else view = patcherView(null, '', [], { autocorrect: false, fixChecksum: true });
+    const cls = theme === 'dark' ? 'vscode-dark' : 'vscode-light';
+    return `<!doctype html><html><head><meta charset="utf-8"><style>${VS_THEMES[theme]}\n${css}</style></head>
+<body class="${cls}"><main id="app" class="pt-app"></main>
+<script>window.acquireVsCodeApi = function () { return { postMessage: function () {}, getState: function () { return null; }, setState: function () {} }; };</script>
+<script>${js}</script>
+<script>window.dispatchEvent(new MessageEvent('message', { data: { command: 'state', view: ${JSON.stringify(view)} } }));</script>
+</body></html>`;
+}
+
 async function main(): Promise<void> {
     const rawOut = argValue('--out');
     if (!rawOut) {
-        console.error('Usage: node tools/ui/shoot.mts --out <dir-outside-repo> [--tabs radar,rooms,...,roms] [--themes dark,light] [--width 1280] [--height 820]');
+        console.error('Usage: node tools/ui/shoot.mts --out <dir-outside-repo> [--tabs radar,rooms,...,roms,patcher] [--themes dark,light] [--width 1280] [--height 820]');
         process.exit(1);
     }
     const outDir = assertExternalOut(rawOut);
@@ -139,7 +175,7 @@ async function main(): Promise<void> {
         return;
     }
 
-    const tabs = (argValue('--tabs') ?? [...RADAR_TABS, 'roms'].join(',')).split(',').filter(Boolean);
+    const tabs = (argValue('--tabs') ?? [...RADAR_TABS, 'roms', 'patcher'].join(',')).split(',').filter(Boolean);
     const themes = (argValue('--themes') ?? 'dark,light').split(',').filter((t): t is 'dark' | 'light' => t === 'dark' || t === 'light');
     const width = Number(argValue('--width') ?? 1280);
     const height = Number(argValue('--height') ?? 820);
@@ -147,6 +183,7 @@ async function main(): Promise<void> {
     const { renderRadarHtml } = require(renderPath) as { renderRadarHtml: (...args: any[]) => string };
     const radarTabs = tabs.filter((t) => (RADAR_TABS as readonly string[]).includes(t));
     const wantRoms = tabs.includes('roms');
+    const wantPatcher = tabs.includes('patcher');
 
     let browser: any;
     try {
@@ -182,6 +219,14 @@ async function main(): Promise<void> {
                 await page.setContent(buildRomsHtml(theme), { waitUntil: 'load' });
                 await page.waitForTimeout(80);
                 await page.screenshot({ path: join(outDir, `roms-${theme}-norom.png`) });
+                await page.close();
+            }
+            for (const withRom of wantPatcher ? [false, true] : []) {
+                const page = await ctx.newPage();
+                page.on('pageerror', (err: Error) => errors.push(`[${theme}/patcher] ${err.message}`));
+                await page.setContent(buildPatcherHtml(theme, withRom), { waitUntil: 'load' });
+                await page.waitForTimeout(150);
+                await page.screenshot({ path: join(outDir, `patcher-${theme}-${withRom ? 'synthetic' : 'norom'}.png`) });
                 await page.close();
             }
         }

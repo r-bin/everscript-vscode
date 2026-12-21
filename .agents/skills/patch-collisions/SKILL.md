@@ -32,9 +32,12 @@ npm run patch:collisions -- <rom> <patch>... [--same] [--json] [--asar <bin>] [-
   not be read or assembled.
 - Needs `dist/` (`npm run build:ts`; `npm test` builds it).
 
-Code: `tools/patch-collisions/` (`collisions.mts` the comparison and merge, `relocate.mts` autocorrect,
-`patch-collisions.mts` the CLI), BPS reader `src/platform/bps.ts`, checksum `writeChecksum` in
-`src/platform/snes/hirom.ts`, test `tests/tools/patch-collisions.test.mts`.
+In VS Code: **Everscript: Open Patcher** (`src/core/patcher/`) shows the same over a ROM map, drop files in,
+toggle, reorder, Autocorrect, Fix Checksum, export.
+
+Code: `src/platform/patches/` (`collisions.ts` the comparison and merge, `relocate.ts` autocorrect, `files.ts`
+reading patch files and the merged checksum), CLI `tools/patch-collisions/patch-collisions.mts`, BPS reader `src/platform/bps.ts`, checksum `writeChecksum` in
+`src/platform/snes/hirom.ts`, tests `tests/tools/patch-collisions.test.mts`, `tests/tools/patcher-model.test.mts`.
 
 ## Reading the result
 

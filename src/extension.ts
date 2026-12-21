@@ -10,6 +10,7 @@ import { registerGames } from './games';
 import { activateRoms } from './core/roms/host';
 import { activateGameViews } from './core/game-views';
 import { registerMcpServer } from './core/mcp';
+import { activatePatcher } from './core/patcher/panel';
 import { checkLastSession, emergencySave } from './core/emulator/panel';
 
 const GAMES: { activate(context: vscode.ExtensionContext): void | Promise<void> }[] = [evermore, mana, terra];
@@ -18,6 +19,8 @@ function activate(context: vscode.ExtensionContext) {
     // The game descriptors, then the ROM library: every reader asks it which ROM to use (§3, §5).
     registerGames();
     activateRoms(context);
+    // Combining SNES patches over the selected ROM (core/patcher/README.md).
+    activatePatcher(context);
     for (const game of GAMES) game.activate(context);
     // After the games: their own Switch ROM listeners (caches) run before views are swapped.
     activateGameViews(context);

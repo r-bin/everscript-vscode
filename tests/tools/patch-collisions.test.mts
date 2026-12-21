@@ -1,14 +1,14 @@
-// The patch collision finder (tools/patch-collisions) and the BPS reader (src/platform/bps.ts): two patches
+// The patch collision finder (src/platform/patches, used by tools/patch-collisions and the Patcher panel) and the BPS reader (src/platform/bps.ts): two patches
 // that change different bytes do not collide; different values, a byte written back clean by an IPS record,
 // and the same value each come out as their own kind; the checksum is set apart. No ROM: synthetic bytes.
 // Run: node tests/tools/patch-collisions.test.mts
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
-import { busOf, findCollisions } from '../../tools/patch-collisions/collisions.mts';
-import type { AppliedPatch } from '../../tools/patch-collisions/collisions.mts';
+import type { AppliedPatch } from '../../src/platform/patches/index.ts';
 
 const require = createRequire(import.meta.url);
 const { applyBps, applyIps, crc32, ipsDiff, readIps } = require('../../dist/platform') as typeof import('../../src/platform/index.ts');
+const { autocorrect, busOf, findCollisions, mergePatches } = require('../../dist/platform/patches') as typeof import('../../src/platform/patches/index.ts');
 
 let x = 7;
 const rnd = () => (x = (x * 1103515245 + 12345) >>> 0) >>> 24;
@@ -100,8 +100,6 @@ console.log('patch-collisions: ok');
 // --autocorrect: B's code sits where A's does, past the clean ROM's end. B moves a whole bank up; its hook
 // (JSL), its pointer (dl) and its data bank set-up (LDA #bank : PHA : PLB) follow; its JSR inside the bank stays.
 {
-    const { autocorrect } = await import('../../tools/patch-collisions/relocate.mts');
-    const { mergePatches } = await import('../../tools/patch-collisions/collisions.mts');
     const grow = (code: number[], hookAt: number, hook: number[]) => {
         const t = new Uint8Array(0x20000 + 0x100);
         t.set(clean);

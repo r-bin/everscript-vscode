@@ -1,5 +1,5 @@
-// --autocorrect: moves what a patch put in extension memory out of another patch's way. Extension memory is
-// space the clean ROM does not use: past its end, and ranges the caller declares free (`--free`). Bytes in the
+// Autocorrect (CLI --autocorrect, the Patcher's Autocorrect button): moves what a patch put in extension memory out of another patch's way. Extension memory is
+// space the clean ROM does not use: past its end, and ranges the caller declares free (CLI `--free`). Bytes in the
 // game's own memory never move: the game reaches them by addresses we cannot see, and reordering them breaks it.
 //
 // How a move stays correct:
@@ -13,9 +13,9 @@
 //   a moved piece of another (the earlier patch's own code sits at the old address; the bytes cannot say whose).
 // The earlier patch (command-line order) stays; later ones move. A move is listed with every rewrite, to be read.
 
-import { bankSizeOf, fileOf, GROW_FILL, GROW_GAP, ownership, romLimitOf } from './collisions.mts';
-import type { AppliedPatch } from './collisions.mts';
-import type { MapKind } from '../../src/platform/roms/header.ts';
+import { bankSizeOf, fileOf, GROW_FILL, GROW_GAP, ownership, romLimitOf } from './collisions';
+import type { AppliedPatch } from './collisions';
+import type { MapKind } from '../roms/header';
 
 export interface Rewrite { at: number; kind: 'long' | 'bank'; was: number; now: number }
 
@@ -38,7 +38,7 @@ export interface Correction {
 }
 
 
-const hex = (n: number, w = 6) => '$' + n.toString(16).toUpperCase().padStart(w, '0');
+const hex6 = (n: number, w = 6) => '$' + n.toString(16).toUpperCase().padStart(w, '0');
 
 /** Moves later patches' extension pieces off bytes earlier patches own. `free`: extra [start, end) file ranges. */
 export function autocorrect(clean: Uint8Array, patches: AppliedPatch[], map: MapKind | null, free: Array<[number, number]>): Correction {
@@ -58,7 +58,7 @@ export function autocorrect(clean: Uint8Array, patches: AppliedPatch[], map: Map
             for (let i = start; i < end && !clash; i++) clash = taken[i] === 1 && own[i] > 0 && takenValue[i] !== p.image[i];
             if (!clash) continue;
             const target = findBank(start, end, own, bank, limit, (i) => isFree(i) && !taken[i] && !own[i]);
-            if (target === null) { stuck.push(`${p.name}: ${hex(start)}-${hex(end - 1)} has no free bank at the same offsets`); continue; }
+            if (target === null) { stuck.push(`${p.name}: ${hex6(start)}-${hex6(end - 1)} has no free bank at the same offsets`); continue; }
             const move = relocate(clean, p, own, start, end, target - start, map, bank);
             p = { name: p.name, image: move.image, writes: null };
             own = ownership(clean, p, size);
@@ -66,7 +66,7 @@ export function autocorrect(clean: Uint8Array, patches: AppliedPatch[], map: Map
         }
         // Collisions in the game's own memory are not ours to move.
         for (let i = 0; i < Math.min(size, p.image.length); i++) {
-            if (own[i] && taken[i] && !isFree(i) && takenValue[i] !== p.image[i]) { stuck.push(`${p.name}: ${hex(i)} is in the game's own memory, used by an earlier patch too`); break; }
+            if (own[i] && taken[i] && !isFree(i) && takenValue[i] !== p.image[i]) { stuck.push(`${p.name}: ${hex6(i)} is in the game's own memory, used by an earlier patch too`); break; }
         }
         for (let i = 0; i < size; i++) if (own[i] && !taken[i]) { taken[i] = 1; takenValue[i] = p.image[i] ?? 0; }
         out.push(p);
@@ -134,7 +134,7 @@ function relocate(clean: Uint8Array, p: AppliedPatch, own: Uint8Array, start: nu
         const f = fileOf(v, map);
         if (inPiece(f)) {
             const now = v + (banks << 16);
-            if (fileOf(now, map) !== f! + delta) { move.warnings.push(`${hex(i)}: ${hex(v)} points into the piece, but its mirror has no bank ${banks > 0 ? '+' : ''}${banks}`); continue; }
+            if (fileOf(now, map) !== f! + delta) { move.warnings.push(`${hex6(i)}: ${hex6(v)} points into the piece, but its mirror has no bank ${banks > 0 ? '+' : ''}${banks}`); continue; }
             image.set([now & 0xff, (now >> 8) & 0xff, now >> 16], i);
             move.rewrites.push({ at: i, kind: 'long', was: v, now });
             i += 2;
@@ -152,7 +152,7 @@ function bankByte(image: Uint8Array, i: number, banks: Set<number>, shifted: (b:
     if (op === 0xa9 && banks.has(a)) {
         // 8-bit A (A9 bb 48 AB) or 16-bit A (A9 bb 00 48 AB: PLB pulls the low byte).
         if ((b === 0x48 && image[i + 3] === 0xab) || (b === 0x00 && image[i + 3] === 0x48 && image[i + 4] === 0xab)) set(i + 1);
-        else move.warnings.push(`${hex(i)}: LDA #$${a.toString(16).toUpperCase()} may be the piece's bank (not changed)`);
+        else move.warnings.push(`${hex6(i)}: LDA #$${a.toString(16).toUpperCase()} may be the piece's bank (not changed)`);
     } else if (op === 0xf4 && image[i + 3] === 0xab && (banks.has(a) || banks.has(b))) {
         if (banks.has(a)) set(i + 1);
         if (banks.has(b)) set(i + 2);

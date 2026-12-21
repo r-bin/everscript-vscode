@@ -30,6 +30,7 @@ const PAGES: Record<string, [string, string, boolean?]> = {
     'party-tab': ['src/games/evermore/party-tab/webview/party-tab.dom.ts', 'PartyTab'],
     'code-tab': ['src/games/evermore/code-tab/webview/code-tab.dom.ts', 'CodeTab'],
     'wram-view': ['src/games/evermore/memory/webview/wram-view.dom.ts', 'WramView'],
+    'patcher': ['src/core/patcher/webview/patcher.dom.ts', 'Patcher'],
 };
 
 for (const [name, [entry, globalName, globals]] of Object.entries(PAGES)) {

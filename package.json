@@ -2,7 +2,7 @@
   "name": "everscript",
   "displayName": "Everscript",
   "description": "Syntax highlighting, hover docs, and completions for Everscript (.evs) — the Secret of Evermore ROM scripting language",
-  "version": "0.591.0",
+  "version": "0.592.0",
   "publisher": "rbin",
   "main": "./bundle/extension.js",
   "engines": {
@@ -13,6 +13,7 @@
     "onCommand:everscript.newMap",
     "onCommand:everscript.openMemoryRadar",
     "onCommand:everscript.openEmulator",
+    "onCommand:everscript.openPatcher",
     "onCommand:everscript.importRecordingBundle",
     "onCustomEditor:everscript.replay",
     "onCommand:everscript.openSettings",
@@ -340,6 +341,12 @@
         "title": "Open ROM as Folder",
         "category": "Everscript",
         "icon": "$(file-zip)"
+      },
+      {
+        "command": "everscript.openPatcher",
+        "title": "Open Patcher",
+        "category": "Everscript",
+        "icon": "$(diff-multiple)"
       },
       {
         "command": "everscript.switchRom",

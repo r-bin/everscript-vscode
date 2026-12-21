@@ -19,6 +19,7 @@ Kind: **platform** — knows SNES hardware and our machinery, no game (docs/arch
   minimal HiROM bus (WRAM, VRAM/CGRAM ports, DMA, multiply/divide, PPU register shadows) that games run
   their own routines on (Mana animation, Terranigma room loading). `cpu65816.ts` is one table-like switch
   over the 256 opcodes: splitting it would scatter one instruction set over files.
+- `patches/`: combining patches made for one ROM (collisions, Autocorrect moves, merge + checksum); not in `index.ts`.
 - `roms/library.ts`: the ROM library file (paths only), selected ROM, base ROM per game, `romFor`.
 
 ## Dependencies

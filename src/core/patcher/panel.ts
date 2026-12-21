@@ -1,0 +1,143 @@
+// Ownership: the Patcher panel (Everscript: Open Patcher) — the VS Code side. Holds one session (session.ts)
+// against the selected ROM of the library, answers the page (webview/patcher.dom.ts), remembers the list's
+// files between sessions and builds the merged ROM for the shared Export button (Play / IPS / ROM / Asar).
+// Game-neutral: any SNES ROM; the patch-collisions skill tells how to read what it shows.
+
+import * as vscode from 'vscode';
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as lib from '../../platform';
+import { sourceDir } from '../../platform/source-dir';
+import { pageBundlePath } from '../webview/page-bundle';
+import { exportBuiltRom } from '../roms/export';
+import { onDidChangeRoms } from '../roms/host';
+import { exportTargetOf } from '../webview/ui/export-button';
+import { buildMerged, patcherView } from './model';
+import { PatcherSession } from './session';
+
+const PAGE = path.join(sourceDir(__dirname), 'webview');
+const UI = path.join(sourceDir(__dirname), '..', 'webview', 'ui');
+const REMEMBER = 'everscript.patcher.files';
+
+type Msg = { command: string; id?: string; index?: number; key?: string; on?: boolean; uris?: string[];
+    files?: Array<{ name: string; data: string }>; target?: string };
+
+let panel: vscode.WebviewPanel | null = null;
+
+function selectedClean(): { rom: Uint8Array | null; name: string; path: string | null } {
+    const entry = lib.selectedRom();
+    if (!entry) return { rom: null, name: '', path: null };
+    try {
+        return { rom: lib.stripCopierHeader(new Uint8Array(fs.readFileSync(entry.path))), name: path.basename(entry.path), path: entry.path };
+    } catch { return { rom: null, name: '', path: null }; }
+}
+
+function html(webview: vscode.Webview): string {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const uri = (f: string) => webview.asWebviewUri(vscode.Uri.file(f));
+    const css = [path.join(UI, 'tokens.css'), path.join(UI, 'export-button.css'), path.join(PAGE, 'patcher.css')];
+    return `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+${css.map((f) => `<link rel="stylesheet" href="${uri(f)}">`).join('\n')}</head>
+<body><main id="app" class="pt-app"></main>
+<script nonce="${nonce}" src="${uri(pageBundlePath('patcher'))}"></script></body></html>`;
+}
+
+function openPatcher(context: vscode.ExtensionContext): void {
+    if (panel) { panel.reveal(); return; }
+    const clean = selectedClean();
+    const s = new PatcherSession(clean.rom);
+    let romName = clean.name, romPath = clean.path;
+    for (const f of context.globalState.get<Array<{ path: string; enabled: boolean }>>(REMEMBER, [])) {
+        try { s.add(path.basename(f.path), new Uint8Array(fs.readFileSync(f.path)), f.path, f.enabled); } catch { /* moved or deleted: dropped */ }
+    }
+    const created = panel = vscode.window.createWebviewPanel('everscript.patcher', 'Patcher', vscode.ViewColumn.Active, {
+        enableScripts: true, retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.file(PAGE), vscode.Uri.file(UI), vscode.Uri.file(path.dirname(pageBundlePath('patcher')))],
+    });
+    created.webview.html = html(created.webview);
+    const post = (m: object) => void created.webview.postMessage(m);
+    const toast = (text: string, kind: 'ok' | 'err' | 'info' = 'info') => post({ command: 'toast', text, kind });
+    const push = () => {
+        post({ command: 'state', view: patcherView(s.rom, romName, s.entries, s.options) });
+        void context.globalState.update(REMEMBER, s.remembered());
+    };
+    const addFile = (name: string, bytes: Uint8Array, file: string | null) => {
+        const r = s.add(name, bytes, file);
+        if (r.message) toast(r.message, r.added && !r.added.error ? 'info' : 'err');
+    };
+    const subs: vscode.Disposable[] = [];
+    subs.push(onDidChangeRoms(() => {
+        const next = selectedClean();
+        romName = next.name; romPath = next.path;
+        s.setRom(next.rom);
+        push();
+    }));
+    created.webview.onDidReceiveMessage(async (msg: Msg) => {
+        try {
+            switch (msg.command) {
+                case 'ready': return push();
+                case 'add': {
+                    const picked = await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Add Patch',
+                        filters: { 'Patches': ['ips', 'bps', 'asm', 'asar', 'sfc', 'smc', 'bin', 'rom'] } });
+                    for (const u of picked ?? []) addFile(path.basename(u.fsPath), new Uint8Array(fs.readFileSync(u.fsPath)), u.fsPath);
+                    return push();
+                }
+                case 'drop':
+                    for (const u of msg.uris ?? []) {
+                        const file = vscode.Uri.parse(u).fsPath;
+                        try { addFile(path.basename(file), new Uint8Array(fs.readFileSync(file)), file); } catch { toast(`Cannot read ${path.basename(file)}`, 'err'); }
+                    }
+                    return push();
+                case 'dropFiles':
+                    for (const f of msg.files ?? []) addFile(f.name, new Uint8Array(Buffer.from(f.data, 'base64')), null);
+                    return push();
+                case 'toggle': s.toggle(msg.id ?? '', msg.on); return push();
+                case 'remove': s.remove(msg.id ?? ''); return push();
+                case 'move': s.move(msg.id ?? '', msg.index ?? 0); return push();
+                case 'option':
+                    if (msg.key === 'autocorrect' || msg.key === 'fixChecksum') s.options = { ...s.options, [msg.key]: !!msg.on };
+                    return push();
+                case 'switchRom': return void vscode.commands.executeCommand('everscript.switchRom');
+                case 'reveal': {
+                    const e = s.entries.find((x) => x.id === msg.id);
+                    if (e?.path) void vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(e.path));
+                    return;
+                }
+                case 'export': return exportMerged(context, s, exportTargetOf(msg.target), romPath, post, toast);
+            }
+        } catch (e) { toast((e as Error).message, 'err'); post({ command: 'exported', target: msg.target, error: true }); }
+    }, null, subs);
+    created.onDidDispose(() => { panel = null; subs.forEach((d) => d.dispose()); }, null, context.subscriptions);
+}
+
+function exportMerged(context: vscode.ExtensionContext, s: PatcherSession, target: ReturnType<typeof exportTargetOf>, basePath: string | null,
+    post: (m: object) => void, toast: (t: string, k?: 'ok' | 'err' | 'info') => void): void {
+    const clean = s.rom;
+    if (!clean) throw new Error('No ROM selected: Switch ROM first');
+    const view = patcherView(clean, '', s.entries, s.options);
+    if (view.blocked) throw new Error(view.blocked);
+    const rom = buildMerged(clean, s.entries, s.options);
+    const name = (basePath ? path.basename(basePath, path.extname(basePath)) : 'rom') + '-patched';
+    if (target === 'play') {
+        let dir = context.globalStorageUri?.fsPath ?? os.tmpdir();
+        try { fs.mkdirSync(dir, { recursive: true }); } catch { dir = os.tmpdir(); }
+        const filePath = path.join(dir, name + '.sfc');
+        fs.writeFileSync(filePath, rom);
+        const dataUrl = 'data:application/octet-stream;base64,' + Buffer.from(rom).toString('base64');
+        // eslint-disable-next-line @typescript-eslint/no-require-imports -- the emulator loads only when played
+        require('../emulator/panel').openEmulatorPanel(context, { dataUrl, name: name + '.sfc', romBuffer: rom, filePath, kind: 'editor' });
+    } else {
+        const file = exportBuiltRom({ rom, base: clean, basePath, name, target, storageDir: context.globalStorageUri?.fsPath });
+        toast(`Wrote ${path.basename(file)}`, 'ok');
+    }
+    post({ command: 'exported', target });
+}
+
+function activatePatcher(context: vscode.ExtensionContext): void {
+    context.subscriptions.push(vscode.commands.registerCommand('everscript.openPatcher', () => openPatcher(context)));
+}
+
+export { activatePatcher };
