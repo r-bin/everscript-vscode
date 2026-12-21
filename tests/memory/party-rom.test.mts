@@ -146,6 +146,11 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     assert.ok(busU16(out, 0x928084) > 0xe0ca - 0x8000, 'Brian has an enter script, behind the start');
     for (const start of ['jungle', 'blimp', 'vanilla']) assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM, { pick: { start, cheats: false, skipIntro: true }, cheats: null }), start);
     assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM), "the act's own room (the emulator tests)");
+    // God mode with two players also holds the Atlas glitch (its invincibility leaves the party targetable by magic); with one it does not.
+    const { journaled } = require('../../dist/platform/snes/patch-journal');
+    const god = (p: ReturnType<typeof preset>) => journaled(() => buildPartyRom(rom, p, 2, ASM, { pick: { start: 'brian', cheats: false, skipIntro: false, god: true }, cheats: cheatMenu() })).features.map((f: { id: string }) => f.id);
+    assert.ok(god(preset('coop')).includes('HOLDS'), 'two players: God mode holds the Atlas glitch');
+    assert.ok(!god(setup()).includes('HOLDS'), 'one player: God mode alone');
     const plain = buildPartyRom(rom, setup(), 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }).rom;
     assert.ok(Buffer.from(plain).equals(Buffer.from(rom)), 'a new game without the extras is vanilla');
     // A host may keep a 4 MB ROM and build from it again (the World tab's seed): the build works on a copy.

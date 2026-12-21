@@ -385,7 +385,10 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
         report.start = { act, room: start.room };
     }
     if (play) {
-        rom = applyPlay(rom, play.pick, play.cheats, prelude, kit);
+        // Two players: God mode also holds the Atlas glitch. Its invincibility (+$14 bit $08) still lets magic target the
+        // party (Heal, Cure, the partner's spells), which the plain Invincible flag (+$10 bit $02) hides it from.
+        const pick = play.pick.god && report.players > 1 ? { ...play.pick, atlas: true } : play.pick;
+        rom = applyPlay(rom, pick, play.cheats, prelude, kit);
         report.cheats = play.pick.cheats && !!play.cheats;
     }
     fixHiromChecksum(rom);
