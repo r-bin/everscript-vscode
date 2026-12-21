@@ -335,6 +335,14 @@ alchemist's menu (opcode `$63`), a shop and a save with two boys.
 active character the Boy?" once: the operand is fetched with the script pointer (`$82`) at `$92:A450`, `$92:A486` and `$92:A4B7`.
 The hook of *active* answers there by the rule, and by the truth everywhere else.
 
+**Select during a loot** (`LOOT_HANDOVER`, a setup choice, on by default; owner 2026-12-21, for the game's glitches). In the
+game, Select pressed alone on the frame after B opened a container (measured: frame 1 after a one-frame B on Act 1's gourd;
+from frame 2 the loot script holds the Boy and Select switches nobody) gives the Dog control before the script asks "is the
+active character the Boy?", so `loot_gourd` does the Dog's empty pickup: nothing in the bag, the container stays shut, the
+mailbox (`$2391` item, `$2395` object) stays staged. With two players player 1's Select in that window hands the Boy to the AI;
+with the option the looter is then the other character (`loot_actor`), so the same happens (under the loot rule *Both* the Dog
+really loots it); off, whoever opened it loots. Test: party-play, "Select during a loot".
+
 ## Memory
 
 New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)), and new code ROM it never reads.

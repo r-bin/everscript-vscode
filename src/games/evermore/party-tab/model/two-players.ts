@@ -308,7 +308,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once; player 1's under the AI sets off none, even while it leads (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -319,6 +319,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     CAMERA_BOY: "the camera stays on the Boy (player 1's), also while the AI walks him, and the Boy leads again whenever both play (0: it follows the leader, player 2's Dog while player 1 has handed the Boy to the AI)",
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
+    LOOT_HANDOVER: "player 1's AI button pressed between opening a container and the loot script's question makes the other character the looter, as the game's own Select does (the Dog's empty pickup: vanilla glitches keep working); no hook, in the loot scripts' question; needs !OWN_SCRIPTS or !LOOT (0: whoever opened it loots)",
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
     SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures (0: he swings the form's sword whatever the Boy holds)",
@@ -339,7 +340,7 @@ const ALWAYS = [
     "Select never switches characters: the game's matcher runs only for a room's own Select script, and only while player 2 is not playing.",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
     'A charge the other pad began stops when a character changes hands (either player presses the AI button).',
-    "Scripts see the game as if it were made for two: while both characters are in, `active` is player 1's character and `inactive` player 2's, whoever started the script; player 2's is `active` only when a scene left player 1's out. A character a scene puts in control (opcode $98) is `active` while it leads, so the scene's own `player_control(inactive())` gives control back; inside the loot scripts (LOOT_SCRIPTS..LOOT_SCRIPTS_END: sniff spots, gourds, chests) `active` is who opened them, so the game's own Boy/Dog checks decide who loots.",
+    "Scripts see the game as if it were made for two: while both characters are in, `active` is player 1's character and `inactive` player 2's, whoever started the script; player 2's is `active` only when a scene left player 1's out. A character a scene puts in control (opcode $98) is `active` while it leads, so the scene's own `player_control(inactive())` gives control back; inside the loot scripts (LOOT_SCRIPTS..LOOT_SCRIPTS_END: sniff spots, gourds, chests) `active` is who opened them, so the game's own Boy/Dog checks decide who loots; with !LOOT_HANDOVER, player 1's AI button pressed before the script asks makes the other character the looter (the game's Select glitch: the Dog's empty pickup, the container stays shut).",
     "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera, sets off no step-on area, and its player's AI button does nothing. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and `active` and stands (nobody plays) until player 2 takes it back. When player 1's comes back, it leads again.",
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
@@ -374,6 +375,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['RINGS', setup.rules.partner !== 'steer' || t.RING_RULE.some((w, k) => w !== GAME_RINGS[k])],
         ['LAYOUT', t.LAYOUT_CHANGED.some(Boolean)],
         ['LEASH', setup.leash],
+        ['LOOT_HANDOVER', setup.lootHandOver],
         ['CAMERA', t.CAMERA_BUTTON.some(Boolean)],
         ['CAMERA_BOY', setup.camera === 'boy' && !t.CAMERA_BUTTON.some(Boolean)],
         ['PARTNER', setup.rules.partner !== 'steer'],

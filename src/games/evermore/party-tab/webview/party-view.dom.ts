@@ -136,6 +136,10 @@ export function rulesHtml(v: View): string {
             ['player', 'P1', 'Only Player 1 loots'],
             ['everyone', 'Both', 'Both players can loot'],
         ], s.rules.loot, 'data-pty-rule-loot') +
+        ruleSegHtml('handover', 'Loot + Select', "Player 1's Select pressed right after opening a container, before the loot is decided", [
+            ['on', 'Other', "The other character loots, as the game's own Select makes it: the Dog's empty pickup, so the game's glitches still work"],
+            ['off', 'Opener', 'Whoever opened it loots, whatever Select did meanwhile'],
+        ], s.lootHandOver ? 'on' : 'off', 'data-pty-loot-handover') +
         ruleSegHtml('rings', 'Rings', 'Whose ring menu the Y button opens', [
             ['role', 'Role', 'Ring of the character played'],
             ['player', 'P1/P2', "P1 gets Boy's, P2 gets Dog's"],

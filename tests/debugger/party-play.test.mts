@@ -553,6 +553,24 @@ function twoPlayers({ core, word, start }: Deck): void {
     assert.ok(loots('everyone', DOG, 2));
     console.log('  ✓ two players: loot by the rule');
 
+    // LOOT_HANDOVER: B on the gourd, then Select alone on the next frame, before the loot script asks "is it the Boy?". The
+    // game's own Select gives the Dog control in that window: its empty pickup (item staged at $2391, gourd shut, bag as it was).
+    const STAGED = 0x7e2391;
+    const handOver = (on: boolean) => {
+        const s = withRuleSet(preset('coop'), 'vanilla');
+        s.lootHandOver = on;
+        start(s, 1);
+        poke(BOY + 0x1a, 392); poke(BOY + 0x1c, 215); poke(DOG + 0x1a, 340); poke(DOG + 0x1c, 215); run(150);
+        poke(BOY + 0x1a, 392); poke(BOY + 0x1c, 215); poke(DOG + 0x1a, 340); poke(DOG + 0x1c, 215); run(10);
+        run(40, UP); run(3);
+        const before = bag();
+        run(1, MASK.b); run(1, MASK.select); run(200);
+        return [bag() - before, core.readMemory(STAGED)];
+    };
+    assert.deepStrictEqual(handOver(true), [0, 1], 'Select right after B: the Dog loots, as in the game: nothing in the bag, the item staged');
+    assert.deepStrictEqual(handOver(false), [1, 1], 'the option off: the Boy who opened it loots');
+    console.log('  ✓ two players: Select during a loot hands it to the other character');
+
     // Two boys (SECOND_BOY_WEAPON, SECOND_BOY_COLORS, SECOND_BOY_CASTS): the second, in the Dog's records, holds the Boy's weapon and wears its colours; a formula is
     // cast by the boy whose player steers the ring. Stats records: the Boy's $0A26, the Dog's $0A70 (+$09 palette, +$32-+$40 animations, +$48 dodge).
     const arms = (stats: number) => [0x09, ...Array.from({ length: 8 }, (_, i) => 0x32 + 2 * i), 0x48].map((f) => word(0x7e0000 + stats + f));

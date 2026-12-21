@@ -136,6 +136,8 @@ export interface PartySetup {
     rules: PartyRules;
     /** With two players: whoever leaves the screen walks back on their own, as the AI partner does. */
     leash: boolean;
+    /** With two players: player 1's Select between opening a container and its loot question makes the other character the looter, as the game's own Select (on by default, for the game's glitches); off, whoever opened it loots. */
+    lootHandOver: boolean;
     /** With two players: `boy` (the game's) puts the camera back on player 1's character whenever both play; `auto` leaves it where a scene, a load or a hand-over put it. */
     camera: CameraMode;
     /** The Boy in another body walks at that body's speed (its walk script's steps), not his own. */
@@ -205,6 +207,7 @@ const bare = (players: number, second: Member = member('dog', 1)): PartySetup =>
     members: [{ ...member('boy', 0), buttons: { ...buttonsFor(0), select: SELECT.vanilla } }, second.role === 'dog' && second.buttons.select === 'camera' ? { ...second, buttons: { ...second.buttons, select: SELECT.vanilla } } : second],
     rules: { ...VANILLA_RULES },
     leash: false,
+    lootHandOver: true,
     camera: 'boy',
     bodySpeed: true,
     bodyRuns: true,
@@ -236,6 +239,7 @@ const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySet
     ],
     rules: { ...(set === 'vanilla' ? VANILLA_RULES : RECOMMENDED_RULES) },
     leash: false,
+    lootHandOver: true,
     camera: 'boy',
     boyOneBody: true,
     bodySpeed: true,
@@ -259,6 +263,7 @@ const signature = (s: PartySetup): string => JSON.stringify({
         partner: s.rules.partner,
     },
     leash: s.leash,
+    lootHandOver: s.lootHandOver,
     camera: s.camera,
     boyOneBody: s.boyOneBody,
     bodySpeed: s.bodySpeed,
@@ -378,6 +383,7 @@ export function readSetup(raw: unknown): PartySetup {
             partner: Object.keys(PARTNER_BUTTONS).includes(String(rules.partner)) ? rules.partner as PartnerButton : VANILLA_RULES.partner,
         },
         leash: r.leash === true,
+        lootHandOver: r.lootHandOver !== false,
         camera: r.camera === 'auto' ? 'auto' : 'boy',
         boyOneBody,
         bodySpeed: r.bodySpeed !== false,

@@ -315,6 +315,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             changed();
         } else if (d.ptyCamera) { v.setup.camera = d.ptyCamera === 'auto' ? 'auto' : 'boy'; changed(); }
         else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
+        else if (d.ptyLootHandover) { v.setup.lootHandOver = d.ptyLootHandover === 'on'; changed(); }
         else if (d.ptyOwn) {
             const o = d.ptyOwn, own = v.setup.own as string[];
             v.setup.own = OWN.filter((x) => (x === o ? !own.includes(x) : own.includes(x)));
@@ -373,6 +374,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             const next = p.make();
             next.rules = { ...was.rules };
             next.leash = was.leash;
+            next.lootHandOver = was.lootHandOver;
             next.camera = was.camera;
             next.boyOneBody = was.boyOneBody;
             next.customPicked = was.customPicked;

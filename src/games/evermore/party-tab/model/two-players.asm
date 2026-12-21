@@ -892,6 +892,42 @@ slot_done_alone:
 endif
 
 if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING
+if !LOOT_HANDOVER
+; A = the looter: the character a loot script means (`actor`: who opened it), unless player 1's AI button handed player 1's
+; to the AI before the script asked "is it the Boy?": then the other one, as the game's own Select makes it in that window
+; (its active is the new leader). Under the game's loot rule that is the Dog's empty pickup: the item staged, the container
+; shut, so the game's glitches keep working. Only one frame can do it: player 1 cannot open a container while the AI has
+; his character, and from the frame after the button the loot script holds it (CHAR_NOT_FREE), which ai_buttons refuses.
+; Keeps X and Y; any DB; ends on A's flags.
+loot_actor:
+    jsr actor
+if !FIRST_IS_DOG
+    cmp.w #DOG
+else
+    cmp.w #BOY
+endif
+    bne loot_actor_done     ; player 2's opened it: Field.ai1 is not about it
+    lda.l WRAM+Field.ai1
+    beq loot_actor_own
+if !FIRST_IS_DOG
+    lda.w #BOY              ; handed to the AI meanwhile: the other one loots
+else
+    lda.w #DOG              ; handed to the AI meanwhile: the other one loots
+endif
+    rts
+loot_actor_own:
+if !FIRST_IS_DOG
+    lda.w #DOG
+else
+    lda.w #BOY
+endif
+    rts
+loot_actor_done:
+    and.w #ALL_BITS         ; A's flags (A may be 0: the leader word)
+    rts
+else
+loot_actor:             ; without LOOT_HANDOVER the looter is who opened it: actor
+endif
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 ; Long reads: the operand hooks run with any data bank.
 actor:
@@ -912,18 +948,19 @@ actor_leader:
     rts
 endif
 
+
 if !OWN_SCRIPTS
 ; Everscript's `active`, as the scripts see it: while both characters are in, player 1's, and player 2's
 ; is `inactive`, whoever started the script; player 2's only when a scene left player 1's out (PARTY_UNAVAILABLE). One
 ; exception keeps the game's scenes whole: a character a scene put in control (opcode $98, Two.scene_lead) is `active` while
 ; it leads, so the scene's closing `player_control(inactive())` gives control back. Alone: the leader, as in the game.
-; The loot scripts (sniff spots, gourds, chests) are the other exception: they ask who opened them (`actor`), so the Dog's
+; The loot scripts (sniff spots, gourds, chests) are the other exception: they ask who opened them (`loot_actor`), so the Dog's
 ; player still sniffs and the loot rule still holds. Who acts for the pads and the partner rules is `actor` too.
 ; A = the character, Z set if 0 (operand_inactive branches on it: each exit ends on a load of A); keeps X and Y; any DB.
 script_active:
     jsr in_loot_script
     bcc script_active_rule
-    jmp actor
+    jmp loot_actor
 script_active_rule:
     lda.l WRAM+Two.p2
     beq script_active_leader
@@ -996,7 +1033,8 @@ loot_elsewhere:
     clc
     rts
 loot_here:
-    jsr actor_index
+    jsr loot_actor
+    jsr index_of
     lda.l LOOT_RULE,x
     sec
     rts
@@ -1006,6 +1044,7 @@ if !PARTNER || !LOOT
 ; X = a rule table's row (RULE_ROW a player) and word (2 for the Dog) of who acts.
 actor_index:
     jsr actor
+index_of:               ; ... of the character A
     pha
     ldx.w #0
     cmp.l WRAM+Two.p2
@@ -1029,7 +1068,7 @@ operand_boy:
     lda.b SCRIPT_PC
     cmp.w #LOOT_ANIMATES_BOY&$FFFF
     bne operand_the_boy
-    jsr actor
+    jsr loot_actor
     bra operand_boy_set
 operand_the_boy:
     lda.l WRAM+BOY_PTR
@@ -1327,7 +1366,7 @@ unfreeze_looter:
 looter:
     jsr in_loot_script
     bcc looter_boy
-    jsr actor
+    jsr loot_actor
     cmp.w #DOG
     bne looter_boy
     lda.w #FREEZE_DOG

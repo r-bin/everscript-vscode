@@ -42,6 +42,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         'Both walk, fight, open ring menus, open doors, and set off step-ons',
         'Camera follows one player; menus and text answer to whoever started them',
         s.leash ? 'Off-screen player walks back on their own' : 'Off-screen player keeps control, unseen',
+        s.lootHandOver ? "Select right after opening a container: the other character loots, as in the game" : 'Select right after opening a container: whoever opened it still loots',
     ]);
     if (s.players > 1 && (Object.keys(VANILLA_RULES) as (keyof PartyRules)[]).some((k) => s.rules[k] !== VANILLA_RULES[k])) add('code', null, 'Own rules for looting, ring menus or the partner button.', 'docs/2p/two-player-mode.md', true);
     if (size === 2 && !dogs) add('code', null, "The second boy lives in the Dog's place: the Boy's look, but the Dog's strength and sniffing. With two players he holds the Boy's weapon and casts what his player picks; bag, weapon and formulas are shared. Scripts still see the Dog.", 'docs/2p/two-boys.md', true, [
