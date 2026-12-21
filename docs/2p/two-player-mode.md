@@ -125,7 +125,7 @@ which one is *active* or has the camera:
 | Only the Dog (a scene left the Boy out, `BOY_UNAVAILABLE`) | The Dog | |
 | Nobody plays (both handed to the AI) | As above: a script always needs an *active* | |
 
-A third, since v0.596.0, glitch kept in v0.596.1 (owner: a Boy's talk and a Dog's talk must give different dialogues): a script B starts (a person, a sign,
+A third, since v0.596.0, glitch kept in v0.597.0 (owner: a Boy's talk and a Dog's talk must give different dialogues): a script B starts (a person, a sign,
 a pot) means the character that pressed B, kept in its slot (`SLOT_CTX+2`, stamped by `note_talker` at `$8F:AC84` / `$8F:AC5D`, `Field.talker` `$AE4E`),
 so the Boy's and the Dog's talks differ. The game's glitch stays: B, then Select alone on the very next frame hands the presser to the AI
 (player 1's: `Field.ai1`; player 2's leaves `Two.p2` 0) and the script, asking after, means the other character, as `loot_actor` does for loot. A scene's
