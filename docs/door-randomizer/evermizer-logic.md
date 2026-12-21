@@ -1,7 +1,8 @@
 # Door randomizer on top of Evermizer: a concept (2026-12-21)
 
 Back to [README.md](README.md). Status: 💡 concept; E0 and the log parser of E1 built (v0.604.0,
-`door-randomizer/evermizer.ts`). Problems it closes:
+`door-randomizer/evermizer.ts`); check placement and room matrices measured (v0.605.0,
+[evermizer-checks.md](evermizer-checks.md)). Problems it closes:
 [open-problems.md](open-problems.md) P1, P5, P9, P10, P12, P13 (and part of P16).
 
 ## 1. Why
@@ -295,8 +296,8 @@ source (script, flood fill, walk, hand) and whether the walk proved it.
 |---|---|---|
 | E0 ✅ | Guard: `runDoorRandomizer` refuses an Evermizer ROM, until E4 (v0.604.0) | `door:rando` on an Evermizer ROM stops with a clear message |
 | E1 🟨 | Spoiler-log parser (✅ v0.604.0, reads the owner's v051 log whole) (header, every table); the v051 profile for the measured settings (§3.4) as a checked-in table plus the CLI that measures a profile | the parser reads a real v051 log (from the owner); the profile reproduces §3.4 |
-| E2 | Door and check nodes per room; matrix from scripts + collision flood fill, one act (Prehistoria) | every Prehistoria room has a matrix; `0x5b` west→north reads `cut` |
-| E3 | Place → check-node table for v051 (section + row number); vanilla loot for the places a log leaves out | every row of the owner's log maps to a check node |
+| E2 🟨 | Door and check nodes per room; matrix from scripts + collision flood fill, one act (Prehistoria) | every Prehistoria room has a matrix; `0x5b` west→north reads `cut` (✅ v0.605.0 for every room with a check, all acts; Revealer and in-room gates open) |
+| E3 🟨 | Place → check-node table for v051 (section + row number); vanilla loot for the places a log leaves out | every row of the owner's log maps to a check node (✅ 339/339, 6 picks to check in-game) |
 | E4 | Allocator with reserved ranges; both safety checks; build an Evermizer + doors ROM; door walk on it | the built ROM boots; replay-free walk of every shuffled connection |
 | E5 | Solver (sphere search, no traps) + reject-and-retry, one act | a Prehistoria door seed on an Evermizer ROM is played to Thraxx and through the volcano by hand |
 | E6 | All acts; acceptance rate per act; constructive growth if needed | a full seed beaten by hand |

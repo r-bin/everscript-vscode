@@ -18,6 +18,7 @@ its status and its fix: [open-problems.md](../door-randomizer/open-problems.md) 
 - ✅ v0.525.0–v0.526.0 Doors lens checked (`door:compat`), readable door contract
 - ✅ v0.527.0 flights, scene rooms, landing pads, the pyramid switch and each act's dog form and currency read from the scripts ([world-from-scripts.md](../door-randomizer/world-from-scripts.md))
 - ✅ v0.604.0 Evermizer: spoiler-log parser, ROM header check, `door:rando` refuses an Evermizer ROM (E0, E1 part 1; [evermizer-logic.md](../door-randomizer/evermizer-logic.md))
+- ✅ v0.605.0 `tools/evermizer-logic`: every log row placed in a room, per-entrance needs (`cut`, `levitate`) for every room with a check (E2/E3 part; [evermizer-checks.md](../door-randomizer/evermizer-checks.md))
 
 ## Open
 
