@@ -1,8 +1,9 @@
 # Evermizer checks and room matrices: what we measured (2026-12-21, v0.605.0)
 
-Back to [evermizer-logic.md](evermizer-logic.md) (the concept, milestones E2/E3). Tool:
+Back to [evermizer-logic.md](evermizer-logic.md) (the concept, milestones E2/E3). How to use it: [evermizer-guide.md](evermizer-guide.md). Tool:
 [tools/evermizer-logic](../../tools/evermizer-logic/README.md). Measured on the owner's v051 seed
-(settings `n`); the seed's placement itself stays out of the repo.
+(settings `n`); the full report of a seed stays in `out/` (the guide quotes a few rows as an
+example).
 
 ## 1. Why
 

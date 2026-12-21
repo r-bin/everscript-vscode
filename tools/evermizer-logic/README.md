@@ -11,7 +11,8 @@ npm run evermizer:access -- <spoiler log> <evermizer rom> [--vanilla <rom>] [--o
 
 Writes `out/evermizer-logic/<seed>.md` (the main loop first: rocket parts, the Energy Core, Levitate,
 Revealer, weapons; then every room, entrance by entrance) and `<seed>.json` (every check and every
-matrix). The log and the ROM are the user's; nothing of them enters the repo. The log must belong to
+matrix). How to make the log and read the report:
+[evermizer-guide.md](../../docs/door-randomizer/evermizer-guide.md). The log and the ROM are the user's; nothing of them enters the repo. The log must belong to
 the ROM (seed, version, settings), or the tool stops.
 
 ## Where the answers come from

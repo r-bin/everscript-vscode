@@ -32,12 +32,12 @@ function checkLine(c: Check): string {
 function reachLine(r: RoomAccess | undefined, k: string): string {
     if (!r) return 'room not walked';
     if (!r.entrances.length) return 'no entrance in the graph';
-    const groups = new Map<string, string[]>();
+    const groups = new Map<string, Set<string>>(); // several arrivals share a door and a tile
     for (const e of r.entrances) {
         const n = needText(r.needs[e.key]?.[k]);
-        (groups.get(n) ?? groups.set(n, []).get(n)!).push(e.label.replace(/^from /, ''));
+        (groups.get(n) ?? groups.set(n, new Set()).get(n)!).add(e.label.replace(/^from /, ''));
     }
-    return [...groups].map(([n, from]) => `**${n}** from ${from.join(', ')}`).join('; ');
+    return [...groups].map(([n, from]) => `**${n}** from ${[...from].join(', ')}`).join('; ');
 }
 
 function roomSection(r: RoomAccess): string[] {
@@ -68,7 +68,7 @@ export function formatReport(a: AccessReport): string {
         'spawns and maps (where). A requirement is what the Boy needs on foot **inside the room**, from that',
         'entrance: `free`, `cut` (a weapon that cuts grass), `levitate` (the stones), or `not on foot` (a',
         'scripted way, a gate, a ledge, or another room\'s part). Revealer bridges, story gates inside a room',
-        'and ledges are not modelled; see docs/door-randomizer/evermizer-logic.md.',
+        'and ledges are not modelled. How to read this: docs/door-randomizer/evermizer-guide.md.',
         '',
         '## The main loop: rocket parts, the Energy Core, and what opens the way',
         '',
