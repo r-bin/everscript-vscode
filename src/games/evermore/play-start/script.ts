@@ -36,6 +36,14 @@ export const writeByte = (address: Named, v: Named, why?: string): ScriptCommand
 export const writeBytes = (address: Named, count: Named, v: Named, why?: string): ScriptCommand =>
     ({ bytes: Array.from({ length: value(count) }, (_, k) => writeByte(value(address) + k, v).bytes).flat(), line: line('write_bytes', [text(address), text(count), text(v)], why) });
 
+/** `set_flag`: bit `bit` (0-7) of the byte at `address` (SCRIPT_VARS + a byte) becomes `on` (opcode $0C; the operand
+ *  counts bits from SCRIPT_VARS, so the game's own `<0x2261, 0x01> = 1` is `$0C $48 $00 $B1`). */
+export const setFlag = (address: Named, bit: number, on: boolean, why?: string): ScriptCommand =>
+    ({ bytes: [0x0c, ...word((value(address) - SCRIPT_VARS) * 8 + bit), on ? 0xb1 : 0xb0], line: line('set_flag', [text(address), String(bit), on ? '1' : '0'], why) });
+
+/** `call_id`: runs the game's global script `id` (opcode $A3, the id a byte), as the game's doors call their room-change setup. */
+export const callId = (id: Named, why?: string): ScriptCommand => ({ bytes: [0xa3, value(id)], line: line('call_id', [text(id)], why) });
+
 /** `attribute_bit`: the Boy or the Dog gets the switch `selector` (opcode $A9). */
 export const attributeBit = (who: 'boy' | 'dog', selector: Named, why?: string): ScriptCommand =>
     ({ bytes: [0xa9, who === 'boy' ? 0xd0 : 0xd1, ...constant(value(selector))], line: line('attribute_bit', [who === 'boy' ? 'EXPR_BOY' : 'EXPR_DOG', text(selector)], why) });

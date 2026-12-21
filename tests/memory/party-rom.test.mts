@@ -159,6 +159,26 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     assert.deepStrictEqual([...skip.subarray(0x12e4ab, 0x12e4b1)], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00], 'Start skips the intro: the no-save jump goes nowhere');
 });
 
+test("the Asar export of the start outside Blimp's cave (set_flag, call_id) rebuilds it byte for byte", { skip: skip || asarSkip() }, () => {
+    const { spawnSync } = require('node:child_process');
+    const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+    const { join } = require('node:path');
+    const { journaled } = require('../../dist/platform/snes/patch-journal');
+    const { asarPatch } = require('../../dist/platform/snes/asar-patch');
+    const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
+    const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, preset('coop'), 2, ASM, { pick: { start: 'blimp', cheats: false, skipIntro: false }, cheats: null }));
+    const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party');
+    assert.match(files[0].text, /\n    %set_flag\(PARTY_UNAVAILABLE, 0, 1\) +; the Dog unavailable[^\n]*\n    %call_id\(GLOBAL_WEST_ENTRANCE\) +;[^\n]*\n    %load_map\(1, 75, ROOM_BLIMP_SHORE\)/, 'the story state, then the room');
+    const dir = mkdtempSync(join(require('node:os').tmpdir(), 'party-asar-'));
+    try {
+        for (const f of files) { require('node:fs').mkdirSync(require('node:path').dirname(join(dir, f.path)), { recursive: true }); writeFileSync(join(dir, f.path), f.text); }
+        writeFileSync(join(dir, 'r.sfc'), rom);
+        const r = spawnSync('asar', [join(dir, 'party.asm'), join(dir, 'r.sfc')], { encoding: 'utf8', timeout: 60_000 });
+        assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+        assert.ok(readFileSync(join(dir, 'r.sfc')).equals(Buffer.from(out)), 'and it rebuilds the ROM');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('the Asar export of a two-player build with bodies, the cheat menu and the holds rebuilds it byte for byte; each switch off still assembles', { skip: skip || asarSkip() }, () => {
     const { spawnSync } = require('node:child_process');
     const { mkdirSync, mkdtempSync, writeFileSync } = require('node:fs');

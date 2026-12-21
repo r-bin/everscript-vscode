@@ -89,16 +89,24 @@ async function main(): Promise<void> {
     }
 
     // Outside Blimp's cave (act 2): the shore's west entrance, where the game puts a party walking in from Crustacia's
-    // outside. The room's own enter script fades in and hands over control: the Boy walks east.
+    // outside, the Dog left out ($2261 bit 0), after the door's own room-change setup (call_id $1D). The room's enter
+    // script parks the Dog in the top-left corner and walks the Boy in east; he is free, the Dog stays put. Invincible:
+    // a level-1 Boy dies to the shore's first enemy within seconds.
     {
-        const rom = applyPlay(Uint8Array.from(vanilla), { start: 'blimp', cheats: false, skipIntro: false }, cheatMenu());
+        const rom = applyPlay(Uint8Array.from(vanilla), { start: 'blimp', cheats: false, skipIntro: false, invincible: true }, cheatMenu());
         const q = core._my_malloc(rom.length);
         g.HEAPU8.set(rom, q); core._startWithRom(q, rom.length, 44100); core._my_free(q);
-        for (let f = 0; f < 900; f++) { core._setJoypadInput(0); core._mainLoop(); }
+        for (let f = 0; f < 600; f++) { core._setJoypadInput(0); core._mainLoop(); }
         assert.strictEqual(word(ROOM), START_ROOMS.blimp.room, "the shore outside Blimp's cave");
+        assert.ok(word(0x7e4e89 + 0x1a) > 8, 'walked in from the west edge');
+        assert.strictEqual(core.readMemory(0x7e2261) & 0x01, 0x01, 'the Dog unavailable');
+        const dog = () => [word(0x7e4f37 + 0x1a), word(0x7e4f37 + 0x1c)];
+        const parked = dog();
+        assert.ok(parked[0] < 32 && parked[1] < 32, `the Dog parked top left (${parked})`);
         const x = word(0x7e4e89 + 0x1a);
         for (let f = 0; f < 60; f++) { core._setJoypadInput(0x0100); core._mainLoop(); }
         assert.ok(word(0x7e4e89 + 0x1a) > x, 'the Boy walks east');
+        assert.deepStrictEqual(dog(), parked, 'the Dog stays put');
         console.log("  ✓ outside Blimp's cave");
     }
 

@@ -10,6 +10,7 @@ SCRIPTS = $928000           ; script pointers count from here: three bytes, the 
 SCRIPT_ENTER_BRIAN = $928084 ; the pointer to Brian's room's enter script (none in the game: 0)
 SCRIPT_INTRO = $92E0CA      ; the intro's first script (room $61's enter script)
 SCRIPT_INTRO_END = $92E3AD  ; its end (after its return at $92:E3AC): a start written over it must stop here
+GLOBAL_WEST_ENTRANCE = $1D  ; call_id: the room change of an outdoor east exit into a west entrance (the arrival's walk-in and state)
 SCRIPT_SKIP_INTRO_GATE = $92E4AB ; in room $31's enter script: "no save: skip arming Start" (a jump_if_true)
 SCRIPT_SKIP_INTRO_DISTANCE = SCRIPT_SKIP_INTRO_GATE+4 ; its jump distance, a word
 LOOT_SCRIPTS = $92A44C      ; loot_nature, loot_gourd and loot_other_gourd, to LOOT_SCRIPTS_END
@@ -54,6 +55,18 @@ macro write_bytes(address, count, value)
         %write_byte((<address>)+!write_bytes_i, <value>)
         !write_bytes_i #= !write_bytes_i+1
     endwhile
+endmacro
+
+; set_flag: bit `bit` (0-7) of the byte at `address` (SCRIPT_VARS + a byte) becomes `value`, 0 or 1 (opcode $0C;
+; its operand counts bits from SCRIPT_VARS).
+macro set_flag(address, bit, value)
+    db $0C : dw ((<address>)-SCRIPT_VARS)*8+(<bit>)
+    %value(<value>)
+endmacro
+
+; call_id: runs the game's global script `id` (opcode $A3, the id a byte).
+macro call_id(id)
+    db $A3, <id>
 endmacro
 
 ; attribute_bit: `who` (EXPR_BOY, EXPR_DOG) gets the on/off switch `selector` (ATTR_*) (opcode $A9).

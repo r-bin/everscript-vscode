@@ -8,7 +8,7 @@ export const PLAY_STARTS: readonly StartChoice[] = [
     { id: 'vanilla', name: 'Vanilla', tip: 'No start written: the intro, or the room the tab starts in' },
     { id: 'brian', name: "Brian's room", tip: 'An empty test room, straight after power-on' },
     { id: 'jungle', name: 'Jungle, east', tip: 'Act 1 from the west: weak enemies, no cutscene' },
-    { id: 'blimp', name: "Blimp's cave, outside", tip: "Act 2: Crustacia's east shore, walked into from the west as from Crustacia's outside; Blimp's cave is on this shore" },
+    { id: 'blimp', name: "Blimp's cave, outside", tip: "Act 2: Crustacia's east shore, walked into from the west as from Crustacia's outside; the Boy alone, the Dog left out (the room parks him in its top-left corner); Blimp's cave is on this shore" },
 ];
 export type PlayStart = 'brian' | 'jungle' | 'blimp' | 'vanilla';
 /** What every Evermore build menu offers (core/webview/ui/export-button.ts draws it); a page posts `{ start, ...extras }`. */

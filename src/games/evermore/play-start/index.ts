@@ -7,22 +7,26 @@ import { hiromFileOffset as fileOf } from '../../../platform';
 import { assembleTold, inFeature, notePiece, noteSwitches } from '../../../platform/snes/patch-journal';
 
 import { PLAY_STARTS } from './menu';
-import { end, fadeIn, loadMap, scriptBytes, scriptPointer, unfreezeBoyAndDog } from './script';
+import { end, fadeIn, loadMap, scriptBytes, scriptPointer, setFlag, unfreezeBoyAndDog, callId } from './script';
 import type { ScriptCommand } from './script';
 import type { PlayPick } from './menu';
 
 export { PLAY_MENU, PLAY_STARTS, playPick } from './menu';
 export type { PlayPick, PlayStart, StartChoice } from './menu';
 
-/** Where a start puts the party: a room and a spot in 8 px units; `name` is the room's in the Asar headers. */
-export interface StartRoom { room: number; x: number; y: number; name?: string }
+/** Where a start puts the party: a room and a spot in 8 px units; `name` is the room's in the Asar headers; `story`:
+ *  script commands run just before the room loads, for the version of the room the start wants. */
+export interface StartRoom { room: number; x: number; y: number; name?: string; story?: readonly ScriptCommand[] }
 
 /** The room and spot of a start; null for the game's own beginning. */
 export const START_ROOMS: Record<'brian' | 'jungle' | 'blimp', StartRoom> = {
     brian: { room: 0x15, x: 0x17, y: 0x28, name: 'ROOM_BRIAN' },
     jungle: { room: 0x5b, x: 4, y: 55, name: 'ROOM_JUNGLE' },
-    // The game's own west entrance: Crustacia's outside ($68) walks in with load_map($4F, 1, 75).
-    blimp: { room: 0x4f, x: 1, y: 75, name: 'ROOM_BLIMP_SHORE' },
+    // The game's own west entrance: Crustacia's outside ($68) walks in with load_map($4F, 1, 75). The Boy alone: the
+    // room's enter script parks a Dog marked unavailable at tile (1, 1), the top-left corner, frozen ($95:BBFC).
+    blimp: { room: 0x4f, x: 1, y: 75, name: 'ROOM_BLIMP_SHORE',
+        story: [setFlag([0x2261, 'PARTY_UNAVAILABLE'], 0, true, 'the Dog unavailable: the room parks him top left'),
+            callId([0x1d, 'GLOBAL_WEST_ENTRANCE'], "the game's own door does it ($94:EBFD): the walk-in east, the arrival state")] },
 };
 
 /** The intro's first script. A start replaces it; nothing else enters there. */
@@ -48,17 +52,17 @@ function patch(rom: Uint8Array, bus: number, was: readonly number[], now: readon
  */
 export function writeStart(rom: Uint8Array, at: StartRoom, prelude: readonly ScriptCommand[] = [], kit?: StartKit): void {
     const go = loadMap(at.x, at.y, at.name ? [at.room, at.name] : at.room, 'x, y in 8-pixel cells; ends the script');
-    const gifts = kit?.commands ?? [], bytes = scriptBytes([...gifts, ...prelude, go]);
+    const gifts = kit?.commands ?? [], story = at.story ?? [], bytes = scriptBytes([...gifts, ...prelude, ...story, go]);
     const brian = at.room === START_ROOMS.brian.room && !rom.subarray(fileOf(BRIAN_ENTER), fileOf(BRIAN_ENTER) + 3).some(Boolean);
     const script = [unfreezeBoyAndDog(), fadeIn(), end()];
     if (INTRO_FIRST_CODE + bytes.length + (brian ? scriptBytes(script).length : 0) > INTRO_FIRST_END) throw new Error("The start does not fit in room $61's enter script.");
     rom.set(bytes, fileOf(INTRO_FIRST_CODE));
     const switched = gifts.length > 0 && noteSwitches([{ id: kit!.id, about: kit!.about }]);
     const kitLines = gifts.map((c) => c.line);
-    const lines = [...(switched ? [`if !${kit!.id}`, ...kitLines, 'endif'] : kitLines), ...prelude.map((c) => c.line), go.line, 'warnpc SCRIPT_INTRO_END'];
+    const lines = [...(switched ? [`if !${kit!.id}`, ...kitLines, 'endif'] : kitLines), ...prelude.map((c) => c.line), ...story.map((c) => c.line), go.line, 'warnpc SCRIPT_INTRO_END'];
     notePiece({ kind: 'data', at: INTRO_FIRST_CODE, bytes, org: 'org SCRIPT_INTRO', lines,
         title: `The start: the intro's first script becomes a load_map to ${at.name ?? `room $${at.room.toString(16).toUpperCase()}`}`,
-        why: `Written over the intro's first script (room $61's enter script); nothing else enters there.${gifts.length ? `\nFirst it hands out a test kit (!${kit!.id}).` : ''}${prelude.length ? '\nThen what the start itself needs.' : ''}` });
+        why: `Written over the intro's first script (room $61's enter script); nothing else enters there.${gifts.length ? `\nFirst it hands out a test kit (!${kit!.id}).` : ''}${prelude.length ? '\nThen what the start itself needs.' : ''}${story.length ? '\nThen the story state the room should be in.' : ''}` });
     if (!brian) return;
     const enter = INTRO_FIRST_CODE + bytes.length, label = 'brian_enter_script';
     const pointer = scriptPointer(enter, label);
