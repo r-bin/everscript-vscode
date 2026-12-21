@@ -20,60 +20,67 @@
 Ring requests queue by themselves; effects overlap; looting is decided by scripts; the sizes in
 [two-boys.md](two-boys.md) and [ram-and-sa1.md](ram-and-sa1.md).
 
-## Open
+## Open, most important first
 
-- [ ] Cause of the reported freeze at the swamp boss
-- [ ] Guard pattern through a whole playthrough in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day)
-- [ ] Which scripts check whether a formula is already known?
-- [ ] How many rooms use all five enemy palettes in play? (By their enter scripts, 7 of 128 list more than four. Palette 3 belongs to
-  effects and the target cursor: [palettes.md](../entities/palettes.md).)
-- [ ] Frame time of a full room with 3–4 players
-- [ ] Highest number of scripts over a whole playthrough (no long recording stayed in sync)
-- [ ] The *Creature Dog* preset in Act 3 (Ivor Tower, room `$62`): from the start spot (672, 536) the creature slides
-  south to (672, 581) with no input, under the AI as well (the game's own Dog stays put). Since v0.578.0 player 2 plays
-  the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
-  or walk animation is the suspect (found 2026-12-17, our snes9x core).
+Sorted 2026-12-21 (owner): what keeps the game running and saves usable first, then what makes two boys correct, then
+completeness, then looks, then optional work and research.
 
-### Two boys: found in play (owner, 2026-12-21, v0.599.0)
-
-With the second boy in the Dog's place, the menus still treat him as the Dog. Each needs a fix and a check in play:
-
-- [ ] **Stats.** On the second player's stats page (R, *Other player*), the name is empty ("'s Stats"), and the page shows the
-  Dog's figures and *Attack Skill* line instead of a boy's page.
-- [ ] **Action.** The bottom row of the Action screen (*Search … Fight*, levels 0–3) still draws the Dog. It should show
-  the second boy, with a boy's labels.
-- [ ] **HUD portrait.** The second player's HP box in the field HUD shows the Dog's face next to his HP. It should show a
-  boy's portrait.
-- [ ] **Alchemy.** The *Alchemy Formulas* screen is broken with two boys. The exact symptom is not written down yet.
-  Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
-- [ ] **Armour per boy.** Body armour, helmet and arm guard need the same split as the weapon: each piece worn by one boy,
-  each boy with his own ring choice and look. It becomes a row in the two-boys table
-  ([two-boys.md](two-boys.md), "Toward two boys").
-
-### Two boys: the second boy's weapon (owner, 2026-12-21, v0.600.0, *Own weapon* on)
-
-His weapon (`Second.weapon`, [two-player-mode.md](two-player-mode.md), *Each boy's own weapon*) so far is only a look:
-
-- [x] **Strength.** v0.601.0: his strikes add his weapon's power to the Dog's attack, as the Boy's attack holds his weapon's
-  (`weapon_power`, [two-player-mode.md](two-player-mode.md), *The second boy*). His charge levels stay the Dog's (`DOG_ATTACK_LEVEL`)
-  until he has his own weapon levels.
-- [ ] **Reach.** His reach stays the Dog form's. The weapon record's range is not copied into the Dog's record.
-- [ ] **Bazooka.** He can't use it: `ring_pick` refuses it for him because its shots are the Boy's code.
-- [ ] **Saving.** His weapon isn't saved. After a load he holds the bone (`Second` is not in SRAM; see
-  [two-boys.md](two-boys.md), *Saving*).
-- [ ] **Picking the other boy's weapon.** Right now it does nothing: the ring stays open. It should do what picking your own
-  weapon does: close the ring with nothing changed (owner, 2026-12-21).
-
-## Next steps
+### 1. Stability: the game must not stop or break
 
 1. [ ] **Script allocator with a limit.** With 20 running, refuse or queue. Test: the overflow table in
    [why-soe102-crashes.md](why-soe102-crashes.md) with N = 16, 19, 20 in MesenCE. Useful for every hack, not only this one.
-2. [ ] **Nobody joined = vanilla.** It plays the same; a vanilla recording on the two-player ROM has not been tried.
-3. [x] **Boy + dog**: join, leave, Select, dialog owner, one trigger at a time (v0.554.0); doors and step-on areas for both, the partner's menu handed over, the Dog handed to the AI while walking (v0.557.0). Entering a room is the game's own placement.
+2. [ ] **Cause of the reported freeze at the swamp boss.**
+3. [ ] **Nobody joined = vanilla.** It plays the same; a vanilla recording on the two-player ROM has not been tried.
 4. [ ] **Trouble spots** as short tests: the inns and pyramid entrance, colosseum, pyramid switches, desert spin, skeleton
    boat, space-station question, swamp boss.
-5. [ ] **Second boy in the dog's place**, steps B–D of [two-boys.md](two-boys.md). The look is built, with the Dog's attack; since v0.584.0 he holds the Boy's weapon and casts what his player chooses. The split per boy (weapon, alchemy ring, ingredients, consumables, each a toggle) is designed there; v0.585.0 built the own alchemy ring, v0.586.0 the own ingredients and consumables; left: weapon, weapon levels, formulas, saving (two-boys.md, "Toward two boys").
-6. [ ] **Players 3 and 4.**
+5. [ ] **Guard pattern through a whole playthrough** in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day).
+6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync). Sizes the allocator limit.
+
+### 2. Two boys: correct data and screens that work
+
+7. [ ] **Saving the second boy.** His weapon, alchemy ring, ingredients and consumables are not saved: after a load he
+   holds the bone and has an empty ring and bag (`Second` is not in SRAM; [two-boys.md](two-boys.md), *Saving*).
+8. [ ] **Alchemy screen.** The *Alchemy Formulas* screen is broken with two boys. The exact symptom is not written down yet.
+   Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
+9. [ ] **Stats page.** On the second player's stats page (R, *Other player*), the name is empty ("'s Stats"), and the page
+   shows the Dog's figures and *Attack Skill* line instead of a boy's page.
+10. [ ] **Scripts that check whether a formula is already known.** List them; per-boy formulas (item 13) need them first.
+
+### 3. Two boys: completeness (each an *Own* toggle, [two-boys.md](two-boys.md), "Toward two boys")
+
+11. [ ] **Weapon levels per boy.** His charge levels are still the Dog's (`DOG_ATTACK_LEVEL`).
+12. [ ] **Weapon reach.** His reach stays the Dog form's. The weapon record's range is not copied into the Dog's record.
+13. [ ] **Known formulas and formula levels per boy** (after item 10).
+14. [ ] **Armour per boy.** Body armour, helmet and arm guard need the same split as the weapon: each piece worn by one boy,
+    each boy with his own ring choice and look. The worn-armour addresses are not pinned yet.
+
+### 4. Two boys: looks
+
+15. [ ] **HUD portrait.** The second player's HP box in the field HUD shows the Dog's face next to his HP. It should show a
+    boy's portrait.
+16. [ ] **Action screen.** The bottom row (*Search … Fight*, levels 0–3) still draws the Dog. It should show the second boy,
+    with a boy's labels.
+
+### 5. Optional
+
+17. [ ] **Bazooka for the second boy.** `ring_pick` refuses it for him because its shots are the Boy's code.
+18. [ ] **Players 3 and 4.**
+19. [ ] **Frame time of a full room with 3–4 players** (only with item 18).
+20. [ ] **The *Creature Dog* preset in Act 3** (Ivor Tower, room `$62`): from the start spot (672, 536) the creature slides
+    south to (672, 581) with no input, under the AI as well (the game's own Dog stays put). Since v0.578.0 player 2 plays
+    the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
+    or walk animation is the suspect (found 2026-12-17, our snes9x core).
+21. [ ] **How many rooms use all five enemy palettes in play?** (By their enter scripts, 7 of 128 list more than four.
+    Palette 3 belongs to effects and the target cursor: [palettes.md](../entities/palettes.md).)
+
+## Done
+
+- **Boy + dog** (v0.554.0): join, leave, Select, dialog owner, one trigger at a time; doors and step-on areas for both,
+  the partner's menu handed over, the Dog handed to the AI while walking (v0.557.0). Entering a room is the game's own placement.
+- **Second boy in the Dog's place**: the look, the Boy's weapon and his own casts (v0.584.0); own alchemy ring (v0.585.0),
+  own ingredients and consumables (v0.586.0), own weapon (v0.599.0); his strikes take his weapon's power (v0.601.0,
+  `weapon_power`, [two-player-mode.md](two-player-mode.md), *The second boy*); picking the other boy's weapon closes the
+  ring with nothing changed (v0.601.0, owner).
 
 ## Decisions for the owner
 
