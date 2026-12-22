@@ -23,13 +23,14 @@ height and a change moves nothing. An entry added to `OWN` with its `OWN_TEXT` (
 role, turn everything on: two boys share no progress (owner, 2026-12-22); that ROM is 4 MB. A stored setup keeps what it had. The changed marks
 compare with everything on, and with a Dog `own` counts for nothing.
 
-**Rule sets** (`RULE_SETS`, `withRuleSet`, `settledRuleSet` in `model/setup.ts`) act as one-click reset presets (`Vanilla` / `Default`) and reflect whether the setup was customized (`Custom`) without locking any control. `Custom` can also be picked by hand: it changes nothing and stays until Vanilla or Default is picked (`customPicked`); reached by an edit, it goes back once the setup equals the one it came from (`basedOn`). Vanilla and Default hold the same rules today (`SETS_ALIKE`): the picked one stays lit and its line says so.
+**Rule sets** (`RULE_SETS`, `withRuleSet`, `settledRuleSet` in `model/setup.ts`) act as one-click reset presets (`Vanilla` / `Default`) and reflect whether the setup was customized (`Custom`) without locking any control. `Custom` can also be picked by hand: it changes nothing and stays until Vanilla or Default is picked (`customPicked`); reached by an edit, it goes back once the setup equals the one it came from (`basedOn`). Vanilla always gives Boy and Dog. Default resets the rules and keeps who plays, so every card can be Default, and who plays or what two boys share is never marked as changed under it. A card after Vanilla is Custom (*Changed: who plays*). A setup stored under the Default without the camera (`version` below 4) gets the camera.
 
 | | Vanilla (reset) | Default (reset) | Custom |
 |---|---|---|---|
-| Camera & Rules | Player 1 plays the Boy, player 2 the Dog from the start; Select hands the own character to the AI and back (nobody switches characters), Start does nothing, X opens partner's menu steered by you | As Vanilla, and the partner steers the menu X opens | Any modified rule |
-| Bodies & Colors | Game bodies and colors (Boy one body for all acts, Dog per act) | Game bodies and colors | Any custom body or palette (e.g. pink Raptor), the Boy per act |
-| Roles, buttons, ring menus | Game defaults | Game defaults | Any |
+| Camera & Rules | Player 1 plays the Boy, player 2 the Dog from the start; Select hands the own character to the AI and back (nobody switches characters), Start does nothing, X opens the partner's menu and the partner steers it, the camera follows player 1 | As Vanilla, but the camera stays between the two | Any modified rule |
+| Bodies & Colors | Game bodies and colors (Boy one body for all acts, Dog per act) | Kept as they are | Any custom body or palette (e.g. pink Raptor), the Boy per act |
+| Roles, what two boys have apart | Boy and Dog | Kept as they are | Any |
+| Buttons, ring menus | Game defaults | Game defaults | Any |
 
 A stored setup without a rule set (older than v0.565.0) reads as Custom, so nothing in it is lost.
 
@@ -64,7 +65,7 @@ Dog hurts by touch; only a build whose Dog has a creature's body gets that chang
 
 | In the ROM | How |
 |---|---|
-| The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack |
+| The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack. 13 enemies never stand (their standing animation is their walk and moves them): such a Dog gets a copy with every `step` 0, whose record takes the place of the replaced Dog's own standing record; left out when another act wears that Dog. The Boy's body lies down without HP (`BOY_LYING`), a creature stands |
 | Any body for the Boy, per act | Only where he is drawn (`$8F:C6C7`) each picture of his becomes the body's pose: standing, walking, attacking or hurt, by the mode word `+$16` and his facing. His own animation scripts keep running, so speed, weapons, strikes, cutscenes and waits are the game's, and bodies that cannot walk as the Dog can walk here. His pictures are `$CA:0003`-`$CB:17DC` and nobody else's, so that range tells them apart. A creature's slide is `step` commands in its own attack script, which does not run here, so
 `$8F:B05F` (the animation tick) moves the Boy by it: per attacking pose the mean step of the creature's script, through the game's mover, once per swing and not while a script holds him. Hops are not copied. Speed (Rules): *the body's* replaces the `step` command's distance (`$90:8678`) while the player walks (mode `$04`) or runs (`$0C`): its walk step, and running that times the Boy's run over his walk (Bad Boy's records: 10.5 against 6.5 quarter-pixels a tick, 1.6x); *no running* (purist) moves him at the body's walk either way; *the Boy's* writes no hook. `boy-body.ts` reads the poses from the ROM; with two players and many different bodies it keeps fewer of them |
 | The Boy's colors | One set for the whole game: colors 1-11 of each of his palettes in bank `$90` (unarmed `$AD0B` and the one per weapon kind, `BOY_WEAPON_TABLE` +4: eight in all) are written over; 12-14, the weapon's, stay. When P1 wears a custom body (`boy-body.asm`), up to 15 colors go into `$90:AD0B` and the body reads that palette. Dark rooms use the game's own dark palettes (`SCRIPT_PALETTE`), so there he looks as in the game |
@@ -77,8 +78,8 @@ Dog hurts by touch; only a build whose Dog has a creature's body gets that chang
 
 Left out: players 3 and 4, Tar Skull and Salabog as the Boy (they are drawn in segments), the small portrait of another body, more rings for the Dog, Equipment or Call Beads locked
 alone, the recast action. Every character record was played as the Act 1 Dog in the bundled core (v0.552.0):
-Tar Skull and Salabog stop the game and are refused (`CRASHING_BODIES`), 27 do not move (`cannotWalk`), the rest
-follow, bite and can be controlled.
+Tar Skull and Salabog stop the game and are refused (`CRASHING_BODIES`), 39 do not move (`cannotWalk`, walked again in Act 3 on 2026-12-22), the rest
+follow, bite and can be controlled. The notes name slow bodies and those that only hurt by touch (`FormFacts.pace`, `.touches`).
 
 ## What vanilla does, and where it is written down
 

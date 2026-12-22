@@ -30,17 +30,21 @@ completeness, then looks, then optional work and research.
 
 1. [x] **Script slots.** Decided (owner, 2026-12-22): no limit, we do not fix the game's own bugs. The overflow is a glitch
    ([cheats.md](../cheats.md)); 2P does the same as vanilla (`tests/debugger/party/stability-slots.test.mts`).
-2. [ ] **Cause of the reported freeze at the swamp boss.**
-3. [ ] **Nobody joined = vanilla.** It plays the same; a vanilla recording on the two-player ROM has not been tried.
-4. [ ] **Trouble spots** as short tests: the inns and pyramid entrance, colosseum, pyramid switches, desert spin, skeleton
-   boat, space-station question, swamp boss.
+2. [x] **Reported freeze at the swamp boss.** Not ours (owner, 2026-12-22): reported for the old 2P patch. Its cause was never found.
+3. [x] **Nobody joined = vanilla.** Two power-on runs in MesenCE with port 2 empty (`tools/2p/replay.mts`): the demo's loop, and a new game
+   to the flowers ([two-player-mode.md](two-player-mode.md), *Tested*). Same rooms, same order; only timing differs.
+4. [ ] **Trouble spots.** The owner plays them (2026-12-22): the inns, desert spin, skeleton boat, space-station question, pyramid switches.
+   The colosseum and the pyramid's entrance have a test (`stability-one-character.test.mts`).
 5. [ ] **Guard pattern through a whole playthrough** in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day).
-6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync). Sizes the allocator limit.
+6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync).
 
-6a. [ ] **Scenes with only the Boy or only the Dog in** (act 2 and others), entered as the game enters them. So far only the bits
-   (`PARTY_UNAVAILABLE`) were set by hand.
+6a. [ ] **Scenes with only the Boy or only the Dog in**: all listed in [one-character-scenes.md](one-character-scenes.md). Act 2 and the
+   pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
 6c. [ ] **Script turns cost more with two players.** With 19-20 scripts running, 2P gets through about 10 % fewer of a script's turns than
-   vanilla in the same time (513-524 against 572, `stability-slots.test.mts`): lag. Make `slot_turn`/`slot_done` cheaper; measure a normal room too.
+   vanilla in the same time (513-524 against 572, `stability-slots.test.mts`): lag. Make `slot_turn`/`slot_done` cheaper.
+   Measured (MesenCE, 600 frames, both walking): the acts' start rooms run almost no scripts and lose no field tick; with 19 scripts a turn's
+   two hooks take 1,420 master clocks (vanilla's instructions there: 108) and 572 of 600 field ticks are left. Idea, not built: skip `set_ctx` and
+   `latch_load` for a script of nobody; the only game code in a turn that still reads `STEP_BOX` is `$8C:D2A9`, which could load it itself.
 6b. [ ] **1P and 2P feel the same**: the matrix of [plan.md](plan.md) §5, against vanilla, pictures included.
 
 ### 2. Two boys: correct data and screens that work
@@ -48,10 +52,11 @@ completeness, then looks, then optional work and research.
 7. [x] **Saving the second boy.** All he owns goes into a block per slot in spare SRAM and comes back with a load
    ([two-player-mode.md](two-player-mode.md), *Saving the second boy*). Played: a save by each player, power off, load, game over, new
    game, the vanilla game and back, a damaged block (`party/own-save`). Saves of v0.603-v0.606 give him a new game's things (new layout).
-8. [ ] **Alchemy screen.** The *Alchemy Formulas* screen is broken with two boys. The exact symptom is not written down yet.
-   Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
-9. [ ] **Stats page.** On the second player's stats page (R, *Other player*), the name is empty ("'s Stats"), and the page
-   shows the Dog's figures and *Attack Skill* line instead of a boy's page.
+8. [x] **Alchemy screen.** Symptom: on *Alchemy Formulas* the ingredient icons stood in the lower half, apart from their formulas. Cause: our
+   test kit filled the ring from its first slot; the game fills it from the last (`alchemy_ring_put`) and places the icons by slot. The
+   kit now does the same. With the same ring both boys' pages are the same picture; an empty own ring lists nothing (`party/screens`).
+9. [x] **Stats page.** The second boy has the Boy's page with his name, figures and weapon, by his ring and by R both ways; the same
+   figures give the same picture (`party/screens`). The name was empty because the act starts skip the naming screens; the test kit writes one.
 10. [x] **Scripts that check whether a formula is already known**: listed ([per-boy-data.md](per-boy-data.md) §2). Nothing to do: the book
     of known formulas stays shared (owner, 2026-12-22).
 
@@ -68,17 +73,18 @@ completeness, then looks, then optional work and research.
 
 ### 4. Two boys: looks
 
-15. [ ] **HUD portrait.** The second player's HP box in the field HUD shows the Dog's face next to his HP. It should show a
-    boy's portrait.
-16. [ ] **Action screen.** The bottom row (*Search … Fight*, levels 0–3) still draws the Dog. It should show the second boy,
-    with a boy's labels.
+15. [x] **HUD portrait.** The second boy's HP box shows the Boy's face in his colours, in Acts 1 to 4 (`party/screens`).
+16. [x] **Action screen.** The bottom row is a boy's: *Defensive … Aggressive* and his marker, the same picture as the top row
+    (`party/screens`). Its levels still grey out by `DOG_ATTACK_LEVEL` (item 11).
 
 ### 5. A creature as the Dog, and the tab
 
-20. [ ] **The *Creature Dog* preset in Act 3** (Ivor Tower, room `$62`): from the start spot (672, 536) the creature slides
-    south to (672, 581) with no input, under the AI as well (the game's own Dog stays put). Since v0.578.0 player 2 plays
-    the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
-    or walk animation is the suspect (found 2026-12-17, our snes9x core).
+20. [x] **The *Creature Dog* preset in Act 3** slid out of the room (Ivor Tower, `$62`). Cause: 13 characters never stand as enemies; their
+    standing animation is their walk, with `step` commands in it. As the Dog they now stand with a copy of it whose steps are 0
+    (`stillScripts`, data only). All 140 bodies stood still, walked or were named (`cannotWalk`) in one run (2026-12-22). The preset's
+    four bodies in each of Acts 1 to 4: stand, walk, strike, hurt, no HP, healed, AI and back; and a door (`party/creatures`).
+23. [x] **The camera between both characters**, on in the *Default* rule set, which now differs from *Vanilla* (`party/camera`, `party-setup`).
+    Open: what else belongs in Default ([plan.md](plan.md), package H; the owner chooses). Not played: rides, bosses.
 22. [x] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): cards for what to play, groups in play order, the current
     effect under each setting, *Everything separate* for two boys, readable in both themes, nothing cut off (`party-tab.test.mts`).
 

@@ -2,8 +2,8 @@
 // player's words, how it is read from and written into a setup, and what counts as changed. The page draws this list
 // and knows none of it (../webview/party-settings.dom.ts). Pure. An `OWN` entry (setup.ts) becomes a switch here by itself.
 
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, formsFor, OWN, OWN_TEXT, PRESETS, resetForSet, ringsFor, RULE_SETS, SETS_ALIKE, settledRuleSet, splitsMoney, withBoyOneBody, withSelect } from './setup';
-import type { Action, PartnerButton, PartySetup, Role, Rule } from './setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, formsFor, OWN, OWN_TEXT, PRESETS, ringsFor, RULE_SETS, settledRuleSet, splitsMoney, withBoyOneBody, withRuleSet, withSelect } from './setup';
+import type { Action, CameraMode, PartnerButton, PartySetup, Role, Rule } from './setup';
 
 export const GROUPS = [
     { id: 'controls', name: 'Controls' },
@@ -103,14 +103,15 @@ const BASE: Setting[] = [
         set: (s, v) => ({ ...s, lootHandOver: v === 'on' }),
     },
     {
-        id: 'camera', group: 'screen', label: 'Camera stays with player 1',
-        choices: onOff(
-            "The camera follows player 1's character, also while the AI walks it.",
-            'The camera stays with whoever a scene, a load or the AI button gave it to.',
-        ),
+        id: 'camera', group: 'screen', label: 'Camera follows',
+        choices: [
+            choice('boy', 'Player 1', "The camera follows player 1's character, also while the AI walks it."),
+            choice('both', 'Both of you', 'The camera stays between you. Too far apart for one screen, player 1 stays in view.'),
+            choice('auto', 'Who had it', 'The camera stays with whoever a scene, a load or the AI button gave it to.'),
+        ],
         idle: { text: 'Off for now: a button of yours takes the camera.', when: (s) => s.members.some((m) => BUTTONS.some((b) => m.buttons[b] === 'camera')) },
-        get: (s) => flag(s.camera === 'boy'),
-        set: (s, v) => ({ ...s, camera: v === 'on' ? 'boy' : 'auto' }),
+        get: (s) => s.camera,
+        set: (s, v) => ({ ...s, camera: v as CameraMode }),
     },
     {
         id: 'leash', group: 'screen', label: 'Walk back when off screen',
@@ -168,10 +169,10 @@ export const SETTINGS: readonly Setting[] = [
 export const groupsOf = (s: PartySetup) => GROUPS.filter((g) => g.id !== 'boys' || isTwoBoys(s));
 export const settingsIn = (group: GroupId): Setting[] => SETTINGS.filter((x) => x.group === group);
 
-/** What `s` is measured against: its rule set, with everything apart for two boys, as their preset has it. */
+/** What `s` is measured against: its rule set as picking it would leave `s`. Vanilla has no two boys: theirs are apart, as on their card. */
 export function baseline(s: PartySetup): PartySetup {
-    const base = resetForSet(s.basedOn, s.players);
-    return isTwoBoys(s) ? { ...base, own: [...OWN] } : base;
+    const base = withRuleSet(s, s.basedOn);
+    return s.basedOn === 'vanilla' && isTwoBoys(s) ? { ...base, own: [...OWN] } : base;
 }
 export const isChanged = (s: PartySetup, x: Setting): boolean => x.get(s) !== x.get(baseline(s));
 export const changedIn = (s: PartySetup, group: GroupId): Setting[] => settingsIn(group).filter((x) => isChanged(s, x));
@@ -233,7 +234,7 @@ export function differences(s: PartySetup): string[] {
     const base = baseline(s), n = GROUPS.reduce((sum, g) => sum + (g.id === 'boys' && !isTwoBoys(s) ? 0 : changedIn(s, g.id).length), 0);
     const same = (pick: (x: PartySetup) => unknown) => JSON.stringify(pick(s)) === JSON.stringify(pick(base));
     const roles = same((x) => x.members.map((m) => m.role));
-    const bodies = s.members.every((m, i) => (m.role === 'boy' ? m.forms.every((f) => f === BOY_FORM) : !roles || ACTS.every((_, a) => m.forms[a] === base.members[i].forms[a])));
+    const bodies = same((x) => x.members.map((m) => m.forms)) || s.members.every((m, i) => (m.role === 'boy' ? m.forms.every((f) => f === BOY_FORM) : !roles || ACTS.every((_, a) => m.forms[a] === base.members[i].forms[a])));
     return [
         ...(roles ? [] : ['who plays']),
         ...(bodies ? [] : ['bodies']),
@@ -247,7 +248,7 @@ export function differences(s: PartySetup): string[] {
 /** The line under the rule sets: what the picked one means, and for Custom what was changed. */
 export function ruleSetLine(s: PartySetup): string {
     const text = RULE_SETS[s.ruleSet].line;
-    if (s.ruleSet !== 'custom') return SETS_ALIKE ? `${text} Today the same as ${s.ruleSet === 'vanilla' ? 'Default' : 'Vanilla'}.` : text;
+    if (s.ruleSet !== 'custom') return text;
     const diff = differences(s);
     return diff.length ? `Changed: ${diff.join(', ')}. ${RULE_SETS[s.basedOn].name} undoes it.` : `${text} Nothing is changed yet.`;
 }

@@ -248,7 +248,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.match(text, /\n!BRIAN_ENTER = 1 +; Brian's room gets an enter script/, "Brian's room's enter script is a part of the start");
     assert.match(text, /\n!TEST_KIT = 1 +; before the start: every weapon/, 'and so is the test kit, each gift named');
     assert.match(text, /\nif !TEST_KIT\n    %write_word\(WEAPONS_OWNED[^]*\nendif\n    %write_word\(DOG_FORM_REQUEST[^\n]*\n    %load_map\(/, 'the start itself stays outside the kit');
-    assert.match(text, /\n    %write_byte\(ALCHEMY_RING\+1, FORMULA_FLASH\*2\) +; slot 2: Flash\n/, 'a ring slot a line');
+    assert.match(text, /\n    %write_byte\(ALCHEMY_RING\+7, FORMULA_FLASH\*2\) +; Flash\n/, 'a ring slot a line');
     assert.match(text, /\n    %write_bytes\(CONSUMABLES, CONSUMABLE_COUNT, 2\) +; two of each consumable\n/, 'a count a byte');
     assert.match(text, /in per_frame_field_tick\+\$8, was: jsl joypad_sequence_matcher\norg per_frame_field_tick\+\$8    ; \$8E:E426\n/, 'hooks say where they are, by our names');
     assert.match(text, /\nif !CHEAT_MENU\n    !play_holds_next = cheat_menu_cheat_menu_hook /, 'the held extras chain to the cheat menu by its label, only when it is in');
@@ -269,7 +269,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const ids = [...text.matchAll(/^!(\w+) = 1 +; /gm)].map((m) => m[1]);
     vanillaExport(apply, rom);
     // A switch off takes off what needs it (the asserts in two-players.asm), and the rest still assembles.
-    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON'], RINGS: ['PARTNER'], LOOT: ['TWO_BOYS'], };
+    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON'], RINGS: ['PARTNER'], LOOT: ['TWO_BOYS'], CAMERA_BOY: ['CAMERA_BETWEEN'] };
     for (const id of ids) apply((t) => [id, ...(needs[id] ?? [])].reduce((u, k) => u.replace(`!${k} = 1 `, `!${k} = 0 `), t));
     assert.throws(() => apply((t) => t.replace('!OWN_SCRIPTS = 1 ', '!OWN_SCRIPTS = 0 ')), /P2_STEP_ON needs OWN_SCRIPTS/, 'a switch that another needs says so');
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));
@@ -407,10 +407,11 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     assert.ok(!text.includes(';;'), 'nor the notes on the source');
     assert.doesNotMatch(text, /second boy|two boys|Own toggle|SECOND_BOY|OWN_(ALCHEMY|INGREDIENTS|CONSUMABLES|WEAPON)/i, 'nor a word about two boys');
     // Short: the comments by the code they explain (more of them is bloat), the whole by what the mode does. The limit was 1,650 with 1,106
-    // lines of code (v0.581.0); scenes with one character, `active` and the loot glitch brought it to 1,307 (v0.603.0).
+    // lines of code (v0.581.0); scenes with one character, `active` and the loot glitch brought it to 1,307 (v0.603.0);
+    // the pyramid's Select script (room_select, room_script) added 50 lines.
     const lines = text.split('\n'), said = lines.filter((l) => l.trim().startsWith(';')).length, code = lines.filter((l) => l.trim() && !l.trim().startsWith(';')).length;
     assert.ok(said < 0.36 * code, `short: ${said} comment lines for ${code} of code`);
-    assert.ok(lines.length < 1900, `short (${lines.length} lines)`);
+    assert.ok(lines.length < 1950, `short (${lines.length} lines)`);
     assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'and it rebuilds the ROM');
 }
 

@@ -45,9 +45,9 @@ The engine can already follow a second character (`$7E:143A`), but that is no gr
 two are too far apart, the second one wins completely and the first leaves the screen (boy 240 pixels below the dog: the
 dog stays in view, the boy is 120 pixels below the screen edge). So:
 
-1. Aim at the middle between all players.
-2. Limit that so the leader always stays in view.
-3. Others may leave the screen. After a few seconds, or when the leader changes rooms, they are pulled to the leader.
+1. Aim at the middle between all players. **Built** for two, on in Default ([two-player-mode.md](two-player-mode.md#the-camera)).
+2. Limit that so the leader always stays in view. **Built.**
+3. Others may leave the screen. Not built: after a few seconds, or when the leader changes rooms, they are pulled to the leader.
 
 A hard stop at the screen edge, as in Mana, stays an option.
 

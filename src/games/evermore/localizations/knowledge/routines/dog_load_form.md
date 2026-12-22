@@ -33,3 +33,14 @@ copy of the routine elsewhere would need every WRAM operand it holds.
 (`+$32`-`+$3E`, `+$40`) written over an act's 40-byte entry in place. All character records were played so in Act 1
 (snes9x2005): walking, being controlled, attacking and sniffing work; 105 (Tar Skull) and 106 (Salabog) end in a black
 screen; records without a walk of their own stand still. The scripted prologue and the demo loop play on with them.
+
+**The entry is the only source of the face beside the HP** (2026-12-22): nothing else writes `$4FA5`, and a save slot does not
+hold it. A Dog form with the Boy's body and the Boy's `+3` (`$CC37AC`) shows his face in the right colours in every act
+(`tests/debugger/party/screens.test.mts`).
+
+**Slot 11 (`+$20`, `$1447`) is the pose without HP** (2026-12-22): with 0 HP and no direction held, the Dog's control code plays it
+(`$8F:CFE6`); with a direction held he still walks (`$8F:CFDA`-`$CFE2`; running and attacking are refused). The Boy without HP is held by a
+script instead and lies in animation record `$41BA` (script `$C7:339F`, read from play).
+
+**An enemy's standing record may walk.** 13 characters (59, 61-63, 68, 69, 75, 81, 113, 114, 116, 117, 131) have `step` commands in
+the record at `+$32`; the game plays that record whenever a character has nothing to do, so as the Dog they drift.

@@ -74,10 +74,10 @@ The [older analysis](../soe-2player-patch-analysis.md) §4 named these as causes
 
 The random-input runs used our snes9x core with breakpoints on the stop instructions, not MesenCE. They cover two rooms.
 
-## The swamp boss report stays open
+## The swamp boss report
 
-The freeze with music playing looks like a stopped CPU, but three scripts are far from sixteen. Next step: a long
-two-player run of that fight in MesenCE that logs the program counter at the stop.
+The freeze with music playing looks like a stopped CPU, but three scripts are far from sixteen, so the cause above does not explain it.
+It was reported for the old patch; we treat it as that patch's (owner, 2026-12-22) and do not look further. The cause is not known.
 
 ## A trap for anyone testing this
 

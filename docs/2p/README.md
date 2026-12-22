@@ -13,6 +13,7 @@ questions it left open and correct it where the game disagreed. Addresses are fo
 | [prior-work.md](prior-work.md) | How others did it and which problems they have |
 | [why-soe102-crashes.md](why-soe102-crashes.md) | The proven crash in FuSoYa's patch, what was ruled out, what is still unexplained |
 | [features.md](features.md) | Which characters, Start and Select, camera, who may loot and talk |
+| [one-character-scenes.md](one-character-scenes.md) | Every scene with only the Boy or only the Dog, what was played, the pyramid's rules |
 | [two-boys.md](two-boys.md) | Two independent boys: inventory, alchemy per boy, saving |
 | [per-boy-data.md](per-boy-data.md) | Each per-boy word: readers, writers, the hooks left, formula offers, screens, save blocks |
 | [casting-and-targeting.md](casting-and-targeting.md) | Several casters at once, targeting, rings |

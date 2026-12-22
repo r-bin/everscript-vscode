@@ -123,10 +123,10 @@ async function main(): Promise<void> {
         assert.ok(before.length > 15, 'the settings are there without a ROM');
         for (const set of ['default', 'vanilla', 'custom', 'default']) {
             await page.locator(`[data-pty-ruleset="${set}"]`).click();
-            assert.strictEqual(await page.locator(`[data-pty-ruleset="${set}"]`).getAttribute('aria-pressed'), 'true', `${set} picked is ${set} shown, though Vanilla and Default hold the same rules`);
+            assert.strictEqual(await page.locator(`[data-pty-ruleset="${set}"]`).getAttribute('aria-pressed'), 'true', `${set} picked is ${set} shown`);
             assert.deepStrictEqual(await settings(), before, 'the same settings under every rule set');
         }
-        assert.match(await page.locator('#pty-ruleline').innerText(), /Today the same as Vanilla/);
+        assert.match(await page.locator('#pty-ruleline').innerText(), /a camera that stays between you/);
         assert.strictEqual(await page.locator('.pty-card').count(), 3);
         assert.strictEqual(await page.locator('.pty-tab').count(), 4, 'right tabs stay identical in Vanilla');
         await shot('party-norom');
@@ -183,6 +183,7 @@ async function main(): Promise<void> {
         const own = async () => { await pump(); return (saved[0] as { own: string[] }).own; };
         const marks = (group: string) => page.locator(`[data-pty-group="${group}"] .pty-changed`).innerText();
         assert.strictEqual(await master.count(), 0, 'nothing to separate with a Dog');
+        await page.locator('[data-pty-ruleset="vanilla"]').click();   // Default marks nothing here: it says nothing about who plays
         await page.locator('[data-pty-card="boys"]').click();
         assert.strictEqual(await page.locator('[data-pty-card="boys"]').getAttribute('aria-pressed'), 'true');
         assert.deepStrictEqual(await own(), [...OWN], 'two boys share nothing the ROM can split');
