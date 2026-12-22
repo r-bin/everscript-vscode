@@ -150,6 +150,7 @@
   "tests/debugger/party/own-bag.test.mts",
   "tests/debugger/party/own-weapon.test.mts",
   "tests/debugger/party-switches.test.mts",
+  "tests/debugger/party/talk.test.mts",
   "tests/debugger/party/stability-slots.test.mts",
   "tests/debugger/play-start.test.mts",
   "tests/memory/music-tab.test.js",

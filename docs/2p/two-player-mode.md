@@ -129,7 +129,8 @@ A third, since v0.596.0, glitch kept in v0.597.0 (owner: a Boy's talk and a Dog'
 a pot) means the character that pressed B, kept in its slot (`SLOT_CTX+2`, stamped by `note_talker` at `$8F:AC84` / `$8F:AC5D`, `Field.talker` `$AE4E`),
 so the Boy's and the Dog's talks differ. The game's glitch stays: B, then Select alone on the very next frame hands the presser to the AI
 (player 1's: `Field.ai1`; player 2's leaves `Two.p2` 0) and the script, asking after, means the other character, as `loot_actor` does for loot. A scene's
-opcode `$98` drops the stamp. Alone (nobody joined) the game's own rule holds: the leader. The loot scripts keep their own rule below.
+opcode `$98` drops the stamp. A script that a stamped one calls or starts gets its stamp (`slot_new`): most talks hold the player
+by a script of its own ($92:A040), which used to mean the Boy, so player 2's Dog walked off while its text was open. Alone (nobody joined) the game's own rule holds: the leader. The loot scripts keep their own rule below.
 
 Two exceptions keep the game's own scenes and rules whole. A character a scene puts in control (opcode `$98`,
 `Two.scene_lead`) is *active* while it leads, so the scene's closing `player_control(inactive())` gives control back. And the
@@ -441,7 +442,8 @@ of its bytes, then the things. The vanilla slot is never changed, so saves load 
 | A sign read by player 2 | Only player 2's B turns the page; same number of presses as with one player |
 | 216,000 frames of random presses on both pads, acts 1–4, three setups, stop instructions watched (v0.557.0) | No stop, no hang; player 2 started at least 46 of the 123 room changes |
 | The same in MesenCE, acts 2 and 3 and a 4 MB ROM, 9,000 frames each | No stop; rooms change |
-| Against vanilla at game events (`tools/2p/compare.mts`, 2026-12-22, nine scripts, our snes9x core; MesenCE with 3 starts each) | With one pad in: the same but for the AI Dog's and townspeople's dice. Player 2 as the Dog against vanilla's Dog: walking, own ring, eating a petal and Heal the same. Different: **(1) talking: the script holds the Boy, and the Dog that asked walks off during the text** (vanilla holds the Dog); (2) through a door the Boy arrives in front and the Dog at the door, in the raptors' scene they stand on each other's places (follows from [Who is active](#who-is-active)); (3) in our core only, not in MesenCE: `SCRIPT_BUSY` ($1436) flickers when the Dog presses B at a gourd |
+| Against vanilla at game events (`tools/2p/compare.mts`, 2026-12-22, nine scripts, our snes9x core; MesenCE with 3 starts each) | With one pad in: the same but for the AI Dog's and townspeople's dice. Player 2 as the Dog against vanilla's Dog: walking, own ring, eating a petal and Heal the same. Different: (1) talking held the Boy and let the Dog that asked walk off (fixed, `party/talk`); (2) through a door the Boy arrives in front and the Dog at the door, in the raptors' scene they stand on each other's places (probably from [Who is active](#who-is-active), not proven); (3) in our core only, not in MesenCE: `SCRIPT_BUSY` ($1436) flickers when the Dog presses B at a gourd: the scheduler sets it for the length of every pass, so a frame that ends inside one shows it |
+| Seven people in four rooms (acts 1, 2, 4), each player, with the Dog, a creature and two boys, against vanilla led by the same character (`party/talk`, our core) | The same characters are held; a free partner walks on. Signs not played |
 | Frames the field loop gets done in 1,200 | 1,126 of 1,127, 632 of 639, 1,200 of 1,200 against one player |
 
 **Not checked:** a whole playthrough with two players, bosses, and the rooms listed as trouble spots in

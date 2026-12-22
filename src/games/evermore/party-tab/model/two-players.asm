@@ -871,12 +871,20 @@ ctx_none:               ; Two.ctx 0. Any widths and DB (it follows game routines
 endif
 
 if !OWN_SCRIPTS || !ONE_AT_A_TIME   ; the two that read SLOT_CTX
-; A new script slot X belongs to whoever acts now. Replaces `lda #SLOT_RUNS : sta ScriptSlot.state,x` of the allocator. DB=7E.
+; A new script slot X belongs to whoever acts now. Replaces `lda #SLOT_RUNS : sta ScriptSlot.state,x` of the allocator
+; (Y is free there). DB=7E.
 slot_new:
     lda.w Two.ctx
     sta.w SLOT_CTX,x
 if !OWN_SCRIPTS
+    beq slot_new_stamped    ; nobody acts (a room's enter script): A = 0, no presser
     lda.w Field.talker      ; B started it: its `active` is who pressed B, whatever Select does meanwhile (script_active)
+    bne slot_new_stamped
+    lda.w SCRIPT_BUSY
+    beq slot_new_stamped    ; the field starts it (a step-on box): no presser
+    ldy.b SCRIPT_SLOT       ; a script calls or starts it (a talk's "hold `active`" is a script of its own): the same presser
+    lda.w SLOT_CTX+2,y
+slot_new_stamped:
     sta.w SLOT_CTX+2,x      ; a slot is SCRIPT_SLOT_SIZE bytes on: the word after its player is its own
     stz.w Field.talker
 endif
