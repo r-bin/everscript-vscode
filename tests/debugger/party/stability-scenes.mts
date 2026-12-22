@@ -63,6 +63,11 @@ export const byte = (a: number): number => core.readMemory(0x7e0000 + a);
 export const word = (a: number): number => byte(a) | byte(a + 1) << 8;
 export const poke = (a: number, v: number): void => { core._writeMemory(0x7e0000 + a, v & 0xff); core._writeMemory(0x7e0000 + a + 1, v >> 8); };
 export const run = (n: number, one = 0, two = 0): void => { for (let i = 0; i < n; i++) { core._setJoypadInput(one); core._setJoypadInput2(two); core._mainLoop(); } };
+/** Whose pad acts (0, 2, 4) most of the next frames: a frame may end inside one player's turn, which is no ring and no talk of his. */
+export const acting = (): number => {
+    const seen = Array.from({ length: 9 }, () => { run(1); return word(CTX); });
+    return [0, 2, 4].find((c) => seen.filter((v) => v === c).length > 4) ?? -1;
+};
 export const tap = (one: number, two = 0): void => { run(6, one, two); run(50); };
 export const spot = (who: number): [number, number] => [word(who + 0x1a), word(who + 0x1c)];
 export const place = (who: number, x: number, y: number): void => { poke(who + 0x1a, x); poke(who + 0x1c, y); };

@@ -1,7 +1,7 @@
 // Emulator, Party tab: two boys at a real alchemist: he takes the second boy for a Boy and teaches him; the formula is then known to
 // both, but sits on one boy's ring at a time; and each levels the formulas by his own casts.
 import assert from 'node:assert';
-import { ALCHEMY_RING, boot, BOY, byte, bytes, castHeal, CTX, DOG, joined, MASK, padsOf, picture, place, poke, pokeByte, preset, run, SECOND_RING, SECOND_RAM, STARTS, UP, word } from './harness.mts';
+import { acting, ALCHEMY_RING, boot, BOY, byte, bytes, castHeal, DOG, joined, MASK, padsOf, picture, place, poke, pokeByte, preset, run, SECOND_RING, SECOND_RAM, STARTS, UP, word } from './harness.mts';
 
 // Horace's cave ($2E): he teaches Revive once the Boy found the Dog (the story flag set here by hand), sells ingredients after it,
 // and on every later talk opens the selection again.
@@ -31,7 +31,7 @@ const talk = (player: number) => {
     place(other, teacher.other[0], teacher.other[1]); place(talker, teacher.talker[0], teacher.talker[1]);
     run(20); run(10, ...padsOf(player, UP)); run(3);
     place(teacher.who, teacher.at[0], teacher.at[1]); press(player, MASK.b);
-    assert.deepStrictEqual([word(SCRIPT_BUSY), word(CTX)], [1, 2 * player], `player ${player} talks to him, and steers the talk`);
+    assert.deepStrictEqual([word(SCRIPT_BUSY), acting()], [1, 2 * player], `player ${player} talks to him, and steers the talk`);
 };
 /** Y shuts the selection and says no to what he offers then (his shop, a save), until the talk is over. */
 const leave = (player: number) => {
@@ -82,7 +82,9 @@ for (let i = 0; i < 40 && !known(); i++) press(1, MASK.b, 75);
 assert.ok(known(), 'the scene teaches Hard Ball');
 run(100); leave(2);
 assert.ok(!holds(ALCHEMY_RING) && !holds(SECOND_RING), 'the selection was shut without choosing');
-const ball = Array.from({ length: 24 }, (_, i) => 0x3de5 + 0xae * i).find((e) => word(e + 0x1c) > 200 && word(e + 0x1a) > 850 && word(e + 0x1a) < 960)!;
+// He walks about, so a wide box: nobody else is in it.
+const ball = Array.from({ length: 24 }, (_, i) => 0x3de5 + 0xae * i).find((e) => word(e + 0x1c) > 160 && word(e + 0x1a) > 850 && word(e + 0x1a) < 960)!;
+assert.ok(ball, 'the teacher stands there');
 teacher = { who: ball, at: [912, 216], talker: [912, 240], other: [880, 250] };
 /** `player` talks to him and says yes to the selection, presses B in it (its cursor on Hard Ball), and leaves. */
 const pressBall = (player: number, shot: string) => {

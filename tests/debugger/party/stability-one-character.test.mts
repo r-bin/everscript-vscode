@@ -4,7 +4,7 @@
 //   the colosseum ($1D): the fight alone, then the Dog comes back; the pyramid ($06, $56): each on a floor of its own.
 //   npm run govern -- -- node tests/debugger/party/stability-one-character.test.mts   (about a minute)
 import assert from 'node:assert';
-import { AI1, BOY, BOY_ONLY, boot, boyAndDog, byte, CTX, DOG, DOG_ONLY, DOWN, flag, LEADER, LEFT, loadMap, MASK, out, P2, picture, place, poke, RIGHT, ROOM, run, spot, twoBoys, UP, vanilla, withEntry, word, wordIs } from './stability-scenes.mts';
+import { acting, AI1, BOY, BOY_ONLY, boot, boyAndDog, byte, DOG, DOG_ONLY, DOWN, flag, LEADER, LEFT, loadMap, MASK, out, P2, picture, place, poke, RIGHT, ROOM, run, spot, twoBoys, UP, vanilla, withEntry, word, wordIs } from './stability-scenes.mts';
 
 const PALACE = 0x0b, PALACE_HALL = 0x4d, SHORE = 0x4f, COLOSSEUM = 0x1d, PYRAMID = 0x06, PYRAMID_TOP = 0x56;
 const NONE_OUT = 0, DOG_OUT = 1, BOY_OUT = 2, HELD = 0x20, VIGOR_ALCHEMIST = 0x244d, WEAPON_REQUEST = 0x2441;
@@ -28,12 +28,12 @@ for (const [name, rom, two] of roms) {
         assert.strictEqual(word(P2), DOG, `${name}: player 2 has it`);
         assert.ok(!moved(DOG, () => run(40, LEFT)) && !moved(BOY, () => run(10, DOWN)), `${name}: player 1 moves nobody`);
         run(6, MASK.y); run(80);
-        assert.strictEqual(word(CTX), 0, `${name}: player 1 opens no ring`);
+        assert.strictEqual(acting(), 0, `${name}: player 1 opens no ring`);
         run(6, 0, MASK.y); run(80);
-        assert.strictEqual(word(CTX), 4, `${name}: player 2 opens a ring`);
+        assert.strictEqual(acting(), 4, `${name}: player 2 opens a ring`);
         picture(`dog-only-ring-${name}`);
         run(6, 0, MASK.y); run(80);
-        assert.strictEqual(word(CTX), 0, `${name}: and closes it`);
+        assert.strictEqual(acting(), 0, `${name}: and closes it`);
         assert.ok(moved(DOG, () => dog(40, LEFT)), `${name}: and walks on`);
     }
     place(DOG, 688, 292); run(60);                          // in front of the palace door
@@ -53,11 +53,11 @@ for (const [name, rom, two] of roms) {
     if (two) {
         assert.ok(!moved(BOY, () => run(40, 0, RIGHT)) && !moved(DOG, () => run(10, 0, DOWN)), `${name}: player 2 moves nobody`);
         run(6, 0, MASK.y); run(80);
-        assert.strictEqual(word(CTX), 0, `${name}: player 2 opens no ring`);
+        assert.strictEqual(acting(), 0, `${name}: player 2 opens no ring`);
         run(6, 0, MASK.select); run(60);
         assert.deepStrictEqual([word(P2), word(LEADER)], [DOG, BOY], `${name}: player 2's Select does nothing`);
         run(6, MASK.y); run(80);
-        assert.strictEqual(word(CTX), 2, `${name}: player 1 opens his ring`);
+        assert.strictEqual(acting(), 2, `${name}: player 1 opens his ring`);
         run(6, MASK.y); run(80);
     }
     assert.ok(moved(BOY, () => run(40, RIGHT)), `${name}: the Boy goes on`);

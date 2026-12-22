@@ -52,6 +52,11 @@ export const poke = (a: number, v: number): void => { pokeByte(a, v & 0xff); pok
 // ── Playing ──
 /** Holds pad 1 and pad 2 for `n` frames. Pad 2 is let go by default: player 2 plays from the first field frame, so a button left held would walk the Dog. */
 export const run = (n: number, one = 0, two = 0): void => { for (let i = 0; i < n; i++) { core._setJoypadInput(one); core._setJoypadInput2(two); core._mainLoop(); } };
+/** Whose pad acts (0, 2, 4) most of the next frames: a frame may end inside one player's turn, which is no ring and no talk of his. */
+export const acting = (): number => {
+    const seen = Array.from({ length: 9 }, () => { run(1); return word(CTX); });
+    return [0, 2, 4].find((c) => seen.filter((v) => v === c).length > 4) ?? -1;
+};
 export const tap = (pad: number): void => { run(6, pad); run(50); };
 /** The pads with `pad` on player `player`'s. */
 export const padsOf = (player: number, pad: number): [number, number] => (player === 1 ? [pad, 0] : [0, pad]);
