@@ -7,12 +7,17 @@
   Each patch has its own color (`--pt-c0…9`); two patches on a cell show as stripes, with a red edge when they
   conflict. The header checksum is drawn as a border + top-right corner triangle (amber: stale; green: fixed) so it
   never hides a patch color.
-- **Expert** toggle in the header (default OFF): Normal mode shows plain-English summaries, decoded hunk insights
-  (trimmed hooks, code edits, text edits, numeric deltas), and hides raw hex grids, pointer arrows, and addresses.
-  Expert mode reveals Hex + ASCII byte diffs, segmented extension blocks (classification, compression, confidence,
-  amber dashed outline for blocks with no pointer to their exact start), trimmed/full hooks & pointers, and fill tags.
-- Floating bottom-center pill dock: toggle **Regions** (subtle tint on untouched clean cells from the game's annotator),
-  cycle **Hooks** (`Selected` / `All` / `Off`, Expert mode), and zoom (`−`, `Fit`/percent, `+`; also `Ctrl`/`⌘`+wheel and `+`/`-`/`0`).
+- **Expert** toggle in the header (default OFF) separates beginners from power users:
+  - **Normal (beginner, default):** clean colored ROM map with MB dividers and `Extra space` (no hex bank labels, no
+    dock, no pointer arrows), `Autocorrect` + `Add Patch…` + `Export ROM` (`Fix Checksum` stays on automatically),
+    constant-height 2-row patch cards with plain labels (`Custom code · Text & dialogue`, `Ready`/`Conflict`/`Auto-fixed`),
+    a conflict list hiding harmless shared bytes and hex/byte jargon, and a simple conflict resolver (`Turn off` /
+    `Fix automatically`) with `Details (Expert)`. Clicking a patch card highlights it on the map without opening a drawer.
+  - **Expert (ON):** full technical workbench — `Fix Checksum`, floating `Regions | Hooks | − Fit +` dock, `$C2..$FE`
+    bank labels, constant-height 3-row patch cards (`#order`, `Solo`/`Reload`/`Reveal`, `Moved`, `⚠ unref`, `Fill −…`,
+    `N bytes clash`), collision filter chips & stepper, Byte Diff Inspector (Hex + ASCII + decoded ASM/hook/numeric
+    insights), Patch Detail Inspector (extension blocks, compression, trimmed hooks & pointers, Autocorrect rewrites,
+    `.moved.ips`), and amber dashed outlines on suspicious blocks with no pointer to their exact start.
 - Collapsible **Inspector** drawer below the map: click any cell or collision to inspect byte-by-byte Hex + ASCII diffs
   (clean ROM vs each patch, winner tag, Off/Solo actions, entering/leaving hooks with jump buttons); click a patch card
   to pin it (dims unrelated cells, draws its hooks) and inspect its touched regions, hooks, Autocorrect moves/rewrites,

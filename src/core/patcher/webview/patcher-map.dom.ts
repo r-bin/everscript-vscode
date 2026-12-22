@@ -298,7 +298,7 @@ export class RomMap {
                 ctx.fillRect(0, y, width, 1);
                 ctx.fillStyle = c.text;
                 ctx.fillText(`${row / L.mbRows} MB`, 4, y + Math.max(6, Math.min(9, this.rowH / 2 + 1)));
-            } else if (row % labelEvery === 0 && (row % L.mbRows) >= labelEvery && (L.mbRows - (row % L.mbRows)) * this.rowH >= 10) {
+            } else if (this.expertMode && row % labelEvery === 0 && (row % L.mbRows) >= labelEvery && (L.mbRows - (row % L.mbRows)) * this.rowH >= 10) {
                 const bus = busOf(row * L.bankBytes, v.rom!.map);
                 if (bus !== null) {
                     ctx.fillStyle = c.text;
@@ -320,7 +320,7 @@ export class RomMap {
             ctx.textBaseline = 'top';
             ctx.fillStyle = c.text;
             ctx.globalAlpha = 0.78;
-            ctx.fillText('Extension', width - 4, y + 2);
+            ctx.fillText(this.expertMode ? 'Extension' : 'Extra space', width - 4, y + 2);
             ctx.restore();
         }
         ctx.fillStyle = c.mb;

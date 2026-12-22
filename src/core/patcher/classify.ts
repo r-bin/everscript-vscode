@@ -285,31 +285,53 @@ export function analyzeGameHunk(
     return { kind: 'data', label: region?.kind || 'Data edit', compressionLabel: null, summary: `${length} byte${length === 1 ? '' : 's'} changed` };
 }
 
-/** Build a concise plain-English summary for Normal mode (max ~3 clauses). */
+const BLOCK_PLAIN: Record<ContentKind, string> = {
+    asm: 'Custom code',
+    strings: 'Text & dialogue',
+    everscript: 'Events & scripts',
+    map: 'Maps',
+    graphics: 'Graphics',
+    pointers: 'Extra data',
+    numbers: 'Balance & stats',
+    data: 'Extra data',
+};
+
+const TOUCH_PLAIN: Record<string, string> = {
+    Strings: 'Text & dialogue',
+    Scripts: 'Events & scripts',
+    Maps: 'Maps',
+    Characters: 'Characters',
+    Weapons: 'Weapons',
+    Alchemy: 'Alchemy',
+    Dog: 'Dog',
+    'Ring menu': 'Menus',
+    Music: 'Music',
+    Graphics: 'Graphics',
+    Sprites: 'Graphics',
+    Animations: 'Graphics',
+    Palettes: 'Colors',
+};
+
+/** Build a concise, jargon-free summary for Normal mode (max 3 clauses). */
 export function summarizePatchIntent(
     touches: Array<{ kind: string; bytes: number }>,
-    blocks: Array<{ label: string; compressionLabel: string | null; suspicious: boolean }>,
-    pointerCount: number,
+    blocks: Array<{ kind: ContentKind; label: string; compressionLabel: string | null; suspicious: boolean }>,
+    _pointerCount: number,
     hunkKinds: Map<ContentKind, number>,
 ): string {
-    const parts: string[] = [];
-    if (blocks.length) {
-        const kinds = [...new Set(blocks.map((b) => b.label.replace('65c816 ', '')))].slice(0, 2);
-        const comps = [...new Set(blocks.map((b) => b.compressionLabel?.split(' ')[0]).filter(Boolean))];
-        const ext = `Ext: ${kinds.join(', ')}${comps.length ? ` (${comps[0]})` : ''}${pointerCount ? ` · ${pointerCount} hook${pointerCount === 1 ? '' : 's'}` : ''}`;
-        parts.push(ext);
-    }
+    const out: string[] = [];
+    const add = (label: string) => {
+        if (label && !out.includes(label) && out.length < 3) out.push(label);
+    };
+    for (const b of blocks) add(BLOCK_PLAIN[b.kind] ?? 'Extra data');
     for (const t of touches) {
-        if (parts.length >= 3) break;
         if (t.kind === 'Extension') continue;
-        if (t.kind === UNMAPPED) {
+        if (t.kind === UNMAPPED || t.kind === 'Header' || t.kind === 'Tables' || t.kind === 'Code') {
             const asm = hunkKinds.get('asm') ?? 0, nums = hunkKinds.get('numbers') ?? 0;
-            if (asm >= nums && asm > 0) parts.push('Code tweaks');
-            else if (nums > 0) parts.push('Numeric tweaks');
-            else parts.push('Game tweaks');
+            add(nums > asm ? 'Balance & stats' : asm > 0 ? 'Gameplay tweaks' : 'Game tweaks');
         } else {
-            parts.push(t.kind);
+            add(TOUCH_PLAIN[t.kind] ?? 'Game tweaks');
         }
     }
-    return parts.slice(0, 3).join(' · ') || 'No byte changes';
+    return out.join(' · ') || 'No changes';
 }

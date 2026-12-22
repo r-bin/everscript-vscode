@@ -6,7 +6,7 @@ import { bindExportButton, exportDoneText, isFileTarget, setExportButtonBusy } f
 import { CELL, PALETTE_SIZE } from '../cells';
 import type { CellInspection } from '../inspect';
 import type { CollisionRow, PatcherView } from '../model';
-import { appShellHtml, collisionRowHtml, droppedUris, patchRowHtml } from './patcher-cards.dom';
+import { appShellHtml, collisionRowHtml, collSummaryHtml, droppedUris, legendHtml, patchRowHtml } from './patcher-cards.dom';
 import {
     bus, closeHelpPopover, esc, fmtSize, hex, isHelpPopoverOpen,
     plural, ptIcon, renderCellInspector, renderPatchInspector, toggleHelpPopover,
@@ -65,7 +65,7 @@ function renderInspector(): void {
         box.hidden = false;
         box.innerHTML = renderCellInspector(lastInspection, view, selectedCell.focusAt, expertMode);
         box.querySelector<HTMLElement>('.pt-run.is-focused')?.scrollIntoView({ block: 'nearest' });
-    } else if (selectedPatchId) {
+    } else if (selectedPatchId && expertMode) {
         const idx = view.patches.findIndex((p) => p.id === selectedPatchId);
         if (idx >= 0) {
             box.hidden = false;
@@ -87,12 +87,12 @@ function patchFocusSelector(): string | null {
 }
 
 const filteredCollisions = (v: PatcherView): Array<{ c: CollisionRow; idx: number }> =>
-    v.collisions.map((c, idx) => ({ c, idx })).filter(({ c }) => collFilter === 'fix' ? c.kind !== 'same' : collFilter === 'shared' ? c.kind === 'same' : true);
+    v.collisions.map((c, idx) => ({ c, idx })).filter(({ c }) => !expertMode || collFilter === 'fix' ? c.kind !== 'same' : collFilter === 'shared' ? c.kind === 'same' : true);
 const badCollisionIndices = (v: PatcherView): number[] => v.collisions.map((c, i) => (c.kind !== 'same' ? i : -1)).filter((i) => i >= 0);
 
 function render(v: PatcherView): void {
     view = v;
-    $('pt-rom').innerHTML = v.rom ? `<b>${esc(v.rom.name)}</b> <span class="pt-dim">${v.rom.layout} · ${fmtSize(v.rom.size)}</span>` : '<span class="pt-dim">No ROM selected</span>';
+    $('pt-rom').innerHTML = v.rom ? `<b>${esc(v.rom.name)}</b> <span class="pt-dim pt-expert-only">${v.rom.layout} · ${fmtSize(v.rom.size)}</span>` : '<span class="pt-dim">No ROM selected</span>';
     for (const [id, key] of [['pt-autocorrect', 'autocorrect'], ['pt-checksum', 'fixChecksum']] as const) $(id).setAttribute('aria-pressed', String(v.options[key]));
 
     const bad = v.counts.conflict + v.counts.revert;
@@ -125,23 +125,19 @@ function render(v: PatcherView): void {
     ($('pt-toggle-all') as HTMLButtonElement).disabled = valid === 0;
     $('pt-priority-hint').hidden = v.patches.length < 2;
 
-    $('pt-coll-count').textContent = `${bad} to fix${v.counts.same ? ` · ${v.counts.same} shared` : ''}`;
-    $('pt-coll-chips').hidden = v.collisions.length === 0;
+    $('pt-coll-count').textContent = expertMode ? `${bad} to fix${v.counts.same ? ` · ${v.counts.same} shared` : ''}` : (bad ? `${bad}` : '');
+    $('pt-coll-chips').hidden = !expertMode || v.collisions.length === 0;
     document.querySelectorAll<HTMLElement>('[data-coll-filter]').forEach((b) => b.classList.toggle('is-sel', b.dataset.collFilter === collFilter));
 
     const sum = $('pt-coll-summary');
     sum.hidden = bad === 0;
-    if (bad > 0) {
-        sum.className = 'pt-summary-card';
-        sum.innerHTML = (v.counts.extConflicts > 0 ? `<div class="pt-sum-row"><span><b>${v.counts.extConflicts}</b> in Extension memory${v.options.autocorrect ? '' : ' — Autocorrect can move these'}</span>${v.options.autocorrect ? '' : '<button type="button" class="pt-mini-btn is-accent" data-option="autocorrect" data-force-on="1">Autocorrect</button>'}</div>` : '')
-            + (v.counts.gameConflicts > 0 ? `<div class="pt-sum-row"><span><b>${v.counts.gameConflicts}</b> in Game memory — turn a patch off or edit it</span></div>` : '');
-    }
+    if (bad > 0) { sum.className = 'pt-summary-card'; sum.innerHTML = collSummaryHtml(v, expertMode); }
 
     const list = filteredCollisions(v);
-    $('pt-colls').innerHTML = (list.length ? list.map(({ c, idx }) => collisionRowHtml(c, idx, selectedCollIdx === idx)).join('')
-        : `<li class="pt-empty">${v.collisions.length ? 'No collisions match this filter.' : v.patches.length ? 'None: no two patches write the same bytes.' : 'Nothing to compare yet.'}</li>`)
+    const emptyColl = v.collisions.length ? (expertMode ? 'No collisions match this filter.' : 'No conflicts to fix.') : v.patches.length ? 'None: patches do not overlap.' : 'Nothing to compare yet.';
+    $('pt-colls').innerHTML = (list.length ? list.map(({ c, idx }) => collisionRowHtml(c, idx, selectedCollIdx === idx, expertMode)).join('') : `<li class="pt-empty">${emptyColl}</li>`)
         + v.stuck.map((s) => `<li class="pt-coll is-conflict"><div class="pt-coll-top"><span class="pt-badge is-err">Stuck</span></div><div class="pt-coll-where">${esc(s)}</div></li>`).join('')
-        + (v.counts.total > v.counts.listed ? `<li class="pt-empty">${v.counts.total - v.counts.listed} more not listed</li>` : '');
+        + (expertMode && v.counts.total > v.counts.listed ? `<li class="pt-empty">${v.counts.total - v.counts.listed} more not listed</li>` : '');
 
     if (side) side.scrollTop = prevScroll;
     if (focusSel) document.querySelector<HTMLElement>(focusSel)?.focus({ preventScroll: true });
@@ -150,9 +146,7 @@ function render(v: PatcherView): void {
     const pos = badIdx.indexOf(selectedCollIdx);
     $('pt-step-lbl').textContent = pos >= 0 ? `${pos + 1}/${badIdx.length}` : `${badIdx.length}`;
 
-    const ext = v.layout.rows > v.layout.cleanRows;
-    $('pt-legend').innerHTML = `<span><i class="pt-sw is-patch"></i>Patch color</span><span><i class="pt-sw is-err"></i>Conflict (red edge)</span>`
-        + `<span><i class="pt-sw is-shared"></i>Shared bytes</span><span><i class="pt-sw ${v.checksum === 'stale' ? 'is-sum-warn' : 'is-sum-ok'}"></i>Checksum ${v.checksum === 'stale' ? 'stale' : 'fixed'}</span><span><i class="pt-sw"></i>Game</span>${ext ? '<span><i class="pt-sw is-ext"></i>Extension</span>' : ''}`;
+    $('pt-legend').innerHTML = legendHtml(v, expertMode);
     setExportButtonBusy('pt-export', busy || !!v.blocked);
     const btn = document.getElementById('pt-export');
     if (btn) btn.title = v.blocked ?? 'Build the ROM with every patch that is on, in list order';
@@ -167,7 +161,9 @@ function render(v: PatcherView): void {
 function hud(html: string | null): void {
     const v = view;
     if (html !== null) { $('pt-hud').innerHTML = html; return; }
-    $('pt-hud').textContent = v?.rom ? `${plural(v.layout.rows, 'bank')} of ${fmtSize(v.layout.bankBytes)} · cell ${fmtSize(v.layout.cellBytes)}${v.totalWritten ? ` · ${fmtSize(v.totalWritten)} written` : ''}` : '';
+    $('pt-hud').textContent = !v?.rom ? '' : expertMode
+        ? `${plural(v.layout.rows, 'bank')} of ${fmtSize(v.layout.bankBytes)} · cell ${fmtSize(v.layout.cellBytes)}${v.totalWritten ? ` · ${fmtSize(v.totalWritten)} written` : ''}`
+        : (v.patches.length ? 'Hover the map to see which patch changes each area' : 'Drop patch files to see them on the map');
 }
 
 function toast(text: string, kind: string): void {
@@ -231,7 +227,7 @@ document.addEventListener('click', (e) => {
     if (el.dataset.act) {
         const act = el.dataset.act;
         if (act === 'toggleExpert' || act === 'enableExpert') { expertMode = act === 'enableExpert' ? true : !expertMode; syncExpert(); saveState(); if (view) render(view); return; }
-        if (act === 'toggleHelp') return toggleHelpPopover(el, view);
+        if (act === 'toggleHelp') return toggleHelpPopover(el, view, expertMode);
         if (act === 'closeInspector') return closeInspector();
         if (act === 'jumpFirstConflict') return stepConflict(1);
         if (act === 'reloadAll') return post({ command: 'reload' });
@@ -308,7 +304,7 @@ canvas.addEventListener('mousemove', (e) => {
     map.setHoveredCell(h?.cell ?? null);
     if (!h) return hud(null);
     const state = h.state & 7;
-    const what = state === CELL.conflict ? '<span class="pt-err">conflict</span>' : state === CELL.stale ? 'checksum (stale)' : state === CELL.checksum ? 'checksum (fixed)' : h.state & CELL.ext ? 'extension' : '';
+    const what = state === CELL.conflict ? '<span class="pt-err">conflict</span>' : expertMode ? (state === CELL.stale ? 'checksum (stale)' : state === CELL.checksum ? 'checksum (fixed)' : h.state & CELL.ext ? 'extension' : '') : '';
     const reg = h.region ? `<span class="pt-region-pill">${esc(h.region.name || h.region.kind)}</span>` : '';
     const owners = h.owners.map((o) => `<span class="pt-coll-patch"><i class="pt-dot pt-c${o.color % PALETTE_SIZE}"></i>${esc(o.name)}</span>`).join('');
     const addr = expertMode ? `<span>${hex(h.from)}–${hex(h.to)}${h.bus !== null ? ` · ${bus(h.bus)}` : ''}</span>` : '';
@@ -320,6 +316,7 @@ canvas.addEventListener('click', (e) => {
     if (!h || !view) return;
     const k = view.collisions.findIndex((c) => h.cell >= c.first && h.cell <= c.last);
     if (k >= 0) return selectCollision(k);
+    if (!expertMode) return;
     selectedCollIdx = -1; selectedPatchId = null; selectedCell = { cell: h.cell, focusAt: null };
     map.pin(null); map.show(h.cell, h.cell);
     document.querySelectorAll('.pt-patch.is-sel,.pt-coll.is-sel').forEach((n) => n.classList.remove('is-sel'));

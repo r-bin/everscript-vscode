@@ -108,6 +108,25 @@ function renderRun(run: InspectedRun, view: PatcherView, isFocused: boolean, exp
 
 export function renderCellInspector(insp: CellInspection, view: PatcherView, focusAt?: number | null, expertMode = false): string {
     const extConflict = insp.isExt && insp.runs.some((r) => r.kind === 'conflict' || r.kind === 'revert');
+    if (!expertMode) {
+        const targetRun = insp.runs.find((r) => focusAt !== null && focusAt !== undefined && focusAt >= r.at && focusAt < r.at + r.length)
+            ?? insp.runs.find((r) => r.kind === 'conflict' || r.kind === 'revert')
+            ?? insp.runs[0];
+        if (!targetRun) return '';
+        const place = insp.isExt ? 'Extra space' : (insp.regionName || insp.regionKind || 'Game data');
+        const offBtns = targetRun.patches.map((p) => `<button type="button" class="pt-mini-btn" data-toggle-off="${p.id}"><i class="pt-dot pt-c${p.color % PALETTE_SIZE}"></i>Turn off ${esc(p.name)}</button>`).join('');
+        const autoBtn = extConflict && !view.options.autocorrect
+            ? `<button type="button" class="pt-mini-btn is-accent" data-option="autocorrect" data-force-on="1">Fix automatically</button>`
+            : '';
+        return `<div class="pt-insp-head">
+  <span class="pt-badge is-err">Conflict</span>
+  <span class="pt-region-pill${insp.isExt ? ' is-ext' : ''}">${esc(place)}</span>
+  <span class="pt-spacer"></span>
+  <button type="button" class="pt-mini-btn" data-act="enableExpert">Details (Expert)</button>
+  <button type="button" class="pt-icon-btn" data-act="closeInspector" aria-label="Close" title="Close (Esc)">${ptIcon('close')}</button>
+</div>
+<div class="pt-insp-body"><div class="pt-begin-row"><span>These patches change the same part of the game:</span><div class="pt-begin-acts">${autoBtn}${offBtns}</div></div></div>`;
+    }
     const regText = insp.regionKind
         ? (insp.regionName && insp.regionName !== insp.regionKind ? `${insp.regionKind} · ${insp.regionName}` : insp.regionKind)
         : (insp.isExt ? 'Extension memory' : 'Code or unmapped');
@@ -208,7 +227,7 @@ export function closeHelpPopover(): void {
 
 export function isHelpPopoverOpen(): boolean { return !!activePopover; }
 
-export function toggleHelpPopover(anchor: HTMLElement, view: PatcherView | null): void {
+export function toggleHelpPopover(anchor: HTMLElement, view: PatcherView | null, expertMode = false): void {
     if (activePopover) { closeHelpPopover(); return; }
     const pop = document.createElement('div');
     pop.className = 'pt-popover';
@@ -217,16 +236,24 @@ export function toggleHelpPopover(anchor: HTMLElement, view: PatcherView | null)
     const annLine = view?.annotated
         ? 'Region names are decoded from the selected ROM; turn on <b>Regions</b> in the dock to tint clean areas.'
         : 'No region annotator is registered for this ROM yet, so game bytes are grouped as Code or unmapped.';
-    pop.innerHTML = `<div class="pt-pop-head"><b>How Patcher Works</b><button type="button" class="pt-icon-btn" data-pop-close="1" aria-label="Close">${ptIcon('close')}</button></div>
+    pop.innerHTML = expertMode
+        ? `<div class="pt-pop-head"><b>How Patcher Works</b><button type="button" class="pt-icon-btn" data-pop-close="1" aria-label="Close">${ptIcon('close')}</button></div>
 <ul class="pt-pop-list">
   <li><b>List order matters:</b> #1 stays put when Autocorrect runs; later patches move their extension banks and win if you force-merge a conflict.</li>
-  <li><b>Map colors:</b> Each patch gets its own hue. Diagonal stripes show shared bytes; a red outline marks conflicting bytes.</li>
+  <li><b>Map colors:</b> Each patch gets its own hue. Diagonal stripes show shared bytes; a red outline marks conflicting bytes; amber dashed marks unreferenced blocks.</li>
   <li><b>Header checksum:</b> Shown as a border + top-right corner triangle (amber when stale, green when fixed) so it never hides a patch color.</li>
-  <li><b>Hooks:</b> Click a patch card to pin its cells and curved JSL/JML arrows. Dashed red arrows jump into empty extension space.</li>
+  <li><b>Pointers &amp; hooks:</b> Recovers 4-byte long ops (including trimmed hooks), Evermore pointers, and 24-bit pointers to extension block starts.</li>
   <li><b>Regions:</b> ${annLine}</li>
   <li><b>Growth fill:</b> Trailing <code>$00</code> padding past the game end is stripped on load; exported ROMs are padded to a valid power-of-two size.</li>
 </ul>
-<div class="pt-pop-keys"><span><kbd>[</kbd> <kbd>]</kbd> step conflicts</span><span><kbd>Alt+↑/↓</kbd> reorder</span><span><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> zoom</span><span><kbd>Esc</kbd> close</span></div>`;
+<div class="pt-pop-keys"><span><kbd>[</kbd> <kbd>]</kbd> step conflicts</span><span><kbd>Alt+↑/↓</kbd> reorder</span><span><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> zoom</span><span><kbd>Esc</kbd> close</span></div>`
+        : `<div class="pt-pop-head"><b>How Patcher Works</b><button type="button" class="pt-icon-btn" data-pop-close="1" aria-label="Close">${ptIcon('close')}</button></div>
+<ol class="pt-pop-list">
+  <li><b>Drop patches</b> onto the page (or click <b>Add Patch…</b>). Each patch lights up in its own color on the map.</li>
+  <li>If a red conflict appears, press <b>Autocorrect</b> to fix it automatically — or turn one patch off.</li>
+  <li>Press <b>Export ROM</b> (or click its arrow for <b>Play</b>) to build your patched game.</li>
+</ol>
+<p class="pt-insp-empty pt-mt">Need hex diffs, code analysis, or bank labels? Turn on <b>Expert</b>.</p>`;
     document.body.appendChild(pop);
     const r = anchor.getBoundingClientRect();
     const w = Math.min(340, window.innerWidth - 16);

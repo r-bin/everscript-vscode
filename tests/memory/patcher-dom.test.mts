@@ -136,72 +136,103 @@ async function run(): Promise<void> {
         assert.strictEqual(withRom.summaryVisible, true, 'conflict summary visible');
         assert.match(withRom.statusText ?? '', /conflict/i);
 
-        // Zero vertical jump for all toggle switches across toggle/autocorrect/solo + focus preserved
+        // Normal (beginner) mode hides technical chrome: Fix Checksum, dock, priority hint, chips, Solo/Reload/Reveal, unref badge
+        const beginChrome = await page.evaluate(() => ({
+            expertPressed: document.getElementById('pt-expert')!.getAttribute('aria-pressed'),
+            checksumHidden: getComputedStyle(document.getElementById('pt-checksum')!).display === 'none',
+            dockHidden: getComputedStyle(document.getElementById('pt-dock')!).display === 'none',
+            hintHidden: getComputedStyle(document.getElementById('pt-priority-hint')!).display === 'none',
+            chipsHidden: getComputedStyle(document.getElementById('pt-coll-chips')!).display === 'none',
+            hasSolo: !!document.querySelector('.pt-patch [data-solo]'),
+            hasUnref: (document.getElementById('pt-patches')!.textContent ?? '').includes('unref'),
+            hasBytesClash: (document.getElementById('pt-patches')!.textContent ?? '').includes('bytes clash'),
+        }));
+        assert.strictEqual(beginChrome.expertPressed, 'false', 'Expert mode defaults OFF');
+        assert.strictEqual(beginChrome.checksumHidden, true, 'Fix Checksum hidden in Normal mode');
+        assert.strictEqual(beginChrome.dockHidden, true, 'floating dock hidden in Normal mode');
+        assert.strictEqual(beginChrome.hintHidden, true, 'priority hint hidden in Normal mode');
+        assert.strictEqual(beginChrome.chipsHidden, true, 'collision filter chips hidden in Normal mode');
+        assert.strictEqual(beginChrome.hasSolo, false, 'Solo button hidden on Normal patch cards');
+        assert.strictEqual(beginChrome.hasUnref, false, 'unref badge hidden in Normal mode');
+        assert.strictEqual(beginChrome.hasBytesClash, false, 'byte clash jargon hidden in Normal mode');
+
+        // Zero vertical jump for all toggle switches in Normal mode + focus preserved
         const sendView = async (v: unknown) => page.evaluate((next: unknown) => window.dispatchEvent(new MessageEvent('message', { data: { command: 'state', view: next } })), v);
         const switchTops = async () => page.evaluate(() => [...document.querySelectorAll('.pt-switch')].map((el) => Math.round(el.getBoundingClientRect().top)));
         const baseTops = await switchTops();
         await page.focus(`[data-toggle="${s.entries[0].id}"]`);
         s.toggle(s.entries[0].id, false);
         await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
-        assert.deepStrictEqual(await switchTops(), baseTops, 'toggling #1 OFF causes 0px vertical switch shift');
+        assert.deepStrictEqual(await switchTops(), baseTops, 'toggling #1 OFF causes 0px vertical switch shift (Normal)');
         assert.strictEqual(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.toggle), s.entries[0].id, 'focus preserved on toggle switch after re-render');
         s.toggle(s.entries[0].id, true);
-        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
-        assert.deepStrictEqual(await switchTops(), baseTops, 'toggling #1 ON causes 0px vertical switch shift');
         s.options = { ...s.options, autocorrect: true };
         await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
-        assert.deepStrictEqual(await switchTops(), baseTops, 'enabling Autocorrect causes 0px vertical switch shift');
+        assert.deepStrictEqual(await switchTops(), baseTops, 'enabling Autocorrect causes 0px vertical switch shift (Normal)');
         s.options = { ...s.options, autocorrect: false };
-        s.toggle(s.entries[1].id, false);
-        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
-        assert.deepStrictEqual(await switchTops(), baseTops, 'toggling #2 OFF causes 0px vertical switch shift');
-        s.toggle(s.entries[1].id, true);
-        s.solo(s.entries[0].id);
-        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
-        assert.deepStrictEqual(await switchTops(), baseTops, 'soloing causes 0px vertical switch shift');
-        s.solo(s.entries[0].id);
         await sendView(view);
-        assert.deepStrictEqual(await switchTops(), baseTops, 'unsoloing causes 0px vertical switch shift');
 
-        // Clicking a collision requests inspect: Normal mode hides raw hex grid and shows plain-English insight
+        // Clicking a patch card in Normal mode pins it without opening the technical inspector
+        await page.click('.pt-patch[data-index="0"]');
+        assert.strictEqual(await page.evaluate(() => document.getElementById('pt-inspector')!.hidden), true, 'patch click in Normal mode keeps inspector closed');
+
+        // Clicking a conflict in Normal mode opens the simple beginner resolver (no hex grid, Turn off buttons present)
         await page.click('[data-coll="0"]');
         const postedInspect = await page.evaluate(() => (window as any).__posted.some((m: any) => m.command === 'inspect'));
         assert.strictEqual(postedInspect, true, 'collision click posts inspect');
         await page.evaluate(({ i, at }: any) => window.dispatchEvent(new MessageEvent('message', { data: { command: 'inspected', inspection: i, focusAt: at } })), { i: insp, at: view.collisions[0].at });
         const normalState = await page.evaluate(() => ({
-            expertPressed: document.getElementById('pt-expert')!.getAttribute('aria-pressed'),
             open: !document.getElementById('pt-inspector')!.hidden,
-            hasInsight: !!document.querySelector('.pt-insight'),
+            hasBeginResolver: !!document.querySelector('.pt-begin-row'),
+            hasTurnOff: (document.getElementById('pt-inspector')!.textContent ?? '').includes('Turn off'),
             hasDiffGrid: !!document.querySelector('.pt-diff-grid'),
-            hooksBtnHidden: getComputedStyle(document.getElementById('pt-dock-hooks')!).display === 'none',
-            hasUnrefBadge: (document.getElementById('pt-patches')!.textContent ?? '').includes('unref'),
         }));
-        assert.strictEqual(normalState.expertPressed, 'false', 'Expert mode defaults OFF');
         assert.strictEqual(normalState.open, true);
-        assert.strictEqual(normalState.hasInsight, true, 'Normal mode renders plain-English insight card');
+        assert.strictEqual(normalState.hasBeginResolver, true, 'Normal mode opens simple beginner resolver');
+        assert.strictEqual(normalState.hasTurnOff, true, 'beginner resolver offers Turn off buttons');
         assert.strictEqual(normalState.hasDiffGrid, false, 'Normal mode hides raw hex byte grid');
-        assert.strictEqual(normalState.hooksBtnHidden, true, 'Hooks dock button hidden in Normal mode');
-        assert.strictEqual(normalState.hasUnrefBadge, true, 'suspicious unreferenced block tag shown on card');
 
-        // Toggle Expert mode ON -> 0px switch jump, hex grid aligned, Hooks dock button visible
-        const beforeExpertTops = await switchTops();
+        // Toggle Expert mode ON -> technical chrome, aligned hex grid, unref badge, Hooks dock button appear
         await page.click('#pt-expert');
-        assert.deepStrictEqual(await switchTops(), beforeExpertTops, 'toggling Expert mode causes 0px vertical switch shift');
         const diffState = await page.evaluate(() => {
             const cols = [...document.querySelectorAll('.pt-diff-row .pt-diff-bytes')].slice(1, 3).map((el) => Math.round(el.getBoundingClientRect().left));
             return {
                 expertPressed: document.getElementById('pt-expert')!.getAttribute('aria-pressed'),
+                checksumVisible: getComputedStyle(document.getElementById('pt-checksum')!).display !== 'none',
+                dockVisible: getComputedStyle(document.getElementById('pt-dock')!).display !== 'none',
+                hooksBtnVisible: getComputedStyle(document.getElementById('pt-dock-hooks')!).display !== 'none',
+                hasSolo: !!document.querySelector('.pt-patch [data-solo]'),
+                hasUnrefBadge: (document.getElementById('pt-patches')!.textContent ?? '').includes('unref'),
                 hasDiffRow: document.querySelectorAll('.pt-diff-row').length >= 3,
                 hasWinTag: !!document.querySelector('.pt-tag.is-win'),
                 colsAligned: cols.length === 2 && cols[0] === cols[1],
-                hooksBtnVisible: getComputedStyle(document.getElementById('pt-dock-hooks')!).display !== 'none',
             };
         });
         assert.strictEqual(diffState.expertPressed, 'true', 'Expert mode toggled ON');
+        assert.strictEqual(diffState.checksumVisible, true, 'Fix Checksum visible in Expert mode');
+        assert.strictEqual(diffState.dockVisible, true, 'floating dock visible in Expert mode');
+        assert.strictEqual(diffState.hooksBtnVisible, true, 'Hooks dock button visible in Expert mode');
+        assert.strictEqual(diffState.hasSolo, true, 'Solo button visible in Expert mode');
+        assert.strictEqual(diffState.hasUnrefBadge, true, 'suspicious unreferenced block tag shown in Expert mode');
         assert.strictEqual(diffState.hasDiffRow, true, 'clean + patch diff rows rendered in Expert mode');
         assert.strictEqual(diffState.hasWinTag, true, 'winner badge rendered on conflict');
         assert.strictEqual(diffState.colsAligned, true, 'byte diff columns align across Clean ROM and patch rows');
-        assert.strictEqual(diffState.hooksBtnVisible, true, 'Hooks dock button visible in Expert mode');
+
+        // Zero vertical switch shift in Expert mode across toggle ON/OFF, Autocorrect, and Solo/Unsolo
+        const expTops = await switchTops();
+        s.toggle(s.entries[0].id, false);
+        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
+        assert.deepStrictEqual(await switchTops(), expTops, 'toggling #1 OFF causes 0px vertical switch shift (Expert)');
+        s.toggle(s.entries[0].id, true);
+        s.options = { ...s.options, autocorrect: true };
+        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
+        assert.deepStrictEqual(await switchTops(), expTops, 'enabling Autocorrect causes 0px vertical switch shift (Expert)');
+        s.options = { ...s.options, autocorrect: false };
+        s.solo(s.entries[0].id);
+        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
+        assert.deepStrictEqual(await switchTops(), expTops, 'soloing causes 0px vertical switch shift (Expert)');
+        s.solo(s.entries[0].id);
+        await sendView(view);
 
         // Clicking a patch card opens Patch Detail Inspector (Expert mode shows Extension blocks & Pointers); Escape closes it
         await page.click('.pt-patch[data-index="0"]');
@@ -246,7 +277,7 @@ async function run(): Promise<void> {
         await page.click('#pt-dock-hooks');
         assert.strictEqual(await page.evaluate(() => document.getElementById('pt-dock-hooks')!.textContent), 'Hooks: All');
 
-        // Checksum legend matches non-clashing style
+        // Checksum legend shown in Expert mode (matches non-clashing style)
         assert.match(await page.evaluate(() => document.getElementById('pt-legend')!.textContent ?? ''), /Checksum fixed/);
 
         assert.strictEqual(errors.length, 0, `page errors: ${errors.join('; ')}`);

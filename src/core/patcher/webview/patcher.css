@@ -282,6 +282,8 @@ body:not(.pt-expert) .pt-expert-only { display: none; }
 .pt-block-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-s-2); padding: 3px var(--ui-s-2); border: 1px solid var(--ui-line); border-radius: var(--ui-r-sm); background: var(--ui-bg); font-size: var(--ui-fs-xs); }
 .pt-block-row.is-susp, .pt-hook-btn.is-susp { border-color: color-mix(in srgb, var(--ui-warn) 65%, var(--ui-line)); }
 .pt-susp-note { border-color: color-mix(in srgb, var(--ui-warn) 65%, var(--ui-line)); background: color-mix(in srgb, var(--ui-warn) 10%, var(--ui-bg)); }
+.pt-begin-row { display: flex; flex-direction: column; gap: var(--ui-s-3); font-size: var(--ui-fs-sm); color: var(--ui-fg); }
+.pt-begin-acts { display: flex; flex-wrap: wrap; gap: var(--ui-s-2); }
 .pt-region-pill { font-size: var(--ui-fs-xs); padding: 0 6px; border-radius: var(--ui-r-pill); background: color-mix(in srgb, var(--ui-fg) 8%, transparent); color: var(--ui-fg); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-region-pill.is-ext { color: var(--ui-info); background: color-mix(in srgb, var(--ui-info) 15%, transparent); }
 
