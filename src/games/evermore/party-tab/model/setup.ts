@@ -89,10 +89,13 @@ export interface PartySetup {
     boyOneBody: boolean;
     /** With two boys: what each boy has his own of (`OWN`); none: they share it, as the game's one Boy has it. */
     own: Own[];
+    /** With two boys and their own money (`own`): who gets a kill's: the boy who made it, or both the full amount. */
+    killMoney: KillMoney;
 }
+export type KillMoney = 'killer' | 'both';
 
 /** What two boys may each have their own of (docs/2p/two-boys.md, "Split per boy"), in the order the tab shows them. */
-export const OWN = ['ring', 'formulaLevels', 'ingredients', 'consumables', 'weapon', 'levels', 'armour'] as const;
+export const OWN = ['ring', 'formulaLevels', 'ingredients', 'consumables', 'weapon', 'levels', 'armour', 'money'] as const;
 export type Own = typeof OWN[number];
 /** Each entry's switch in the tab: its name and what the players get with it on and off. An entry added to `OWN` needs one. */
 export const OWN_TEXT: Readonly<Record<Own, { name: string; on: string; off: string }>> = {
@@ -130,6 +133,11 @@ export const OWN_TEXT: Readonly<Record<Own, { name: string; on: string; off: str
         name: 'Armour worn',
         on: 'Each boy wears his own armour, helmet and arm guard. One piece fits one boy: buy a second for the other.',
         off: 'Player 1\'s boy wears the armour, player 2\'s the Dog\'s collar.',
+    },
+    money: {
+        name: 'Money',
+        on: 'Each boy has his own purse, for what he finds, sells and buys.',
+        off: 'Both boys pay from one purse.',
     },
 };
 
@@ -191,6 +199,7 @@ const bare = (players: number, second: Member = member('dog', 1)): PartySetup =>
     dogColors: emptyDogColors(),
     boyOneBody: true,
     own: [],
+    killMoney: 'killer',
 });
 
 /** The game as it is: one player, the AI plays the partner. Builds the vanilla ROM byte for byte. */
@@ -224,7 +233,11 @@ export const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): P
     boyColors: null,
     dogColors: emptyDogColors(),
     own: [],
+    killMoney: 'killer',
 });
+
+/** Two boys with their own money: only then does `killMoney` mean anything. */
+export const splitsMoney = (s: PartySetup): boolean => s.members.every((m) => m.role === 'boy') && s.own.includes('money');
 
 const signature = (s: PartySetup): string => JSON.stringify({
     members: s.members.map((m) => ({
@@ -248,6 +261,7 @@ const signature = (s: PartySetup): string => JSON.stringify({
     dogColors: s.dogColors,
     // With a Dog it means nothing.
     own: s.members.every((m) => m.role === 'boy') ? s.own : [],
+    killMoney: splitsMoney(s) ? s.killMoney : 'killer',
 });
 
 const SET_SIG = { vanilla: signature(resetForSet('vanilla', TAB_PLAYERS)), default: signature(resetForSet('default', TAB_PLAYERS)) };
@@ -372,6 +386,7 @@ export function readSetup(raw: unknown): PartySetup {
         boyColors: colors,
         dogColors,
         own: OWN.filter((o) => Array.isArray(r.own) && (r.own as unknown[]).includes(o)),
+        killMoney: r.killMoney === 'both' ? 'both' : 'killer',
         members: [readMember(base.members[0], 0), readMember(base.members[1], 1)],
     };
     out.ruleSet = settledRuleSet(out);

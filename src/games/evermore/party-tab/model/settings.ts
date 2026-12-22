@@ -2,7 +2,7 @@
 // player's words, how it is read from and written into a setup, and what counts as changed. The page draws this list
 // and knows none of it (../webview/party-settings.dom.ts). Pure. An `OWN` entry (setup.ts) becomes a switch here by itself.
 
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, formsFor, OWN, OWN_TEXT, PRESETS, resetForSet, ringsFor, RULE_SETS, SETS_ALIKE, settledRuleSet, withBoyOneBody, withSelect } from './setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, formsFor, OWN, OWN_TEXT, PRESETS, resetForSet, ringsFor, RULE_SETS, SETS_ALIKE, settledRuleSet, splitsMoney, withBoyOneBody, withSelect } from './setup';
 import type { Action, PartnerButton, PartySetup, Role, Rule } from './setup';
 
 export const GROUPS = [
@@ -152,6 +152,16 @@ export const SETTINGS: readonly Setting[] = [
         get: (s) => flag(s.own.includes(o)),
         set: (s, v) => ({ ...s, own: OWN.filter((x) => (x === o ? v === 'on' : s.own.includes(x))) }),
     })),
+    {
+        id: 'killmoney', group: 'boys', label: 'Kill money to the killer',
+        choices: onOff(
+            'The boy who beats an enemy, with a weapon or a formula, gets its money.',
+            'Both boys get the full amount, whoever beats the enemy.',
+        ),
+        idle: { text: 'Matters once each boy has his own money.', when: (s) => !splitsMoney(s) },
+        get: (s) => flag(s.killMoney === 'killer'),
+        set: (s, v) => ({ ...s, killMoney: v === 'on' ? 'killer' : 'both' }),
+    },
 ];
 
 /** The groups `s` has: *Two boys* only with two. */

@@ -14,7 +14,7 @@ const BOY = 0x4e89, DOG = 0x4f37;
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
 export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, talker: 0xae4e, slots: 0xb000 } as const;
 /** Two boys: the second boy's own things (struct Second of two-players.asm). */
-export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae62, ring: 0xae64, bag: 0xae6d, formulas: 0xae8c, levels: 0xaf2e, worn: 0xaf48, end: 0xaf4e } as const;
+export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae62, ring: 0xae64, bag: 0xae6d, formulas: 0xae8c, levels: 0xaf2e, worn: 0xaf48, money: 0xaf4e, end: 0xaf5a } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -69,6 +69,9 @@ const WAS: Readonly<Record<number, string>> = {
     0x8e9250: 'lda.l ARMOR_RECORDS-2,x',
     0x8eb48d: 'lda.l ARMOR_RECORDS-2,x',
     0x8e8ff2: 'lda.l ARMOR_RECORDS-2,x',
+    0x8f869c: 'tax : lda.b $02 : clc',
+    0x8fc17f: 'ldx.b ENTITY : txa : sta.w Character.target,y',
+    0x919cf2: 'jsl dispatch_hit_reaction_and_knockback',
     0x8dbcad: 'jsl alchemy_ring_put',
 };
 
@@ -361,6 +364,22 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: 'Each boy has his own purse',
+        why: "The money is the one thing paid while no ring is open and no script runs: a dead enemy pays into the game's one purse. Who struck it last is "
+            + "noted in the enemy's record, for weapons and formulas, so the money finds the killer's purse.",
+        hooks: [
+            { words: { why: "Where a dead enemy's money is added to the act's currency.", when: 'An enemy dies.',
+                before: 'It went into the one purse.', after: "It goes into the purse of the boy who made the kill (KILLER_PAID), or both get it in full." },
+              sites: [[0x8f869c, [0xaa, 0xa5, 0x02, 0x18], 'kill_money', jsl, 'OWN_MONEY']] },
+            { words: { why: 'Where a strike or a shot notes who made it in the victim\'s record.', when: 'Every strike and shot that lands.',
+                before: "The victim's target became its attacker, until its AI chose another, which may be before it dies.", after: 'The same, and also in a word of the record the game never uses (Character.struck_by).' },
+              sites: [[0x8fc17f, [0xa6, 0x4c, 0x8a, 0x99, 0x24, 0x00], 'struck', (c) => [...jsl(c), ...nops(2)], 'KILLER_PAID']] },
+            { words: { why: "Where a formula's damage lands on a target.", when: "Every target of a formula that does damage.",
+                before: "The damage was noted, but not who cast it.", after: 'The same, and the caster is noted there too.' },
+              sites: [[0x919cf2, jsl(0x8fc0d3), 'spell_hit', jsl, 'KILLER_PAID']] },
+        ],
+    },
+    {
         title: 'Someone else than the Boy loots',
         why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
             + 'and hold the Boy still while the text shows. With a loot rule other than the game\'s, the looter is whoever the '
@@ -440,7 +459,7 @@ export const SWITCHES = [
     { id: 'SLOT_LIMIT', about: 'with all 20 script slots taken a new script does not start (0: as in the game, it is written past the last slot, over the list of running scripts)' },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'OWN_MONEY', 'KILLER_PAID', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -466,6 +485,8 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_THINGS)",
     OWN_LEVELS: "two boys: each levels the weapons by his own kills and charges as far as his weapon's level lets him (0: the second boy's kills raise the Dog's attack level, which he charges by; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
     OWN_ARMOUR: "two boys: each wears his own body armour, helmet and arm guard; the pieces are shared, and one piece is worn by one boy; the collar counts for the second boy only while he wears none of them (0: the first boy wears the armour, the second the collar; needs !OWN_THINGS)",
+    OWN_MONEY: "two boys: each has his own purse, in his ring, his shops and the scripts his player starts (0: one purse for both; needs !OWN_THINGS)",
+    KILLER_PAID: "two boys, each his own purse: a kill's money goes to the boy who made it, with a weapon or a formula (0: both get the full amount; needs !OWN_MONEY)",
     OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
@@ -530,6 +551,8 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['OWN_CONSUMABLES', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('consumables')],
         ['OWN_LEVELS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('levels')],
         ['OWN_ARMOUR', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('armour')],
+        ['OWN_MONEY', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('money')],
+        ['KILLER_PAID', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('money') && setup.killMoney === 'killer'],
         ['OWN_WEAPON', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('weapon')],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];

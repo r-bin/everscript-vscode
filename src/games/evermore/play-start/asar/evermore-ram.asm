@@ -134,7 +134,8 @@ macro character_record(name, at)
         .z: skip 2
         .speed: skip 2
         .facing: skip 2     ; an even value under FACE_MASK (evermore.asm); diagonals between
-        skip $06
+        .target: skip 2     ; whom an enemy goes for: who struck it, until its AI chooses anew
+        skip $04
         .hp: skip 2
         skip $02
         .stamina: skip 2    ; the attack's charge
@@ -144,7 +145,9 @@ macro character_record(name, at)
         .stats: skip 2      ; its stats record, in bank $8E (the Boy's and the Dog's in the WRAM mirror: BoyStats, DogStats)
         skip $08
         .waypoint: skip 2   ; the waypoint the AI walks to, negative for none
-        skip $0C
+        skip $06
+        .struck_by: skip 2  ; ours: the game never uses this word of a character's record (KILLER_PAID)
+        skip $04
         .ai_state: skip 2   ; the companion AI's state (AI_*)
         skip $1A
         .xp_required: skip 2
@@ -212,6 +215,8 @@ WEAPON_LEVELS = $0ADD       ; a word per weapon, by 2·weapon: the level in the 
 DOG_ATTACK_LEVEL = $0B07    ; the Dog's attack level as WEAPON_LEVELS: +2 a kill, stops at $0300 ($8F:97C0)
 ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, a byte each: 2·formula, RING_SLOT_EMPTY for none (SELECTED_ALCHEMY_*)
 ALCHEMY_RING_SLOTS = 9      ; its slots; only the alchemy menu (alchemy_menu_selection_loop) and a new game write them
+
+EFFECT_CASTER = $0028       ; a formula at work: +$28 of its effect slot, the character that cast it (its power is at +$2A)
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------
 ALCHEMY_KNOWN = $2258       ; formulas known: a bit each, Acid Rain first (ALCHEMY_KNOWN_FLAGS)

@@ -37,6 +37,8 @@
 ;;   OWN_FORMULA_LEVELS two boys: each levels the formulas by his own casts; which are known stays shared
 ;;   OWN_LEVELS         two boys: each levels the weapons by his own kills, and charges as far as his level lets him
 ;;   OWN_ARMOUR         two boys: each wears his own body, helmet and arm guard; one piece is worn by one boy
+;;   OWN_MONEY          two boys: each has his own purse, in his ring, his shops and his scripts
+;;   KILLER_PAID        with OWN_MONEY: a kill's money goes to the boy who made it (without: both get the full amount)
 ;;   OWN_INGREDIENTS    two boys: each has his own ingredients
 ;;   OWN_CONSUMABLES    two boys: each has his own consumables (petals, nectar, ... call beads)
 ;;   OWN_WEAPON         two boys: each holds his own weapon; only the bone both at once
@@ -114,6 +116,12 @@ assert !SECOND_BOY_WEAPON, "OWN_LEVELS needs SECOND_BOY_WEAPON: without a weapon
 endif
 if !OWN_ARMOUR
 assert !OWN_THINGS, "OWN_ARMOUR needs OWN_THINGS"
+endif
+if !OWN_MONEY
+assert !OWN_THINGS, "OWN_MONEY needs OWN_THINGS"
+endif
+if !KILLER_PAID
+assert !OWN_MONEY, "KILLER_PAID needs OWN_MONEY: with one purse there is nobody to choose"
 endif
 if !OWN_CONSUMABLES
 assert !OWN_THINGS, "OWN_CONSUMABLES needs OWN_THINGS"
@@ -232,6 +240,7 @@ struct Second SECOND_BOY_RAM
     .formulas: skip 162     ; FORMULA_PROGRESS, FORMULA_LEVELS and INGREDIENTS_SPENT, one after the other (FORMULA_BOOK)
     .levels: skip 26        ; WEAPON_LEVELS (WEAPON_LEVELS_SIZE)
     .worn: skip 6           ; WORN_CHEST, WORN_HELM and WORN_GLOVE (WORN_SIZE); the collar is the Dog's thing
+    .money: skip 12         ; MONEY (MONEY_SIZE): 24 bits a currency
     .end:
 endstruct
 ; His things in battery RAM: a block per save slot from SECOND_SAVE_SRAM, written with the slot (save_second), taken back
@@ -243,7 +252,7 @@ struct SecondSave 0
     .magic: skip 2          ; SECOND_SAVE_MAGIC
     .slot_sum: skip 2       ; the save slot's checksum word when this block was written: the block belongs to that save
     .sum: skip 2            ; SECOND_SAVE_MAGIC plus every word of .things (second_block_sum)
-    .things: skip 236       ; SECOND_THINGS (Asar takes no name here): Second.things to Second.end
+    .things: skip 248       ; SECOND_THINGS (Asar takes no name here): Second.things to Second.end
     .end:
 endstruct
 assert SecondSave.end-SecondSave.things == SECOND_THINGS, "SecondSave.things holds Second.things..Second.end"
@@ -261,7 +270,8 @@ FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS
 assert Second.levels-Second.formulas == FORMULA_BOOK, "Second.formulas"
 WEAPON_LEVELS_SIZE = Second.worn-Second.levels ; a word for each of the 13 weapons
 WORN_SIZE = WORN_GLOVE+2-WORN_CHEST
-assert Second.end-Second.worn == WORN_SIZE, "Second.worn"
+assert Second.money-Second.worn == WORN_SIZE, "Second.worn"
+MONEY_SIZE = Second.end-Second.money ; the four acts' currencies
 WEAPON_LEVEL_1 = $0100      ; a new game's: level 1, no progress
 endif
 if !P2_STEP_ON
@@ -1550,6 +1560,75 @@ charge_kept:
     rtl
 endif
 
+if !OWN_MONEY
+; Each boy has his own purse (Second.money, as MONEY): it is swapped with the rest of his things, so his chests, shops and scripts
+; use it. Only a kill pays outside his turns.
+
+; Replaces `tax : lda.b $02 : clc` where award_kill_money ($8F:869C) adds the money A of $02 to MONEY,x: X = the act's currency, moved
+; to the other copy when the purse that is paid is not in the game's place. ENTITY is the dead enemy. DB=7E; Y is free.
+kill_money:
+    tax
+if !KILLER_PAID
+    ldy.b ENTITY
+    lda.w Character.struck_by,y
+    cmp.w #DOG
+    bne kill_firsts
+    lda.w Two.p2
+    ora.w Two.p2_ai
+    beq kill_firsts         ; nobody joined: one purse, the first boy's
+    jsr dog_looks_like_boy  ; carry set: the second boy made the kill
+    bra kill_whose
+kill_firsts:
+    clc
+kill_whose:
+    lda.w #0
+    rol a
+    eor.w Second.in
+    beq kill_paid           ; the killer's purse is in the game's place
+    txa
+    clc
+    adc.w #Second.money-MONEY
+    tax
+kill_paid:
+else
+    lda.b KILL_MONEY        ; both are paid in full: here the purse that is not in the game's place, then the game the other
+    clc
+    adc.w Second.money,x
+    sta.w Second.money,x
+    bcc kill_paid
+    inc.w Second.money+2,x
+kill_paid:
+endif
+    lda.b KILL_MONEY
+    clc
+    rtl
+KILL_MONEY = $02            ; award_kill_money's amount
+
+if !KILLER_PAID
+; The game knows who struck an enemy (.target), but the enemy's AI may choose another target before it dies, a frame or two later,
+; and a formula never writes it. So each strike and each formula's hit also leaves who made it in the victim's .struck_by.
+
+; Replaces `ldx.b ENTITY : txa : sta.w Character.target,y` in combat_attacker_attribution_bind ($8F:C17F): ENTITY strikes Y. DB=7E.
+struck:
+    ldx.b ENTITY
+    txa
+    sta.w Character.target,y
+    sta.w Character.struck_by,y
+    rtl
+
+; Replaces the jsl dispatch_hit_reaction_and_knockback where a formula's damage A lands on its target Y ($91:9CF2). The stack holds,
+; after this hook's return address (3 bytes), the game's damage and its place in the target list (2 and 2), then the effect's slot.
+; DB=7E; X is free, keeps Y.
+spell_hit:
+    jsl dispatch_hit_reaction_and_knockback
+    lda 8,s
+    tax
+    lda.w EFFECT_CASTER,x
+    sta.w Character.struck_by,y
+    rtl
+endif
+endif
+
 if !OWN_ARMOUR
 ; Each boy wears his own body, helmet and arm guard (Second.worn, as WORN_CHEST..WORN_GLOVE); the pieces owned are shared, and
 ; each is worn by one boy: both wear the same kind only with two of it. The game rebuilds both characters' defence whenever
@@ -1931,6 +2010,9 @@ if !OWN_LEVELS
 endif
 if !OWN_ARMOUR
     dw WORN_CHEST, Second.worn, WORN_SIZE
+endif
+if !OWN_MONEY
+    dw MONEY, Second.money, MONEY_SIZE
 endif
 second_rows_end:
 SECOND_ROWS = second_rows_end-second_rows

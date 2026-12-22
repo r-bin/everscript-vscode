@@ -3,7 +3,7 @@
 // true to rom.ts by tests/memory/party-rom.test.mts). Pure. It repeats findings of docs/2p/ and the Dog-form and ring
 // knowledge entries (named per note in `doc`); it does not research anything itself.
 
-import { ACTIONS, ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, cannotWalk, CRASHING_BODIES, VANILLA_RULES, isHuman, partySize, RING_IDS, RINGS, VANILLA_DOG, VANILLA_DOG_RINGS, buttonsFor } from './setup';
+import { ACTIONS, ACTS, BOY_FORM, BOY_RECOLORS, BUTTONS, cannotWalk, CRASHING_BODIES, VANILLA_RULES, isHuman, partySize, RING_IDS, RINGS, VANILLA_DOG, VANILLA_DOG_RINGS, buttonsFor, splitsMoney } from './setup';
 import type { FormId, Own, PartyRules, PartySetup, Ring } from './setup';
 
 /** What each split gives the second boy, for the note (docs/2p/two-boys.md). */
@@ -12,6 +12,7 @@ const OWN_WORDS: Readonly<Record<Own, string>> = {
     formulaLevels: 'his own alchemy levels: his casts level only his formulas; which formulas are known stays shared',
     levels: 'his own weapon levels: his kills level the weapon in his hand, and he charges as far as its level lets him',
     armour: 'his own armour, helmet and arm guard: a piece is worn by one boy, two boys need two of it; the collar counts for him while he wears none',
+    money: 'his own purse, in his ring, his shops and the scripts his player starts',
     ingredients: 'his own ingredients (what his chests, gourds and shops give him, and what his formulas cost)',
     consumables: 'his own consumables (petals, nectar, honey, call beads...)',
     weapon: "his own weapon in hand: neither takes the one the other holds, only the bone may be in both hands; his strikes add its power to the Dog's attack",
@@ -54,7 +55,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         'Scripts still see the Dog',
     ]);
     const ownBoys = s.players > 1 && size === 2 && !dogs && s.own.length;
-    if (ownBoys) add('code', 1, `Each boy has his own: ${list(s.own.map((o) => OWN_WORDS[o]))}. The game's places hold the first boy's; the second boy's are swapped in while his player's ring is open and while a script his player started runs (chests, shops, alchemists); a save keeps both boys' (the second boy's beside the slot, in battery RAM the game does not use). Money, the weapons owned, armour, charms and key items stay shared.`,
+    if (ownBoys) add('code', 1, `Each boy has his own: ${list(s.own.map((o) => OWN_WORDS[o]))}. The game's places hold the first boy's; the second boy's are swapped in while his player's ring is open and while a script his player started runs (chests, shops, alchemists); a save keeps both boys' (the second boy's beside the slot, in battery RAM the game does not use). The formulas known, the weapons and armour owned, charms, trade goods and key items stay shared.${splitsMoney(s) ? (s.killMoney === 'both' ? ' Both get the money of every kill.' : ' The boy who makes a kill gets its money.') : ''}`,
         'docs/2p/two-boys.md', s.members[1].forms.every((f) => f === BOY_FORM || BOY_RECOLORS.includes(f)), s.own.map((o) => OWN_WORDS[o].replace(/^his/, 'His')));
     if (s.boyColors && boys) {
         const customBoy = !!party[theBoy]?.forms.some((f) => f !== BOY_FORM);
