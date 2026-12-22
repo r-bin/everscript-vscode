@@ -88,6 +88,9 @@ Boy): add to his purse. The carry into the high byte (`$8F:86A6`) must go to the
 
 ## 2. Formulas in the scripts
 
+**Decided 2026-12-22 (owner): known formulas stay shared**, so no boy misses one and nothing here needs a hook. The table stays as a
+fact list; its last column says what separate books would have done.
+
 No script **removes** a formula. Every offer sets a bit with `<$22xx, mask> = 1`. *Own* = the offer tests only the
 formula's own bit: a second boy with his own book gets it by going himself. *Story* = a story flag or a room's enter
 script decides: the second boy would miss it.

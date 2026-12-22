@@ -38,7 +38,6 @@ const WAS: Readonly<Record<number, string>> = {
     0x8fac84: 'ldy.b ENTITY : lda.w Character.x,y',
     0x908e90: 'phb : phk : plb : jsl enable_nmi_auto_joypad',
     0x8ccf44: 'lda.w #SLOT_RUNS : sta.w ScriptSlot.state,x',
-    0x8ccf2e: 'lda.b LONG_PTR : asl a : tay',
     0x8cd011: 'stx.b RUN_INDEX : sty.b SCRIPT_SLOT',
     0x8fc03e: 'lda.w Character.stats,x : tax : lda.l StatsBank.attack,x',
     0x8cd01b: 'ldx.b RUN_INDEX : inx : inx',
@@ -123,16 +122,6 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: 'Where the allocator marks a new script slot as running.', when: 'A script starts.',
                 before: 'The slot was marked as running.', after: 'Also notes who acts now as the script\'s player.' },
               sites: [[0x8ccf44, [0xa9, 0x02, 0x00, 0x9d, 0x03, 0x00], 'slot_new', (c) => [...jsl(c), ...nops(2)], ['OWN_SCRIPTS', 'ONE_AT_A_TIME']]] },
-        ],
-    },
-    {
-        title: 'A script starts only in a free slot',
-        why: 'The game runs its scripts in 20 slots and never checks that one is left: a 21st is written over the list of running scripts and '
-            + 'the RAM after it. One player hardly gets there; two start scripts faster. A script that finds no slot now does not start.',
-        hooks: [
-            { words: { why: 'The allocator, right after its search for a free slot.', when: 'A script starts.',
-                before: 'Whatever the search found was used, also past the last slot.', after: 'A slot is used as before. With none left the script does not start: whoever launched it (B, a door, a hit) goes on without it, and a script that called or started it goes on after that command in the next frame.' },
-              sites: [[0x8ccf2e, [0xa5, 0x26, 0x0a, 0xa8], 'slot_limit', jsl, 'SLOT_LIMIT']] },
         ],
     },
     {
@@ -377,7 +366,6 @@ export const SWITCHES = [
     { id: 'OWN_SCRIPTS', about: 'a text, chest or scene answers the pad that started it, and its "active" character is player 1\'s while both are in (0: both pads, the leader)' },
     { id: 'ONE_AT_A_TIME', about: "a check or talk waits while the partner's own script holds the partner, so two such scripts never share their words (0: both start at once, as with the game's one player)" },
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once; player 1's under the AI sets off none, even while it leads (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
-    { id: 'SLOT_LIMIT', about: 'with all 20 script slots taken a new script does not start (0: as in the game, it is written past the last slot, over the list of running scripts)' },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
 export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
@@ -427,7 +415,7 @@ const LIMITS: readonly Told[] = [
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT) never runs while both play: both Selects are AI buttons.",
-    'With all 20 script slots taken, what a script calls or starts is skipped (!SLOT_LIMIT), and a door or step-on area has to be left and entered again. Never seen full in play.',
+    "With all 20 script slots taken the next script is written past the last one, over the formulas' progress and levels, as in the game (a glitch, kept). Never seen full in play.",
     "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons.",
 ];
 /** The part that reads each rule table: the table goes in with it. */

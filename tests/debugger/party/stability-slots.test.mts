@@ -1,8 +1,7 @@
-// MesenCE: the script allocator with its 20 slots nearly or fully taken (docs/2p/why-soe102-crashes.md), vanilla against
-// the two-player ROM (SLOT_LIMIT). Brian's room with N scripts that sleep; one of them then starts one more, in each way
-// the game does: another script (opcode $07), a call (opcode $29), an event script (opcode $3F -> launch_trigger_script,
-// the way of B, doors, talks and hits). MesenCE because our snes9x core runs past STP.
-//   npm run govern -- -- node tests/debugger/party/stability-slots.test.mts   (about a minute)
+// MesenCE: with its 20 script slots taken the game writes the next script over the formulas' progress and levels
+// (docs/cheats.md, "The 21st script"). A glitch of the game: the two-player ROM must do the same. Brian's room with N scripts that
+// sleep; one of them then starts one more, by a start (opcode $07) and as an event script ($3F: B, doors, talks, hits).
+//   npm run govern -- -- node tests/debugger/party/stability-slots.test.mts   (about 20 s)
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -54,6 +53,7 @@ function scene(rom: Uint8Array, sleepers: number): Uint8Array {
 const lua = (commands: [frame: number, address: number, value: number][], frames: number) => `
 local W = emu.memType.snesWorkRam
 local function w(a) return emu.read(a, W) + 256 * emu.read(a + 1, W) end
+local function levels() local t = {} for i = 0, 34 do t[#t + 1] = w(0x2F98 + 2 * i) end return table.concat(t, ' ') end
 local todo = {${commands.map((c) => `{${c.join(',')}}`).join(',')}}
 local n, peak, stop, twice, dead, past, x0 = 0, 0, 0, 0, 0, 0, 0
 for _, a in ipairs({0x8CE8BC, 0x80885E, 0x80885F}) do
@@ -63,6 +63,7 @@ emu.addEventCallback(function() emu.setInput({ right = n >= ${frames - 60} }, 0)
 emu.addEventCallback(function()
   n = n + 1
   for _, c in ipairs(todo) do if c[1] == n then emu.write(c[2], c[3], W); emu.write(c[2] + 1, 0, W) end end
+  if n == 650 then for i = 0, 34 do emu.write(0x2F98 + 2 * i, 2, W) end end
   if n > 600 then
     local seen, count = {}, 0
     for i = 0, 40, 2 do
@@ -77,13 +78,13 @@ emu.addEventCallback(function()
   end
   if n == ${frames - 60} then x0 = w(0x4EA3) end
   if n == ${frames} then
-    print(string.format('RESULT {"room":%d,"peak":%d,"ticks":%d,"started":%d,"ended":%d,"twice":%d,"dead":%d,"past":%d,"stop":%d,"walked":%d,"p2":%d}', w(0x0ADB), peak, w(${TICKS}), w(${STARTED}), w(${ENDED}), twice, dead, past, stop, w(0x4EA3) - x0, w(0xAE0C)))
+    print(string.format('RESULT {"room":%d,"peak":%d,"ticks":%d,"started":%d,"ended":%d,"twice":%d,"dead":%d,"past":%d,"stop":%d,"walked":%d,"p2":%d,"levels":"%s"}', w(0x0ADB), peak, w(${TICKS}), w(${STARTED}), w(${ENDED}), twice, dead, past, stop, w(0x4EA3) - x0, w(0xAE0C), levels()))
     emu.stop(0)
   end
 end, emu.eventType.endFrame)
 `;
 
-interface Result { room: number; peak: number; ticks: number; started: number; ended: number; twice: number; dead: number; past: number; stop: number; walked: number; p2: number }
+interface Result { room: number; peak: number; ticks: number; started: number; ended: number; twice: number; dead: number; past: number; stop: number; walked: number; p2: number; levels: string }
 
 async function main(): Promise<void> {
     if (!path || !mesen) { console.log(`Script slots: no ${path ? 'MesenCE' : 'Evermore ROM'} — skipped`); return; }
@@ -96,25 +97,18 @@ async function main(): Promise<void> {
         assert.ok(line, `no result: ${r.stdout.slice(-400)} ${r.stderr.slice(-400)}`);
         return JSON.parse(line.slice(7));
     };
-    const each: [number, number, number][] = [[660, COMMAND, START], [740, COMMAND, CALL], [820, COMMAND, EVENT]];
-    for (const n of [15, 16, 19]) for (const [name, rom] of [['vanilla', vanilla], ['two players', two]] as const) {
-        const r = await play(rom, n, each);
-        console.log(`  ${name}, ${n} asleep: ${JSON.stringify(r)}`);
-        assert.deepStrictEqual([r.room, r.peak, r.started, r.ended, r.twice, r.dead, r.past, r.stop], [0x15, n + 1, 3, 3, 0, 0, 0, 0], `${name}, ${n}: each one more runs and ends`);
-        assert.ok(r.walked > 40, 'the Boy walks');
-    }
-    // All 20 taken: what vanilla does with each, and that ours refuses it and goes on; then a slot is freed and one more starts again.
-    for (const [kind, name] of [[START, 'start'], [CALL, 'call'], [EVENT, 'event']] as const) {
-        const v = await play(vanilla, 20, [[660, COMMAND, kind]]);
-        console.log(`  vanilla, 20 asleep, ${name}: ${JSON.stringify(v)}`);
-        assert.ok(v.past > 0, 'vanilla runs a script past its last slot');
-        const r = await play(two, 20, [[660, COMMAND, kind], [700, LEAVE, 1], [760, COMMAND, kind]]);
-        console.log(`  two players, 20 asleep, ${name}: ${JSON.stringify(r)}`);
-        assert.deepStrictEqual([r.room, r.peak, r.started, r.ended, r.twice, r.dead, r.past, r.stop], [0x15, 20, 1, 1, 0, 0, 0, 0], `${name}: refused while full, started once a slot is free`);
-        assert.ok(r.ticks > 100 && r.walked > 40, 'the script that asked goes on, the Boy walks');
+    const cases = [19, 20].flatMap((n) => ([[START, 'start'], [EVENT, 'event']] as const).map(([kind, name]) => ({ n, kind, name })));
+    for (const { n, kind, name } of cases) {
+        const [v, r] = await Promise.all([vanilla, two].map((rom) => play(rom, n, [[660, COMMAND, kind]])));
+        console.log(`  ${n} asleep, ${name}\n    vanilla ${JSON.stringify(v)}\n    two     ${JSON.stringify(r)}`);
         assert.strictEqual(r.p2, 0x4f37, 'player 2 is in');
+        assert.deepStrictEqual([v.peak, v.started, v.ended, v.stop, v.past > 0], [n + 1, 1, 1, 0, n === 20], `vanilla, ${n}: it runs and ends`);
+        assert.strictEqual(v.levels, Array.from({ length: 35 }, (_, i) => (n === 20 && i < 23 ? 0 : 2)).join(' '), `vanilla, ${n}: the formula levels`);
+        const same = (x: Result) => [x.room, x.peak, x.started, x.ended, x.twice, x.dead, x.past > 0, x.stop, x.levels];
+        assert.deepStrictEqual(same(r), same(v), `${n}, ${name}: two players do what the game does`);
+        assert.ok(v.walked > 40 && r.walked > 40, 'the Boy walks on');
     }
-    console.log('Script slots: a script starts only in a free slot');
+    console.log('Script slots: two players keep the glitch of the 21st script');
 }
 
 main().catch((e) => { console.error(e); process.exitCode = 1; });

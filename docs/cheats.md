@@ -376,3 +376,34 @@ start on the same frame.
   alchemists) are not scanned yet.
 - **Re-run:** `node tools/simulation/exit-cutoff.js [rom]` lists every script with progress
   writes on two different ticks, the nearest exit and its window.
+
+---
+
+## The 21st script lands on the alchemy levels
+
+**With 20 event scripts running, the next one is written past the last script slot, over the experience and levels of the
+formulas.** So a full script table can be used to change alchemy levels. The two-player ROM keeps this on purpose.
+
+### Why it happens
+
+The game runs event scripts in 20 slots of `$4F` bytes (`$7E:28FC`-`$2F27`). The allocator (`$8C:CF18`) steps from slot to slot until
+the word at `+3` is 0, and never asks whether it has left the table. Behind the table lie the list of running scripts (`$2F28`),
+the formulas' progress (`$2F52`) and their levels (`$2F98`), a word each, in alphabetical order from Acid Rain.
+
+- The first place past the table, `$2F28`, is refused: its `+3` lies in the list, which 20 running scripts fill.
+- The next is `$2F77`. Its `+3` (`$2F7A`) is the progress of **Laser**, a formula no script teaches, so it is 0 in normal play and the script goes here.
+- The new script's slot is `$2F77`-`$2FC5`: first cleared, then used. That covers the progress of formulas 19-34 and the levels of 0-22.
+
+### Measured (MesenCE, vanilla, 2026-12-22)
+
+Brian's room, 20 sleeping scripts, every level set to 2, then one more script, started by a script or by an event:
+
+- The levels of formulas 0-22 (Acid Rain to Lightning Storm) are **0** afterwards.
+- The progress of a few holds rubbish from the slot's header, e.g. `$4E89` (the Boy's address) for formula 25.
+- The script runs and ends; the game goes on.
+- With Laser's progress not 0 the script goes on to `$3015`, and the levels stay.
+
+*From the layout, not measured:* the script's 32 local bytes (`+$0F`) lie on the progress of formulas 26-34 and the levels of 0-6 (Acid
+Rain to Cure), so a script that keeps a number there would **raise** those levels.
+
+Open: a way to get 20 scripts running in normal play. The recordings peak at 6.

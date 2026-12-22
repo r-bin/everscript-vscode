@@ -54,8 +54,8 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   skip by hand: one too many hung the boot. To find a bad hook, take hooks out of `HOOKS` one at a time.
 - The game's word for "in which step-on box" (`$2429`) is kept per character (`LATCH`); a script's turn sees its own player's.
 - One script at a time per interaction: two loot or sign scripts share the words they pass on (`partner_acts`).
-- The game's script allocator writes past its 20 slots when all are in use; `SLOT_LIMIT` refuses the script. Start one of ours through
-  `launch_trigger_script+$16` (Y = its character, the pointer in `LONG_PTR`): any other caller of the allocator is not covered.
+- The game's script allocator writes past its 20 slots when all are in use, over the formula levels: a vanilla glitch (docs/cheats.md), kept.
+  **We never fix a bug the game has without two players** (owner, 2026-12-22): write it down as a glitch, and test that 2P does the same.
 - Code only some setups run goes into a part: an Asar `if !NAME` block (`else`, `if !A || !B`, nesting), `PARTS` and `partsOf`,
   and the sites' fifth field. A core feature a reader may want off is a switch (`SWITCHES`, in every build). `selectBlocks` drops
   what a setup lacks and the `;;` notes (ROM and export alike); the export keeps each kept block as `if !NAME`, declared at the top

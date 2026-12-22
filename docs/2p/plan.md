@@ -15,18 +15,19 @@ tell, from how it moves, talks, casts, saves or glitches, that two players were 
 | **Boy and a creature as the Dog** | The same as Boy and Dog. A scene may force the creature into the Dog's animations: accepted |
 | **Two boys** | Two independent boys, not a boy and a reskinned dog. A scene may force the second into the Dog's animations (the intro does): accepted |
 
-**Two boys share no progress.** Each one loots, buys and spends his own ingredients and consumables, learns his own formulas,
-casts only those, levels his own formulas and his own weapons.
+**Two boys share no progress.** Each one loots, buys and spends his own ingredients and consumables, casts only what is on
+his own ring, levels his own formulas and his own weapons.
 
 | Per boy | Shared, and why |
 |---|---|
-| Ingredients, consumables, alchemy ring, known formulas, formula levels, weapon in hand, weapon levels, armour worn, money; HP, level, stats (already his: the Dog's record) | Key items, charms, trade goods and story flags: scripts ask "does the party have it", and splitting them can block the story |
+| Ingredients, consumables, alchemy ring, formula levels, weapon in hand, weapon levels, armour worn, money; HP, level, stats (already his: the Dog's record) | Known formulas (one book, see below). Key items, charms, trade goods and story flags: scripts ask "does the party have it", and splitting them can block the story |
 | | Weapons found: the game has one of each. Each is in one hand at a time, the bone in both (owner, 2026-12-21) |
 
 **The owner's answers (2026-12-22):**
 
-- **A formula is a singleton on the rings**, like a weapon in the hands: once one boy has put it on his ring, the other cannot, also
-  when both know it (own books included). He can as soon as the first takes it off.
+- **Known formulas are one shared book; a formula is a singleton on the rings.** Player 2 starts the Hard Ball teacher: the script sets
+  *Hard Ball known* as in the game, and the alchemy window opens for player 2, who can put it on his ring. Player 1 tries the same
+  afterwards and is refused, because it is on player 2's ring. He can as soon as player 2 takes it off.
 - **Money** is per boy, with an option for a kill's money: the killer gets it, or both get the full amount. Nobody knows yet which plays better.
 - **Key items, charms, trade goods, story flags** would ideally be split too, but scripts read them at fixed addresses. They
   stay the first boy's inventory, which both use. Not planned: it means reworking the scripts.
@@ -41,7 +42,8 @@ The owner's, for every step here. The `party-tab` skill repeats them for whoever
 4. **Readable asm.** Names, structs, one goal per section, no number walls, no bloat. `asar-reviewer` 10/10, or the gap is reported.
 5. **Everything optional.** Each feature is a switch in the patch and a toggle in the tab; switched off, the game's own code runs.
 6. **Toggles people understand.** A toggle says what the player gets, in the player's words, on the screen.
-7. **Nothing unasked.** No extra sound, button, timing or text.
+7. **Nothing unasked.** No extra sound, button, timing or text, and **no fix of a bug the game has by itself**: it goes to the glitches
+   ([cheats.md](../cheats.md)) and 2P keeps it.
 8. **Proven, not assumed.** "Works" names the test that played it. What was not played is listed as not played.
 
 ## 3. Work packages
@@ -61,9 +63,7 @@ Numbers in brackets are the items of [progress.md](progress.md).
 
 ### B. Stability [1–6]
 
-1. **Allocator limit [1].** `$8C:CF18` takes the first free slot of 20 and never checks that one is left; past the end it writes
-   beyond the table. A script that cannot start must not start: refuse at the allocator's entry, in the way its callers already
-   handle "no script" (find what each caller does with X; do not invent a return). Switch: `SLOT_LIMIT`. Test: N = 16, 19, 20 in MesenCE.
+1. **Script slots [1].** Decided 2026-12-22: no limit. The overflow is the game's glitch ([cheats.md](../cheats.md)) and stays; the test proves 2P does the same.
 2. **Swamp boss freeze [2].** Two attackers, both pads busy, stop instructions watched, from the boss room's own entry. Reproduce or
    state how long and how hard it was tried.
 3. **Nobody joined = vanilla [3].** Harness (a) over replay 01 and one movement recording.
@@ -80,7 +80,6 @@ his scripts' turns. This package makes that swap a **table** (game place, size, 
 
 | Row | Game place | Size | Used outside rings and scripts? |
 |---|---|---|---|
-| Known formulas | `$2258` | 5 (bits 3–7 of the last byte are not formulas: keep them) | Room enter scripts read them (room `$5A`): those are nobody's, so the first boy's |
 | Formula progress, levels, uses | `$2F52`, `$2F98`, `$2FDE` | 3 × 70 | No: a spell's power, level and cost are settled at the cast, inside the ring ([per-boy-data.md](per-boy-data.md) §1) |
 | Weapon levels | `$0ADD` | a word per weapon | Yes: charge limit and a kill's progress, on the field |
 | Armour worn | `$0AC0`–`$0AC4` | 6 | Yes: defence is rebuilt into the stats record |
@@ -89,8 +88,6 @@ his scripts' turns. This package makes that swap a **table** (game place, size, 
 - **Field uses** cannot rely on the swap. Each gets one hook where the game asks "whose level", answered for the second boy.
 - **Cost.** About 280 bytes swapped twice per script turn of his. Swap only when the owner changes, by block move, and measure the
   frame time; the limit is no extra lag frame against today.
-- **Story formulas.** The research ([per-boy-data.md](per-boy-data.md) §2) lists every offer. A formula the second boy could never get by
-  going himself (enter scripts, offers behind a story flag, Atlas) goes into both books when it is given: one table of formula bits.
 - **Reach [12]** and charge level [11] come from his weapon and his own levels.
 - **Saving [7].** `SecondSave` grows to about 330 bytes a slot; it moves to a larger part of the unused SRAM (`$30:6CC6`–`$7FFF`)
   with a new magic. The vanilla slot is never touched. **Played for real**: save at a save point, power off, load, game over.
