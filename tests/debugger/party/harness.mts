@@ -58,12 +58,12 @@ export const padsOf = (player: number, pad: number): [number, number] => (player
 
 /** The ROM the last boot played: `interpreter` runs its routines. */
 export let built = new Uint8Array(0);
-/** Builds the setup's ROM for `act` (0-4), with the build menu's pick if given, and plays it up to the first field frames. */
-export function boot(setup: object, act: number, play?: object): void {
+/** Builds the setup's ROM for `act` (0-4), with the build menu's pick if given, and plays it up to the first field frames; `story` sets the flags the room's enter script reads. */
+export function boot(setup: object, act: number, play?: object, story?: () => void): void {
     built = buildPartyRom(vanilla, setup, act, ASM, play).rom;
     const p = core._my_malloc(built.length);
     g.HEAPU8.set(built, p); core._startWithRom(p, built.length, 44100); core._my_free(p);
-    run(820);
+    for (let i = 0; i < 820; i++) { story?.(); run(1); }
 }
 export function start(setup: object, act: number): void {
     boot(setup, act);

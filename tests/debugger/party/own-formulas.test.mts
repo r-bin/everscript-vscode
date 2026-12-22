@@ -6,24 +6,31 @@ import { ALCHEMY_RING, boot, BOY, byte, bytes, castHeal, CTX, DOG, joined, MASK,
 // Horace's cave ($2E): he teaches Revive once the Boy found the Dog (the story flag set here by hand), sells ingredients after it,
 // and on every later talk opens the selection again.
 const REVIVE = 2 * 29, KNOWN = 0x7e2258, FOUND_DOG = 0x7e225f, SCRIPT_BUSY = 0x7e1436;
-const SPOT: [number, number] = [136, 146], ASIDE: [number, number] = [190, 190];
+const APART = { ...preset('boys'), own: ['ring', 'formulaLevels', 'ingredients', 'consumables', 'weapon'] };
 const saved = { ...STARTS[1] };
-Object.assign(STARTS[1], { room: 0x2e, x: 20, y: 20 });
-boot({ ...preset('boys'), own: ['ring', 'formulaLevels', 'ingredients', 'consumables', 'weapon'] }, 1);
-Object.assign(STARTS[1], saved);
+const enter = (room: number, x: number, y: number, story?: () => void) => {
+    Object.assign(STARTS[1], { room, x, y });
+    boot(APART, 1, undefined, story);
+    Object.assign(STARTS[1], saved);
+};
+enter(0x2e, 20, 20);
 run(200);
 joined();
 pokeByte(FOUND_DOG, byte(FOUND_DOG) | 0x20);
 
 const horace = Array.from({ length: 24 }, (_, i) => 0x3de5 + 0xae * i).find((e) => word(e + 0x1a) === 136 && word(e + 0x1c) === 120)!;
 assert.ok(horace, 'Horace stands at his pot');
+/** Who is talked to: his record, where he stands, where the talker and the other boy stand. */
+let teacher = { who: horace, at: [136, 120], talker: [136, 146], other: [190, 190] };
 const knowsRevive = () => (byte(KNOWN + 3) & 0x20) !== 0;
 const has = (ring: number) => bytes(ring, 9).includes(REVIVE);
 const press = (player: number, pad: number, wait = 60) => { run(5, ...padsOf(player, pad)); run(wait); };
 const talk = (player: number) => {
-    place(horace, 136, 120); // he walks about between talks
-    place(player === 1 ? DOG : BOY, ...ASIDE); place(player === 1 ? BOY : DOG, ...SPOT);
-    run(20); run(10, ...padsOf(player, UP)); run(3); press(player, MASK.b);
+    const [talker, other] = player === 1 ? [BOY, DOG] : [DOG, BOY];
+    place(teacher.who, teacher.at[0], teacher.at[1]); // he walks about
+    place(other, teacher.other[0], teacher.other[1]); place(talker, teacher.talker[0], teacher.talker[1]);
+    run(20); run(10, ...padsOf(player, UP)); run(3);
+    place(teacher.who, teacher.at[0], teacher.at[1]); press(player, MASK.b);
     assert.deepStrictEqual([word(SCRIPT_BUSY), word(CTX)], [1, 2 * player], `player ${player} talks to him, and steers the talk`);
 };
 /** Y shuts the selection and says no to what he offers then (his shop, a save), until the talk is over. */
@@ -65,6 +72,35 @@ for (let i = 0; i < 8 && !has(ALCHEMY_RING); i++) press(1, MASK.b);
 leave(1);
 assert.ok(has(ALCHEMY_RING) && !has(SECOND_RING), 'now player 1 puts it on his');
 console.log("  ✓ two boys: a real alchemist teaches player 2's boy; the formula is known to both and sits on one ring at a time");
+
+// Hard Ball's teacher (room $35, on the first visit from the volcano: $234D is 2): a scene nobody started teaches it and opens the
+// selection, for the first boy. Whoever talks to him afterwards has his own ring in the selection.
+const HARD_BALL = 2 * 17, holds = (ring: number) => bytes(ring, 9).includes(HARD_BALL), known = () => (byte(KNOWN + 2) & 0x02) !== 0;
+enter(0x35, 24, 35, () => pokeByte(0x7e234d, 2));
+assert.ok(!known(), 'nobody knows Hard Ball yet');
+for (let i = 0; i < 40 && !known(); i++) press(1, MASK.b, 75);
+assert.ok(known(), 'the scene teaches Hard Ball');
+run(100); leave(2);
+assert.ok(!holds(ALCHEMY_RING) && !holds(SECOND_RING), 'the selection was shut without choosing');
+const ball = Array.from({ length: 24 }, (_, i) => 0x3de5 + 0xae * i).find((e) => word(e + 0x1c) > 200 && word(e + 0x1a) > 850 && word(e + 0x1a) < 960)!;
+teacher = { who: ball, at: [912, 216], talker: [912, 240], other: [880, 250] };
+/** `player` talks to him and says yes to the selection, presses B in it (its cursor on Hard Ball), and leaves. */
+const pressBall = (player: number, shot: string) => {
+    talk(player);
+    press(player, MASK.b); press(player, MASK.b, 100);
+    const before = bytes(ALCHEMY_RING, 9);
+    press(player, MASK.b); picture(shot);
+    const after = bytes(ALCHEMY_RING, 9);
+    leave(player);
+    return [before.includes(HARD_BALL), after.includes(HARD_BALL)];
+};
+assert.deepStrictEqual(pressBall(2, 'own-hard-ball-player2'), [false, true], 'player 2 puts Hard Ball on his ring');
+assert.deepStrictEqual([holds(SECOND_RING), holds(ALCHEMY_RING)], [true, false], 'and keeps it after the talk');
+assert.deepStrictEqual(pressBall(1, 'own-hard-ball-player1'), [false, false], "player 1 is refused: it is on player 2's ring");
+assert.deepStrictEqual(pressBall(2, 'own-hard-ball-off'), [true, false], 'player 2 takes it off');
+assert.deepStrictEqual(pressBall(1, 'own-hard-ball-moved'), [false, true], 'now player 1 can put it on his');
+assert.deepStrictEqual([holds(SECOND_RING), holds(ALCHEMY_RING)], [false, true], 'and keeps it');
+console.log("  ✓ two boys: Hard Ball's teacher — player 2 equips it, player 1 is refused until player 2 takes it off");
 
 // Levels: a Heal of the second boy's, five points short of a level, levels his; the first boy's Heal raises the first boy's progress only.
 const HEAL = 2 * 18, PROGRESS = 0x7e2f52, HIS = 0x7e0000 + SECOND_RAM.formulas, LEVELS = 70; // 35 words of progress, then 35 of levels
