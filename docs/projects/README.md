@@ -50,6 +50,7 @@ Importance reflects "what everything else breaks without". It is my judgement, s
 | 20 | **MSU-1 CD Audio streaming romhack** | L3 | `tools/msu1`, `docs/msu1`, `tests/msu1` | 🟢 | 1, 10, 12 | `docs/msu1/README.md`, `snes-asm-asar-patching` |
 | 21 | **Open Evermore** (was split and link): explode the ROM into a folder of named parts, implode it back with validation | L3→L1 | `docs/open-evermore/README.md`, `docs/split-and-link/README.md` (reasoning), `tools/open-evermore/` | 🟢 | 1, 11, 12 | `snes-asm-asar-patching`, `memory-map`, `sample-playbacks` |
 | 22 | **Door randomizer**: every trigger door extracted to the 4th MB, chaos seeds with a fix per arrival, proven by the door walk; seeds generated, drawn and played in the World tab | L3 | `src/games/evermore/door-randomizer/`, `world-tab/`, `tools/door-randomizer/`, `docs/door-randomizer/` | 🟡 | 4, 6, 12 | `door-randomizer`, `door-randomizer-tools` |
+| 23 | **3D renderer**: rooms as 3D models for the recomp; prototype draws Strong Heart's hut | L3 | `tools/renderer/`, `docs/renderer/` | 💡 | 9, 14 | `docs/renderer/README.md`, `map-format` |
 
 > [!WARNING]
 > `compiler/` holds third-party toolchains (Calypsi, vbcc, vasm, 816-tcc, loomcc). Check that `git ls-files compiler` tracks only your own glue and notes, not their binaries or sources. That is a legal-first item. Also, `standalone-c-rom/` has an `extract-assets` step, so confirm it only reads the user's ROM at runtime.
