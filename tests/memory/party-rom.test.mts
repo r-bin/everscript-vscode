@@ -420,7 +420,7 @@ function asarSkip(): string | false {
 
 test("two boys: the second boy's things are saved beside the save slot and come back with a load, only with that save", { skip }, () => {
     // On the interpreter. The slot picker and the slot loader are stubbed: the picker "saves" slot 1 by changing its checksum
-    // word, the loader does nothing (the vanilla slot is the game's). Second (struct in two-players.asm) at $7E:AE50.
+    // word, the loader does nothing (the vanilla slot is the game's). Second: struct in two-players.asm.
     const { SnesBus } = require('../../dist/platform/snes/snes-bus');
     const { Cpu65816 } = require('../../dist/platform/snes/cpu65816');
     const own = { ...preset('boys'), own: ['ring', 'ingredients', 'consumables', 'weapon'] };
@@ -431,7 +431,8 @@ test("two boys: the second boy's things are saved beside the save slot and come 
     stub(0x8db4fa, [0x6b]);                                             // save_slot_load: rtl
     stub(0x809685, [0x6b]);                                             // init_entity_pool (session_start's tail): rtl
     const bus = new SnesBus(built);
-    const RING = 0xae50, IN = 0xae59, SET = 0xae5b, BAG = 0xae5d, WEAPON = 0xae7f, LOADED = 0xae89, SLOT = 0x0b3b, BLOCK = 0x1f00 + 64;
+    const { SECOND_RAM: R } = require('../../dist/games/evermore/party-tab/model/two-players');
+    const SLOT = 0x0b3b, BLOCKS = 0x1800, BLOCK = BLOCKS + 512, END = R.end;   // $30:7800, a block of $200 a slot
     const w = (a: number) => bus.wram[a] | bus.wram[a + 1] << 8;
     const poke = (a: number, v: number) => { bus.wram[a] = v & 0xff; bus.wram[a + 1] = v >> 8; };
     const call = (site: number) => {
@@ -441,40 +442,41 @@ test("two boys: the second boy's things are saved beside the save slot and come 
         cpu.call(bus.read(site + 1) | bus.read(site + 2) << 8 | bus.read(site + 3) << 16);
         return cpu;
     };
-    const his = () => [Array.from(bus.wram.subarray(RING, RING + 9)), w(SET), bus.wram[BAG + 22], w(WEAPON)];
-    const theirs = [[0x0a, 0x0c, ...Array(7).fill(0xff)], 1, 3, 6];  // two formulas on his ring, three petals, the Crusader Sword
+    const his = () => Array.from(bus.wram.subarray(R.weapon, END));
+    call(0x808cc9);
+    const fresh = his();
+    assert.deepStrictEqual(fresh, fresh.map((_, i) => (i >= R.ring - R.weapon && i < R.ring - R.weapon + 9 ? 0xff : 0)), 'a session start gives him what a new game has: an empty ring, an empty bag, no weapon of his own');
     [0x6002, 0x6333, 0x6664, 0x6995].forEach((s, i) => { bus.sram[s - 0x6000] = 0x10 + i; });   // four slots' checksums
-    call(0x8ce3cb);
-    assert.ok(bus.sram.subarray(0x1f00, 0x2000).every((b: number) => b === 0), 'nothing of his yet (one player): no block written');
-    bus.sram[0x6333 - 0x6000] = 0x11; bus.sram[0x6334 - 0x6000] = 0;   // slot 1 as it was
-    theirs[0].forEach((f: number, i: number) => { bus.wram[RING + i] = f; });
-    poke(SET, 1); bus.wram[BAG + 22] = 3; poke(WEAPON, 6);
+    const theirs = fresh.map((_, i) => (i * 7 + 3) & 0xff);     // a value of his in every byte
+    theirs.forEach((v, i) => { bus.wram[R.weapon + i] = v; });
 
     const saved = call(0x8ce3cb);
     assert.deepStrictEqual([saved.x, saved.y], [0x55, 0x66], 'save_first keeps X and Y');
     const s16 = (o: number) => bus.sram[BLOCK + o] | bus.sram[BLOCK + o + 1] << 8;
-    assert.deepStrictEqual([s16(0), s16(2), s16(6)], [0x4232, 0x1234, 6], "slot 1's block: magic, the slot's new checksum, his weapon");
-    assert.ok(bus.sram.subarray(0x1f00, 0x1f00 + 64).every((b: number) => b === 0), "slot 0's block is untouched (its checksum did not change)");
+    assert.deepStrictEqual([s16(0), s16(2), Array.from(bus.sram.subarray(BLOCK + 6, BLOCK + 6 + theirs.length))], [0x4332, 0x1234, theirs], "slot 1's block: magic, the slot's new checksum, his things");
+    assert.ok([0, 2, 3].every((s) => bus.sram.subarray(BLOCKS + 512 * s, BLOCKS + 512 * (s + 1)).every((b: number) => b === 0)), "the other slots' blocks are untouched (their checksums did not change)");
+    assert.ok(bus.sram.subarray(0xcc6, BLOCKS).every((b: number) => b === 0), 'nor anything between the slots and the blocks');
 
     const load = (slot: number) => {
-        bus.wram.fill(0, RING, RING + 0x40);
+        fresh.forEach((v, i) => { bus.wram[R.weapon + i] = v; });
+        poke(R.loaded, 0);
         poke(SLOT, 2 * slot);
         return call(0x8db4dd);
     };
     const loaded = load(1);
     assert.deepStrictEqual([loaded.x, loaded.y], [0x55, 0x66], 'second_load keeps X and Y');
-    assert.deepStrictEqual([his(), bus.wram[IN], w(LOADED)], [theirs, 0, 1], 'loading slot 1 gives him his ring, bag and weapon back');
+    assert.deepStrictEqual([his(), w(R.loaded)], [theirs, 1], 'loading slot 1 gives him his things back');
     call(0x808cc9);
-    assert.deepStrictEqual([his(), w(LOADED)], [theirs, 0], 'the session start after the load keeps them');
+    assert.deepStrictEqual([his(), w(R.loaded), w(R.in)], [theirs, 0, 0], 'the session start after the load keeps them');
     call(0x808cc9);
-    assert.deepStrictEqual([w(SET), w(WEAPON)], [0, 0], 'a session start with no load (a new game): nothing of his own');
+    assert.deepStrictEqual(his(), fresh, 'a session start with no load (a new game): nothing of his own');
 
-    load(0);
-    assert.deepStrictEqual([w(SET), w(WEAPON), w(LOADED)], [0, 0, 0], 'slot 0 has no block of his: nothing');
+    const refused = (slot: number, why: string) => { load(slot); assert.strictEqual(w(R.loaded), 0, why); call(0x808cc9); assert.deepStrictEqual(his(), fresh, why); };
+    refused(0, 'slot 0 has no block of his: as a new game');
     bus.sram[0x6333 - 0x6000] ^= 1;     // slot 1 saved again by a ROM without him
-    load(1);
-    assert.deepStrictEqual([w(SET), w(WEAPON), w(LOADED)], [0, 0, 0], "a block whose slot changed since: not his any more");
+    refused(1, 'a block whose slot changed since: not his any more');
     bus.sram[0x6333 - 0x6000] ^= 1; bus.sram[BLOCK + 8] ^= 0x40;   // the slot back, the block damaged
-    load(1);
-    assert.strictEqual(w(LOADED), 0, 'a damaged block: nothing');
+    refused(1, 'a damaged block');
+    bus.sram[BLOCK + 8] ^= 0x40; bus.sram[BLOCK] ^= 1;
+    refused(1, 'a block of another layout (the magic)');
 });

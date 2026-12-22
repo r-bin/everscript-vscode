@@ -1,10 +1,10 @@
 // Emulator, Party tab: two boys, each his own weapon: the weapons ring by either pad, only the bone in both hands, the power of a strike.
 import assert from 'node:assert';
-import { BOY, built, busNow, byte, Cpu65816, CTX, DOG, DOWN, joined, MASK, padsOf, picture, place, poke, preset, RIGHT, run, SnesBus, start, WEAPON, word } from './harness.mts';
+import { BOY, built, busNow, byte, Cpu65816, CTX, DOG, DOWN, joined, MASK, padsOf, picture, place, poke, preset, RIGHT, run, SECOND_WEAPON, SnesBus, start, WEAPON, word } from './harness.mts';
 
-// Each boy's own weapon (OWN_WEAPON, Second.weapon at $7E:AE7F): the weapons ring, steered by each pad. The second boy holds the
+// Each boy's own weapon (OWN_WEAPON, Second.weapon): the weapons ring, steered by each pad. The second boy holds the
 // bone until his player chooses; neither takes the other's weapon, only the bone may be in both hands.
-const SECOND_WEAPON = 0x7eae7f, RING_PTR = 0x7e0095, WEAPONS_RING = 0x07a4;
+const RING_PTR = 0x7e0095, WEAPONS_RING = 0x07a4;
 const ownWeapon = { ...preset('boys'), own: ['weapon'] };
 const recordAnims = (w: number) => {
     const bus = new SnesBus(built), rd = (a: number) => bus.read(a) | bus.read(a + 1) << 8, at = 0xc40000 + rd(0xc43874 + w);

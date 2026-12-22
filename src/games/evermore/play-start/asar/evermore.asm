@@ -597,9 +597,9 @@ OUR_RAM_END = $AE50
 BODY_RAM = $AE30
 BODY_RAM_END = $AE3A
 SECOND_BOY_RAM = $AE50      ; two boys: the second boy's own copies of what the game keeps once (struct Second)
-SECOND_BOY_RAM_END = $AF00
+SECOND_BOY_RAM_END = $AFC0
 OUR_SLOT_RAM = $B000
 OUR_SLOT_RAM_END = $B62C     ; past the word of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
 ; Battery RAM the game never touches (past SAVE_SLOTS_END, evermore-ram.asm), which our patches use.
-SECOND_SAVE_SRAM = $7F00    ; two boys: a block per save slot with the second boy's things (struct SecondSave)
+SECOND_SAVE_SRAM = $7800    ; two boys: a block per save slot with the second boy's things (struct SecondSave)
 SECOND_SAVE_SRAM_END = $8000

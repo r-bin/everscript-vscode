@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { ALCHEMY_RING, boot, BOY, busNow, bytes, castHeal, cheatMenu, Cpu65816, CTX, DOG, DOWN, hookAt, joined, LEFT, MASK, pokeByte, preset, RIGHT, run, SECOND_IN, SECOND_RING, start, toggle, word, x } from './harness.mts';
 
-// Each boy's own alchemy ring (OWN_ALCHEMY_RING, struct Second at $7E:AE50: .ring 9 bytes, .ring_in +$09). The menu that
+// Each boy's own alchemy ring (OWN_ALCHEMY_RING, struct Second: .ring 9 bytes, .in). The menu that
 // edits the ring is stood in for by writing ALCHEMY_RING while player 2's ring is open.
 const slots = (at: number) => bytes(at, 9);
 const ownRing = { ...preset('boys'), own: ['ring'] };
@@ -60,7 +60,6 @@ const put = (formula: number, theirs: number[]) => {
     const bus = busNow(), cpu = new Cpu65816(bus);
     theirs.forEach((f, i) => { bus.wram[SECOND_RING - 0x7e0000 + i] = f; });
     Array(9).fill(0xff).forEach((f, i) => { bus.wram[ALCHEMY_RING - 0x7e0000 + i] = f; });
-    bus.wram[0xae5b] = 1;                       // Second.set: the second boy has a ring
     Object.assign(cpu, { a: formula, x: formula, y: 0, s: 0x1ff0, d: 0, db: 0x80, p: 0x04 });
     cpu.call(hookAt(bus, 0x8dbcad));  // alchemy_put
     return [(cpu.p & 1) !== 0, Array.from({ length: 9 }, (_, i) => bus.wram[ALCHEMY_RING - 0x7e0000 + i]).includes(formula)];  // the game fills from the last slot

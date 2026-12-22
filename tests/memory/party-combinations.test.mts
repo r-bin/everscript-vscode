@@ -10,17 +10,18 @@ const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/t
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 
 const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
-const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_ALCHEMY_RING: 'second_ring_byte', OWN_INGREDIENTS: 'BAG_FROM = INGREDIENTS', OWN_CONSUMABLES: 'BAG_TO = CONSUMABLES\\+CONSUMABLE_COUNT', SECOND_BOY_RING: 'ring_anchor', OWN_WEAPON: 'ring_pick' };
+const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_THINGS: 'second_put', OWN_ALCHEMY_RING: 'alchemy_put', OWN_INGREDIENTS: 'dw INGREDIENTS', OWN_CONSUMABLES: 'dw CONSUMABLES', SECOND_BOY_RING: 'ring_anchor', OWN_WEAPON: 'ring_pick' };
 const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
 // What two-players.asm asserts: a switch some other one needs.
 const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
     && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('OWN_RINGS'))
-    && ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'SECOND_BOY_RING', 'OWN_WEAPON'].every((p) => !on.has(p) || on.has('OWN_RINGS'))
+    && (!on.has('SECOND_BOY_RING') || on.has('OWN_RINGS')) && (!on.has('OWN_THINGS') || (on.has('OWN_RINGS') && on.has('OWN_SCRIPTS')))
     && (!on.has('OWN_WEAPON') || on.has('SECOND_BOY_WEAPON'));
-// The two bag parts and the own weapon ride on three of the others' bits (2^17 builds would take minutes): every pair of them still meets every other part.
-const riders = ['OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON'];
-const parts: string[] = PARTS.filter((p: string) => !riders.includes(p)), bit = (m: number, i: number) => (m >> i) & 1;
-const bags = (m: number) => riders.filter((_, k) => bit(m, k) ^ bit(m, parts.length - 1 - k));
+// The two boys' Own parts ride on the others' bits (2^20 builds would take hours), so that every pair of them still meets every other part.
+// OWN_THINGS is no choice: it is on with any of them.
+const riders: string[] = PARTS.filter((p: string) => p.startsWith('OWN_') && p !== 'OWN_THINGS');
+const parts: string[] = PARTS.filter((p: string) => !riders.includes(p) && p !== 'OWN_THINGS'), bit = (m: number, i: number) => (m >> i) & 1;
+const bags = (m: number) => { const own = riders.filter((_, k) => bit(m, k) ^ bit(m, parts.length - 1 - k)); return own.length ? ['OWN_THINGS', ...own] : []; };
 // A game name's address, asked for once: the index behind it is a file, and each build asks for the same names.
 const known = new Map<string, number | undefined>();
 const game = (name: string) => { if (!known.has(name)) known.set(name, ASM.game(name)); return known.get(name); };

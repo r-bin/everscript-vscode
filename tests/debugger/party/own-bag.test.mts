@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { BOY, bytes, castHeal, DOG, joined, MASK, padsOf, place, pokeByte, preset, run, SECOND_BAG, SECOND_IN, start, toggle, UP, word } from './harness.mts';
 
-// Each boy's own ingredients and consumables (OWN_INGREDIENTS, OWN_CONSUMABLES: Second.bag at $7E:AE5D, 22 + 8 bytes as the
+// Each boy's own ingredients and consumables (OWN_INGREDIENTS, OWN_CONSUMABLES: Second.ingredients and .consumables, 22 + 8 bytes as the
 // game lays them out from $7E:22FF). His first use takes the first boy's into Second and leaves him an empty bag.
 const BAG = 0x7e22ff, bag = (at: number) => bytes(at, 30);
 const ownBag = { ...preset('boys'), own: ['ingredients', 'consumables'] };

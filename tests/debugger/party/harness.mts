@@ -12,13 +12,13 @@ const require = createRequire(import.meta.url);
 const { busU16 } = require('../../../dist/platform');
 const { PRESETS, vanillaSetup, withRuleSet, withSelect } = require('../../../dist/games/evermore/party-tab/model/setup');
 const { walkStep } = require('../../../dist/games/evermore/party-tab/model/boy-body');
-const { TWO_PLAYERS_RAM } = require('../../../dist/games/evermore/party-tab/model/two-players');
+const { SECOND_RAM, TWO_PLAYERS_RAM } = require('../../../dist/games/evermore/party-tab/model/two-players');
 const { SnesBus } = require('../../../dist/platform/snes/snes-bus');
 const { Cpu65816 } = require('../../../dist/platform/snes/cpu65816');
 const { buildPartyRom, MASK, STARTS } = require('../../../dist/games/evermore/party-tab/model/rom');
 const { cheatMenu } = require('../../../dist/games/evermore/play-start/host');
 const ASM = require('../../../dist/games/evermore/party-tab/host').partyAsm();
-export { busU16, Cpu65816, cheatMenu, MASK, PRESETS, SnesBus, STARTS, TWO_PLAYERS_RAM, vanillaSetup, walkStep, withRuleSet, withSelect };
+export { busU16, SECOND_RAM, Cpu65816, cheatMenu, MASK, PRESETS, SnesBus, STARTS, TWO_PLAYERS_RAM, vanillaSetup, walkStep, withRuleSet, withSelect };
 
 const path = require('../../../dist/games').romPath('evermore');
 if (!path) { console.log('Party play: no Evermore ROM — skipped'); process.exit(0); }
@@ -39,7 +39,7 @@ export const BOY = 0x4e89, DOG = 0x4f37;
 export const ROOM = 0x7e0adb, CONTROLLED = 0x7e0f42, RING = 0x7e05a9, RING_OWNER = 0x7e05a7, ALCHEMY_RING = 0x7e0ad2, WEAPON = 0x7e0aba;
 /** The two-player code's own words: whose pad acts, player 2's character, player 1's with the AI, the second boy's things. */
 export const CTX = 0x7e0000 + TWO_PLAYERS_RAM.ctx, P2 = 0x7e0000 + TWO_PLAYERS_RAM.p2, AI1 = 0x7e0000 + TWO_PLAYERS_RAM.ai1;
-export const SECOND_RING = 0x7eae50, SECOND_IN = 0x7eae59, SECOND_BAG = 0x7eae5d;
+export const SECOND_RING = 0x7e0000 + SECOND_RAM.ring, SECOND_IN = 0x7e0000 + SECOND_RAM.in, SECOND_BAG = 0x7e0000 + SECOND_RAM.bag, SECOND_WEAPON = 0x7e0000 + SECOND_RAM.weapon;
 
 // ── WRAM: an address, or an offset in $7E:0000-$7F:FFFF ──
 const wram = (a: number): number => (a < 0x20000 ? 0x7e0000 + a : a);
