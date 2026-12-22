@@ -1,7 +1,6 @@
 ---
 name: games-and-roms
-description: Use when adding a game or variant, touching ROM identification, the ROM library, Switch ROM, game views, or how code and tools find a ROM (romPath, soe:// ?rom=, npm run roms).
-applyTo: "src/platform/roms/**,src/platform/games.ts,src/games/*/descriptor.ts,src/games/index.ts,src/games/*/extension.js,src/core/**,tools/roms.js,tools/rom.js"
+description: "Use when adding a game or variant, touching ROM identification, the ROM library, Switch ROM, game views, or how code and tools find a ROM (romPath, soe:// ?rom=, npm run roms)."
 ---
 
 # Games and ROMs
@@ -36,7 +35,7 @@ same file. `romFor(game)` = the selected ROM if it is that game's, else the game
    unheadered file, exactly one `base`), `capabilities` (`full` / `partial`; drives the ROM panel's
    feature table), `docs`. Facts only from the game itself (root AGENTS.md §0.4).
 2. Its line in `src/games/index.ts` `registerGames()`.
-3. `src/games/<id>/extension.js` with `activate(context)`: commands, its file system, and its main
+3. `src/games/<id>/extension.ts` with `activate(context)`: commands, its file system, and its main
    view via `core/game-views.ts` `registerGameView(id, { open, panel, refresh })` — Open Memory
    Radar and Switch ROM then reach it without any game naming another. A game's code reads its ROM
    with `romFor(id)` / `romPathFor(id)`, never `selectedRom()`: that is what lets its panels keep their

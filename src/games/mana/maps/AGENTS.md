@@ -4,7 +4,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). The Secret of Mana Maps
 What the folder does: [README.md](README.md).
 
 ## Owns
-- The panel lifecycle (`index.js`, one panel at a time) and its page (`webview/`).
+- The panel lifecycle (`index.ts`, one panel at a time) and its page (`webview/`).
 - Webview state: selected area/map, zoom and view toggles (`webview/main.js`, `vscode.setState`).
 
 ## Dependencies
@@ -53,7 +53,7 @@ What the folder does: [README.md](README.md).
 - Page code lives in `webview/*.{html,js,css}`: `main.js` data, rail and opening a map; `editor.js` the sessions
   and the page; `editor-stage.js` what is on the map; `editor-tools.js` the pill, strokes and keys;
   `editor-dock.js` the tabs; `editor-model.js` the editable data (no DOM, unit-tested); `map-svg.js` collision /
-  special overlays and the animation. `page.js` is the one list of files the page loads (host and tests share
+  special overlays and the animation. `page.ts` is the one list of files the page loads (host and tests share
   it); the host fills only URIs, the CSP nonce and the `#init` JSON data block.
 - `everscript.openMemoryRadar` opens this panel instead of the radar when the selected ROM is a Secret
   of Mana ROM (`core/game-views.ts`).

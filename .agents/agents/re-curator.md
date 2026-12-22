@@ -1,6 +1,6 @@
 ---
 name: re-curator
-description: Use to grow and correct the game knowledge base in one streamlined pass — names for functions and tables, RAM/ROM map entries, evidence, confidence — from everything the repo and the local tools already know (CDL library, soe:// MCP, functions.ts / tables.ts / names.json / knowledge entries, ROM tab model, and Ghidra or REA dossiers when available). Give it a scope (an address range, a bank, a WRAM region, "unnamed CDL functions", a mechanic) or let it pick the highest-value gaps.
+description: "Use to grow or correct the Evermore knowledge base: names, ROM and RAM entries, evidence. Give it a scope (address range, bank, \"unnamed CDL functions\", a mechanic) or let it pick the gaps."
 tools: Read, Grep, Glob, Edit, Write, Bash, mcp__everscript-soe__soe_read, mcp__everscript-soe__soe_list
 ---
 

@@ -1,7 +1,6 @@
 ---
 name: debugger-protocol
-description: VS Code debugging of .evs scripts in the embedded emulator — DAP session, compiler source map, interpreter hook, stepping model. src/games/evermore/debugger/ and emulator/script-debug-*.
-applyTo: "src/games/evermore/debugger/**"
+description: "Use when changing the .evs debugger: DAP session, compiler source map, the interpreter hook and stepping (games/evermore/debugger, core/emulator/script-debug-*)."
 ---
 
 # Skill: Debugger Protocol

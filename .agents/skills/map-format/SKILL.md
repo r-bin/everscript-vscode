@@ -1,7 +1,6 @@
 ---
 name: map-format
-description: Use before reading, decoding, encoding or drawing Secret of Evermore room data (games/evermore/maps, docs/map-format). Where each fact is documented, how the port is checked, what not to re-derive.
-applyTo: "src/games/evermore/maps/**,src/games/evermore/rooms/rendering/tile-overlay.ts,docs/map-format/**"
+description: "Use before reading, decoding, encoding or drawing Secret of Evermore room data (games/evermore/maps, docs/map-format). Where each fact is documented, how the port is checked, what not to re-derive."
 ---
 
 # Evermore room format

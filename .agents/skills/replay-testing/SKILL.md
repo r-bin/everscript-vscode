@@ -1,7 +1,6 @@
 ---
 name: replay-testing
-description: Use before running a MesenCE replay or any sync test of the recomp: pick the test budget (memories, interval), reuse cached MesenCE hashes, bracket a fault frame by frame.
-applyTo: "**"
+description: "Use before running a MesenCE replay or any sync test of the recomp: pick the test budget (memories, interval), reuse cached MesenCE hashes, bracket a fault frame by frame."
 ---
 
 # Skill: test sync on a budget (pointer)

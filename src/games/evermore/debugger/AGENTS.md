@@ -12,7 +12,7 @@ Kind: **platform** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: 
 ## Dependencies
 - `inline-adapter.ts` → `vscode`, `emulator-session.ts`, `source-map.ts`. It is the only
   file using the VS Code API; everything else is plain Node.
-- No import of `emulator/` or `memory/`: the emulator bridge is injected by `extension.js`.
+- No import of `emulator/` or `memory/`: the emulator bridge is injected by `extension.ts`.
   `.depcruise.js` rule `no-debugger-to-memory`.
 - Existing exceptions: none (no `require('../…')` in this folder).
 

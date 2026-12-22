@@ -1,6 +1,6 @@
 ---
 name: open-evermore-modder
-description: Use to make a change to Secret of Evermore through Open Evermore — edit rooms, scripts, strings, items, music or graphics by name in an exploded tree, build the ROM, and prove it. Give it the change you want and, if you have one, the tree's folder (default out/open-evermore). It reports what it edited, the build's findings and how it checked the result.
+description: "Use to change Evermore through Open Evermore: edits an exploded tree by name, builds the ROM and proves it. Give it the change and, if there is one, the tree's folder (default out/open-evermore)."
 tools: Read, Grep, Glob, Edit, Write, Bash, mcp__everscript-soe__soe_read, mcp__everscript-soe__soe_list
 ---
 

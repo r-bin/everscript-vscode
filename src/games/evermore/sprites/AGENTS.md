@@ -7,14 +7,14 @@ Related skills: `animation-script`, `map-entities` (`.agents/skills/`).
 - The radar panel's **Characters** tab: characters/enemies/NPCs and their stats and
   hitboxes, the animation catalog, and the animation player. Raw sprites are host-side only
   (`raw-sprites.ts`); the page opens a sprite as `soe://rom/assets/sprites/<addr>/`.
-- Host side: `character-model.ts`, `animation-*.js`, `frame-compose.ts`,
+- Host side: `character-model.ts`, `animation-*.ts`, `frame-compose.ts`,
   `projectile-render.ts`, `target.ts`, `dog-forms.ts`, `raw-sprites.ts`, `thumbnails.ts`,
-  `sprites-tab.ts`, `index.js`, `radar-host.ts` (the tab's messages, routed by `extension.js`). Browser side: `webview/` (concatenated into the radar page).
+  `sprites-tab.ts`, `index.ts`, `radar-host.ts` (the tab's messages, routed by `extension.ts`). Browser side: `webview/` (concatenated into the radar page).
 
 ## Dependencies
 - `src/games/evermore/maps/` (pure ROM functions: `rom.ts`, `sprites.ts`, `character-record.ts`,
   `character-animation.ts`, `animation-vm.ts`, `animation-opcodes.ts`, `projectiles.ts`,
-  `hit-test.ts`, `png.ts`, required from `dist/maps/`).
+  `hit-test.ts`, `png.ts`, required from `dist/games/evermore/maps/`).
 - `../rom-readers.ts`.
 - No dependency on `src/games/evermore/rooms/`, `src/games/evermore/debugger/`, `src/games/evermore/scaling/`, or `vscode`.
 
@@ -31,7 +31,7 @@ Existing exceptions (do not add more):
   from the ROM with a test (guide §3.8).
 - Keep each file under the Max LOC listed in the README's file table.
 - `webview/` load order: `palette-picker` and `character-picker` bundles (`core/webview/ui/`), `sprites-lazy.js`, `sprites-script.js`, `sprites-motion.js`,
-  then `sprites-view.js` (`src/games/evermore/memory/webview/index.ts`).
+  then `sprites-view/` (`src/games/evermore/memory/webview/index.ts`).
 
 ## Tests
 - `tests/memory/sprites.test.js` — unit (tab HTML scaffold) and rom tier (ROM-backed

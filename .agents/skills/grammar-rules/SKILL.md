@@ -1,7 +1,6 @@
 ---
 name: grammar-rules
-description: Use when editing the Everscript TextMate grammar, its tests or the bundled colour theme (src/games/evermore/language/syntaxes, themes, tests; docs/vscode-highlighter-spec.md).
-applyTo: "src/games/evermore/language/syntaxes/**,src/games/evermore/language/tests/**,src/games/evermore/language/themes/**,docs/vscode-highlighter-spec.md"
+description: "Use when editing the Everscript TextMate grammar, its tests or the bundled colour theme (src/games/evermore/language/syntaxes, themes, tests; docs/vscode-highlighter-spec.md)."
 ---
 
 # Grammar and colour theme

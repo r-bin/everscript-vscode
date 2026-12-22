@@ -1,6 +1,6 @@
 ---
 name: patch-collisions
-description: Use before shipping, combining or reviewing ROM patches (IPS, BPS, Asar .asm, a built ROM): list bytes two patches both write (goal 0), move extension code apart, merge with a fixed checksum.
+description: "Use before shipping, combining or reviewing ROM patches (IPS, BPS, Asar .asm, a built ROM): list bytes two patches both write (goal 0), move extension code apart, merge with a fixed checksum."
 ---
 
 # Patch collisions

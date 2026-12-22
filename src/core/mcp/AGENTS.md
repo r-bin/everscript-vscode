@@ -5,7 +5,7 @@ clients connect: [README.md](README.md).
 
 ## Owns
 - The localhost MCP server: `protocol.ts` (JSON-RPC → MCP, pure), `server.ts` (HTTP, no
-  VS Code API), `index.js` (lifecycle, `workspace.fs` reads, VS Code chat registration).
+  VS Code API), `index.ts` (lifecycle, `workspace.fs` reads, VS Code chat registration).
 
 ## Dependencies
 - Reads only through `vscode.workspace.fs.readFile/readDirectory(soe://…)`; requires

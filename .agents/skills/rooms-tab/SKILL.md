@@ -1,7 +1,6 @@
 ---
 name: rooms-tab
-description: Use when touching the Rooms tab's browsing side: the room tree, data flow from .evs and the ROM, the SVG grid and coordinates, entity filters, webview layout and caches (games/evermore/rooms).
-applyTo: "src/games/evermore/rooms/**"
+description: "Use when touching the Rooms tab's browsing side: the room tree, data flow from .evs and the ROM, the SVG grid and coordinates, entity filters, webview layout and caches (games/evermore/rooms)."
 ---
 
 # Rooms tab
@@ -58,7 +57,7 @@ returns `NaN` for null/empty/unparseable. Pure, tested in `tests/memory/radar.te
       <div id="room-detail" class="rg-theme">
 ```
 
-**The rail (Phase 7b, `rooms-rail.js` + `rooms-rail.css`)** is one list with two
+**The rail (Phase 7b, `rooms-rail.js` + `core/map-editor/shell/shell-rail.css`)** is one list with two
 collapsible groups — `VANILLA ROOMS` (the ROM catalogue, grouped by **area**, which is
 the game's own structure) and `CUSTOM ROOMS` (the maps made with `+ New Map`, then the
 rooms declared in the active `.evs`). There is **no Live/Vanilla mode toggle any more** and

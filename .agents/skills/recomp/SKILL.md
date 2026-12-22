@@ -1,7 +1,6 @@
 ---
 name: recomp
-description: Use when making snesrecomp seeds (npm run recomp) or touching the recomp's inputs here; the recomp itself (glue, build, debugging) lives in the SecretOfEvermoreRecomp repository.
-applyTo: "tools/recomp/**,src/platform/cdl/recomp-*.ts,docs/recomp/**"
+description: "Use when making snesrecomp seeds (npm run recomp) or touching the recomp's inputs here; the recomp itself (glue, build, debugging) lives in the SecretOfEvermoreRecomp repository."
 ---
 
 # Skill: seeds for the SoE recomp
@@ -26,7 +25,7 @@ the game itself, and commit there (branch `develop`).
   compares its dispatch_v2.c too. `out/recomp/asar/recomp/annotations.tsv` (asm + WRAM names) becomes comments
   in the generated C through the recomp repo's `annotate.mts`.
 - C bindings (raise the file to skill `c-style` as you bind it): an `hle <pc24> <c_function> [body=<pc24>] <reason>` line in the recomp's exclusions file becomes `hle_func` (`body=`: the second instruction as a compiled root, for calls the C cannot take); the
-  recomp's glue compiles its imported copy `src/bound-c/` (its `import.mts`) and runs it only where unobservable (its
+  recomp's glue compiles its imported copy `../SecretOfEvermoreRecomp/src/bound-c/` (its `import.mts`) and runs it only where unobservable (its
   game-rtl doc §4b). A broken `reconstructed-c/include/soe_ram.h` breaks that build: keep bound names in it. Its `ENTITY_RECORD_*_OFF` come from `EntityRecord` in `data/types.json`; only 3 routines compile there, so after a WRAM map change run `npm run c-to-rom:g1`, which builds all of them.
   The recomp's compare probe `run-stats.mts` measures speed per mode, banks that run and how often each binding's C ran.
 - **Toward every routine as C:** the plan of attack is `docs/recomp/c-strategy.md` (waves, batch steps, M1/M2/M4);

@@ -6,22 +6,22 @@ Related skills: `memory-map`, `map-format`, `cdl-recorder` (`.agents/skills/`).
 ## Owns
 - The radar's **Memory › ROM** (File, Compare) and **Memory › Bus** views: the pure model (`build.js`,
   `model/`), the `romMapRequest` / `romReaders` requests and the WRAM view's `wramCdlRequest`
-  (`host.js`, `model/bus-usage.ts`), the pane scaffold, and the page code in `webview/`
+  (`host.ts`, `model/bus-usage.ts`), the pane scaffold, and the page code in `webview/`
   (`romShow` is what the Memory bar calls; its search field `#rom-search` lives on that bar).
 
 ## Dependencies
 - May use `../maps` (room, sprite and animation decoders) and `../localizations` (names).
-- Must **not** import `../emulator`: `extension.js` loads the CDL library and injects
+- Must **not** import `../emulator`: `extension.ts` loads the CDL library and injects
   `{cdl, xrefs, stats}`; the model only takes plain arrays and maps.
 - Names: the knowledge entries (`localizations`, through `functions.ts` / `tables.js`); room
-  names are injected by `extension.js` from the Rooms tab's catalogue. No wiki text is read.
+  names are injected by `extension.ts` from the Rooms tab's catalogue. No wiki text is read.
 
 Existing exceptions (do not add more):
 - `webview/rom-init.js` calls the Rooms tab's page global `gotoVanillaRoom` (guarded by
   `typeof`), a feature → feature link through the shared radar page.
 
 ## State owned
-- `host.js`: `_cache` (model per ROM sha1 + CDL presence), `_cdl` (the library's xrefs/stats).
+- `host.ts`: `_cache` (model per ROM sha1 + CDL presence), `_cdl` (the library's xrefs/stats).
   The ↻ button rebuilds both (re-reads the CDL library).
 - `webview/rom-tab.js`: `_rom` (model, layer, selected half, open row, search, readers).
 

@@ -1,6 +1,6 @@
 ---
 name: snes-re
-description: Use to reverse-engineer a SNES game from its CDL: interview for goals, split the ROM into functions, build ROM/WRAM maps, find tables and script VMs, keeping truths apart from community guesses.
+description: "Use to reverse-engineer a SNES game from its CDL: interview for goals, split the ROM into functions, build ROM/WRAM maps, find tables and script VMs, keeping truths apart from community guesses."
 ---
 
 # Skill: reverse-engineer a SNES game (`snes-re`)

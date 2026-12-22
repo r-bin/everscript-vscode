@@ -1,6 +1,6 @@
 ---
 name: mechanics-modeler
-description: Use to recover a game mechanic from evidence (traces, ROM code, measured outcomes, screenshots) into a validated, tested model. Give it the mechanic and whatever evidence exists.
+description: "Use to recover a game mechanic from evidence (traces, ROM code, measured outcomes, screenshots) into a validated, tested model. Give it the mechanic and whatever evidence exists."
 tools: Read, Grep, Glob, Edit, Write, Bash, TodoWrite, WebSearch, WebFetch
 ---
 

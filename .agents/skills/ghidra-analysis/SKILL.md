@@ -1,7 +1,6 @@
 ---
 name: ghidra-analysis
-description: Use when running or reading Ghidra (ghidra-snes) or REA on Secret of Evermore: setup, seeding from the CDL library, batch dossiers, and when a result can be trusted.
-applyTo: "docs/reverse-engineering/ghidra.md,docs/reverse-engineering/rea.md,tools/ghidra/**"
+description: "Use when running or reading Ghidra (ghidra-snes) or REA on Secret of Evermore: setup, seeding from the CDL library, batch dossiers, and when a result can be trusted."
 ---
 
 # Skill: Ghidra / REA on Secret of Evermore

@@ -1,6 +1,6 @@
 ---
 name: open-evermore-modding
-description: Use to mod Evermore with Open Evermore: explode the ROM to a folder, edit files by name, implode a ROM, check it with --strict, --random and prove, read the report.
+description: "Use to mod Evermore with Open Evermore: explode the ROM to a folder, edit files by name, implode a ROM, check it with --strict, --random and prove, read the report."
 ---
 
 # Modding with Open Evermore

@@ -1,9 +1,6 @@
----
-name: door-randomizer-tools
-description: Use to run, debug, and verify the Evermore door randomizer CLI (tools/door-randomizer), world graph dumper, and script classifier.
----
+# Door randomizer: the CLI and its reports
 
-# Door Randomizer Tools
+Part of the `door-randomizer` skill.
 
 Workflow for extracting door exits, generating Chaos Mode ROMs, inspecting the world graph, and verifying patched builds.
 

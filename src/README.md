@@ -41,9 +41,9 @@ All production code lives here. Each subdirectory is an ownership domain.
 | `games/terra/resources/` | Read-only `terra://` file system: Terranigma rooms as files |
 | `games/terra/maps/` | Terranigma Maps panel on the shared editor shell, read from `terra://` |
 
-Entry point: `extension.js` (composition root, registered as `main` in package.json): the game-neutral layers, then
-the one list of games, each with its own `games/<game>/extension.js`. Evermore's wiring (commands, injection) is
-`games/evermore/extension.js`.
+Entry point: `extension.ts` (composition root; `main` in package.json is its bundle, `bundle/extension.js`): the game-neutral layers, then
+the one list of games, each with its own `games/<game>/extension.ts`. Evermore's wiring (commands, injection) is
+`games/evermore/extension.ts`.
 
 ## Dependency Rules
 
@@ -51,9 +51,9 @@ Below, `language/`, `maps/`, … without a prefix are under `games/evermore/`.
 
 - `language/` → no debugger, no emulator, no memory UI
 - `memory/` → may use `docs-tab/`, `rooms/`, `maps/`, `rom/`, `core/map-editor/`, `core/webview/`
-- `rom/` → may use `maps/`; never `emulator/` (the CDL library is injected by `games/evermore/extension.js`)
-- `scripts-tab/` → libraries only (`script-model/`, `maps/`, `localizations/`, `simulation/`); sprites and music capabilities are injected by `games/evermore/extension.js`
-- `data-tab/` → libraries only (`maps/`, `localizations/`, the language data file); the character list is injected by `games/evermore/radar-open.js`
+- `rom/` → may use `maps/`; never `emulator/` (the CDL library is injected by `games/evermore/extension.ts`)
+- `scripts-tab/` → libraries only (`script-model/`, `maps/`, `localizations/`, `simulation/`); sprites and music capabilities are injected by `games/evermore/extension.ts`
+- `data-tab/` → libraries only (`maps/`, `localizations/`, the language data file); the character list is injected by `games/evermore/radar-open.ts`
 - `routes/` → libraries only (`script-model/`, `localizations/`)
 - `world-tab/` → libraries only (`script-model/`, `script-vm/`)
 - `dark-forest/` → libraries only (`script-vm/`, `maps/`); the emulator opener is injected by `radar-open.ts`
@@ -61,17 +61,17 @@ Below, `language/`, `maps/`, … without a prefix are under `games/evermore/`.
 - `play-start/` → `platform/` only; used by every tab that builds a ROM
 - `door-randomizer/` → `script-vm/`, `script-model/`, `variant-resolver`, `derived`, `platform/snes/`
 - `code-tab/` → nothing in `src/`: it reads `soe://rom/code/` through the `read` `radar-open.ts` injects
-- `music/` → may use `localizations/`; never `emulator/` (the sound-chip stream is injected by `games/evermore/extension.js`)
+- `music/` → may use `localizations/`; never `emulator/` (the sound-chip stream is injected by `games/evermore/extension.ts`)
 - `recorder/` → only `core/emulator/`; nothing imports it
 - `core/emulator/` → `platform/` only; no game (`emulator-knows-no-game`); a game hands in its part
-- `debugger/` → no memory, no emulator internals (the emulator bridge is injected by `games/evermore/extension.js`)
+- `debugger/` → no memory, no emulator internals (the emulator bridge is injected by `games/evermore/extension.ts`)
 - `core/mcp/` → `vscode` only; reads `soe://` through `vscode.workspace.fs`, never another domain
 - `simulation/` → `script-vm/` and `script-model/` only, through its `decoder.ts`; `simulation/combat/` → also `maps/`
 - `script-model/` → `script-vm/`, `localizations/`; `script-vm/` → `variant-resolver`, `platform/snes/`
-- `resources/` → may use `maps/`, `script-vm/`, `script-model/`, `simulation/`, `localizations/`; never `emulator/` (ROM and memory reads are injected by `games/evermore/extension.js`)
+- `resources/` → may use `maps/`, `script-vm/`, `script-model/`, `simulation/`, `localizations/`; never `emulator/` (ROM and memory reads are injected by `games/evermore/extension.ts`)
 - `platform/` → no `core/`, no game; `core/` → `platform/` only; a game never imports another game except through `games/<game>/imports/<other>/`
 - `games/terra/decoder/` → `platform/` and its own descriptor; `games/terra/resources/` → the decoder and `core/resources/`; `games/terra/maps/` → `terra://` only
-- `games/mana/decoder/` → nothing in `src/`; `games/mana/resources/` → the decoder only; `games/mana/maps/` → `som://` only; `games/evermore/imports/mana/` (`terra/`) → that game's decoder, `imports/common/`, Evermore `maps/` and `rom-readers.ts`; no Evermore domain uses any of them (only `extension.js` wires them, through `imports/index.ts`)
+- `games/mana/decoder/` → nothing in `src/`; `games/mana/resources/` → the decoder only; `games/mana/maps/` → `som://` only; `games/evermore/imports/mana/` (`terra/`) → that game's decoder, `imports/common/`, Evermore `maps/` and `rom-readers.ts`; no Evermore domain uses any of them (only `extension.ts` wires them, through `imports/index.ts`)
 - No circular dependencies allowed
 
 See `.depcruise.js` for machine-enforced rules.

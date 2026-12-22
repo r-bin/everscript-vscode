@@ -1,7 +1,6 @@
 ---
 name: supported-games
-description: Use whenever a prompt is about Secret of Mana or Terranigma, or touches more than one game: which file system to read, no facts across games, where each game's facts live.
-applyTo: "src/games/mana/**,src/games/terra/**,src/games/evermore/imports/**,docs/mana/**,docs/terra/**,tools/mana/**,tools/terra/**,tests/mana/**,tests/terra/**"
+description: "Use whenever a prompt is about Secret of Mana or Terranigma, or touches more than one game: which file system to read, no facts across games, where each game's facts live."
 ---
 
 # Supported games: Secret of Evermore, Secret of Mana, Terranigma
@@ -13,7 +12,7 @@ The extension supports three games. They share the SNES and nothing else.
 | | Secret of Evermore | Secret of Mana | Terranigma |
 |---|---|---|---|
 | file system (MCP, editor) | `soe://` (`src/games/evermore/resources`, MCP `everscript-soe`) | `som://` (`src/games/mana/resources`): `som://rom/maps/<hex>.png/.json/.collision.json/.anim.json/.objects.json/.edit.json/.tiles.a.png`, `areas/` | `terra://` (`src/games/terra/resources`): `terra://rom/rooms/<hex>.png/.l0.png/.json/.tiles.l0.png`, `groups/`, `code/<name>/info.md` / `<name>.asm` (routines by name) |
-| library | `src/games/evermore/maps`, `src/games/evermore/script`, … | `src/games/mana/decoder` (pure TS: header, pieces, metatiles, collision, events, objects, cuttable cells, animation on `platform/snes/cpu65816.ts`) | `src/games/terra/decoder` (pure TS: the game's room loader run on `platform/snes/cpu65816.ts`; layers, metatiles, picture, catalog; `code.ts` the routines read so far) |
+| library | `src/games/evermore/maps`, `script-vm`, `script-model`, … | `src/games/mana/decoder` (pure TS: header, pieces, metatiles, collision, events, objects, cuttable cells, animation on `platform/snes/cpu65816.ts`) | `src/games/terra/decoder` (pure TS: the game's room loader run on `platform/snes/cpu65816.ts`; layers, metatiles, picture, catalog; `code.ts` the routines read so far) |
 | Which ROM | the ROM library (Everscript: Switch ROM; headless `npm run roms`): selected Evermore ROM, else the base `us` | the same library: selected Mana ROM, else the base `us` | the same library; only the base `eu` is decoded |
 | facts written to | `src/games/evermore/localizations/knowledge/` (`game-knowledge` skill) | `docs/mana/README.md` + the `src/games/mana/decoder` file that reads it | `docs/terra/README.md` (topics: `jumping.md`) + the decoder file that reads it; a routine also gets its entry in `src/games/terra/decoder/code.ts` |
 | checked with | CDL, recomp, headless runs | `tools/mana/check-map.js` (screen vs render), `check-events.js` (step events), `find-picture.js` (which map a screenshot shows), the game's own routines run on `cpu65816.ts` (rom tests); `docs/mana/verifying.md` | `tools/terra/check-room.mts` (screen vs render, docs/terra/README.md §5), `check-exit.mts` / `check-walk.mts` / `check-chest.mts` / `check-change.mts` (exits, collision, chests, map changes), the headless core's breakpoints and CDL |
@@ -42,7 +41,7 @@ does with a converted room says nothing about Mana or Terranigma.
 Dependency rules (`.depcruise.js`): `src/games/mana/decoder` imports nothing in `src/`;
 `src/games/mana/resources` only `src/games/mana/decoder`; `src/games/mana/maps` only `som://`;
 `src/games/evermore/imports/mana` (`/terra`) only its game's decoder, `imports/common`, `src/games/evermore/maps`, `src/games/evermore/rom-readers.ts`;
-Evermore domains never import any of them — only `extension.js` wires them in, through `imports/index.ts`.
+Evermore domains never import any of them — only `extension.ts` wires them in, through `imports/index.ts`.
 
 ## 3. Use the plugin's features for every game
 

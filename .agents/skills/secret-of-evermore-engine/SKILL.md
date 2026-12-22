@@ -1,89 +1,48 @@
 ---
 name: secret-of-evermore-engine
-description: Explains how the Secret of Evermore engine functions, including player/companion mechanics, enter scripts, step-on triggers, B-triggers, entity slots, and dog AI quirks.
+description: "Use for how Evermore runs a room: Boy and Dog control, enter scripts, step-on and B triggers, entity records, the frame loop. An overview that links the detailed docs."
 ---
 
-# Secret of Evermore Game Engine Mechanics
+# How Evermore runs a room
 
-Secret of Evermore runs on an engine originally derived from *Secret of Mana* (Square, 1993), but heavily refactored by Square USA. Understanding the engine's core execution loops and entity models is essential for writing bug-free scripts and custom rooms.
+An overview for writing scripts and rooms. The evidence is in the linked docs and knowledge entries; when this
+page and an entry disagree, the entry wins.
 
----
+## 1. Boy and Dog
 
-## 1. Dual-Protagonist System (Boy & Dog)
+- One is controlled, the other follows by AI; SELECT switches. `$7E0F42` points to the controlled record.
+- Records are `$AE` bytes, linked by `+$5E`: Dog `$7E4F37` → Boy `$7E4E89`. X `+$1A`, Y `+$1C`, HP `+$2A`
+  (`knowledge/wram/ENTITY_PLAYER_BOY.md`, `ENTITY_COMPANION_DOG.md`).
+- Enemies, NPCs and other actors: 30 records of `$8E` bytes from `$7E3DE5` (`ENTITY_DYNAMIC_POOL`).
+- A script that moves the Boy moves the Dog too, or the Dog stays behind.
 
-- **1 Active Player:** At any given frame, exactly one character is player-controlled.
-- **Companion AI:** The non-controlled character is driven by engine AI routines:
-  - When controlling the Boy, the Dog follows, sniffs out alchemy ingredients, or attacks nearby enemies according to its behavioral aggression settings.
-  - When controlling the Dog, the Boy follows and attacks.
-  - Pressing `SELECT` toggles active control between Boy and Dog.
-- **Engine Quirk (Companion Desync):**
-  - If a script teleports the Boy or loads a new room without explicitly synchronizing the companion, the Dog can spawn at coordinate `(0, 0)` or get pulled across transition boundaries inappropriately.
-  - Cutscene scripts must use standard partner freeze/guard flags (`$22EB & 0x20`) during scripted sequences.
-
----
-
-## 2. Room Execution & Trigger Architecture
-
-Every room in Evermore has three primary execution pipelines:
+## 2. A room's scripts
 
 ```
-Room Load
-    │
-    ▼
-1. Enter Script ──► Sets music, camera lock, spawns NPCs/enemies, evaluates story flags
-    │
-    ▼
-Active Gameplay Loop (Every Frame)
-    ├──► 2. Step-On Triggers (Checks player coordinates against tile bounding boxes)
-    └──► 3. B-Triggers (Checks player proximity + B-button press or weapon swing)
+room load ─► enter script (once: camera, music, spawns, story branches)
+          ─► field loop ─┬─ step-on trigger  (a character walks onto a box)
+                         └─ B trigger        (B pressed or a weapon hits, at a box)
 ```
 
-### 2.1 Enter Scripts
-- Executed synchronously when the player transitions into a room.
-- Standard tasks:
-  1. Call `init_map(...)` with coordinate boundaries.
-  2. Set room music: `music(MUSIC.CAVES_OF_DANGER)`.
-  3. Load enemies and NPCs using sprite IDs and spawn coordinates.
-  4. Branch on progression flags (e.g., if boss is defeated, skip boss cutscene and leave room in cleared state).
+- **Enter script**: branches on story flags, so its spawns are candidates, not a fixed list. It tests
+  `IN_ANIMATION` (`$7E22EB` bit 5, set by the door that led here): set, the `load_map` position is kept; clear,
+  the room falls back to its default position.
+- **Step-on**: boxes in 16-px cells, `cell = (pixel >> 4) + origin` with the origin at `$7E0F86`/`$7E0F88`. Checked while
+  walking and only on cells with collision bit 14; the box last entered is latched in `$7E2429` (`$FFFF` = none)
+  and does not fire twice. `tools/recomp/room-nav.js` prints a room's boxes with their destinations.
+- **B trigger**: chests, gourds, sniff spots, signs, NPCs, obstacles.
+- Spawn coordinates in enter scripts are 8-px units, no origin.
+- Scripts run in 20 thread slots of `$4F` bytes at `$7E28FC` (`VM_SCRIPT_SLOTS`), in rounds with the game loop.
 
-### 2.2 Step-On Triggers
-- Defined as rectangular boxes in absolute 16-px cells: `[x0, y0 : x1, y1]`. In entity pixel
-  space a box is `(cell − room origin) × 16`; the origin is at `$7E0F86`/`$0F88` (= bytes 0/1 of
-  the room data). `tools/recomp/room-nav.js` prints them with their destination rooms.
-- Checked while the player **moves**: writing the Boy's coordinates into a box does nothing until
-  he takes a step onto it (verified headless, v0.201.18).
-- Used for:
-  - Room exits: calling `map_transition(MAP.NEXT_ROOM, ENTRANCE, DIRECTION)`.
-  - Environmental traps: pit falls, quicksand, pressure plates.
-  - Cutscene triggers: stepping past an invisible line starts a scripted sequence.
+More: `docs/scripts/README.md` (VM, opcodes, loot, doors, spawns), `docs/map-format/map_collision_mechanics.md`,
+the `map-entities` skill (boxes, damage, drawing), `docs/entities/off-screen-behaviour.md`.
 
-Enemy spawn positions in enter scripts are absolute 8-px units (pixel = unit × 8, no origin).
+## 3. The frame
 
-### 2.3 B-Triggers (Interactions)
-- Activated when the player presses the **B button** facing an object, or strikes it with a weapon:
-  - **Chests & Gourds:** Displays loot animation, writes persistence flag (`$2268..$22AA`), awards item/ingredient.
-  - **NPC Dialogue:** Pauses player movement, displays text dialog window via string keys.
-  - **Sniff Spots:** When the Dog's nose animates near a sniff coordinate, pressing B digs up hidden alchemy ingredients.
-  - **Obstacles:** Striking an axe-barrier or spear-post checks current weapon (`$235F` / `$2360`) and clears obstacle tiles if criteria are met.
-
----
-
-## 3. Entity Tables & Enemy Spawning
-
-- Entity records are 0xAE bytes long and linked through `+$5E`: the Dog at `$7E4F37` points to the Boy at `$7E4E89` (x `+$1A`, y `+$1C`, HP `+$2A`; see `src/games/evermore/localizations/knowledge/wram/ENTITY_PLAYER_BOY.md`). The old claim of a slot table at `$7E1000..$7E1FFF` is unverified. Enemies are not in that Dog→Boy chain; their home positions sit in per-spawn records near `$7E3DFF` (stride 0x8E, x/y words), observed in room 0x38 (v0.201.18).
-- When loading an enemy:
-  - Sprite graphic patterns are loaded into VRAM.
-  - Hitbox definitions, HP, attack power, and AI routine pointers are assigned.
-  - Three prize slots are loaded: drop item 1, drop item 2, drop item 3, along with their respective drop rates and quantities.
-- An engine hook system at `$0EAC` tracks 3 active slots (offsets `+0`, `+4`, `+8`) in every room that manages enemy instances.
-
----
-
-## Frame loop and sprite tiles (v0.201.19)
-
-- The field tick ends in `$8F:9817`, a spare-time loop: until the NMI bumps `$7E0100` it runs entity
-  tasks round-robin, then `$80:8F85` finishes the frame. Frame boundaries usually fall inside it.
-- Dynamic 8×8 OBJ tiles live in an LRU cache of 128 slots (slot = OBJ tile number), kept as two
-  doubly linked lists at `$7E9727` (next) / `$7E96A5` (prev), sentinels `$80` (cache) and `$81`
-  (used this frame). `$80:A4B5` allocates, queues uploads at `$7E15D6`; the NMI uploads only while
-  `$7E00D9` != 0. Tiles `$80`+ (HUD portrait) are not slots: a broken list hands one out anyway.
+- The field tick ends in `$8F:9817`, a spare-time loop: until the NMI bumps `$7E0100` it runs entity tasks
+  round-robin, then `$80:8F85` finishes the frame. So **any change in cycles changes how much runs per frame**, and
+  a vanilla recording drifts (`sample-playbacks` skill).
+- 8×8 sprite tiles live in an LRU cache of 128 slots (slot = OBJ tile number): two linked lists at `$7E9727` (next)
+  and `$7E96A5` (previous), sentinels `$80` (cache) and `$81` (used this frame). `$80:A4B5` allocates and queues
+  uploads at `$7E15D6`; the NMI uploads only while `$7E00D9` is not 0. Tiles from `$80` up (HUD portrait) are not
+  slots; a broken list hands one out anyway.

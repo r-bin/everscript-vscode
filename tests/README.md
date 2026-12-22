@@ -5,7 +5,7 @@ Every `*.test.js` is a plain node script (no framework) in one tier of
 
 | Tier | Needs | Run |
 |---|---|---|
-| `unit` | nothing | `npm test` (with the grammar tests), ~7 s |
+| `unit` | nothing | `npm test` (with the grammar tests), ~2 min; `node tools/test.mts --jobs 4 unit` ~90 s |
 | `rom` | a ROM in the ROM library — found with `require('../../dist/games').romPath(game)`; skips without | `npm run test:rom` |
 | `dom` | headless Chromium (Playwright): real pages, real stylesheets | `npm run test:dom` |
 | `emulator` | the built snes9x cores | `npm run test:emulator` |

@@ -1,62 +1,32 @@
 ---
 name: vfs-and-knowledge
-description: Guidance on using the VFS as the primary data source, linking unified knowledge across tools, IDE candy for Everscript, and proposing creative data combinations.
-applyTo: "src/games/**,docs/**"
+description: "Use when exposing decoded data to more than one consumer, or linking addresses, names and tabs to each other: the VFS (soe://, som://, terra://) comes first."
 ---
 
-# VFS Primacy, Linked Knowledge & Everscript Mission
+# The VFS is the data plane
 
----
+`soe://` (Evermore), `som://` (Mana) and `terra://` (Terranigma) serve ROM and RAM data as files to the editor,
+the tabs, tests and AI alike (MCP `soe_read` / `soe_list`). Start at `soe://rom/index.md` or
+`soe://tags/index.md`. Laws: guide §3.4.
 
-## 1. VFS (`soe://`, `som://`) is the Primary Data Plane
+## Adding data
 
-- The VFS is the single most important data source for both AI agents and the VS Code plugin.
-- Expose systems as VFS endpoints as soon as they make sense, even before all UI use cases exist:
-  - Query sniff spots -> table of all sniff spots with coordinates and loot.
-  - Search items (e.g. "acorns") -> list of relevant scripts and drop tables.
-  - Maps, entities, sprites, audio, and scripts each have their own structured VFS path.
+1. Look for it first: `soe://tags/search/<word>.md`, the folder's `index.md`, the knowledge entries.
+2. A decoder is a library function; the VFS handler in `src/games/<game>/resources/` turns its result into a file.
+   Expose it there before the first tab uses it. A tab that lacks something adds it to the VFS (as the Code tab
+   did with `routine.json`), so agents get it too.
+3. Offer what the reader needs: `.md` to read, `.json` for code, `.png`/`.gif` to look at; every folder has an
+   `index.md`. Rules for paths, links and caching: `src/games/evermore/resources/AGENTS.md`.
 
----
+## Linking
 
-## 2. Single Source of Truth & Linked Knowledge
+- One source per name: knowledge entries, `localizations/`. A view that needs a name reads it; it never keeps a
+  second table.
+- Wherever an address shows (listing, hover, table), show its name, a plain sentence on what it is for, and a link
+  to the `soe://` file or the tab that explains it (enemy → animation → command).
+- Everscript features (hover, diagnostics, debugger) read the same data.
 
-- **Never duplicate data tables:** VFS providers, RAM maps, CDL tools, and UI tabs must all read
-  from the same underlying knowledge files.
-- **Link facts contextually without knowledge barriers:**
-  - When WRAM address `$2834` appears in script decoders or EVS code, display its human-readable name.
-  - Provide tooltips with natural language explanations: what the address represents, its size,
-    common usage patterns, and related systems (e.g. enemy slot -> animation state -> commands).
-  - Include deep links to relevant feature tabs (e.g. jump straight to the animation viewer).
+## Ideas
 
----
-
-## 3. The Everscript Developer Experience ("All the Candy")
-
-The core mission is making Everscript accessible, powerful, and enjoyable for romhackers:
-- **Rich syntax highlighting:** Accurate tokenization reflecting opcodes, variables, and flags.
-- **Rich hover tooltips:** Hovering resources, symbols, or memory offsets displays rich metadata from the VFS.
-- **Interactive debugging:** Step through scripts live in the embedded emulator (`debugger-protocol` skill).
-- **Proactive diagnostics:** Real-time compiler diagnostics (red/yellow squigglies) catching invalid opcodes,
-  out-of-bounds offsets, or incorrect argument counts.
-
----
-
-## 4. Long-Term Vision: Understand and Extend Evermore
-
-- **Deep understanding:** WRAM map, ROM map, script VM decompilation, static C recompilation.
-- **Extensibility:** Facilitate ROM hacks via the EVS compiler, IPS patches, ExHiROM expansion,
-  and SA-1 accelerator ports. Relocate fixed-size ROM structures into expansion space so they can grow.
-- **Visualizations:** Transform opaque data blobs into rich interactive tools:
-  - Map blobs -> Map Editor (`src/core/map-editor/`)
-  - SPC blobs -> Music player (`src/games/evermore/music/`)
-  - Script blobs -> Visual script model and editor
-  - Tile/animation blobs -> Animation and sprite viewer
-- If a visualization succeeds for Evermore, investigate porting it to Mana and other supported games.
-
----
-
-## 5. Propose Creative Combinations
-
-Whenever you spot interesting ways that disparate data sets can be combined (e.g., cross-referencing
-collision maps with enemy spawn triggers and loot tables), investigate the idea and write a proposal
-in `docs/todo/` or `docs/proposals/`.
+A useful combination of two data sets (collision + spawns + loot) becomes a short proposal in `docs/todo/`
+(index: `docs/todo/README.md`), with the `soe://` files it would read.

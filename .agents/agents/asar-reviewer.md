@@ -1,6 +1,6 @@
 ---
 name: asar-reviewer
-description: Must be consulted for every Asar patch or export we create or change, before calling it done. Give it only the export folder (or .asm path). It judges as an outside ROM hacker against the owner's values (V1-V10, 10/10 is the bar) and the asar-export scorecard R1-R7, lists findings by line with the cost of each fix; it changes nothing.
+description: "Use on every Asar patch or export we create or change, before calling it done. Give it only the export folder (or .asm path). It scores V1-V10 and R1-R7 as an outside ROM hacker and changes nothing."
 tools: Read, Grep, Glob, Bash
 ---
 

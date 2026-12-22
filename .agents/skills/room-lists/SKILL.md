@@ -1,7 +1,6 @@
 ---
 name: room-lists
-description: Use when any list, tree, picker, dropdown, table or tooltip names Evermore rooms/maps: curated readable names, one order everywhere (the Rooms rail's vanilla order), hex id secondary.
-applyTo: "src/games/evermore/**"
+description: "Use when any list, tree, picker, dropdown, table or tooltip names Evermore rooms/maps: curated readable names, one order everywhere (the Rooms rail's vanilla order), hex id secondary."
 ---
 
 # Room lists: one name, one order, everywhere

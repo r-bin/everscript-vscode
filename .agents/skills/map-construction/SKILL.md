@@ -1,7 +1,6 @@
 ---
 name: map-construction
-description: Use before counting, ranking, suggesting or grouping vanilla tiles, or seeding a ROM room into the editor: what tile, used and adjacent mean (every object state and animation frame).
-applyTo: "src/games/evermore/maps/vanilla-*.ts,src/games/evermore/maps/objects.ts,src/games/evermore/maps/object-stamps.ts,src/games/evermore/maps/animation.ts,src/games/evermore/rooms/webview/map-editor-animations.js,src/games/evermore/rooms/webview/map-editor-objects.js"
+description: "Use before counting, ranking, suggesting or grouping vanilla tiles, or seeding a ROM room into the editor: what tile, used and adjacent mean (every object state and animation frame)."
 ---
 
 # How a Map Is Constructed

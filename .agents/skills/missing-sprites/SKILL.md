@@ -1,6 +1,6 @@
 ---
 name: missing-sprites
-description: Use when auditing, reconstructing, reviewing or compiling missing Secret of Evermore sprite frames: fixed palette, tile budgets, sibling perspective, AI marking, in-game verification.
+description: "Use when auditing, reconstructing, reviewing or compiling missing Secret of Evermore sprite frames: fixed palette, tile budgets, sibling perspective, AI marking, in-game verification."
 ---
 
 # Missing sprites: reconstruction & verification rules

@@ -1,6 +1,6 @@
 ---
 name: memory-map
-description: Use for any Secret of Evermore address — ROM file offset vs SNES bus address, which banks hold what, the 4th MB and ExHiROM, WRAM layout and endianness. Where address facts are written down.
+description: "Use for any Secret of Evermore address — ROM file offset vs SNES bus address, which banks hold what, the 4th MB and ExHiROM, WRAM layout and endianness. Where address facts are written down."
 ---
 
 # Evermore memory map: ROM on the bus, and WRAM
@@ -31,7 +31,7 @@ Every 64 KB file bank *n* appears twice: whole at `$(C0+n):0000–FFFF`, upper h
 - **Bank boundaries:** code and bytecode never straddle a 64 KB bank without a long jump; the
   everscript linker splits allocations per bank (`compiler/linker.py`, `_split_by_bank`), text
   into lower halves, scripts into upper halves (`docs/table-hack.md` §1).
-- **The 4th MB is not free:** `$80:D113` reads `$B0:E653–E6D1` (file `0x30E653`), past the 3 MB
+- **The 4th MB is not free:** `$80:D113` reads 63 bytes from `$B0:E293 + X` (X up to `$0780`: file `0x30E293–0x30EA51`; recorded: `0x30E653`), past the 3 MB
   ROM (`knowledge/routines/row_table_low_bytes_from_bank_b0.md`). The answer depends on the hardware or emulator (cartridge:
   `0x20E653`; bundled snes9x: `0x00E653`; MesenCE: `0x200653`). Never write there.
 - **ExHiROM (8 MB):** `tools/exhirom/convert.js`; layout and proof in `docs/exhirom/port.md`. New

@@ -1,7 +1,6 @@
 ---
 name: webview-dom-safety
-description: Use when writing or debugging clicks, delegated events or SVG in a webview: idempotent binding, target walk-up, [hidden] vs display, flex overflow, and why green tests still ship broken UI.
-applyTo: "src/**/webview/**"
+description: "Use when writing or debugging clicks, delegated events or SVG in a webview: idempotent binding, target walk-up, [hidden] vs display, flex overflow, and why green tests still ship broken UI."
 ---
 
 # Skill: Webview DOM Safety
@@ -103,28 +102,7 @@ makes them the dangerous ones.
 
 ## 4. SVG: viewBox units are not pixels, and baked geometry does not follow content
 
-Everything inside an SVG that declares `viewBox="0 0 W H"` is positioned in **viewBox
-units**, and the `width`/`height` HTML attributes on the `<svg>` element (or on an
-`<image>` inside it) only control final on-screen scaling — they are two different
-coordinate spaces. Setting an `<image>`'s `width` to its *pixel* width when the viewBox
-unit is 8px-per-tile makes the image 8x too large on screen. Always compute element
-sizes in the same unit the viewBox is declared in (`pixels / TILE_PX`, not raw pixels).
-
-A second, independent trap: if a builder function **bakes** derived markup (grid line
-paths, clip rects, anything computed from the currently-rendered content's extent) at
-render time, swapping the underlying content for something a different size — a new
-blank room, say — leaves the old baked markup on screen pointing at the old extent.
-Regenerating that markup is not automatic just because the image changed; call the
-regeneration function explicitly whenever the size changes:
-
-```js
-function regridMap(unitsW, unitsH) { /* rebuilds the grid <path> `d` attributes */ }
-```
-
-And check whether the builder enforces a **minimum** viewBox size "so small content
-isn't blown up absurdly" — that same floor makes genuinely small content (a 2x2 room)
-draw grid lines past its own edge, looking like a larger room with empty cells. If the
-content is meant to be small, the viewBox has to be allowed to be exactly that small.
+Sizes are in viewBox units, not pixels, and geometry baked at render time does not follow new content: [references/svg.md](references/svg.md).
 
 ## 5. Verify click-handling bugs in a real headless browser, with the real stylesheet
 
@@ -157,12 +135,7 @@ run `npx playwright install`.
 
 ## 6. Undo/redo over a positionally-addressed dictionary can only prune from the tail
 
-When a stroke appends dictionary entries (stamps) that cells reference **by index**, undo must
-drop the ones it created — or "used N of M slots" lies — but only from the **tail**
-(`editPruneAdded`: pop while the last entry is unused and not the brush). Removing from the
-middle repoints every later entry to the wrong picture: index `i` names a position, not an
-identity. Any "remove unused entries" feature over such a format needs the same tail-only rule
-or a re-indexing pass over every reference.
+Entries that cells reference by index are pruned from the tail only: [references/undo.md](references/undo.md).
 
 ## 7. Three ways a green test suite still shipped a visibly broken UI
 

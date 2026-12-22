@@ -1,6 +1,6 @@
 ---
 name: door-randomizer
-description: Use when working on Secret of Evermore door randomization: world graph classification, exit-vs-arrival splitting, 4th-MB relocation, symmetric 2-way pairing, and cross-act invariants.
+description: "Use when working on Evermore's door randomizer or its CLI (npm run door:*): door pools, exit/arrival split, 4th-MB relocation, chaos pairing, cross-act rules, the door walk."
 ---
 
 # Door Randomizer Architecture
@@ -48,19 +48,14 @@ For every extracted bidirectional pair `(a, b)` where `pairedEdgeId` matches mut
 
 ## 5. Cross-Act Invariants & Hard Traps
 
-When crossing acts in Chaos Mode (`buildCrossActHygiene` in `door-randomizer/chaos.ts`):
-- **`$7E:2348` (`CURRENCY_CURRENT` / `AMMO_RESERVED_2348`) is `u8` (1 byte)!** Adjacent `$7E:2349` is `AMMO_SELECTED_TYPE`. Always emit `0x10` (`write_byte`), never `0x17` (`write_word_const`). Values: `0` Talons, `3` Jewels, `6` Gold, `9` Credits.
-- **`u16` state:** `$7E:2443` `DOG_FORM_REQUEST` (`2` Wolf, `6` Greyhound, `8` Poodle, `10` Podunk, `12` Toaster), `$7E:238D` `CHANGE_MUSIC` (`1` + `0x59 music_fade_out`), `$7E:238F` `TRANSITION_ENTER_DIRECTION` (`0` when none), `$7E:2437` `MAP_PALETTE_INDEX` (`0`), `$7E:23BF` `PACIFIED` (`0`), plus `0x86 music_volume(0xFF)`.
-- **Shared `0x22` safety:** Never relocate a `0x22` reachable from an enter/excluded script or shared by conflicting destinations (`shared_with_excluded`, `shared_load_map_subroutine`). Never NOP a prep line used by multiple branches or after a branch merge.
-- **Wide doorways:** One `WorldEdge` can represent multiple adjacent trigger rects in `triggerIndices`; patch every rect's `0x22` site atomically.
-- **Walk-in direction is the arrival's:** door globals write `$238F` during the departure, so hygiene writes the edge's own `enterDirection` (0 strands the player on the return trigger; `docs/door-randomizer/door-walk.md` §4.1).
-- **Pool decisions come from the walk, not a room list:** `tools/door-randomizer/walk-classify.mts` → `out/door-randomizer/pool.json`; rules and lists in `docs/door-randomizer/pool-decisions.md`.
-- **The door contract owns the arrival's rules** (`script-model/door-contract.ts`, `docs/door-randomizer/door-contract.md`): `arrivalHygieneOps` is the hygiene list `chaos.ts` only encodes; `buildDoorContract` splits exit part / entrance part and lists missing (`IN_ANIMATION`, character) and stale (hub selectors) reads. The World tab's Debug **Doors** lens reads the walk from `script-model/door-walk.json` (US only; regenerate with `walk-classify.mts --verdicts`). Edge ids differ between the raw and the split-forest graph: key by `doorKey`, never by id.
-- **Chaos fixes live in `script-model/door-fixes.ts`** (`docs/door-randomizer/door-fixes.md`): one plan per arrival (IN_ANIMATION, carried and reset cells, `player_control`, landing cascade, or kept vanilla), encoded after the prep by `arrivalScript` (`door-randomizer/extract.ts`) for both the randomizer and the walk harness. Vanilla extraction adds none. A fix counts only once `npm run door:test-fixes` ran its exact plan; a failed plan moves to the next strategy, then to vanilla.
-- **Dog-only doors and boss rooms stay vanilla by default** (`script-model/door-exclusions.ts`, door-fixes.md §4.7): both directions of a Dog-only door (the Boy can leave a vent he cannot enter). The host sets `edge.randoExclusions`; the World tab's Door Rando toggles and the CLI (`--shuffle-dog-doors`, `--shuffle-boss-rooms`) read the same rule. Known problems and fixes: `docs/door-randomizer/open-problems.md`.
-- **Fresh-save verdicts lie about gated branches and first visits.** The walk sets each exit's gate (`EdgePrecondition.set`) and the jungle-landing flag (`$22AB` bit `$40`) before judging; a "branch of a multi-target trigger" or "scene" verdict from an older walk may be this artifact (`0x38`: #156/#219). Re-walk with `--edges … --merge-into`.
-- **Music is decided per connection** (`script-model/door-music.ts`, P4): same `roomSong` on both sides and no fade in the departure → the arrival keeps the song (`CHANGE_MUSIC = 0` after the prep); else hygiene restarts it. A kept exit of a detour room (raptors `0x5c`) follows the shuffled branch it ends on (`detourFollowers`).
-- **Check the lens's colours in the CLI** (`npm run door:compat -- --split`, door-fixes.md §4.4–4.5). A yellow is not a failure until checked: a wrong song is one that **depends on the departure**, not one that differs from the vanilla exit's; a follower (another trigger or state branch on one `load_map`) shares its primary's verdict, but counts as walked only if one of them fired; a split edge drawn elsewhere (Dark Forest cells) keeps the raw edge's `walkKey`. Dark Forest exits need the maze cell (`temp[1]`) set before firing.
-- **Prove connections with the door walk** (`tools/door-randomizer/walk-doors.mts`, README "Door walk"): Dog-only / Boy-only entrances, camera trips (`0x43` machines) and multi-target triggers are not plain doors.
-- **Seeds in the World tab** (`docs/door-randomizer/world-tab-seeds.md`): the bar's Generate / ▶ Play run `runDoorRandomizer` + `seedView` on the host; a connection is *proven* only by the walk (exit walked, arrival walked after every departure class with exactly its workarounds). The seed graph is the randomizer's: requests from the page pass `seed: true` while a seed is shown.
-- **Pseudo rooms are rooms** (`script-model/pseudo-rooms.ts`, `docs/door-randomizer/pseudo-rooms.md`): the randomizer runs on `splitPseudoRooms` (castle sides, fire pits, waterfall halves; not the Dark Forest). Edges carry pseudo ids (`0x7C02`): use `realMapOf` for anything read from the ROM and `worldRoom`, never `graph.rooms[id]`. A load_map left from several selector places is one exit per place (same `siteGroup`); the site calls a dispatcher on the selector, and a chaos arrival writes its place's selector (`pseudoRoomPlaceOps`). The walk harness stays on real maps (`pseudoRooms: false`). Never import an `.mts` with no main guard to smoke-test it (`audit-entrances`, `walk-doors` start their runs).
+Widths of the state cells (`$7E:2348` is **one byte**), shared `load_map` sites, wide doorways, the door contract, chaos fixes, music, exclusions, walk verdicts that lie, pseudo rooms: [references/cross-act-and-walk.md](references/cross-act-and-walk.md). Read it before changing what an arrival writes, which doors are in the pool, or how a connection is proven.
+
+## 6. Running it
+
+```sh
+npm run door:rando                                   # extract every door, vanilla wiring
+npm run door:rando -- --chaos --seed 42              # shuffled ROM under out/
+npm run door:test-fixes                              # fixes nobody tested yet (minutes, governed)
+```
+
+All flags, the graph and script dumps, how to read a report, the tests: [references/cli.md](references/cli.md).

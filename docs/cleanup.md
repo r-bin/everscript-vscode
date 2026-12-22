@@ -76,7 +76,8 @@ Every check below passes and blocks in the release ritual (measured at v0.314.2)
 - **D10 — Slim AI context.** Root `AGENTS.md` ≤ 150 lines (the big file map moves to
   `src/README.md` / `docs/`); each `SKILL.md` ≤ ~200 lines with details in linked reference
   files; skill descriptions ≤ 2 lines, written as trigger conditions; no fact stated in two AI
-  files (one owner, others link). `check:ai-context` fails on overruns.
+  files (one owner, others link). `check:ai-context` fails on overruns; it also limits bytes, since long
+  lines evade a line limit (the numbers: `LIMITS` in `tools/check-ai-context.mts`).
 - **D11 — Every address and name for recomps.** Every routine the CDL library recorded and every
   WRAM address the code touches gets a knowledge entry and a name in our style; the name becomes
   the label in the Asar export and later the C function name in the recomp; entries can carry a
@@ -167,6 +168,8 @@ Every check below passes and blocks in the release ritual (measured at v0.314.2)
 - [x] **7.2** Root `AGENTS.md` ≤ 150 lines, the guide on the `platform/core/games` kinds.
 - [x] **7.3** Skills merged and split to their limits; new `games-and-roms`.
 - [x] **7.4** Personas trimmed to pointers.
+- [x] **7.5** Second pass (2026-12-23): valid frontmatter everywhere, details in `references/`, root routes by task; the check
+  covers personas, references, folders, npm scripts and routing.
 
 ---
 

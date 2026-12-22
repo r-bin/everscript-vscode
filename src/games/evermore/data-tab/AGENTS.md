@@ -9,7 +9,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 ## Dependencies
 - Libraries only: `../maps`, `../localizations` (incl. knowledge entries), `platform/`.
 - Must **not** import another feature: the character list (names, palette addresses,
-  thumbnails) is the Characters tab's, injected by `radar-open.js`. `.depcruise.js` rule `data-tab-no-features`.
+  thumbnails) is the Characters tab's, injected by `radar-open.ts`. `.depcruise.js` rule `data-tab-no-features`.
 
 ## State owned
 - `host.ts`: `_cache` (the whole index, for one ROM).

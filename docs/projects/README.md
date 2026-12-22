@@ -49,7 +49,7 @@ Importance reflects "what everything else breaks without". It is my judgement, s
 | 19 | **Romhack products**: hotkey, mirror mode, multiplayer, combo ROM | L3 | `docs/mirror-romhack-idea.md`, `docs/2p/README.md`, `docs/plans/multiplayer-mod.md`, `docs/exhirom/combo-rom.md`, `docs/combo/README.md` | 💡 | 12, 13 + whatever it needs | per-hack charter only |
 | 20 | **MSU-1 CD Audio streaming romhack** | L3 | `tools/msu1`, `docs/msu1`, `tests/msu1` | 🟢 | 1, 10, 12 | `docs/msu1/README.md`, `snes-asm-asar-patching` |
 | 21 | **Open Evermore** (was split and link): explode the ROM into a folder of named parts, implode it back with validation | L3→L1 | `docs/open-evermore/README.md`, `docs/split-and-link/README.md` (reasoning), `tools/open-evermore/` | 🟢 | 1, 11, 12 | `snes-asm-asar-patching`, `memory-map`, `sample-playbacks` |
-| 22 | **Door randomizer**: every trigger door extracted to the 4th MB, chaos seeds with a fix per arrival, proven by the door walk; seeds generated, drawn and played in the World tab | L3 | `src/games/evermore/door-randomizer/`, `world-tab/`, `tools/door-randomizer/`, `docs/door-randomizer/` | 🟡 | 4, 6, 12 | `door-randomizer`, `door-randomizer-tools` |
+| 22 | **Door randomizer**: every trigger door extracted to the 4th MB, chaos seeds with a fix per arrival, proven by the door walk; seeds generated, drawn and played in the World tab | L3 | `src/games/evermore/door-randomizer/`, `world-tab/`, `tools/door-randomizer/`, `docs/door-randomizer/` | 🟡 | 4, 6, 12 | `door-randomizer` |
 
 > [!WARNING]
 > `compiler/` holds third-party toolchains (Calypsi, vbcc, vasm, 816-tcc, loomcc). Check that `git ls-files compiler` tracks only your own glue and notes, not their binaries or sources. That is a legal-first item. Also, `standalone-c-rom/` has an `extract-assets` step, so confirm it only reads the user's ROM at runtime.
@@ -99,7 +99,7 @@ The pollution comes from three habits: generic skill names that are really Everm
 - The only cross-game file stays `imports/mana` and its table. That bridge is one explicit "mixed" area with its own AGENTS.md.
 - Agent prompts then read "core-map-editor + games/mana/AGENTS.md", never the Evermore map skills.
 
-**E. Add a routing table to the root `AGENTS.md`** (the §2 table, trimmed to project → AI scope). It replaces the long skill list, so an agent in project #12 never sees the map-editor skills. Keep the `check:ai-context` limits.
+**E. Add a routing table to the root `AGENTS.md`** (done 2026-12-23, by task instead of by project; the §2 table, trimmed to project → AI scope). It replaces the long skill list, so an agent in project #12 never sees the map-editor skills. Keep the `check:ai-context` limits.
 
 **F. The sibling `everscript` repo.** Keep the merge *deferred*. What helps now is a **boundary contract**: a generated `language-data.json` plus a versioned `source_map.json` (steps 3 of the merge doc). That ends the hand-copied signatures without merging history. If you do merge later, the gates G1–G4 in the merge doc still apply. Until then each repo owns its own skills, and the six duplicated ones need one owner each, with the other side linking.
 
@@ -127,7 +127,7 @@ The goal: an agent working on one project reads the standing rules, that project
 ### 7.1 The shape
 
 ```
-AGENTS.md                      standing rules + project routing table        (always loaded, ≤150 lines)
+AGENTS.md                      standing rules + routing table                (always loaded)
 AI_ARCHITECTURE_GUIDE.md       the laws (layers, VFS, legal, size)           (linked, read on demand)
 docs/projects/README.md        this map; one charter per project             (linked)
 docs/projects/<project>.md     charter: goal, status, exit criterion, scope  (one per project)
@@ -155,7 +155,7 @@ tools/<x>/AGENTS.md            lab area files
 2. **Scope is in the name and the frontmatter.** Skills are named `<scope>-<topic>`. The frontmatter has `scope: core | evermore | mana | terra | lab | process` and `projects: [9, 10]`, using the numbers from §2. The description is a trigger condition ("Use before changing X"), at most 2 lines.
 3. **Dependencies mirror the layers.** A skill may link to skills of its own scope or a lower layer (`lab-*` → `evermore-*` → `core-*`). `core-*` skills never mention a game. A check can read the links and fail on an upward reference.
 4. **Skills hold procedure, never facts.** Facts live in knowledge entries and `docs/<game>/`, reachable through `soe://` `som://` `terra://`. A skill says where to look, not what is there. This is what keeps a second game from polluting it.
-5. **Budgets** (extend the existing limits): root ≤150 lines; area `AGENTS.md` ≤80; skill ≤200 with details in `references/`; charter ≤1 page; persona ≤40.
+5. **Budgets**: lines and bytes per kind of file are `LIMITS` in `tools/check-ai-context.mts`; charter ≤1 page.
 6. **Progressive loading.** The root file lists *routing*, not content: "project #12 → `lab-table-hack`, `evermore-script-opcodes`, `src/games/evermore/AGENTS.md`". Everything deeper loads on demand.
 7. **Personas bundle, they don't copy.** A persona names a project, its skills and its exit criterion. It contains no procedure of its own.
 8. **Staleness is a defect.** Every AI file has an owner project. A parked project (⚪) drops out of the routing table. Its skills stay, but the root file no longer points at them.
@@ -186,7 +186,7 @@ None of these load the other games' map skills or an unrelated lab.
 
 ### 7.5 Migration, in order
 
-1. Add the routing table to the root `AGENTS.md` and a charter stub per project (no renames yet).
+1. Add the routing table to the root `AGENTS.md` (done, by task) and a charter stub per project (no renames yet).
 2. Add `scope:` and `projects:` frontmatter to every skill. `check:ai-context` reports any skill without them.
 3. Rename skills with the prefixes (`git mv`), fixing links in the same commit. Do it in batches by scope so each commit stays reviewable.
 4. Split the mixed skills (§7.3).

@@ -12,17 +12,15 @@ Related skills: `memory-radar`, `webview-dom-safety`, `memory-map`
   it reads and writes; pure).
 
 ## Dependencies
-- Allowed: libraries (`../shared/` — radar-utils, rom-readers; `../maps/`, `../script/`,
+- Allowed: libraries (`../radar-utils`, `../rom-readers`, `../maps/`, `../script-vm/`, `../script-model/`,
   `../localizations/`) and platform read APIs (`soe://`).
 - No dependency on `../debugger/` or `../emulator/` (`.depcruise.js`:
-  `no-memory-to-debugger-dap`; the debugger reaches the radar only through `extension.js`).
+  `no-memory-to-debugger-dap`; the debugger reaches the radar only through `extension.ts`).
 - Existing exceptions (do not add more) — the radar hosts the other tabs by requiring them:
-  - `render-radar.ts` → `../docs/render-docs-tab`, `../rooms`, `../sprites`, `../rom`, `../music`.
-  - `webview/index.ts` reads files from `../../scaling/webview`, `../../rooms/webview`,
-    `../../sprites/webview`, `../../docs`, `../../routes`, `../../rom/webview`,
-    `../../music/webview`.
+  - `render-radar.ts` → every tab's `render-*` builder (its import list is the list).
+  - `webview/index.ts` reads the tabs' `webview/` files.
   - Target (guide §3.1): tabs handed to the host as a list of
-    `{ id, label, html, css, js, onMessage }` from `extension.js`; a missing tab is skipped.
+    `{ id, label, html, css, js, onMessage }` from `extension.ts`; a missing tab is skipped.
 
 ## State owned
 - None module-local. Radar caches (`_radarMapCache`, `_radarRoomTree`, `_radarActiveTab`)
@@ -41,4 +39,4 @@ Related skills: `memory-radar`, `webview-dom-safety`, `memory-map`
 
 ## Pitfalls
 - `[hidden]` loses to any author `display` rule, and module-level state leaks across tests
-  and re-renders (`webview-dom-safety` §7a, §7c).
+  and re-renders (`webview-dom-safety` §7).

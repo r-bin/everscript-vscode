@@ -1,20 +1,13 @@
 ---
 name: snes-asm-asar-patching
-description: Explains how Asar is used to write 65c816 assembly patches in patches/*.asm, how hooks work, and critical processor state pitfalls that cause ROM crashes.
+description: "Use when writing or debugging a 65c816 hook in Asar: register widths, data bank, overwritten instructions, cycle-exact hooks, and names from the CDL export."
 ---
 
 # SNES Assembly & Asar Patch Engineering
 
-While Everscript handles high-level game logic, low-level engine modifications (such as custom controller hotkeys, status effect fixes, damage formula adjustments, and input interceptors) are written in **65c816 SNES assembly** using the **Asar** assembler.
-
----
-
 ## 1. How Asar Works in this Project
 
-Asar takes `.asm` source files, evaluates macros and labels, and assembles them directly into binary patches or ROM offsets.
-
-In the Everscript project:
-- Source assembly files live in `patches/*.asm` (e.g. `hotkeys.asm`, `scale_enemies.asm`, `five_status_effects_fix.asm`).
+- Patch sources live in the sibling `everscript` repo: `patches/*.asm` (e.g. `hotkeys.asm`, `scale_enemies.asm`, `five_status_effects_fix.asm`).
 - Assembly patches are referenced in Everscript via the `#patch("name")` directive.
 - The utility `everscript/ips2asar.py` (sibling repo) can also disassemble binary IPS patches back into clean, commented Asar assembly files.
 - **Style and quality:** a hand-written patch is judged by the `asar-export` skill's scorecard (R1-R7) and reviewed
@@ -106,7 +99,7 @@ Writing 65c816 assembly without crashing the SNES requires strict adherence to r
 
 ---
 
-## 3.4 Names and data from the CDL export
+## 4. Names and data from the CDL export
 
 The emulator's CDL export (`docs/reverse-engineering/cdl-export-build-recomp.md`, cdl-recorder skill)
 writes recorded facts as Asar source a patch can reuse instead of raw addresses:
@@ -124,7 +117,7 @@ These are recordings, not proofs: a value or path never played is missing.
 
 ---
 
-## 4. Disassembling IPS to Asar with `ips2asar.py`
+## 5. Disassembling IPS to Asar with `ips2asar.py`
 
 To inspect what an existing binary IPS patch is doing:
 ```bash

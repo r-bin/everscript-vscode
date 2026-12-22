@@ -5,7 +5,7 @@ Related skills: `architecture`, `game-knowledge`, `map-format`, `memory-map`, `u
 
 ## Owns
 - Everything about Secret of Evermore; each folder's `AGENTS.md` says what it owns.
-- `extension.js`: the wiring — commands, providers, panels, and the capabilities one feature
+- `extension.ts`: the wiring — commands, providers, panels, and the capabilities one feature
   injects into another. It owns no logic of its own (`architecture` skill, splitting).
 - `emulator/`, `cdl/` (no AGENTS.md of their own): Evermore's halves of the emulator panel and the
   CDL export, handed in through `configureEmulator({ game, cdlTools })` and `gameRegions`.

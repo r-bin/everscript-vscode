@@ -1,7 +1,6 @@
 ---
 name: memory-radar
-description: Use when touching the Memory Radar panel and its Memory tab: WRAM grid, address lifecycles, read/write detection, arg tracking, pools, enum cross-reference, auto-update (games/evermore/memory).
-applyTo: "src/games/evermore/memory/**,src/games/evermore/radar-utils.ts,src/games/evermore/extension.ts"
+description: "Use when touching the Memory Radar panel and its Memory tab: WRAM grid, address lifecycles, read/write detection, arg tracking, pools, enum cross-reference, auto-update (games/evermore/memory)."
 ---
 
 # Memory Radar and its Memory tab

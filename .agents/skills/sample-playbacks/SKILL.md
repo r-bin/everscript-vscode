@@ -1,6 +1,6 @@
 ---
 name: sample-playbacks
-description: Use to prove a changed ROM (table hack, ExHiROM, a patch) still plays like the original, or to get a headless run that reaches a routine, room or table: stored vanilla playbacks.
+description: "Use to prove a changed ROM (table hack, ExHiROM, a patch) still plays like the original, or to get a headless run that reaches a routine, room or table: stored vanilla playbacks."
 ---
 
 # Sample playbacks

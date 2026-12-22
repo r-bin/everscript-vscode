@@ -1,7 +1,6 @@
 ---
 name: game-knowledge
-description: Use whenever you learn or need anything about an Evermore address, flag, routine, script, table or format: look it up first, write it down (knowledge entries) before you finish.
-applyTo: "**"
+description: "Use whenever you learn or need anything about an Evermore address, flag, routine, script, table or format: look it up first, write it down (knowledge entries) before you finish."
 ---
 
 # Skill: Game knowledge — write down everything you learn

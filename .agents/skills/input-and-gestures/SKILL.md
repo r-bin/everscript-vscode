@@ -1,7 +1,6 @@
 ---
 name: input-and-gestures
-description: Use when implementing zoom, pan, drag, scroll, or keyboard shortcuts in webviews: Mac trackpad gestures first, with full Windows/Linux mouse and keyboard equivalents.
-applyTo: "src/**/webview/**,src/core/map-editor/**"
+description: "Use when implementing zoom, pan, drag, scroll, or keyboard shortcuts in webviews: Mac trackpad gestures first, with full Windows/Linux mouse and keyboard equivalents."
 ---
 
 # Input & Cross-Platform Gestures

@@ -5,7 +5,7 @@
 
 ## Summary & Target Timings
 
-The documented `~7 s` figure for `npm test` ([AI_ARCHITECTURE_GUIDE.md](../../AI_ARCHITECTURE_GUIDE.md) §4, [test-discipline](../../.agents/skills/test-discipline/SKILL.md)) is stale: sequential execution, a 20.4 s `vsce ls` subprocess inside `unit`, repeated `build:ts` calls across checks, unconditional Emscripten rebuilds, and mis-tiered tests now push everyday waits far past what is needed.
+The old `~7 s` figure for `npm test` was stale (corrected 2026-12-23: 138 s sequential, 88 s with `--jobs 4`, 80 s of it `package-files.test.js`): sequential execution, a 20.4 s `vsce ls` subprocess inside `unit`, repeated `build:ts` calls across checks, unconditional Emscripten rebuilds, and mis-tiered tests now push everyday waits far past what is needed.
 
 | Workflow | Documented | Measured / Observed Today | After Phase 1+2 Speedups | After `--changed` Selection |
 |---|---|---|---|---|

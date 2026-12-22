@@ -1,6 +1,6 @@
 ---
 name: character-skins
-description: Use to export a character's sprites (the Boy's by default) as sheets with boundaries for skinning, to import a painted skin back into a ROM, or to change tools/skins.
+description: "Use to export a character's sprites (the Boy's by default) as sheets with boundaries for skinning, to import a painted skin back into a ROM, or to change tools/skins."
 ---
 
 # Character skins

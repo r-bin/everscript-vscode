@@ -1,7 +1,6 @@
 ---
 name: test-discipline
-description: Rules for test time and tiers, the heat budget (every long run under npm run govern), avoiding redundant emulator replays, and strict timeouts. Read before any long or parallel run.
-applyTo: "tests/**,tools/test.mts"
+description: "Use before any long or parallel run, and when choosing which tests to run: test tiers, the heat budget (npm run govern), replay reuse, timeouts."
 ---
 
 # Test Discipline & Execution Time
@@ -17,7 +16,7 @@ Tests are organized into strict tiers (`tests/tiers.json`, run via `tools/test.m
 
 | Tier | Script | Target Time | When to Run |
 |---|---|---|---|
-| `unit` | `npm test` | ~7 s | **Every change.** No ROM, no browser, no native compilation. |
+| `unit` | `npm test` | ~90 s with `--jobs 4`, 80 of them `package-files.test.js` (2026-12-23); one file: `node tools/test.mts <path>` | **Every change.** No ROM, no browser, no native compilation. |
 | `rom` | `npm run test:rom` | ~80 s | On demand when touching ROM decoding or game mechanics. |
 | `dom` | `npm run test:dom` | ~45 s | On demand when changing webview layouts or DOM scripts. |
 | `emulator` | `npm run test:emulator` | ~20 s | On demand when changing emulator cores or DAP protocol. |

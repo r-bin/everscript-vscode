@@ -25,7 +25,7 @@ Kind: **core** — game-neutral features and UI shells (docs/architecture/multi-
 ## Dependencies
 - `platform/` only (through `dist/platform`) and `vscode`; `map-editor/` and `mcp/` import nothing
   outside themselves. Never a game (rule `core-knows-no-game`):
-  games are registered by `extension.js` before `activateRoms()`.
+  games are registered by `extension.ts` before `activateRoms()`.
 
 ## Invariants
 - No game named in code or text; game names, docs and capabilities come from the registry.

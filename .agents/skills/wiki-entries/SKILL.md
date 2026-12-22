@@ -1,6 +1,6 @@
 ---
 name: wiki-entries
-description: Use when creating, editing, or auditing wiki Markdown in any Everscript project; verify factual claims across the local everscript* repositories and label claims without proof as unverified.
+description: "Use when creating, editing, or auditing wiki Markdown in any Everscript project; verify factual claims across the local everscript* repositories and label claims without proof as unverified."
 ---
 
 # Everscript Wiki Entries

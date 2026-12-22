@@ -1,7 +1,6 @@
 ---
 name: architecture
-description: Use before adding, moving, splitting or deleting a module under src/, fixing a dependency rule, untangling duplicated state, or porting JS to TS. Layers, rules, procedures, traps of moving files.
-applyTo: "src/**,.depcruise.js,tsconfig*.json"
+description: "Use before adding, moving, splitting or deleting a module under src/, fixing a dependency rule, untangling duplicated state, or porting JS to TS. Layers, rules, procedures, traps of moving files."
 ---
 
 # Architecture
@@ -15,13 +14,13 @@ What is still being moved: `docs/cleanup.md`. This skill is how to work inside t
 |---|---|---|
 | `src/platform/` | SNES facts, ROM library and identification, CDL engine, TAS format, PNG/CRC/zip | itself only (`platform-stands-alone`), no `vscode` |
 | `src/core/` | game-neutral VS Code features: ROM panel, game views, map-editor shell, MCP, the emulator (`core/emulator/`: a game hands in its part, `emulator-knows-no-game`) | `platform/`, `vscode`; never a game |
-| `src/games/<game>/` | everything about one game; `extension.js` registers it | `platform/`, `core/`; never another game except `games/<game>/imports/<other>/` |
+| `src/games/<game>/` | everything about one game; `extension.ts` registers it | `platform/`, `core/`; never another game except `games/<game>/imports/<other>/` |
 | `src/extension.ts` | composition root: ROM library, the list of games, game views, MCP | everything, but owns no logic |
 
-Inside a game, a **library** (pure: `maps/`, `script/`, `localizations/`) never imports a
+Inside a game, a **library** (pure: `maps/`, `script-vm/`, `localizations/`) never imports a
 **feature** (a tab or panel), and a feature never imports another feature. What two features
 need moves down into a library or `soe://`; a capability one feature needs from another is
-**injected** by the game's `extension.js` (see how `handleRomMessage` gets `loadCdl`). Facts
+**injected** by the game's `extension.ts` (see how `handleRomMessage` gets `loadCdl`). Facts
 never cross games (root AGENTS.md §0.4).
 
 ## Before writing code
@@ -63,7 +62,7 @@ toggles) stays in the webview. Caches live with their owner and expose a `clear(
 - `path.join(ROOT|_extensionPath, 'src', ...)` (only `__dirname` joins are easy to find); users' saved
   paths into a moved folder (keep the old one in a legacy list: `LEGACY_CUSTOM_CORE_DIRS`);
 - text that must match a file in a submodule (`tools/gen-cdl-optable.js`'s header line) stays as is;
-- skills' `applyTo`, nested `AGENTS.md` and docs.
+- paths in skills, nested `AGENTS.md` and docs (`npm run check:ai-context` finds them).
 
 ## TypeScript (cleanup D9)
 

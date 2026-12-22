@@ -1,7 +1,6 @@
 ---
 name: simulation
-description: Use before changing anything that simulates the game: scripts run symbolically, a route step played against WRAM, fight time and odds (combat). Where it lives, what keeps it honest.
-applyTo: "src/games/evermore/simulation/**,tools/routes/**,docs/entities/combat.md"
+description: "Use before changing anything that simulates the game: scripts run symbolically, a route step played against WRAM, fight time and odds (combat). Where it lives, what keeps it honest."
 ---
 
 # Simulation

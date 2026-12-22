@@ -1,7 +1,6 @@
 ---
 name: reference-emulators
-description: Use before comparing against an emulator or calling emulated behaviour correct (recomp, C to ROM, hacks, replays): MesenCE is the WRAM reference, ares a by-hand check, our snes9x core never accurate.
-applyTo: "tools/recomp/**,tools/c-to-rom/**,src/core/emulator/**"
+description: "Use before comparing against an emulator or calling emulated behaviour correct (recomp, C to ROM, hacks, replays): MesenCE is the WRAM reference, ares a by-hand check, our snes9x core never accurate."
 ---
 
 # Skill: which emulator decides
@@ -44,10 +43,7 @@ higan (2020 nightly) is superseded by ares; bsnes is ares' lineage and unused.
   ROM's own name starts from the owner's save. The recomp repository's compare tool runs a link of its own name
   and the recomp an empty save folder (`SOE_COMPARE_SAVE_ROOT`): both cleared. Found 2026-10-31: the
   SRAM checksum's flags parted the attract replay at NMI keys 320-321.
-
-The recomp repository (SecretOfEvermoreRecomp) has these rules and how to run each in one doc (its docs folder, reference-emulators).
-
-## Traps
-
 - A MesenCE movie (`.mmo`) recorded with random power-on RAM carries a save state that is a reset of a running console. Its WRAM and SRAM alone are not the recording: other RNG, and without its ARAM and S-DSP registers the sound start takes 20 fields less.
 - A movie or state from mid-game has no such problem: the recomp takes it over whole, identical from the first key (the recomp's `mesen-state.mts`). Record from a save state when you need exact starts.
+
+How to run each emulator: `../SecretOfEvermoreRecomp/docs/reference-emulators.md`.

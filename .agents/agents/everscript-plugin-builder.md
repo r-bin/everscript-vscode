@@ -1,6 +1,6 @@
 ---
 name: everscript-plugin-builder
-description: Use when building or refining a VS Code feature for Everscript and romhacking users. Give it the feature, the affected folder or screen, known pain points, and whether a validated model exists.
+description: "Use when building or refining a VS Code feature for Everscript and romhacking users. Give it the feature, the affected folder or screen, known pain points, and whether a validated model exists."
 tools: Read, Grep, Glob, Edit, Write, Bash, TodoWrite
 ---
 

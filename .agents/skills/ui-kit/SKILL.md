@@ -1,7 +1,6 @@
 ---
 name: ui-kit
-description: Use when creating a webview/tab or porting a tab to the new layout: shared --ui-* tokens, components, 8-state highlights, ⓘ popovers, glossary names, light/dark parity, and check:ui.
-applyTo: "src/**/webview/**,src/core/webview/**,src/games/**"
+description: "Use when creating a webview/tab or porting a tab to the new layout: shared --ui-* tokens, components, 8-state highlights, ⓘ popovers, glossary names, light/dark parity, and check:ui."
 ---
 
 # Skill: UI Kit & "New Layout" Standard
@@ -9,15 +8,19 @@ applyTo: "src/**/webview/**,src/core/webview/**,src/games/**"
 Apply this skill whenever creating a new webview, tab, or panel, or when asked to **port an existing tab to the "new layout"**.
 Reference architecture & catalog: `docs/ui/report.md`, `docs/todo/ui-unification.md`, and `docs/todo/overlay-and-ui-parity.md`.
 
+**Built today** in `src/core/webview/ui/`: `tokens.css`, `icons.ts` (`uiIconSvg`), tab strip, Export button, character picker,
+palette picker. **Planned, not built**: `base.css`, `components.css`, a shared popover, empty state, toast, glossary and token
+reader. Until they land, a tab follows the laws below with its own `--ui-*` CSS; the third tab to need one builds it there.
+
 ---
 
 ## 1. Design Laws (What Every "New Layout" Page Must Satisfy)
 
 1. **Theme-following tokens (`--ui-*`):**
-   - Derive all colours, surfaces, borders, text, and status accents from `--vscode-*` variables in `src/core/webview/ui/` (`tokens.css`) so Dark, Light, and High-Contrast themes work automatically.
+   - Derive all colours, surfaces, borders, text, and status accents from `--vscode-*` variables in `src/core/webview/ui/tokens.css` so Dark, Light, and High-Contrast themes work automatically.
    - **Never** hardcode theme hexes (`#101010`, `#1c1c1c`, `#fff`, …) or inline `style="color:..."` / `background:...` in tab CSS or TS/JS.
-   - Per-game semantic colours (step-on trigger, B-trigger, exit, object, enemy) belong in `src/games/<game>/webview/` (`tokens.css`) as `--ui-role-*` (synced with `overlay-tokens.json`), never ad-hoc per tab.
-   - `<canvas>` and `<svg>` code reads computed `--ui-*` values at runtime and re-renders on `body` theme class changes (`readUiTokens()`).
+   - Per-game semantic colours (step-on trigger, B-trigger, exit, object, enemy) are `--ui-role-*` tokens, never ad-hoc per tab (today in `src/core/webview/ui/tokens.css`; a file per game is planned).
+   - `<canvas>` and `<svg>` code reads computed `--ui-*` values at runtime and re-renders on `body` theme class changes.
 
 2. **Typography & contrast:**
    - Use `--ui-font` (`--vscode-font-family`) for all chrome, headings, prose, buttons, and rail rows.
@@ -64,11 +67,4 @@ Reference architecture & catalog: `docs/ui/report.md`, `docs/todo/ui-unification
 
 ## 2. Porting an Existing Tab to the "New Layout" (Checklist)
 
-1. **Audit first:** Read the tab's section in `docs/ui/report.md` §3 and `docs/todo/ui-unification.md` §4; fix every listed DOM/CSS/event bug as part of the port.
-2. **Adopt shared CSS/UI & domain tokens:** Load `src/core/webview/ui/` (`tokens.css`, `base.css`, `components.css`) when ready; strip per-tab `--scr`/`--mu`/`--rom`/`--ppu`/`--rg` aliases, raw hexes, `!important`s, and `< 10px` fonts; keep game-specific colours in `src/games/<game>/webview/` (`tokens.css`).
-3. **Declutter layout & prose:** Collapse multi-row headers to 1 row + `Filters ▾` / `⋯`; move inline manuals/legends into `ⓘ` popovers; align labels with the glossary and `src/core/roms/webview/rom-panel.js`.
-4. **Unify states & accessibility:** Switch to `is-*` classes, add `:focus-visible` and keyboard navigation, wire the shared empty/no-ROM state, and stop hidden `rAF` / DOM loops on tab hide.
-5. **Validate empirically (`feature-validation` §2):**
-   - Run `npm run check:ui` (lower `tools/check-ui.baseline.json` via `node tools/check-ui.mts --baseline`).
-   - Run `npm run typecheck`, `npm run check:deps`, and `npm run test:dom`.
-   - Capture Dark, Light, and No-ROM screenshots outside the repo with `node tools/ui/shoot.mts --out <dir-outside-repo> --tabs <id>` and inspect them visually. Never commit screenshots.
+The five-step checklist: [references/porting.md](references/porting.md).

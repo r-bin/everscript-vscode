@@ -1,7 +1,6 @@
 ---
 name: emulator-subsystem
-description: Rules, build instructions, and release checklist for the embedded snes9x2005-wasm emulator core and webview runner.
-applyTo: "src/core/emulator/**"
+description: "Use when changing or releasing the embedded snes9x2005 core or its page: build, licence files, audio and frame pacing, input recording, write-watch traps."
 ---
 
 # Skill: Emulator Subsystem

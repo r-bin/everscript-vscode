@@ -1,11 +1,9 @@
 ---
 name: emulator-script-debugging
-description: Use to test a script in the running game: start the emulator, load a ROM or custom room, move the Boy onto a trigger, and read the script trace and the soe:// log files.
+description: "Use to test a script in the running game: start the emulator, load a ROM or custom room, move the Boy onto a trigger, and read the script trace and the soe:// log files."
 ---
 
-# Emulator Script Debugging Technique
-
-This skill describes the standard interactive and automated debugging workflow in Everscript: launching a ROM or custom room draft in the embedded emulator, teleporting the Boy into position to test specific scripts or triggers, and analyzing the resulting script trace logs and VFS log endpoints.
+# Testing a script in the running game
 
 ---
 
@@ -55,24 +53,20 @@ Boot verification:
 |---|---|---|---|
 | `$7E4EA3` | 2 bytes | Boy X position | 16-bit pixel coordinate |
 | `$7E4EA5` | 2 bytes | Boy Y position | 16-bit pixel coordinate |
-| `$7E4F23` | 2 bytes | Dog X position | 16-bit pixel coordinate |
-| `$7E4F25` | 2 bytes | Dog Y position | 16-bit pixel coordinate |
+| `$7E4F51` | 2 bytes | Dog X position | 16-bit pixel coordinate |
+| `$7E4F53` | 2 bytes | Dog Y position | 16-bit pixel coordinate |
 | `$7E0F86` | 2 bytes | Room Trigger Origin X (`trigOffX`) | 16-px cell units |
 | `$7E0F88` | 2 bytes | Room Trigger Origin Y (`trigOffY`) | 16-px cell units |
-| `$7E2429` | 2 bytes | Currently active step-on script ID | 16-bit script ID (`$FFFF` = none) |
+| `$7E2429` | 2 bytes | Step-on box the character stands in (a latch: the same box does not fire again) | box ID (`$FFFF` = none) |
 
 ### 3.2 Coordinate Conversion Math
 
 Secret of Evermore trigger bounding boxes (`x1, y1, x2, y2`) in ROM are defined in **absolute 16-pixel tile cells**.
 The SNES engine search routine at `$8FACB1` calculates the player's tile position as:
 
-$$\text{PlayerTileX} = (\text{BoyX} \gg 4) + \text{OriginX}$$
-$$\text{PlayerTileY} = (\text{BoyY} \gg 4) + \text{OriginY}$$
+`cell = (pixel >> 4) + origin`, for X and Y.
 
-To position the Boy at target tile $(\text{TileX}, \text{TileY})$:
-
-$$\text{BoyX} = (\text{TileX} - \text{OriginX}) \times 16$$
-$$\text{BoyY} = (\text{TileY} - \text{OriginY}) \times 16$$
+To stand on a cell: `pixel = (cell - origin) * 16`.
 
 ### 3.3 Critical Teleportation Pitfalls
 
@@ -85,7 +79,7 @@ $$\text{BoyY} = (\text{TileY} - \text{OriginY}) \times 16$$
    - If bit 14 is not set on the tile under the trigger, `$8FACB1` is never called, and `$7E2429` is cleared to `$FFFF`.
    - In the Map Editor, verify that the tiles under step-on triggers have the Step-On overlay enabled (`Special -> Step-on`).
 3. **Companion Desync:**
-   - Teleporting the Boy without updating the Dog (`$7E4F23` / `$7E4F25`) leaves the Dog at his old coordinates, which may cause camera tension or leash snapping. Always update both when testing partner mechanics.
+   - Teleporting the Boy without updating the Dog (`$7E4F51` / `$7E4F53`) leaves the Dog at his old coordinates, which may cause camera tension or leash snapping. Always update both when testing partner mechanics.
 
 ---
 
@@ -117,8 +111,8 @@ A standard trace output line has the format:
 Breaking down each token:
 - `[+62.81s, f3770]`: Elapsed seconds since ROM boot, and SNES frame number (`f3770`).
 - `[s0 | 4E89 | start]`:
-  - `s0`: Script slot index (0–31 in `$7E28FC`). Slot 0 is usually the player/room enter/step-on script.
-  - `4E89`: Entity pointer in WRAM (`$4E89` = Boy, `$4F09` = Dog).
+  - `s0`: Script slot index (0–19, `$4F` bytes each from `$7E28FC`).
+  - `4E89`: Entity pointer in WRAM (`$4E89` = Boy, `$4F37` = Dog).
   - `start` / `end` / `resume` / `step`: Execution lifecycle state.
 - `[0x15.step[0]]`: Resolved trigger attribution tag (`<room>.<type>[<index>]`).
   - `step[0]`: Step-on trigger #0.
@@ -135,6 +129,6 @@ Breaking down each token:
 | Step-on trigger never appears in log | Bit 14 not set on collision tile under trigger | Enable Step-on flag in Map Editor on the trigger cells |
 | Script shows red `END` without `start` | Frame boundary edge case or uninitialized slot | Verify slot tracker is active; check for 0-frame paired logging |
 | Wrong trigger index reported (e.g. `step[2]` instead of `step[0]`) | Trigger boxes overlapping or stale origin offset | Ensure cell math uses `((boyX >> 4) + originX)`; eliminate box overlap |
-| Teleported Boy freezes or walks in place | Script slot in state 4 (waiting) or partner freeze flag set | Check `$7E22EB`; clear scripted wait flags |
+| Teleported Boy freezes or walks in place | A script holds him: a slot in state 4 (sleeping) or 6 (waiting), or `SCRIPT_CONTROLLED` (`$0020`) set in his `+$10` (`$7E4E99`) | Read the slot (`VM_SCRIPT_SLOTS`) and wait for its script to end, or teleport earlier |
 | Emulator crash | Invalid jump, stack overflow, or execution of non-script data | Open `soe://logs/crashes.md` to inspect CPU PC and slot locations |
 

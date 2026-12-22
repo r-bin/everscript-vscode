@@ -33,8 +33,7 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `operand.ts` must land on the decoder's instruction boundary. A mismatch goes to
   `Machine.layoutErrors` and the instruction runs as opaque — `room.test.js` requires the
   set to stay empty over every room.
-- Do not read the legacy decoder's opcode cases while changing `operand.ts`/`step.ts`;
-  their spec is the sibling compiler's operand table and our docs (`docs/scripts/`, clean room as in `docs/cleanup.md` D3).
+- The spec of `operand.ts`/`step.ts` is the sibling compiler's operand table and our docs (`docs/scripts/`, clean room as in `docs/cleanup.md` D3).
 - Merging: only paths at the same instruction, frame stack and operand stack merge; a merge
   keeps only conditions both sides assumed alike and lists the rest as `either`.
 - Values stay bounded: memoise anything that walks a `Sym` (merged values are DAGs) and

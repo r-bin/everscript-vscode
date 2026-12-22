@@ -14,9 +14,9 @@ Kind: **platform** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: 
   `src/games/evermore/resources/resource-uri.ts`.
 
 ## Dependencies
-- May use `platform/`, `maps/`, `script/`, `simulation/`, `localizations/`.
+- May use `platform/`, `maps/`, `script-vm/`, `script-model/`, `simulation/`, `localizations/`.
 - Never `emulator/`: the emulator's ROM and memory reads are injected by
-  `extension.js` (`emulatorRom`, `readMemory`), as `rom/` gets the CDL library.
+  `extension.ts` (`emulatorRom`, `readMemory`), as `rom/` gets the CDL library.
   `.depcruise.js` rule `no-resources-to-emulator`.
 - Existing exceptions (do not add more; move the code down into a library instead):
   - `audio-songs.ts` → `music/model/catalog`, `music/model/rom-audio`, `music/webview/music-view`

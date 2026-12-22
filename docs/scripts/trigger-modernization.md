@@ -117,10 +117,10 @@ When a step-on trigger is a teleporter or door (calling `map_transition()` or `t
 ### 3.1 Why the Dog Currently Ignores Triggers
 1. **Hero vs Companion Entity Slots**:
    - The active Boy is maintained at entity record `$7E4E89`.
-   - The active Dog (or inactive companion) is maintained at entity record `$7E4F09`.
+   - The active Dog (or inactive companion) is maintained at entity record `$7E4F37`.
 2. **Movement Routine Divergence**:
    - The Boy's movement code calls `$8FB078` and tests metatile collision bits 14 and 15.
-   - The Dog's AI routine (`$90` animation VM + companion follow AI) updates position `$7E4F23 / $7E4F25` but **completely bypasses `$8FB078`**.
+   - The Dog's AI routine (`$90` animation VM + companion follow AI) updates position `$7E4F51 / $7E4F53` but **completely bypasses `$8FB078`**.
    - Because the companion loop never invokes `$8FACB1`, the Dog is invisible to the trigger system.
 
 ### 3.2 Companion Architecture Walkthrough
@@ -132,7 +132,7 @@ To enable companion triggers (e.g. pressure plates requiring both characters, se
      - `$7E2429`: Active Hero Trigger ID
      - `$7E242B`: Companion Trigger ID
 2. **Companion Movement Hook**:
-   - In the companion coordinate update routine, insert a call to `check_step_on_triggers(entity_ptr = $7E4F09, state_reg = $7E242B)`.
+   - In the companion coordinate update routine, insert a call to `check_step_on_triggers(entity_ptr = $7E4F37, state_reg = $7E242B)`.
 3. **Actor Identification**:
    - Pass an entity identifier to the script dispatch so the script knows *who* stepped on or left the trigger.
 

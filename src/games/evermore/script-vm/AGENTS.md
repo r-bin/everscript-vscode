@@ -13,9 +13,8 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - JS consumers require `dist/games/evermore/script-vm` (no JS facade); TS imports `src/` directly.
 
 ## Invariants
-- Written from the game. Never read the legacy decoder (`../script/decoder.ts`, `expression.ts`,
-  `ops-*.ts`) or the third-party tools the root `AGENTS.md` names while changing this folder; comparing outputs
-  (lengths, stop points) is allowed.
+- Written from the game. Never read the third-party tools the root `AGENTS.md` names while changing this
+  folder; comparing outputs (lengths, stop points) is allowed.
 - A rule change starts in the handler's code (`$8C:E8BD` table), goes into the handler's knowledge
   entry (what it does, then `## Addresses`) and the opcode's entry (`knowledge/opcodes/<xx>.md`: title,
   `tags: [opcode.<group>]` for `soe://tags/`, `everscript:`, why it exists, garbage operands), then

@@ -8,8 +8,8 @@ Related skills: `emulator-subsystem`, `cdl-recorder`, `webview-dom-safety`, `deb
   snes9x2005-wasm cores (`core/`, git submodules), the panels (CDL, TRACE, …) and where they are shown
   (`webview/emulator-panels.js`: menu tab, side bar, bottom bar), the REPLAYS menu tab,
   the script-debug hook's host side (`script-debug-host.ts`) and the
-  sound-chip stream for the Music tab (`apu-stream.js` / `apu-stream-view.ts`).
-- Sub-folders with their own READMEs: `cdl/` (only `host.js` here; the engine is `src/platform/cdl/`), `tas/` (`host.js`; the movie format is `src/platform/tas/`), `menu/`. `webview/` holds the page's files
+  sound-chip stream for the Music tab (`apu-stream.ts` / `apu-stream-view.ts`).
+- Sub-folders with their own READMEs: `cdl/` (only `host.ts` here; the engine is `src/platform/cdl/`), `tas/` (`host.ts`; the movie format is `src/platform/tas/`), `menu/`. `webview/` holds the page's files
   that are loaded as files (`emulator-profile.js` / `.css`, ...): new page code goes there.
 - The two profiles (full Everscript, SNES CDL Recorder) and the Evermore gating: README "Profiles and games".
 
@@ -22,7 +22,7 @@ Related skills: `emulator-subsystem`, `cdl-recorder`, `webview-dom-safety`, `deb
 - The ROM, Music and soe:// domains get emulator data injected by `src/games/evermore/extension.ts`
   (`.depcruise.js`: `no-rom-to-emulator`, `no-music-to-emulator`, `no-resources-to-emulator`).
 - The game's part of the page too: `game.webview()` → `{ css, tabButtonsHtml, viewsHtml, clientScript }`
-  + menu tabs + screen layer (Evermore: `games/evermore/emulator/*-view.js`, `menu-tabs.ts`), behind `typeof` guards.
+  + menu tabs + screen layer (Evermore: `games/evermore/emulator/*-view.ts`, `menu-tabs.ts`), behind `typeof` guards.
 - Game hooks: README "Profiles and games"; the detector is a page file (`game.webviewFiles()`).
 
 ## State owned
@@ -30,7 +30,7 @@ Related skills: `emulator-subsystem`, `cdl-recorder`, `webview-dom-safety`, `deb
   buffer/name, active draft, `cdl` (CdlHost), `tas` (TasHost), ready/ROM timeouts; per extension:
   `options` (`configureEmulator`). `panel.ts` opens the panel and is the API; `panel-messages.ts` answers the page. `globalState`: `everscript.emulator.settings` (the page's),
   `.keepFocusOnBreak`, `.cdlWanted`; `everscript.recorder.installId` (`bundle-commands.ts`).
-- `apu-stream.js` (`ApuStream._on`): on only while the Music tab shows the Emulator source.
+- `apu-stream.ts` (`ApuStream._on`): on only while the Music tab shows the Emulator source.
 - `script-debug-host.ts`: one per extension, outlives the panel (breakpoints, step, reads).
 
 ## Invariants
@@ -43,7 +43,7 @@ Related skills: `emulator-subsystem`, `cdl-recorder`, `webview-dom-safety`, `deb
 - Whether a panel (CDL, TRACE, ENTITIES, ...) can be seen is `emuPanelVisible(name)`
   (`webview/emulator-panels.js`); there is no "current bottom tab" any more. Several panels
   can be visible at once (two side bars, the bottom bar, the menu), so refresh each one that is.
-- Do not add new client code inside template strings (`*-view.js`, `panel-webview.ts`);
+- Do not add new client code inside template strings (`*-view.ts`, `panel-webview.ts`);
   new webview code goes in real files (guide §3.5).
 - Per-frame work runs only when its output is visible; no per-frame round trip to the
   extension host (batch to ≥ 100 ms); send typed arrays over `postMessage`, never
