@@ -1,0 +1,164 @@
+/* The Party tab's right bar (one player: character, colors, buttons, ring menus) and the build summary. On --ui-* tokens. */
+
+/* ── Right bar: Per-player inspector ── */
+.pty-sidehead {
+  padding: var(--ui-s-3) var(--ui-s-4);
+  border-bottom: 1px solid var(--ui-line);
+  flex-shrink: 0;
+}
+.pty-players { display: flex; width: 100%; }
+.pty-players .pty-seg-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-s-2);
+  padding: var(--ui-s-2) var(--ui-s-3);
+}
+.pty-tabs {
+  display: flex;
+  gap: var(--ui-s-1);
+  padding: 0 var(--ui-s-3);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-bg);
+  flex-shrink: 0;
+}
+.pty-tab {
+  flex: 1;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: var(--ui-s-2) var(--ui-s-2);
+  font-size: var(--ui-fs-sm);
+  white-space: nowrap;
+}
+.pty-tab:hover { background: var(--ui-bg-hover); }
+.pty-tab.is-sel { border-bottom-color: var(--ui-focus); font-weight: 600; }
+
+.pty-page {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--ui-s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-3);
+}
+.pty-mount {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pty-mount .ui-pal-picker { flex: 1; min-height: 0; }
+.pty-mount .ui-pal-grid { overflow-y: auto; flex: 1; min-height: 0; align-content: start; }
+.pty-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-s-3); flex-shrink: 0; }
+.pty-row .pty-label { font-size: var(--ui-fs-sm); }
+.pty-line { margin: 0; font-size: var(--ui-fs-sm); color: var(--ui-fg-dim); }
+.pty-line.is-note { padding-left: var(--ui-s-3); border-left: 2px solid var(--ui-warn); color: var(--ui-fg); }
+.pty-h4 { margin: 0; font-size: var(--ui-fs-sm); font-weight: 600; color: var(--ui-fg-dim); }
+.pty-empty { padding: var(--ui-s-5); color: var(--ui-fg-dim); text-align: center; }
+
+/* ── Pad & Rings ── */
+.pty-padsvg { display: block; width: 100%; max-width: 300px; margin: 0 auto var(--ui-s-3); flex-shrink: 0; }
+.pty-shell { fill: var(--ui-bg-raised); stroke: var(--ui-line-strong); }
+.pty-dpad { fill: var(--ui-fg-faint); }
+.pty-key { cursor: pointer; }
+.pty-key circle, .pty-key rect { fill: var(--ui-bg); stroke: var(--ui-fg-dim); stroke-dasharray: 3 2; }
+.pty-key text { fill: var(--ui-fg-dim); font-size: 10px; font-weight: 600; text-anchor: middle; }
+.pty-key.is-on circle, .pty-key.is-on rect { fill: var(--ui-bg-sel); stroke: var(--ui-bg-sel); stroke-dasharray: none; }
+.pty-key.is-on text { fill: var(--ui-fg-sel); }
+.pty-key:hover circle, .pty-key:hover rect { stroke: var(--ui-focus); }
+.pty-keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--ui-s-2) var(--ui-s-4); align-items: center; overflow-y: auto; }
+.pty-keylabel { font-weight: 600; font-size: var(--ui-fs-sm); }
+
+.pty-ring { position: relative; width: 256px; height: 256px; margin: var(--ui-s-3) auto; flex-shrink: 0; }
+.pty-ring::before { content: ''; position: absolute; inset: 36px; border: 1px dashed var(--ui-line-strong); border-radius: 50%; }
+.pty-ringcenter { position: absolute; inset: 84px; display: grid; place-items: center; }
+.pty-ringcenter .pty-sprite { image-rendering: pixelated; zoom: 2; max-width: 44px; max-height: 44px; object-fit: contain; }
+.pty-ringitem {
+  position: absolute;
+  width: 72px;
+  height: 58px;
+  margin: -29px 0 0 -36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-s-1);
+  border: 1px dashed var(--ui-line-strong);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg);
+  font-size: var(--ui-fs-xs);
+}
+.pty-ringitem img { image-rendering: pixelated; width: 28px; height: 28px; object-fit: contain; filter: grayscale(1) opacity(0.6); }
+.pty-ringitem span { color: var(--ui-fg-dim); }
+.pty-ringitem:hover { border-color: var(--ui-focus); }
+.pty-ringitem.is-on { border: 1px solid var(--ui-focus); background: var(--ui-accent-soft); }
+.pty-ringitem.is-on img { filter: none; }
+.pty-ringitem.is-on span { color: var(--ui-fg); }
+.pty-at-0 { left: 128px; top: 32px; }
+.pty-at-1 { left: 214px; top: 80px; }
+.pty-at-2 { left: 214px; top: 176px; }
+.pty-at-3 { left: 128px; top: 224px; }
+.pty-at-4 { left: 42px; top: 176px; }
+.pty-at-5 { left: 42px; top: 80px; }
+
+/* ── Build summary popover ── */
+.pty-popover:not([hidden]) {
+  position: fixed;
+  z-index: var(--ui-z-popover);
+  width: min(440px, 90vw);
+  max-height: 70vh;
+  overflow: auto;
+  padding: var(--ui-s-4);
+  background: var(--ui-bg-float);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-r-md);
+  box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgb(0 0 0 / 0.45));
+}
+.pty-pophead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--ui-s-2);
+  font-size: var(--ui-fs-md);
+  font-weight: 600;
+}
+.pty-pop-sec {
+  margin: var(--ui-s-3) 0 var(--ui-s-1);
+  font-size: var(--ui-fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ui-fg-dim);
+}
+.pty-notelist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ui-s-2); }
+.pty-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-1);
+  padding: var(--ui-s-2) var(--ui-s-3);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg-raised);
+  font-size: var(--ui-fs-sm);
+}
+.pty-note-head { display: flex; align-items: center; gap: var(--ui-s-2); flex-wrap: wrap; }
+.pty-level {
+  font-size: var(--ui-fs-xs);
+  font-weight: 600;
+  padding: 1px var(--ui-s-2);
+  border-radius: var(--ui-r-pill);
+  border: 1px solid var(--ui-line-strong);
+  background: var(--ui-bg);
+}
+.pty-level-problem { color: var(--ui-err); border-color: var(--ui-err); }
+.pty-level-out { color: var(--ui-warn); border-color: var(--ui-warn); }
+.pty-level-code { color: var(--ui-warn); }
+.pty-level-data { color: var(--ui-info); }
+.pty-level-vanilla { color: var(--ui-ok); }
+.pty-pane .pty-link { border: 0; background: none; padding: 0; color: var(--ui-link); }
+.pty-note-who { display: inline-flex; align-items: center; gap: var(--ui-s-1); font-size: var(--ui-fs-xs); font-weight: 600; }
+.pty-link:hover { text-decoration: underline; }
+.pty-note-bullets { list-style: disc; margin: 0; padding-left: 16px; color: var(--ui-fg); line-height: 1.4; display: flex; flex-direction: column; gap: 2px; }

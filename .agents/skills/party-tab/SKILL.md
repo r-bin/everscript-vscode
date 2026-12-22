@@ -26,7 +26,9 @@ A choice of the setup is one fact told four times. Change them together:
 2. `model/rom.ts`, `model/boy-body.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
    Tell it for the Asar export (`asar-export` skill): a hook in its group with why/when/before/after, data by its fields.
 3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
-4. `webview/party-view.dom.ts` / `webview/party-tab.dom.ts`: the control, with a one-line effect under it (plan.md §3 F replaced the tooltip-only rule; identical layout across all rule sets, zero layout shift on `Boy body` toggle or reset, floating auto-dismissing export toast, `Build Summary` `ⓘ` popover).
+4. `model/settings.ts`: its entry (group, name, choices with their effect in the player's words, get/set, `idle`). The left bar draws it, marks it when
+   changed and resets it with its group; no page code. Per-boy data: only an `OWN` entry with `OWN_TEXT` in `setup.ts`. Per-player choices live in
+   `webview/party-view.dom.ts`. Two choices make a switch, three or more a row. The DOM test clicks every value: nothing may move, be cut off or be unreadable.
 
 The vanilla setup must still build the vanilla ROM byte for byte (`party-rom.test.mts`).
 

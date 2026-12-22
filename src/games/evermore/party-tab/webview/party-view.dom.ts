@@ -1,17 +1,9 @@
-// Ownership: the Party tab's HTML: general settings (left), fixed-anchor stage + 2-row grid board
-// (center), per-player settings (right), and build-notes popover. Pure string building with zero
-// inline prose and identical UI across rule sets. party-tab.dom.ts owns state, shared pickers, and events.
+// Ownership: the Party tab's HTML: fixed-anchor stage + 2-row grid board (center), per-player settings
+// (right), and build-notes popover. The left bar is party-settings.dom.ts. Pure string building, identical
+// UI across rule sets. party-tab.dom.ts owns state, shared pickers, and events.
 
-import { ACTIONS, ACTS, BOY_FORM, BUTTONS, DOG_FORMS, oneBody, OWN, PARTNER_BUTTONS, PRESETS, presetOf, RINGS, RING_IDS, RULE_SETS, RULE_SET_IDS, VANILLA_DOG } from '../model/setup';
-import type { Action, Button, FormId, Own, PartyRules, PartySetup, Ring } from '../model/setup';
-
-/** The two boys' splits: label and tooltip (docs/2p/two-boys.md). */
-const OWN_LABELS: Readonly<Record<Own, [string, string]>> = {
-    ring: ['Alchemy ring', "Each boy puts his own formulas on his alchemy ring at an alchemist, and whoever's player talks to the alchemist chooses; a formula on one boy's ring cannot go on the other's. Both know the same formulas. The second boy's ring starts empty; both boys' rings are saved"],
-    ingredients: ['Ingredients', "Each boy has his own ingredients: what his chests, gourds and shops give him, and what his formulas cost. The second boy starts with none; both boys' are saved"],
-    consumables: ['Consumables', "Each boy has his own petals, nectar, honey and the rest: what his chests and shops give him, and what he uses in his ring. The second boy starts with none; both boys' are saved"],
-    weapon: ['Weapon', "Each boy holds his own weapon, chosen in the weapons ring his player opens; neither can take the one the other holds, only the Bone Crusher may be in both hands. The ring shows a face on each boy's weapon. The Bazooka is player 1's boy's; the second boy's strikes add his weapon's power to the Dog's attack. Both boys' weapons are saved"],
-};
+import { ACTIONS, ACTS, BOY_FORM, BUTTONS, DOG_FORMS, oneBody, RINGS, RING_IDS, VANILLA_DOG } from '../model/setup';
+import type { Button, FormId, PartySetup, Role } from '../model/setup';
 import { assess } from '../model/assess';
 import type { Level, Note } from '../model/assess';
 import type { PartyForm, PartyIndex } from '../model/pictures';
@@ -84,86 +76,6 @@ export function boardHtml(v: View): string {
     return `<div class="pty-grid"><span></span>${head}${rows}</div>`;
 }
 
-const SELECTS: Partial<Record<Action, [label: string, tip: string]>> = {
-    none: ['P1 camera only', 'Camera stays on Player 1; Select does not switch'],
-    camera: ['Takes camera', 'Either player can pull the camera and doors to their character'],
-    ai: ['Hands to AI', 'Hands your character to the AI; press again to take control back'],
-};
-
-type Speed = 'body' | 'walk' | 'boy';
-const SPEEDS: Record<Speed, [label: string, tip: string]> = {
-    body: ["Body's", 'Walks and runs scaled to the chosen body'],
-    walk: ['No run', 'Walks at the body speed; running gives no extra speed'],
-    boy: ["Boy's", 'Uses the Boy speed regardless of body'],
-};
-
-function ruleSegHtml(id: string, title: string, tip: string, choices: [value: string, label: string, tip: string][], now: string, data: string): string {
-    return `<div class="pty-rule"><span class="pty-label" title="${esc(tip)}">${esc(title)}</span><div class="pty-seg" role="group" aria-label="${esc(title)}">` +
-        choices.map(([value, label, ctip]) => `<button type="button" class="pty-seg-btn${value === now ? ' is-sel' : ''}" ${data}="${esc(value)}" data-key="rule${id}${value}" aria-pressed="${value === now}" title="${esc(ctip)}">${esc(label)}</button>`).join('') +
-        '</div></div>';
-}
-
-function ruleSelectHtml(id: string, title: string, tip: string, choices: [value: string, label: string][], now: string, attr: string): string {
-    return `<div class="pty-field"><label class="pty-label" for="pty-r-${id}" title="${esc(tip)}">${esc(title)}</label>` +
-        `<select class="pty-select" id="pty-r-${id}" ${attr}="1" data-key="rule${id}">` +
-        choices.map(([val, label]) => `<option value="${esc(val)}"${val === now ? ' selected' : ''}>${esc(label)}</option>`).join('') +
-        '</select></div>';
-}
-
-/** Left bar: Rule set presets and rules (always identical and interactive across all rule sets). */
-export function rulesHtml(v: View): string {
-    const s = v.setup;
-    const sets = RULE_SET_IDS.map((id) => `<button type="button" class="pty-seg-btn${id === s.ruleSet ? ' is-sel' : ''}" data-pty-ruleset="${id}" data-key="ruleset${id}" aria-pressed="${id === s.ruleSet}" title="${esc(RULE_SETS[id].tip)}">${RULE_SETS[id].name}</button>`).join('');
-    const curPreset = presetOf(s) ?? '';
-    const presetOpts = `<option value="">Custom</option>` + PRESETS.map((p) =>
-        `<option value="${p.id}" title="${esc(p.tip)}"${curPreset === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-    const select = s.members[0].buttons.select;
-    const speed: Speed = !s.bodySpeed ? 'boy' : s.bodyRuns ? 'body' : 'walk';
-    const hasCustomBoyBody = s.members.some((m) => m.role === 'boy' && m.forms.some((f) => f !== BOY_FORM));
-
-    return '<h3 class="pty-h">Rule Set</h3>' +
-        `<div class="pty-seg pty-sets" role="group" aria-label="Rule Set">${sets}</div>` +
-        `<div class="pty-field pty-preset-row"><label class="pty-label" for="pty-preset" title="Quick party configuration">Preset</label>` +
-        `<select class="pty-select" id="pty-preset" data-key="preset">${presetOpts}</select></div>` +
-        `<h3 class="pty-h">Rules</h3>` +
-        ruleSelectHtml('select', 'Select', 'What Select does on both controllers', (Object.keys(SELECTS) as Action[]).map((a) => [a, SELECTS[a]![0]]), SELECTS[select] ? select : 'none', 'data-pty-select-menu') +
-        ruleSelectHtml('partner', 'Partner X', "What pressing the partner's ring button (X) does", (Object.keys(PARTNER_BUTTONS) as (keyof typeof PARTNER_BUTTONS)[]).map((k) => [k, PARTNER_BUTTONS[k]]), s.rules.partner, 'data-pty-partner-menu') +
-        ruleSegHtml('onebody', 'Boy body', 'Whether a Boy wears the same body in every act', [
-            ['on', 'All acts', 'One body for the Boy in every act'],
-            ['off', 'Per act', 'The Boy wears a body of its own in each act, as the Dog does'],
-        ], s.boyOneBody ? 'on' : 'off', 'data-pty-one-body') +
-        ruleSegHtml('loot', 'Loot', 'Who can open gourds, pots, and chests', [
-            ['role', 'Role', 'Whoever plays the Boy loots'],
-            ['player', 'P1', 'Only Player 1 loots'],
-            ['everyone', 'Both', 'Both players can loot'],
-        ], s.rules.loot, 'data-pty-rule-loot') +
-        ruleSegHtml('handover', 'Loot + Select', "Player 1's Select pressed right after opening a container, before the loot is decided", [
-            ['on', 'Other', "The other character loots, as the game's own Select makes it: the Dog's empty pickup, so the game's glitches still work"],
-            ['off', 'Opener', 'Whoever opened it loots, whatever Select did meanwhile'],
-        ], s.lootHandOver ? 'on' : 'off', 'data-pty-loot-handover') +
-        ruleSegHtml('rings', 'Rings', 'Whose ring menu the Y button opens', [
-            ['role', 'Role', 'Ring of the character played'],
-            ['player', 'P1/P2', "P1 gets Boy's, P2 gets Dog's"],
-            ['everyone', "Boy's", "Both open the Boy's rings"],
-        ], s.rules.rings, 'data-pty-rule-rings') +
-        ruleSegHtml('leash', 'Off-screen', 'What happens when a player leaves the screen', [
-            ['off', 'Keep', 'Keep control off-screen'],
-            ['on', 'Walk back', 'AI walks the player back on screen'],
-        ], s.leash ? 'on' : 'off', 'data-pty-leash') +
-        ruleSegHtml('camera', 'Camera', 'Where the camera stays while both play', [
-            ['boy', 'Boy', "As in the game: on player 1's character, also while the AI walks it (a button that takes the camera turns this off)"],
-            ['auto', 'Auto', "Follows the leader: player 2's character while player 1 has handed the own to the AI; stays where a scene or a load put it"],
-        ], s.camera, 'data-pty-camera') +
-        (s.players > 1 && s.members.every((m) => m.role === 'boy')
-            ? `<div class="pty-rule"><span class="pty-label" title="What each boy has his own of; off: both share it, as the game's one Boy">Own</span><div class="pty-seg" role="group" aria-label="Own">` +
-              OWN.map((o) => `<button type="button" class="pty-seg-btn${s.own.includes(o) ? ' is-sel' : ''}" data-pty-own="${o}" data-key="own${o}" aria-pressed="${s.own.includes(o)}" title="${esc(OWN_LABELS[o][1])}">${esc(OWN_LABELS[o][0])}</button>`).join('') +
-              '</div></div>'
-            : '') +
-        (hasCustomBoyBody
-            ? ruleSegHtml('speed', 'Body speed', 'Movement speed when wearing another body', (Object.keys(SPEEDS) as Speed[]).map((k) => [k, SPEEDS[k][0], SPEEDS[k][1]]), speed, 'data-pty-speed')
-            : '');
-}
-
 const LEVEL: Record<Level, string> = { problem: "Won't play", code: 'Code', data: 'Table', vanilla: 'Vanilla' };
 export const notesOf = (v: View): Note[] => assess(v.setup, (id) => formOf(v, id));
 export const leftOut = (v: View): number => notesOf(v).filter((n) => n.play === false).length;
@@ -200,13 +112,16 @@ export function infoPopHtml(v: View): string {
         section(attention.length ? 'Included in ROM' : '', included);
 }
 
+const ROLE_LINE: Readonly<Record<Role, string>> = { boy: 'The Boy loots, casts and holds weapons.', dog: 'The Dog bites and sniffs out ingredients.' };
+
 function formPage(v: View): string {
     const m = v.setup.members[v.sel], allActs = oneBody(v.setup, m);
-    const seg = (role: string, label: string, tip: string) =>
-        `<button type="button" class="pty-seg-btn${m.role === role ? ' is-sel' : ''}" data-pty-role="${role}" data-key="role${role}" aria-pressed="${m.role === role}" title="${tip}">${label}</button>`;
+    const seg = (role: string, label: string) =>
+        `<button type="button" class="pty-seg-btn${m.role === role ? ' is-sel' : ''}" data-pty-role="${role}" data-key="role${role}" aria-pressed="${m.role === role}">${label}</button>`;
     const actRow = allActs ? '' : `<div class="pty-row"><h4 class="pty-h4">${ACTS[v.act].label} · ${ACTS[v.act].name}</h4></div>`;
-    return '<div class="pty-row"><span class="pty-label" title="Role decides who loots, talks, and sniffs">Role</span><div class="pty-seg" role="group" aria-label="Role">' +
-        seg('boy', 'Boy', 'Talks, opens chests, and uses weapons') + seg('dog', 'Dog', 'Sniffs ingredients and bites') + '</div></div>' +
+    return '<div class="pty-row"><span class="pty-label">Plays as</span><div class="pty-seg" role="group" aria-label="Plays as">' +
+        seg('boy', 'Boy') + seg('dog', 'Dog') + '</div></div>' +
+        `<p class="pty-line">${ROLE_LINE[m.role]} The body below is only the look.</p>` +
         actRow +
         '<div id="pty-char-mount" class="pty-mount"></div>';
 }
@@ -243,7 +158,8 @@ function buttonsPage(v: View): string {
 
 function ringsPage(v: View): string {
     const m = v.setup.members[v.sel];
-    return '<div class="pty-ring"><div class="pty-ringcenter">' + sprite(v, v.sel, v.act) + '</div>' +
+    return '<p class="pty-line">Lit menus can be opened. Click one to lock it.</p>' +
+        '<div class="pty-ring"><div class="pty-ringcenter">' + sprite(v, v.sel, v.act) + '</div>' +
         RING_IDS.map((r, k) => {
             const on = m.rings.includes(r), icon = v.index?.rings[r];
             return `<button type="button" class="pty-ringitem pty-at-${k}${on ? ' is-on' : ''}" data-pty-ring="${r}" data-key="ring${r}" aria-pressed="${on}" title="${RINGS[r]}: ${on ? 'allowed' : 'locked'}">` +

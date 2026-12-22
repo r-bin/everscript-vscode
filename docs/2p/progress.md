@@ -74,8 +74,8 @@ completeness, then looks, then optional work and research.
     south to (672, 581) with no input, under the AI as well (the game's own Dog stays put). Since v0.578.0 player 2 plays
     the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
     or walk animation is the suspect (found 2026-12-17, our snes9x core).
-22. [ ] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): grouped, in the player's words, readable in the light
-    theme, nothing cut off ([plan.md](plan.md) §3 F).
+22. [x] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): cards for what to play, groups in play order, the current
+    effect under each setting, *Everything separate* for two boys, readable in both themes, nothing cut off (`party-tab.test.mts`).
 
 ### 6. Optional
 

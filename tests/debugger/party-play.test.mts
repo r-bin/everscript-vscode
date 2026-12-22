@@ -227,7 +227,8 @@ function twoPlayers({ core, word, start, boot }: Deck): void {
     const poke = (a: number, v: number) => { core._writeMemory(0x7e0000 + a, v & 0xff); core._writeMemory(0x7e0001 + a, v >> 8); };
     // Player 2 plays the Dog from the first field frame: nobody presses anything to join.
     const join = () => assert.strictEqual(word(P2), DOG, 'player 2 plays the Dog from the start');
-    const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
+    // Two boys share everything here (the preset has it all apart); each test names what it wants apart.
+    const preset = (id: string) => ({ ...PRESETS.find((p: { id: string }) => p.id === id).make(), own: [] });
     // Select takes the camera, and the partner steers the menu X opens; pad 2 hands the Dog to the AI with Start (its AI button then).
     const camera = (s: { rules: object }) => { const out = withSelect(withRuleSet(s, 'custom'), 'camera'); out.rules.partner = 'handOver'; out.members[1].buttons.start = 'ai'; return out; };
     const toAi2 = (button = MASK.select) => { run(5, 0, button); run(40); };

@@ -13,7 +13,8 @@ const { busU16 } = require('../../dist/platform');
 const { ruleTables } = require('../../dist/games/evermore/party-tab/model/two-players');
 const { MASK } = require('../../dist/games/evermore/party-tab/model/rom');
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
-const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
+// Two boys share everything here (the preset has it all apart); each test names what it wants apart.
+const preset = (id: string) => ({ ...PRESETS.find((p: { id: string }) => p.id === id).make(), own: [] });
 const path = require('../../dist/games').romPath('evermore');
 const skip = path ? false : 'no Evermore ROM';
 const rom: Uint8Array = path ? Uint8Array.from(readFileSync(path)) : new Uint8Array(0);
@@ -76,7 +77,8 @@ test('buttons and rings go where the game reads them', { skip }, () => {
 test('every preset builds in every act; a ROM with other code there is refused', { skip }, () => {
     for (const p of PRESETS) for (let act = 0; act < 5; act++) {
         const { rom: out, report } = buildPartyRom(rom, p.make(), act, ASM);
-        assert.strictEqual(out.length, rom.length);
+        // Two boys with everything apart is the one preset whose code needs the 4th MB (`withFourthMb`).
+        assert.strictEqual(out.length, p.id === 'boys' ? 0x400000 : rom.length, p.id);
         assert.strictEqual(report.start?.act ?? 0, act);
     }
     const other = rom.slice();
