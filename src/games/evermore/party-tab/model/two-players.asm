@@ -35,6 +35,7 @@
 ;;   OWN_INGREDIENTS    two boys: each has his own ingredients
 ;;   OWN_CONSUMABLES    two boys: each has his own consumables (petals, nectar, ... call beads)
 ;;   OWN_WEAPON         two boys: each holds his own weapon; only the bone both at once
+;;   SECOND_BOY_SCREENS two boys: the stats, weapon skill and action screens show the second as a boy
 ;; Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. The AI
 ;; buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's hands the Dog to the AI and takes it
 ;; back, a tap of player 1's does the same with the Boy; neither looks at the other player. Each acts when its button is the
@@ -63,6 +64,7 @@ if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_RING || !OWN_ALCHEMY_R
 ; player's ring is open and during the turns of a script his player started; the first's otherwise, always while the game saves),
 ; OWN_WEAPON Second.weapon (a weapon ring the second boy's player steers chooses his, not WEAPON_REQUEST) and RING_PICKED
 ; (his refused Bazooka: nothing picked),
+; SECOND_BOY_SCREENS, while his stats page is open (the game stands still): the two stats records, names and stats pointers change places, WEAPON is his,
 ; SECOND_BOY_RING CAMERA_SECOND (the second boy while his player's Boy ring is open; the game clears it when the ring closes).
 ; Two boys: the second's strikes take the Dog's attack plus his weapon's power (weapon_power), with the Dog's level and charge, and his formulas the shared levels and bag; a formula he
 ; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
@@ -89,6 +91,10 @@ assert !OWN_RINGS, "SECOND_BOY_CASTS needs OWN_RINGS: the caster is whoever stee
 endif
 if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
 assert !OWN_RINGS, "OWN_ALCHEMY_RING, OWN_INGREDIENTS and OWN_CONSUMABLES need OWN_RINGS: the ring is the steering player's boy's (Two.ctx)"
+endif
+if !SECOND_BOY_SCREENS
+assert !OWN_RINGS, "SECOND_BOY_SCREENS needs OWN_RINGS: a page shows the boy of who steers the ring (Two.ctx)"
+assert !SECOND_BOY_WEAPON, "SECOND_BOY_SCREENS needs SECOND_BOY_WEAPON: the stats page shows his strike with his weapon (weapon_power)"
 endif
 if !OWN_WEAPON
 assert !OWN_RINGS, "OWN_WEAPON needs OWN_RINGS: the weapons ring chooses for the steering player's boy (Two.ctx)"
@@ -198,6 +204,7 @@ struct Second SECOND_BOY_RAM
     .weapon: skip 2         ; OWN_WEAPON: his weapon in hand as WEAPON (2·weapon), 0 until his player chooses one (second_weapon)
     .sums: skip 8           ; each save slot's checksum word as the save menu opened (save_in): the picked slot's changed: it was written
     .loaded: skip 2         ; not 0: second_load just took his things from the save loaded; the session start keeps them
+    .first_weapon: skip 2   ; the first boy's WEAPON while the weapon skill screen shows the second's (skill_open)
     .end:
 endstruct
 ; His things in battery RAM: a block per save slot from SECOND_SAVE_SRAM, written with the slot (save_second), taken back
@@ -235,6 +242,21 @@ BAG_TO = CONSUMABLES+CONSUMABLE_COUNT
 else
 BAG_TO = CONSUMABLES
 endif
+endif
+
+if !SECOND_BOY_SCREENS
+struct SecondPage SECOND_PAGE_RAM
+    .open: skip 2           ; not 0: his stats page is up, his records are in the Boy's places (page_swap)
+    .attack: skip 2         ; his attack without his weapon: his page shows it with the weapon, as the Boy's does
+    .weapon: skip 2         ; the first boy's WEAPON meanwhile
+    .was_in: skip 2         ; Second.in before his page put his things in
+    .end:
+endstruct
+assert SecondPage.end <= SECOND_PAGE_RAM_END, "SecondPage runs past SECOND_PAGE_RAM_END"
+PAGE_TITLE = $0499          ; the stats pages' title window (a Window)
+MARKER_BOTTOM_Y = 144       ; the Boy's marker on the Action screen's lower row: 55 pixels under his place on the upper one
+FIGHT_X = $A7               ; "FIGHT" on the Action screen
+AGGRESSIVE_X = $8F          ; "AGGRESSIVE" on the Action screen, left of where the shorter "FIGHT" starts
 endif
 
 if !P2_STEP_ON
@@ -1182,7 +1204,7 @@ operand_boy_set:
     rtl
 endif
 
-if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING || !SECOND_BOY_SCREENS
 ; ---------------------------------------------------------------- the second boy
 ; Two boys: the second one lives in the Dog's records with the Boy's pictures (DOG_BODY). He holds the Boy's weapon,
 ; and a formula is cast by the boy whose player chooses it.
@@ -1211,7 +1233,7 @@ looks_not:
     rts
 endif
 
-if !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING || !OWN_WEAPON
+if !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING || !OWN_WEAPON || !SECOND_BOY_SCREENS
 ; Carry set: a player acts (Two.ctx) and plays the second boy (`actor`). Any DB; A is free.
 second_boy_acts:
     lda.l WRAM+Two.p2
@@ -1252,8 +1274,11 @@ second_boy_arms:
     jsr dog_looks_like_boy
     bcc arms_done
 if !OWN_WEAPON
+    lda.w PACIFIED
+    bne arms_from_first     ; a town: unarmed, as the first boy is there
     jsr second_weapon_found ; a weapon of his own: its record's animations, not the first boy's
     bne arms_own
+arms_from_first:
 endif
     ldx.w #DogStats.anims_end-DogStats.anims-2
 arms_copy:
@@ -1424,6 +1449,20 @@ ring_held_entry:
     lda.l weapon_entries,x
     rtl
 
+; The weapon skill screen (ring_option_weapon_skill) picks its page, cursor and picture by WEAPON in a dozen places: while it is
+; open WEAPON is the weapon of the boy whose player opened the ring. Nothing else runs meanwhile, the screen's loops only
+; draw and read the pad. Any DB.
+skill_open:                 ; replaces its call of ring_menu_character_stats_card_render ($8E:93C9)
+    lda.l WRAM+WEAPON
+    sta.l WRAM+Second.first_weapon
+    jsr ring_held
+    sta.l WRAM+WEAPON
+    jml ring_menu_character_stats_card_render
+skill_close:                ; replaces the first call of ring_option_weapon_skill_close ($8E:941C)
+    lda.l WRAM+Second.first_weapon
+    sta.l WRAM+WEAPON
+    jml menu_open_delay_frames_and_input_flush
+
 ; Replaces `ldx.w WEAPON : cpx.b RING_WEAPON : beq <face> : jmp <next>` in ring_draw_items ($8E:B476): the small
 ; Boy's face goes on the first boy's weapon and on the second boy's, so two faces (one when both hold the bone). Zero
 ; flag set: draw it (the hook's `beq`). Any DB; keeps X and Y.
@@ -1533,6 +1572,167 @@ ring_anchor:
 ring_anchor_caller:
     txa
     rts
+endif
+
+if !SECOND_BOY_SCREENS
+; ---------------------------------------------------------------- the second boy on the menu screens
+; The game has a stats page for the Boy and another for the Dog, each reading its character's words at fixed addresses. The
+; second boy gets the Boy's page: while it is up his records stand in the Boy's places (page_swap). Nothing else runs then: the
+; page's loop only draws, waits for the frame and reads the pad. A real Dog or a creature in the Dog's place keeps the Dog's page.
+; Every hook here runs with A/X/Y 16 bits and any DB.
+
+; Replaces the call of the Boy's formatter in status_menu_open_boy_entry ($8E:92E0), reached from the Boy's ring, which both boys
+; open: the page of the boy whose player opened it.
+stats_page_open:
+    jsr second_boy_acts
+    bcs page_second
+    jml status_menu_boy_stats_screen_formatter
+
+; Replaces the first `lda.w #0 : sta.w $04A3` of the Dog's formatter ($8D:A9A0): reached from the Dog's ring and by R from the
+; Boy's page. With a second boy R changes between the boys, and his page tells which one is up.
+stats_page_other:
+    jsr dog_looks_like_boy
+    bcs page_other
+    lda.w #0
+    sta.w PAGE_TITLE+Window.left
+    jml status_menu_dog_stats_screen_formatter+6
+page_other:
+    lda.l WRAM+SecondPage.open
+    beq page_second
+    jsr page_close          ; R on his page: back to the first boy's
+    lda.w #BOY
+    bra page_draw
+page_second:
+    %push_db(DB_WRAM)
+    jsr page_open
+    plb
+    lda.w #DOG
+page_draw:
+    sta.b ENTITY            ; whose HP and experience it prints; the rest is read at the Boy's places
+    jml status_menu_boy_stats_screen_formatter
+
+; Replaces the start of the Dog's page loop ($8D:AFDA): with a second boy it is always the Boy's page.
+stats_page_loop:
+    jsr dog_looks_like_boy
+    bcc loop_dog
+    jml stats_page_boy_loop
+loop_dog:
+    lda.w #$AAAB            ; the game's own two lines: a picture's block, and where it goes
+    ldx.w #$000A
+    jml stats_page_dog_loop+6
+
+; Replaces `bit.w #PAD_Y|PAD_START : bne <leave>` at the end of the Boy's page loop ($8D:A997): leaving puts the records back.
+stats_page_leave:
+    bit.w #PAD_Y|PAD_START
+    bne page_leaves
+    jml stats_page_boy_loop+$175 ; $8D:A86B: the next frame
+page_leaves:
+    lda.l WRAM+SecondPage.open
+    beq page_left
+    jsr page_close
+page_left:
+    rtl
+
+; His records, his weapon and what he has of his own go where the Boy's page reads. DB=7E.
+page_open:
+    ldx.w #DOG
+    jsl weapon_power        ; his attack with his weapon
+    pha
+    lda.w WEAPON
+    sta.w SecondPage.weapon
+if !OWN_WEAPON
+    jsr second_weapon
+    beq page_weapon_same    ; none of his own: he holds the first boy's
+    sta.w WEAPON
+page_weapon_same:
+endif
+if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
+    lda.w Second.in
+    sta.w SecondPage.was_in
+    lda.w #1
+    jsr second_put
+endif
+    jsr page_swap
+    lda.w BoyStats.attack
+    sta.w SecondPage.attack
+    pla
+    sta.w BoyStats.attack
+    inc.w SecondPage.open
+    rts
+
+; ... and back.
+page_close:
+    %push_db(DB_WRAM)
+    stz.w SecondPage.open
+    lda.w SecondPage.attack
+    sta.w BoyStats.attack
+    lda.w SecondPage.weapon
+    sta.w WEAPON
+if !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES
+    lda.w SecondPage.was_in
+    jsr second_put
+endif
+    jsr page_swap
+    plb
+    rts
+
+; What the Boy's page reads of the two boys changes places: stats, name, the experience the next level needs, and each
+; record's pointer to its stats (the page follows it for the most HP and the experience). DB=7E.
+page_swap:
+    %swap_words(BOY_STATS, DOG_STATS, STATS_SIZE, page_swap_stats)
+    %swap_words(BOY_NAME, DOG_NAME, NAME_SIZE, page_swap_names)
+    %swap_words(Boy.xp_required, Dog.xp_required, 4, page_swap_xp)
+    %swap_words(Boy.stats, Dog.stats, 2, page_swap_pointers)
+    rts
+
+; The Action screen (two rows: how the AI plays the Boy and the Dog) draws the Dog's row with a boy's pictures. His marker is
+; the picture his form names (DOG_MARKER, the Boy's in a form with the Boy's body); the Boy's stands lower than the Dog's.
+; Replaces `lda.w DOG_MARKER : sta.b LONG_PTR` in action_screen_markers_draw ($8D:883E).
+action_marker:
+    jsr dog_looks_like_boy
+    bcc marker_dog
+    lda.w #MARKER_BOTTOM_Y
+    sta.b SPRITE_Y
+marker_dog:
+    lda.w DOG_MARKER
+    sta.b LONG_PTR
+    rtl
+
+; The words under his row: DEFENSIVE and AGGRESSIVE instead of SEARCH and FIGHT. Replaces the first two instructions of each
+; word's draw in action_screen_labels_draw ($8D:8931, $8D:894E); the game's own lines place and draw it.
+action_word_left:
+    jsr dog_looks_like_boy
+    lda.w #SPRITE_DEFENSIVE&$FFFF
+    bcs word_left
+    lda.w #SPRITE_SEARCH&$FFFF
+word_left:
+    sta.b LONG_PTR
+    rtl
+action_word_right:          ; ... and its x, further left for the longer word ($8D:895D)
+    jsr dog_looks_like_boy
+    lda.w #SPRITE_AGGRESSIVE&$FFFF
+    bcs word_left
+    lda.w #SPRITE_FIGHT&$FFFF
+    bra word_left
+action_word_x:
+    jsr dog_looks_like_boy
+    lda.w #AGGRESSIVE_X
+    bcs word_x
+    lda.w #FIGHT_X
+word_x:
+    sta.b SPRITE_X
+    rtl
+
+; Replaces `lda.w RING_CALLER : cmp.w #DOG` in action_screen_loop ($8D:8664): the cursor starts on the row of the boy whose
+; player opened the screen, as it starts on the Dog's from the Dog's ring.
+action_row:
+    jsr second_boy_acts
+    lda.w #DOG
+    bcs row_known
+    lda.l WRAM+RING_CALLER
+row_known:
+    cmp.w #DOG
+    rtl
 endif
 
 if !SECOND_BOY_CASTS

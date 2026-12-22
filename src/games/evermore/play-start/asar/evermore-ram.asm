@@ -182,8 +182,11 @@ macro character_stats(name, at)
 endmacro
 %character_stats(CharacterStats, 0)
 %character_stats(StatsBank, $8E0000) ; any character's record by its address in X: bank $8E (the Boy's and the Dog's through the WRAM mirror)
-%character_stats(BoyStats, $0A26)
-%character_stats(DogStats, $0A70)
+BOY_STATS = $0A26
+DOG_STATS = $0A70
+STATS_SIZE = DOG_STATS-BOY_STATS
+%character_stats(BoyStats, BOY_STATS)
+%character_stats(DogStats, DOG_STATS)
 assert CharacterStats.attack == $19 && CharacterStats.anims == $32 && Character.stats == $60, "the records' fields (character_records)"
 assert DogStats.palette-BoyStats.palette == $4A && BoyStats.end-BoyStats.palette <= $4A-$09, "the stats records are $4A apart"
 SPRITE_PALETTES = $1278     ; a word per sprite slot: the palette load_sprite_palette loads into it (X = the slot's offset)
@@ -199,6 +202,10 @@ DOG_MAX_HP = $0A7F
 DOG_XP = $0A93
 DOG_LEVEL = $0A9A
 DOG_CHARGE_MAX = $0A9C      ; four times the Dog's attack level ($0400 a level), set by its level-up ($8F:97DF)
+BOY_NAME = $2210            ; the names the player gave, zero-ended (saved)
+DOG_NAME = $2234
+NAME_SIZE = DOG_NAME-BOY_NAME
+DOG_MARKER = $143E          ; the sprite record that marks the Dog's setting on the Action screen: its form's (dog_load_form)
 WEAPON = $0ABA              ; the Boy's weapon in hand: 2·weapon (WEAPON_BAZOOKA ...)
 WORN_COLLAR = $0ABE         ; the armour worn: its record (ARMOR_RECORDS), 0 for none
 WORN_CHEST = $0AC0
@@ -225,6 +232,7 @@ TRADE_GOODS = $2517         ; a word per trade good
 FORMULA_PROGRESS = $2F52    ; a word per formula: progress to the next level
 FORMULA_LEVELS = $2F98      ; a word per formula: its level
 DOG_FORM_INDEX = $2363      ; the Dog's form now, 2 per form: stands for the act
+PACIFIED = $23BF            ; not 0: a place without fighting (towns), the Boy walks unarmed
 SCRIPT_PALETTE = $23CD      ; a palette a script gave the Boy (a dark room): an offset from PALETTE_BOY_WEAPONS, 0 for none
 WEAPON_REQUEST = $2441      ; the weapon a room hands the Boy when it loads; cleared then
 DOG_FORM_REQUEST = $2443    ; the Dog's next form, asked for by a room

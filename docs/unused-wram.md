@@ -31,7 +31,7 @@ No test covers rooms, bosses or spells that nobody recorded.
   among them. Loading a save does not reset them either as far as we know, so a hack should set its values up itself after
   a load.
 - **Not reserved.** Two hacks that pick the same address break each other. Known users: FuSoYa's 2-player patch
-  (`$E6–$FF`), our door-walk test harness (`$25FA–25FF`), the Party tab's ROM (two players `$AE00–AE2F` (every part on), `$AE3A–AE4F`, `$B000–B62B`, two boys' own copies `$AE50–AEFF`, `$AE50–AE7E` used: ring, bag; the Boy's body `$AE30–AE39`), Open Evermore grown sprite-block forward lookup tables (`$CE00–FFFD` when `sprite_blocks_16 > 4,854` or `sprite_blocks_8 > 6,265`), and the [door randomizer's plan](plans/door-randomizer.md),
+  (`$E6–$FF`), our door-walk test harness (`$25FA–25FF`), the Party tab's ROM (two players `$AE00–AE2F` (every part on), `$AE3A–AE4F`, `$B000–B62B`, two boys' own copies `$AE50–AEFF`, `$AE50–AE7E` used: ring, bag; `$AEF0–AEF7`: the open stats page; the Boy's body `$AE30–AE39`), Open Evermore grown sprite-block forward lookup tables (`$CE00–FFFD` when `sprite_blocks_16 > 4,854` or `sprite_blocks_8 > 6,265`), and the [door randomizer's plan](plans/door-randomizer.md),
   which names the big range.
 
 ### How code reaches them

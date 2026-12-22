@@ -64,7 +64,7 @@ Dog hurts by touch; only a build whose Dog has a creature's body gets that chang
 
 | In the ROM | How |
 |---|---|
-| The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack |
+| The Dog's body per act | That act's 40-byte entry of the form table: another form's entry, or the creature's palette, reach and animations. Act 1 writes the stick wolf too. Missing animations: its stand, walk or first attack. 13 enemies never stand (their standing animation is their walk and moves them): such a Dog gets a copy with every `step` 0, whose record takes the place of the replaced Dog's own standing record; left out when another act wears that Dog. The Boy's body lies down without HP (`BOY_LYING`), a creature stands |
 | Any body for the Boy, per act | Only where he is drawn (`$8F:C6C7`) each picture of his becomes the body's pose: standing, walking, attacking or hurt, by the mode word `+$16` and his facing. His own animation scripts keep running, so speed, weapons, strikes, cutscenes and waits are the game's, and bodies that cannot walk as the Dog can walk here. His pictures are `$CA:0003`-`$CB:17DC` and nobody else's, so that range tells them apart. A creature's slide is `step` commands in its own attack script, which does not run here, so
 `$8F:B05F` (the animation tick) moves the Boy by it: per attacking pose the mean step of the creature's script, through the game's mover, once per swing and not while a script holds him. Hops are not copied. Speed (Rules): *the body's* replaces the `step` command's distance (`$90:8678`) while the player walks (mode `$04`) or runs (`$0C`): its walk step, and running that times the Boy's run over his walk (Bad Boy's records: 10.5 against 6.5 quarter-pixels a tick, 1.6x); *no running* (purist) moves him at the body's walk either way; *the Boy's* writes no hook. `boy-body.ts` reads the poses from the ROM; with two players and many different bodies it keeps fewer of them |
 | The Boy's colors | One set for the whole game: colors 1-11 of each of his palettes in bank `$90` (unarmed `$AD0B` and the one per weapon kind, `BOY_WEAPON_TABLE` +4: eight in all) are written over; 12-14, the weapon's, stay. When P1 wears a custom body (`boy-body.asm`), up to 15 colors go into `$90:AD0B` and the body reads that palette. Dark rooms use the game's own dark palettes (`SCRIPT_PALETTE`), so there he looks as in the game |
@@ -77,8 +77,8 @@ Dog hurts by touch; only a build whose Dog has a creature's body gets that chang
 
 Left out: players 3 and 4, Tar Skull and Salabog as the Boy (they are drawn in segments), the small portrait of another body, more rings for the Dog, Equipment or Call Beads locked
 alone, the recast action. Every character record was played as the Act 1 Dog in the bundled core (v0.552.0):
-Tar Skull and Salabog stop the game and are refused (`CRASHING_BODIES`), 27 do not move (`cannotWalk`), the rest
-follow, bite and can be controlled.
+Tar Skull and Salabog stop the game and are refused (`CRASHING_BODIES`), 39 do not move (`cannotWalk`, walked again in Act 3 on 2026-12-22), the rest
+follow, bite and can be controlled. The notes name slow bodies and those that only hurt by touch (`FormFacts.pace`, `.touches`).
 
 ## What vanilla does, and where it is written down
 

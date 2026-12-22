@@ -36,10 +36,10 @@ export const CRASHING_BODIES: readonly FormId[] = ['char:105', 'char:106'];
 /** Bodies that are the Boy in other colors: Bad Boy's record has the animations of the Boy with a sword. */
 export const BOY_RECOLORS: readonly FormId[] = ['char:58'];
 /**
- * Character records that did not move as the Dog in the same run. Measured, not read: slimes and
- * mosquitoes also have one record for standing and walking, and they do move.
+ * Character records that do not move as the Dog: every record walked east and west in Act 3 with player 2's
+ * pad (2026-12-22). Measured, not read: slimes and mosquitoes also have one record for standing and walking, and they do move.
  */
-const STANDING = [23, 24, 46, 47, 48, 49, 50, 54, 55, 79, 83, 87, 88, 107, 108, 109, 116, 117, 118, 119, 120, 121, 122, 123, 128, 135, 141];
+const STANDING = [23, 24, 25, 26, 27, 28, 46, 47, 48, 49, 50, 54, 55, 71, 72, 73, 74, 79, 83, 87, 88, 107, 108, 109, 115, 118, 119, 120, 121, 122, 123, 124, 128, 129, 130, 133, 134, 135, 141];
 export const cannotWalk = (id: FormId): boolean => STANDING.includes(Number(id.slice(5))) && id.startsWith('char:');
 
 export const BUTTONS = ['b', 'a', 'y', 'x', 'l', 'r', 'select', 'start'] as const;

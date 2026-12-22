@@ -165,30 +165,27 @@ or takes it off. It runs inside its script's turn, so it shows the starter's boo
 |---|---|---|
 | (a) Stats page | Menu item: `$8E:92AE` (Boy) / `$8E:9325` (Dog). R (`$0104` bit `$10`): `$8D:A982` to the Dog, `$8D:B197` to the Boy | The Dog formatter has two calls: `$8E:9357` (then loop `$8D:AFDA`) and `$8D:A987` (then `jmp $AFDA`) |
 | (b) *Alchemy Formulas* | Nowhere: `$8D:C321` lists the nine `ALCHEMY_RING` slots (`$8D:C6B6`), known level and progress | Nothing: ring item, so the swap covers it |
-| (c) HUD box portrait | Entity `+$6E`: Boy `$4EF7` = `$CC:37AC` (`$8F:810E`), Dog `$4FA5` from the form (`$8F:948A`-`$9495`) | Write `$CC:37AC` to `$4FA5`-`$4FA7` |
+| (c) HUD box portrait | Entity `+$6E`: Boy `$4EF7` = `$CC:37AC` (`$8F:810E`), Dog `$4FA5` from the form (`$8F:948A`-`$9495`) | Built: `$CC:37AC` in the form's entry, `+3` (data) |
 | (d) *Action* bottom row | Nowhere: a fixed layout, Boy on top, Dog below | Change the two bottom pictures and the row's words |
 
 **(a) detail.** Boy page: formatter `$8D:A0E9`, DP `$4C` = `$4E89`; reads name `$2210`, level `$0A50`, XP `$0A49`,
 stats `$0A3F`-`$0A47`, `WEAPON`, `$0AC0`-`$0AC4`, money; loop `$8D:A6F6`. Dog page: `$8D:A9A0`, `$4F37`, name `$2234`,
-`$0A9A`, `$0A93`, `$0A89`-`$0A91`, collar `$0ABE`, level `$0B07`/`$0B08`; loop `$8D:AFDA`. (The knowledge entries name
-the two loops the wrong way round.) The Dog's record is the Boy's `+$4A`. Least code (inferred, not built): in place of
-the two Dog calls, copy `$0A70`-`$0AB9` over `$0A26`, his name over `$2210`, his weapon and armour in place, call the
-Boy formatter with `$4C` = `$4F37`, keep it all for the Boy's loop, then restore. R must then lead back to the first
-boy's page, so the switch at `$8D:B197` needs to know which page is up. His *name* is the Dog's: owner's call.
+`$0A9A`, `$0A93`, `$0A89`-`$0A91`, collar `$0ABE`, level `$0B07`/`$0B08`; loop `$8D:AFDA`. The Dog's record is the Boy's `+$4A`. Built (`SECOND_BOY_SCREENS`,
+[two-player-mode.md](two-player-mode.md), *The second boy on the menu screens*): while the page is up the two boys' records change places.
 
-**(b)** The reported "broken" symptom was not reproduced. An empty ring (`$FF` slots) is skipped, so it lists nothing
-until his ring has formulas. Pin it with a picture first.
+**(b)** The reported "broken" symptom was not reproduced: with the same ring both boys' pages are the same picture. An empty
+ring (`$FF` slots) lists nothing. The game's own oddity: the icons are placed by ring slot (`$8D:C887`, positions `$8D:C8FC`), the text rows
+skip empty slots, so with fewer than nine formulas the icons stand lower than their rows, in Boy and Dog too.
 
-**(c)** The form loader runs at form changes; `second_boy_arms` can write the three bytes each field frame. The face's
-colours need a picture check. `+$6E` is also copied by the save and load (`$8D:B543`).
+**(c)** Built as data: only the form's entry writes the face (`dog_load_form`), so the entry of a Dog form with the Boy's body
+carries the Boy's; the colours match (pictures, Acts 1 to 4). A save does not hold it: the `$6E` at `$8D:B543` is an offset in the slot (the HP).
 
-**(d)** `ring_menu_weapon_submenu_layout_init` `$8D:862A`, loop `$8D:867A`. Four rows: aggression `$0B09`, level `$0B0B`
+**(d)** `action_screen_loop` `$8D:862A`, loop `$8D:867A`. Four rows: aggression `$0B09`, level `$0B0B`
 (Boy), `$0B0D`, `$0B0F` (Dog). Pictures: `$8D:88F7` draws `$CC:3A24`, `$3A57` (top, y `$30`) and `$CC:3A8F`, `$3AB3`
 (bottom, y `$97`): **the bottom two are `$8D:8931` and `$8D:894E`**. Level words: greyed by the Boy's level
 (`$0ADE + WEAPON`, `$8D:8525`-`$857F`) on top and by `$0B08` below (`$8D:8596`-`$85E0`). Cursor pictures: Boy `$145D`
-(his weapon, `$8F:92BB`), Dog `$143E` (the form, `$8F:9480`). For him: the top pair's descriptors at the bottom, the
-grey-out from his level (`$8D:8596`), `$145D`'s picture for `$143E`. That the four pictures carry the *Search … Fight*
-art is inferred.
+(his weapon, `$8F:92BB`), Dog `$143E` (the form, `$8F:9480`). Built: the Boy's word pictures and the marker of his body for the
+second boy. Open: the grey-out reads `$0B08` at `$8D:8596`, `$85B0`, `$85CA` and the limit at `$8D:8704`; own weapon levels must reach these four.
 
 ## 5. Saving
 

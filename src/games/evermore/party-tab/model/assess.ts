@@ -19,7 +19,15 @@ export type Level = 'vanilla' | 'data' | 'code' | 'problem';
 /** `play`: the built ROM has it, or leaves it out; unset when there is nothing to build. */
 export interface Note { level: Level; member: number | null; text: string; bullets?: string[]; doc?: string; play?: boolean }
 /** What a body lacks to be a party member: the Dog-form animations it has none for, and a second palette. */
-export interface FormFacts { name: string; missing: string[]; palettes: number }
+export interface FormFacts {
+    name: string; missing: string[]; palettes: number;
+    /** Its walk, in quarter pixels a frame (the Dog's: 6). */
+    pace?: number;
+    /** It has no attack but its walk: what it does to an enemy it does by touch. */
+    touches?: boolean;
+}
+/** Below this pace a body is called slow: three quarters of the Dog's 6. */
+const SLOW = 4.5;
 
 /** The Dog form's named animation slots (knowledge routines/dog_load_form.md), as a character record's fields name them. */
 export const FORM_ANIMATIONS = ['idle', 'walk', 'run', 'knockback', 'attack_0', 'attack_1', 'attack_2', 'attack_3', 'sleep', 'sit', 'bark'];
@@ -106,11 +114,12 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
             }
             const gaps = f?.missing.length ? ` Its stand or attack stands in for ${list(f.missing.map((x) => x.replace('_', ' ')))}.` : '';
             const colors = f && f.palettes > 1 ? ' Drawn with two palettes; the Dog has one.' : '';
-            const lacks = (cannotWalk(form) ? ' It cannot walk.' : '') + gaps + colors;
+            const pace = cannotWalk(form) ? ' It cannot walk.' : f?.pace && f.pace < SLOW ? ` It walks at ${Math.round(f.pace / 6 * 10) * 10} % of the Dog's speed.` : '';
+            const lacks = pace + (f?.touches ? ' It has no attack of its own: it hurts by touch.' : '') + gaps + colors;
             alike.set(lacks, (alike.get(lacks) ?? []).concat(`${name} in ${where}`));
         }
         for (const [lacks, bodies] of alike) {
-            add('data', i, `As the Dog: ${bodies.join('; ')}. The act's entry in the form table; its small portrait stays the Dog's.${lacks}`, 'knowledge: dog_load_form', i === theDog);
+            add('data', i, `As the Dog: ${bodies.join('; ')}. The act's entry in the form table; its small portrait stays the Dog's, and without HP it stands instead of lying down.${lacks}`, 'knowledge: dog_load_form', i === theDog);
         }
 
         const extra = m.role === 'dog' ? m.rings.filter((r) => !VANILLA_DOG_RINGS.includes(r)) : [];

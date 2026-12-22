@@ -46,10 +46,11 @@ completeness, then looks, then optional work and research.
 7. [ ] **Saving the second boy.** Built v0.603.0: his weapon, ring and bag go into a block per slot in spare SRAM and come
    back with a load ([two-player-mode.md](two-player-mode.md), *Saving the second boy*). Open: play it once in the emulator
    (a save point, a title-screen load, a game over).
-8. [ ] **Alchemy screen.** The *Alchemy Formulas* screen is broken with two boys. The exact symptom is not written down yet.
-   Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
-9. [ ] **Stats page.** On the second player's stats page (R, *Other player*), the name is empty ("'s Stats"), and the page
-   shows the Dog's figures and *Attack Skill* line instead of a boy's page.
+8. [x] **Alchemy screen.** Not reproduced as broken: with the same ring both boys' *Alchemy Formulas* pages are the same picture, and an
+   empty own ring lists nothing (`party/screens`). One oddity is the game's own, Boy and Dog too: with fewer than nine
+   formulas the ingredient icons stand lower than their rows (icons go by ring slot, rows skip empty slots). Owner: is that what was meant?
+9. [x] **Stats page.** The second boy has the Boy's page with his name, figures and weapon, by his ring and by R both ways; the same
+   figures give the same picture (`party/screens`). The name was empty because the act starts skip the naming screens; the test kit writes one.
 10. [ ] **Scripts that check whether a formula is already known.** List them; per-boy formulas (item 13) need them first.
 
 ### 3. Two boys: completeness (each an *Own* toggle, [two-boys.md](two-boys.md), "Toward two boys")
@@ -63,17 +64,16 @@ completeness, then looks, then optional work and research.
 
 ### 4. Two boys: looks
 
-15. [ ] **HUD portrait.** The second player's HP box in the field HUD shows the Dog's face next to his HP. It should show a
-    boy's portrait.
-16. [ ] **Action screen.** The bottom row (*Search … Fight*, levels 0–3) still draws the Dog. It should show the second boy,
-    with a boy's labels.
+15. [x] **HUD portrait.** The second boy's HP box shows the Boy's face in his colours, in Acts 1 to 4 (`party/screens`).
+16. [x] **Action screen.** The bottom row is a boy's: *Defensive … Aggressive* and his marker, the same picture as the top row
+    (`party/screens`). Its levels still grey out by `DOG_ATTACK_LEVEL` (item 11).
 
 ### 5. A creature as the Dog, and the tab
 
-20. [ ] **The *Creature Dog* preset in Act 3** (Ivor Tower, room `$62`): from the start spot (672, 536) the creature slides
-    south to (672, 581) with no input, under the AI as well (the game's own Dog stays put). Since v0.578.0 player 2 plays
-    the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
-    or walk animation is the suspect (found 2026-12-17, our snes9x core).
+20. [x] **The *Creature Dog* preset in Act 3** slid out of the room (Ivor Tower, `$62`). Cause: 13 characters never stand as enemies; their
+    standing animation is their walk, with `step` commands in it. As the Dog they now stand with a copy of it whose steps are 0
+    (`stillScripts`, data only). All 140 bodies stood still, walked or were named (`cannotWalk`) in one run (2026-12-22). The preset's
+    four bodies in each of Acts 1 to 4: stand, walk, strike, hurt, no HP, healed, AI and back; and a door (`party/creatures`).
 22. [x] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): cards for what to play, groups in play order, the current
     effect under each setting, *Everything separate* for two boys, readable in both themes, nothing cut off (`party-tab.test.mts`).
 

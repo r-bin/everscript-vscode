@@ -57,6 +57,17 @@ const WAS: Readonly<Record<number, string>> = {
     0x8eb476: 'ldx.w WEAPON : cpx.b RING_WEAPON : beq ring_draw_items+$143 : jmp ring_draw_items+$190',
     0x8e91d0: 'cmp.w #WEAPON_BAZOOKA : bne ring_weapons_choose+$3C',
     0x8dbcad: 'jsl alchemy_ring_put',
+    0x8e92e0: 'jsl status_menu_boy_stats_screen_formatter',
+    0x8da9a0: 'lda.w #0 : sta.w $04A3',
+    0x8dafda: 'lda.w #$AAAB : ldx.w #$000A',
+    0x8da997: 'bit.w #PAD_Y|PAD_START : bne stats_page_boy_loop+$2A9',
+    0x8d883e: 'lda.w DOG_MARKER : sta.b LONG_PTR',
+    0x8d8931: 'lda.w #SPRITE_SEARCH&$FFFF : sta.b LONG_PTR',
+    0x8d894e: 'lda.w #SPRITE_FIGHT&$FFFF : sta.b LONG_PTR',
+    0x8d895d: 'lda.w #$00A7 : sta.b SPRITE_X',
+    0x8d8664: 'lda.w RING_CALLER : cmp.w #DOG',
+    0x8e93c9: 'jsl ring_menu_character_stats_card_render',
+    0x8e941c: 'jsl menu_open_delay_frames_and_input_flush',
 };
 
 /** Any of the two boys' Own toggles: they keep Second, which is saved with the save. */
@@ -292,12 +303,46 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: "The weapons ring shows the held weapon's attack beside the chosen one's.", when: 'Every redraw of the weapons ring.',
                 before: "The Boy's weapon's.", after: "The steering boy's weapon's." },
               sites: [[0x8ea49a, [0xae, 0xba, 0x0a, 0xbf, 0x74, 0x38, 0xc4], 'ring_held_entry', (c) => [...jsl(c), ...nops(3)], 'OWN_WEAPON']] },
+            { words: { why: 'The weapon skill screen picks its page (swords, axes, spears), cursor and picture by WEAPON, from its first call to its last.', when: 'Weapon Skill is chosen in the ring, and left.',
+                before: "It showed the Boy's weapon.", after: "WEAPON is the weapon of the boy whose player opened the ring while the screen is open, and the first boy's again when it closes." },
+              sites: [[0x8e93c9, jsl(0x8d896c), 'skill_open', jsl, 'OWN_WEAPON'], [0x8e941c, jsl(0x8ee56a), 'skill_close', jsl, 'OWN_WEAPON']] },
             { words: { why: "The ring's item drawing puts a small face on the weapon in hand.", when: 'Every frame the weapons ring is drawn, for each weapon.',
                 before: "One face, on the Boy's weapon.", after: "A face on each boy's weapon: two, or one when both hold the bone." },
               sites: [[0x8eb476, [0xae, 0xba, 0x0a, 0xe4, 0x12, 0xf0, 0x03, 0x4c, 0xcd, 0xb4], 'ring_face', (c) => [...jsl(c), 0xf0, 0x04, 0x4c, 0xcd, 0xb4, 0xea], 'OWN_WEAPON']] },
             { words: { why: "The weapons ring's choice, before it asks for the Bazooka's ammunition or the weapon (WEAPON_REQUEST).", when: 'A weapon is chosen in the weapons ring.',
                 before: 'The Boy took it.', after: "The other boy's weapon (but the bone) closes the ring with nothing changed, as the weapon in hand does; the second boy's player's choice becomes his weapon and the ring closes (his Bazooka is refused, the ring stays open); the first boy's goes on as in the game." },
               sites: [[0x8e91d0, [0xc9, 0x1a, 0x00, 0xd0, 0x13], 'ring_pick', (c) => [...jml(c), 0xea], 'OWN_WEAPON']] },
+        ],
+    },
+    {
+        title: 'The second boy on the menu screens',
+        why: 'The game draws one stats page for the Boy and another for the Dog, and an Action screen with a row for each, all with fixed words and pictures. '
+            + "While the Dog's place shows the second boy these screens show a boy: the Boy's stats page with his records in the Boy's places while it is up, and a boy's "
+            + "marker and words on the Action screen's lower row. A real Dog or a creature keeps the game's.",
+        hooks: [
+            { words: { why: "The Boy's ring's Player Status item draws the Boy's page here; both boys open the Boy's ring.", when: 'Player Status is chosen in the Boy\'s ring.',
+                before: "The Boy's page.", after: 'The page of the boy whose player opened the ring.' },
+              sites: [[0x8e92e0, jsl(0x8da0e9), 'stats_page_open', jsl, 'SECOND_BOY_SCREENS']] },
+            { words: { why: "The entry of the Dog's page formatter; its callers are R on the Boy's page ($8D:A987) and the Dog's ring ($8E:9357).", when: "R on a stats page, or Player Status in the Dog's ring.",
+                before: "The Dog's page.", after: "The other boy's page, drawn by the Boy's formatter. A real Dog's page as before." },
+              sites: [[0x8da9a0, [0xa9, 0x00, 0x00, 0x8d, 0xa3, 0x04], 'stats_page_other', (c) => [...jml(c), ...nops(2)], 'SECOND_BOY_SCREENS']] },
+            { words: { why: "The entry of the Dog's page loop, which follows its formatter.", when: "After the Dog's page was drawn.",
+                before: "It drew the Dog's bars and collar.", after: "With a second boy the Boy's loop runs: a boy's bars, weapon and armour." },
+              sites: [[0x8dafda, [0xa9, 0xab, 0xaa, 0xa2, 0x0a, 0x00], 'stats_page_loop', (c) => [...jml(c), ...nops(2)], 'SECOND_BOY_SCREENS']] },
+            { words: { why: "The one way out of the Boy's page loop.", when: "Every frame on a boy's stats page.",
+                before: 'Y or Start left the page.', after: "The same; if the second boy's page was up, each boy's records are put back first." },
+              sites: [[0x8da997, [0x89, 0x00, 0x50, 0xd0, 0x03], 'stats_page_leave', (c) => [...jml(c), ...nops(1)], 'SECOND_BOY_SCREENS']] },
+            { words: { why: "The Action screen's cursor starts on the row of the character whose ring is open.", when: 'The Action screen opens.',
+                before: "On the Boy's row, or the Dog's from the Dog's ring.", after: "On the second boy's row when his player opened it." },
+              sites: [[0x8d8664, [0xad, 0xa7, 0x05, 0xc9, 0x37, 0x4f], 'action_row', (c) => [...jsl(c), ...nops(2)], 'SECOND_BOY_SCREENS']] },
+            { words: { why: "The marker on the lower row, the picture the Dog's form names.", when: 'Every frame on the Action screen.',
+                before: "The Dog's head, placed for its size.", after: "The second boy's marker is the Boy's picture (his form names it), as low in the row as the Boy's in his." },
+              sites: [[0x8d883e, [0xad, 0x3e, 0x14, 0x85, 0x26], 'action_marker', (c) => [...jsl(c), ...nops(1)], 'SECOND_BOY_SCREENS']] },
+            { words: { why: 'The two words under the lower row, and where the right one starts.', when: 'Every frame on the Action screen.',
+                before: 'SEARCH and FIGHT.', after: "Under the second boy's row DEFENSIVE and AGGRESSIVE, as over the Boy's." },
+              sites: [[0x8d8931, [0xa9, 0x8f, 0x3a, 0x85, 0x26], 'action_word_left', (c) => [...jsl(c), ...nops(1)], 'SECOND_BOY_SCREENS'],
+                  [0x8d894e, [0xa9, 0xb3, 0x3a, 0x85, 0x26], 'action_word_right', (c) => [...jsl(c), ...nops(1)], 'SECOND_BOY_SCREENS'],
+                  [0x8d895d, [0xa9, 0xa7, 0x00, 0x85, 0x02], 'action_word_x', (c) => [...jsl(c), ...nops(1)], 'SECOND_BOY_SCREENS']] },
         ],
     },
     {
@@ -380,7 +425,7 @@ export const SWITCHES = [
     { id: 'SLOT_LIMIT', about: 'with all 20 script slots taken a new script does not start (0: as in the game, it is written past the last slot, over the list of running scripts)' },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'SECOND_BOY_SCREENS', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -402,6 +447,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops; that part needs !OWN_SCRIPTS); the second boy's are saved beside the save (0: one bag for both; needs !OWN_RINGS, and !DOG_BODY to matter)",
     OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_RINGS, and !DOG_BODY to matter)",
     OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON); saved beside the save (0: he holds the first boy's weapon; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
+    SECOND_BOY_SCREENS: "two boys: the second is a boy on the menu screens: the stats page is the Boy's with his name (the one given to the Dog), stats and weapon, the weapon skill screen opens on his weapon's page, the Action screen's lower row has a boy's marker and words (0: the Dog's page and row; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** A sentence of the export's header; with switches, only a build that has one of them says it. */
@@ -462,6 +508,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['OWN_INGREDIENTS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ingredients')],
         ['OWN_CONSUMABLES', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('consumables')],
         ['OWN_WEAPON', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('weapon')],
+        ['SECOND_BOY_SCREENS', twoBoys && looksLikeBoy(two.forms)],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));

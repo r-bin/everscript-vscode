@@ -87,7 +87,7 @@ export function walkStep(rom: Uint8Array, record: number, facing: number): numbe
 }
 
 /** The mean `step` per tick of an animation, unrounded; 0 without one. */
-function meanStep(rom: Uint8Array, record: number, facing: number): number {
+export function meanStep(rom: Uint8Array, record: number, facing: number): number {
     if (!record) return 0;
     const frames = runAnimation(rom, facingScript(rom, record, facing), facing).frames;
     const ticks = frames.reduce((t, f) => t + f.ticks, 0), steps = frames.reduce((t, f) => t + Math.max(0, f.step), 0);
