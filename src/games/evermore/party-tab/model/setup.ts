@@ -3,75 +3,10 @@
 // presets and the reader of a stored one. Pure (no ROM, no DOM): the host and the page both use it.
 // Vanilla's facts and their evidence: ../README.md.
 
-/** The two roles the game's scripts know. They decide who loots, talks and sniffs, whatever the body looks like. */
-export type Role = 'boy' | 'dog';
-/** A body: the Boy, a Dog form by its request value (`dog:2`-`dog:12`), or a character record (`char:89`). */
-export type FormId = string;
+import { ACTIONS, ACTS, BOY_FORM, BUTTONS, DOG_FORMS, RING_IDS, VANILLA_DOG, VANILLA_DOG_RINGS } from './vocabulary';
+import type { Action, Button, FormId, Ring, Role } from './vocabulary';
 
-export const ACTS = [
-    { id: 'podunk', name: 'Podunk', label: 'Prologue' },
-    { id: 'prehistoria', name: 'Prehistoria', label: 'Act 1' },
-    { id: 'antiqua', name: 'Antiqua', label: 'Act 2' },
-    { id: 'gothica', name: 'Gothica', label: 'Act 3' },
-    { id: 'omnitopia', name: 'Omnitopia', label: 'Act 4' },
-] as const;
-
-/** The Dog's form request values (`DOG_FORM_REQUEST`, knowledge wram/DOG_FORM_REQUEST.md). */
-export const DOG_FORMS = [
-    { form: 2, name: 'Wolf' },
-    { form: 4, name: 'Wolf with stick' },
-    { form: 6, name: 'Greyhound' },
-    { form: 8, name: 'Poodle' },
-    { form: 10, name: 'Podunk dog' },
-    { form: 12, name: 'Toaster' },
-] as const;
-
-export const BOY_FORM: FormId = 'boy';
-/** The form each act's rooms ask for, in `ACTS` order. */
-export const VANILLA_DOG: readonly FormId[] = ['dog:10', 'dog:2', 'dog:6', 'dog:8', 'dog:12'];
-
-/**
- * Bodies that stop the game as the Dog: Tar Skull and Salabog (black screen on entering a room;
- * every character record was played as the Act 1 Dog, v0.552.0).
- */
-export const CRASHING_BODIES: readonly FormId[] = ['char:105', 'char:106'];
-/** Bodies that are the Boy in other colors: Bad Boy's record has the animations of the Boy with a sword. */
-export const BOY_RECOLORS: readonly FormId[] = ['char:58'];
-/**
- * Character records that did not move as the Dog in the same run. Measured, not read: slimes and
- * mosquitoes also have one record for standing and walking, and they do move.
- */
-const STANDING = [23, 24, 46, 47, 48, 49, 50, 54, 55, 79, 83, 87, 88, 107, 108, 109, 116, 117, 118, 119, 120, 121, 122, 123, 128, 135, 141];
-export const cannotWalk = (id: FormId): boolean => STANDING.includes(Number(id.slice(5))) && id.startsWith('char:');
-
-export const BUTTONS = ['b', 'a', 'y', 'x', 'l', 'r', 'select', 'start'] as const;
-export type Button = typeof BUTTONS[number];
-
-export const ACTIONS = {
-    none: 'Nothing',
-    attack: 'Attack, talk, check',
-    run: 'Run',
-    ownRing: 'Open own ring menu',
-    otherRing: "Open partner's ring menu",
-    sniff: 'Send the Dog sniffing',
-    camera: 'Take control / the camera',
-    ai: 'Hand to the AI and back',
-    recast: 'Cast the last spell again',
-} as const;
-export type Action = keyof typeof ACTIONS;
-
-export const RINGS = {
-    weapons: 'Weapons',
-    alchemy: 'Alchemy',
-    items: 'Items',
-    beads: 'Call Beads',
-    armor: 'Equipment',
-    options: 'Options',
-} as const;
-export type Ring = keyof typeof RINGS;
-export const RING_IDS = Object.keys(RINGS) as Ring[];
-/** What the Dog's ring leads to in vanilla: its options, and the collars behind Equipment. */
-export const VANILLA_DOG_RINGS: readonly Ring[] = ['armor', 'options'];
+export * from './vocabulary';
 
 export interface Member {
     role: Role;
@@ -109,9 +44,9 @@ export const RECOMMENDED_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'r
  * every setting stays editable at all times.
  */
 export const RULE_SETS = {
-    vanilla: { name: 'Vanilla', tip: "Reset to minimal two-player rules (game bodies and buttons; player 1 the Boy, player 2 the Dog from the start; Select hands your character to the AI and back, Start does nothing; the partner steers the menu X opens)" },
-    default: { name: 'Default', tip: 'Reset to recommended convenience rules (as Vanilla today)' },
-    custom: { name: 'Custom', tip: 'Your own setup: pick it to keep every choice as it is; changing anything under Vanilla or Default lands here too' },
+    vanilla: { name: 'Vanilla', line: "The game's own rules." },
+    default: { name: 'Default', line: 'The rules we recommend.' },
+    custom: { name: 'Custom', line: 'Your own setup.' },
 } as const;
 export type RuleSet = keyof typeof RULE_SETS;
 export const RULE_SET_IDS = Object.keys(RULE_SETS) as RuleSet[];
@@ -129,6 +64,8 @@ export interface PartySetup {
     /** SETUP_VERSION when saved. */
     version: number;
     ruleSet: RuleSet;
+    /** The rule set picked last, which Custom is measured against: an edit undone goes back to it, also while Vanilla and Default hold the same rules. */
+    basedOn: Exclude<RuleSet, 'custom'>;
     /** Custom was picked by hand: it stays even while the setup equals Vanilla or Default. */
     customPicked: boolean;
     players: number;
@@ -157,6 +94,29 @@ export interface PartySetup {
 /** What two boys may each have their own of (docs/2p/two-boys.md, "Split per boy"), in the order they were built. */
 export const OWN = ['ring', 'ingredients', 'consumables', 'weapon'] as const;
 export type Own = typeof OWN[number];
+/** Each entry's switch in the tab: its name and what the players get with it on and off. An entry added to `OWN` needs one. */
+export const OWN_TEXT: Readonly<Record<Own, { name: string; on: string; off: string }>> = {
+    ring: {
+        name: 'Alchemy ring',
+        on: 'Each boy picks his own formulas at the alchemist. A formula sits on one ring only.',
+        off: 'Both boys cast from the same ring.',
+    },
+    ingredients: {
+        name: 'Ingredients',
+        on: 'Each boy keeps what he finds and buys, and casts from his own.',
+        off: 'One bag for both: either boy can use it up.',
+    },
+    consumables: {
+        name: 'Items',
+        on: 'Each boy has his own petals, nectar, honey and call beads.',
+        off: 'Both boys use the same petals, nectar, honey and call beads.',
+    },
+    weapon: {
+        name: 'Weapon in hand',
+        on: 'Never the same one, but for the Bone Crusher. The Bazooka is for player 1 only.',
+        off: 'Both boys always hold the same weapon.',
+    },
+};
 
 export const MAX_PLAYERS = 2;
 export const TAB_PLAYERS = 2;
@@ -202,6 +162,7 @@ const emptyDogColors = (): (number[] | null)[] => ACTS.map(() => null);
 const bare = (players: number, second: Member = member('dog', 1)): PartySetup => ({
     version: SETUP_VERSION,
     ruleSet: 'vanilla',
+    basedOn: 'vanilla',
     customPicked: false,
     players,
     members: [{ ...member('boy', 0), buttons: { ...buttonsFor(0), select: SELECT.vanilla } }, second.role === 'dog' && second.buttons.select === 'camera' ? { ...second, buttons: { ...second.buttons, select: SELECT.vanilla } } : second],
@@ -215,7 +176,6 @@ const bare = (players: number, second: Member = member('dog', 1)): PartySetup =>
     dogColors: emptyDogColors(),
     boyOneBody: true,
     own: [],
-
 });
 
 /** The game as it is: one player, the AI plays the partner. Builds the vanilla ROM byte for byte. */
@@ -228,9 +188,11 @@ export const vanillaSetup = (): PartySetup => {
 
 const copy = (s: PartySetup): PartySetup => JSON.parse(JSON.stringify(s)) as PartySetup;
 
-const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySetup => ({
+/** The setup a rule set resets the tab to. */
+export const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySetup => ({
     version: SETUP_VERSION,
     ruleSet: set,
+    basedOn: set,
     customPicked: false,
     players,
     members: [
@@ -247,7 +209,6 @@ const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySet
     boyColors: null,
     dogColors: emptyDogColors(),
     own: [],
-
 });
 
 const signature = (s: PartySetup): string => JSON.stringify({
@@ -270,18 +231,19 @@ const signature = (s: PartySetup): string => JSON.stringify({
     bodyRuns: s.bodyRuns,
     boyColors: s.boyColors,
     dogColors: s.dogColors,
-    own: s.own,
+    // With a Dog it means nothing.
+    own: s.members.every((m) => m.role === 'boy') ? s.own : [],
 });
 
-const VANILLA_SIG = signature(resetForSet('vanilla', TAB_PLAYERS));
-const DEFAULT_SIG = signature(resetForSet('default', TAB_PLAYERS));
+const SET_SIG = { vanilla: signature(resetForSet('vanilla', TAB_PLAYERS)), default: signature(resetForSet('default', TAB_PLAYERS)) };
+/** Vanilla and Default hold the same rules (they do since v0.579.0): the tab says so. */
+export const SETS_ALIKE = SET_SIG.vanilla === SET_SIG.default;
 
-/** Which rule set `s` matches (`vanilla`, `default`, or `custom` if anything was modified). */
+/** Which rule set `s` matches (the one it is based on first), or `custom` if anything was changed. */
 export function ruleSetOf(s: PartySetup): RuleSet {
     const sig = signature(s);
-    if (sig === VANILLA_SIG) return 'vanilla';
-    if (sig === DEFAULT_SIG) return 'default';
-    return 'custom';
+    if (sig === SET_SIG[s.basedOn]) return s.basedOn;
+    return sig === SET_SIG.vanilla ? 'vanilla' : sig === SET_SIG.default ? 'default' : 'custom';
 }
 
 /**
@@ -315,14 +277,17 @@ const party = (set: Exclude<RuleSet, 'custom'>, second?: Member): PartySetup => 
     return base;
 };
 
+/** Two boys share no progress (owner, 2026-12-22): the preset gives the second one everything `OWN` can. */
+const ownAll = (s: PartySetup): PartySetup => ({ ...s, own: [...OWN] });
+
 /** Bodies of the creature preset, by character record: a different creature as the Dog in each act. */
 const CREATURES: FormId[] = ['dog:10', 'char:89', 'char:98', 'char:62', 'char:85'];
 
 /** Who is in the party and what they wear. */
 export const PRESETS = [
-    { id: 'coop', name: 'Boy and Dog', tip: 'The vanilla pair, one player each', sets: RULE_SET_IDS, make: () => party('default') },
-    { id: 'creatures', name: 'Creature Dog', tip: 'The Dog is another creature in every act', sets: RULE_SET_IDS, make: () => party('default', { ...member('dog', 1, [...CREATURES]), buttons: { ...buttonsFor(1), select: SELECT.default } }) },
-    { id: 'boys', name: 'Two boys', tip: "A second boy in the Dog's place", sets: RULE_SET_IDS, make: () => party('default', { ...member('boy', 1), buttons: { ...buttonsFor(1), select: SELECT.default } }) },
+    { id: 'coop', name: 'Boy and Dog', tip: 'The pair of the game: player 1 is the Boy, player 2 the Dog.', sets: RULE_SET_IDS, make: () => party('default') },
+    { id: 'creatures', name: 'Creature Dog', tip: 'The Boy, and a creature in place of the Dog: another one in each act from Act 1 on.', sets: RULE_SET_IDS, make: () => party('default', { ...member('dog', 1, [...CREATURES]), buttons: { ...buttonsFor(1), select: SELECT.default } }) },
+    { id: 'boys', name: 'Two boys', tip: "A second boy in the Dog's place. What the two share is set below, under Two boys.", sets: RULE_SET_IDS, make: () => ownAll(party('default', { ...member('boy', 1), buttons: { ...buttonsFor(1), select: SELECT.default } })) },
 ] as const;
 
 /** The preset a setup's party equals (roles, bodies, ring menus), or null once any of it was changed. */
@@ -376,6 +341,7 @@ export function readSetup(raw: unknown): PartySetup {
     const out: PartySetup = {
         version: SETUP_VERSION,
         ruleSet: 'custom',
+        basedOn: (r.basedOn ?? r.ruleSet) === 'default' ? 'default' : 'vanilla',
         customPicked: r.customPicked === true,
         players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : TAB_PLAYERS,
         rules: {

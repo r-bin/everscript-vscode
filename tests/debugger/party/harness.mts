@@ -85,7 +85,8 @@ export function toGourd(who: number): void {
 }
 
 // ── Setups ──
-export const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
+/** Two boys share everything here (the preset has it all apart); each test names what it wants apart. */
+export const preset = (id: string) => ({ ...PRESETS.find((p: { id: string }) => p.id === id).make(), own: [] });
 /** Two players with this rule for X and for who opens which ring. */
 export function partner(rule: string, rings = 'role') {
     const s = preset('coop');

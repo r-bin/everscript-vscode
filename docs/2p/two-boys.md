@@ -30,7 +30,7 @@ his player chooses (the caster word `$05A7` around the one formula call); his st
 
 The owner asked for each of these on its own toggle: an own weapon in hand (the two boys can and must hold different ones),
 the same known formulas but an own alchemy ring (who opened the menu equips it), an own ingredient bag, own consumables.
-Each is a part of two-players.asm and a setting of the Party tab (*Own*, shown with two boys and two players), off by default (shared, as now).
+Each is a part of two-players.asm and a setting of the Party tab (under *Two boys*, below the master switch *Everything separate*), all on with the *Two boys* card since 2026-12-22 (a stored setup keeps its own).
 Built in this order: alchemy ring (v0.585.0, `OWN_ALCHEMY_RING`), ingredients and consumables (v0.586.0, `OWN_INGREDIENTS`,
 `OWN_CONSUMABLES`: one swap for all three, [two-player-mode.md](two-player-mode.md)), weapon next.
 
@@ -56,7 +56,7 @@ nobody started uses the first boy's.
 
 ## Toward two boys as if the game had always had them (owner, 2026-12-19)
 
-The owner asked for options that make the two boys' games completely separate. Each is its own *Own* toggle, off by default.
+The owner asked for options that make the two boys' games completely separate. Each is its own switch under *Two boys*, on with the card.
 What is left, in order (each needs the one before it only where said):
 
 | Toggle | What becomes per boy | Status |
