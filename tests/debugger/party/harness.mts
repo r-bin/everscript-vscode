@@ -123,7 +123,7 @@ export function toggle(player: number, open: boolean): void {
     assert.strictEqual(word(CTX), open ? 2 * player : 0, `player ${player}'s ring ${open ? 'opens' : 'closes'}`);
 }
 /** Player `player` casts Heal from his ring with two boys: [who took the casting pose (bit 0 the Boy, bit 1 the second), the ring's owner after it, the Boy was healed]. */
-export function castHeal(player: number, setup: object, prepare?: () => void): [number, number, boolean] {
+export function castHeal(player: number, setup: object, prepare?: () => void, each?: () => void): [number, number, boolean] {
     start(setup, 1);
     joined();
     place(BOY, 232, 300); place(DOG, 272, 300); run(60);
@@ -137,7 +137,7 @@ export function castHeal(player: number, setup: object, prepare?: () => void): [
     mine(30, 0);
     for (let i = 0; i < 3; i++) { mine(5, UP); mine(45, 0); }
     let casting = 0;
-    const pose = () => { casting |= (word(BOY + 0x16) & 0x20 ? 1 : 0) | (word(DOG + 0x16) & 0x20 ? 2 : 0); };
+    const pose = () => { each?.(); casting |= (word(BOY + 0x16) & 0x20 ? 1 : 0) | (word(DOG + 0x16) & 0x20 ? 2 : 0); };
     mine(4, MASK.b, pose); mine(25, 0, pose); mine(4, MASK.b, pose); mine(300, 0, pose);
     return [casting, word(RING_OWNER), word(BOY + 0x2a) > 10];
 }

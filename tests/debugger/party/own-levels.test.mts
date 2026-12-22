@@ -32,8 +32,8 @@ poke(HIS + BONE, 0x01fc);
 kill(2, ENEMIES[2]);
 picture('own-levels-2');
 assert.deepStrictEqual(levels(), { ...start, his: 0x0200, first: 0x0104 }, "level 2 for his bone; how far the first boy charges stays");
-/** Held for 700 frames: how far player `player`'s boy charges. */
-const charge = (player: number) => { let most = 0; for (let i = 0; i < 700; i++) { run(1, ...padsOf(player, MASK.b)); most = Math.max(most, word((player === 1 ? BOY : DOG) + 0x2e)); } run(100); return most; };
+/** Held for 700 frames: how far player `player`'s boy charges. The first B may pick up what a flower left. */
+const charge = (player: number) => { for (let i = 0; i < 3; i++) { run(4, ...padsOf(player, MASK.b)); run(80); } let most = 0; for (let i = 0; i < 700; i++) { run(1, ...padsOf(player, MASK.b)); most = Math.max(most, word((player === 1 ? BOY : DOG) + 0x2e)); } run(100); return most; };
 run(200);
 assert.deepStrictEqual([charge(1), charge(2)], [0x0400, 0x0800], 'the first boy charges to level 1, the second to level 2');
 poke(FIRST + SWORD, 0x01fc);

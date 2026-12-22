@@ -74,7 +74,9 @@ async function main(): Promise<void> {
             run(6, 0, MASK.select); run(30);
             assert.strictEqual(word(P2), 0, `${what}: a tap of player 2's Select hands the Dog to the AI`);
             run(6, MASK.select); run(30);
-            assert.deepStrictEqual([word(P2), word(AI1)], [0, 0], `${what}: player 1's Select then switches nothing`);
+            assert.ok(word(P2) === 0 && word(AI1) !== 0, `${what}: player 1's Select then hands the Boy over too`);
+            run(6, MASK.select); run(30);
+            assert.deepStrictEqual([word(P2), word(AI1)], [0, 0], `${what}: and takes him back, the Dog stays the AI's`);
             run(6, 0, MASK.select); run(30);
             assert.strictEqual(word(P2), DOG, `${what}: the next takes it back`);
             boot(rom);

@@ -14,7 +14,7 @@ const BOY = 0x4e89, DOG = 0x4f37;
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
 export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, talker: 0xae4e, slots: 0xb000 } as const;
 /** Two boys: the second boy's own things (struct Second of two-players.asm). */
-export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae64, ring: 0xae66, bag: 0xae6f, formulas: 0xae8e, levels: 0xaf30, worn: 0xaf4a, money: 0xaf50, end: 0xaf5c } as const;
+export const SECOND_RAM = { in: 0xae50, loaded: 0xae58, weapon: 0xae5c, ring: 0xae5e, bag: 0xae67, formulas: 0xae86, levels: 0xaf28, worn: 0xaf42, money: 0xaf48, end: 0xaf54 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -52,7 +52,9 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ea766: 'lda.l RingItem.index,x : tax',
     0x8ea76e: 'bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01',
     0x8ce3cb: 'jsl save_menu_slot_picker_loop',
+    0x8dd432: 'jsl save_menu_sram_slot_checksum_and_validator',
     0x8db4dd: 'jsl save_slot_load',
+    0x919e1d: 'lda.w FORMULA_LEVELS,x : cmp.b $16',
     0x8ea0ea: 'lda.l WRAM+Character.x,x',
     0x8ea0f5: 'lda.l WRAM+Character.y,x',
     0x8e9a13: 'ldx.w WEAPON : cpx.b RING_WEAPON',
@@ -273,8 +275,11 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + "directions. The block carries the slot's checksum word: a slot saved later without him does not match it, and he starts with nothing of his own.",
         hooks: [
             { words: { why: "The save script's call of the slot picker, which writes the game's places into the chosen save slot.", when: 'A save point opens the save menu.',
-                before: 'The one ring, bag and weapon were saved.', after: "The first boy's are saved, whoever started the script; the slot whose checksum changed gets the second boy's block; his things come back afterwards." },
+                before: 'The one ring, bag and weapon were saved.', after: "The first boy's are saved, whoever started the script; his things come back afterwards." },
               sites: [[0x8ce3cb, jsl(0x8dd303), 'save_first', jsl, OWN_ANY]] },
+            { words: { why: 'The one call in the slot picker that writes a slot into battery RAM.', when: 'A slot is saved.',
+                before: 'Only the slot was written.', after: "The second boy's block is written right after it, so switching off on the save screen loses nothing." },
+              sites: [[0x8dd432, jsl(0x8db1d2), 'save_second', jsl, OWN_ANY]] },
             { words: { why: "The load path's one call of the routine that copies the chosen slot into WRAM; the session start runs after it.", when: 'A save is loaded from the title menu (after a game over too: the game starts over at the logo).',
                 before: 'Only the one ring, bag and weapon came back.', after: "Then the second boy's block, if it belongs to that save, gives him his weapon, ring and bag; the session start keeps them." },
               sites: [[0x8db4dd, jsl(0x8db4fa), 'second_load', jsl, OWN_ANY]] },
@@ -322,6 +327,16 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: "The weapons ring's choice, before it asks for the Bazooka's ammunition or the weapon (WEAPON_REQUEST).", when: 'A weapon is chosen in the weapons ring.',
                 before: 'The Boy took it.', after: "The other boy's weapon (but the bone) closes the ring with nothing changed, as the weapon in hand does; the second boy's player's choice becomes his weapon and the ring closes (his Bazooka is refused, the ring stays open); the first boy's goes on as in the game." },
               sites: [[0x8e91d0, [0xc9, 0x1a, 0x00, 0xd0, 0x13], 'ring_pick', (c) => [...jml(c), 0xea], 'OWN_WEAPON']] },
+        ],
+    },
+    {
+        title: "A formula runs at its caster's level",
+        why: "A formula's power is settled in its caster's ring, but its script asks for the level again while it runs on the field (Heal, Cure and Revive have a "
+            + "part for every level). There the game's places hold the first boy's levels.",
+        hooks: [
+            { words: { why: "The effect scripts' branch on a formula's level.", when: 'A formula with parts per level runs.',
+                before: 'It asked for the one level.', after: "It asks for the level of the boy who cast it." },
+              sites: [[0x919e1d, [0xbd, 0x98, 0x2f, 0xc5, 0x16], 'effect_level', (c) => [...jsl(c), 0xea], 'OWN_FORMULA_LEVELS']] },
         ],
     },
     {
@@ -545,7 +560,8 @@ const LIMITS: readonly Told[] = [
     'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone of acts 3 and 4 (act 2 and the pyramid are played; the other player has nothing to play there).',
     "`camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
     'The players are not saved: a new or a loaded game starts with both playing.',
-    [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7800-$7FFF); a save whose checksum comes out as the slot's old one is missed (1 in 65,536). Played: both save, power off, load, a game over, a new game after it, the vanilla game loading and saving the same battery RAM, a damaged block."],
+    [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7800-$7FFF), written with it. Played: both save, power off, load, a game over, a new game after it, the vanilla game loading and saving the same battery RAM, a damaged block."],
+    [['OWN_FORMULA_LEVELS'], "Regrowth and Slow Burn work on as a status of whoever they hit, which does not say who cast them: how fast they heal or burn follows the first boy's level."],
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
     "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
     [['CAMERA_BETWEEN'], "Not played with !CAMERA_BETWEEN: rides, bosses, rooms whose scripts change the camera's window."],
@@ -553,6 +569,7 @@ const LIMITS: readonly Told[] = [
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT: the pyramid's floors) runs for either player's Select while one character is on another floor or stopped, as in the game; while both walk free, Select is the AI button.",
     "With all 20 script slots taken the next script is written past the last one, over the formulas' progress and levels, as in the game (a glitch, kept). Never seen full in play.",
+    [['OWN_FORMULA_LEVELS'], "In a turn of a script the second boy's player started, that glitch writes over his formulas' levels instead."],
     "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons.",
 ];
 /** The part that reads each rule table: the table goes in with it. */

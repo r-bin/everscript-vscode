@@ -57,6 +57,16 @@ run(30, LEFT);
 assert.ok(x(BOY) < boyAt, 'pad 1 walks the Boy');
 run(5, 0, MASK.select); run(60);
 assert.deepStrictEqual([word(P2), word(AI1)], [DOG, 0], 'and player 2 takes the Dog back');
+// However long Select is held, it counts once, also while the AI has player 2's (held an even number of frames it used to undo itself).
+run(5, 0, MASK.select); run(60);
+assert.strictEqual(word(P2), 0, "player 2's Dog is the AI's");
+for (const frames of [2, 3, 6, 9]) {
+    const was = word(AI1);
+    run(frames, MASK.select); run(60);
+    assert.strictEqual(word(AI1), 1 - was, `Select held ${frames} frames changes hands once`);
+}
+run(5, 0, MASK.select); run(60);
+assert.deepStrictEqual([word(P2), word(AI1)], [DOG, 0], 'both play again');
 console.log('  ✓ two players: the Vanilla rule set');
 
 // A scene that leaves a character out (PARTY_UNAVAILABLE $2261: bit 1 the Boy, bit 0 the Dog; Ivor's maze, the

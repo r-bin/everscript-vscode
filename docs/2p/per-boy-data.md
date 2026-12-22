@@ -22,13 +22,17 @@ else is the *field* (first boy's data) and needs a hook.
 | Armour owned `$231D`-`$2344` (a byte each) | Everything (rings, shops) | None |
 | `MONEY` `$0AC6` (12 bytes) | Rings, shops, his scripts | A kill's money |
 
-### Alchemy: no hook
+### Alchemy: one hook
 
 - **A spell's power is computed at the cast, inside the ring**, not when it lands. The cast routines (`jsr ($A777,x)`,
   `$8E:A76B`) call `calc_spell_power_and_cast` `$91:CCD8` before `ring_close`; it stores the power in the effect slot
   (`sta $002A,y`, `$91:CD41`) and falls into the experience, level-up and ingredient payment (`$91:CD44`-`$CE2A`). So the
   caster's level, progress and bag are the ones swapped in. plan.md §3 C said otherwise.
-- The only other readers of `FORMULA_LEVELS`: the status page (`$8D:C75D`, a ring item) and
+- **The effect scripts ask for the level again on the field**: op `$4A` (`$91:9DFA`, reads at `$91:9E1D`; 112 uses, in Heal, Cure, Revive
+  and others, a part per level). Hooked: `effect_level` takes the level of `EFFECT_CASTER`.
+- Regrowth (`$91:B193`) and Slow Burn (`$91:B3B1`) read their level while they run as a status of the target. The status does not keep
+  its caster, so both follow the first boy's level: a stated limit.
+- The other readers of `FORMULA_LEVELS`: the status page (`$8D:C75D`, a ring item) and
   `alchemy_buff_stat_scalar_read_from_rom` `$91:ADD0` (an item takes its strength from the best *known* formula of its
   kind; reached from item use in the ring).
 - `ALCHEMY_KNOWN` readers: script flag ops and operands (they are script variables `$2258`+), `$8D:BF33` (alchemist's

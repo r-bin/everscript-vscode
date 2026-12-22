@@ -82,8 +82,8 @@ for (let i = 0; i < 40 && !known(); i++) press(1, MASK.b, 75);
 assert.ok(known(), 'the scene teaches Hard Ball');
 run(100); leave(2);
 assert.ok(!holds(ALCHEMY_RING) && !holds(SECOND_RING), 'the selection was shut without choosing');
-// He walks about, so a wide box: nobody else is in it.
-const ball = Array.from({ length: 24 }, (_, i) => 0x3de5 + 0xae * i).find((e) => word(e + 0x1c) > 160 && word(e + 0x1a) > 850 && word(e + 0x1a) < 960)!;
+// He walks about; nobody else is in the room.
+const ball = Array.from({ length: 24 }, (_, i) => 0x3de5 + 0xae * i).find((e) => word(e + 0x1c) > 160 && word(e + 0x1a) > 780)!;
 assert.ok(ball, 'the teacher stands there');
 teacher = { who: ball, at: [912, 216], talker: [912, 240], other: [880, 250] };
 /** `player` talks to him and says yes to the selection, presses B in it (its cursor on Hard Ball), and leaves. */
@@ -115,3 +115,18 @@ castHeal(1, levels, () => { before = heal(); });
 assert.ok(word(PROGRESS + HEAL) > before[0], "player 1's Heal brings the first boy's on");
 assert.deepStrictEqual(heal().slice(2), before.slice(2), "and not the second boy's");
 console.log('  ✓ two boys: each levels the formulas by his own casts');
+
+// Heal's effect script has a part per level and asks for the level while it runs on the field: the caster's, not always the first boy's.
+const SLOT = 0x7e3364, SCRIPT_AT = 0x14, CASTER = 0x28;
+/** The places in Heal's script that player `player`'s cast comes through, with that level word for each boy. */
+const pathOf = (player: number, first: number, second: number): number[] => {
+    const at = new Set<number>(), who = player === 1 ? BOY : DOG;
+    castHeal(player, levels, () => { poke(PROGRESS + LEVELS + HEAL, first); poke(HIS + LEVELS + HEAL, second); },
+        () => { if (word(SLOT + CASTER) === who) at.add(word(SLOT + SCRIPT_AT)); });
+    return [...at];
+};
+const low = pathOf(1, 0, 0), high = pathOf(1, 4, 0);
+assert.ok(low.length > 3 && high.length > 3, 'the effect is followed');
+assert.notDeepStrictEqual(high, low, 'a higher level takes another part of the script');
+assert.deepStrictEqual([pathOf(1, 0, 4), pathOf(2, 4, 0), pathOf(2, 0, 4)], [low, low, high], "each boy's Heal runs at his own level");
+console.log("  ✓ two boys: a formula's script runs at its caster's level");

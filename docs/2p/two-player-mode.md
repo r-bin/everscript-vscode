@@ -133,7 +133,7 @@ Checked in `party/camera` (Boy and Dog, two boys: middle, far apart four ways, h
 the raptors' scene, never faster than vanilla's Select) and once in MesenCE (apart, far, handed over: the same screen places). Held, left
 out and dead were set by hand. Not played: rides, bosses, rooms whose scripts change the window.
 
-**A character a scene left out never has the camera** (v0.582.0, owner: "camera can never be with an inactive player"). Ivor's Dog maze and the pyramid set `PARTY_UNAVAILABLE` (`$2261`: bit 0 the Dog, bit 1 the Boy, the bits the HUD drops a box on). Every leader change goes through `make_leader`, which now refuses an away character, so *Camera: Boy*, the AI buttons and the camera button cannot pick one; `camera_target` falls back to the leader when player 1's is away; and on each field frame `leader_present` hands the camera to the other character when the leader is away (unless a scene holds one). An AI button whose own character is away does nothing (in the pyramid it brings that character's floor), and an away character sets off no step-on box where it was left. All of this is off while nobody joined (one pad: the game's own rules). With only the Dog in, player 2 plays it and pad 1 has nothing to steer; with player 2's Dog handed to the AI, pad 1 steers it, as with one player. With only the Boy in, a Boy handed to the AI comes back to player 1 the moment he leads (`p1_ai_tick`). Checked in `party/control` by setting the bits by hand; the real scenes (the Ivor kitchen hole, the pyramid's split rooms) are not played yet.
+**A character a scene left out never has the camera** (v0.582.0, owner: "camera can never be with an inactive player"). Ivor's Dog maze and the pyramid set `PARTY_UNAVAILABLE` (`$2261`: bit 0 the Dog, bit 1 the Boy, the bits the HUD drops a box on). Every leader change goes through `make_leader`, which now refuses an away character, so *Camera: Boy*, the AI buttons and the camera button cannot pick one; `camera_target` falls back to the leader when player 1's is away; and on each field frame `leader_present` hands the camera to the other character when the leader is away (unless a scene holds one). An AI button whose own character is away does nothing (in the pyramid it brings that character's floor), and an away character sets off no step-on box where it was left. All of this is off while nobody joined (one pad: the game's own rules). With only the Dog in, player 2 plays it and pad 1 has nothing to steer; with player 2's Dog handed to the AI, pad 1 steers it, as with one player. With only the Boy in, a Boy handed to the AI comes back to player 1 the moment he leads (`party_tick`). Checked in `party/control` by setting the bits by hand; the real scenes (the Ivor kitchen hole, the pyramid's split rooms) are not played yet.
 
 ### Who is active
 
@@ -363,7 +363,9 @@ script's turn: steered by the script's player (`OWN_SCRIPTS`) and, with two boys
 |---|---|---|---|
 | `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `ring_close` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring and bag | The steering boy's in before the ring builds its items; what was there before (`Second.was_ring`) back after |
 | `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One ring and bag | A script the second boy's player started has his things during its turn; the first boy's after every turn |
-| `$8C:E3CB` (`save_first`, any Own toggle) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs; the slot whose checksum changed gets his `SecondSave` block; then back to what was there |
+| `$8C:E3CB` (`save_first`, any Own toggle) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs; then back to what was there |
+| `$8D:D432` (`save_second`, any Own toggle) | The picker writes the slot (`jsl save_menu_sram_slot_checksum_and_validator`, its one call) | Only the slot | Then his `SecondSave` block, at once: the power may go off while the save screen is still up |
+| `$91:9E1D` (`effect_level`, `OWN_FORMULA_LEVELS`) | A formula's effect script asks for the formula's level (op `$4A`; Heal, Cure, Revive and others have a part per level) | The one level | The level of the boy in the effect's `EFFECT_CASTER` |
 | `$8D:B4DD` (`second_load`, any Own toggle) | The load path (`$8D:B492`) loads the chosen slot (`jsl save_slot_load`, its one call) | One ring, bag and weapon loaded | Then his block, if it belongs to that save, into `Second`; the session start keeps it (`Second.loaded`) |
 | `$8D:BCAD` (`alchemy_put`, `OWN_ALCHEMY_RING`) | The alchemist's menu (`alchemy_menu_selection_loop`, opcode `$63`) puts a chosen formula on the ring: `jsl $91:CC90` (first empty slot from the last one down; carry set: full). B on a formula already on the ring takes it off (`$91:CCAB`) | Onto the one ring | Onto the starter's ring, unless it is on the other boy's (`Second.ring`): then carry set, as a full ring, and nothing changes |
 
@@ -483,16 +485,15 @@ A vanilla slot is `$331` bytes at `$30:6002`, `$6333`, `$6664`, `$6995` (`SAVE_S
 go into a block per slot at `SECOND_SAVE_SRAM` (`$30:7800` + slot·`$200`): magic `$4332`, the slot's checksum word as written, a sum
 of its words, then the things. Blocks of the older layout (`$30:7F00`, magic `$4232`) are not read: such a save gives him a new game's things. The vanilla slot is never changed, so saves load in both directions.
 
-- **Which slot was written.** The picker tells no one, and the player may leave it without saving. `save_in` notes the four slots'
-  checksum words, `save_second` writes the block of the one that changed. Missed: a save whose checksum equals the slot's old one
-  (1 in 65,536, and the play time is in it).
+- **When.** Right after the slot itself, inside the picker (`save_second`, `$8D:D432`). Until v0.606 it was written when the picker
+  closed: switched off on the save screen, the slot was new and his block old, so he came back with nothing.
 - **Load.** `save_slot_load` (`$8D:B4FA`) is called once, from the load path; the session start (`$80:8C74`) runs after it, a new
   game's (`$80:B3A0`) does not. `second_restore` takes the block only if magic, slot checksum and sum match: a slot saved later by a
   ROM without him, or damaged, gives him nothing of his own, as a new game.
-- Measured (party-rom, on the interpreter with the picker and loader stubbed): the changed slot gets the block, the others not; a
+- Measured (party-rom, on the interpreter with the picker and loader stubbed): the written slot gets the block, the others not; a
   load gives back ring, bag and weapon, the session start keeps them, a session start without a load clears them; a slot without
   a block, a changed slot and a damaged block give nothing.
-- Played (`party/own-save`, our snes9x core): Horace's save by either player into two slots, power off, a load of each from the title
+- Played (`party/own-save`, our snes9x core): Horace's save by either player into two slots, power off (once with the save screen still up), a load of each from the title
   screen; a game over (it starts the game over at the logo, so the load path or a new game follows) with a load and with a new game;
   the save in the vanilla game (the Dog is bare there), saved there and loaded here again; a damaged block. His defence is rebuilt with a load.
 

@@ -420,15 +420,17 @@ function asarSkip(): string | false {
 }
 
 test("two boys: the second boy's things are saved beside the save slot and come back with a load, only with that save", { skip }, () => {
-    // On the interpreter. The slot picker and the slot loader are stubbed: the picker "saves" slot 1 by changing its checksum
-    // word, the loader does nothing (the vanilla slot is the game's). Second: struct in two-players.asm.
+    // On the interpreter. The slot picker, the routine it writes a slot with and the slot loader are stubbed: the picker
+    // takes slot 1 and makes that one call, which changes the slot's checksum word; the loader does nothing (the vanilla slot is the game's). Second: struct in two-players.asm.
     const { SnesBus } = require('../../dist/platform/snes/snes-bus');
     const { Cpu65816 } = require('../../dist/platform/snes/cpu65816');
     const own = { ...preset('boys'), own: ['ring', 'ingredients', 'consumables', 'weapon'] };
     const built: Uint8Array = Uint8Array.from(buildPartyRom(rom, own, 1, ASM).rom);
     const stub = (bus: number, bytes: number[]) => bytes.forEach((b, i) => { built[(bus & 0x3fffff) + i] = b; });
-    // picker: lda #$1234 : sta.l $306333 (slot 1's checksum) : lda #2 : sta ACTIVE_SAVE_SLOT (slot 1) : rtl
-    stub(0x8dd303, [0xa9, 0x34, 0x12, 0x8f, 0x33, 0x63, 0x30, 0xa9, 0x02, 0x00, 0x8d, 0x3b, 0x0b, 0x6b]);
+    // picker: lda #2 : sta ACTIVE_SAVE_SLOT (slot 1) : its call at $8D:D432, as hooked : rtl
+    stub(0x8dd303, [0xa9, 0x02, 0x00, 0x8d, 0x3b, 0x0b, ...built.subarray(0x0dd432, 0x0dd436), 0x6b]);
+    // that call: lda #$1234 : sta.l $306333 (slot 1's checksum) : rtl
+    stub(0x8db1d2, [0xa9, 0x34, 0x12, 0x8f, 0x33, 0x63, 0x30, 0x6b]);
     stub(0x8db4fa, [0x6b]);                                             // save_slot_load: rtl
     stub(0x809685, [0x6b]);                                             // init_entity_pool (session_start's tail): rtl
     const bus = new SnesBus(built);
@@ -457,7 +459,7 @@ test("two boys: the second boy's things are saved beside the save slot and come 
     assert.deepStrictEqual([saved.x, saved.y], [0x55, 0x66], 'save_first keeps X and Y');
     const s16 = (o: number) => bus.sram[BLOCK + o] | bus.sram[BLOCK + o + 1] << 8;
     assert.deepStrictEqual([s16(0), s16(2), Array.from(bus.sram.subarray(BLOCK + 6, BLOCK + 6 + theirs.length))], [0x4332, 0x1234, theirs], "slot 1's block: magic, the slot's new checksum, his things");
-    assert.ok([0, 2, 3].every((s) => bus.sram.subarray(BLOCKS + 512 * s, BLOCKS + 512 * (s + 1)).every((b: number) => b === 0)), "the other slots' blocks are untouched (their checksums did not change)");
+    assert.ok([0, 2, 3].every((s) => bus.sram.subarray(BLOCKS + 512 * s, BLOCKS + 512 * (s + 1)).every((b: number) => b === 0)), "the other slots' blocks are untouched");
     assert.ok(bus.sram.subarray(0xcc6, BLOCKS).every((b: number) => b === 0), 'nor anything between the slots and the blocks');
 
     const load = (slot: number) => {

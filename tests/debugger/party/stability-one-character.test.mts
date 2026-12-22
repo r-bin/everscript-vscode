@@ -60,6 +60,7 @@ for (const [name, rom, two] of roms) {
         assert.strictEqual(acting(), 2, `${name}: player 1 opens his ring`);
         run(6, MASK.y); run(80);
     }
+    wait(200);                                              // a hit may have caught him meanwhile
     assert.ok(moved(BOY, () => run(40, RIGHT)), `${name}: the Boy goes on`);
     console.log(`  ✓ ${name}: the Boy alone`);
 

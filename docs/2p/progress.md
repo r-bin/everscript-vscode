@@ -4,6 +4,22 @@
 [two-player-mode.md](two-player-mode.md). Items 1-16 and 20 below are mandatory (owner, 2026-12-22); how each is solved, proven and in which
 order: [plan.md](plan.md). A box is ticked only when a test played it; its name goes next to it.
 
+## For the owner's test (v0.608.0)
+
+Nobody has played, by hand or by a test:
+
+- Two boys: selling (a piece the other boy wears above all), shops and alchemists other than Horace and Hard Ball's teacher, the level-up text.
+- Bosses, rides (Windwalker), the one-character scenes of acts 3 and 4, the pyramid's bottom floor and its paired switches.
+- Inns, desert spin, skeleton boat, the space-station question, signs read by player 2, the talks of act 3.
+- The camera between both characters in rooms whose scripts change the camera's window.
+- A whole playthrough.
+
+Known limits: Regrowth and Slow Burn work at the first boy's level whoever cast them (a status does not keep its caster; v0.608.0). Two-boys saves
+of v0.603-v0.606 keep the first boy, the second starts with a new game's things.
+
+Left over from the export's review (readability, nothing a player sees): names for the resume points, one macro for the Dog's Boy-like
+form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `ONE_AT_A_TIME`), four constants to `evermore.asm`.
+
 ## Proven
 
 | Finding | How |
@@ -45,7 +61,10 @@ completeness, then looks, then optional work and research.
    Measured (MesenCE, 600 frames, both walking): the acts' start rooms run almost no scripts and lose no field tick; with 19 scripts a turn's
    two hooks take 1,420 master clocks (vanilla's instructions there: 108) and 572 of 600 field ticks are left. Idea, not built: skip `set_ctx` and
    `latch_load` for a script of nobody; the only game code in a turn that still reads `STEP_BOX` is `$8C:D2A9`, which could load it itself.
+   Everything apart for two boys (same measurement, both walking and striking): 600 of 600 field ticks in the start rooms of Acts 1-4 and in the
+   jungle room `$41` with ten flowers; with 19 scripts 541 (Boy and Dog 563, vanilla 600).
 6b. [ ] **1P and 2P feel the same**: the matrix of [plan.md](plan.md) §5, against vanilla, pictures included.
+   The owner plays the next version first (2026-12-22); no agent plays the whole matrix.
 
 ### 2. Two boys: correct data and screens that work
 
@@ -75,7 +94,7 @@ completeness, then looks, then optional work and research.
 
 15. [x] **HUD portrait.** The second boy's HP box shows the Boy's face in his colours, in Acts 1 to 4 (`party/screens`).
 16. [x] **Action screen.** The bottom row is a boy's: *Defensive … Aggressive* and his marker, the same picture as the top row
-    (`party/screens`). Its levels still grey out by `DOG_ATTACK_LEVEL` (item 11).
+    (`party/screens`). Each row's levels go by its own boy's weapon (`action_open`).
 
 ### 5. A creature as the Dog, and the tab
 

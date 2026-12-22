@@ -233,7 +233,6 @@ struct Second SECOND_BOY_RAM
     .was_ring: skip 2       ; Second.in before an opening ring put in its steering boy's (second_ring_in)
     .was_menu: skip 2       ; Second.in before the save put in the first boy's (save_first)
     .left: skip 2           ; second_swap: the bytes of the row left to swap
-    .sums: skip 8           ; each save slot's checksum word as the save menu opened (save_in): the picked slot's changed: it was written
     .loaded: skip 2         ; not 0: second_load just took his things from the save loaded; the session start keeps them
     .kept: skip 2           ; the game's word a menu screen shows the second boy's in place of: WEAPON (skill_open), DOG_ATTACK_LEVEL (action_open)
     .things:                ; from here to .end: what is his, and what a save keeps (SecondSave)
@@ -1657,6 +1656,29 @@ spell_hit:
 endif
 endif
 
+if !OWN_FORMULA_LEVELS
+; A formula's power is settled at the cast, in its caster's ring, but its own script asks for the level again while it runs on the field,
+; to choose how it looks and what it does (Heal, Cure, Revive...): there the game's places hold the first boy's.
+; Replaces `lda.w FORMULA_LEVELS,x : cmp.b EFFECT_LEVEL_LOW` in alchemy_formula_branch_if_variable_in_range ($91:9E1D): X = 2·formula,
+; Y = the effect's slot; returns the flags of the comparison. DB=7E; keeps X and Y.
+effect_level:
+    lda.w EFFECT_CASTER,y
+    eor.w #DOG
+    beq level_of
+    lda.w #1
+level_of:                   ; 0: the second boy cast it, 1: anyone else
+    eor.w Second.in
+    beq level_in_second
+    lda.w FORMULA_LEVELS,x
+    bra level_known
+level_in_second:            ; the caster's are not in the game's places
+    lda.w Second.formulas+FORMULA_LEVELS-FORMULA_PROGRESS,x
+level_known:
+    cmp.b EFFECT_LEVEL_LOW
+    rtl
+EFFECT_LEVEL_LOW = $16      ; the lowest level the script's branch is for
+endif
+
 if !OWN_ARMOUR
 ; Each boy wears his own body, helmet and arm guard (Second.worn, as WORN_CHEST..WORN_GLOVE); the pieces owned are shared, and
 ; each is worn by one boy: both wear the same kind only with two of it. The game rebuilds both characters' defence whenever
@@ -2353,39 +2375,35 @@ endif
 
 if !OWN_THINGS
 ; Replaces `jsl save_menu_slot_picker_loop` in the save script's opcode ($8C, $8C:E3CB). The picker writes the game's places
-; into the save slot the player picks, so they hold the first boy's things while it runs, whoever started the script; his
-; own come back after it. The second boy's go into the slot's SecondSave block. The picker leaves its slot in ACTIVE_SAVE_SLOT
-; but tells no one whether it wrote it (the player may leave), so each slot's checksum word is noted before; if the picked
-; slot's changed, it was written. (A save whose checksum comes out as the slot's old one is missed: 1 in 65,536, and the
-; play time is part of it.) Part of the Own switches, no switch of its own. Any widths and DB; keeps A, X, Y, DB and the flags.
+; into the save slot the player picks, so they hold the first boy's things while it runs, whoever started the script; his own
+; come back after it. Part of the Own switches, no switch of its own. Any widths and DB; keeps A, X, Y, DB and the flags.
 save_first:
     %call_keeping_regs(save_in)
     jsl save_menu_slot_picker_loop
-    %call_keeping_regs(save_second)
+    %call_keeping_regs(save_out)
     rtl
 save_in:
-    ldx.w #6
-save_note:
-    jsr slot_sum
-    sta.w Second.sums,x
-    dex
-    dex
-    bpl save_note
     lda.w Second.in
     sta.w Second.was_menu
     lda.w #0
     jmp second_put
-save_second:              ; also keeps Y (the blocks' loops use it)
+save_out:
+    lda.w Second.was_menu
+    jmp second_put
+
+; Replaces the picker's one call that writes a save slot ($8D:D432). The slot's SecondSave block is written right after it, not
+; when the picker closes: the players may switch off while "saved" is still on the screen. Any widths and DB, as save_first.
+save_second:
+    jsl save_menu_sram_slot_checksum_and_validator
+    %call_keeping_regs(second_block_save)
+    rtl
+second_block_save:        ; also keeps Y (the block's loops use it)
     phy
     ldx.w ACTIVE_SAVE_SLOT
     jsr slot_sum
-    cmp.w Second.sums,x
-    beq save_nothing        ; the picked slot was not written
     jsr second_block_write
-save_nothing:
     ply
-    lda.w Second.was_menu
-    jmp second_put
+    rts
 
 ; A = the checksum word of save slot X (slot·2) as it is in battery RAM. Keeps X. DB=7E.
 slot_sum:
@@ -2397,7 +2415,7 @@ slot_sum:
     rts
 
 ; Writes the second boy's things into the SecondSave block of slot X (slot·2), whose checksum word is A. Keeps X. DB=7E.
-; Called after the picker, before his things go back into the game's places: Second holds his own then.
+; Called inside the picker (save_first put the first boy's things in the game's places): Second holds his own.
 second_block_write:
     phx
     pha
@@ -2893,6 +2911,8 @@ camera_two:
     jsr take_camera
 endif
 field_pads_done:
+    lda.w Two.p2
+    beq pads_select         ; the AI has player 2's: the game's words are pad 1 already, and Two.held1 is an old note of it
     inc.w Two.busy
     jsr load_ctx
     dec.w Two.busy
@@ -3329,7 +3349,7 @@ endif
 
 ; The camera is never with a character a scene left out: a leader that is away gives it to the other one, if that one
 ; is in and no scene holds a character (make_leader). Whoever has the other one plays it, as ever; player 1's handed to
-; the AI stays the AI's when it leads (p1_ai_tick). A safety net: the scenes' own swaps (opcode $98) do it first, this catches
+; the AI stays the AI's when it leads (party_tick). A safety net: the scenes' own swaps (opcode $98) do it first, this catches
 ; what they leave (the game would swap back to the Boy at once: Camera: Boy, a load). Not with nobody joined. DB=7E.
 leader_present:
     lda.w Two.p2        ; nobody joined (one pad): the game's choice

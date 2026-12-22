@@ -22,6 +22,7 @@ const NOTHING = { ring: Array(9).fill(0xff), ingredients: Array(22).fill(0), con
 
 // ── What the players press ──
 const press = (player: number, pad: number, wait = 100) => { run(5, ...padsOf(player || 1, pad)); run(wait); };
+let onScreen = battery(); // the battery RAM while the save screen is still up
 /** Horace offers the selection, his shop, then a save: `player` says no, no, yes, takes the slot `down` below the cursor, and leaves. */
 const save = (player: number, down = 0, shot = '') => { // player 0: the one player of the vanilla game
     const horace = Array.from({ length: 24 }, (_, i) => 0x3de5 + 0xae * i).find((e) => e !== BOY && e !== DOG && word(e + 0x1a) > 100 && word(e + 0x1a) < 200 && word(e + 0x1c) < 170 && word(e + 0x1c) > 0)!;
@@ -35,6 +36,7 @@ const save = (player: number, down = 0, shot = '') => { // player 0: the one pla
     press(player, MASK.b);
     if (!battery().some((v, i) => v !== before[i])) press(player, MASK.b); // a used slot: over it? Yes
     assert.ok(battery().some((v, i) => v !== before[i]), `player ${player} saves`);
+    onScreen = battery();
     if (shot) picture(shot);
     for (let i = 0; i < 8 && word(SCRIPT_BUSY); i++) press(player, MASK.y);
     run(120);
@@ -85,6 +87,8 @@ const sram = battery(), cartridge = romOf(TWO_BOYS);
 powerOn(cartridge, sram); load(0, 'own-save-title');
 assert.deepStrictEqual([both(), defences()], [late, dressed], 'switched off and on, the second slot: each boy has his own, and is dressed in it');
 joined();
+powerOn(cartridge, onScreen); load();
+assert.deepStrictEqual(both(), late, 'switched off while the save screen was still up: the same');
 powerOn(cartridge, sram); load(1);
 assert.deepStrictEqual(both(), early, 'the first slot has what they had then');
 console.log('  ✓ two boys: both save, switch off and load: each has his own back');
