@@ -126,10 +126,24 @@ off, so *Weapon* cannot be reached.
 - **Changed settings are marked** against the rule set, with a reset per group.
 - Dark, light, narrow and no-ROM states looked at as pictures; `ui-kit` tokens only.
 
+**The two rule sets (owner, 2026-12-22):**
+
+- **Vanilla** is as close to the game as two players allow. Picking it always gives Boy and Dog, whoever was played before.
+- **Default** is the way we recommend to play: Vanilla plus comfort. First of all the camera tries to stay between the two characters
+  (package H). It keeps who you play (our reading: the owner only fixed that for Vanilla). Every comfort is a setting of its own.
+
 ### G. Patch quality
 
 After every package: export (Vanilla and Two boys with everything), a fresh `asar-reviewer`, fix, repeat. Names and generic
 macros move into the includes. The source is over 2,500 lines: every package removes what it makes unnecessary.
+
+### H. Default: comfort, the camera between the two first
+
+*Camera: Between both* aims at the middle of the two characters while both are played, as a third choice beside *Boy* and *Auto*. A
+character the AI plays, or a scene left out, does not pull it. Too far apart for one screen: player 1's stays in view. No jump when a
+player joins, hands over or comes back; scenes and a room's edges keep the game's camera. The engine's second camera character is no
+group camera (measured, [features.md](features.md), "Camera"). Vanilla's export must not grow by a byte. What else belongs in Default is listed from the
+settings that exist, each with what it changes, and the owner chooses.
 
 ## 4. Order
 
@@ -161,4 +175,4 @@ Every cell ends as **pass** (with the test's name), **differs** (with what), or 
 
 ## 6. Not in this plan
 
-Players 3 and 4, enemy HP scaling, the group camera, the Bazooka for the second boy (progress items 17–19, 21). They stay optional.
+Players 3 and 4, enemy HP scaling, the Bazooka for the second boy (progress items 17–19, 21; the group camera is package H since 2026-12-22). They stay optional.
