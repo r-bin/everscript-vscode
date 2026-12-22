@@ -344,37 +344,8 @@ test("pink Raptor on P1: custom Boy body + 15-color palette in $90:AD0B without 
     assert.deepStrictEqual(gotSecondBoy, vanillaBoy, 'Second Boy keeps vanilla Boy colors');
 });
 
-test('every combination of the two-player parts and switches assembles, and a part left out leaves nothing behind', () => {
-    const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
-    const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
-    const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
-    const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_ALCHEMY_RING: 'second_ring_byte', OWN_INGREDIENTS: 'BAG_FROM = INGREDIENTS', OWN_CONSUMABLES: 'BAG_TO = CONSUMABLES\\+CONSUMABLE_COUNT', SECOND_BOY_RING: 'ring_anchor', OWN_WEAPON: 'ring_pick' };
-    const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
-    // What two-players.asm asserts: a switch some other one needs.
-    const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
-        && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('OWN_RINGS'))
-        && ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'SECOND_BOY_RING', 'OWN_WEAPON'].every((p) => !on.has(p) || on.has('OWN_RINGS'))
-        && (!on.has('OWN_WEAPON') || on.has('SECOND_BOY_WEAPON'));
-    // The two bag parts and the own weapon ride on three of the others' bits (2^17 builds would take minutes): every pair of them still meets every other part.
-    const riders = ['OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON'];
-    const parts: string[] = PARTS.filter((p: string) => !riders.includes(p)), bit = (m: number, i: number) => (m >> i) & 1;
-    const bags = (m: number) => riders.filter((_, k) => bit(m, k) ^ bit(m, parts.length - 1 - k));
-    const build = (on: Set<string>) => {
-        const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>(ASM.shared);
-        tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
-        assembleSource('two-players.asm', text, 0x819d00, symbols, ASM.game, ASM.library);
-        return text;
-    };
-    for (let m = 0; m < 1 << parts.length; m++) {
-        const on = new Set<string>([...core, ...parts.filter((_: string, i: number) => m & (1 << i)), ...bags(m)]);
-        if (!valid(on)) continue;
-        const text = build(on);
-        for (const [part, name] of Object.entries(mark)) if (!on.has(part)) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `${name} without ${part}`);
-    }
-    for (let m = 0; m < 1 << core.length; m++) {
-        const on = new Set<string>([...core.filter((_, i) => m & (1 << i)), ...PARTS]);
-        if (valid(on)) build(on);
-    }
+test('a source keeps the blocks of the switches a build has; the export writes them as switches', () => {
+    const { selectBlocks } = require('../../dist/games/evermore/party-tab/model/patch');
     // The export keeps a switch the build has, by only the names it has; a block of none goes, its else stays.
     const src = 'if !A || !B\nnop\nelse\nclc\nendif\nif !B\nsec\nelse\nrts\nendif';
     assert.strictEqual(selectBlocks(src, new Set(['A']), true), 'if !A\nnop\nelse\nclc\nendif\nrts');

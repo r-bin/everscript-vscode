@@ -82,6 +82,7 @@
  ],
  "rom": [
   "tests/memory/party-rom.test.mts",
+  "tests/memory/party-combinations.test.mts",
   "tests/script-vm/rom.test.js",
   "tests/script-model/rom.test.js",
   "tests/door-randomizer/door-randomizer-rom.test.mts",
