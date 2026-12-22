@@ -45,7 +45,7 @@ higan (2020 nightly) is superseded by ares; bsnes is ares' lineage and unused.
   and the recomp an empty save folder (`SOE_COMPARE_SAVE_ROOT`): both cleared. Found 2026-10-31: the
   SRAM checksum's flags parted the attract replay at NMI keys 320-321.
 
-The recomp repository (SecretOfEvermoreRecomp) has its own copy of these rules and a doc on how to run each (its docs folder, reference-emulators).
+The recomp repository (SecretOfEvermoreRecomp) has these rules and how to run each in one doc (its docs folder, reference-emulators).
 
 ## Traps
 
