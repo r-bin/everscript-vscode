@@ -7,7 +7,7 @@ const T = require('../../dist/platform/tas/movie');
 const romPath = require('../rom').baseRomOrExit('evermore');
 const rom = stripHeader(new Uint8Array(fs.readFileSync(romPath)));
 
-const moviePath = process.env.REPLAY_PATH || '../SecretOfEvermoreRecomp/tools/compare/replays/local/02-newgame-boy-available.evsmv';
+const moviePath = process.env.REPLAY_PATH || '../SecretOfEvermoreRecomp/tools/compare/replays/local/i02-newgame-boy-available.evsmv';
 const movieText = fs.readFileSync(moviePath, 'utf8');
 const movie = T.parseMovie(movieText);
 const sramBytes = Buffer.from(movie.meta.sram, 'base64');

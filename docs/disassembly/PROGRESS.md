@@ -56,13 +56,13 @@
    - Ran and verified all 8 automated CTest suites in `SecretOfEvermoreRecomp/build` (100% passed: `compare_units`, `import_units`, `reset_equals_boot`, `save_state_resume`, `replay_01_recorded`, `replay_01_widescreen`, `replay_02_recorded`, `replay_02_widescreen`).
    - Executed and validated all remaining long-play replays using native runner `run-stats.mts`:
      - `01-no-inputs-1-loop.mmo` (8,592 NMIs): 463 fps (7.71x real time) — PASS
-     - `01-no-inputs-4m.evsmv` (14,424 NMIs): 300 fps (4.99x real time) — PASS
+     - `i01-no-inputs-4m.evsmv` (14,424 NMIs): 300 fps (4.99x real time) — PASS
      - `02-new-game-to-flowers.mmo` (23,756 NMIs): 366 fps (6.10x real time) — PASS
-     - `02-newgame-boy-available.evsmv` (17,948 NMIs): 315 fps (5.24x real time) — PASS
-     - `04-newgame-flowers.mmo` (25,923 NMIs): 322 fps (5.35x real time) — PASS
-     - `05-flowers-from-state.mmo` (8,434 NMIs): 236 fps (3.93x real time) — PASS
-     - `06-flowers-raptors.mmo` (4,683 NMIs): 288 fps (4.80x real time) — PASS
-     - `07-alchemy-boy-dog-from-state.mmo` (4,446 NMIs): 333 fps (5.54x real time) — PASS
+     - `i02-newgame-boy-available.evsmv` (17,948 NMIs): 315 fps (5.24x real time) — PASS
+     - `i04-newgame-flowers.mmo` (25,923 NMIs): 322 fps (5.35x real time) — PASS
+     - `i05-flowers-from-state.mmo` (8,434 NMIs): 236 fps (3.93x real time) — PASS
+     - `i06-flowers-raptors.mmo` (4,683 NMIs): 288 fps (4.80x real time) — PASS
+     - `i07-alchemy-boy-dog-from-state.mmo` (4,446 NMIs): 333 fps (5.54x real time) — PASS
      - `03-intro-to-thrax-dies-at-magmar.mmo` (75,966 NMIs): 166 fps (2.76x real time) — PASS
    - Confirmed 0 crashes, 0 desyncs, and sustained ~99.7% native execution share across all test movies.
 - **2026-11-21 (Session 81)**: **Historic Milestone: 100% Clean C Decompiled Functions Barrier Achieved (403 / 403 = 100.0%)!**

@@ -511,9 +511,9 @@ Recent work on `c-bindings` (and earlier `feature/recomp-c-bindings-replay01`) e
 
 ---
 
-## 10d. Replay 02 (02-newgame-boy-available.evsmv, 17,948 frames) bindability census & expansion
+## 10d. Replay 02 (i02-newgame-boy-available.evsmv, 17,948 frames) bindability census & expansion
 
-Following completion of 100% certified C-binding coverage for Replay 01 in `v0.399.52`, work transitioned to **Replay 02 (`02-newgame-boy-available.evsmv`, 17,948 frames)** with initial SRAM state (`8,192` bytes).
+Following completion of 100% certified C-binding coverage for Replay 01 in `v0.399.52`, work transitioned to **Replay 02 (`i02-newgame-boy-available.evsmv`, 17,948 frames)** with initial SRAM state (`8,192` bytes).
 
 ### Replay 02 Candidate Hit Census
 - Evaluated all 398 candidates remaining unhandled in `census-valid-bindable.json` using live snes9x-wasm execution breakpoints across the full 17,948 frames with initial SRAM loaded at `Module._getSpacePtr(3)`.

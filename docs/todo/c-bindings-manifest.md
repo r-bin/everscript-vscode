@@ -183,7 +183,7 @@ ROM call.
 
 `mode7_flight_heading_yaw_rotation_matrix_calc` (`$80:D934`) is written but not checked: no run reaches the Mode 7
 flight under snes9x (G1 has no state from the reference or the local 7-hour .evsmv), and the recomp's
-`08-mode7-from-state` desyncs with no binding. It needs a headless route to the flight (c-strategy wave 4).
+`i08-mode7-from-state` desyncs with no binding. It needs a headless route to the flight (c-strategy wave 4).
 
 ## Next
 
