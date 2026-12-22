@@ -3,7 +3,8 @@ addr: $7E:3004
 name: FORMULA_USAGE_LANCE
 type: u16
 tags: []
-confidence: verified
-evidence: ["cdl", "disasm"]
+confidence: likely
+evidence: ["disasm: the only indexed access from `$2FDE` uses the ingredient number, not the formula (routines/calc_spell_power_and_cast.md)"]
 ---
-Alchemy Statistics: Total lifetime casts counter for formula Lance ($91:D800)
+Wrong name: there is no cast counter per formula. `$2FDE`-`$2FF3` is a byte per ingredient spent and `$2FF4` on is
+scratch text; see [FORMULA_USAGE_ACID_RAIN](FORMULA_USAGE_ACID_RAIN.md).

@@ -87,6 +87,8 @@ splitting them could block the story.
 
 ## Different alchemy per boy, like Mana
 
+**Decided 2026-12-22: not built.** One shared book of known formulas; own ring, own levels, a formula on one ring at a time ([plan.md](plan.md) §1).
+
 Learning a formula is one line in a script: it sets that formula's bit. The ring shows the formulas whose bits are set.
 With swapped alchemy data (5 + 210 bytes per boy) whoever talks to the alchemist learns the formula. Two ways to play it:
 
