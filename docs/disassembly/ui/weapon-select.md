@@ -1,9 +1,13 @@
 # Weapon Swapping & Ring Menu Sub-Item Selector
 
 > **ROM Bank**: `$8E` (Ring Menu Handlers), `$8C` (Audio Dispatch)  
-> **Source Routines**: `$8E:8F50` (`ring_menu_subitem_select`), `$8E:9000` (`weapon_equip_and_experience_update`)  
+> **Source Routines**: `$8E:8F50` (`ring_menu_subitem_select`), `$8E:8FD0` (`shop_sell_armour`)  
 > **Related Routines**: `$8E:8D80` (Cost validator), `$8C:82DC` (Direct sound effect trigger), `$8C:9E03` (Menu string renderer)  
 > **Memory Map**: `$7E:0AC6` (Current weapon skill experience), `$7E:0AC8` (Weapon skill level), `$7E:231C` (Equipped weapon ID), `$7E:2348` (Held weapons bitfield), `$7E:05A9` (System interaction mode, bit 6: rejection buzz)
+
+> **Correction (2026-12-22)**: `$8E:8FD0`-`$90C9`, read here as weapon equipping, is a shop buying a piece of armour: `$0AC6`/`$0AC8` are the
+> purse, `$0ABE`-`$0AC4` the worn armour, `$231C + X/2` the pieces owned ([shop_sell_armour](../../../src/games/evermore/localizations/knowledge/routines/shop_sell_armour.md)).
+> What section 1 says about `$8E:9000` and `$8E:9046` is superseded by that.
 
 ---
 

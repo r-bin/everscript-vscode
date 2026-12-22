@@ -26,7 +26,7 @@ struct WeaponRecord 0
 endstruct
 ARMOR_RECORDS = $C43896     ; by 2·armour: its record's address
 struct ArmorRecord $C40000
-    skip 2
+    .added: skip 2          ; what it adds to its wearer's defence ($8F:84B4, $8F:8643)
     .defence: skip 2        ; the defence the status screen shows
 endstruct
 SAVE_SLOT_BASES = $C4599A   ; by slot·2 (ACTIVE_SAVE_SLOT): the slot's address in SRAM, $331 bytes from its checksum word (sram_compute_checksum)

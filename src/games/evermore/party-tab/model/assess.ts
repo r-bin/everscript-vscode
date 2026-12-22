@@ -11,6 +11,7 @@ const OWN_WORDS: Readonly<Record<Own, string>> = {
     ring: "his own alchemy ring (which formulas sit on it; a formula on one boy's ring cannot go on the other's, the second boy's starts empty); the formulas known stay shared",
     formulaLevels: 'his own alchemy levels: his casts level only his formulas; which formulas are known stays shared',
     levels: 'his own weapon levels: his kills level the weapon in his hand, and he charges as far as its level lets him',
+    armour: 'his own armour, helmet and arm guard: a piece is worn by one boy, two boys need two of it; the collar counts for him while he wears none',
     ingredients: 'his own ingredients (what his chests, gourds and shops give him, and what his formulas cost)',
     consumables: 'his own consumables (petals, nectar, honey, call beads...)',
     weapon: "his own weapon in hand: neither takes the one the other holds, only the bone may be in both hands; his strikes add its power to the Dog's attack",

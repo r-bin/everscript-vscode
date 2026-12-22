@@ -86,7 +86,7 @@ From the CDL decompilation worklist (`soe://rom/code/todo.md`), following the re
    - Purpose: Character record melee attack/swing animation track dispatcher (reads record `+$38,X`).
    - Target: Write `src/games/evermore/localizations/knowledge/routines/entity_start_default_action_anim.md`, reconstruct C.
 3. **`$8E:AD67` (7 callers)**:
-   - Callers: `ring_menu_select_and_cost_check`, `shop_vendor_buy_commit`, `ring_menu_subitem_select`, `weapon_equip_and_experience_update`, `consumable_item_satchel_deduct`.
+   - Callers: `ring_menu_select_and_cost_check`, `shop_vendor_buy_commit`, `ring_menu_subitem_select`, `shop_sell_armour`, `consumable_item_satchel_deduct`.
    - Purpose: Universal inventory satchel quantity subtraction and clamping routine.
    - Target: Write `src/games/evermore/localizations/knowledge/routines/ring_close.md`, reconstruct C.
 4. **`$8E:E08B` (6 callers)**:

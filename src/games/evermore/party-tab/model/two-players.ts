@@ -14,7 +14,7 @@ const BOY = 0x4e89, DOG = 0x4f37;
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
 export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, talker: 0xae4e, slots: 0xb000 } as const;
 /** Two boys: the second boy's own things (struct Second of two-players.asm). */
-export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae62, ring: 0xae64, bag: 0xae6d, formulas: 0xae8c, levels: 0xaf2e, end: 0xaf48 } as const;
+export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae62, ring: 0xae64, bag: 0xae6d, formulas: 0xae8c, levels: 0xaf2e, worn: 0xaf48, end: 0xaf4e } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -64,6 +64,11 @@ const WAS: Readonly<Record<number, string>> = {
     0x8f973e: 'ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA',
     0x8f8262: 'ldx.w WEAPON : lda.w WEAPON_LEVELS+1,x',
     0x8fcee4: 'cmp.w DOG_CHARGE_MAX : bcc player_human_control_dog+$20 : lda.w DOG_CHARGE_MAX',
+    0x8f84b4: 'lda.w #0 : ldx.w WORN_CHEST',
+    0x8f8643: 'ldx.w WORN_COLLAR : beq companion_stats_scaling_and_form_rebuild+$E7',
+    0x8e9250: 'lda.l ARMOR_RECORDS-2,x',
+    0x8eb48d: 'lda.l ARMOR_RECORDS-2,x',
+    0x8e8ff2: 'lda.l ARMOR_RECORDS-2,x',
     0x8dbcad: 'jsl alchemy_ring_put',
 };
 
@@ -333,6 +338,29 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: 'Each boy wears his own armour',
+        why: "The game keeps one worn piece of each kind for the Boy, and the collar for the Dog. Whenever anything changes it rebuilds the defence of both. The second "
+            + "boy's pieces (Second.worn) count in the Dog's rebuild, where he lives, and the first boy's in the Boy's, whichever of them has the game's places at that "
+            + "moment. The pieces the party owns stay shared, so a piece on one boy is refused to the other, and a shop leaves each the one he wears.",
+        hooks: [
+            { words: { why: "The Boy's defence: the sum of the three pieces.", when: "Anything that changes a character's strength: armour, a weapon, a level, a buff.",
+                before: "The three worn words.", after: "The first boy's three pieces, wherever they are; the game's own sums are skipped." },
+              sites: [[0x8f84b4, [0xa9, 0x00, 0x00, 0xae, 0xc0, 0x0a], 'first_armour', (c) => [...jsl(c), 0x80, 0x1b], 'OWN_ARMOUR']] },
+            { words: { why: "The Dog's defence: the collar.", when: 'The same moments.',
+                before: "The collar's.", after: "The second boy's three pieces; the collar's while he wears none, and for a real Dog." },
+              sites: [[0x8f8643, [0xae, 0xbe, 0x0a, 0xf0, 0x1c], 'second_armour', (c) => [...jml(c), 0xea], 'OWN_ARMOUR']] },
+            { words: { why: "The armour ring's choice, where it knows the piece.", when: 'A piece is chosen in the armour ring.',
+                before: 'It was put on, or taken off.', after: "The same for the steering boy; a piece the other boy wears is refused unless they own two of it." },
+              sites: [[0x8e9250, [0xbf, 0x94, 0x38, 0xc4], 'wear_piece', jml, 'OWN_ARMOUR']] },
+            { words: { why: 'The small face on what is worn, in the armour ring.', when: 'Every frame the armour ring is drawn, for each piece.',
+                before: 'On the worn pieces.', after: "On both boys' pieces." },
+              sites: [[0x8eb48d, [0xbf, 0x94, 0x38, 0xc4], 'worn_face', jsl, 'OWN_ARMOUR']] },
+            { words: { why: 'A shop buying a piece of armour: the test that keeps the last one if it is worn.', when: 'A piece is sold.',
+                before: 'The last one was kept while worn.', after: 'One is kept for each boy who wears it.' },
+              sites: [[0x8e8ff2, [0xbf, 0x94, 0x38, 0xc4], 'sell_piece', jml, 'OWN_ARMOUR']] },
+        ],
+    },
+    {
         title: 'Someone else than the Boy loots',
         why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
             + 'and hold the Boy still while the text shows. With a loot rule other than the game\'s, the looter is whoever the '
@@ -412,7 +440,7 @@ export const SWITCHES = [
     { id: 'SLOT_LIMIT', about: 'with all 20 script slots taken a new script does not start (0: as in the game, it is written past the last slot, over the list of running scripts)' },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -437,6 +465,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops) (0: one bag for both; needs !OWN_THINGS)",
     OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_THINGS)",
     OWN_LEVELS: "two boys: each levels the weapons by his own kills and charges as far as his weapon's level lets him (0: the second boy's kills raise the Dog's attack level, which he charges by; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
+    OWN_ARMOUR: "two boys: each wears his own body armour, helmet and arm guard; the pieces are shared, and one piece is worn by one boy; the collar counts for the second boy only while he wears none of them (0: the first boy wears the armour, the second the collar; needs !OWN_THINGS)",
     OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
@@ -500,6 +529,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['OWN_INGREDIENTS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ingredients')],
         ['OWN_CONSUMABLES', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('consumables')],
         ['OWN_LEVELS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('levels')],
+        ['OWN_ARMOUR', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('armour')],
         ['OWN_WEAPON', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('weapon')],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];

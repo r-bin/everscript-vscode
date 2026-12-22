@@ -151,6 +151,7 @@
   "tests/debugger/party/own-bag.test.mts",
   "tests/debugger/party/own-weapon.test.mts",
   "tests/debugger/party/own-levels.test.mts",
+  "tests/debugger/party/own-armour.test.mts",
   "tests/debugger/party-switches.test.mts",
   "tests/debugger/party/stability-slots.test.mts",
   "tests/debugger/play-start.test.mts",

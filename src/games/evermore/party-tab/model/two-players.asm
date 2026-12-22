@@ -36,6 +36,7 @@
 ;;   OWN_ALCHEMY_RING   two boys: each has his own alchemy ring (which formulas sit on it)
 ;;   OWN_FORMULA_LEVELS two boys: each levels the formulas by his own casts; which are known stays shared
 ;;   OWN_LEVELS         two boys: each levels the weapons by his own kills, and charges as far as his level lets him
+;;   OWN_ARMOUR         two boys: each wears his own body, helmet and arm guard; one piece is worn by one boy
 ;;   OWN_INGREDIENTS    two boys: each has his own ingredients
 ;;   OWN_CONSUMABLES    two boys: each has his own consumables (petals, nectar, ... call beads)
 ;;   OWN_WEAPON         two boys: each holds his own weapon; only the bone both at once
@@ -110,6 +111,9 @@ endif
 if !OWN_LEVELS
 assert !OWN_THINGS, "OWN_LEVELS needs OWN_THINGS"
 assert !SECOND_BOY_WEAPON, "OWN_LEVELS needs SECOND_BOY_WEAPON: without a weapon in hand there is none to level"
+endif
+if !OWN_ARMOUR
+assert !OWN_THINGS, "OWN_ARMOUR needs OWN_THINGS"
 endif
 if !OWN_CONSUMABLES
 assert !OWN_THINGS, "OWN_CONSUMABLES needs OWN_THINGS"
@@ -227,6 +231,7 @@ struct Second SECOND_BOY_RAM
     skip 1                  ; even: the save copies words
     .formulas: skip 162     ; FORMULA_PROGRESS, FORMULA_LEVELS and INGREDIENTS_SPENT, one after the other (FORMULA_BOOK)
     .levels: skip 26        ; WEAPON_LEVELS (WEAPON_LEVELS_SIZE)
+    .worn: skip 6           ; WORN_CHEST, WORN_HELM and WORN_GLOVE (WORN_SIZE); the collar is the Dog's thing
     .end:
 endstruct
 ; His things in battery RAM: a block per save slot from SECOND_SAVE_SRAM, written with the slot (save_second), taken back
@@ -238,7 +243,7 @@ struct SecondSave 0
     .magic: skip 2          ; SECOND_SAVE_MAGIC
     .slot_sum: skip 2       ; the save slot's checksum word when this block was written: the block belongs to that save
     .sum: skip 2            ; SECOND_SAVE_MAGIC plus every word of .things (second_block_sum)
-    .things: skip 230       ; SECOND_THINGS (Asar takes no name here): Second.things to Second.end
+    .things: skip 236       ; SECOND_THINGS (Asar takes no name here): Second.things to Second.end
     .end:
 endstruct
 assert SecondSave.end-SecondSave.things == SECOND_THINGS, "SecondSave.things holds Second.things..Second.end"
@@ -254,7 +259,9 @@ assert Second.consumables-Second.ingredients == INGREDIENT_COUNT, "Second.ingred
 assert Second.formulas-1-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
 FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS
 assert Second.levels-Second.formulas == FORMULA_BOOK, "Second.formulas"
-WEAPON_LEVELS_SIZE = Second.end-Second.levels ; a word for each of the 13 weapons
+WEAPON_LEVELS_SIZE = Second.worn-Second.levels ; a word for each of the 13 weapons
+WORN_SIZE = WORN_GLOVE+2-WORN_CHEST
+assert Second.end-Second.worn == WORN_SIZE, "Second.worn"
 WEAPON_LEVEL_1 = $0100      ; a new game's: level 1, no progress
 endif
 if !P2_STEP_ON
@@ -1543,6 +1550,146 @@ charge_kept:
     rtl
 endif
 
+if !OWN_ARMOUR
+; Each boy wears his own body, helmet and arm guard (Second.worn, as WORN_CHEST..WORN_GLOVE); the pieces owned are shared, and
+; each is worn by one boy: both wear the same kind only with two of it. The game rebuilds both characters' defence whenever
+; one changes something, also inside a ring and in a script, where the worn words are the second boy's: so each rebuild asks for
+; its boy's pieces wherever they are.
+
+; Replaces `lda.w #0 : ldx.w WORN_CHEST` in character_defense_and_buff_rebuild ($8F:84B4): A = the defence of the first boy's
+; pieces; the hook's `bra` goes on past the game's three sums. Any DB; keeps Y.
+first_armour:
+    ldx.w #WORN_CHEST
+    lda.l WRAM+Second.in
+    beq first_armour_sum
+    ldx.w #Second.worn
+first_armour_sum:
+    jsr armour_sum
+    rtl
+
+; Replaces `ldx.w WORN_COLLAR : beq <none>` in companion_stats_scaling_and_form_rebuild ($8F:8643; A = 0): the second boy's
+; pieces; while he wears none, or for a real Dog, the collar as in the game. Entered by jml, left by jml into the routine.
+second_armour:
+    jsr dog_looks_like_boy
+    bcc second_collar
+    ldx.w #Second.worn
+    lda.l WRAM+Second.in
+    beq second_armour_sum
+    ldx.w #WORN_CHEST
+second_armour_sum:
+    jsr armour_sum
+    beq second_collar
+    jml companion_stats_scaling_and_form_rebuild+$D0 ; $8F:864D: it goes on with the sum
+second_collar:
+    lda.l WRAM+WORN_COLLAR
+    beq second_bare
+    tax
+    lda.w #0
+    jml companion_stats_scaling_and_form_rebuild+$CB ; $8F:8648: adds the collar's
+second_bare:
+    jml companion_stats_scaling_and_form_rebuild+$E7 ; $8F:8664
+
+; A = the defence of the three pieces at X in bank $7E, flags of it. Any DB; X is free, keeps Y.
+armour_sum:
+    phy
+    pea.w 0
+    ldy.w #WORN_SIZE/2
+armour_piece:
+    lda.l WRAM,x            ; its record, 0 for none
+    beq armour_next
+    phx
+    tax
+    lda.l ArmorRecord.added,x
+    plx
+    clc
+    adc 1,s
+    sta 1,s
+armour_next:
+    inx
+    inx
+    dey
+    bne armour_piece
+    pla
+    ply
+    and.w #ALL_BITS
+    rts
+
+; Carry set: the other boy than the one whose ring is open wears the piece A (its record). Any DB; keeps A, X and Y.
+worn_by_other:
+    cmp.l WRAM+Second.worn
+    beq worn_yes
+    cmp.l WRAM+Second.worn+2
+    beq worn_yes
+    cmp.l WRAM+Second.worn+4
+    beq worn_yes
+    clc
+worn_yes:                   ; carry set by the equal compare
+    rts
+
+; Replaces `lda.l ARMOR_RECORDS-2,x` in the armour ring's choice ($8E:9250; X = 2·armour, from 2): A = the piece's record, which the game
+; puts on or takes off. The other boy's only piece of its kind is refused: nothing changes, the ring stays open. Entered and left by jml.
+wear_piece:
+    lda.l ARMOR_RECORDS-2,x
+    jsr worn_by_other
+    bcc wear_goes_on
+    pha
+    phx
+    txa
+    lsr a
+    tax
+    lda.l WRAM+ARMOR-1,x    ; how many of it they own
+    and.w #$00FF
+    plx
+    cmp.w #2
+    pla
+    bcs wear_goes_on
+    jml ring_menu_gear_toggle_equip+$6A ; $8E:9295: the ring goes on
+wear_goes_on:
+    jml ring_menu_gear_toggle_equip+$29 ; $8E:9254
+
+; Replaces the same read where the armour ring draws the small face on what is worn (ring_draw_items, $8E:B48D): the other boy's
+; pieces get it too, by answering a piece the game finds worn. Any DB; keeps X and Y.
+worn_face:
+    lda.l ARMOR_RECORDS-2,x
+    jsr worn_by_other
+    bcc worn_face_done
+    lda.l WRAM+WORN_CHEST
+worn_face_done:
+    rtl
+
+; Replaces the same read where a shop buys a piece ($8E:8FF2; DB=7E): the game keeps back the last of a kind that is worn; now
+; one for each boy who wears it. Y is free. Entered and left by jml.
+sell_piece:
+    lda.l ARMOR_RECORDS-2,x
+    jsr worn_by_other
+    bcs sell_worn
+    jml shop_sell_armour+$26 ; $8E:8FF6: the game's own question
+sell_worn:
+    ldy.w #1                ; how many stay
+    cmp.w WORN_CHEST
+    beq sell_both
+    cmp.w WORN_HELM
+    beq sell_both
+    cmp.w WORN_GLOVE
+    bne sell_count
+sell_both:
+    iny
+sell_count:
+    txa
+    lsr a
+    tax
+    phy
+    lda.w ARMOR-1,x
+    and.w #$00FF
+    dec a
+    cmp 1,s                 ; carry set: more owned than stay
+    ply
+    bcs sell_it
+    jml shop_sell_armour+$48 ; $8E:9018: refused, as the game refuses a worn one
+sell_it:
+    jml shop_sell_armour+$52 ; $8E:9022
+endif
+
 if !OWN_WEAPON
 ; Each boy holds his own weapon: the game's WEAPON stays the first boy's, Second.weapon is the second boy's. The weapons
 ; are shared (WEAPONS_OWNED), but one boy cannot take the weapon the other holds; only the bone, the first one found, may
@@ -1781,6 +1928,9 @@ if !OWN_FORMULA_LEVELS
 endif
 if !OWN_LEVELS
     dw WEAPON_LEVELS, Second.levels, WEAPON_LEVELS_SIZE
+endif
+if !OWN_ARMOUR
+    dw WORN_CHEST, Second.worn, WORN_SIZE
 endif
 second_rows_end:
 SECOND_ROWS = second_rows_end-second_rows
