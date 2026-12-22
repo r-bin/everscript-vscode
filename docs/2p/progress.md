@@ -28,8 +28,8 @@ completeness, then looks, then optional work and research.
 
 ### 1. Stability: the game must not stop or break
 
-1. [ ] **Script allocator with a limit.** With 20 running, refuse or queue. Test: the overflow table in
-   [why-soe102-crashes.md](why-soe102-crashes.md) with N = 16, 19, 20 in MesenCE. Useful for every hack, not only this one.
+1. [x] **Script allocator with a limit** (`SLOT_LIMIT`, `slot_limit`, `$8C:CF2E`): with 20 running, a new script does not start.
+   MesenCE, N = 15, 16, 19, 20, vanilla against ours: `tests/debugger/party/stability-slots.test.mts`.
 2. [ ] **Cause of the reported freeze at the swamp boss.**
 3. [ ] **Nobody joined = vanilla.** It plays the same; a vanilla recording on the two-player ROM has not been tried.
 4. [ ] **Trouble spots** as short tests: the inns and pyramid entrance, colosseum, pyramid switches, desert spin, skeleton

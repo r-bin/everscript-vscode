@@ -5,8 +5,8 @@
 ; press is that player's, never the AI's, and never while a script holds the character. With two players the script
 ; allocator's slot_new gives the script to the player whose pad acts: the screen answers that player only and, with two
 ; boys, holds his ring.
-; Registers: 16-bit A, X and Y on entry, as the control code has them; X and Y kept. Any data bank: WRAM is read long
-; (script_allocate_slot sets its own).
+; Registers: 16-bit A, X and Y on entry, as the control code has them; X and Y kept. The control code's data bank is $7E
+; (launch_trigger_script counts the script on the character with it).
 
 boy:
     lda.l WRAM+PAD_UNUSED
@@ -39,8 +39,8 @@ dog_replay:
     rtl
 
 ; Y = the character that pressed Start (A holds PAD_UNUSED). The press is used up, as the control code uses up Y for
-; the ring, and the script starts bound to the character, as the game binds a room's enter script to the leader
-; (script_start_room_enter_script).
+; the ring, and the script starts bound to the character as a trigger's does: the end of launch_trigger_script, past its
+; look-up of the pointer (Y = the character; a full script table is then that routine's matter, as for every trigger).
 pressed:
     and.w #$FFFF^PAD_START
     sta.l WRAM+PAD_UNUSED
@@ -48,11 +48,7 @@ pressed:
     sta.b LONG_PTR                  ; the packed pointer's low word: the bank count's low bit in bit 15, the address below it
     lda.w #(((script>>16)-(SCRIPTS>>16))>>1)
     sta.b LONG_PTR+2                ; its high byte, the rest of the bank count (a word store: $29 is scratch, as the game's own)
-    phy
-    jsl script_allocate_slot        ; X: the new slot
-    pla
-    sta.l WRAM+ScriptSlot.entity,x
-    jsl script_queue_thread
+    jsl launch_trigger_script+$16
     rts
 
 ; The script. A script lies in a bank from SCRIPTS' on, in its upper half: a packed pointer p names bank $92 + p >> 15
