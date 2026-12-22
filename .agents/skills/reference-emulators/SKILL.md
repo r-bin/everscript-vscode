@@ -34,6 +34,8 @@ higan (2020 nightly) is superseded by ares; bsnes is ares' lineage and unused.
 ## Traps
 - **MesenCE has no second pad by default.** Start it with `--snes.port2.type=SnesController`; in Lua the port is the *third*
   argument: `emu.setInput(buttons, 0, 1)`. Checked 2026-12-11 (`docs/2p/two-player-mode.md`).
+- **Our snes9x core always reports a pad in port 2** (`$4016`/`$4017` signature), also when nothing ever sets it, and has no call to
+  unplug it. "One pad" is only true in MesenCE (`--snes.port2.type=None`); `tools/2p/compare.mts` patches its test copy instead.
 - **Our snes9x core runs past `STP`** (it branches instead of stopping), so a stopped CPU never shows there. Break on
   `$8C:E8BC`, `$80:885E` and `$80:885F`, or use MesenCE (`docs/2p/why-soe102-crashes.md`).
 - MesenCE `--testRunner` exited with 255 although the script called `emu.exit(0)`: read the
