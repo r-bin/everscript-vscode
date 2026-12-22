@@ -147,6 +147,7 @@
   "tests/debugger/party/loot.test.mts",
   "tests/debugger/party/two-boys.test.mts",
   "tests/debugger/party/own-ring.test.mts",
+  "tests/debugger/party/own-formulas.test.mts",
   "tests/debugger/party/own-bag.test.mts",
   "tests/debugger/party/own-weapon.test.mts",
   "tests/debugger/party-switches.test.mts",

@@ -91,8 +91,8 @@ export interface PartySetup {
     own: Own[];
 }
 
-/** What two boys may each have their own of (docs/2p/two-boys.md, "Split per boy"), in the order they were built. */
-export const OWN = ['ring', 'ingredients', 'consumables', 'weapon'] as const;
+/** What two boys may each have their own of (docs/2p/two-boys.md, "Split per boy"), in the order the tab shows them. */
+export const OWN = ['ring', 'formulaLevels', 'ingredients', 'consumables', 'weapon'] as const;
 export type Own = typeof OWN[number];
 /** Each entry's switch in the tab: its name and what the players get with it on and off. An entry added to `OWN` needs one. */
 export const OWN_TEXT: Readonly<Record<Own, { name: string; on: string; off: string }>> = {
@@ -100,6 +100,11 @@ export const OWN_TEXT: Readonly<Record<Own, { name: string; on: string; off: str
         name: 'Alchemy ring',
         on: 'Each boy picks his own formulas at the alchemist. A formula sits on one ring only.',
         off: 'Both boys cast from the same ring.',
+    },
+    formulaLevels: {
+        name: 'Alchemy levels',
+        on: 'Each boy levels up the formulas he casts himself. A formula one boy learns, both know.',
+        off: 'What one boy levels up, both have.',
     },
     ingredients: {
         name: 'Ingredients',

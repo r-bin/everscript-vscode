@@ -131,11 +131,16 @@ script decides: the second boy would miss it.
 | 33 | Stop | `225C.02` | `$1A` talk (with Force Field) | `$99:DA2D` | **story `22E7.80`** | **misses** after the first boy |
 | 34 | Super Heal | `225C.04` | `$0F` talk | `$9A:BC18` | own | gets it |
 
-- **Recommended, no game hook:** in our own `slot_done`, a formula bit a script *nobody* started has just set goes into
-  both books. That covers every enter-script gift. Left over: Atlas (`boy()`), and the four story-flag teachers (Cure
-  `$34`, Defend `$26`, Force Field and Stop `$1A`), which need either the same rule for those scripts or a script patch.
-- Tests of the own bit under `active() == boy()` or `camera_on_dog()` behave for him as for the first boy (`script_active`
-  answers for player 1's character); only the `boy()` *entity* operand differs (Atlas).
+- **Owner, 2026-12-22: the book stays shared.** What one boy learns, both know, as the game's flag says; only the ring slot
+  (one boy at a time) and the levels are each boy's own. So nothing is missed, and the column above is history.
+- **A talk is the talker's** (`script_active`): for the second boy `active` is the Dog's record. The teachers ask
+  `active() == boy()` or `camera_on_dog()` (some 370 tests in all scripts, `==` the only comparison used on characters), so
+  he got the Dog's lines and was never taught (seen with Horace, room `$2E`). `SECOND_BOY_TALKS` answers those questions for
+  a Boy at the `==` operator (`$8C:EB3E`) and at `camera_on_dog`; the values stay his record, so `freeze(active())` and
+  `face_away` (`$92:A03C`) hold and face him. Played: own-formulas.test.mts.
+- **Hard Ball's own scene has no starter** (room `$35`, enter script: `$94:A3EB` sets the bit, `$94:A3F4` opens the
+  selection): the selection is the first boy's ring, and both pads steer it. Talking to the same teacher afterwards
+  (`$94:A412`) opens it for whoever talks.
 - **The world changes with the first boy's book.** Enter scripts test formula bits to restore objects or scenes:
   `$14` (Explosion, Nitro: `restore_object_state`, `$99:8D22`, `$8D2D`), `$2D` (Fireball), `$2F` (Revealer), `$69`
   (Levitate), `$7D` (Lance), `$0C` (Atlas). A formula only the second boy learned leaves these as before (inferred

@@ -8,7 +8,8 @@ import type { FormId, Own, PartyRules, PartySetup, Ring } from './setup';
 
 /** What each split gives the second boy, for the note (docs/2p/two-boys.md). */
 const OWN_WORDS: Readonly<Record<Own, string>> = {
-    ring: "his own alchemy ring (which formulas sit on it; a formula on one boy's ring cannot go on the other's, the second boy's starts empty); the formulas known and their levels stay shared",
+    ring: "his own alchemy ring (which formulas sit on it; a formula on one boy's ring cannot go on the other's, the second boy's starts empty); the formulas known stay shared",
+    formulaLevels: 'his own alchemy levels: his casts level only his formulas; which formulas are known stays shared',
     ingredients: 'his own ingredients (what his chests, gourds and shops give him, and what his formulas cost)',
     consumables: 'his own consumables (petals, nectar, honey, call beads...)',
     weapon: "his own weapon in hand: neither takes the one the other holds, only the bone may be in both hands; his strikes add its power to the Dog's attack",

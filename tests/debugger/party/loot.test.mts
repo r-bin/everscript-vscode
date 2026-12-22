@@ -59,15 +59,20 @@ const stamps = (player: number, select: boolean) => {
     const look = () => {
         for (let i = 0; i < 20 && !stamp; i++) {
             const w = word(SLOTS + 0x4f * i + 2);
-            if (w) { stamp = w; poke(0x7e, 0x28fc + 0x4f * i); poke(0x82, 0); poke(0x84, 0); active = seen()[0]; } // the script's turn, as a talk (not the loot scripts' own rule): `active` as it asks
+            if (w) {
+                const turn = [0x7e, 0x82, 0x84].map((at) => [at, word(at)]);
+                stamp = w; poke(0x7e, 0x28fc + 0x4f * i); poke(0x82, 0); poke(0x84, 0); active = seen()[0];
+                for (const [at, was] of turn) poke(at, was); // the running script goes on where it was
+            } // the script's turn, as a talk (not the loot scripts' own rule): `active` as it asks
         }
     };
     mine(1, MASK.b); look();
     if (select) mine(1, MASK.select);
     for (let i = 0; i < 20; i++) { run(1); look(); }
+    for (let i = 0; i < 6 && word(0x7e1436); i++) mine(5, MASK.b), run(60); // while its text waits, the script's turn is on and the mark names its starter
     return [stamp, active, word(TALKER)];
 };
-assert.deepStrictEqual(stamps(1, false), [BOY, BOY, 0], "player 1's B: the Boy's script, the mark used up");
+assert.deepStrictEqual(stamps(1, false), [BOY, BOY, 0], "player 1's B: the Boy's script, the mark gone once it is over");
 assert.deepStrictEqual(stamps(2, false), [DOG, DOG, 0], "player 2's B: the Dog's");
 assert.deepStrictEqual(stamps(1, true), [BOY, DOG, 0], "B, then player 1's Select alone the next frame: the script means the Dog, as the game's glitch");
 assert.deepStrictEqual(stamps(2, true), [DOG, BOY, 0], "and player 2's: the Boy");

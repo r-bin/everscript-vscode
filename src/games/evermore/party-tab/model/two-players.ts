@@ -14,7 +14,7 @@ const BOY = 0x4e89, DOG = 0x4f37;
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
 export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, talker: 0xae4e, slots: 0xb000 } as const;
 /** Two boys: the second boy's own things (struct Second of two-players.asm). */
-export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae62, ring: 0xae64, bag: 0xae6d, end: 0xae8c } as const;
+export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae62, ring: 0xae64, bag: 0xae6d, formulas: 0xae8c, end: 0xaf2e } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -45,6 +45,7 @@ const WAS: Readonly<Record<number, string>> = {
     0x8fc03e: 'lda.w Character.stats,x : tax : lda.l StatsBank.attack,x',
     0x8cd09c: 'lda.w $0000,y : sta.b SCRIPT_PC',
     0x8cd01b: 'ldx.b RUN_INDEX : inx : inx',
+    0x8ceb3e: 'cmp.b ARG : bne script_expr_op_equal+$10 : lda.w #1',
     0x8cef34: 'lda.w LEADER : sta.b ARG',
     0x8cef3e: 'lda.w LEADER : beq expression_inactive_character+$B : eor.w #BOY : eor.w #DOG : sta.b ARG',
     0x909eb5: 'lda.w Character.x,x : ldy.w Character.y,x',
@@ -181,6 +182,9 @@ const HOOK_GROUPS: readonly HookGroup[] = [
               sites: [[0x8cef34, [0xad, 0x42, 0x0f, 0x85, 0x02], 'operand_active', (c) => [...jsl(c), 0xea], 'OWN_SCRIPTS'],
                   [0x8cef3e, [0xad, 0x42, 0x0f, 0xf0, 0x06, 0x49, 0x89, 0x4e, 0x49, 0x37, 0x4f, 0x85, 0x02], 'operand_inactive', (c) => [...jsl(c), 0x80, 0x07, ...nops(7)], 'OWN_SCRIPTS'],
                   [0x8cef5e, [0xad, 0x42, 0x0f, 0xcd, 0x40, 0x0f], 'operand_on_dog', (c) => [...jsl(c), ...nops(2)], 'OWN_SCRIPTS']] },
+            { words: { why: 'The script operator ==, where it compares its two values.', when: 'A script compares two values.',
+                before: 'Equal or not.', after: "The same, but in a talk the second boy started the two characters' records count as each other: \"is the active character the Boy?\" is yes for him, and he gets a Boy's lines and lessons." },
+              sites: [[0x8ceb3e, [0xc5, 0x02, 0xd0, 0x0a, 0xa9, 0x01, 0x00], 'script_equal', (c) => [...jsl(c), ...nops(3)], 'SECOND_BOY_TALKS']] },
         ],
     },
     {
@@ -384,7 +388,7 @@ export const SWITCHES = [
     { id: 'SLOT_LIMIT', about: 'with all 20 script slots taken a new script does not start (0: as in the game, it is written past the last slot, over the list of running scripts)' },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -401,9 +405,11 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures, and his strikes add its power to the Dog's attack (0: he swings the form's sword with the Dog's attack alone, whatever the Boy holds)",
     SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
     SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
+    SECOND_BOY_TALKS: "two boys: who the second boy talks to answers a Boy: the Boy's lines, and teachers teach him (0: the Dog's lines, and no lessons; needs !OWN_SCRIPTS)",
     SECOND_BOY_RING: "two boys: the Boy's ring opened by the second boy's player opens around him (0: around the first boy; needs !OWN_RINGS)",
     OWN_THINGS: "two boys: each has his own of what the !OWN_ switches below name; the second boy's start as a new game's, are in the game's places while his player has a ring open or a script of his runs, and are saved in battery RAM beside the save (SECOND_SAVE_SRAM) (0: with those off too, the boys share everything; needs !OWN_RINGS and !OWN_SCRIPTS)",
     OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring; a formula sits on one boy's ring only (the alchemist refuses one the other has on his) (0: one ring for both; needs !OWN_THINGS, and !DOG_BODY to matter)",
+    OWN_FORMULA_LEVELS: "two boys: each levels the formulas with his own casts; a formula one learns, both know (0: one level a formula for both; needs !OWN_THINGS)",
     OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops) (0: one bag for both; needs !OWN_THINGS)",
     OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_THINGS)",
     OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
@@ -424,7 +430,6 @@ const ALWAYS: readonly Told[] = [
 const LIMITS: readonly Told[] = [
     'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone (checked only with PARTY_UNAVAILABLE set by hand; there the other player has nothing to play).',
     "`camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
-    "A loot script that calls a shared script outside LOOT_SCRIPTS..LOOT_SCRIPTS_END is answered there by the rule for any script (player 1's character).",
     'The players are not saved: a new or a loaded game starts with both playing.',
     [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7800-$7FFF); a save whose checksum comes out as the slot's old one is missed (1 in 65,536). Checked on the interpreter only: a real save point, a title-screen load and a game over (save_slot_load has one caller, so it either comes through second_load or reloads nothing) are not played yet."],
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
@@ -462,9 +467,11 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['SECOND_BOY_WEAPON', twoBoys && looksLikeBoy(two.forms)],
         // Other colours chosen for either boy stay theirs.
         ['SECOND_BOY_CASTS', twoBoys && looksLikeBoy(two.forms)],
+        ['SECOND_BOY_TALKS', twoBoys && looksLikeBoy(two.forms)],
         ['SECOND_BOY_RING', twoBoys && looksLikeBoy(two.forms)],
         ['OWN_THINGS', twoBoys && looksLikeBoy(two.forms) && setup.own.length > 0],
         ['OWN_ALCHEMY_RING', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ring')],
+        ['OWN_FORMULA_LEVELS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('formulaLevels')],
         ['OWN_INGREDIENTS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ingredients')],
         ['OWN_CONSUMABLES', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('consumables')],
         ['OWN_WEAPON', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('weapon')],

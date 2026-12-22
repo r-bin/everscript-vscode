@@ -30,9 +30,11 @@
 ;;   SECOND_BOY_WEAPON  two boys: the second (in the Dog's records, with the Boy's pictures) holds the Boy's weapon
 ;;   SECOND_BOY_COLORS  with SECOND_BOY_WEAPON: he also wears its colours, when neither boy has other colours
 ;;   SECOND_BOY_CASTS   two boys: a formula is cast by the boy whose player steers the ring
+;;   SECOND_BOY_TALKS   two boys: who the second boy talks to takes him for a Boy, not the Dog
 ;;   SECOND_BOY_RING    two boys: the Boy's ring opened by the second boy's player opens around him
 ;;   OWN_THINGS         two boys: each has his own of what the switches below name (any of them; struct Second)
-;;   OWN_ALCHEMY_RING   two boys: each has his own alchemy ring (which formulas sit on it); the known formulas stay shared
+;;   OWN_ALCHEMY_RING   two boys: each has his own alchemy ring (which formulas sit on it)
+;;   OWN_FORMULA_LEVELS two boys: each levels the formulas by his own casts; which are known stays shared
 ;;   OWN_INGREDIENTS    two boys: each has his own ingredients
 ;;   OWN_CONSUMABLES    two boys: each has his own consumables (petals, nectar, ... call beads)
 ;;   OWN_WEAPON         two boys: each holds his own weapon; only the bone both at once
@@ -50,8 +52,8 @@
 ;; handed to the AI then, the Dog keeps the camera and stands (nobody plays) until player 2 takes it back. Scripts' `active`
 ;; (script_active): player 1's while both are in; player 2's when a scene left player 1's out; the one a scene put in control
 ;; (opcode $98) while it leads; inside the loot scripts, who opened them. With player 1's handed to the AI it is still player 1's,
-;; and `camera_on_dog` answers by `active`, not by where the camera is. A loot script that calls a shared script outside its
-;; range is answered there as any script.
+;; and `camera_on_dog` answers by `active`, not by where the camera is. A script that calls another
+;; hands its starter on (Field.talker), so a loot script's callee means who opened it too.
 
 ; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
@@ -92,11 +94,17 @@ if !OWN_THINGS
 assert !OWN_RINGS, "OWN_THINGS needs OWN_RINGS: a ring is the steering player's boy's (Two.ctx)"
 assert !OWN_SCRIPTS, "OWN_THINGS needs OWN_SCRIPTS: a shop, a chest, an alchemist serve the boy whose player started them"
 endif
+if !SECOND_BOY_TALKS
+assert !OWN_SCRIPTS, "SECOND_BOY_TALKS needs OWN_SCRIPTS: it asks who started the script"
+endif
 if !OWN_ALCHEMY_RING
 assert !OWN_THINGS, "OWN_ALCHEMY_RING needs OWN_THINGS"
 endif
 if !OWN_INGREDIENTS
 assert !OWN_THINGS, "OWN_INGREDIENTS needs OWN_THINGS"
+endif
+if !OWN_FORMULA_LEVELS
+assert !OWN_THINGS, "OWN_FORMULA_LEVELS needs OWN_THINGS"
 endif
 if !OWN_CONSUMABLES
 assert !OWN_THINGS, "OWN_CONSUMABLES needs OWN_THINGS"
@@ -185,7 +193,8 @@ struct Field BODY_RAM_END
     .box: skip 2            ; the script of the step-on box found (step_box_find)
     .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's (or, leading, as both AI's)
 if !OWN_SCRIPTS
-    .talker: skip 2         ; the character that just pressed B at a person, sign or pot: the script that starts takes it (slot_new), 0 once one did
+    .talker: skip 2         ; the character that just pressed B at a person, sign or pot: the script that starts takes it (slot_new);
+                            ; during a script's turn the character that started it, for the scripts it calls; else 0
 endif
     .end:
 endstruct
@@ -211,6 +220,7 @@ struct Second SECOND_BOY_RAM
     .ingredients: skip 22   ; INGREDIENTS (INGREDIENT_COUNT)
     .consumables: skip 8    ; CONSUMABLES (CONSUMABLE_COUNT)
     skip 1                  ; even: the save copies words
+    .formulas: skip 162     ; FORMULA_PROGRESS, FORMULA_LEVELS and INGREDIENTS_SPENT, one after the other (FORMULA_BOOK)
     .end:
 endstruct
 ; His things in battery RAM: a block per save slot from SECOND_SAVE_SRAM, written with the slot (save_second), taken back
@@ -222,7 +232,7 @@ struct SecondSave 0
     .magic: skip 2          ; SECOND_SAVE_MAGIC
     .slot_sum: skip 2       ; the save slot's checksum word when this block was written: the block belongs to that save
     .sum: skip 2            ; SECOND_SAVE_MAGIC plus every word of .things (second_block_sum)
-    .things: skip 42        ; SECOND_THINGS (Asar takes no name here): Second.things to Second.end
+    .things: skip 204       ; SECOND_THINGS (Asar takes no name here): Second.things to Second.end
     .end:
 endstruct
 assert SecondSave.end-SecondSave.things == SECOND_THINGS, "SecondSave.things holds Second.things..Second.end"
@@ -235,7 +245,9 @@ assert Second.end <= SECOND_BOY_RAM_END, "Second runs past SECOND_BOY_RAM_END"
 assert SECOND_THINGS&1 == 0, "the save copies Second.things by words"
 assert Second.ingredients-Second.ring == ALCHEMY_RING_SLOTS, "Second.ring holds one alchemy ring"
 assert Second.consumables-Second.ingredients == INGREDIENT_COUNT, "Second.ingredients"
-assert Second.end-1-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
+assert Second.formulas-1-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
+FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS
+assert Second.end-Second.formulas == FORMULA_BOOK, "Second.formulas"
 endif
 if !P2_STEP_ON
 JUMP = 32               ; pixels in one frame: a script moved it
@@ -877,14 +889,13 @@ ctx_none:               ; Two.ctx 0. Any widths and DB (it follows game routines
 endif
 
 if !OWN_SCRIPTS || !ONE_AT_A_TIME   ; the two that read SLOT_CTX
-; A new script slot X belongs to whoever acts now. Replaces `lda #SLOT_RUNS : sta ScriptSlot.state,x` of the allocator. DB=7E.
+; A new script slot X belongs to whoever acts now; one a script calls or starts, to who started that one. Replaces `lda #SLOT_RUNS : sta ScriptSlot.state,x` of the allocator. DB=7E.
 slot_new:
     lda.w Two.ctx
     sta.w SLOT_CTX,x
 if !OWN_SCRIPTS
     lda.w Field.talker      ; B started it: its `active` is who pressed B, whatever Select does meanwhile (script_active)
     sta.w SLOT_CTX+2,x      ; a slot is SCRIPT_SLOT_SIZE bytes on: the word after its player is its own
-    stz.w Field.talker
 endif
     lda.w #SLOT_RUNS
     sta.w ScriptSlot.state,x
@@ -938,6 +949,8 @@ slot_turn:
     sty.b SCRIPT_SLOT
     lda.w Two.p2
     beq slot_turns      ; alone: every script reads pad 1, as in the game
+    lda.w SLOT_CTX+2,y
+    sta.w Field.talker  ; what it calls or starts is its starter's too (slot_new)
     lda.w SLOT_CTX,y
     jsr set_ctx
 if !P2_STEP_ON
@@ -961,6 +974,7 @@ if !OWN_THINGS
     lda.w #0
     jsr second_put      ; the first boy's things back after every turn
 endif
+    stz.w Field.talker
     lda.w Two.p2
     beq slot_done_alone
     lda.w #0
@@ -1117,7 +1131,61 @@ operand_inactive_set:
 operand_on_dog:         ; Z set: `active` is the Dog
     jsr script_active
     cmp.l WRAM+DOG_PTR
+if !SECOND_BOY_TALKS
+    bne on_dog_done
+    jsr second_boy_talks
+    lda.w #0
+    rol a               ; his talk: not the Dog
+on_dog_done:
+endif
     rtl
+endif
+
+if !SECOND_BOY_TALKS
+; A script the second boy's B started asks who talks to it: "active == boy", "active == dog", "is the camera on the Dog".
+; His record is the Dog's, so he would get the Dog's lines, and no teacher would teach him. He is a Boy: between the two
+; characters' records those questions get the other answer. The operands stay his record, so the script holds and faces him.
+
+; Replaces `cmp.b ARG : bne .no : lda.w #1` in the script operator `==` ($8C:EB3E): A = the left value, ARG the right;
+; returns A = 1 if equal, else 0, which the game's own lines store.
+script_equal:
+    cmp.w #BOY
+    beq equal_character
+    cmp.w #DOG
+    bne equal_asked
+equal_character:
+    pha
+    jsr second_boy_talks
+    pla
+    bcc equal_asked
+    eor.w #OTHER
+equal_asked:
+    eor.b ARG
+    beq equal_yes
+    lda.w #0
+    rtl
+equal_yes:
+    inc a
+    rtl
+
+; Carry set: the script running is one the second boy's B started. Not the loot scripts (they ask who may loot, loot_test),
+; and not where a scene left him alone: there the Dog's part is his. Any DB; A and X are free.
+second_boy_talks:
+    jsr in_loot_script
+    bcs talks_not
+    lda.l WRAM+Two.p2
+    beq talks_not
+    ldx.b SCRIPT_SLOT
+    lda.l WRAM+SLOT_CTX+2,x
+    cmp.w #DOG
+    bne talks_not
+    lda.l WRAM+PARTY_UNAVAILABLE
+    and.w #BOY_UNAVAILABLE
+    bne talks_not
+    jmp dog_looks_like_boy
+talks_not:
+    clc
+    rts
 endif
 
 if !LOOT
@@ -1183,7 +1251,7 @@ operand_boy_set:
     rtl
 endif
 
-if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_TALKS || !OWN_THINGS || !SECOND_BOY_RING
 ; ---------------------------------------------------------------- the second boy
 ; Two boys: the second one lives in the Dog's records with the Boy's pictures (DOG_BODY). He holds the Boy's weapon,
 ; and a formula is cast by the boy whose player chooses it.
@@ -1591,6 +1659,9 @@ endif
 if !OWN_CONSUMABLES
     dw CONSUMABLES, Second.consumables, CONSUMABLE_COUNT
 endif
+if !OWN_FORMULA_LEVELS
+    dw FORMULA_PROGRESS, Second.formulas, FORMULA_BOOK ; progress, levels, ingredients used
+endif
 second_rows_end:
 SECOND_ROWS = second_rows_end-second_rows
 
@@ -1687,6 +1758,8 @@ second_ring_out:
     jmp second_put
 
 if !OWN_ALCHEMY_RING
+; Both boys know every formula either learned, but it sits on one boy's ring at a time, like a weapon in one hand (owner,
+; 2026-12-22): the other gets it once the first takes it off.
 ; Replaces `jsl alchemy_ring_put` (which puts formula X into the first empty slot of ALCHEMY_RING;
 ; carry set: the ring is full) in the alchemist's menu (alchemy_menu_selection_loop, $8D:BCAD, opcode $63): a formula on
 ; the other boy's ring is refused the same way, so the menu goes on and nothing changes. The menu runs inside its script's
@@ -1917,7 +1990,8 @@ script_leads:
 script_controls:
     ldx.b SCRIPT_SLOT
     stz.w SLOT_CTX,x
-    stz.w SLOT_CTX+2,x      ; nobody's: the scene's own choice (Two.scene_lead) is `active`, not who talked
+    stz.w SLOT_CTX+2,x
+    stz.w Field.talker      ; nobody's: the scene's own choice (Two.scene_lead) is `active`, not who talked
     lda.w #0
     jsr set_ctx
     plb
@@ -2027,6 +2101,9 @@ step_on:
     clc
     rtl
 step_both:
+    lda.w Field.talker      ; an area's script is nobody's talk, also one set off while a talk's text waits
+    pha
+    stz.w Field.talker
     lda.w Two.ctx
     pha
     ldy.w #BOY
@@ -2037,6 +2114,8 @@ step_both:
     jsr step_present
     pla
     jsr set_ctx
+    pla
+    sta.w Field.talker
     jsr latch_load
     sec
     rtl

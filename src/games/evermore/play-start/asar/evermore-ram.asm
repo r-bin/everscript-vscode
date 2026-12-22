@@ -224,6 +224,7 @@ WEAPON_HELD_KIND = $2360
 TRADE_GOODS = $2517         ; a word per trade good
 FORMULA_PROGRESS = $2F52    ; a word per formula: progress to the next level
 FORMULA_LEVELS = $2F98      ; a word per formula: its level
+INGREDIENTS_SPENT = $2FDE   ; a byte per ingredient: how much of it casts used up ($91:CDE9, $91:CE16); ends at $2FF4
 DOG_FORM_INDEX = $2363      ; the Dog's form now, 2 per form: stands for the act
 SCRIPT_PALETTE = $23CD      ; a palette a script gave the Boy (a dark room): an offset from PALETTE_BOY_WEAPONS, 0 for none
 WEAPON_REQUEST = $2441      ; the weapon a room hands the Boy when it loads; cleared then
