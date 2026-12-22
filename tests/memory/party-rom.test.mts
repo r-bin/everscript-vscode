@@ -403,7 +403,12 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
         assert.ok(!new RegExp(`\\b${word}\\b`, 'i').test(text), `no ${word} in the vanilla export`);
     assert.doesNotMatch(text, /!SWAP\b/, 'no swap switch: only a join button swaps');
     assert.ok(!text.includes(';;'), 'nor the notes on the source');
-    assert.ok(text.split('\n').length < 1650, `short (${text.split('\n').length} lines)`);
+    assert.doesNotMatch(text, /second boy|two boys|Own toggle|SECOND_BOY|OWN_(ALCHEMY|INGREDIENTS|CONSUMABLES|WEAPON)/i, 'nor a word about two boys');
+    // Short: the comments by the code they explain (more of them is bloat), the whole by what the mode does. The limit was 1,650 with 1,106
+    // lines of code (v0.581.0); scenes with one character, `active` and the loot glitch brought it to 1,307 (v0.603.0).
+    const lines = text.split('\n'), said = lines.filter((l) => l.trim().startsWith(';')).length, code = lines.filter((l) => l.trim() && !l.trim().startsWith(';')).length;
+    assert.ok(said < 0.36 * code, `short: ${said} comment lines for ${code} of code`);
+    assert.ok(lines.length < 1900, `short (${lines.length} lines)`);
     assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'and it rebuilds the ROM');
 }
 

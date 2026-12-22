@@ -54,8 +54,9 @@
 ; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
 ; (stop_charging), the leader and the camera (the hand-overs), and the companion's waypoint and the waypoint pool
-; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release). Parts write as well:
-; SECOND_BOY_WEAPON the Dog's stats (DogStats.anims, DogStats.dodge; with SECOND_BOY_COLORS DogStats.palette, its word in
+; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release).
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_RING || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !OWN_WEAPON
+; Parts write as well: SECOND_BOY_WEAPON the Dog's stats (DogStats.anims, DogStats.dodge; with SECOND_BOY_COLORS DogStats.palette, its word in
 ; SPRITE_PALETTES and CGRAM through load_sprite_palette), SECOND_BOY_CASTS RING_CALLER (left on the caster after a cast),
 ; OWN_ALCHEMY_RING ALCHEMY_RING, OWN_INGREDIENTS INGREDIENTS, OWN_CONSUMABLES CONSUMABLES (the second boy's in them while his
 ; player's ring is open and during the turns of a script his player started; the first's otherwise, always while the game saves),
@@ -64,6 +65,7 @@
 ; SECOND_BOY_RING CAMERA_SECOND (the second boy while his player's Boy ring is open; the game clears it when the ring closes).
 ; Two boys: the second's strikes take the Dog's attack plus his weapon's power (weapon_power), with the Dog's level and charge, and his formulas the shared levels and bag; a formula he
 ; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
+endif
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
 ; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 slots of two words (player, B's character); a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
 ; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
@@ -1139,11 +1141,11 @@ operand_boy_set:
     rtl
 endif
 
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING
 ; ---------------------------------------------------------------- the second boy
 ; Two boys: the second one lives in the Dog's records with the Boy's pictures (DOG_BODY). He holds the Boy's weapon,
 ; and a formula is cast by the boy whose player chooses it.
 
-if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING
 assert (BOY_PICTURES>>16)+1 == BOY_PICTURES_END>>16, "dog_looks_like_boy tests two banks"
 ; Carry set: the Dog's place shows one of the Boy's pictures (BOY_PICTURES..BOY_PICTURES_END), so it is the second boy.
 ; Any DB; A is free.
