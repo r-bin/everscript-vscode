@@ -168,7 +168,9 @@ macro character_stats(name, at)
     struct <name> <at>
         skip $09
         .palette: skip 2    ; its sprite palette, in bank $90
-        skip $0E
+        skip $08
+        .range: skip 2      ; how near the AI goes before it strikes (the Boy's weapon's, the Dog's form's)
+        skip $04
         .attack: skip 2     ; read by every attack (scale_damage_by_stamina); the Boy's holds his weapon's power
         .defence: skip 2    ; a quarter of it is taken off a hit (physical_damage_into_pending_0x76)
         skip $15
@@ -195,6 +197,7 @@ BAZOOKA_BASE_ATTACK_POWER = $1468 ; the Boy's attack with the Bazooka: scale_dam
 BOY_MAX_HP = $0A35          ; the Boy's stats; the Dog's lie $4A after them
 BOY_XP = $0A49              ; 24 bits
 BOY_LEVEL = $0A50
+BOY_CHARGE_MAX = $0A52      ; what the Boy may charge to: $0400 a level of his weapon, set when he takes it and as it levels up
 DOG_MAX_HP = $0A7F
 DOG_XP = $0A93
 DOG_LEVEL = $0A9A

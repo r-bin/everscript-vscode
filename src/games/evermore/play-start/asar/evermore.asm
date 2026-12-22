@@ -94,6 +94,8 @@ macro weapon_look(stats)
     sta.w <stats>.knockback
     lda.l WEAPON_RECORDS+WeaponRecord.dodge,x
     sta.w <stats>.dodge
+    lda.l WEAPON_RECORDS+WeaponRecord.range,x
+    sta.w <stats>.range
 endmacro
 
 macro palette(address)

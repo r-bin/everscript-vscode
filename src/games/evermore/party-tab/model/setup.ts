@@ -92,7 +92,7 @@ export interface PartySetup {
 }
 
 /** What two boys may each have their own of (docs/2p/two-boys.md, "Split per boy"), in the order the tab shows them. */
-export const OWN = ['ring', 'formulaLevels', 'ingredients', 'consumables', 'weapon'] as const;
+export const OWN = ['ring', 'formulaLevels', 'ingredients', 'consumables', 'weapon', 'levels'] as const;
 export type Own = typeof OWN[number];
 /** Each entry's switch in the tab: its name and what the players get with it on and off. An entry added to `OWN` needs one. */
 export const OWN_TEXT: Readonly<Record<Own, { name: string; on: string; off: string }>> = {
@@ -120,6 +120,11 @@ export const OWN_TEXT: Readonly<Record<Own, { name: string; on: string; off: str
         name: 'Weapon in hand',
         on: 'Never the same one, but for the Bone Crusher. The Bazooka is for player 1 only.',
         off: 'Both boys always hold the same weapon.',
+    },
+    levels: {
+        name: 'Weapon levels',
+        on: 'Each boy levels up the weapons he kills with, and charges by his own levels.',
+        off: 'Player 2\'s boy has one level for every weapon, as the Dog has.',
     },
 };
 

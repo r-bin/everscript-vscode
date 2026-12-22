@@ -14,7 +14,7 @@ const BOY = 0x4e89, DOG = 0x4f37;
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
 export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, talker: 0xae4e, slots: 0xb000 } as const;
 /** Two boys: the second boy's own things (struct Second of two-players.asm). */
-export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae62, ring: 0xae64, bag: 0xae6d, formulas: 0xae8c, end: 0xaf2e } as const;
+export const SECOND_RAM = { in: 0xae50, loaded: 0xae60, weapon: 0xae62, ring: 0xae64, bag: 0xae6d, formulas: 0xae8c, levels: 0xaf2e, end: 0xaf48 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -60,6 +60,10 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ea49a: 'ldx.w WEAPON : lda.l weapon_entries,x',
     0x8eb476: 'ldx.w WEAPON : cpx.b RING_WEAPON : beq ring_draw_items+$143 : jmp ring_draw_items+$190',
     0x8e91d0: 'cmp.w #WEAPON_BAZOOKA : bne ring_weapons_choose+$3C',
+    0x8f97c0: 'lda.w DOG_ATTACK_LEVEL : cmp.w #$0300',
+    0x8f973e: 'ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA',
+    0x8f8262: 'ldx.w WEAPON : lda.w WEAPON_LEVELS+1,x',
+    0x8fcee4: 'cmp.w DOG_CHARGE_MAX : bcc player_human_control_dog+$20 : lda.w DOG_CHARGE_MAX',
     0x8dbcad: 'jsl alchemy_ring_put',
 };
 
@@ -309,6 +313,26 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: 'Each boy levels the weapons by his own kills',
+        why: "A kill counts through the attacker's own routine: the Boy's raises the level of the weapon in his hand (WEAPON_LEVELS), the Dog's one level for "
+            + "all he does (DOG_ATTACK_LEVEL). The second boy lives in the Dog's record, so his kills went there. They now run the Boy's routine with his own "
+            + "levels (Second.levels) and weapon, and that level is what he may charge to.",
+        hooks: [
+            { words: { why: "The start of the Dog's routine that counts a kill.", when: "The Dog's character kills an enemy with a strike.",
+                before: "It raised the Dog's attack level.", after: "The second boy's kill raises the weapon in his hand, with the game's own text at a level up; a real Dog's goes on as in the game." },
+              sites: [[0x8f97c0, [0xad, 0x07, 0x0b, 0xc9, 0x00, 0x03], 'second_kill', (c) => [...jsl(c), ...nops(2)], 'OWN_LEVELS']] },
+            { words: { why: "The start of the Boy's routine that counts a kill.", when: 'The Boy kills an enemy.',
+                before: 'It raised the level of the weapon in his hand.', after: "The same, also while the second boy's script has his own levels in the game's place (player 2 reads a text and player 1 fights on)." },
+              sites: [[0x8f973e, [0xae, 0xba, 0x0a, 0xe0, 0x1a, 0x00], 'first_kill', (c) => [...jsl(c), ...nops(2)], 'OWN_LEVELS']] },
+            { words: { why: "Where the Boy takes a weapon in hand and its level sets how far he charges.", when: 'The Boy changes his weapon.',
+                before: "WEAPON_LEVELS.", after: "The first boy's level, wherever it is at that moment." },
+              sites: [[0x8f8262, [0xae, 0xba, 0x0a, 0xbd, 0xde, 0x0a], 'first_level', (c) => [...jsl(c), ...nops(2)], 'OWN_LEVELS']] },
+            { words: { why: "Where the played Dog's charge stops at its attack level.", when: "Every frame of a charge past 100 %, for a Dog's character a player plays.",
+                before: 'It stopped at the attack level the Dog has (DOG_CHARGE_MAX).', after: "The second boy's stops at the level of the weapon in his hand; a real Dog's as in the game." },
+              sites: [[0x8fcee4, [0xcd, 0x9c, 0x0a, 0x90, 0x03, 0xad, 0x9c, 0x0a], 'level_charge', (c) => [...jsl(c), ...nops(4)], 'OWN_LEVELS']] },
+        ],
+    },
+    {
         title: 'Someone else than the Boy loots',
         why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
             + 'and hold the Boy still while the text shows. With a loot rule other than the game\'s, the looter is whoever the '
@@ -388,7 +412,7 @@ export const SWITCHES = [
     { id: 'SLOT_LIMIT', about: 'with all 20 script slots taken a new script does not start (0: as in the game, it is written past the last slot, over the list of running scripts)' },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -412,6 +436,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     OWN_FORMULA_LEVELS: "two boys: each levels the formulas with his own casts; a formula one learns, both know (0: one level a formula for both; needs !OWN_THINGS)",
     OWN_INGREDIENTS: "two boys: each has his own ingredients: in his ring and in the scripts his player starts (chests, shops) (0: one bag for both; needs !OWN_THINGS)",
     OWN_CONSUMABLES: "two boys: each has his own consumables, as OWN_INGREDIENTS (0: shared; needs !OWN_THINGS)",
+    OWN_LEVELS: "two boys: each levels the weapons by his own kills and charges as far as his weapon's level lets him (0: the second boy's kills raise the Dog's attack level, which he charges by; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
     OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
@@ -474,6 +499,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['OWN_FORMULA_LEVELS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('formulaLevels')],
         ['OWN_INGREDIENTS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('ingredients')],
         ['OWN_CONSUMABLES', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('consumables')],
+        ['OWN_LEVELS', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('levels')],
         ['OWN_WEAPON', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('weapon')],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];

@@ -35,6 +35,7 @@
 ;;   OWN_THINGS         two boys: each has his own of what the switches below name (any of them; struct Second)
 ;;   OWN_ALCHEMY_RING   two boys: each has his own alchemy ring (which formulas sit on it)
 ;;   OWN_FORMULA_LEVELS two boys: each levels the formulas by his own casts; which are known stays shared
+;;   OWN_LEVELS         two boys: each levels the weapons by his own kills, and charges as far as his level lets him
 ;;   OWN_INGREDIENTS    two boys: each has his own ingredients
 ;;   OWN_CONSUMABLES    two boys: each has his own consumables (petals, nectar, ... call beads)
 ;;   OWN_WEAPON         two boys: each holds his own weapon; only the bone both at once
@@ -105,6 +106,10 @@ assert !OWN_THINGS, "OWN_INGREDIENTS needs OWN_THINGS"
 endif
 if !OWN_FORMULA_LEVELS
 assert !OWN_THINGS, "OWN_FORMULA_LEVELS needs OWN_THINGS"
+endif
+if !OWN_LEVELS
+assert !OWN_THINGS, "OWN_LEVELS needs OWN_THINGS"
+assert !SECOND_BOY_WEAPON, "OWN_LEVELS needs SECOND_BOY_WEAPON: without a weapon in hand there is none to level"
 endif
 if !OWN_CONSUMABLES
 assert !OWN_THINGS, "OWN_CONSUMABLES needs OWN_THINGS"
@@ -221,6 +226,7 @@ struct Second SECOND_BOY_RAM
     .consumables: skip 8    ; CONSUMABLES (CONSUMABLE_COUNT)
     skip 1                  ; even: the save copies words
     .formulas: skip 162     ; FORMULA_PROGRESS, FORMULA_LEVELS and INGREDIENTS_SPENT, one after the other (FORMULA_BOOK)
+    .levels: skip 26        ; WEAPON_LEVELS (WEAPON_LEVELS_SIZE)
     .end:
 endstruct
 ; His things in battery RAM: a block per save slot from SECOND_SAVE_SRAM, written with the slot (save_second), taken back
@@ -232,7 +238,7 @@ struct SecondSave 0
     .magic: skip 2          ; SECOND_SAVE_MAGIC
     .slot_sum: skip 2       ; the save slot's checksum word when this block was written: the block belongs to that save
     .sum: skip 2            ; SECOND_SAVE_MAGIC plus every word of .things (second_block_sum)
-    .things: skip 204       ; SECOND_THINGS (Asar takes no name here): Second.things to Second.end
+    .things: skip 230       ; SECOND_THINGS (Asar takes no name here): Second.things to Second.end
     .end:
 endstruct
 assert SecondSave.end-SecondSave.things == SECOND_THINGS, "SecondSave.things holds Second.things..Second.end"
@@ -247,7 +253,9 @@ assert Second.ingredients-Second.ring == ALCHEMY_RING_SLOTS, "Second.ring holds 
 assert Second.consumables-Second.ingredients == INGREDIENT_COUNT, "Second.ingredients"
 assert Second.formulas-1-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
 FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS
-assert Second.end-Second.formulas == FORMULA_BOOK, "Second.formulas"
+assert Second.levels-Second.formulas == FORMULA_BOOK, "Second.formulas"
+WEAPON_LEVELS_SIZE = Second.end-Second.levels ; a word for each of the 13 weapons
+WEAPON_LEVEL_1 = $0100      ; a new game's: level 1, no progress
 endif
 if !P2_STEP_ON
 JUMP = 32               ; pixels in one frame: a script moved it
@@ -1333,6 +1341,8 @@ arms_copy:
     bpl arms_copy
     lda.w BoyStats.dodge
     sta.w DogStats.dodge
+    lda.w BoyStats.range
+    sta.w DogStats.range
 if !SECOND_BOY_COLORS
     lda.w BoyStats.palette
 arms_palette:           ; A = the palette he wears
@@ -1366,6 +1376,22 @@ else
 endif
 endif
 
+; A = the weapon in the second boy's hand (2·weapon): his own, or the first boy's while he mirrors it; 0: none, or the Dog's place
+; shows a real Dog. Any DB; keeps X and Y; ends on A's flags.
+second_holds:
+    jsr dog_looks_like_boy
+    bcc holds_none
+if !OWN_WEAPON
+    jsr second_weapon_found ; 0 while he mirrors the first boy's
+    bne holds_done
+endif
+    lda.l WRAM+WEAPON
+holds_done:
+    rts
+holds_none:
+    lda.w #0
+    rts
+
 ; His strikes hit with the weapon in his hand. Every attack takes its power from the attacker's stats record (+$19, the
 ; attack) in scale_damage_by_stamina, before the charge scales it. The Boy's attack holds his weapon's power
 ; (character_defense_and_buff_rebuild adds WeaponRecord.attack, a quarter of it again for school 0: $8F:8485-$8F:84B4); the
@@ -1381,15 +1407,8 @@ weapon_power:
     cpx.w #DOG
     bne power_game
     pha
-    jsr dog_looks_like_boy
-    bcc power_game_pull
-if !OWN_WEAPON
-    jsr second_weapon_found ; his own weapon, 0 while he mirrors the first boy's
-    bne power_weapon
-endif
-    lda.l WRAM+WEAPON
-    beq power_game_pull     ; unarmed: the Dog's own strike
-power_weapon:
+    jsr second_holds
+    beq power_game_pull     ; unarmed, or a real Dog: the Dog's own strike
     cmp.w #WEAPON_BAZOOKA
     beq power_game_pull
     phy
@@ -1426,12 +1445,110 @@ power_game:
     rtl
 endif
 
+if !OWN_LEVELS
+; Each boy levels the weapons by his own kills (Second.levels, a word a weapon as WEAPON_LEVELS). A kill counts through the
+; attacker's own routine: the Boy's (weapon_mastery_skill_level_experience_tick) raises the weapon in his hand, the Dog's
+; (combat_kill_milestone_event_trigger) DOG_ATTACK_LEVEL, which stays the Dog's: the second boy no longer raises it.
+
+; Replaces `lda.w DOG_ATTACK_LEVEL : cmp.w #$0300` in the Dog's ($8F:97C0): the second boy's kill runs the Boy's routine with
+; his weapon and his levels, the "level up" text included. Returns the comparison for the game's `bpl` (counted, or full).
+second_kill:
+    jsr second_holds
+    beq kill_dogs
+    tax
+    lda.l WRAM+BOY_CHARGE_MAX   ; the routine sets the first boy's: put back
+    pha
+    lda.w #1
+    jsr kill_counts
+    pla
+    sta.l WRAM+BOY_CHARGE_MAX
+    lda.w #KILLS_FULL
+    bra kill_told
+kill_dogs:
+    lda.w DOG_ATTACK_LEVEL
+kill_told:
+    cmp.w #KILLS_FULL
+    rtl
+KILLS_FULL = $0300
+
+; Replaces `ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA` at the start of the Boy's ($8F:973E): the first boy may kill while the second's
+; script (a text) has the second boy's levels in the game's place. Zero flag set ends the game's routine (the Bazooka has no level).
+first_kill:
+    ldx.w WEAPON
+    lda.l WRAM+Second.in
+    beq first_kill_here
+    lda.w #0
+    jsr kill_counts
+    ldx.w #WEAPON_BAZOOKA       ; counted
+first_kill_here:
+    cpx.w #WEAPON_BAZOOKA
+    rtl
+
+; A kill with weapon X counts for the first boy (A 0) or the second (1): the Boy's routine, past its first two instructions,
+; with that boy's things in the game's places. Keeps Y and DB; A and X are free.
+kill_counts:
+    phy
+    %push_db(DB_WRAM)
+    ldy.w Second.in
+    phy
+    txy
+    jsr second_put              ; keeps Y
+    tyx
+    cpx.w #WEAPON_BAZOOKA
+    jsl weapon_mastery_skill_level_experience_tick+6
+    pla
+    jsr second_put
+    plb
+    ply
+    rts
+
+; Replaces `ldx.w WEAPON : lda.w WEAPON_LEVELS+1,x` in boy_load_weapon ($8F:8262), which sets how far the first boy may charge:
+; his level, wherever it is now. Any DB.
+first_level:
+    ldx.w WEAPON
+    lda.l WRAM+Second.in
+    bne first_level_kept
+    lda.l WRAM+WEAPON_LEVELS+1,x
+    rtl
+first_level_kept:
+    lda.l WRAM+Second.levels+1,x
+    rtl
+
+; Replaces `cmp.w DOG_CHARGE_MAX : bcc + : lda.w DOG_CHARGE_MAX : +` in player_human_control_dog ($8F:CEE4), A = the charge: the
+; second boy's stops at the level of the weapon in his hand, $0400 a level as the Boy's (BOY_CHARGE_MAX). X is free, keeps Y.
+level_charge:
+    pha
+    jsr second_holds
+    beq charge_dogs
+    tax
+    lda.l WRAM+Second.in
+    beq charge_his
+    lda.l WRAM+WEAPON_LEVELS,x  ; his script runs: his levels are in the game's place
+    bra charge_level
+charge_his:
+    lda.l WRAM+Second.levels,x
+charge_level:
+    and.w #$FF00
+    asl a
+    asl a
+    bra charge_max
+charge_dogs:
+    lda.w DOG_CHARGE_MAX
+charge_max:                     ; A = the most
+    cmp 1,s
+    bcs charge_kept
+    sta 1,s
+charge_kept:
+    pla
+    rtl
+endif
+
 if !OWN_WEAPON
 ; Each boy holds his own weapon: the game's WEAPON stays the first boy's, Second.weapon is the second boy's. The weapons
 ; are shared (WEAPONS_OWNED), but one boy cannot take the weapon the other holds; only the bone, the first one found, may
-; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); the charge stays DOG_ATTACK_LEVEL's.
+; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); he charges by it with OWN_LEVELS, else by DOG_ATTACK_LEVEL.
 ; The Bazooka stays the first boy's: its shots are the Boy's code. Second.weapon is saved beside the save slot (save_second, second_load).
-; His reach stays the form's (%weapon_look copies the look, not the record's range). While a script holds the second boy
+; While a script holds the second boy
 ; (CHAR_NOT_FREE), a weapons ring his player opens is the first boy's, as in the game: its choice is the first boy's weapon.
 
 ; A = the second boy's weapon (2·weapon), 0 when he has none of his own and mirrors the first boy (SECOND_BOY_WEAPON):
@@ -1662,6 +1779,9 @@ endif
 if !OWN_FORMULA_LEVELS
     dw FORMULA_PROGRESS, Second.formulas, FORMULA_BOOK ; progress, levels, ingredients used
 endif
+if !OWN_LEVELS
+    dw WEAPON_LEVELS, Second.levels, WEAPON_LEVELS_SIZE
+endif
 second_rows_end:
 SECOND_ROWS = second_rows_end-second_rows
 
@@ -1741,6 +1861,13 @@ new_ring_slot:
     dex
     bpl new_ring_slot
     rep #$20
+    ldx.w #WEAPON_LEVELS_SIZE-2
+    lda.w #WEAPON_LEVEL_1
+new_level:
+    sta.w Second.levels,x
+    dex
+    dex
+    bpl new_level
     plx
     rts
 
