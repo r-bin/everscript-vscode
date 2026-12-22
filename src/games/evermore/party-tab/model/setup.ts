@@ -31,21 +31,20 @@ export const PARTNER_BUTTONS = {
 } as const;
 export type PartnerButton = keyof typeof PARTNER_BUTTONS;
 /** Where the camera stays while both players play. */
-export const CAMERA_MODES = { boy: 'Boy', auto: 'Auto' } as const;
+export const CAMERA_MODES = { boy: 'Boy', both: 'Between both', auto: 'Auto' } as const;
 export type CameraMode = keyof typeof CAMERA_MODES;
 export interface PartyRules { loot: Rule; rings: Rule; partner: PartnerButton }
 /** As in the game: the Boy loots, each opens the menu of the character played, and X opens the partner's, which the partner steers (the game has no partner to hand it to; alone with the AI it is the game's own). */
 export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'handOver' };
-/** Ours: as the game, but the partner's menu goes to the partner, so the Dog's player can call up the Boy's while he casts. */
-export const RECOMMENDED_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role', partner: 'handOver' };
 
 /**
- * Rule sets act as one-click presets and reflect whether the current setup matches them;
- * every setting stays editable at all times.
+ * Rule sets act as one-click presets and reflect whether the current setup matches them; every setting stays editable at all
+ * times. Vanilla is the game for two: it always gives Boy and Dog. Default is the way we recommend to play: Vanilla's rules plus
+ * comfort (the camera between both); it says nothing about who plays, so any party can be Default (`withRuleSet`).
  */
 export const RULE_SETS = {
-    vanilla: { name: 'Vanilla', line: "The game's own rules." },
-    default: { name: 'Default', line: 'The rules we recommend.' },
+    vanilla: { name: 'Vanilla', line: "The game's own rules, with the Boy and the Dog." },
+    default: { name: 'Default', line: 'How we recommend to play: the game, with a camera that stays between you.' },
     custom: { name: 'Custom', line: 'Your own setup.' },
 } as const;
 export type RuleSet = keyof typeof RULE_SETS;
@@ -59,12 +58,15 @@ export const DOG_COLOR_COUNT = 15;
 /** Two-player party setup (`members` always holds 2: P1 and P2). */
 /** A saved setup older than this may have Select on "take the camera", so player 1 had no AI button: readSetup gives
  *  that Select the AI toggle. The join button and walking on, removed (v0.576, v0.577), are dropped as unknown. */
-export const SETUP_VERSION = 3;
+const SELECT_IS_AI = 3;
+/** Older ones have the Default without its camera, the same as Vanilla: readSetup gives a setup based on it the new one's. */
+const DEFAULT_HAS_CAMERA = 4;
+export const SETUP_VERSION = DEFAULT_HAS_CAMERA;
 export interface PartySetup {
     /** SETUP_VERSION when saved. */
     version: number;
     ruleSet: RuleSet;
-    /** The rule set picked last, which Custom is measured against: an edit undone goes back to it, also while Vanilla and Default hold the same rules. */
+    /** The rule set picked last, which Custom is measured against. */
     basedOn: Exclude<RuleSet, 'custom'>;
     /** Custom was picked by hand: it stays even while the setup equals Vanilla or Default. */
     customPicked: boolean;
@@ -75,7 +77,7 @@ export interface PartySetup {
     leash: boolean;
     /** With two players: player 1's Select between opening a container and its loot question makes the other character the looter, as the game's own Select (on by default, for the game's glitches); off, whoever opened it loots. */
     lootHandOver: boolean;
-    /** With two players: `boy` (the game's) puts the camera back on player 1's character whenever both play; `auto` leaves it where a scene, a load or a hand-over put it. */
+    /** With two players: `boy` (the game's) puts the camera back on player 1's character whenever both play; `both` as well, but keeps the two in view, in the middle when they walk apart; `auto` leaves it where a scene, a load or a hand-over put it. */
     camera: CameraMode;
     /** The Boy in another body walks at that body's speed (its walk script's steps), not his own. */
     bodySpeed: boolean;
@@ -188,8 +190,8 @@ export const vanillaSetup = (): PartySetup => {
 
 const copy = (s: PartySetup): PartySetup => JSON.parse(JSON.stringify(s)) as PartySetup;
 
-/** The setup a rule set resets the tab to. */
-export const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySetup => ({
+/** A rule set with Boy and Dog. */
+const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySetup => ({
     version: SETUP_VERSION,
     ruleSet: set,
     basedOn: set,
@@ -199,10 +201,10 @@ export const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): P
         { role: 'boy', forms: formsFor('boy'), buttons: { ...buttonsFor(0), select: SELECT[set] }, rings: ringsFor('boy') },
         { role: 'dog', forms: formsFor('dog'), buttons: { ...buttonsFor(1), select: SELECT[set] }, rings: ringsFor('dog') },
     ],
-    rules: { ...(set === 'vanilla' ? VANILLA_RULES : RECOMMENDED_RULES) },
+    rules: { ...VANILLA_RULES },
     leash: false,
     lootHandOver: true,
-    camera: 'boy',
+    camera: set === 'default' ? 'both' : 'boy',
     boyOneBody: true,
     bodySpeed: true,
     bodyRuns: true,
@@ -235,15 +237,10 @@ const signature = (s: PartySetup): string => JSON.stringify({
     own: s.members.every((m) => m.role === 'boy') ? s.own : [],
 });
 
-const SET_SIG = { vanilla: signature(resetForSet('vanilla', TAB_PLAYERS)), default: signature(resetForSet('default', TAB_PLAYERS)) };
-/** Vanilla and Default hold the same rules (they do since v0.579.0): the tab says so. */
-export const SETS_ALIKE = SET_SIG.vanilla === SET_SIG.default;
-
-/** Which rule set `s` matches (the one it is based on first), or `custom` if anything was changed. */
+/** Which rule set `s` matches, the one picking it would leave as it is, or `custom`. */
 export function ruleSetOf(s: PartySetup): RuleSet {
     const sig = signature(s);
-    if (sig === SET_SIG[s.basedOn]) return s.basedOn;
-    return sig === SET_SIG.vanilla ? 'vanilla' : sig === SET_SIG.default ? 'default' : 'custom';
+    return (['vanilla', 'default'] as const).find((set) => signature(withRuleSet(s, set)) === sig) ?? 'custom';
 }
 
 /**
@@ -253,11 +250,16 @@ export function ruleSetOf(s: PartySetup): RuleSet {
 export const settledRuleSet = (s: PartySetup): RuleSet => (s.customPicked ? 'custom' : ruleSetOf(s));
 
 /**
- * Applies `set` as a reset preset (`vanilla` / `default`) or marks `s` as `custom` without discarding edits.
+ * Applies `set` as a reset preset or marks `s` as `custom` without discarding edits. Vanilla resets everything, who plays
+ * too. Default resets the rules and keeps who plays: roles, bodies, colors, and what each of two boys has of his own.
  */
 export function withRuleSet(s: PartySetup, set: RuleSet): PartySetup {
     if (set === 'custom') return { ...copy(s), ruleSet: 'custom', customPicked: true };
-    return resetForSet(set, s.players);
+    const reset = resetForSet(set, s.players);
+    if (set === 'vanilla') return reset;
+    const { members, boyColors, dogColors, boyOneBody, own } = copy(s);
+    members.forEach((m, i) => { m.buttons = reset.members[i].buttons; m.rings = ringsFor(m.role); });
+    return { ...reset, members, boyColors, dogColors, boyOneBody, own };
 }
 
 /** `s` with Select doing `action` on both pads. */
@@ -273,8 +275,7 @@ const party = (set: Exclude<RuleSet, 'custom'>, second?: Member): PartySetup => 
     const base = resetForSet(set, TAB_PLAYERS);
     if (!second) return base;
     base.members[1] = second;
-    base.ruleSet = ruleSetOf(base);
-    return base;
+    return { ...base, ruleSet: ruleSetOf(base) };
 };
 
 /** Two boys share no progress (owner, 2026-12-22): the preset gives the second one everything `OWN` can. */
@@ -319,13 +320,13 @@ export function readSetup(raw: unknown): PartySetup {
         return Array.isArray(entry) && entry.length === DOG_COLOR_COUNT && entry.every(isColor) ? [...entry as number[]] : null;
     });
     const boyOneBody = r.boyOneBody !== false;
-    const legacy = (Number(r.version) || 1) < SETUP_VERSION;
+    const version = Number(r.version) || 1;
     const readMember = (d: Member, i: number): Member => {
         const m = obj(list[i]), forms = Array.isArray(m.forms) ? m.forms : [], pads = obj(m.buttons);
         const role: Role = m.role === 'boy' || m.role === 'dog' ? m.role : d.role;
         const fallback = formsFor(role), buttons = buttonsFor(i);
         for (const b of BUTTONS) if (Object.keys(ACTIONS).includes(String(pads[b]))) buttons[b] = pads[b] as Action;
-        if (legacy && buttons.select === 'camera') buttons.select = 'ai';
+        if (version < SELECT_IS_AI && buttons.select === 'camera') buttons.select = 'ai';
         let resolved = ACTS.map((_, a) => (isForm(forms[a]) ? forms[a] : fallback[a]));
         if (role === 'boy' && boyOneBody) {
             const single = resolved.find((f) => f !== BOY_FORM) ?? BOY_FORM;
@@ -338,10 +339,13 @@ export function readSetup(raw: unknown): PartySetup {
             rings: Array.isArray(m.rings) ? RING_IDS.filter((x) => (m.rings as unknown[]).includes(x)) : ringsFor(role),
         };
     };
+    const basedOn = (r.basedOn ?? r.ruleSet) === 'default' ? 'default' : 'vanilla';
+    let camera = Object.keys(CAMERA_MODES).includes(String(r.camera)) ? r.camera as CameraMode : 'boy';
+    if (version < DEFAULT_HAS_CAMERA && basedOn === 'default' && camera === 'boy' && r.customPicked !== true) camera = 'both';
     const out: PartySetup = {
         version: SETUP_VERSION,
         ruleSet: 'custom',
-        basedOn: (r.basedOn ?? r.ruleSet) === 'default' ? 'default' : 'vanilla',
+        basedOn,
         customPicked: r.customPicked === true,
         players: Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : TAB_PLAYERS,
         rules: {
@@ -350,7 +354,7 @@ export function readSetup(raw: unknown): PartySetup {
         },
         leash: r.leash === true,
         lootHandOver: r.lootHandOver !== false,
-        camera: r.camera === 'auto' ? 'auto' : 'boy',
+        camera,
         boyOneBody,
         bodySpeed: r.bodySpeed !== false,
         bodyRuns: r.bodyRuns !== false,

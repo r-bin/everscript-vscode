@@ -142,8 +142,21 @@ macros move into the includes. The source is over 2,500 lines: every package rem
 *Camera: Between both* aims at the middle of the two characters while both are played, as a third choice beside *Boy* and *Auto*. A
 character the AI plays, or a scene left out, does not pull it. Too far apart for one screen: player 1's stays in view. No jump when a
 player joins, hands over or comes back; scenes and a room's edges keep the game's camera. The engine's second camera character is no
-group camera (measured, [features.md](features.md), "Camera"). Vanilla's export must not grow by a byte. What else belongs in Default is listed from the
-settings that exist, each with what it changes, and the owner chooses.
+group camera (measured, [features.md](features.md), "Camera"). Vanilla's export must not grow by a byte. 
+
+**Built 2026-12-22** ([two-player-mode.md](two-player-mode.md#the-camera)); the only comfort switched on. **What else could go into Default** (the owner chooses):
+
+| Setting | What the player gets | Risk | We say |
+|---|---|---|---|
+| Walk back when off screen | The AI walks player 2 back into view | Takes the pad away for a moment; the aggressive leash is a glitch of its own | Yes, try it: the camera now makes it rare |
+| Who can loot: Both | The Dog's player opens chests too | None known; for Boy and Dog no longer the game's rule | Ask: it is a rule, but the most wanted one |
+| X opens your partner's menu: You pick | No handing over, the 8-cast alone | Takes a choice from the partner | No |
+| Y opens: By player / The Boy's | Other menus than the own character's | The Dog's menu gets hard to reach | No |
+| Select passes the loot on: off | No loot lost by a Select at the wrong moment | Removes a glitch of the game | No: glitches stay |
+| Select: Take camera / Nothing | Nobody goes to the AI by accident | No AI while one is away; turns this camera off | No |
+| Speed in another body: The Boy's | A slow creature keeps up | The walk looks too fast for its steps | Only for *Creature Dog* players: leave it |
+| *Not built:* pull player 2 to player 1 after some seconds off screen | Nobody gets lost behind walls | Could skip a wall or a trigger | Good idea if *Walk back* is not enough |
+| *Not built:* an arrow at the screen's edge towards a player off it | You see where the other one is | Sprites and frame time | Good idea |
 
 ## 4. Order
 

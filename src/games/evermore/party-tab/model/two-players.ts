@@ -205,7 +205,8 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + '(CAMERA_BOY) it follows player 1\'s character instead, which the AI walks after the leader.',
         hooks: [
             { words: { why: "Where the field camera reads where the leader stands (the camera's second actor is untouched).", when: 'Every field frame that follows a character (no fixed scene camera).',
-                before: "The leader's place.", after: "Player 1's character's place while the AI has it and player 2 plays; otherwise the leader's." },
+                before: "The leader's place.", after: "Player 1's character's place while the AI has it and player 2 plays; otherwise the leader's.",
+                also: [['CAMERA_BETWEEN'], " With CAMERA_BETWEEN: while both play, player 1's place moved towards player 2's until both are in view; otherwise the leader's."] },
               sites: [[0x909eb5, [0xbd, 0x1a, 0x00, 0xbc, 0x1c, 0x00], 'camera_target', (c) => [...jsl(c), ...nops(2)], 'CAMERA_BOY']] },
         ],
     },
@@ -368,7 +369,7 @@ export const SWITCHES = [
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once; player 1's under the AI sets off none, even while it leads (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'CAMERA_BETWEEN', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -377,6 +378,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     LEASH: 'a player who leaves the screen is walked back by the AI (0: walks on unseen)',
     CAMERA: 'a button takes the camera to the own character (CAMERA_BUTTON) (0: the camera stays with player 1)',
     CAMERA_BOY: "the camera stays on the Boy (player 1's), also while the AI walks him, and the Boy leads again whenever both play (0: it follows the leader, player 2's Dog while player 1 has handed the Boy to the AI)",
+    CAMERA_BETWEEN: "while both play, the camera keeps both characters in view and goes to the middle when they walk apart; too far for one screen, player 1's stays in view; one the AI plays, a dead or an absent one does not count, and a scene that holds both has the game's camera (0: as !CAMERA_BOY alone, on player 1's; needs !CAMERA_BOY)",
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
     LOOT_HANDOVER: "player 1's AI button pressed between opening a container and the loot script's question makes the other character the looter, as the game's own Select does (the Dog's empty pickup: vanilla glitches keep working); no hook, in the loot scripts' question; needs !OWN_SCRIPTS or !LOOT (0: whoever opened it loots)",
@@ -412,6 +414,7 @@ const LIMITS: readonly Told[] = [
     [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7F00-$7FFF); a save whose checksum comes out as the slot's old one is missed (1 in 65,536). Checked on the interpreter only: a real save point, a title-screen load and a game over (save_slot_load has one caller, so it either comes through second_load or reloads nothing) are not played yet."],
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
     "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
+    [['CAMERA_BETWEEN'], "With !CAMERA_BETWEEN the camera goes to player 2's character instead while player 1's is the AI's. Not played with it: rides, bosses, rooms whose scripts change the camera's window."],
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT) never runs while both play: both Selects are AI buttons.",
@@ -437,7 +440,8 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['LEASH', setup.leash],
         ['LOOT_HANDOVER', setup.lootHandOver],
         ['CAMERA', t.CAMERA_BUTTON.some(Boolean)],
-        ['CAMERA_BOY', setup.camera === 'boy' && !t.CAMERA_BUTTON.some(Boolean)],
+        ['CAMERA_BOY', setup.camera !== 'auto' && !t.CAMERA_BUTTON.some(Boolean)],
+        ['CAMERA_BETWEEN', setup.camera === 'both' && !t.CAMERA_BUTTON.some(Boolean)],
         ['PARTNER', setup.rules.partner !== 'steer'],
         ['LOOT', loot],
         ['TWO_BOYS', loot && looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms)],
