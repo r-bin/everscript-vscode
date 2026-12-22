@@ -1,7 +1,8 @@
 # Progress
 
-**Status 2026-12-11: two players are built** into the Party tab's ROM, Boy and Dog or two boys, with a shared bag:
-[two-player-mode.md](two-player-mode.md). Open: a playthrough, own data for the second boy, players 3 and 4.
+**Status 2026-12-22:** two players are built into the Party tab's ROM, Boy and Dog or two boys, with own ring, bag and weapon per boy:
+[two-player-mode.md](two-player-mode.md). Items 1-16 and 20 below are mandatory (owner, 2026-12-22); how each is solved, proven and in which
+order: [plan.md](plan.md). A box is ticked only when a test played it; its name goes next to it.
 
 ## Proven
 
@@ -36,6 +37,10 @@ completeness, then looks, then optional work and research.
 5. [ ] **Guard pattern through a whole playthrough** in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day).
 6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync). Sizes the allocator limit.
 
+6a. [ ] **Scenes with only the Boy or only the Dog in** (act 2 and others), entered as the game enters them. So far only the bits
+   (`PARTY_UNAVAILABLE`) were set by hand.
+6b. [ ] **1P and 2P feel the same**: the matrix of [plan.md](plan.md) §5, against vanilla, pictures included.
+
 ### 2. Two boys: correct data and screens that work
 
 7. [ ] **Saving the second boy.** Built v0.603.0: his weapon, ring and bag go into a block per slot in spare SRAM and come
@@ -52,6 +57,7 @@ completeness, then looks, then optional work and research.
 11. [ ] **Weapon levels per boy.** His charge levels are still the Dog's (`DOG_ATTACK_LEVEL`).
 12. [ ] **Weapon reach.** His reach stays the Dog form's. The weapon record's range is not copied into the Dog's record.
 13. [ ] **Known formulas and formula levels per boy** (after item 10).
+13a. [ ] **Money per boy** (owner, 2026-12-22: no way of sharing progress).
 14. [ ] **Armour per boy.** Body armour, helmet and arm guard need the same split as the weapon: each piece worn by one boy,
     each boy with his own ring choice and look. Worn: `WORN_COLLAR`..`WORN_GLOVE` (`$0ABE`-`$0AC4`).
 
@@ -62,15 +68,20 @@ completeness, then looks, then optional work and research.
 16. [ ] **Action screen.** The bottom row (*Search … Fight*, levels 0–3) still draws the Dog. It should show the second boy,
     with a boy's labels.
 
-### 5. Optional
+### 5. A creature as the Dog, and the tab
 
-17. [ ] **Bazooka for the second boy.** `ring_pick` refuses it for him because its shots are the Boy's code.
-18. [ ] **Players 3 and 4.**
-19. [ ] **Frame time of a full room with 3–4 players** (only with item 18).
 20. [ ] **The *Creature Dog* preset in Act 3** (Ivor Tower, room `$62`): from the start spot (672, 536) the creature slides
     south to (672, 581) with no input, under the AI as well (the game's own Dog stays put). Since v0.578.0 player 2 plays
     the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
     or walk animation is the suspect (found 2026-12-17, our snes9x core).
+22. [ ] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): grouped, in the player's words, readable in the light
+    theme, nothing cut off ([plan.md](plan.md) §3 F).
+
+### 6. Optional
+
+17. [ ] **Bazooka for the second boy.** `ring_pick` refuses it for him because its shots are the Boy's code.
+18. [ ] **Players 3 and 4.**
+19. [ ] **Frame time of a full room with 3–4 players** (only with item 18).
 21. [ ] **How many rooms use all five enemy palettes in play?** (By their enter scripts, 7 of 128 list more than four.
     Palette 3 belongs to effects and the target cursor: [palettes.md](../entities/palettes.md).)
 
@@ -89,8 +100,8 @@ completeness, then looks, then optional work and research.
 |---|---|
 | Tap Start swaps boy/dog, hold Start leaves? | Decided 2026-12-17 (v0.578.0): no. Player 1 plays the Boy and player 2 the Dog from the start; Select toggles the own character and the AI, nobody switches, Start does nothing |
 | Who loots by default? | Every boy, not the dog (built so; a rule in the tab) |
-| Alchemy with two boys? | Each learns on their own |
-| What stays shared? | Money, key items, trade goods, charms |
+| Alchemy with two boys? | Decided 2026-12-22: each learns, equips, casts and levels his own |
+| What stays shared with two boys? | Decided 2026-12-22: no progress is shared. Shared are only key items, trade goods, charms, story flags (scripts ask the party) and the one copy of each weapon |
 | Enemy HP with two players? | ×1 by default, ×1.5 and ×2 as options |
 
 ## How to test without the intro

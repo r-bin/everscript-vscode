@@ -49,6 +49,9 @@ A ROM or emulator feature is **ONLY** considered working if:
 2. **Pick sensible replays:** Boot to title, room transition, or dialogue trigger.
 3. **Inspect live state:** Verify that WRAM addresses update to expected values during execution.
 
+4. **A hack that must feel like the game is compared with the game**: the same input on vanilla and on the built ROM, compared at game
+   events in WRAM and as screenshots (two players: `docs/2p/plan.md` §5). A state set by hand proves the hook, not the scene.
+
 ---
 
 ## 4. Documentation is Part of Done

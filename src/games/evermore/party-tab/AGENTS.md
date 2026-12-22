@@ -14,6 +14,7 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - `webview/party-tab.dom.ts`: `v` (setup, selection, act, page, search) and `undo`.
 
 ## Invariants
+- 1P and 2P feel and look the same, two boys share no progress: goal, values and open work in `docs/2p/plan.md`.
 - `model/rom.ts` writes tables and constants in place and checks what it replaces. Its only new code is `boy-body.asm` and `two-players.asm`, in ROM no recording reads (`model/patch.ts`);
   never take a `BANK*_PAD_*` knowledge entry as free space without checking the CDL (many are live code). What it leaves out is
   said by a note with `play: false`: change `rom.ts` and `assess.ts` together.

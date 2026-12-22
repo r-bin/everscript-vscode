@@ -25,6 +25,9 @@ Tests are organized into strict tiers (`tests/tiers.json`, run via `tools/test.m
 
 **Rule:** Never run slow tiers during routine iterations. Run only the targeted test or `unit`.
 
+**Side by side:** independent files or shards run at the same time (within §4's jobs), never one after the other. A test over a
+minute is split into shards.
+
 ---
 
 ## 2. Eliminate Redundant Replays

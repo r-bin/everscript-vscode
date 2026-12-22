@@ -8,6 +8,7 @@ questions it left open and correct it where the game disagreed. Addresses are fo
 | Page | What it answers |
 |---|---|
 | [two-player-mode.md](two-player-mode.md) | The built mode: how it plays, the loot and ring rules, every hook, limits |
+| [plan.md](plan.md) | **The plan to finish it** (2026-12-22): goal, values, work packages, the matrix of what must be played |
 | [progress.md](progress.md) | What is proven, what is open, what to do next |
 | [prior-work.md](prior-work.md) | How others did it and which problems they have |
 | [why-soe102-crashes.md](why-soe102-crashes.md) | The proven crash in FuSoYa's patch, what was ruled out, what is still unexplained |

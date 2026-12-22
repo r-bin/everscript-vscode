@@ -82,7 +82,7 @@ Copying about 500 bytes takes well under one frame. **The weak spot:** a script 
 the same time both expect their own bag. So only one player's script may hold the bag; another player's trigger waits.
 Scripts nobody started use the leader's bag.
 
-**Shared on purpose:** money, key items, trade goods, charms and story flags. Scripts test them as "the party has it";
+**Shared on purpose** (money is per boy since the owner's decision of 2026-12-22, [plan.md](plan.md) §1)**:** key items, trade goods, charms and story flags. Scripts test them as "the party has it";
 splitting them could block the story.
 
 ## Different alchemy per boy, like Mana

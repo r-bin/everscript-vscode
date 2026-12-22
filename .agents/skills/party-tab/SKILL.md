@@ -9,6 +9,15 @@ applyTo: "src/games/evermore/party-tab/**"
 Read first: [README](../../../src/games/evermore/party-tab/README.md) (what the tab and its ROM do) and, for anything with two
 players, [two-player-mode.md](../../../docs/2p/two-player-mode.md) (play, rules, hooks, memory, limits).
 
+## The goal and the owner's values (2026-12-22, [plan.md](../../../docs/2p/plan.md))
+
+One player and two players feel and look the same; two boys are two independent boys who share no progress.
+
+- **Unsure what should happen? Play it in vanilla, measure, copy that**, glitches included. Pictures count as much as memory.
+- One hook where the game asks; its own routines, never a copy; readable names; every feature a switch, off = the game's code.
+- A toggle says what the player gets, in the player's words, on the screen, not in a tooltip.
+- Nothing unasked. "Works" names the test that played it; the rest is listed as *not played* (plan §5, the matrix).
+
 ## One change, four places
 
 A choice of the setup is one fact told four times. Change them together:
@@ -17,7 +26,7 @@ A choice of the setup is one fact told four times. Change them together:
 2. `model/rom.ts`, `model/boy-body.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
    Tell it for the Asar export (`asar-export` skill): a hook in its group with why/when/before/after, data by its fields.
 3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
-4. `webview/party-view.dom.ts` / `webview/party-tab.dom.ts`: the control, with a hover `title` tooltip (no inline subtext on the UI, identical layout across all rule sets, zero layout shift on `Boy body` toggle or reset, floating auto-dismissing export toast, `Build Summary` `ⓘ` popover).
+4. `webview/party-view.dom.ts` / `webview/party-tab.dom.ts`: the control, with a one-line effect under it (plan.md §3 F replaced the tooltip-only rule; identical layout across all rule sets, zero layout shift on `Boy body` toggle or reset, floating auto-dismissing export toast, `Build Summary` `ⓘ` popover).
 
 The vanilla setup must still build the vanilla ROM byte for byte (`party-rom.test.mts`).
 
