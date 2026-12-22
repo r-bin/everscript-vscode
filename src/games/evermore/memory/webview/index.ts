@@ -240,6 +240,8 @@ export const css = loadFile(path.join(coreWebviewDir, 'ui', 'tokens.css')) + '\n
     + loadFile(path.join(worldDir, 'world-tab.css')) + '\n'
     + loadFile(path.join(forestDir, 'dark-forest-tab.css')) + '\n'
     + loadFile(path.join(partyDir, 'party-tab.css')) + '\n'
+    + loadFile(path.join(partyDir, 'party-settings.css')) + '\n'
+    + loadFile(path.join(partyDir, 'party-player.css')) + '\n'
     + loadFile(path.join(codeDir, 'code-tab.css')) + '\n'
     + loadFile(path.join(HERE, 'ppu-views.css'));
 export const tabStripJs = pageBundle('tab-strip');

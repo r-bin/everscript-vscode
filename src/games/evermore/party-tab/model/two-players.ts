@@ -19,9 +19,9 @@ const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080
 
 /**
  * A hook in words, for the Asar export: why this place, when the game runs it, what the game did, what
- * happens now. Several sites with one label share the words.
+ * happens now; `also` is added to that only in a build with one of its switches. Several sites with one label share the words.
  */
-interface HookWords { why: string; when: string; before: string; after: string }
+interface HookWords { why: string; when: string; before: string; after: string; also?: readonly [readonly Switch[], string] }
 /** A site: its address, the bytes the US ROM has there, the bytes that replace them, and the switches (`SWITCHES`, `PARTS`)
  *  that put it in, any of them; none: always in. */
 type Site = [bus: number, was: number[], label: string, now: (code: number) => number[], when?: Switch | readonly Switch[]];
@@ -38,7 +38,6 @@ const WAS: Readonly<Record<number, string>> = {
     0x8fac84: 'ldy.b ENTITY : lda.w Character.x,y',
     0x908e90: 'phb : phk : plb : jsl enable_nmi_auto_joypad',
     0x8ccf44: 'lda.w #SLOT_RUNS : sta.w ScriptSlot.state,x',
-    0x8ccf2e: 'lda.b LONG_PTR : asl a : tay',
     0x8cd011: 'stx.b RUN_INDEX : sty.b SCRIPT_SLOT',
     0x8fc03e: 'lda.w Character.stats,x : tax : lda.l StatsBank.attack,x',
     0x8cd01b: 'ldx.b RUN_INDEX : inx : inx',
@@ -61,6 +60,8 @@ const WAS: Readonly<Record<number, string>> = {
 
 /** Any of the two boys' Own toggles: they keep Second, which is saved with the save. */
 const OWN_ANY: readonly Switch[] = ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON'];
+/** Those whose things are swapped into the game's places while he acts. */
+const OWN_SWAPPED: readonly Switch[] = ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES'];
 
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
 const ROOM_ENTER: readonly Switch[] = ['OWN_SCRIPTS'];   // P2_STEP_ON needs it
@@ -80,10 +81,12 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: 'Pad 1 became the game\'s words.', after: "Player 2's pad is read and kept apart. Both in: player 1's words are kept, and the game's words get the pad of whoever acts (both merged when nobody does)." },
               sites: [[0x8084a0, [0x8d, 0xc6, 0x0e, 0x2d, 0x04, 0x01], 'pads_out', (c) => [...jsl(c), ...nops(2)]]] },
             { words: { why: 'The field tick asks here, once a frame, for the button chords that switch characters.', when: 'Every frame on the field (not in menus or text).',
-                before: 'Select switched between the Boy and the Dog.', after: "Player 2 takes the Dog on the first field frame with pads in both ports (player 1 plays the Boy). Then each AI button hands the own character to the AI and takes it back. The game's check runs only for a room's own Select script, so Select never switches characters (a setup may give Select a use of its own). With two boys (SECOND_BOY_WEAPON) it also gives the second boy the Boy's weapon animations, and with SECOND_BOY_COLORS its colours." },
+                before: 'Select switched between the Boy and the Dog.', after: "Player 2 takes the Dog on the first field frame with pads in both ports (player 1 plays the Boy). Then each AI button hands the own character to the AI and takes it back. The game's check runs only for a room's own Select script, so Select never switches characters (a setup may give Select a use of its own).",
+                also: [['SECOND_BOY_WEAPON'], " Also gives the second boy the Boy's weapon animations, and with SECOND_BOY_COLORS its colours."] },
               sites: [[0x8ee426, jsl(0x8cf121), 'field_pads', jsl]] },
             { words: { why: 'The start of a game session: a new game and a loaded save run it (the calls at $80:8C74 and $80:B3A0).', when: 'Starting or loading a game (and so after a game over, when the game goes back to a save).',
-                before: 'The session was set up.', after: "Both are reset (player 2's character to the AI, player 1's own back) and the game's words are player 1's pad again; player 2 takes the Dog again on the first field frame. With an Own toggle the second boy's ring, bag and weapon are reset too, unless a save was just loaded (Second.loaded, second_load)." },
+                before: 'The session was set up.', after: "Both are reset (player 2's character to the AI, player 1's own back) and the game's words are player 1's pad again; player 2 takes the Dog again on the first field frame.",
+                also: [OWN_ANY, " The second boy's ring, bag and weapon are reset too, unless a save was just loaded (Second.loaded, second_load)."] },
               sites: [[0x808cc9, jsl(0x809685), 'session_start', jsl]] },
         ],
     },
@@ -122,21 +125,12 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
-        title: 'A script starts only in a free slot',
-        why: 'The game runs its scripts in 20 slots and never checks that one is left: a 21st is written over the list of running scripts and '
-            + 'the RAM after it. One player hardly gets there; two start scripts faster. A script that finds no slot now does not start.',
-        hooks: [
-            { words: { why: 'The allocator, right after its search for a free slot.', when: 'A script starts.',
-                before: 'Whatever the search found was used, also past the last slot.', after: 'A slot is used as before. With none left the script does not start: whoever launched it (B, a door, a hit) goes on without it, and a script that called or started it goes on after that command in the next frame.' },
-              sites: [[0x8ccf2e, [0xa5, 0x26, 0x0a, 0xa8], 'slot_limit', jsl, 'SLOT_LIMIT']] },
-        ],
-    },
-    {
         title: 'A ring menu answers who opened it',
         why: 'A ring menu pauses the game and reads the pad words. Without this both pads would steer it.',
         hooks: [
             { words: { why: 'The routine that runs a ring menu the control code asked for; the game calls it from the two places that open one ($8E:E520, $8E:E53F).', when: 'A ring button was pressed and the menu opens (the game pauses).',
-                before: 'Pad 1 steered the menu.', after: "Who asked for it steers it; the other pad is ignored until it closes. Then nobody acts again. With OWN_ALCHEMY_RING, OWN_INGREDIENTS or OWN_CONSUMABLES the steering boy's own things are in the game's places while it is open." },
+                before: 'Pad 1 steered the menu.', after: "Who asked for it steers it; the other pad is ignored until it closes. Then nobody acts again.",
+                also: [OWN_SWAPPED, " The steering boy's own things are in the game's places while it is open."] },
               sites: [[0x8ea091, [0xad, 0x06, 0x01, 0x89, 0x80, 0x00], 'ring_open', (c) => [...jml(c), ...nops(2)], 'OWN_RINGS']] },
         ],
     },
@@ -158,7 +152,8 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + 'Player 2\'s is "active" only when a scene left player 1\'s out, or while a scene put it in control.',
         hooks: [
             { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
-                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back. With OWN_ALCHEMY_RING, OWN_INGREDIENTS or OWN_CONSUMABLES a script the second boy\'s player started has his things in the game\'s places during its turns.' },
+                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back.',
+                also: [OWN_SWAPPED, " A script the second boy's player started has his things in the game's places during its turns."] },
               sites: [[0x8cd011, [0x86, 0x80, 0x84, 0x7e], 'slot_turn', jsl, 'OWN_SCRIPTS'], [0x8cd01b, [0xa6, 0x80, 0xe8, 0xe8], 'slot_done', jsl, 'OWN_SCRIPTS']] },
             { words: { why: 'The reset of the room\'s state: entering a room, the script command that loads one, and the room drawn again after a full-screen ring menu ($8E:9898).', when: 'A room starts or is drawn again.',
                 before: "The room's state was reset.", after: 'Also: nobody acts, so the room\'s enter script answers to both pads; a player put into an area by the door waits until leaving it once, so nobody is thrown straight back.' },
@@ -371,7 +366,6 @@ export const SWITCHES = [
     { id: 'OWN_SCRIPTS', about: 'a text, chest or scene answers the pad that started it, and its "active" character is player 1\'s while both are in (0: both pads, the leader)' },
     { id: 'ONE_AT_A_TIME', about: "a check or talk waits while the partner's own script holds the partner, so two such scripts never share their words (0: both start at once, as with the game's one player)" },
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once; player 1's under the AI sets off none, even while it leads (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
-    { id: 'SLOT_LIMIT', about: 'with all 20 script slots taken a new script does not start (0: as in the game, it is written past the last slot, over the list of running scripts)' },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
 export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_RING', 'OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'LOOT_HANDOVER'] as const;
@@ -398,40 +392,39 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON); saved beside the save (0: he holds the first boy's weapon; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
+/** A sentence of the export's header; with switches, only a build that has one of them says it. */
+type Told = string | readonly [readonly Switch[], string];
 /** What the mode always does while it is in: the core, no switch (the export's header names each). */
-const ALWAYS = [
-    "Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. Each player moves their own character with their own pad; the camera stays with player 1. When player 1's AI button hands the Boy to the AI, player 2's character takes the lead if it can; left out or held by a scene it cannot, and the game's AI walks the Boy as the leader on his own trail (he wanders near where he was handed over); with !CAMERA_BOY (the camera follows the Boy, the game's starting leader) it still follows him, and is put back on player 1's character as soon as both play; without it, it goes to the leader and stays where a load, a scene or a hand-over put it.",
-    "Each AI button toggles (!AI_BUTTON_P1, !AI_BUTTON_P2): a press hands the own character to the AI, which follows the other as the game's partner does, the next takes it back. Each toggles only its own character, whatever the other does; both may be the AI's, then nobody plays and the camera stays. Player 1's button only ever takes back player 1's character: with player 2 out, pad 1 steers whoever has the camera, so both hand-overs move the camera to player 1's character first. Player 1's hands the own character over whenever it is controllable (not left out, no script holding it), whatever player 2's does; only that button takes it back.",
-    "While the AI has player 2's Dog (player 1's is Field.ai1, player 2's Two.p2_ai), the game runs as with one player, except that Select does not switch.",
-    "Both AI buttons act when their button is the only one down, as the game's matcher does: pressed with another button down, the press stays noted and counts as soon as the others are let go.",
-    "Select never switches characters: the game's matcher runs only for a room's own Select script, and only while player 2 is not playing.",
+const ALWAYS: readonly Told[] = [
+    "Player 1 plays the Boy and player 2 the Dog, each with the own pad, from the first field frame on. Nobody switches characters: the game's Select matcher runs only for a room's own Select script, and only before anyone joined (after that the players' Select runs that script, room_select).",
+    "Each AI button (!AI_BUTTON_P1, !AI_BUTTON_P2) hands the own character to the AI, which follows the other as the game's partner does, and takes it back; both may be the AI's, then nobody plays. It never depends on what the other player does, and does nothing while a script holds the character or a scene left it out (where a room has a Select script, it runs that then). It counts once it is the only button down, as the game's Select. A charge begun by the other pad stops when a character changes hands.",
+    "With player 1's character handed over, player 2's leads if it can; if it cannot (left out, or held by a scene), the AI walks player 1's as the leader on its own trail. !CAMERA_BOY says where the camera is meanwhile.",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
-    'A charge the other pad began stops when a character changes hands (either player presses the AI button).',
-    "Scripts see the game as if it were made for two: while both characters are in, `active` is player 1's character and `inactive` player 2's, whoever started the script; player 2's is `active` only when a scene left player 1's out. A character a scene puts in control (opcode $98) is `active` while it leads, so the scene's own `player_control(inactive())` gives control back; inside the loot scripts (LOOT_SCRIPTS..LOOT_SCRIPTS_END: sniff spots, gourds, chests) `active` is who opened them, so the game's own Boy/Dog checks decide who loots; with !LOOT_HANDOVER, player 1's AI button pressed before the script asks makes the other character the looter (the game's Select glitch: the Dog's empty pickup, the container stays shut).",
-    "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera, sets off no step-on area, and its player's AI button does nothing. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and `active` and stands (nobody plays) until player 2 takes it back. When player 1's comes back, it leads again.",
+    "Scripts see one player's game: while both characters are in, `active` is player 1's and `inactive` player 2's, whoever started the script. Player 2's is `active` only when a scene left player 1's out, or while it leads because a scene put it in control (opcode $98), so the scene's own `player_control(inactive())` gives control back. Inside the loot scripts (LOOT_SCRIPTS..LOOT_SCRIPTS_END: sniff spots, gourds, chests) `active` is who opened them, so the game's own Boy/Dog checks decide who loots.",
+    "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera and sets off no step-on area. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and stands until player 2 takes it back. When player 1's comes back, it leads again.",
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
-const LIMITS = [
+const LIMITS: readonly Told[] = [
     'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone of acts 3 and 4 (act 2 and the pyramid are played; the other player has nothing to play there).',
-    "Player 1's character handed to the AI is still `active`. `camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
+    "`camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
     "A loot script that calls a shared script outside LOOT_SCRIPTS..LOOT_SCRIPTS_END is answered there by the rule for any script (player 1's character).",
-    'The players are not saved: a new or a loaded game starts with both playing (the session start resets both; player 2 takes the Dog again on the first field frame). With an Own toggle the second boy\'s things are saved beside the slot (SRAM $7F00-$7FFF); a save whose checksum comes out as the slot\'s old one is missed (1 in 65,536). Checked on the interpreter only: a real save point, a title-screen load and a game over (save_slot_load has one caller, so it either comes through second_load or reloads nothing) are not played yet.',
-    'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game.',
-    "While a script waits (a text is open) the AI buttons are not read.",
-    "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up.",
-    "A room opens centred on the leader (player 2's): a door puts both on one spot, so the view does not move (measured, Act 2's door); an entrance that places them apart would pan once to the Boy (not seen).",
-    "A player who is walking has to let go of every other button for the AI button to act.",
+    'The players are not saved: a new or a loaded game starts with both playing.',
+    [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7F00-$7FFF); a save whose checksum comes out as the slot's old one is missed (1 in 65,536). Checked on the interpreter only: a real save point, a title-screen load and a game over (save_slot_load has one caller, so it either comes through second_load or reloads nothing) are not played yet."],
+    'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
+    "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
-    "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: player 1's keeps the camera (unless player 1's is left out).",
-    "A scene that puts player 1's character in control (opcode $98) while the AI has it leaves it to the AI, leading, until player 1's AI button takes it back.",
+    "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT: the pyramid's floors) runs for either player's Select while one character is on another floor or stopped, as in the game; while both walk free, Select is the AI button.",
-    'With all 20 script slots taken, what a script calls or starts is skipped (!SLOT_LIMIT), and a door or step-on area has to be left and entered again. Never seen full in play.',
-    "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons: that character stands until pad 2 is back.",
+    "With all 20 script slots taken the next script is written past the last one, over the formulas' progress and levels, as in the game (a glitch, kept). Never seen full in play.",
+    "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons.",
 ];
 /** The part that reads each rule table: the table goes in with it. */
 const TABLE_PART: Readonly<Record<string, Part>> = { LAYOUT_CHANGED: 'LAYOUT', LAYOUT: 'LAYOUT', RING_RULE: 'RINGS', PARTNER_RING: 'PARTNER', LOOT_RULE: 'LOOT', CAMERA_BUTTON: 'CAMERA' };
 /** RING_RULE as the game has it: each ring button opens its own character's ring, the partner's the partner's. */
 const GAME_RINGS = [2, 4, 4, 2, 2, 4, 4, 2];
+
+const toldTo = (told: readonly Told[], on: ReadonlySet<string>): string[] =>
+    told.flatMap((t) => (typeof t === 'string' ? [t] : t[0].some((s) => on.has(s)) ? [t[1]] : []));
 
 export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Part> {
     const t = ruleTables(setup, mask), [one, two] = setup.members;
@@ -516,7 +509,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
     const parts = partsOf(setup, mask), on = new Set<string>([...parts, ...SWITCHES.map((s) => s.id)]);
     const text = selectBlocks(asm.twoPlayers, on), uncommented = text.replace(/;.*$/gm, '');
     noteSwitches([...SWITCHES, ...PARTS.filter((p) => parts.has(p)).map((id) => ({ id, about: PART_ABOUT[id] }))],
-        ALWAYS, LIMITS);
+        toldTo(ALWAYS, on), toldTo(LIMITS, on));
     // Only the tables the kept code reads.
     const tables = Object.entries(ruleTables(setup, mask)).filter(([name]) => new RegExp(`(?<![!\\w])${name}\\b`).test(uncommented));
     for (const [name, words] of tables) {
@@ -538,7 +531,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         patch(rom, bus, was, now(symbols.get(label)!));
         // Every hook site runs with A, X and Y 16 bits (two-players.asm).
         notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `To ${label}`, mx: 0, group: { title, why: goal },
-            why: words.why, when: words.when, before: words.before, after: words.after, was: WAS[bus],
+            why: words.why, when: words.when, before: words.before, after: words.after + (words.also?.[0].some((s) => on.has(s)) ? words.also[1] : ''), was: WAS[bus],
             condition: any.length ? any.filter((s) => on.has(s)).map((s) => `!${s}`).join(' || ') : undefined });
     }
     return after;

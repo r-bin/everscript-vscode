@@ -15,16 +15,22 @@ tell, from how it moves, talks, casts, saves or glitches, that two players were 
 | **Boy and a creature as the Dog** | The same as Boy and Dog. A scene may force the creature into the Dog's animations: accepted |
 | **Two boys** | Two independent boys, not a boy and a reskinned dog. A scene may force the second into the Dog's animations (the intro does): accepted |
 
-**Two boys share no progress.** Each one loots, buys and spends his own ingredients and consumables, learns his own formulas,
-casts only those, levels his own formulas and his own weapons.
+**Two boys share no progress.** Each one loots, buys and spends his own ingredients and consumables, casts only what is on
+his own ring, levels his own formulas and his own weapons.
 
 | Per boy | Shared, and why |
 |---|---|
-| Ingredients, consumables, alchemy ring, known formulas, formula levels, weapon in hand, weapon levels, armour worn, money; HP, level, stats (already his: the Dog's record) | Key items, charms, trade goods and story flags: scripts ask "does the party have it", and splitting them can block the story |
+| Ingredients, consumables, alchemy ring, formula levels, weapon in hand, weapon levels, armour worn, money; HP, level, stats (already his: the Dog's record) | Known formulas (one book, see below). Key items, charms, trade goods and story flags: scripts ask "does the party have it", and splitting them can block the story |
 | | Weapons found: the game has one of each. Each is in one hand at a time, the bone in both (owner, 2026-12-21) |
 
-One earlier rule changes with this. *A formula on one boy's ring cannot go on the other's* (2026-12-21) was made for one shared
-book. With a book per boy (`OWN_FORMULAS`) each puts what he knows on his ring; the rule stays while the book is shared.
+**The owner's answers (2026-12-22):**
+
+- **Known formulas are one shared book; a formula is a singleton on the rings.** Player 2 starts the Hard Ball teacher: the script sets
+  *Hard Ball known* as in the game, and the alchemy window opens for player 2, who can put it on his ring. Player 1 tries the same
+  afterwards and is refused, because it is on player 2's ring. He can as soon as player 2 takes it off.
+- **Money** is per boy, with an option for a kill's money: the killer gets it, or both get the full amount. Nobody knows yet which plays better.
+- **Key items, charms, trade goods, story flags** would ideally be split too, but scripts read them at fixed addresses. They
+  stay the first boy's inventory, which both use. Not planned: it means reworking the scripts.
 
 ## 2. Values
 
@@ -36,7 +42,8 @@ The owner's, for every step here. The `party-tab` skill repeats them for whoever
 4. **Readable asm.** Names, structs, one goal per section, no number walls, no bloat. `asar-reviewer` 10/10, or the gap is reported.
 5. **Everything optional.** Each feature is a switch in the patch and a toggle in the tab; switched off, the game's own code runs.
 6. **Toggles people understand.** A toggle says what the player gets, in the player's words, on the screen.
-7. **Nothing unasked.** No extra sound, button, timing or text.
+7. **Nothing unasked.** No extra sound, button, timing or text, and **no fix of a bug the game has by itself**: it goes to the glitches
+   ([cheats.md](../cheats.md)) and 2P keeps it.
 8. **Proven, not assumed.** "Works" names the test that played it. What was not played is listed as not played.
 
 ## 3. Work packages
@@ -45,20 +52,20 @@ Numbers in brackets are the items of [progress.md](progress.md).
 
 ### A. Test bench (first: everything else is proven with it)
 
-- **Split `party-play`** into files by topic with one shared harness (`tests/debugger/party/`), so topics run side by side. The
-  same for the 75 s "every combination assembles" test: shards.
-- **Parity harness.** Plays one input script on two ROMs and compares at game events, not frame numbers: (a) vanilla and the
+- **Split `party-play`** into files by topic with one shared harness (`tests/debugger/party/`), so topics run side by side (done 2026-12-22: 21 s). The
+  same for the 75 s "every combination assembles" test: shards (done: `party-combinations.test.mts`, 20 s).
+- **Parity harness** (done 2026-12-22: `tools/2p/compare.mts`, nine scripts in `scripts.mts`; its options and what it calls a
+  difference are at its top). Plays one input script on two ROMs and compares at game events, not frame numbers: (a) vanilla and the
   two-player ROM with nothing plugged into port 2, (b) vanilla played as the Dog and the two-player ROM with player 2 as the Dog.
   It compares the WRAM that matters (HP, bag, flags, room, positions) and a screenshot at each event. snes9x for speed; the verdicts in this plan's
   matrix (§5) in MesenCE with its second pad on.
-- **Fix the three tests that fail today**: the Vanilla export's length limit (1,916 lines, limit 1,650: shorten the export or
-  justify a new limit), and two outdated expectations in `party-tab.test.mts`.
+- **The three tests that failed** (done 2026-12-22): two outdated expectations in `party-tab.test.mts`; the Vanilla export lost its
+  text about two boys (1,875 lines, was 1,915). The rest grew with the code (1,106 to 1,307 lines since the old limit), so the
+  limit is now 1,900 lines and comments under 0.36 of the code.
 
 ### B. Stability [1–6]
 
-1. **Allocator limit [1].** `$8C:CF18` takes the first free slot of 20 and never checks that one is left; past the end it writes
-   beyond the table. A script that cannot start must not start: refuse at the allocator's entry, in the way its callers already
-   handle "no script" (find what each caller does with X; do not invent a return). Switch: `SLOT_LIMIT`. Test: N = 16, 19, 20 in MesenCE.
+1. **Script slots [1].** Decided 2026-12-22: no limit. The overflow is the game's glitch ([cheats.md](../cheats.md)) and stays; the test proves 2P does the same.
 2. **Swamp boss freeze [2].** Two attackers, both pads busy, stop instructions watched, from the boss room's own entry. Reproduce or
    state how long and how hard it was tried.
 3. **Nobody joined = vanilla [3].** Harness (a) over replay 01 and one movement recording.
@@ -75,17 +82,14 @@ his scripts' turns. This package makes that swap a **table** (game place, size, 
 
 | Row | Game place | Size | Used outside rings and scripts? |
 |---|---|---|---|
-| Known formulas | `$2258` | 5 (bits 3–7 of the last byte are not formulas: keep them) | Room enter scripts read them (room `$5A`): those are nobody's, so the first boy's |
-| Formula progress, levels, uses | `$2F52`, `$2F98`, `$2FDE` | 3 × 70 | A spell's power is read when it lands, after the ring closed: read the caster's |
+| Formula progress, levels, uses | `$2F52`, `$2F98`, `$2FDE` | 3 × 70 | No: a spell's power, level and cost are settled at the cast, inside the ring ([per-boy-data.md](per-boy-data.md) §1) |
 | Weapon levels | `$0ADD` | a word per weapon | Yes: charge limit and a kill's progress, on the field |
 | Armour worn | `$0AC0`–`$0AC4` | 6 | Yes: defence is rebuilt into the stats record |
-| Money | `$0AC6` | 12 | Yes: a kill's money |
+| Money | `$0AC6` | 12 | Yes: a kill's money (setting: the killer / both) |
 
 - **Field uses** cannot rely on the swap. Each gets one hook where the game asks "whose level", answered for the second boy.
 - **Cost.** About 280 bytes swapped twice per script turn of his. Swap only when the owner changes, by block move, and measure the
   frame time; the limit is no extra lag frame against today.
-- **Story formulas.** List every script that gives or tests a formula. Where one is offered once and guarded by a story flag, the
-  second boy would never get it: say per script how he does (his own turn at the teacher, or the scene gives it to both).
 - **Reach [12]** and charge level [11] come from his weapon and his own levels.
 - **Saving [7].** `SecondSave` grows to about 330 bytes a slot; it moves to a larger part of the unused SRAM (`$30:6CC6`–`$7FFF`)
   with a new magic. The vanilla slot is never touched. **Played for real**: save at a save point, power off, load, game over.
@@ -122,10 +126,24 @@ off, so *Weapon* cannot be reached.
 - **Changed settings are marked** against the rule set, with a reset per group.
 - Dark, light, narrow and no-ROM states looked at as pictures; `ui-kit` tokens only.
 
+**The two rule sets (owner, 2026-12-22):**
+
+- **Vanilla** is as close to the game as two players allow. Picking it always gives Boy and Dog, whoever was played before.
+- **Default** is the way we recommend to play: Vanilla plus comfort. First of all the camera tries to stay between the two characters
+  (package H). It keeps who you play (our reading: the owner only fixed that for Vanilla). Every comfort is a setting of its own.
+
 ### G. Patch quality
 
 After every package: export (Vanilla and Two boys with everything), a fresh `asar-reviewer`, fix, repeat. Names and generic
 macros move into the includes. The source is over 2,500 lines: every package removes what it makes unnecessary.
+
+### H. Default: comfort, the camera between the two first
+
+*Camera: Between both* aims at the middle of the two characters while both are played, as a third choice beside *Boy* and *Auto*. A
+character the AI plays, or a scene left out, does not pull it. Too far apart for one screen: player 1's stays in view. No jump when a
+player joins, hands over or comes back; scenes and a room's edges keep the game's camera. The engine's second camera character is no
+group camera (measured, [features.md](features.md), "Camera"). Vanilla's export must not grow by a byte. What else belongs in Default is listed from the
+settings that exist, each with what it changes, and the owner chooses.
 
 ## 4. Order
 
@@ -157,4 +175,4 @@ Every cell ends as **pass** (with the test's name), **differs** (with what), or 
 
 ## 6. Not in this plan
 
-Players 3 and 4, enemy HP scaling, the group camera, the Bazooka for the second boy (progress items 17–19, 21). They stay optional.
+Players 3 and 4, enemy HP scaling, the Bazooka for the second boy (progress items 17–19, 21; the group camera is package H since 2026-12-22). They stay optional.

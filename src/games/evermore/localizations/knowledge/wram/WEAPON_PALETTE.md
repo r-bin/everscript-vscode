@@ -4,7 +4,7 @@ name: WEAPON_PALETTE
 type: u16
 tags: []
 confidence: verified
-evidence: ["cdl", "disasm: $8F:8246 / $8F:9342 `lda $23CD : beq : clc : adc #$A7CB : sta $0A2F`", "test: tests/debugger/party-play.test.mts"]
+evidence: ["cdl", "disasm: $8F:8246 / $8F:9342 `lda $23CD : beq : clc : adc #$A7CB : sta $0A2F`", "test: tests/debugger/party/boy-body.test.mts"]
 ---
 A room's own colors for the Boy: 0 = his weapon's palette (unarmed `$AD0B`); otherwise the palette at bank `$90`,
 this value + `$A7CB`. Read by `$8F:81C9` (armed) and `$8F:92EF` (unarmed), cleared on every room load, set by the script

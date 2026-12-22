@@ -9,12 +9,21 @@ body and the two-player code, and the header `ⓘ` popover marks what the ROM le
 | Part | What |
 |---|---|
 | Header | Slim bar: compact drawer toggles (`Settings`, `P1`/`P2`), `Build Summary` `ⓘ` popover (`⚠ N` only when items need attention), and the shared build button (`play-start`: `Vanilla` default start, starts and extras); exports report via a floating bottom-right auto-dismissing toast |
-| General settings (left) | **Rule set** (`Vanilla` / `Default` / `Custom`), **Preset**, and rules (always identical and editable across rule sets, zero inline prose; explanations in hover tooltips). Collapses into a blurred overlay drawer below 1050 px |
+| General settings (left) | **What do you want to play?** (cards: Boy and Dog, Creature Dog, Two boys), **Rules** (Vanilla / Default / Custom and one line: what it is, or what was changed), then the settings in groups in play order: Controls, Menus, Loot, Camera and screen, Body, Two boys. Every setting has its current effect written under it, a dot when it differs from the rule set, and its group a reset. Collapses into a blurred overlay drawer below 1100 px |
 | Center stage | Full-bleed crisp animated GIF room backdrop from `soe://rom/assets/maps/<id>/animation.gif` (`scenes.ts` via VFS, falling back to `render.png` or local render) anchored at 3× scale on the walkable clearing with fixed-position clickable `P1` and `P2` sprites in live colors |
 | 2-row board | Rows are P1 and P2 in fixed `76px` tracks (zero layout jump on toggle), columns are the 5 acts; a Boy with one body (*Boy body: All acts*, the default) spans all 5 acts in a single cell, otherwise 5 per-act cells |
-| Player settings (right) | `P1` / `P2` switcher and 4 consistent tabs (`Character` + `Colors` + `Buttons` + `Rings`), using shared `UiCharacterPicker` (index-ordered, permanent `refresh` reset button) and `UiPalettePicker` (11 editable + 4 locked weapon/outline colors for Boy, 15 for Dog/custom body, `refresh` reset button). Collapses into a blurred overlay drawer below 1050 px |
+| Player settings (right) | `P1` / `P2` switcher and 4 consistent tabs (`Character` + `Colors` + `Buttons` + `Rings`), using shared `UiCharacterPicker` (index-ordered, permanent `refresh` reset button) and `UiPalettePicker` (11 editable + 4 locked weapon/outline colors for Boy, 15 for Dog/custom body, `refresh` reset button). Collapses into a blurred overlay drawer below 1100 px |
 
-**Rule sets** (`RULE_SETS`, `withRuleSet`, `settledRuleSet` in `model/setup.ts`) act as one-click reset presets (`Vanilla` / `Default`) and reflect whether the setup was customized (`Custom`) without locking any control. `Custom` can also be picked by hand: it changes nothing and stays until Vanilla or Default is picked (`customPicked`); reached by an edit, it goes back once the setup equals Vanilla or Default again.
+**The settings are data** (`model/settings.ts`): a `Setting` has its group, its name, its choices with their effect in the player's
+words, how it is read and written, and why it does nothing right now (`idle`). Two choices are drawn as a switch, three or more
+as a row; the page knows no setting by name. All effect texts of a setting lie on top of each other, so the longest gives the
+height and a change moves nothing. An entry added to `OWN` with its `OWN_TEXT` (`model/setup.ts`) becomes a switch under *Two boys* by itself.
+
+**Two boys.** *Everything separate* is the master switch above the single things (on, off, partly). The card, and a second boy made by
+role, turn everything on: two boys share no progress (owner, 2026-12-22); that ROM is 4 MB. A stored setup keeps what it had. The changed marks
+compare with everything on, and with a Dog `own` counts for nothing.
+
+**Rule sets** (`RULE_SETS`, `withRuleSet`, `settledRuleSet` in `model/setup.ts`) act as one-click reset presets (`Vanilla` / `Default`) and reflect whether the setup was customized (`Custom`) without locking any control. `Custom` can also be picked by hand: it changes nothing and stays until Vanilla or Default is picked (`customPicked`); reached by an edit, it goes back once the setup equals the one it came from (`basedOn`). Vanilla and Default hold the same rules today (`SETS_ALIKE`): the picked one stays lit and its line says so.
 
 | | Vanilla (reset) | Default (reset) | Custom |
 |---|---|---|---|
@@ -31,13 +40,15 @@ The body is a look: the Boy, one of the Dog's six forms, or any character record
 |---|---|
 | `index.ts` | Public API |
 | `model/setup.ts` | The setup, vanilla defaults, presets, and `readSetup` for a stored one |
+| `model/vocabulary.ts` | Roles, bodies, acts, buttons, actions, ring menus and their names (`setup.ts` hands them on) |
+| `model/settings.ts` | The left bar's settings, what counts as changed, the cards, the master switch |
 | `model/assess.ts` | The notes |
 | `model/pictures.ts` | Types of what the host sends |
 | `model/rom.ts` | The setup written into a copy of the ROM |
 | `model/two-players.ts`, `.asm` | The two-player mode: rules and layouts as tables, the hooks; the code that runs |
 | `host.ts` | `partyInit` / `partySave` / `partyPlay`: pictures, palettes and 4bpp indexed sprites from the ROM, setup in extension storage |
 | `scenes.ts` | The stage's animated GIF backdrops from `soe://rom/assets/maps/<id>/animation.gif` (VFS injected via `radar-open.ts`; PNG fallback) |
-| `render-party-tab.ts`, `webview/` | Pane scaffold; the page (`party-tab.dom.ts` state, splitters, compact drawers and events, `party-view.dom.ts` HTML) |
+| `render-party-tab.ts`, `webview/` | Pane scaffold; the page (`party-tab.dom.ts` state, compact drawers and events; `party-settings.dom.ts` the left bar's HTML, `party-view.dom.ts` the rest; `party-chrome.dom.ts` toast and splitters; `party-tab.css`, `party-settings.css`, `party-player.css`) |
 
 ## The built ROM
 

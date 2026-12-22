@@ -1,6 +1,6 @@
 // Ownership: the Party tab's page: state, shared Character & Palette picker mounting, live sprite
 // recoloring, dual splitters, compact blurred overlay drawers, and events.
-// HTML builders live in party-view.dom.ts; ROM data arrives via `partyIndex` (../host.ts).
+// HTML: party-settings.dom.ts (left bar) and party-view.dom.ts (the rest); toast and splitters: party-chrome.dom.ts; ROM data arrives via `partyIndex` (../host.ts).
 // Bundled by tools/bundle-pages.mts as dist/webview/party-tab.js (global PartyTab).
 
 import { bindExportButton, exportDoneText, setExportButtonBusy } from '../../../../core/webview/ui/export-button.dom';
@@ -9,15 +9,19 @@ import { renderCharacterPicker } from '../../../../core/webview/ui/character-pic
 import type { CharacterFilter, CharacterItem } from '../../../../core/webview/ui/character-picker';
 import { renderIndexedSprite, renderPalettePicker } from '../../../../core/webview/ui/palette-picker.dom';
 import type { PaletteItem } from '../../../../core/webview/ui/palette-picker';
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, formsFor, oneBody, OWN, PRESETS, readSetup, ringsFor, setMemberForm, settledRuleSet, TAB_PLAYERS, VANILLA_DOG, withBoyOneBody, withRuleSet, withSelect } from '../model/setup';
-import type { Action, Button, PartyRules, Ring, Role, RuleSet } from '../model/setup';
-import { boardHtml, esc, formOf, infoPopHtml, leftOut, notesOf, rulesHtml, sideHtml, stageHtml, usesBoyColors } from './party-view.dom';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, DOG_COLOR_COUNT, oneBody, presetOf, readSetup, setMemberForm, settledRuleSet, TAB_PLAYERS, VANILLA_DOG, withRuleSet } from '../model/setup';
+import type { Action, Button, Ring, Role, RuleSet } from '../model/setup';
+import { resetGroup, toggleApart, withPreset, withRole, withSetting } from '../model/settings';
+import type { GroupId } from '../model/settings';
+import { boardHtml, esc, formOf, infoPopHtml, leftOut, notesOf, sideHtml, stageHtml, usesBoyColors } from './party-view.dom';
 import type { Page, View } from './party-view.dom';
+import { settingsHtml } from './party-settings.dom';
+import { bindSplitter, createToast } from './party-chrome.dom';
 import { PLAY_STARTS } from '../../play-start/menu';
 
-const LEFT = { min: 210, max: 360, start: 256 };
+const LEFT = { min: 264, max: 420, start: 304 };
 const SIDE = { min: 280, max: 520, start: 340 };
-const COMPACT_WIDTH = 1050;
+const COMPACT_WIDTH = 1100;
 
 function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     if (typeof window === 'undefined' || !window.addEventListener) return;
@@ -28,7 +32,6 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     const v: View = { setup: readSetup(null), index: null, sel: 1, act: 1, page: 'form' };
     let requested = false, loaded = false, noRom = '';
     let compact = false, openDrawer: 'left' | 'right' | null = null, infoOpen = false;
-    let leftW = LEFT.start, sideW = SIDE.start;
     let charFilter: CharacterFilter = 'all', charQuery = '';
     let palFilter: 'default' | 'all' = 'default', palQuery = '';
 
@@ -211,7 +214,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             renderCenter();
             if (commit) {
                 post({ command: 'partySave', setup: v.setup });
-                $('pty-rules').innerHTML = rulesHtml(v);
+                $('pty-rules').innerHTML = settingsHtml(v);
                 updateInfo();
                 // Update picker selection/swatches in place so "All" filter and scroll stay untouched.
                 mountPalettes();
@@ -248,7 +251,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         v.sel = Math.min(1, Math.max(0, v.sel));
         updateInfo();
         renderCenter();
-        $('pty-rules').innerHTML = rulesHtml(v);
+        $('pty-rules').innerHTML = settingsHtml(v);
         $('pty-side').innerHTML = sideHtml(v);
         applyDrawers();
         mountCharacters();
@@ -256,36 +259,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
         if (key) pane!.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
     }
 
-    let toastTimer = 0, toastAuto = false;
-    const TOAST_MS = 4500;
-    function hideToast(): void {
-        clearTimeout(toastTimer);
-        toastTimer = 0;
-        toastAuto = false;
-        const el = $('pty-status');
-        el.hidden = true;
-        el.innerHTML = '';
-        el.className = 'pty-toast';
-        el.removeAttribute('title');
-    }
-    function armToastTimer(): void {
-        clearTimeout(toastTimer);
-        if (toastAuto) toastTimer = window.setTimeout(hideToast, TOAST_MS);
-    }
-    function showToast(title: string, detail: string, kind: 'ok' | 'info' | 'err', fullPath = ''): void {
-        clearTimeout(toastTimer);
-        toastAuto = kind === 'ok';
-        const el = $('pty-status');
-        el.className = 'pty-toast' + (kind === 'err' ? ' is-err' : kind === 'info' ? ' is-info' : '');
-        if (fullPath) el.title = fullPath; else el.removeAttribute('title');
-        el.innerHTML = `<div class="pty-toast-body"><div class="pty-toast-title">${esc(title)}</div>` +
-            (detail ? `<div class="pty-toast-detail">${esc(detail)}</div>` : '') +
-            `</div><button type="button" class="pty-mini-btn pty-toast-close" id="pty-status-close" aria-label="Dismiss" title="Dismiss">✕</button>`;
-        el.hidden = false;
-        armToastTimer();
-    }
-    $('pty-status').addEventListener('mouseenter', () => { clearTimeout(toastTimer); });
-    $('pty-status').addEventListener('mouseleave', () => { armToastTimer(); });
+    const toast = createToast($('pty-status'));
 
     function changed(): void {
         v.setup.ruleSet = settledRuleSet(v.setup);
@@ -296,7 +270,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     pane.addEventListener('click', (ev) => {
         const t = (ev.target as Element).closest<HTMLElement>('button, [data-pty-key]');
         if (!t) return;
-        if (t.id === 'pty-status-close') { hideToast(); return; }
+        if (t.id === 'pty-status-close') { toast.hide(); return; }
         if (!loaded) return;
         const d = t.dataset, m = v.setup.members[v.sel];
         if (t.id === 'pty-switch-rom') post({ command: 'switchRom' });
@@ -309,21 +283,20 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             if (set === 'custom' && v.setup.customPicked) return;
             v.setup = withRuleSet(v.setup, set);
             changed();
-        } else if (d.ptyRuleLoot || d.ptyRuleRings) {
-            const k: keyof PartyRules = d.ptyRuleLoot ? 'loot' : 'rings';
-            Object.assign(v.setup.rules, { [k]: d.ptyRuleLoot ?? d.ptyRuleRings });
+        } else if (d.ptyCard) {
+            if (presetOf(v.setup) === d.ptyCard) return;   // the picked card is a way back only once its characters were changed
+            v.setup = withPreset(v.setup, d.ptyCard);
             changed();
-        } else if (d.ptyCamera) { v.setup.camera = d.ptyCamera === 'auto' ? 'auto' : 'boy'; changed(); }
-        else if (d.ptyLeash) { v.setup.leash = d.ptyLeash === 'on'; changed(); }
-        else if (d.ptyLootHandover) { v.setup.lootHandOver = d.ptyLootHandover === 'on'; changed(); }
-        else if (d.ptyOwn) {
-            const o = d.ptyOwn, own = v.setup.own as string[];
-            v.setup.own = OWN.filter((x) => (x === o ? !own.includes(x) : own.includes(x)));
+        } else if (d.ptySetting) {
+            v.setup = withSetting(v.setup, d.ptySetting, d.ptyValue ?? '', v.act);
             changed();
-        }
-        else if (d.ptyOneBody) { v.setup = withBoyOneBody(v.setup, d.ptyOneBody === 'on', v.act); changed(); }
-        else if (d.ptySpeed) { v.setup.bodySpeed = d.ptySpeed !== 'boy'; v.setup.bodyRuns = d.ptySpeed !== 'walk'; changed(); }
-        else if (d.ptyMember) {
+        } else if (d.ptyApart) {
+            v.setup = toggleApart(v.setup);
+            changed();
+        } else if (d.ptyReset) {
+            v.setup = resetGroup(v.setup, d.ptyReset as GroupId, v.act);
+            changed();
+        } else if (d.ptyMember) {
             v.sel = Number(d.ptyMember);
             if (t.closest('#pty-info-pop')) setInfo(false);
             if (compact && t.closest('.pty-stage')) openDrawer = 'right';
@@ -342,9 +315,7 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             v.page = d.ptyPage as Page;
             render();
         } else if (d.ptyRole && d.ptyRole !== m.role) {
-            m.role = d.ptyRole as Role;
-            m.forms = formsFor(m.role);
-            m.rings = ringsFor(m.role);
+            v.setup = withRole(v.setup, v.sel, d.ptyRole as Role);
             changed();
         } else if (d.ptyRing) {
             const r = d.ptyRing as Ring;
@@ -362,37 +333,13 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     window.addEventListener('keydown', (ev) => {
         if (ev.key !== 'Escape') return;
         if (infoOpen) { setInfo(false); return; }
-        if (!$('pty-status').hidden) { hideToast(); return; }
+        if (toast.visible) { toast.hide(); return; }
         if (compact && openDrawer) { openDrawer = null; applyDrawers(); }
     });
 
     pane.addEventListener('change', (ev) => {
         const t = ev.target as HTMLSelectElement;
-        if (t.id === 'pty-preset') {
-            const p = PRESETS.find((x) => x.id === t.value), was = v.setup;
-            if (!p) { render(); return; }
-            const next = p.make();
-            next.rules = { ...was.rules };
-            next.leash = was.leash;
-            next.lootHandOver = was.lootHandOver;
-            next.camera = was.camera;
-            next.boyOneBody = was.boyOneBody;
-            next.customPicked = was.customPicked;
-            next.bodySpeed = was.bodySpeed;
-            next.bodyRuns = was.bodyRuns;
-            next.boyColors = was.boyColors;
-            next.dogColors = was.dogColors;
-            next.own = was.own;
-            next.members.forEach((m, i) => { m.buttons = { ...was.members[i].buttons }; });
-            v.setup = next;
-            changed();
-        } else if (t.dataset.ptySelectMenu) {
-            v.setup = withSelect(v.setup, t.value as Action);
-            changed();
-        } else if (t.dataset.ptyPartnerMenu) {
-            v.setup.rules.partner = t.value as PartyRules['partner'];
-            changed();
-        } else if (t.dataset.ptyButton) {
+        if (t.dataset.ptyButton) {
             v.setup.members[v.sel].buttons[t.dataset.ptyButton as Button] = t.value as Action;
             changed();
         }
@@ -402,41 +349,14 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
     bindExportButton('pty-play', (target, pick) => {
         if (!loaded || !v.index) return;
         setExportButtonBusy('pty-play', true);
-        showToast('Building…', '', 'info');
+        toast.show('Building…', '', 'info');
         started = pick.start ?? 'vanilla';
         post({ command: 'partyPlay', target, setup: v.setup, act: v.act, start: started, ...pick.extras });
     });
     setExportButtonBusy('pty-play', true);
 
-    const applyWidths = () => {
-        pane.style.setProperty('--pty-left-w', leftW + 'px');
-        pane.style.setProperty('--pty-side-w', sideW + 'px');
-    };
-    const bindSplit = (id: string, which: 'left' | 'right') => {
-        const el = $(id);
-        el.addEventListener('pointerdown', (ev) => { el.setPointerCapture(ev.pointerId); ev.preventDefault(); });
-        el.addEventListener('pointermove', (ev) => {
-            if (!el.hasPointerCapture(ev.pointerId)) return;
-            const rect = $('pty-body').getBoundingClientRect();
-            if (which === 'left') leftW = Math.max(LEFT.min, Math.min(LEFT.max, ev.clientX - rect.left));
-            else sideW = Math.max(SIDE.min, Math.min(SIDE.max, rect.right - ev.clientX));
-            applyWidths();
-        });
-        el.addEventListener('dblclick', () => {
-            if (which === 'left') leftW = LEFT.start; else sideW = SIDE.start;
-            applyWidths();
-        });
-        el.addEventListener('keydown', (ev) => {
-            if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
-            ev.preventDefault();
-            const delta = ev.key === 'ArrowRight' ? 16 : -16;
-            if (which === 'left') leftW = Math.max(LEFT.min, Math.min(LEFT.max, leftW + delta));
-            else sideW = Math.max(SIDE.min, Math.min(SIDE.max, sideW - delta));
-            applyWidths();
-        });
-    };
-    bindSplit('pty-split-left', 'left');
-    bindSplit('pty-split-right', 'right');
+    bindSplitter($('pty-split-left'), 'left', '--pty-left-w', LEFT, pane, $('pty-body'));
+    bindSplitter($('pty-split-right'), 'right', '--pty-side-w', SIDE, pane, $('pty-body'));
 
     if (typeof ResizeObserver === 'function') {
         new ResizeObserver(() => syncLayout()).observe(pane);
@@ -457,13 +377,13 @@ function setupPartyTab(post: (msg: object) => void, activeTab: string): void {
             syncLayout();
         } else if (msg.command === 'partyPlayed') {
             setExportButtonBusy('pty-play', !v.index);
-            if (msg.error) { showToast(`${msg.target === 'play' ? 'Play' : 'Export'} failed`, String(msg.error), 'err'); return; }
+            if (msg.error) { toast.show(`${msg.target === 'play' ? 'Play' : 'Export'} failed`, String(msg.error), 'err'); return; }
             const out = leftOut(v), start = msg.report.start;
             const where = started === 'vanilla' ? 'Vanilla start' : PLAY_STARTS.find((s) => s.id === started)?.name ?? started;
             const startDesc = start ? `${where} (${ACTS[start.act].name}'s Dog)` : 'Vanilla start';
             const file = msg.target === 'play' ? '' : String(msg.saved ?? '').split(/[\\/]/).pop() ?? '';
             const parts = [file, startDesc, msg.report.cheats ? 'Cheat menu (L+R)' : '', out ? `${out} left out` : ''].filter(Boolean);
-            showToast(exportDoneText(msg.target), parts.join(' · '), 'ok', msg.target === 'play' ? '' : String(msg.saved ?? ''));
+            toast.show(exportDoneText(msg.target), parts.join(' · '), 'ok', msg.target === 'play' ? '' : String(msg.saved ?? ''));
         }
     });
 

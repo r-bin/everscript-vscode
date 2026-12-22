@@ -31,10 +31,10 @@ Our two-player ROM and vanilla in the same kind of room (`tests/debugger/party/s
 1,000 frames). The one more is started in the game's three ways: a script starts another (opcode `$07`), calls one (`$29`), an
 event script goes off (`$3F`, the launcher of B, doors, talks and hits):
 
-| Scripts already running | Vanilla | Two players (`SLOT_LIMIT`) |
+| Scripts already running | Vanilla | Two players |
 |---|---|---|
 | 15, 16, 19 | each runs and ends | the same |
-| 20 | runs in a "slot" past the last one, for its 30 frames on the run list's own memory | does not start; the script that asked goes on, both characters play; once a slot is free the next one starts |
+| 20 | runs in a "slot" past the last one, for its 30 frames on the run list's own memory | the same, kept on purpose: [the glitch](../cheats.md#the-21st-script-lands-on-the-alchemy-levels) |
 
 ### Does it happen in real play?
 

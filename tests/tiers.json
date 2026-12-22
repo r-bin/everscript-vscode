@@ -82,6 +82,7 @@
  ],
  "rom": [
   "tests/memory/party-rom.test.mts",
+  "tests/memory/party-combinations.test.mts",
   "tests/script-vm/rom.test.js",
   "tests/script-model/rom.test.js",
   "tests/door-randomizer/door-randomizer-rom.test.mts",
@@ -138,7 +139,16 @@
   "tests/open-evermore/tree-editor-dom.test.mts"
  ],
  "emulator": [
-  "tests/debugger/party-play.test.mts",
+  "tests/debugger/party/one-player.test.mts",
+  "tests/debugger/party/boy-body.test.mts",
+  "tests/debugger/party/menus.test.mts",
+  "tests/debugger/party/control.test.mts",
+  "tests/debugger/party/field.test.mts",
+  "tests/debugger/party/loot.test.mts",
+  "tests/debugger/party/two-boys.test.mts",
+  "tests/debugger/party/own-ring.test.mts",
+  "tests/debugger/party/own-bag.test.mts",
+  "tests/debugger/party/own-weapon.test.mts",
   "tests/debugger/party-switches.test.mts",
   "tests/debugger/party/stability-slots.test.mts",
   "tests/debugger/party/stability-one-character.test.mts",

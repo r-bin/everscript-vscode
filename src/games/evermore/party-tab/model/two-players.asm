@@ -1,8 +1,6 @@
-; The two-player mode. One idea carries it: the game reads pad 1
-; from PAD_HELD and PAD_UNUSED (held, minus what was used up) in some sixty places, so those words
-; hold the pad of whoever acts right now and no reader changes. "Who acts" is Two.ctx: a character while
-; it is controlled, the player who pressed the button while a ring menu is open, the player who
-; started it while a script runs. The hooks that call it follow, grouped by goal.
+; The two-player mode. One idea carries it: the game reads pad 1 from PAD_HELD and PAD_UNUSED (held, minus what was used up) in
+; some sixty places, so those words hold the pad of whoever acts right now and no reader changes. "Who acts" is Two.ctx: a character
+; while it is controlled, who opened a ring menu while it is open, who started a script while it runs.
 ;
 ; Entered with A/X/Y 16 bits and direct page 0. "DB=7E" marks a routine that needs data bank $7E.
 ;;
@@ -15,7 +13,6 @@
 ;;   OWN_SCRIPTS   a script answers the pad of the player who started it; its "active" is player 1's character (script_active)
 ;;   ONE_AT_A_TIME  a check or talk waits while the partner's own script holds the partner
 ;;   P2_STEP_ON    player 2's character opens doors and sets off step-on areas (needs OWN_SCRIPTS)
-;;   SLOT_LIMIT    with all 20 script slots taken a new script does not start (the game writes it past the last slot)
 ;; Parts, only in setups that ask for them:
 ;;   RINGS         the ring buttons open other menus than the game's (`RING_RULE`), or PARTNER
 ;;   LAYOUT        a pad's buttons differ from the game's: translated before the control code
@@ -56,8 +53,9 @@
 ; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
 ; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
 ; (stop_charging), the leader and the camera (the hand-overs), and the companion's waypoint and the waypoint pool
-; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release). Parts write as well:
-; SECOND_BOY_WEAPON the Dog's stats (DogStats.anims, DogStats.dodge; with SECOND_BOY_COLORS DogStats.palette, its word in
+; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release).
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_RING || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !OWN_WEAPON
+; Parts write as well: SECOND_BOY_WEAPON the Dog's stats (DogStats.anims, DogStats.dodge; with SECOND_BOY_COLORS DogStats.palette, its word in
 ; SPRITE_PALETTES and CGRAM through load_sprite_palette), SECOND_BOY_CASTS RING_CALLER (left on the caster after a cast),
 ; OWN_ALCHEMY_RING ALCHEMY_RING, OWN_INGREDIENTS INGREDIENTS, OWN_CONSUMABLES CONSUMABLES (the second boy's in them while his
 ; player's ring is open and during the turns of a script his player started; the first's otherwise, always while the game saves),
@@ -66,6 +64,7 @@
 ; SECOND_BOY_RING CAMERA_SECOND (the second boy while his player's Boy ring is open; the game clears it when the ring closes).
 ; Two boys: the second's strikes take the Dog's attack plus his weapon's power (weapon_power), with the Dog's level and charge, and his formulas the shared levels and bag; a formula he
 ; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
+endif
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
 ; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 slots of two words (player, B's character); a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
 ; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
@@ -93,9 +92,6 @@ if !OWN_WEAPON
 assert !OWN_RINGS, "OWN_WEAPON needs OWN_RINGS: the weapons ring chooses for the steering player's boy (Two.ctx)"
 assert !SECOND_BOY_WEAPON, "OWN_WEAPON needs SECOND_BOY_WEAPON: his own weapon's look goes where the Boy's is copied"
 endif
-
-; The game's words and values (PAD_HELD, RING_REQUESTS, the script slots, STEP_BOX, BOY, DOG, OTHER, the character
-; record's fields as Character.x) come from evermore-ram.asm and evermore.asm, the headers every Evermore patch shares.
 
 ; Who acts (Two.ctx), and the player of the character party_tick drives (Two.who): a player, or 0 for nobody in particular. Even, so
 ; that a player's value minus 2 is the offset of its word in the per-player settings tables.
@@ -899,46 +895,6 @@ endif
     rtl
 endif
 
-if !SLOT_LIMIT
-; script_allocate_slot found the first free slot, X, but never asks whether it is one of the 20: with all taken it is a place
-; past them, in the run list or the RAM after it, and the game writes the new script there. Replaces `lda LONG_PTR : asl : tay`,
-; right after the search; the next instructions read A's carry and Y. With a slot free, nothing changes.
-; With none, the script does not start. Three places ask for a slot while scripts run, and none can be told "no", so each is
-; left by an exit of its own: the return address of whoever asked is moved past the lines that queue the slot.
-;   launch_trigger_script (B, a door, a talk, a hit): `ply : rtl` for its `pla ... rtl`; its caller goes on.
-;   the call opcodes and start-thread: `clc : rts`: the script that asked ends its turn and goes on after the command in the next
-;   frame. It yields, as after any call, so a loop that only its callee lets wait cannot hang the game.
-; Any other caller (none in the game with the slots full: the room and session starts empty them first) gets the game's answer.
-; Stack: 1,s this hook's return, 4,s the allocator's saved bank, 5,s the return of who asked.
-NO_SLOT = OUR_SLOT_RAM      ; a slot nobody runs: the allocator's clearing and the launcher's "reason" (+$09-$4E) land between two SLOT_CTX words
-slot_limit:
-    cpx.w #SCRIPT_RUN_LIST
-    bcc slot_found
-    lda 5,s
-    cmp.w #(launch_trigger_script+$1A)&$FFFF    ; its jsl's last byte
-    beq slot_refuse_launch
-    cmp.w #(sub_8CD3DA+$03)&$FFFF               ; the call opcodes'
-    beq slot_refuse_opcode
-    cmp.w #(script_op_07_start_thread+$11)&$FFFF
-    bne slot_found
-slot_refuse_opcode:
-    lda.w #(sub_8CD3DA+$20)&$FFFF               ; its `clc : rts` at +$21
-    bra slot_refused
-slot_refuse_launch:
-    lda.w #(script_start_entity_event_script+$0C)&$FFFF ; its `ply : rtl` at +$0D
-slot_refused:
-    sta 5,s
-    lda.w #(script_allocate_slot+$79)&$FFFF     ; on at +$7A: the allocator's end, which uses up the call's arguments
-    sta 1,s
-    ldx.w #NO_SLOT
-    rtl
-slot_found:
-    lda.b LONG_PTR          ; the three instructions the hook took
-    asl a
-    tay
-    rtl
-endif
-
 if !OWN_SCRIPTS
 ; Around one script's turn in the scheduler ($8C:D011, $8C:D01B). DB=7E.
 slot_turn:
@@ -1194,11 +1150,11 @@ operand_boy_set:
     rtl
 endif
 
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING
 ; ---------------------------------------------------------------- the second boy
 ; Two boys: the second one lives in the Dog's records with the Boy's pictures (DOG_BODY). He holds the Boy's weapon,
 ; and a formula is cast by the boy whose player chooses it.
 
-if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !OWN_ALCHEMY_RING || !OWN_INGREDIENTS || !OWN_CONSUMABLES || !SECOND_BOY_RING
 assert (BOY_PICTURES>>16)+1 == BOY_PICTURES_END>>16, "dog_looks_like_boy tests two banks"
 ; Carry set: the Dog's place shows one of the Boy's pictures (BOY_PICTURES..BOY_PICTURES_END), so it is the second boy.
 ; Any DB; A is free.

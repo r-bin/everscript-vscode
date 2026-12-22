@@ -36,7 +36,7 @@ async function main(): Promise<void> {
     const word = (a: number): number => core.readMemory(a) | core.readMemory(a + 1) << 8;
     const run = (n: number, one = 0, two = 0) => { for (let i = 0; i < n; i++) { core._setJoypadInput(one); core._setJoypadInput2(two); core._mainLoop(); } };
 
-    // Act 2's own first room: a door at its left edge, where player 2 walks (party-play.test.mts, Doors).
+    // Act 2's own first room: a door at its left edge, where player 2 walks (party/field.test.mts, Doors).
     const setup = withRuleSet(readSetup(null), 'vanilla');
     const { pieces, features } = journaled(() => buildPartyRom(vanilla, setup, 2, ASM));
     const built = buildPartyRom(vanilla, setup, 2, ASM).rom;

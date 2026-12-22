@@ -28,8 +28,8 @@ completeness, then looks, then optional work and research.
 
 ### 1. Stability: the game must not stop or break
 
-1. [x] **Script allocator with a limit** (`SLOT_LIMIT`, `slot_limit`, `$8C:CF2E`): with 20 running, a new script does not start.
-   MesenCE, N = 15, 16, 19, 20, vanilla against ours: `tests/debugger/party/stability-slots.test.mts`.
+1. [x] **Script slots.** Decided (owner, 2026-12-22): no limit, we do not fix the game's own bugs. The overflow is a glitch
+   ([cheats.md](../cheats.md)); 2P does the same as vanilla (`tests/debugger/party/stability-slots.test.mts`).
 2. [ ] **Cause of the reported freeze at the swamp boss.**
 3. [ ] **Nobody joined = vanilla.** It plays the same; a vanilla recording on the two-player ROM has not been tried.
 4. [ ] **Trouble spots** as short tests: the inns and pyramid entrance, colosseum, pyramid switches, desert spin, skeleton
@@ -39,6 +39,8 @@ completeness, then looks, then optional work and research.
 
 6a. [ ] **Scenes with only the Boy or only the Dog in**: all listed in [one-character-scenes.md](one-character-scenes.md). Act 2 and the
    pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
+6c. [ ] **Script turns cost more with two players.** With 19-20 scripts running, 2P gets through about 10 % fewer of a script's turns than
+   vanilla in the same time (513-524 against 572, `stability-slots.test.mts`): lag. Make `slot_turn`/`slot_done` cheaper; measure a normal room too.
 6b. [ ] **1P and 2P feel the same**: the matrix of [plan.md](plan.md) §5, against vanilla, pictures included.
 
 ### 2. Two boys: correct data and screens that work
@@ -50,13 +52,14 @@ completeness, then looks, then optional work and research.
    Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
 9. [ ] **Stats page.** On the second player's stats page (R, *Other player*), the name is empty ("'s Stats"), and the page
    shows the Dog's figures and *Attack Skill* line instead of a boy's page.
-10. [ ] **Scripts that check whether a formula is already known.** List them; per-boy formulas (item 13) need them first.
+10. [x] **Scripts that check whether a formula is already known**: listed ([per-boy-data.md](per-boy-data.md) §2). Nothing to do: the book
+    of known formulas stays shared (owner, 2026-12-22).
 
 ### 3. Two boys: completeness (each an *Own* toggle, [two-boys.md](two-boys.md), "Toward two boys")
 
 11. [ ] **Weapon levels per boy.** His charge levels are still the Dog's (`DOG_ATTACK_LEVEL`).
 12. [ ] **Weapon reach.** His reach stays the Dog form's. The weapon record's range is not copied into the Dog's record.
-13. [ ] **Known formulas and formula levels per boy** (after item 10).
+13. [ ] **Formula levels per boy.** Known formulas stay shared; a formula sits on one boy's ring at a time.
 13a. [ ] **Money per boy** (owner, 2026-12-22: no way of sharing progress).
 14. [ ] **Armour per boy.** Body armour, helmet and arm guard need the same split as the weapon: each piece worn by one boy,
     each boy with his own ring choice and look. Worn: `WORN_COLLAR`..`WORN_GLOVE` (`$0ABE`-`$0AC4`).
@@ -74,8 +77,8 @@ completeness, then looks, then optional work and research.
     south to (672, 581) with no input, under the AI as well (the game's own Dog stays put). Since v0.578.0 player 2 plays
     the Dog from the first frame, so it reaches the exit's box played and the party is taken to `$4E`. The body's idle
     or walk animation is the suspect (found 2026-12-17, our snes9x core).
-22. [ ] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): grouped, in the player's words, readable in the light
-    theme, nothing cut off ([plan.md](plan.md) §3 F).
+22. [x] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): cards for what to play, groups in play order, the current
+    effect under each setting, *Everything separate* for two boys, readable in both themes, nothing cut off (`party-tab.test.mts`).
 
 ### 6. Optional
 
@@ -100,8 +103,9 @@ completeness, then looks, then optional work and research.
 |---|---|
 | Tap Start swaps boy/dog, hold Start leaves? | Decided 2026-12-17 (v0.578.0): no. Player 1 plays the Boy and player 2 the Dog from the start; Select toggles the own character and the AI, nobody switches, Start does nothing |
 | Who loots by default? | Every boy, not the dog (built so; a rule in the tab) |
-| Alchemy with two boys? | Decided 2026-12-22: each learns, equips, casts and levels his own |
-| What stays shared with two boys? | Decided 2026-12-22: no progress is shared. Shared are only key items, trade goods, charms, story flags (scripts ask the party) and the one copy of each weapon |
+| Alchemy with two boys? | Decided 2026-12-22: one shared book of known formulas; each has his own ring and his own formula levels, and a formula sits on one ring at a time |
+| A kill's money with two boys? | Decided 2026-12-22: each has his own purse; a setting says whether the killer or both get it |
+| What stays shared with two boys? | Decided 2026-12-22: no progress is shared. Shared are only key items, trade goods, charms, story flags (the first boy's: scripts read them at fixed addresses) and the one copy of each weapon |
 | Enemy HP with two players? | ×1 by default, ×1.5 and ×2 as options |
 
 ## How to test without the intro

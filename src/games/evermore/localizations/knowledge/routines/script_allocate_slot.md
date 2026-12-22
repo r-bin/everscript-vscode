@@ -18,13 +18,13 @@ local bytes and fields cleared. This is where a packed pointer becomes a bus add
 
 There is no "pool full" case. With all 20 slots busy, the search walks past `$2F27` into the run
 list and the WRAM after it, and takes the first place where the word at +3 happens to be 0. It
-writes a slot header and 32 locals there and queues that address as a thread. Nothing recorded
+writes a slot header and 32 locals there and queues that address as a thread. Where it lands, and what that does to the formula
+levels: `docs/cheats.md`, The 21st script. Nothing recorded
 shows this happening yet (recordings peak at 6 scripts, in room `$5C`); it is the likely cause of crashes when many event scripts start at once
 (`docs/disassembly/combat/spell-targeting.md` §4).
 
 Nobody checks the answer, so a hack that refuses has to send each caller home itself: the launcher (`$8C:CE73`) through its caller's
-`ply : rtl` at `$8C:CE5A`, the opcodes (`$8C:D3DA`, `$8C:D40E`) through `clc : rts` at `$8C:D3FB`. Our two-player ROM does
-(`SLOT_LIMIT`, `docs/2p/two-player-mode.md`, Script slots). The call's arguments (`$0E80`-`$0E92`) are cleared by this routine
+`ply : rtl` at `$8C:CE5A`, the opcodes (`$8C:D3DA`, `$8C:D40E`) through `clc : rts` at `$8C:D3FB`. The call's arguments (`$0E80`-`$0E92`) are cleared by this routine
 (`$8C:CF92`), so a refusal must still run its end.
 
 FuSoYa's 2 Player Edition hooks `$8C:CF2E` and, from the 17th slot on, returns the 16th even when a script runs there.

@@ -24,6 +24,10 @@ Kind: **feature** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
   Code not every setup runs is a part (`if !NAME` block, `PARTS`/`partsOf`, its hooks marked); a core feature a reader may turn off is a switch
   (`SWITCHES`): the Vanilla rule set builds the core and the switches, and its Asar export lets each be turned off.
 - Rule sets (`withRuleSet`, `settledRuleSet`) are non-locking presets + derived status: Vanilla resets to minimal 2P rules (Select toggles each player's character and the AI; Start does nothing, no hold, no swap), Default resets to the same plus the partner steering X, and any manual edit derives `custom` without locking or hiding controls. Custom picked by hand (`customPicked`) stays and changes nothing.
+- The left bar draws `model/settings.ts` and knows no setting by name. A setting says its current effect on the page, in the player's words, never
+  in a tooltip only; its texts are stacked (`effectHtml`), so changing it moves nothing. New per-boy data: an `OWN` entry plus `OWN_TEXT`, no page code.
+- A stored setup is never changed silently: only a card, a role change or a switch touches `own`.
+- `.pty-pane :where(button…)` stays inside `:where()`: a stronger `color: inherit` makes every picked label unreadable in the light theme.
 - A Boy's body: one for all acts while `boyOneBody` (default), else per act; set it only through `setMemberForm` / `withBoyOneBody`.
 - Character & Palette picking reuse `core/webview/ui/character-picker.*` (`UiCharacterPicker`, sorted strictly by character index, permanent `refresh` reset) and `core/webview/ui/palette-picker.*` (`UiPalettePicker`, Boy's 11 editable + 4 locked swatches, `refresh` reset).
 - Stage backdrops (`scenes.ts`) read `soe://rom/assets/maps/<id>/animation.gif` via injected `readVfs` in `radar-open.ts` (never importing `../resources/`). Fixed `76px` board tracks, `Build Summary` `ⓘ`, and floating auto-dismissing export toast prevent layout jumps.
@@ -40,5 +44,5 @@ Working on it: the `party-tab` skill.
 
 ## Tests
 - `tests/memory/party-setup.test.mts` — unit: presets, reading a stored setup, notes, the host without a ROM.
-- `tests/memory/party-rom.test.mts` — ROM: what is written where. `tests/debugger/party-play.test.mts` — emulator: the starts, a creature Dog, the Boy's colors, buttons and rings, two players.
+- `tests/memory/party-rom.test.mts` — ROM: what is written where. `tests/memory/party-combinations.test.mts` — every combination of parts and switches assembles. `tests/debugger/party/` — emulator, a file per topic on `harness.mts`: the starts, a creature Dog, the Boy's colors, buttons and rings, two players.
 - `tests/memory/party-tab.test.mts` — DOM, answered by the real host. `PARTY_TAB_SHOT=<dir outside the repo>` saves screenshots.

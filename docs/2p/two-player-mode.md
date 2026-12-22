@@ -25,7 +25,7 @@ the mode changes only those:
    companion AI. Many places ask "is this the leader?": who gets the pad, who charges without a limit, who sets off
    doors, who "the active character" in a script is. Each of these questions now asks about the player instead.
 3. **One thing at a time.** One player can start only one talk, sign or chest at a time, so the game's scripts share
-   words to pass values on, and its script allocator has no limit (it gets one: `SLOT_LIMIT`). Two players could start two at once, so a second
+   words to pass values on, and its script allocator has no limit. Two players could start two at once, so a second
    one waits.
 
 Everything the mode adds goes into ROM and WRAM the game leaves empty, and it reaches the game's code through
@@ -51,7 +51,7 @@ one talk or check at a time), switches every build has, and parts only some setu
 `two-players.ts` (`SWITCHES`, `partsOf`) keeps the switches and the parts a setup needs; the rest, and the tables only it reads,
 never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!CHARGE = 1`), so
 a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
-Vanilla gets the core, the six switches, the partner button (v0.579.0) and the camera on the Boy (v0.581.0): 25 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
+Vanilla gets the core, the five switches, the partner button (v0.579.0) and the camera on the Boy (v0.581.0): 24 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
 core, no switch (v0.577.0): player 2's toggles the Dog and the AI, player 1's the Boy and the AI, each independent of the other player and of a held direction (v0.579.0)
 (the aggressive-leash glitch needs it); a pad without one gets Select. Since v0.578.0 player 2 is in from the first field
 frame (`Two.p2_ai` 0, the session start's value) and the game's matcher, whose one entry is Select's character switch,
@@ -68,7 +68,6 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `OWN_SCRIPTS` (a script answers its starter; *active* is player 1's character, see [Who is active](#who-is-active); `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
 | `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game |
 | `P2_STEP_ON` (player 2 opens doors and step-on areas; `$8F:B06D`, `$8C:D05C`, `$8F:AD10`; needs `OWN_SCRIPTS`) | Only the leader, as in the game |
-| `SLOT_LIMIT` (with all 20 script slots taken a new script does not start; `$8C:CF2E`) | It is written past the last slot, as in the game |
 
 `$90:8E90` (the room start) goes in with `OWN_SCRIPTS` or `P2_STEP_ON`.
 
@@ -110,9 +109,9 @@ steers* hands over. A room's enter script is nobody's: both pads answer.
 
 ### The camera
 
-The game's camera follows the leader (`LEADER`), and the game's AI plays only the other character: when player 1 hands the Boy to the AI while player 2 plays, the Dog has to lead, forced. With *Camera: Boy* the camera stays on the Boy all the same (v0.581.0, owner: "it should stay with the boy"): one hook where the field camera reads its character's place (`camera_target`) gives it player 1's character while the AI has it and player 2 plays; enemies and doors still go by the leader. The hook replaces only the read of the leader's place (`$90:9EB5`, `lda +$1A,x : ldy +$1C,x`). Room entry centres on the leader (`$90:94C0` is not hooked): measured through Act 2's door with the Boy handed over, both arrive on one spot and the view does not pan. Player 2 may walk off the screen until the AI catches up. The *Camera* setting (v0.580.0, `camera` in the setup, part `CAMERA_BOY`) says what happens otherwise: `boy` (the default, the game's) puts the camera back on player 1's character on any field frame where both play (after a load or a scene that left the Dog leading; a scene holding a character refuses the swap); `auto` leaves it where a scene, a load or a hand-over put it. A button that takes the camera (`CAMERA`) turns `boy` off, as it would be undone at once. Checked in `party-play` (Dog forced to lead, Boy again within 10 frames).
+The game's camera follows the leader (`LEADER`), and the game's AI plays only the other character: when player 1 hands the Boy to the AI while player 2 plays, the Dog has to lead, forced. With *Camera: Boy* the camera stays on the Boy all the same (v0.581.0, owner: "it should stay with the boy"): one hook where the field camera reads its character's place (`camera_target`) gives it player 1's character while the AI has it and player 2 plays; enemies and doors still go by the leader. The hook replaces only the read of the leader's place (`$90:9EB5`, `lda +$1A,x : ldy +$1C,x`). Room entry centres on the leader (`$90:94C0` is not hooked): measured through Act 2's door with the Boy handed over, both arrive on one spot and the view does not pan. Player 2 may walk off the screen until the AI catches up. The *Camera* setting (v0.580.0, `camera` in the setup, part `CAMERA_BOY`) says what happens otherwise: `boy` (the default, the game's) puts the camera back on player 1's character on any field frame where both play (after a load or a scene that left the Dog leading; a scene holding a character refuses the swap); `auto` leaves it where a scene, a load or a hand-over put it. A button that takes the camera (`CAMERA`) turns `boy` off, as it would be undone at once. Checked in `party/control` (Dog forced to lead, Boy again within 10 frames).
 
-**A character a scene left out never has the camera** (v0.582.0, owner: "camera can never be with an inactive player"). Ivor's Dog maze and the pyramid set `PARTY_UNAVAILABLE` (`$2261`: bit 0 the Dog, bit 1 the Boy, the bits the HUD drops a box on). Every leader change goes through `make_leader`, which now refuses an away character, so *Camera: Boy*, the AI buttons and the camera button cannot pick one; `camera_target` falls back to the leader when player 1's is away; and on each field frame `leader_present` hands the camera to the other character when the leader is away (unless a scene holds one). An AI button whose own character is away does nothing (in the pyramid it brings that character's floor), and an away character sets off no step-on box where it was left. All of this is off while nobody joined (one pad: the game's own rules). With only the Dog in, player 2 plays it and pad 1 has nothing to steer; with player 2's Dog handed to the AI, pad 1 steers it, as with one player. With only the Boy in, a Boy handed to the AI comes back to player 1 the moment he leads (`p1_ai_tick`). Checked in `party-play` with the bits set by hand and in the real scenes of act 2 and the pyramid: [one-character-scenes.md](one-character-scenes.md).
+**A character a scene left out never has the camera** (v0.582.0, owner: "camera can never be with an inactive player"). Ivor's Dog maze and the pyramid set `PARTY_UNAVAILABLE` (`$2261`: bit 0 the Dog, bit 1 the Boy, the bits the HUD drops a box on). Every leader change goes through `make_leader`, which now refuses an away character, so *Camera: Boy*, the AI buttons and the camera button cannot pick one; `camera_target` falls back to the leader when player 1's is away; and on each field frame `leader_present` hands the camera to the other character when the leader is away (unless a scene holds one). An AI button whose own character is away does nothing (in the pyramid it brings that character's floor), and an away character sets off no step-on box where it was left. All of this is off while nobody joined (one pad: the game's own rules). With only the Dog in, player 2 plays it and pad 1 has nothing to steer; with player 2's Dog handed to the AI, pad 1 steers it, as with one player. With only the Boy in, a Boy handed to the AI comes back to player 1 the moment he leads (`p1_ai_tick`). Checked in `party/control` by setting the bits by hand; the real scenes (the Ivor kitchen hole, the pyramid's split rooms) are not played yet.
 
 ### Who is active
 
@@ -201,7 +200,7 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
   (`character_defense_and_buff_rebuild` adds `WeaponRecord.attack`, plus a quarter for school 0: the bone and the swords). The Dog's holds none
   (`companion_stats_scaling_and_form_rebuild`). So for the Dog's character, while it shows the second boy, the hook adds the power of
   his weapon (his own with `OWN_WEAPON`, else the first boy's) the same way. Nothing is stored. Unarmed or with the Bazooka he strikes
-  as the Dog. His charge stays the Dog's (`DOG_ATTACK_LEVEL`). Checked on the interpreter on live WRAM (`party-play`).
+  as the Dog. His charge stays the Dog's (`DOG_ATTACK_LEVEL`). Checked on the interpreter on live WRAM (`party/own-weapon`).
 - **Loot for everyone with a real Dog**: the Dog is held while the text shows, but has no bending animation.
 - **Enemies prefer the camera's character**, as in the game.
 - **Players 3 and 4** are left out.
@@ -217,20 +216,8 @@ faster. Keeping a few spare made a crowded room refuse the B press instead of ri
 the slots whose `ScriptSlot.state` is not 0 in `partner_acts` and set carry when too few are left (git history of
 `two-players.asm` before v0.575.0).
 
-**The limit since then** (`SLOT_LIMIT`). One hook right after the allocator's search. With a slot free nothing changes, in a
-crowded room neither. With none, the script does not start, and whoever asked leaves by an exit of its own code, as none of them
-can be told "no":
-
-| Who asks (`$8C:CF18`) | What it does with the slot (X) | With none left |
-|---|---|---|
-| `launch_trigger_script` `$8C:CE73`: B, step-on boxes, talks, hits and deaths, a room's Select script and room hooks | Its character, the run list; `$8C:CE4D` also writes the reason at `+$09` | Returns through `ply : rtl` (`$8C:CE5A`). X is a place in `OUR_SLOT_RAM` nobody reads, for the reason. A step-on box counts as set off: leave it and enter again |
-| The call opcodes `$8C:D3DA` | The caller's return, the callee takes the caller's place in the run list | `clc : rts` (`$8C:D3FB`): the caller goes on after the call in the next frame, as if the callee had ended at once |
-| Start-thread `$8C:D40E` | Its character, the run list; goes on in the same turn | The same `clc : rts` |
-| A room's enter script `$8C:CED8`, the session start `$8C:CE3C` | The run list | Not reached: the slots are emptied before (`$8C:CEE9`; the session start) |
-
-The refused call ends its turn on purpose: a loop whose only wait is inside the script it calls would otherwise never give the
-frame back. Its arguments are used up (the allocator's own end clears them). The build menu's Start button starts its script
-through `launch_trigger_script`, so it is covered too.
+v0.606.0 had a limit (`SLOT_LIMIT`); v0.606.1 took it out: the overflow is the game's own glitch
+([cheats.md](../cheats.md#the-21st-script-lands-on-the-alchemy-levels)), and we do not fix the game (owner).
 
 ## Hooks
 
@@ -280,7 +267,6 @@ character, wherever the camera is.
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8C:CF44` | The allocator marks slot X as running | Marks it | Notes who started it |
-| `$8C:CF2E` (`SLOT_LIMIT`) | The allocator's search is done (X) | Uses X, past the last slot too | With all 20 taken the script does not start |
 | `$8C:D011`, `$8C:D01B` | The scheduler: before and after one script's turn | Every script reads pad 1 | The pads are switched around the turn |
 
 **Scripts ask about the right character.** "The active character" was the leader; now it follows [Who is active](#who-is-active).
@@ -325,7 +311,7 @@ ring around `RING_CALLER` (the Boy) and keeps him in frame (`$143A`). Owner, 202
 |---|---|---|---|
 | `$8E:A0EA`, `$8E:A0F5` | A ring opens: the reads `lda $7E001A,x` and `lda $7E001C,x` (X = `RING_CALLER`) whose values the game stores in `$0615`, `$0617` | Around the Boy | The steering boy's x and y (`second_boy_steers`), and he is `$143A`; the game's own lines store them, X stays `RING_CALLER` |
 
-Measured (v0.585.1, party-play with pictures): player 2's Boy ring centres on the second boy, player 1's on the first; `RING_CALLER` stays the Boy.
+Measured (v0.585.1, party/two-boys with pictures): player 2's Boy ring centres on the second boy, player 1's on the first; `RING_CALLER` stays the Boy.
 The remembered place in the ring (`+$90`) is still the Boy's record for both.
 
 **Each boy's own alchemy ring, ingredients and consumables** (`OWN_ALCHEMY_RING`, `OWN_INGREDIENTS`, `OWN_CONSUMABLES`, the Party
@@ -359,16 +345,16 @@ script's turn: steered by the script's player (`OWN_SCRIPTS`) and, with two boys
 | `$8D:BCAD` (`alchemy_put`, `OWN_ALCHEMY_RING`) | The alchemist's menu (`alchemy_menu_selection_loop`, opcode `$63`) puts a chosen formula on the ring: `jsl $91:CC90` (first empty slot from the last one down; carry set: full). B on a formula already on the ring takes it off (`$91:CCAB`) | Onto the one ring | Onto the starter's ring, unless it is on the other boy's (`Second.ring`): then carry set, as a full ring, and nothing changes |
 
 The menu's B: `$8D:BC80` asks `$91:CCC3` (carry clear: the formula is on the ring, Y its slot), then removes it (`$91:CCAB`) or puts it on
-(`$91:CC90`); only the putting-on is hooked. Measured (v0.599.0, party-play, `alchemy_put` on the interpreter): a formula on the other
+(`$91:CC90`); only the putting-on is hooked. Measured (v0.599.0, party/own-ring, `alchemy_put` on the interpreter): a formula on the other
 boy's ring is refused, another one goes on.
 
-Measured (v0.585.0, party-play; since v0.599.0 his first ring is empty): player 2's first ring is a copy of the first boy's; what changes in it stays his; player 1's ring is
-untouched by it; after player 2's Heal cast the first boy's ring is back. Measured (v0.586.0, party-play): player 2's first ring shows
+Measured (v0.585.0, party/own-ring; since v0.599.0 his first ring is empty): player 2's first ring is a copy of the first boy's; what changes in it stays his; player 1's ring is
+untouched by it; after player 2's Heal cast the first boy's ring is back. Measured (v0.586.0, party/own-bag): player 2's first ring shows
 an empty bag and keeps the first boy's in `Second.bag`; three petals put in it stay his after it closes; player 1's ring shows the
 first boy's; player 2's Heal takes its ingredients from his bag only; a gourd player 2's boy opens (loot rule *Both*) fills his bag and
 the first boy's stays, the first boy's back in place when the script ends; player 1's gourd fills the first boy's. Not played yet: an
 alchemist's menu (opcode `$63`), a shop and a save with two boys. The alchemists' selection itself was played with two boys
-on 2026-12-21 through the build menu's Start button (party-play, our snes9x core): player 2's opens on his empty ring, a
+on 2026-12-21 through the build menu's Start button (party/own-ring, our snes9x core): player 2's opens on his empty ring, a
 formula on the first boy's ring is refused, others go on his, player 1's pad does nothing meanwhile, and the first boy's
 ring is back when it closes. A real alchemist's talk and MesenCE are still to do.
 
@@ -394,7 +380,7 @@ The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; 
 How the ring confirms (flag `$0002` of `RING_FLAGS`, the weapons and armour rings): the first B marks the slot in `RING_PICKED` (`$0BF9`,
 it blinks), a second B on it confirms, Y clears the mark and a second Y closes the ring (`$8E:AE0B`, `$8E:AE3A`). The armour ring draws
 the same face on the Boy's four pieces and the Dog's face (by form, `$7E:2363` → `$8E:B512` → entries 3-12 of `$C4:5A75`) on the collar.
-Measured (v0.599.0, party-play with both pads and pictures): the second boy holds the bone and swings its animations until his player
+Measured (v0.599.0, party/own-weapon with both pads and pictures): the second boy holds the bone and swings its animations until his player
 chooses; player 2's weapons ring starts on his bone; the first boy's Neutron Blade is refused and the ring stays open; the Crusader Sword
 becomes his and he swings its animations; player 1's ring starts on the Neutron Blade, shows both faces and refuses the Crusader Sword;
 the bone is taken by both.
@@ -413,7 +399,7 @@ from frame 2 the loot script holds the Boy and Select switches nobody) gives the
 active character the Boy?", so `loot_gourd` does the Dog's empty pickup: nothing in the bag, the container stays shut, the
 mailbox (`$2391` item, `$2395` object) stays staged. With two players player 1's Select in that window hands the Boy to the AI;
 with the option the looter is then the other character (`loot_actor`), so the same happens (under the loot rule *Both* the Dog
-really loots it); off, whoever opened it loots. Test: party-play, "Select during a loot".
+really loots it); off, whoever opened it loots. Test: party/loot, "Select during a loot".
 
 ## Memory
 
@@ -451,12 +437,13 @@ of its bytes, then the things. The vanilla slot is never changed, so saves load 
 
 | Test | Result |
 |---|---|
-| Join, walk apart, ring per pad, the Vanilla rule set, every choice for X, the 8-cast, swap, leave, doors by player 2, handing over to the AI, the raptors' scene set off by player 2, loot by each rule (`tests/debugger/party-play.test.mts`) | Pass, our snes9x core |
+| Join, walk apart, ring per pad, the Vanilla rule set, every choice for X, the 8-cast, swap, leave, doors by player 2, handing over to the AI, the raptors' scene set off by player 2, loot by each rule (`tests/debugger/party/`: menus, control, field, loot) | Pass, our snes9x core |
 | All 24 loot cases: 3 rules × Boy and Dog / two boys × player × character | As in the table above |
-| Two boys: the second's animations and colours with one weapon of each school (`$2441` = 2, `$0A`, `$12`, `$1A`: sword, axe, spear, Bazooka), Heal by each player (`party-play`) | Pass; pictures of all four swings side by side matched (v0.584.0, not in the repo) |
+| Two boys: the second's animations and colours with one weapon of each school (`$2441` = 2, `$0A`, `$12`, `$1A`: sword, axe, spear, Bazooka), Heal by each player (`party/two-boys`) | Pass; pictures of all four swings side by side matched (v0.584.0, not in the repo) |
 | A sign read by player 2 | Only player 2's B turns the page; same number of presses as with one player |
 | 216,000 frames of random presses on both pads, acts 1–4, three setups, stop instructions watched (v0.557.0) | No stop, no hang; player 2 started at least 46 of the 123 room changes |
 | The same in MesenCE, acts 2 and 3 and a 4 MB ROM, 9,000 frames each | No stop; rooms change |
+| Against vanilla at game events (`tools/2p/compare.mts`, 2026-12-22, nine scripts, our snes9x core; MesenCE with 3 starts each) | With one pad in: the same but for the AI Dog's and townspeople's dice. Player 2 as the Dog against vanilla's Dog: walking, own ring, eating a petal and Heal the same. Different: **(1) talking: the script holds the Boy, and the Dog that asked walks off during the text** (vanilla holds the Dog); (2) through a door the Boy arrives in front and the Dog at the door, in the raptors' scene they stand on each other's places (follows from [Who is active](#who-is-active)); (3) in our core only, not in MesenCE: `SCRIPT_BUSY` ($1436) flickers when the Dog presses B at a gourd |
 | Frames the field loop gets done in 1,200 | 1,126 of 1,127, 632 of 639, 1,200 of 1,200 against one player |
 
 **Not checked:** a whole playthrough with two players, bosses, and the rooms listed as trouble spots in

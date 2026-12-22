@@ -32,7 +32,7 @@ own test runs alone); struct ends asserted; each feature's `_AT` / `_END`, and t
 Each fresh reviewer takes the last two points somewhere else (R4, R5, R6 or R7), mostly "the next patch would copy
 this". Open, from the four reviews (scorecard R1-R7: `asar-export` skill, `asar-reviewer` persona):
 - One field-tick hook ($8E:E543) with a chain the cheat menu and the held extras both join (now two `org`s, the
-  held extras choose their next hop by `if !CHEAT_MENU`). Changes bytes: needs the party-play emulator test.
+  held extras choose their next hop by `if !CHEAT_MENU`). Changes bytes: needs the party emulator tests (`tests/debugger/party/`).
 - Routine macros still to make: `cm_record_init` / `cm_record_draw` (a ring item's icon in an AnimRecord), a script-slot loop (`partner_slot`, `box_slot`).
 - `cm_boy_level_store` / `cm_dog_level_store` are one routine twice (stats $4A apart).
 - Names: `entity_set_flag_0040`, `conditional_setup_hook`, `expression_sub_ops_54_5b`; picture banks `$CB<<8` by name; `BANK_WORD`, `FIELD_DOG`.
@@ -104,7 +104,7 @@ Still open, biggest first:
 - [high] Step-on: `step_character` re-writes the game's leader test and adds jump/armed logic; `step_found`
   pulls the scanner's return address. By hand: run `leader_step_on_test` once per played character with a
   "stepper" word and STEP_BOX swapped around each call; arm latches at room_enter. ~-50 lines, needs the
-  party-play door tests.
+  party/field door tests.
 - `AI_BUTTON` as immediates (`and.w #!AI_BUTTON_P2`), drop the table and PLAYER_n's "even for offsets" reason.
 - Hooks explained twice (at the hook and at the routine): keep Why/When/Now at the hook only (~-60 lines).
 - Patch RAM named for the patch (`TWO_RAM`, `FIELD_RAM`) instead of gaps around BODY_RAM.

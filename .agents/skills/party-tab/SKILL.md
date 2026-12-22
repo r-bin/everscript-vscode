@@ -26,7 +26,9 @@ A choice of the setup is one fact told four times. Change them together:
 2. `model/rom.ts`, `model/boy-body.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
    Tell it for the Asar export (`asar-export` skill): a hook in its group with why/when/before/after, data by its fields.
 3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
-4. `webview/party-view.dom.ts` / `webview/party-tab.dom.ts`: the control, with a one-line effect under it (plan.md §3 F replaced the tooltip-only rule; identical layout across all rule sets, zero layout shift on `Boy body` toggle or reset, floating auto-dismissing export toast, `Build Summary` `ⓘ` popover).
+4. `model/settings.ts`: its entry (group, name, choices with their effect in the player's words, get/set, `idle`). The left bar draws it, marks it when
+   changed and resets it with its group; no page code. Per-boy data: only an `OWN` entry with `OWN_TEXT` in `setup.ts`. Per-player choices live in
+   `webview/party-view.dom.ts`. Two choices make a switch, three or more a row. The DOM test clicks every value: nothing may move, be cut off or be unreadable.
 
 The vanilla setup must still build the vanilla ROM byte for byte (`party-rom.test.mts`).
 
@@ -52,13 +54,13 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
   skip by hand: one too many hung the boot. To find a bad hook, take hooks out of `HOOKS` one at a time.
 - The game's word for "in which step-on box" (`$2429`) is kept per character (`LATCH`); a script's turn sees its own player's.
 - One script at a time per interaction: two loot or sign scripts share the words they pass on (`partner_acts`).
-- The game's script allocator writes past its 20 slots when all are in use; `SLOT_LIMIT` refuses the script. Start one of ours through
-  `launch_trigger_script+$16` (Y = its character, the pointer in `LONG_PTR`): any other caller of the allocator is not covered.
+- The game's script allocator writes past its 20 slots when all are in use, over the formula levels: a vanilla glitch (docs/cheats.md), kept.
+  **We never fix a bug the game has without two players** (owner, 2026-12-22): write it down as a glitch, and test that 2P does the same.
 - Code only some setups run goes into a part: an Asar `if !NAME` block (`else`, `if !A || !B`, nesting), `PARTS` and `partsOf`,
   and the sites' fifth field. A core feature a reader may want off is a switch (`SWITCHES`, in every build). `selectBlocks` drops
   what a setup lacks and the `;;` notes (ROM and export alike); the export keeps each kept block as `if !NAME`, declared at the top
   (`noteSwitches`), so a dropped name must never be read outside its own block (an `assert` on it goes inside `if !NAME`). The
-  `org` of a switched table stays outside its `if`. Settings the code reads are defines (`!JOIN_BUTTON`, `PieceSource.defines`). The party-rom test assembles every combination and checks the Vanilla export names no other part. A hook group is one switch or the core (`HOOK_GROUPS`): the export puts one `if` around a group whose hooks share a switch, so don't mix switches in a group. Vanilla adds nothing the owner did not ask for: player 1 the Boy, player 2 the Dog from the first field frame, Select toggles the own character and the AI (both pads), nobody ever switches characters (the game's matcher runs only for a room's Select script), no Start, no hold frames, no chime, no slot reserve (docs/2p/two-player-mode.md, Script slots).
+  `org` of a switched table stays outside its `if`. Settings the code reads are defines (`!JOIN_BUTTON`, `PieceSource.defines`). `party-combinations.test.mts` assembles every combination (20 s, 2 threads; `SHARDS=n`); party-rom checks the Vanilla export names no other part. A hook group is one switch or the core (`HOOK_GROUPS`): the export puts one `if` around a group whose hooks share a switch, so don't mix switches in a group. Vanilla adds nothing the owner did not ask for: player 1 the Boy, player 2 the Dog from the first field frame, Select toggles the own character and the AI (both pads), nobody ever switches characters (the game's matcher runs only for a room's Select script), no Start, no hold frames, no chime, no slot reserve (docs/2p/two-player-mode.md, Script slots).
 - Never define a macro inside an `if !NAME` block: the export with that switch at 0 stops at the first use (`Emacro_param_outside_macro`). Shared macros go into evermore.asm (`%call_keeping_regs`). Our build never turns a kept part off, so check by hand: set each `!NAME = 1` of the export to 0 and run Asar.
 - A struct field's `skip` takes a number: Asar refuses a name there (`.ring: skip ALCHEMY_RING_SLOTS`), our assembler does not, so only the export review finds it. Write the number and `assert` it against the name.
 - Two boys' own things (`Second`, `second_put`): one swap for ring and bag, decided per script turn (`slot_turn`) and per ring
@@ -83,7 +85,8 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 | What | Command |
 |---|---|
 | Setup, notes, ROM bytes | `node --test tests/memory/party-setup.test.mts tests/memory/party-rom.test.mts` |
-| Play: every act's start, join, swap, rings, loot | `npm run govern -- -- node tests/debugger/party-play.test.mts` (15 s) |
+| Play, by topic: `tests/debugger/party/<topic>.test.mts` on one shared bench, `harness.mts` (boot a setup, both pads, WRAM, pictures, a routine on the interpreter) | One: `node tests/debugger/party/loot.test.mts` (2–8 s). All: `npm run govern -- -- node tools/test.mts --jobs 2 tests/debugger/party/` (21 s) |
+| Does it feel like vanilla: one input script on both ROMs, compared at game events (WRAM and pictures) | `npm run govern -- -- node tools/2p/compare.mts --pair a --scripts walk,heal` (5 s a script; verdicts with `--emulator mesen`). New behaviour: add a script in `tools/2p/scripts.mts` |
 | The patch, judged (after any change that moves its asm) | `npm run export:2p`, then a fresh `asar-reviewer` on `out/asar/two-players`; under 10/10 is not done (`asar-export` skill). Code only a part has: `npm run export:2p -- out/asar/two-boys --preset boys` (any preset id) |
 | The Vanilla export's switches, each off, applied by Asar and played | `npm run govern -- -- node tests/debugger/party-switches.test.mts` (20 s) |
 | The build menu's starts and extras (`play-start`: intro skip, Jaguar Ring, holds) | `npm run govern -- -- node tests/debugger/play-start.test.mts` (10 s) |
@@ -94,9 +97,9 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 - Player 2 is in from the first field frame: a test's boot must let pad 2 go (a button left held walks the Dog). Player 1 on the Dog is a setup (`members` reversed: `FIRST_IS_DOG`), not a Select.
 - In a script test, place characters by writing `+$1A`/`+$1C` of `$7E:4E89` (Boy) and `$7E:4F37` (Dog), the camera's character first, and
   wait for the camera: with `leash` a player off screen is walked back by the AI and ignores its pad.
-- The build menu is shared (`../play-start`): a new start or extra goes there, never into this tab. Without a pick `buildPartyRom` starts in the act's own room (what party-play uses).
+- The build menu is shared (`../play-start`): a new start or extra goes there, never into this tab. Without a pick `buildPartyRom` starts in the act's own room (what the party tests use).
 - Any change of cycles in the patch moves the engine's spare-time work, so a walk can end on a wall a few pixels off. The AI
-  follows only once its leader is about 100 px away: walk paths that clear that with room to spare (party-play, Select hands over).
+  follows only once its leader is about 100 px away: walk paths that clear that with room to spare (party/field, Select hands over).
 - A Play start's "no damage" bit hides the party from Heal and Cure: clear `$0002` in `+$10` of both to test them.
 - In a test, a ring is open while `Two.ctx` is a player (`ring_open`); bit 15 of `RING_REQUESTS` stays set after it closes. Find the weapons ring by its buffer in
   dp `$95` (`$07A4`), its cursor at buffer `+2`, the item ids from `+4`.

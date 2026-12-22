@@ -18,5 +18,5 @@ Kind: **library** (see `/AI_ARCHITECTURE_GUIDE.md` §2). What the folder does: [
 - Each extra is built inside `inFeature` (one switch of the Asar export); `asar/*.asm` change only with the TS constants they mirror, and a name moved there must leave every build byte-identical (`tests/tools/evermore-asar-header.test.mts`). Skill: `asar-export`.
 
 ## Tests
-- `tests/debugger/play-start.test.mts` — emulator: the intro skip, the Jaguar Ring, the held extras (no clip through a jungle wall) with the cheat menu behind them, God mode without the cheat menu, the Start button's alchemy selection. `tests/debugger/party-play.test.mts`: the same for player 2 with two boys.
+- `tests/debugger/play-start.test.mts` — emulator: the intro skip, the Jaguar Ring, the held extras (no clip through a jungle wall) with the cheat menu behind them, God mode without the cheat menu, the Start button's alchemy selection. `tests/debugger/party/own-ring.test.mts`: the same for player 2 with two boys.
 - `tests/memory/party-rom.test.mts` — the intro-skip bytes; `tests/memory/party-tab.test.mts` — the popup.

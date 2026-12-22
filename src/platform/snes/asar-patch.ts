@@ -387,7 +387,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
 
     for (const g of groups) {
         const f = g.f, hooks = g.list.filter((p) => p.kind === 'hook'), rest = g.list.filter((p) => p.kind !== 'hook').sort((a, b) => a.at - b.at);
-        out(BIG, `; ${f ? `${f.name}    (!${f.id})` : 'Other changes'}`, ...(f?.about ? [`; ${f.about}`] : []), BIG);
+        out(BIG, `; ${f ? `${f.name}    (!${f.id})` : 'Other changes'}`, BIG);   // what it does stands in the header
         if (f) out(`if !${f.id}`, '');
         for (const pl of places.filter((q) => q.feature === f?.id)) if (f?.fixed) out(`assert !${pl.define} == ${bus(pl.at)}, "${f.name} stays at ${bus(pl.at)}: ${f.fixed}"`, '');
         lastHook = '';
@@ -397,11 +397,10 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             const group = hooks.filter((h) => h.group?.title === title), about = group[0].group;
             // One switch for the whole group: it stands once, around the group, so a reader sees which hooks it takes.
             const cond = group[0].condition && group.every((h) => h.condition === group[0].condition) ? group[0].condition : undefined;
-            if (about) out(`; ---- ${about.title}${cond ? `    (${cond})` : ''} `.padEnd(RULE.length, '-'), ...commentWrap(about.why), '');
-            if (cond) out(`if ${cond}`, '');
+            if (about) out(`; ---- ${about.title}${cond ? `    (${cond})` : ''} `.padEnd(RULE.length, '-'), ...commentWrap(about.why), cond ? `if ${cond}` : '');
             lastHook = '';
             group.forEach((h) => hookLines(h, !!cond));
-            if (cond) out(`endif    ; ${cond}`, '');
+            if (cond) { body.pop(); out(`endif    ; ${cond}`, ''); }   // right under its last hook
         }
         if (rest.length) out(RULE, `; New code and data (${rest.length})`, RULE, '');
         let pc: number | null = null;

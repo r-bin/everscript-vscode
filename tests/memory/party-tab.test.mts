@@ -10,6 +10,7 @@ const { renderRadarHtml } = require('../../dist/games/evermore/memory/render-rad
 const { handlesPartyMessage, handlePartyMessage } = require('../../dist/games/evermore/party-tab');
 const sprites = require('../../dist/games/evermore/sprites');
 const { maps: vfsMaps } = require('../../dist/games/evermore/resources/map-files');
+const { OWN } = require('../../dist/games/evermore/party-tab/model/setup');
 const ROM = require('../../dist/games').romPath('evermore');
 const SHOT = process.env.PARTY_TAB_SHOT;
 
@@ -25,6 +26,45 @@ const THEMES = {
 };
 const themeCss = (t: typeof THEMES.dark) => `<style>body{--vscode-font-family:-apple-system,system-ui,sans-serif;--vscode-editor-font-family:ui-monospace,Menlo,monospace;--vscode-editor-background:${t.bg};--vscode-sideBar-background:${t.side};--vscode-editorWidget-background:${t.side};--vscode-editor-foreground:${t.fg};--vscode-descriptionForeground:${t.dim};--vscode-panel-border:${t.line};--vscode-widget-border:${t.line};--vscode-focusBorder:${t.focus};--vscode-list-activeSelectionBackground:${t.sel};--vscode-list-activeSelectionForeground:${t.selFg};--vscode-list-inactiveSelectionBackground:${t.quiet};--vscode-list-hoverBackground:${t.hover};--vscode-input-background:${t.input};--vscode-button-background:${t.sel};--vscode-button-foreground:${t.selFg};--vscode-button-secondaryBackground:${t.btn};--vscode-button-secondaryForeground:${t.btnFg};--vscode-editorWarning-foreground:${t.warn};--vscode-errorForeground:${t.err};--vscode-testing-iconPassed:${t.ok};--vscode-textLink-foreground:${t.link}}</style>`;
 const STUB = '<script>window.__posted=[];window.acquireVsCodeApi=function(){return{postMessage:function(m){window.__posted.push(m)},getState:function(){return null},setState:function(){}}};<\/script>';
+
+type Page = import('playwright').Page;
+/** The value a setting shows as picked; a switch says on or off. */
+const picked = (page: Page, id: string): Promise<string | undefined> => page.locator(`[data-pty-setting="${id}"]`).evaluateAll((all) => {
+    const sw = all.find((e) => e.getAttribute('role') === 'switch');
+    return sw ? (sw.getAttribute('aria-checked') === 'true' ? 'on' : 'off') : (all.find((e) => e.getAttribute('aria-pressed') === 'true') as HTMLElement | undefined)?.dataset.ptyValue;
+});
+/** The line under a setting. */
+const effect = (page: Page, id: string): Promise<string> => page.locator(`#pty-e-${id} > .is-now`).innerText();
+
+/** The lowest text contrast (WCAG) among the visible elements `css` names, against what is really painted behind them. */
+const lowestContrast = (page: Page, css: string): Promise<{ ratio: number; text: string }> => page.evaluate((sel) => {
+    const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    const paint = (colors: string[]) => { ctx.clearRect(0, 0, 1, 1); for (const c of colors) { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); } return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const light = (rgb: number[]) => { const [r, g, b] = rgb.map((x) => (x / 255 <= 0.03928 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    let low = { ratio: 99, text: 'nothing found' };
+    for (const e of document.querySelectorAll<HTMLElement>(sel)) {
+        if (!e.innerText?.trim() || getComputedStyle(e).visibility === 'hidden' || !e.getClientRects().length) continue;
+        const behind: string[] = [];
+        for (let n: Element | null = e; n; n = n.parentElement) behind.unshift(getComputedStyle(n).backgroundColor);
+        const a = light(paint(behind)), b = light(paint([...behind, getComputedStyle(e).color])), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (ratio < low.ratio) low = { ratio, text: `${e.className}: ${e.innerText.trim().slice(0, 40)}` };
+    }
+    return low;
+}, css);
+/** Controls and texts of `#pty-rules` a user could not see whole, reach or click, after scrolling to each. */
+const unreachable = (page: Page): Promise<string[]> => page.evaluate(() => {
+    const bar = document.getElementById('pty-rules')!, bad: string[] = [];
+    for (const e of bar.querySelectorAll<HTMLElement>('button:not([aria-disabled="true"]), h3, .pty-set-name, .is-now, .pty-line')) {
+        // Not scrollIntoView: that also scrolls a row that cuts its last choice off, and hides the fault.
+        bar.scrollTop += e.getBoundingClientRect().top - bar.getBoundingClientRect().top - bar.clientHeight / 2;
+        const r = e.getBoundingClientRect(), b = bar.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        const inside = r.width > 0 && r.height > 0 && r.left >= b.left && r.right <= b.left + bar.clientWidth && r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+        const cut = e.scrollWidth > Math.ceil(r.width);
+        if (!inside || cut || !hit || !(e.contains(hit) || hit.contains(e))) bad.push(`${e.dataset.key ?? e.className}: ${e.innerText.trim().slice(0, 30)}${inside ? '' : ' (outside)'}${cut ? ' (cut off)' : ''}`);
+    }
+    bar.scrollTop = 0;
+    return bad;
+});
 
 async function main(): Promise<void> {
     let browser: import('playwright').Browser;
@@ -77,11 +117,17 @@ async function main(): Promise<void> {
         assert.strictEqual(await page.locator('.pty-cell-span').count(), 1, 'Boy spans all 5 acts in one cell');
         assert.strictEqual(await page.locator('.pty-cell').count(), 6, '1 spanning Boy cell + 5 Dog cells');
         assert.strictEqual(await page.locator('#pty-undo').count(), 0, 'no Undo button');
-        assert.strictEqual(await page.locator('.pty-hint').count(), 0, 'no verbose prose');
         assert.strictEqual(await page.locator('.pty-tab').count(), 4, 'all 4 tabs always present');
-        assert.strictEqual(await page.locator('[data-pty-ruleset="default"]').getAttribute('aria-pressed'), 'true');
-        await page.locator('[data-pty-ruleset="vanilla"]').click();
-        assert.strictEqual(await page.locator('#pty-r-select').count(), 1, 'left controls stay identical in Vanilla');
+        const settings = () => page.locator('[data-pty-setting]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.key));
+        const before = await settings();
+        assert.ok(before.length > 15, 'the settings are there without a ROM');
+        for (const set of ['default', 'vanilla', 'custom', 'default']) {
+            await page.locator(`[data-pty-ruleset="${set}"]`).click();
+            assert.strictEqual(await page.locator(`[data-pty-ruleset="${set}"]`).getAttribute('aria-pressed'), 'true', `${set} picked is ${set} shown, though Vanilla and Default hold the same rules`);
+            assert.deepStrictEqual(await settings(), before, 'the same settings under every rule set');
+        }
+        assert.match(await page.locator('#pty-ruleline').innerText(), /Today the same as Vanilla/);
+        assert.strictEqual(await page.locator('.pty-card').count(), 3);
         assert.strictEqual(await page.locator('.pty-tab').count(), 4, 'right tabs stay identical in Vanilla');
         await shot('party-norom');
         assert.ok(await page.locator('#pty-play').isDisabled());
@@ -100,6 +146,88 @@ async function main(): Promise<void> {
         await page.close();
     });
 
+    await test('left bar: every control can be seen and clicked, wide, at the narrowest width and as a drawer; nothing moves when a setting changes', async () => {
+        const { page, errors } = await open('light', false);
+        await page.locator('[data-pty-card="boys"]').click();
+        assert.deepStrictEqual(await unreachable(page), [], 'at the start width');
+        // Every value of every setting: the groups stay where they are.
+        const tops = () => page.locator('[data-pty-group]').evaluateAll((all) => all.map((e) => (e as HTMLElement).offsetTop));
+        const keys = await page.locator('[data-pty-setting]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.key!));
+        const changeAll = async () => {
+            const before = await tops();
+            assert.strictEqual(before.length, 6);
+            for (const key of keys) {
+                await page.locator(`[data-key="${key}"]`).click();
+                assert.deepStrictEqual(await tops(), before, `${key} moves nothing`);
+                assert.strictEqual(await page.evaluate(() => (document.activeElement as HTMLElement)?.dataset.key), key, 'the control keeps the focus');
+            }
+        };
+        await changeAll();
+        for (const e of await page.locator('[data-pty-setting]').evaluateAll((all) => all.map((x) => x.getAttribute('title')))) assert.strictEqual(e, null, 'no setting needs a tooltip');
+        await page.locator('#pty-split-left').focus();
+        for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft');
+        assert.deepStrictEqual(await unreachable(page), [], 'at the narrowest width');
+        await changeAll();
+        await page.setViewportSize({ width: 380, height: 700 });
+        await page.waitForTimeout(80);
+        await page.locator('#pty-toggle-left').click();
+        assert.deepStrictEqual(await unreachable(page), [], 'in the drawer of a small window');
+        assert.deepStrictEqual(errors, []);
+        await page.close();
+    });
+
+    await test('two boys: the master switch, its single things, the marks, the group reset, and the keyboard', async () => {
+        const { page, errors, saved, pump } = await open('dark', false);
+        const master = page.locator('[data-pty-apart]'), things = page.locator('[data-pty-group="boys"] [data-pty-setting]');
+        const own = async () => { await pump(); return (saved[0] as { own: string[] }).own; };
+        const marks = (group: string) => page.locator(`[data-pty-group="${group}"] .pty-changed`).innerText();
+        assert.strictEqual(await master.count(), 0, 'nothing to separate with a Dog');
+        await page.locator('[data-pty-card="boys"]').click();
+        assert.strictEqual(await page.locator('[data-pty-card="boys"]').getAttribute('aria-pressed'), 'true');
+        assert.deepStrictEqual(await own(), [...OWN], 'two boys share nothing the ROM can split');
+        assert.deepStrictEqual([await things.count(), await master.getAttribute('aria-checked'), await marks('boys')], [OWN.length, 'true', '']);
+        await things.first().click();
+        assert.deepStrictEqual([await own(), await master.getAttribute('aria-checked'), await marks('boys')], [OWN.slice(1), 'mixed', '1 changed']);
+        assert.strictEqual(await things.first().locator('.pty-moddot').count(), 1, 'the changed one is marked');
+        await master.click();
+        assert.deepStrictEqual([await own(), await master.getAttribute('aria-checked')], [[...OWN], 'true'], 'from partly on, the master turns the rest on');
+        await master.focus();
+        await page.keyboard.press('Space');
+        assert.deepStrictEqual([await own(), await master.getAttribute('aria-checked'), await marks('boys')], [[], 'false', `${OWN.length} changed`], 'by keyboard, off');
+        await page.locator('[data-pty-reset="boys"]').click();
+        assert.deepStrictEqual([await own(), await marks('boys')], [[...OWN], ''], 'the group reset');
+        // A reset puts back its own group and no other.
+        await page.locator('[data-pty-setting="leash"]').click();
+        await page.locator('[data-pty-setting="loot"][data-pty-value="player"]').click();
+        assert.deepStrictEqual([await marks('screen'), await marks('loot'), await marks('menus')], ['1 changed', '1 changed', '']);
+        assert.match(await page.locator('#pty-ruleline').innerText(), /Changed: who plays, 2 settings/);
+        await page.locator('[data-pty-reset="loot"]').click();
+        await pump();
+        assert.deepStrictEqual([saved[0].rules.loot, saved[0].leash, await marks('loot'), await marks('screen')], ['role', true, '', '1 changed']);
+        assert.deepStrictEqual(errors, []);
+        await page.close();
+    });
+
+    await test('every picked label and every line can be read, dark and light (contrast 4.5)', async () => {
+        for (const theme of ['dark', 'light'] as const) {
+            const { page, shot } = await open(theme, !!rom);
+            await page.locator('[data-pty-card="boys"]').click();
+            await page.locator('[data-pty-setting="leash"]').click();
+            for (const tab of ['form', 'colors', 'buttons', 'rings']) {
+                await page.locator(`[data-pty-page="${tab}"]`).click();
+                const low = await lowestContrast(page, '.pty-pane .is-sel, .pty-pane .is-now, .pty-pane .pty-line, .pty-pane .pty-changed, .pty-pane .pty-h, .pty-pane .pty-set-name');
+                assert.ok(low.ratio >= 4.5, `${theme}, ${tab}: ${low.ratio.toFixed(2)} at ${low.text}`);
+                await shot(`party-${theme}-two-boys-${tab}`);
+            }
+            await page.locator('[data-pty-group="boys"] [data-pty-setting]').first().click();
+            await page.locator('#pty-rules').evaluate((e) => { e.scrollTop = 1e5; });
+            await shot(`party-${theme}-two-boys-partly`);
+            await page.locator('[data-pty-card="creatures"]').click();
+            await shot(`party-${theme}-creature`);
+            await page.close();
+        }
+    });
+
     if (!rom) console.log('  - no Evermore ROM: the rest skipped');
     else {
         await test('Vanilla resets settings, changing Dog to slime flips rule set to Custom, and stage/board stay zero-jump', async () => {
@@ -115,7 +243,7 @@ async function main(): Promise<void> {
             }
             await page.locator('[data-pty-act="1"]').click();
             await page.locator('[data-pty-ruleset="vanilla"]').click();
-            assert.strictEqual(await page.locator('#pty-r-select').inputValue(), 'ai', 'Vanilla: Select hands the own character to the AI and back');
+            assert.strictEqual(await picked(page, 'select'), 'ai', 'Vanilla: Select hands the own character to the AI and back');
             const p1BoxBefore = await page.locator('.pty-actor-0').boundingBox();
             const p2BoxBefore = await page.locator('.pty-actor-1').boundingBox();
             const searchBefore = await page.locator('.pty-pane [data-ui-char="search"]').boundingBox();
@@ -147,8 +275,8 @@ async function main(): Promise<void> {
             await page.locator('[data-pty-ruleset="custom"]').click();
             await pump();
             assert.deepStrictEqual([saved[0].ruleSet, saved[0].customPicked, saved[0].members[1].forms[1]], ['custom', true, 'dog:2']);
-            await page.locator('[data-pty-leash="on"]').click();
-            await page.locator('[data-pty-leash="off"]').click();
+            await page.locator('[data-pty-setting="leash"]').click();
+            await page.locator('[data-pty-setting="leash"]').click();
             await pump();
             assert.strictEqual(await page.locator('[data-pty-ruleset="custom"]').getAttribute('aria-pressed'), 'true', 'still Custom');
 
@@ -157,7 +285,7 @@ async function main(): Promise<void> {
             const boardBefore = await page.locator('#pty-board').boundingBox();
             assert.ok(stageBefore && boardBefore);
             assert.strictEqual(await page.locator('[data-pty-cell^="0:"]').count(), 1, 'one body: one spanning cell');
-            await page.locator('[data-pty-one-body="off"]').click();
+            await page.locator('[data-pty-setting="onebody"]').click();
             assert.strictEqual(await page.locator('[data-pty-cell^="0:"]').count(), 5);
             const stageAfter = await page.locator('#pty-stage').boundingBox();
             const boardAfter = await page.locator('#pty-board').boundingBox();
@@ -171,7 +299,7 @@ async function main(): Promise<void> {
             await shot('party-dark-boy-per-act');
 
             // Boy in his own body shows 11 editable + 4 locked colors.
-            await page.locator('[data-pty-one-body="on"]').click();
+            await page.locator('[data-pty-setting="onebody"]').click();
             await page.locator('.pty-pane [data-ui-char="reset"]').click();
             await page.locator('[data-pty-page="colors"]').click();
             assert.strictEqual(await page.locator('.pty-pane .ui-pal-swatch').count(), 11, 'Boy exposes 11 editable body colors');
@@ -230,10 +358,9 @@ async function main(): Promise<void> {
             await alchemy.click();
             assert.notStrictEqual(await alchemy.getAttribute('aria-pressed'), was);
             await shot('party-dark-rings');
-            await page.locator('[data-pty-rule-loot="player"]').click();
-            await page.locator('#pty-r-partner').selectOption('nothing');
-            await page.locator('#pty-r-select').selectOption('camera');
-            await page.locator('[data-pty-leash="on"]').click();
+            for (const [id, value] of [['loot', 'player'], ['partner', 'nothing'], ['select', 'camera']]) await page.locator(`[data-pty-setting="${id}"][data-pty-value="${value}"]`).click();
+            await page.locator('[data-pty-setting="leash"]').click();
+            assert.match(await effect(page, 'camera'), /takes the camera/, 'a setting that does nothing now says why');
             await pump();
             assert.strictEqual(saved[0].ruleSet, 'custom');
             assert.strictEqual(saved[0].rules.loot, 'player');
@@ -282,7 +409,7 @@ async function main(): Promise<void> {
             await page.locator('#pty-play').click();
             await pump();
             assert.strictEqual(built[1].target, 'play');
-            assert.match(await page.locator('#pty-status').innerText(), /Playing[\s\S]*east jungle \(Gothica's Dog\)/);
+            assert.match(await page.locator('#pty-status').innerText(), /Playing[\s\S]*Jungle, east \(Gothica's Dog\)/);
             await page.keyboard.press('Escape');
             assert.ok(await page.locator('#pty-status').isHidden());
             assert.deepStrictEqual(errors, []);
@@ -292,22 +419,14 @@ async function main(): Promise<void> {
         await test('light theme and narrow blurred overlay mode: nothing wider than the page', async () => {
             const { page, errors, shot, saved, pump } = await open('light', true);
             await shot('party-light');
-            // Two boys: the Own row appears, each split a toggle, off by default.
-            assert.strictEqual(await page.locator('[data-pty-own]').count(), 0, 'no Own row with a Dog');
-            await page.locator('#pty-preset').selectOption('boys');
+            await page.locator('[data-pty-card="boys"]').click();
             await pump();
-            const ownRing = page.locator('[data-pty-own="ring"]');
-            assert.strictEqual(await ownRing.getAttribute('aria-pressed'), 'false', 'shared by default');
-            await ownRing.click();
-            await pump();
-            assert.strictEqual(await page.locator('[data-pty-own="ring"]').getAttribute('aria-pressed'), 'true');
-            assert.deepStrictEqual((saved[0] as { own: string[] }).own, ['ring']);
-            await page.locator('[data-pty-own="consumables"]').click();
-            await pump();
-            await page.locator('[data-pty-own="ingredients"]').click();
-            await pump();
-            assert.deepStrictEqual((saved[0] as { own: string[] }).own, ['ring', 'ingredients', 'consumables'], 'kept in OWN order, whatever the click order');
             await shot('party-light-two-boys');
+            await page.setViewportSize({ width: 1280, height: 1400 });
+            await shot('party-light-two-boys-tall');
+            await page.setViewportSize({ width: 1280, height: 900 });
+            await page.locator('#pty-rules').evaluate((e) => { e.scrollTop = 1e5; });
+            await shot('party-light-two-boys-end');
             await page.setViewportSize({ width: 760, height: 900 });
             await page.waitForTimeout(80);
             await shot('party-light-narrow');

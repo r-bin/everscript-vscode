@@ -13,7 +13,8 @@ const { busU16 } = require('../../dist/platform');
 const { ruleTables } = require('../../dist/games/evermore/party-tab/model/two-players');
 const { MASK } = require('../../dist/games/evermore/party-tab/model/rom');
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
-const preset = (id: string) => PRESETS.find((p: { id: string }) => p.id === id).make();
+// Two boys share everything here (the preset has it all apart); each test names what it wants apart.
+const preset = (id: string) => ({ ...PRESETS.find((p: { id: string }) => p.id === id).make(), own: [] });
 const path = require('../../dist/games').romPath('evermore');
 const skip = path ? false : 'no Evermore ROM';
 const rom: Uint8Array = path ? Uint8Array.from(readFileSync(path)) : new Uint8Array(0);
@@ -76,7 +77,8 @@ test('buttons and rings go where the game reads them', { skip }, () => {
 test('every preset builds in every act; a ROM with other code there is refused', { skip }, () => {
     for (const p of PRESETS) for (let act = 0; act < 5; act++) {
         const { rom: out, report } = buildPartyRom(rom, p.make(), act, ASM);
-        assert.strictEqual(out.length, rom.length);
+        // Two boys with everything apart is the one preset whose code needs the 4th MB (`withFourthMb`).
+        assert.strictEqual(out.length, p.id === 'boys' ? 0x400000 : rom.length, p.id);
         assert.strictEqual(report.start?.act ?? 0, act);
     }
     const other = rom.slice();
@@ -344,37 +346,8 @@ test("pink Raptor on P1: custom Boy body + 15-color palette in $90:AD0B without 
     assert.deepStrictEqual(gotSecondBoy, vanillaBoy, 'Second Boy keeps vanilla Boy colors');
 });
 
-test('every combination of the two-player parts and switches assembles, and a part left out leaves nothing behind', () => {
-    const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
-    const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
-    const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
-    const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_ALCHEMY_RING: 'second_ring_byte', OWN_INGREDIENTS: 'BAG_FROM = INGREDIENTS', OWN_CONSUMABLES: 'BAG_TO = CONSUMABLES\\+CONSUMABLE_COUNT', SECOND_BOY_RING: 'ring_anchor', OWN_WEAPON: 'ring_pick' };
-    const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
-    // What two-players.asm asserts: a switch some other one needs.
-    const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
-        && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('OWN_RINGS'))
-        && ['OWN_ALCHEMY_RING', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'SECOND_BOY_RING', 'OWN_WEAPON'].every((p) => !on.has(p) || on.has('OWN_RINGS'))
-        && (!on.has('OWN_WEAPON') || on.has('SECOND_BOY_WEAPON'));
-    // The two bag parts and the own weapon ride on three of the others' bits (2^17 builds would take minutes): every pair of them still meets every other part.
-    const riders = ['OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON'];
-    const parts: string[] = PARTS.filter((p: string) => !riders.includes(p)), bit = (m: number, i: number) => (m >> i) & 1;
-    const bags = (m: number) => riders.filter((_, k) => bit(m, k) ^ bit(m, parts.length - 1 - k));
-    const build = (on: Set<string>) => {
-        const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>(ASM.shared);
-        tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
-        assembleSource('two-players.asm', text, 0x819d00, symbols, ASM.game, ASM.library);
-        return text;
-    };
-    for (let m = 0; m < 1 << parts.length; m++) {
-        const on = new Set<string>([...core, ...parts.filter((_: string, i: number) => m & (1 << i)), ...bags(m)]);
-        if (!valid(on)) continue;
-        const text = build(on);
-        for (const [part, name] of Object.entries(mark)) if (!on.has(part)) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `${name} without ${part}`);
-    }
-    for (let m = 0; m < 1 << core.length; m++) {
-        const on = new Set<string>([...core.filter((_, i) => m & (1 << i)), ...PARTS]);
-        if (valid(on)) build(on);
-    }
+test('a source keeps the blocks of the switches a build has; the export writes them as switches', () => {
+    const { selectBlocks } = require('../../dist/games/evermore/party-tab/model/patch');
     // The export keeps a switch the build has, by only the names it has; a block of none goes, its else stays.
     const src = 'if !A || !B\nnop\nelse\nclc\nendif\nif !B\nsec\nelse\nrts\nendif';
     assert.strictEqual(selectBlocks(src, new Set(['A']), true), 'if !A\nnop\nelse\nclc\nendif\nrts');
@@ -423,7 +396,7 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(base, s, 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }));
     const files = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base, rom: out }, 'party'), text: string = files[0].text;
     assert.deepStrictEqual([...new Set(pieces.map((p: { feature?: string }) => p.feature))], ['TWO_PLAYERS']);
-    assert.match(text, /Hooks: where the game's own code changes \(25\)/);
+    assert.match(text, /Hooks: where the game's own code changes \(24\)/);
     assert.match(text, /- Two players: player 1 plays the Boy, player 2 the Dog(; the partner's ring button hands the partner's menu to the partner's player)? +\(/, "the game's rules are not spelled out");
     assert.match(text, /\n!AI_BUTTON_P1 = PAD_SELECT +;[^]*\n!AI_BUTTON_P2 = PAD_SELECT +;/, 'Select hands to the AI and back, and brings player 2 in');
     assert.doesNotMatch(text, /\n!AI = 1 /, "without a join button player 2's Select is the core, no switch");
@@ -432,7 +405,12 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
         assert.ok(!new RegExp(`\\b${word}\\b`, 'i').test(text), `no ${word} in the vanilla export`);
     assert.doesNotMatch(text, /!SWAP\b/, 'no swap switch: only a join button swaps');
     assert.ok(!text.includes(';;'), 'nor the notes on the source');
-    assert.ok(text.split('\n').length < 1650, `short (${text.split('\n').length} lines)`);
+    assert.doesNotMatch(text, /second boy|two boys|Own toggle|SECOND_BOY|OWN_(ALCHEMY|INGREDIENTS|CONSUMABLES|WEAPON)/i, 'nor a word about two boys');
+    // Short: the comments by the code they explain (more of them is bloat), the whole by what the mode does. The limit was 1,650 with 1,106
+    // lines of code (v0.581.0); scenes with one character, `active` and the loot glitch brought it to 1,307 (v0.603.0).
+    const lines = text.split('\n'), said = lines.filter((l) => l.trim().startsWith(';')).length, code = lines.filter((l) => l.trim() && !l.trim().startsWith(';')).length;
+    assert.ok(said < 0.36 * code, `short: ${said} comment lines for ${code} of code`);
+    assert.ok(lines.length < 1900, `short (${lines.length} lines)`);
     assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'and it rebuilds the ROM');
 }
 

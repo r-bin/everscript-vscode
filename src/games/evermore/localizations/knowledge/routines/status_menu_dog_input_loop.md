@@ -5,9 +5,10 @@ end: 8DA99F
 kind: code
 category: 🎛️
 name: status_menu_dog_input_loop
-title: Dog status screen input loop and character switcher
-confidence: likely
-tags: [status-screen, dog, input, ui]
-evidence: ["disasm: uploads UI sprite tiles via $90:CFB8; polls joypad input via $80:8597; blanks unused OAM via $80:8FEE; on L/R or D-pad switches to Boy status screen by jumping to $8D:AFDA; on B/Cancel returns RTL (REA dossier 0x8da6f6)"]
+title: Status screen input loop of the Boy page (the name says the other one)
+confidence: confirmed
+tags: [status-screen, input, ui]
+evidence: ["disasm: the R branch of this loop sets DP `$4C` to the Dog entity, calls that page's formatter and jumps to $8D:AFDA; the routines around it read the Boy's words", "REA dossier: uploads UI tiles, polls the pad, B closes the view"]
 ---
-Interactive input loop while viewing the Dog companion status screen, handling page switching to the Boy status card ($8D:AFDA) and closing the status view.
+Waits on the Boy's status page. R goes to the Dog's page (`$8D:AFDA`), B closes the view. The two loop names are swapped;
+where Boy or Dog is decided: [docs/2p/per-boy-data.md](../../../../../../docs/2p/per-boy-data.md) section 4.
