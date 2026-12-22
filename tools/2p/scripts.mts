@@ -14,6 +14,9 @@ const ROOM = 0x0adb, SCRIPT_BUSY = 0x1436;
 export const RING_PTR = 0x95;
 const RING = { weapons: 0x07a4, items: 0x07c8, alchemy: 0x07ec, options: 0x0810 };
 
+/** The woman who walks about south-west on Nobilia's square: her entity. Where she is, is the dice's; `talk` puts her before the player. */
+const WOMAN = 0x3e73;
+
 export interface Actor { who: number; boy: boolean }
 export interface Script { name: string; about: string; act: 1 | 2; steps: (a: Actor) => Step[] }
 
@@ -45,7 +48,7 @@ export const SCRIPTS: readonly Script[] = [
         { do: 'place', who: a.who, x: 392, y: 215 }, { do: 'hold', pad: UP, frames: 40 }, { do: 'mark', name: 'at the gourd' },
         ...press(MASK.b, 30), { do: 'until', is: is(SCRIPT_BUSY, 0), max: 400 }, { do: 'hold', pad: 0, frames: 200 }, { do: 'mark', name: 'after' }] },
     { name: 'talk', about: 'talks to a woman on Nobilia\'s square and closes the text', act: 2, steps: (a) => [
-        { do: 'walk', who: a.who, x: 100, y: 200, max: 400 }, { do: 'walk', who: a.who, x: 136, y: 200, max: 200 }, { do: 'hold', pad: DOWN, frames: 30 }, { do: 'mark', name: 'in front of her' },
+        { do: 'walk', who: a.who, x: 100, y: 200, max: 400 }, { do: 'walk', who: a.who, x: 136, y: 200, max: 200 }, { do: 'place', who: WOMAN, x: 136, y: 222 }, { do: 'hold', pad: DOWN, frames: 10 }, { do: 'mark', name: 'in front of her' },
         ...press(MASK.b, 60), { do: 'mark', name: 'text' }, { do: 'taps', pad: MASK.b, is: is(SCRIPT_BUSY, 0), max: 600 }, { do: 'hold', pad: 0, frames: 60 }] },
     { name: 'heal', about: 'casts Heal on the Boy', act: 1, steps: (a) => [
         ...hurtable, { do: 'write', at: BOY + 0x2a, value: 5, mask: 0xffff },

@@ -438,6 +438,7 @@ of its bytes, then the things. The vanilla slot is never changed, so saves load 
 | A sign read by player 2 | Only player 2's B turns the page; same number of presses as with one player |
 | 216,000 frames of random presses on both pads, acts 1–4, three setups, stop instructions watched (v0.557.0) | No stop, no hang; player 2 started at least 46 of the 123 room changes |
 | The same in MesenCE, acts 2 and 3 and a 4 MB ROM, 9,000 frames each | No stop; rooms change |
+| Against vanilla at game events (`tools/2p/compare.mts`, 2026-12-22, nine scripts, our snes9x core; MesenCE with 3 starts each) | With one pad in: the same but for the AI Dog's and townspeople's dice. Player 2 as the Dog against vanilla's Dog: walking, own ring, eating a petal and Heal the same. Different: **(1) talking: the script holds the Boy, and the Dog that asked walks off during the text** (vanilla holds the Dog); (2) through a door the Boy arrives in front and the Dog at the door, in the raptors' scene they stand on each other's places (follows from [Who is active](#who-is-active)); (3) the Dog's B at a gourd starts its script, which ends without a text (vanilla starts none) |
 | Frames the field loop gets done in 1,200 | 1,126 of 1,127, 632 of 639, 1,200 of 1,200 against one player |
 
 **Not checked:** a whole playthrough with two players, bosses, and the rooms listed as trouble spots in
