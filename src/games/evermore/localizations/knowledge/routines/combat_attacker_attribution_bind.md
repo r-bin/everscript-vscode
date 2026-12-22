@@ -16,3 +16,6 @@ Records the identity of the attacking entity into the victim entity structure:
 - Updates global player target pointers at `$7E:4EAD` (Boy) and `$7E:4F5B` (Dog) when player characters take damage.
 - Enables enemy AI retaliation loops to acquire the player as an aggressive target.
 Full disassembly and clean C reconstruction: `docs/disassembly/combat/hit-recoil-physics.md`.
+
+Neither field tells who killed an enemy: its own AI rewrites `+$24` (its target) before it dies, and `+$80` is cleared every frame (watched
+in play, 2026-12-22). The two-player mode notes the striker in `+$72`, a word the game only clears at a spawn (`$8F:C5FF`) and copies (`$80:A482`).

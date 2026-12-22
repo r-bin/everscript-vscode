@@ -48,10 +48,10 @@ the field: `award_kill_money` `$8F:8689` (one caller, `$90:855E`), tail `$8F:869
 $8F:869F  18 7D C6 0A  9D C6 0A     clc : adc $0AC6,x : sta $0AC6,x      ; x = currency ($2348)
 ```
 
-**Hook `$8F:869F`** (7 bytes, A = the amount, DP `$4C` = the dead enemy). The killer is the enemy's `+$24`
-(`combat_attacker_attribution_bind` `$8F:C17F`, melee and weapon projectiles). Second boy (`$4F37` looking like a
-Boy): add to his purse. The carry into the high byte (`$8F:86A6`) must go to the same purse. Open: which `+$24` a
-**spell** kill has was not traced.
+Built (`kill_money`, `$8F:869C`). Who killed: the enemy's `+$24` (`combat_attacker_attribution_bind`, `$8F:C17F`) does not answer
+it, the enemy's own AI rewrites it before it dies (it is its target), and `+$80` is cleared every frame. So the mode notes the striker
+in `+$72`, a word the game only clears (`$8F:C5FF`) and copies (`$80:A482`): at `$8F:C17F` for weapons, at `$91:9CF2` for formulas
+(the caster is the effect slot's `+$28`). Played with both (`party/own-money`).
 
 ### Weapon levels and charge: two hooks
 
@@ -164,8 +164,7 @@ or takes it off. It runs inside its script's turn, so it shows the starter's boo
   the weapon's** (inferred from the code; not measured).
 - Record `+$13` is read only by the AI (`$8F:D6B3`, `$D72D`, `$DA25`, `$DA37`). Boy: `boy_load_weapon` writes the weapon
   entry's `+$06` to `$0A39` (`$8F:81E0`). Dog: `dog_load_form` writes the form's to `$0A83` (`$8F:949C`); template 32.
-- So progress item 12 concerns the AI-steered second boy only: `second_boy_arms` copies the weapon entry's `+$06` to
-  `$0A83`. Our code, no hook.
+- So it concerns the AI-steered second boy only. Built: `second_boy_arms` copies the weapon entry's `+$06` to `$0A83`.
 
 ## 4. Screens
 
@@ -214,6 +213,5 @@ The writer (`$8D:B1D2`) copies these WRAM blocks into the `$331`-byte slot by DM
 Before them: names (`$2210`, `$2234`), HP, the stats words incl. `$0A52` (`+$9F`) and `$0A9C` (`+$E0`).
 
 **SRAM.** Slots end at `$30:6CC5`; the recordings never touched a byte past it, and no executed instruction addresses
-`$30:6CC6`-`$7FFF`. Free: 4,922 bytes, of which `SecondSave` holds `$7F00`-`$7FFF`. His new rows are about 260 bytes a
-slot (known 5, formulas 162, weapon levels 26, worn 6, money 12, plus today's about 50), so four blocks of `$200` fit at
-`$30:7800`-`$7FFF`, leaving `$6CC6`-`$77FF` free. Other hacks use this area too ([two-boys.md](two-boys.md), *Saving*).
+`$30:6CC6`-`$7FFF`. Free: 4,922 bytes, of which `SecondSave` holds `$7800`-`$7FFF`: four blocks of `$200`, his things 248 bytes each (formulas 162, weapon
+levels 26, worn 6, money 12, weapon, ring, bag), leaving `$6CC6`-`$77FF` free. Other hacks use this area too ([two-boys.md](two-boys.md), *Saving*).

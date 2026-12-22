@@ -326,7 +326,7 @@ One swap (`second_put`) moves all owned things at once; `Second.in` says whose a
 Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so the slot is the first boy's
 and stays a vanilla save; his own go beside it (*Saving the second boy*, below). His first use after a new game gives him an empty ring and an empty bag (nothing is
 duplicated; until v0.598 his first ring was a copy of the first boy's, so both had the same formulas). A formula sits on one boy's
-ring only (owner, 2026-12-21): the alchemist's menu refuses one the other boy has on his (`alchemy_put`, below). Money, weapons, armour, charms and key items stay shared. Script turns of player 2's Dog (a real Dog) swap nothing. An alchemist's menu (opcode `$63`) runs inside its script's turn, so it
+ring only (owner, 2026-12-21): the alchemist's menu refuses one the other boy has on his (`alchemy_put`, below). Charms, trade goods, key items, story flags, the known formulas and the one copy of each weapon stay shared. Script turns of player 2's Dog (a real Dog) swap nothing. An alchemist's menu (opcode `$63`) runs inside its script's turn, so it
 needs no hook of its own (v0.585.0 had one at `$8C:DF9C`, removed in v0.586.0). Fixed with it: `dog_looks_like_boy` answered "not the
 boy" for his pictures in their second bank.
 
@@ -350,21 +350,36 @@ Measured (v0.585.0, party/own-ring; since v0.599.0 his first ring is empty): pla
 untouched by it; after player 2's Heal cast the first boy's ring is back. Measured (v0.586.0, party/own-bag): player 2's first ring shows
 an empty bag and keeps the first boy's in `Second.bag`; three petals put in it stay his after it closes; player 1's ring shows the
 first boy's; player 2's Heal takes its ingredients from his bag only; a gourd player 2's boy opens (loot rule *Both*) fills his bag and
-the first boy's stays, the first boy's back in place when the script ends; player 1's gourd fills the first boy's. Not played yet: an
-alchemist's menu (opcode `$63`), a shop and a save with two boys. The alchemists' selection itself was played with two boys
+the first boy's stays, the first boy's back in place when the script ends; player 1's gourd fills the first boy's. The alchemists' selection itself was played with two boys
 on 2026-12-21 through the build menu's Start button (party/own-ring, our snes9x core): player 2's opens on his empty ring, a
 formula on the first boy's ring is refused, others go on his, player 1's pad does nothing meanwhile, and the first boy's
-ring is back when it closes. A real alchemist's talk and MesenCE are still to do.
+ring is back when it closes. Real alchemists (`party/own-formulas`): Horace teaches player 2's boy; Hard Ball's teacher (room `$35`) teaches in
+a scene nobody started, so its selection is player 1's ring; then player 2 talks and equips it, player 1 is refused, and can once player 2 took it off.
+MesenCE is still to do.
+
+**What else each boy has of his own** (2026-12-22; each an *Own* toggle, all rows of the one table `second_rows` that `second_put` swaps when the owner changes):
+
+| Switch | His own | What it hooks besides the swap |
+|---|---|---|
+| `OWN_FORMULA_LEVELS` | Formula progress, levels, ingredients used (`$2F52`, 162 bytes). The book of known formulas stays shared | Nothing: his cast runs with his things in |
+| `OWN_LEVELS` | The weapon levels (`$0ADD`, 26 bytes); his charge goes by them | A kill (`second_kill` `$8F:97C0`, `first_kill` `$8F:973E`), the level-up (`first_level` `$8F:8262`), the charge limit (`level_charge` `$8F:CEE4`) |
+| `OWN_ARMOUR` | Body armour, helmet, arm guard (`$0AC0`, 6 bytes) and his defence; a piece fits one boy | The defence sums (`first_armour` `$8F:84B4`, `second_armour` `$8F:8643`), putting on (`wear_piece` `$8E:9250`), the faces (`worn_face` `$8E:B48D`), selling (`sell_piece` `$8E:8FF2`) |
+| `OWN_MONEY` | The purse (`$0AC6`, 12 bytes): his rings, shops and scripts | A kill's money (`kill_money` `$8F:869C`) |
+| `KILLER_PAID` | A kill's money goes to the killer (default); without it both get it in full | `struck` (`$8F:C17F`) and `spell_hit` (`$91:9CF2`) note who struck last in the enemy's record, `+$72` |
+| `SECOND_BOY_TALKS` | A script his player started takes him for a Boy, so teachers teach him | `script_equal` (`$8C:EB3E`), `operand_on_dog`; not in loot scripts |
+
+A script another one starts or calls has the same starter (`slot_turn`). A scene nobody started uses the first boy's things: Hard Ball's
+first lesson opens on player 1's ring. Played: `party/own-formulas`, `own-levels`, `own-armour`, `own-money`, `own-save`. Selling was run on the interpreter only.
 
 **Each boy's own weapon** (`OWN_WEAPON`, the *Own* toggle *Weapon*, v0.599.0; owner, 2026-12-21: "the only weapon both boys can
 equip is the bone - all other weapons are singleton (so there should be 2 portraits in the ring menu most of the time)"). The game keeps
 one weapon in hand, `WEAPON` (`$0ABA`, 2·weapon); it stays the first boy's, and `Second.weapon` (`$7E:AE7F`) is the second boy's: 0 until
 his player chooses, which means the Bone Crusher (weapon 2) once found. Neither boy can take the weapon the other holds; only the bone may
-be in both hands. The weapons (`WEAPONS_OWNED`) and their levels stay shared. His look comes from his weapon's record (`weapon_entries`
+be in both hands. The weapons (`WEAPONS_OWNED`) stay shared; their levels are his with `OWN_LEVELS` (below). His look comes from his weapon's record (`weapon_entries`
 `$C4:3874` → `WeaponRecord`: `.anims` `+8`-`+$14`, `.dodge` `+$16`, `.knockback` `+$18`, `.palette` `+4`), written into the Dog's stats
 record by `second_boy_arms` each field frame, as `boy_load_weapon` writes the Boy's; with the first boy unarmed (`WEAPON` 0: Act 0, a place
 that takes weapons away) he mirrors him as before. Not done: the
-Bazooka is the first boy's only (its shots are the Boy's code), and his reach stays the Dog form's (the record's range is not copied). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
+Bazooka is the first boy's only (its shots are the Boy's code); the reach the AI fights with follows his weapon (`%weapon_look` copies the record's range to `$0A83`). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
 
 The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; each is hooked:
 
@@ -409,16 +424,18 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 
-| SRAM `$30:7F00–7FFF` | Two boys: the second boy's things, a 64-byte `SecondSave` block per save slot (*Saving the second boy*) |
+| `$7E:AE50–AF59` | Two boys: `Second`, whose things are in the game's places and the other boy's copies |
+| `+$72` of a character record (`Character.struck_by`) | Who struck an enemy last, for a kill's money (`KILLER_PAID`); the game only clears and copies this word |
+| SRAM `$30:7800–7FFF` | Two boys: the second boy's things, a 512-byte `SecondSave` block per save slot (*Saving the second boy*) |
 
 Who plays is not saved: after power-on, a new or a loaded game, both play again (`Two.p2_ai`, `$AE2E` in the largest build, is cleared).
 
 ### Saving the second boy (v0.603.0, any Own toggle)
 
 A vanilla slot is `$331` bytes at `$30:6002`, `$6333`, `$6664`, `$6995` (`SAVE_SLOT_BASES`, `$C4:599A`); the game never touches
-`$30:6CC6`-`$7FFF`. The second boy's things (`Second.weapon`, and `Second.ring` to `Second.was_ring`: his ring, `.in`, `.set`, his bag)
-go into a block per slot at `SECOND_SAVE_SRAM` (`$30:7F00` + slot·64): magic `$4232`, the slot's checksum word as written, a sum
-of its bytes, then the things. The vanilla slot is never changed, so saves load in both directions.
+`$30:6CC6`-`$7FFF`. The second boy's things (`Second.things` to `Second.end`, 248 bytes: weapon, ring, bag, formula progress and levels, weapon levels, armour, money)
+go into a block per slot at `SECOND_SAVE_SRAM` (`$30:7800` + slot·`$200`): magic `$4332`, the slot's checksum word as written, a sum
+of its words, then the things. Blocks of the older layout (`$30:7F00`, magic `$4232`) are not read: such a save gives him a new game's things. The vanilla slot is never changed, so saves load in both directions.
 
 - **Which slot was written.** The picker tells no one, and the player may leave it without saving. `save_in` notes the four slots'
   checksum words, `save_second` writes the block of the one that changed. Missed: a save whose checksum equals the slot's old one
@@ -428,8 +445,10 @@ of its bytes, then the things. The vanilla slot is never changed, so saves load 
   ROM without him, or damaged, gives him nothing of his own, as a new game.
 - Measured (party-rom, on the interpreter with the picker and loader stubbed): the changed slot gets the block, the others not; a
   load gives back ring, bag and weapon, the session start keeps them, a session start without a load clears them; a slot without
-  a block, a changed slot and a damaged block give nothing. Not played yet: a real save point and a title-screen load in the emulator,
-  a game over (whether it goes through the load path).
+  a block, a changed slot and a damaged block give nothing.
+- Played (`party/own-save`, our snes9x core): Horace's save by either player into two slots, power off, a load of each from the title
+  screen; a game over (it starts the game over at the logo, so the load path or a new game follows) with a load and with a new game;
+  the save in the vanilla game (the Dog is bare there), saved there and loaded here again; a damaged block. His defence is rebuilt with a load.
 
 ## Checked
 

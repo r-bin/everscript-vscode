@@ -58,11 +58,21 @@ export const padsOf = (player: number, pad: number): [number, number] => (player
 
 /** The ROM the last boot played: `interpreter` runs its routines. */
 export let built = new Uint8Array(0);
+/** The cartridge's battery RAM ($30:6000 on). */
+export const battery = (): Uint8Array => { core._saveSramRequest(); return new Uint8Array(g.HEAPU8.buffer, core._getSaveSram(), 0x2000).slice(); };
+/** Switches the console on with `rom` in it, its battery RAM holding `sram` (nothing: an empty one). */
+export function powerOn(rom: Uint8Array, sram = new Uint8Array(0x2000)): void {
+    const p = core._my_malloc(rom.length);
+    g.HEAPU8.set(rom, p); core._startWithRom(p, rom.length, 44100);
+    g.HEAPU8.set(sram, p); core._loadSram(sram.length, p);
+    core._my_free(p);
+}
+/** The setup's ROM as it starts by itself: the title screen, a new game or a load. */
+export const romOf = (setup: object): Uint8Array => buildPartyRom(vanilla, setup, null, ASM).rom;
 /** Builds the setup's ROM for `act` (0-4), with the build menu's pick if given, and plays it up to the first field frames; `story` sets the flags the room's enter script reads. */
 export function boot(setup: object, act: number, play?: object, story?: () => void): void {
     built = buildPartyRom(vanilla, setup, act, ASM, play).rom;
-    const p = core._my_malloc(built.length);
-    g.HEAPU8.set(built, p); core._startWithRom(p, built.length, 44100); core._my_free(p);
+    powerOn(built);
     for (let i = 0; i < 820; i++) { story?.(); run(1); }
 }
 export function start(setup: object, act: number): void {

@@ -176,6 +176,7 @@ async function main(): Promise<void> {
         await page.close();
     });
 
+    // Under the things stands who gets a kill's money.
     await test('two boys: the master switch, its single things, the marks, the group reset, and the keyboard', async () => {
         const { page, errors, saved, pump } = await open('dark', false);
         const master = page.locator('[data-pty-apart]'), things = page.locator('[data-pty-group="boys"] [data-pty-setting]');
@@ -185,7 +186,7 @@ async function main(): Promise<void> {
         await page.locator('[data-pty-card="boys"]').click();
         assert.strictEqual(await page.locator('[data-pty-card="boys"]').getAttribute('aria-pressed'), 'true');
         assert.deepStrictEqual(await own(), [...OWN], 'two boys share nothing the ROM can split');
-        assert.deepStrictEqual([await things.count(), await master.getAttribute('aria-checked'), await marks('boys')], [OWN.length, 'true', '']);
+        assert.deepStrictEqual([await things.count(), await master.getAttribute('aria-checked'), await marks('boys')], [OWN.length + 1, 'true', '']);
         await things.first().click();
         assert.deepStrictEqual([await own(), await master.getAttribute('aria-checked'), await marks('boys')], [OWN.slice(1), 'mixed', '1 changed']);
         assert.strictEqual(await things.first().locator('.pty-moddot').count(), 1, 'the changed one is marked');

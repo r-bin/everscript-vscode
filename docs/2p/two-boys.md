@@ -62,11 +62,12 @@ What is left, in order (each needs the one before it only where said):
 | Toggle | What becomes per boy | Status |
 |---|---|---|
 | Alchemy ring, ingredients, consumables | `$0AD2`, `$22FF`, `$2315` | Built (v0.585.0, v0.586.0); v0.599.0: a formula sits on one boy's ring only, his first ring is empty |
-| Weapon in hand | `WEAPON` `$0ABA` → `Second.weapon`; each weapon in one hand, the bone in both | Built (v0.599.0, `OWN_WEAPON`, [two-player-mode.md](two-player-mode.md)): look, ring, faces; v0.601.0 his strikes' power; v0.603.0 saved. Open: reach, the Bazooka |
-| Weapon levels | `WEAPON_LEVELS` (a second copy) | Needs the weapon |
-| Armour worn: body, helmet, arm guard | Each piece worn by one boy, like the weapon: own ring choice, own defence | Asked 2026-12-21 ([progress.md](progress.md)). Worn: `WORN_COLLAR`..`WORN_GLOVE` (`$0ABE`-`$0AC4`, evermore-ram.asm) |
-| Known formulas, formula levels | `ALCHEMY_KNOWN` `$2258` (5 bytes), `FORMULA_LEVELS`/`FORMULA_PROGRESS`/cast counts (3 × 70 bytes) | See [Different alchemy per boy](#different-alchemy-per-boy-like-mana): first list the scripts that test a known formula |
-| Saving the second boy | His weapon, ring and bag in a block per slot in the spare SRAM (`$30:7F00`) | Built (v0.603.0, any Own toggle; [two-player-mode.md](two-player-mode.md), *Saving the second boy*). Each new per-boy copy (weapon levels, formulas, armour) joins `SecondSave` |
+| Weapon in hand | `WEAPON` `$0ABA` → `Second.weapon`; each weapon in one hand, the bone in both | Built (v0.599.0, `OWN_WEAPON`, [two-player-mode.md](two-player-mode.md)): look, ring, faces; v0.601.0 his strikes' power; v0.603.0 saved; the AI's reach follows it. Open: the Bazooka |
+| Weapon levels | `WEAPON_LEVELS` (a second copy) | Built (`OWN_LEVELS`): by his own kills, his charge by his own level |
+| Armour worn: body, helmet, arm guard | Each piece worn by one boy, like the weapon: own ring choice, own defence | Built (`OWN_ARMOUR`). Worn: `WORN_COLLAR`..`WORN_GLOVE` (`$0ABE`-`$0AC4`, evermore-ram.asm) |
+| Formula levels | `FORMULA_PROGRESS`, `FORMULA_LEVELS`, ingredients used (`$2F52`, 162 bytes) | Built (`OWN_FORMULA_LEVELS`). The known formulas (`ALCHEMY_KNOWN` `$2258`) stay one shared book ([Different alchemy per boy](#different-alchemy-per-boy-like-mana)) |
+| Money | `$0AC6` (12 bytes) | Built (`OWN_MONEY`); a kill's money to the killer or in full to both (`KILLER_PAID`) |
+| Saving the second boy | All of the above in a block per slot in the spare SRAM (`$30:7800`) | Built (v0.603.0, any Own toggle; [two-player-mode.md](two-player-mode.md), *Saving the second boy*). Played: `party/own-save` |
 
 HP, level, experience and stats are already his own: he lives in the Dog's records (`$0A70`, `$4F37`).
 

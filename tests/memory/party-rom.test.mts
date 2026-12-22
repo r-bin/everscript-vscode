@@ -445,7 +445,9 @@ test("two boys: the second boy's things are saved beside the save slot and come 
     const his = () => Array.from(bus.wram.subarray(R.weapon, END));
     call(0x808cc9);
     const fresh = his();
-    assert.deepStrictEqual(fresh, fresh.map((_, i) => (i >= R.ring - R.weapon && i < R.ring - R.weapon + 9 ? 0xff : 0)), 'a session start gives him what a new game has: an empty ring, an empty bag, no weapon of his own');
+    const fill = (from: number, to: number, v: (i: number) => number) => Array.from({ length: to - from }, (_, i) => v(i));
+    assert.deepStrictEqual(fresh, [...fill(R.weapon, R.ring, () => 0), ...fill(R.ring, R.bag, () => 0xff), ...fill(R.bag, R.levels, () => 0), ...fill(R.levels, R.worn, (i) => i & 1), ...fill(R.worn, END, () => 0)],
+        'a session start gives him what a new game has: an empty ring, an empty bag, no weapon, armour or money, every weapon at level 1 (the word $0100)');
     [0x6002, 0x6333, 0x6664, 0x6995].forEach((s, i) => { bus.sram[s - 0x6000] = 0x10 + i; });   // four slots' checksums
     const theirs = fresh.map((_, i) => (i * 7 + 3) & 0xff);     // a value of his in every byte
     theirs.forEach((v, i) => { bus.wram[R.weapon + i] = v; });

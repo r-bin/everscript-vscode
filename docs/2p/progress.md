@@ -45,9 +45,9 @@ completeness, then looks, then optional work and research.
 
 ### 2. Two boys: correct data and screens that work
 
-7. [ ] **Saving the second boy.** Built v0.603.0: his weapon, ring and bag go into a block per slot in spare SRAM and come
-   back with a load ([two-player-mode.md](two-player-mode.md), *Saving the second boy*). Open: play it once in the emulator
-   (a save point, a title-screen load, a game over).
+7. [x] **Saving the second boy.** All he owns goes into a block per slot in spare SRAM and comes back with a load
+   ([two-player-mode.md](two-player-mode.md), *Saving the second boy*). Played: a save by each player, power off, load, game over, new
+   game, the vanilla game and back, a damaged block (`party/own-save`). Saves of v0.603-v0.606 give him a new game's things (new layout).
 8. [ ] **Alchemy screen.** The *Alchemy Formulas* screen is broken with two boys. The exact symptom is not written down yet.
    Pin it first: which list, whose formulas, which ingredient icons, Own toggles on or off.
 9. [ ] **Stats page.** On the second player's stats page (R, *Other player*), the name is empty ("'s Stats"), and the page
@@ -57,12 +57,14 @@ completeness, then looks, then optional work and research.
 
 ### 3. Two boys: completeness (each an *Own* toggle, [two-boys.md](two-boys.md), "Toward two boys")
 
-11. [ ] **Weapon levels per boy.** His charge levels are still the Dog's (`DOG_ATTACK_LEVEL`).
-12. [ ] **Weapon reach.** His reach stays the Dog form's. The weapon record's range is not copied into the Dog's record.
-13. [ ] **Formula levels per boy.** Known formulas stay shared; a formula sits on one boy's ring at a time.
-13a. [ ] **Money per boy** (owner, 2026-12-22: no way of sharing progress).
-14. [ ] **Armour per boy.** Body armour, helmet and arm guard need the same split as the weapon: each piece worn by one boy,
-    each boy with his own ring choice and look. Worn: `WORN_COLLAR`..`WORN_GLOVE` (`$0ABE`-`$0AC4`).
+11. [x] **Weapon levels per boy** (`OWN_LEVELS`, `party/own-levels`).
+12. [x] **Weapon reach.** The range the AI fights with follows his weapon (`party/own-levels`); under a player reach is the animation's own.
+13. [x] **Formula levels per boy** (`OWN_FORMULA_LEVELS`). Known formulas stay shared; a formula sits on one boy's ring at a time. Played with
+    Horace and Hard Ball's teacher (`party/own-formulas`).
+13a. [x] **Money per boy** (`OWN_MONEY`), a kill's money to the killer or to both (`KILLER_PAID`): kills by weapon and formula, buying from Horace
+    (`party/own-money`). Not played: a sale.
+14. [x] **Armour per boy** (`OWN_ARMOUR`, `party/own-armour`): each piece worn by one boy, his own defence. Selling a worn piece ran on the
+    interpreter only.
 
 ### 4. Two boys: looks
 

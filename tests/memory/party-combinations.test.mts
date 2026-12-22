@@ -16,7 +16,7 @@ const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
 const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
     && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('OWN_RINGS'))
     && (!on.has('SECOND_BOY_RING') || on.has('OWN_RINGS')) && (!on.has('OWN_THINGS') || (on.has('OWN_RINGS') && on.has('OWN_SCRIPTS')))
-    && (!on.has('SECOND_BOY_TALKS') || on.has('OWN_SCRIPTS')) && ((!on.has('OWN_WEAPON') && !on.has('OWN_LEVELS')) || on.has('SECOND_BOY_WEAPON'));
+    && (!on.has('SECOND_BOY_TALKS') || on.has('OWN_SCRIPTS')) && ((!on.has('OWN_WEAPON') && !on.has('OWN_LEVELS')) || on.has('SECOND_BOY_WEAPON')) && (!on.has('KILLER_PAID') || on.has('OWN_MONEY'));
 // The two boys' Own parts ride on the others' bits (2^20 builds would take hours), so that every pair of them still meets every other part.
 // OWN_THINGS is no choice: it is on with any of them.
 const riders: string[] = PARTS.filter((p: string) => p.startsWith('OWN_') && p !== 'OWN_THINGS');
