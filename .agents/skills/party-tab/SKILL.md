@@ -82,7 +82,7 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 | What | Command |
 |---|---|
 | Setup, notes, ROM bytes | `node --test tests/memory/party-setup.test.mts tests/memory/party-rom.test.mts` |
-| Play: every act's start, join, swap, rings, loot | `npm run govern -- -- node tests/debugger/party-play.test.mts` (15 s) |
+| Play, by topic: `tests/debugger/party/<topic>.test.mts` on one shared bench, `harness.mts` (boot a setup, both pads, WRAM, pictures, a routine on the interpreter) | One: `node tests/debugger/party/loot.test.mts` (2–8 s). All: `npm run govern -- -- node tools/test.mts --jobs 2 tests/debugger/party/` (21 s) |
 | The patch, judged (after any change that moves its asm) | `npm run export:2p`, then a fresh `asar-reviewer` on `out/asar/two-players`; under 10/10 is not done (`asar-export` skill). Code only a part has: `npm run export:2p -- out/asar/two-boys --preset boys` (any preset id) |
 | The Vanilla export's switches, each off, applied by Asar and played | `npm run govern -- -- node tests/debugger/party-switches.test.mts` (20 s) |
 | The build menu's starts and extras (`play-start`: intro skip, Jaguar Ring, holds) | `npm run govern -- -- node tests/debugger/play-start.test.mts` (10 s) |
@@ -93,9 +93,9 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 - Player 2 is in from the first field frame: a test's boot must let pad 2 go (a button left held walks the Dog). Player 1 on the Dog is a setup (`members` reversed: `FIRST_IS_DOG`), not a Select.
 - In a script test, place characters by writing `+$1A`/`+$1C` of `$7E:4E89` (Boy) and `$7E:4F37` (Dog), the camera's character first, and
   wait for the camera: with `leash` a player off screen is walked back by the AI and ignores its pad.
-- The build menu is shared (`../play-start`): a new start or extra goes there, never into this tab. Without a pick `buildPartyRom` starts in the act's own room (what party-play uses).
+- The build menu is shared (`../play-start`): a new start or extra goes there, never into this tab. Without a pick `buildPartyRom` starts in the act's own room (what the party tests use).
 - Any change of cycles in the patch moves the engine's spare-time work, so a walk can end on a wall a few pixels off. The AI
-  follows only once its leader is about 100 px away: walk paths that clear that with room to spare (party-play, Select hands over).
+  follows only once its leader is about 100 px away: walk paths that clear that with room to spare (party/field, Select hands over).
 - A Play start's "no damage" bit hides the party from Heal and Cure: clear `$0002` in `+$10` of both to test them.
 - In a test, a ring is open while `Two.ctx` is a player (`ring_open`); bit 15 of `RING_REQUESTS` stays set after it closes. Find the weapons ring by its buffer in
   dp `$95` (`$07A4`), its cursor at buffer `+2`, the item ids from `+4`.

@@ -45,7 +45,7 @@ Numbers in brackets are the items of [progress.md](progress.md).
 
 ### A. Test bench (first: everything else is proven with it)
 
-- **Split `party-play`** into files by topic with one shared harness (`tests/debugger/party/`), so topics run side by side. The
+- **Split `party-play`** into files by topic with one shared harness (`tests/debugger/party/`), so topics run side by side (done 2026-12-22: 21 s). The
   same for the 75 s "every combination assembles" test: shards.
 - **Parity harness.** Plays one input script on two ROMs and compares at game events, not frame numbers: (a) vanilla and the
   two-player ROM with nothing plugged into port 2, (b) vanilla played as the Dog and the two-player ROM with player 2 as the Dog.

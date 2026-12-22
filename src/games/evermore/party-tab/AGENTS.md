@@ -40,5 +40,5 @@ Working on it: the `party-tab` skill.
 
 ## Tests
 - `tests/memory/party-setup.test.mts` — unit: presets, reading a stored setup, notes, the host without a ROM.
-- `tests/memory/party-rom.test.mts` — ROM: what is written where. `tests/debugger/party-play.test.mts` — emulator: the starts, a creature Dog, the Boy's colors, buttons and rings, two players.
+- `tests/memory/party-rom.test.mts` — ROM: what is written where. `tests/debugger/party/` — emulator, a file per topic on `harness.mts`: the starts, a creature Dog, the Boy's colors, buttons and rings, two players.
 - `tests/memory/party-tab.test.mts` — DOM, answered by the real host. `PARTY_TAB_SHOT=<dir outside the repo>` saves screenshots.

@@ -138,7 +138,16 @@
   "tests/open-evermore/tree-editor-dom.test.mts"
  ],
  "emulator": [
-  "tests/debugger/party-play.test.mts",
+  "tests/debugger/party/one-player.test.mts",
+  "tests/debugger/party/boy-body.test.mts",
+  "tests/debugger/party/menus.test.mts",
+  "tests/debugger/party/control.test.mts",
+  "tests/debugger/party/field.test.mts",
+  "tests/debugger/party/loot.test.mts",
+  "tests/debugger/party/two-boys.test.mts",
+  "tests/debugger/party/own-ring.test.mts",
+  "tests/debugger/party/own-bag.test.mts",
+  "tests/debugger/party/own-weapon.test.mts",
   "tests/debugger/party-switches.test.mts",
   "tests/debugger/play-start.test.mts",
   "tests/memory/music-tab.test.js",

@@ -1,6 +1,7 @@
 // Runs test tiers (tests/tiers.json; docs/cleanup.md 6.6, AI_ARCHITECTURE_GUIDE.md §4).
 //   node tools/test.mts unit             one tier; several: unit rom dom; all: every tier
-// Each test file runs in its own node process, in order; the run fails if any file fails, and
+//   node tools/test.mts --jobs 2 tests/debugger/party/    the tests of any tier whose path starts so, two side by side
+// Each test file runs in its own node process, in order (side by side each file's output comes when it ends); the run fails if any file fails, and
 // before running it fails if a tests/**/*.test.js or .test.mts is in no tier (or in two), so none is forgotten.
 // A file still running after a minute is reported each minute; after TEST_TIMEOUT seconds (default
 // 900) it is killed and counted as stuck. Node 26 can deadlock in process.exit() (a V8 compile
@@ -31,7 +32,11 @@ if (problems.length) {
 }
 
 let wanted = process.argv.slice(2);
-if (!wanted.length || wanted.includes('all')) wanted = NAMES;
+const at = wanted.indexOf('--jobs'), jobs = at < 0 ? 1 : Number(wanted.splice(at, 2)[1]);
+if (!(jobs >= 1)) { console.error('--jobs needs a number'); process.exit(2); }
+const prefixes = wanted.filter((w) => w.startsWith('tests/'));
+wanted = wanted.filter((w) => !prefixes.includes(w));
+if ((!wanted.length && !prefixes.length) || wanted.includes('all')) wanted = NAMES;
 const unknown = wanted.filter((t) => !NAMES.includes(t));
 if (unknown.length) { console.error(`unknown tier: ${unknown.join(', ')} (tiers: ${NAMES.join(', ')}, all)`); process.exit(2); }
 
@@ -41,31 +46,34 @@ const LIMIT = Number(process.env.TEST_TIMEOUT || 900) * 1000;
 function run(f: string): Promise<number | 'stuck'> {
     return new Promise((resolve) => {
         const t0 = Date.now();
-        const child = spawn(process.execPath, [f], { cwd: ROOT, stdio: 'inherit' });
+        const child = spawn(process.execPath, [f], { cwd: ROOT, stdio: jobs > 1 ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
+        const said: Buffer[] = [];
+        child.stdout?.on('data', (d) => said.push(d)); child.stderr?.on('data', (d) => said.push(d));
         let stuck = false;
         const tick = setInterval(() => {
             const s = Math.round((Date.now() - t0) / 1000);
             if (Date.now() - t0 >= LIMIT) { stuck = true; console.error(`\n[test] ${f}: stuck after ${s} s, killed`); child.kill('SIGKILL'); }
             else console.error(`\n[test] ${f}: still running after ${s} s`);
         }, Math.min(60_000, LIMIT));
-        child.on('close', (code) => { clearInterval(tick); resolve(stuck ? 'stuck' : code ?? 1); });
+        child.on('close', (code) => { clearInterval(tick); if (jobs > 1) console.log(`${f} (${((Date.now() - t0) / 1000).toFixed(1)} s)\n${Buffer.concat(said)}`); resolve(stuck ? 'stuck' : code ?? 1); });
     });
 }
 
 const failed: string[] = [];
 const stuck: string[] = [];
 const started = Date.now();
-let count = 0;
-for (const tier of wanted) {
-    for (const f of tiers[tier] as string[]) {
-        count++;
+const files = [...seen].filter(([f, tier]) => tier !== 'manual' && (wanted.includes(tier) || prefixes.some((p) => f.startsWith(p)))).map(([f]) => f);
+if (!files.length) { console.error(`no test file matches ${prefixes.join(' ')}`); process.exit(2); }
+const count = files.length;
+await Promise.all(Array.from({ length: jobs }, async () => {
+    for (let f = files.shift(); f; f = files.shift()) {
         const r = await run(f);
         if (r === 'stuck') stuck.push(f);
         else if (r !== 0) failed.push(f);
     }
-}
+}));
 const secs = ((Date.now() - started) / 1000).toFixed(1);
-console.log(`\ntests (${wanted.join(', ')}): ${count} files in ${secs} s, ${failed.length + stuck.length} failed`);
+console.log(`\ntests (${[...wanted, ...prefixes].join(', ')}): ${count} files in ${secs} s, ${failed.length + stuck.length} failed`);
 for (const f of failed) console.log(`  failed: ${f}`);
 for (const f of stuck) console.log(`  stuck: ${f} (killed after ${LIMIT / 1000} s; TEST_TIMEOUT raises it)`);
 process.exitCode = failed.length + stuck.length ? 1 : 0;

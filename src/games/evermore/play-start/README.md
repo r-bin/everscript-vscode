@@ -78,7 +78,7 @@ nothing in the field.
   (bank `$92 + p >> 15`, address `$8000 | p & $7FFF`), then `script_queue_thread`. With two players the allocator's
   `slot_new` gives the script to the player whose pad acts, so the menu answers that player only and, with two boys, holds
   his ring (`OWN_ALCHEMY_RING`). Checked (our snes9x core): one player in `tests/debugger/play-start.test.mts`; two boys
-  in `tests/debugger/party-play.test.mts`: player 2's Start opens on his empty ring, a formula on the first boy's ring is
+  in `tests/debugger/party/own-ring.test.mts`: player 2's Start opens on his empty ring, a formula on the first boy's ring is
   refused, others go on his, player 1's B does nothing meanwhile, player 1's Start opens on the first boy's ring.
   Limits (the export's): each press takes a script slot until the screen closes; both players pressing in the same
   frame get two screens, player 2's then player 1's (checked); Start during a door fade, a scene, a boss fight or on
