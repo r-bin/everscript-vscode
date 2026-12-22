@@ -123,7 +123,7 @@ not fit; player 1's gives half of it, so both are equally far out and the camera
 - Speed, room edges, a scene's fixed place (`$242B`) and room entry stay the game's: `$90:9F21` moves the camera at most `$242F` / 16 px a
   frame, 8 in most rooms, which is also how vanilla's Select pans. We smooth nothing ourselves.
 - The game's camera (the leader's) stays when the AI plays either one, a scene left player 2's out or gave it the lead, player 2's has no HP, or a scene
-  holds both (`CHAR_SCRIPTED`). With player 1's handed to the AI that is player 2's character, not the Boy as under *Player 1*.
+  holds both (`CHAR_SCRIPTED`). With player 1's handed to the AI it stays on the Boy, as under *Player 1* (owner, 2026-12-22).
 - *Walk back when off screen* goes with it: only player 2's can leave the screen, later than with *Player 1* (about 180 to 210 px apart, not 72 to 184).
 - What follows the camera follows this one: enemies wake, sleep and spawn by the screen, spells take targets on it
   ([off-screen-behaviour.md](../entities/off-screen-behaviour.md)). It is at most 32 px from where the game would have it, so little changes; not measured.

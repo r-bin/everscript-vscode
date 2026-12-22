@@ -237,7 +237,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         hooks: [
             { words: { why: "Where the field camera reads where the leader stands (the camera's second actor is untouched).", when: 'Every field frame that follows a character (no fixed scene camera).',
                 before: "The leader's place.", after: "Player 1's character's place while the AI has it and player 2 plays; otherwise the leader's.",
-                also: [['CAMERA_BETWEEN'], " With CAMERA_BETWEEN: while both play, player 1's place moved towards player 2's until both are in view; otherwise the leader's."] },
+                also: [['CAMERA_BETWEEN'], " With CAMERA_BETWEEN: while both play, player 1's place moved towards player 2's until both are in view."] },
               sites: [[0x909eb5, [0xbd, 0x1a, 0x00, 0xbc, 0x1c, 0x00], 'camera_target', (c) => [...jsl(c), ...nops(2)], 'CAMERA_BOY']] },
         ],
     },
@@ -548,7 +548,7 @@ const LIMITS: readonly Told[] = [
     [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7800-$7FFF); a save whose checksum comes out as the slot's old one is missed (1 in 65,536). Played: both save, power off, load, a game over, a new game after it, the vanilla game loading and saving the same battery RAM, a damaged block."],
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
     "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
-    [['CAMERA_BETWEEN'], "With !CAMERA_BETWEEN the camera goes to player 2's character instead while player 1's is the AI's. Not played with it: rides, bosses, rooms whose scripts change the camera's window."],
+    [['CAMERA_BETWEEN'], "Not played with !CAMERA_BETWEEN: rides, bosses, rooms whose scripts change the camera's window."],
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT: the pyramid's floors) runs for either player's Select while one character is on another floor or stopped, as in the game; while both walk free, Select is the AI button.",
