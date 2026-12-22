@@ -1,7 +1,7 @@
 // For the stability tests: enters the game's own scenes. Power-on runs the intro's first script ($92:E0CA); it becomes
 // "set the story flags the scene asks for, call the game's own script that leads there", so the flags of $2261 (Dog out,
 // Boy out) are written by the game's scripts, not by the test. Works on vanilla and on the two-player ROM alike.
-// Plays in the bundled snes9x2005 core (it runs past STP: freezes are looked for in MesenCE, stability-spots.test.mts).
+// Plays in the bundled snes9x2005 core (it runs past STP: a freeze shows only in MesenCE).
 import assert from 'node:assert';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

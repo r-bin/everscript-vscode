@@ -68,7 +68,7 @@ end, emu.eventType.endFrame)
 grep '^PNG ' out.txt | cut -c5- | xxd -r -p > shot.png
 ```
 
-Run it on a copy of the ROM under its own name: MesenCE keeps battery RAM per file name. Hand the ROM to the owner by
+The test runner ends a run after 100 s of its own; `--timeout=<seconds>` raises that. Run it on a copy of the ROM under its own name: MesenCE keeps battery RAM per file name. Hand the ROM to the owner by
 starting the app with the path (`Mesen <rom>`); `open -a` may only bring an open window forward.
 
 ## 4. Compare against a baseline before calling anything broken
