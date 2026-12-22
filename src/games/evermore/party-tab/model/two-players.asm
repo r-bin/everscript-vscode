@@ -40,6 +40,7 @@
 ;;   OWN_INGREDIENTS    two boys: each has his own ingredients
 ;;   OWN_CONSUMABLES    two boys: each has his own consumables (petals, nectar, ... call beads)
 ;;   OWN_WEAPON         two boys: each holds his own weapon; only the bone both at once
+;;   SECOND_BOY_GAME_OVER two boys: the second one's death ends the game, as the first one's
 ;;   SECOND_BOY_SCREENS two boys: the stats, weapon skill and action screens show the second as a boy
 ;; Player 1 plays the Boy and player 2 the Dog, from the first field frame on; nobody switches characters. The AI
 ;; buttons (AI_BUTTON, Select by default) are core, no switch: a tap of player 2's hands the Dog to the AI and takes it
@@ -175,7 +176,8 @@ endif
     .ai_holds_p2: skip 2    ; not 0: the AI still holds a waypoint for player 2's character (the frame after player 2 takes it, or
                             ; while it is walked back on screen); player 2's next played frame releases it (party_tick)
 if !OWN_SCRIPTS
-    .scene_lead: skip 2     ; the character a scene put in control (opcode $98), `active` while it leads (script_active)
+    .scene_lead: skip 2     ; the character a scene put in control (opcode $98), `active` while it leads (script_active); without
+                            ; its lowest bit (LED_BY_SCENE): player 2's, which opened the door to this room (room_leader)
 endif
     .read2: skip 2          ; pad 2 as read this frame
     .used_up: skip 2        ; note_used: the buttons the game used up
@@ -294,6 +296,11 @@ endif
 
 if !P2_STEP_ON
 JUMP = 32               ; pixels in one frame: a script moved it
+endif
+
+if !OWN_SCRIPTS
+LED_BY_SCENE = 1         ; Two.scene_lead: set in both characters' addresses, cleared for one that leads because of a door
+assert BOY&DOG&LED_BY_SCENE == 1, "both characters' addresses are odd"
 endif
 
 ; ---------------------------------------------------------------- the pads, once per NMI
@@ -908,8 +915,8 @@ endif
 
 if !OWN_SCRIPTS
 ; Hooked at the entry of reset_per_room_state: entering a room, the opcode that loads one, and the room drawn again
-; after a full-screen ring menu. A new room starts with nobody acting, whoever opened the door, so its enter script
-; means the camera's character.
+; after a full-screen ring menu. A new room starts with nobody acting, whoever opened the door: both pads answer
+; its enter script, and `active` is who leads into the room (room_leader).
 room_enter:
     jsl room_reset_game
 if !P2_STEP_ON
@@ -1065,7 +1072,7 @@ endif
 if !OWN_SCRIPTS
 ; Everscript's `active`, as the scripts see it: while both characters are in, player 1's, and player 2's
 ; is `inactive`, whoever started the script; player 2's only when a scene left player 1's out (PARTY_UNAVAILABLE). One
-; exception keeps the game's scenes whole: a character a scene put in control (opcode $98, Two.scene_lead) is `active` while
+; exception keeps the game's scenes whole: a character a scene put in control (opcode $98), or player 2's after opening the door to this room (room_leader), is `active` while
 ; it leads, so the scene's closing `player_control(inactive())` gives control back. Alone: the leader, as in the game.
 ; The loot scripts (sniff spots, gourds, chests) are the other exception: they ask who opened them (`loot_actor`), so the Dog's
 ; player still sniffs and the loot rule still holds. Who acts for the pads and the partner rules is `actor` too.
@@ -1107,6 +1114,7 @@ script_active_unstamped:
 script_active_scene:
     lda.l WRAM+Two.scene_lead
     beq script_active_p1
+    ora.w #LED_BY_SCENE
     cmp.l WRAM+LEADER
     beq script_active_leader
     lda.w #0            ; it no longer leads: the scene's choice is over
@@ -1190,7 +1198,7 @@ equal_yes:
     inc a
     rtl
 
-; Carry set: the script running is one the second boy's B started. Not the loot scripts (they ask who may loot, loot_test),
+; Carry set: the script running is one the second boy's B started, or one of the room he leads into (room_leader). Not the loot scripts (they ask who may loot, loot_test),
 ; and not where a scene left him alone: there the Dog's part is his. Any DB; A and X are free.
 second_boy_talks:
     jsr in_loot_script
@@ -1199,6 +1207,12 @@ second_boy_talks:
     beq talks_not
     ldx.b SCRIPT_SLOT
     lda.l WRAM+SLOT_CTX+2,x
+    bne talks_presser
+    lda.l WRAM+Two.scene_lead   ; nobody's B: the room's own scripts, after he opened its door
+    cmp.w #DOG&~LED_BY_SCENE
+    bne talks_not
+    lda.l WRAM+LEADER
+talks_presser:
     cmp.w #DOG
     bne talks_not
     lda.l WRAM+PARTY_UNAVAILABLE
@@ -1273,7 +1287,7 @@ operand_boy_set:
     rtl
 endif
 
-if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_TALKS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS
+if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_TALKS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS || !SECOND_BOY_GAME_OVER
 ; ---------------------------------------------------------------- the second boy
 ; Two boys: the second one lives in the Dog's records with the Boy's pictures (DOG_BODY). He holds the Boy's weapon,
 ; and a formula is cast by the boy whose player chooses it.
@@ -1300,6 +1314,22 @@ looks_first_bank:
 looks_not:
     clc
     rts
+endif
+
+if !SECOND_BOY_GAME_OVER
+; The game ends when the Boy dies, whoever else lives; a dead Dog gets up after a while and walks on without HP.
+; Replaces `jsl entity_clear_all_particle_effect_slots` in the death command, on its way for the two characters ($90:8546):
+; Y = who died. The game notes a dead Boy in FALLEN after it, and the next field frame plays the game over; the second boy
+; is noted here. A real Dog or a creature is not. Keeps Y; the command reloads A.
+second_boy_dies:
+    jsl entity_clear_all_particle_effect_slots
+    cpy.w #DOG
+    bne dies_done
+    jsr dog_looks_like_boy
+    bcc dies_done
+    sty.w FALLEN
+dies_done:
+    rtl
 endif
 
 if !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS
@@ -2671,6 +2701,41 @@ endif
 ; ---------------------------------------------------------------- step-on boxes
 
 if !P2_STEP_ON
+; In the game the leader opens the door, comes out first and is `active` in the new room's enter script. So the player who
+; opened it leads into the room: that character takes the lead here, on the black screen. After player 2's door player 1's
+; leads again once no script holds the two (!CAMERA_BOY: p1_leads_again; without it, from player 1's next door on).
+; Replaces `jsl reset_per_room_state` in the script command that loads a room ($8C:DB9C); its script is the player's who
+; walked into the door or started the talk (Two.ctx; 0: a scene, the lead stays). Not the room drawn again after a menu.
+; A, X and Y are free.
+room_leader:
+    %push_db(DB_WRAM)
+    lda.w Two.p2
+    beq room_leader_kept    ; the AI has player 2's: player 1's leads already
+    lda.w Two.ctx
+    beq room_leader_kept
+    cmp.w #PLAYER_2
+    beq room_leader_two
+    lda.w Field.ai1
+    bne room_leader_kept
+    jsr p1_away             ; Y = player 1's
+    bne room_leader_kept
+    lda.w #0                ; `active` is player 1's without a note
+    bra room_leader_swap
+room_leader_two:
+    jsr p2_away
+    bne room_leader_kept
+    tya
+    and.w #~LED_BY_SCENE    ; `active` while it leads (script_active), by a door
+room_leader_swap:
+    sta.w Two.scene_lead
+    cpy.w LEADER
+    beq room_leader_kept
+    jsl character_swap_palette_flash_and_camera_retarget
+    stz.w Two.ai_holds_p2
+room_leader_kept:
+    plb
+    jml reset_per_room_state
+
 ; Hooked in front of the game's step-on test for the leader at $8F:B06D. Alone, it loads what the hook replaced and
 ; returns carry clear, so the game's own test runs on unchanged. While both play, each played character starts the
 ; boxes it walks into and owns the script; a character the AI plays starts none, as in the game. Carry set then

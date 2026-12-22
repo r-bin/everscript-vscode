@@ -187,7 +187,7 @@ async function main(): Promise<void> {
         await page.locator('[data-pty-card="boys"]').click();
         assert.strictEqual(await page.locator('[data-pty-card="boys"]').getAttribute('aria-pressed'), 'true');
         assert.deepStrictEqual(await own(), [...OWN], 'two boys share nothing the ROM can split');
-        assert.deepStrictEqual([await things.count(), await master.getAttribute('aria-checked'), await marks('boys')], [OWN.length + 1, 'true', '']);
+        assert.deepStrictEqual([await things.count(), await master.getAttribute('aria-checked'), await marks('boys')], [OWN.length + 2, 'true', '']);
         await things.first().click();
         assert.deepStrictEqual([await own(), await master.getAttribute('aria-checked'), await marks('boys')], [OWN.slice(1), 'mixed', '1 changed']);
         assert.strictEqual(await things.first().locator('.pty-moddot').count(), 1, 'the changed one is marked');

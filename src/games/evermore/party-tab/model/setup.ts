@@ -93,7 +93,10 @@ export interface PartySetup {
     own: Own[];
     /** With two boys and their own money (`own`): who gets a kill's: the boy who made it, or both the full amount. */
     killMoney: KillMoney;
+    /** With two boys: what the second one's death does: the game is over, as with the first, or he gets up without HP as the Dog. */
+    secondDown: SecondDown;
 }
+export type SecondDown = 'gameOver' | 'dog';
 export type KillMoney = 'killer' | 'both';
 
 /** What two boys may each have their own of (docs/2p/two-boys.md, "Split per boy"), in the order the tab shows them. */
@@ -202,6 +205,7 @@ const bare = (players: number, second: Member = member('dog', 1)): PartySetup =>
     boyOneBody: true,
     own: [],
     killMoney: 'killer',
+    secondDown: 'gameOver',
 });
 
 /** The game as it is: one player, the AI plays the partner. Builds the vanilla ROM byte for byte. */
@@ -236,6 +240,7 @@ const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySet
     dogColors: emptyDogColors(),
     own: [],
     killMoney: 'killer',
+    secondDown: 'gameOver',
 });
 
 /** Two boys with their own money: only then does `killMoney` mean anything. */
@@ -261,9 +266,10 @@ const signature = (s: PartySetup): string => JSON.stringify({
     bodyRuns: s.bodyRuns,
     boyColors: s.boyColors,
     dogColors: s.dogColors,
-    // With a Dog it means nothing.
+    // With a Dog these mean nothing.
     own: s.members.every((m) => m.role === 'boy') ? s.own : [],
     killMoney: splitsMoney(s) ? s.killMoney : 'killer',
+    secondDown: s.members.every((m) => m.role === 'boy') ? s.secondDown : 'gameOver',
 });
 
 /** Which rule set `s` matches, the one picking it would leave as it is, or `custom`. */
@@ -281,15 +287,15 @@ export const settledRuleSet = (s: PartySetup): RuleSet => (s.customPicked ? 'cus
 /**
  * Applies `set` as a reset preset or marks `s` as `custom` without discarding edits. Vanilla resets everything, who plays
  * too. Default resets the rules and keeps who plays: roles, bodies, colors, what each of two boys has of his own
- * and who gets a kill's money.
+ * who gets a kill's money and what the second one's death does.
  */
 export function withRuleSet(s: PartySetup, set: RuleSet): PartySetup {
     if (set === 'custom') return { ...copy(s), ruleSet: 'custom', customPicked: true };
     const reset = resetForSet(set, s.players);
     if (set === 'vanilla') return reset;
-    const { members, boyColors, dogColors, boyOneBody, own, killMoney } = copy(s);
+    const { members, boyColors, dogColors, boyOneBody, own, killMoney, secondDown } = copy(s);
     members.forEach((m, i) => { m.buttons = reset.members[i].buttons; m.rings = ringsFor(m.role); });
-    return { ...reset, members, boyColors, dogColors, boyOneBody, own, killMoney };
+    return { ...reset, members, boyColors, dogColors, boyOneBody, own, killMoney, secondDown };
 }
 
 /** `s` with Select doing `action` on both pads. */
@@ -392,6 +398,7 @@ export function readSetup(raw: unknown): PartySetup {
         dogColors,
         own: OWN.filter((o) => Array.isArray(r.own) && (r.own as unknown[]).includes(o)),
         killMoney: r.killMoney === 'both' ? 'both' : 'killer',
+        secondDown: r.secondDown === 'dog' ? 'dog' : 'gameOver',
         members: [readMember(base.members[0], 0), readMember(base.members[1], 1)],
     };
     out.ruleSet = settledRuleSet(out);

@@ -107,6 +107,7 @@ ANIM_RECORD_SIZE = 16
 
 ; ---- The party ---------------------------------------------------------------------------------------
 LEADER = $0F42              ; the character the camera and the doors follow (BOY or DOG)
+FALLEN = $143C              ; the character whose death ends the game (the Boy); the next field frame plays the game over and puts $FFFF here
 CAMERA_SECOND = $143A       ; a second character the camera keeps in frame after LEADER, 0 for none (CAMERA_SECONDARY_ACTOR_PTR)
 BOY_PTR = $0F3E             ; BOY, kept where scripts read "the Boy"
 DOG_PTR = $0F40             ; DOG, kept where scripts read "the Dog" (`camera_on_dog` compares with it)

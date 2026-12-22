@@ -87,9 +87,10 @@ for (const { id } of BODIES) {
 }
 console.log('  ✓ creature as the Dog: through a door');
 
-// The second boy lies on the ground without HP, in the Boy's own picture for it.
+// With the setting on the Dog's way (else his death is a game over: death.test.mts) the second boy lies on the ground without HP, in the Boy's own picture for it.
+const DOGS_WAY = { ...preset('boys'), secondDown: 'dog' };
 {
-    start(preset('boys'), 3);
+    start(DOGS_WAY, 3);
     joined();
     hit(999); run(150);
     assert.strictEqual(word(HP), 0);
@@ -103,7 +104,7 @@ console.log('  ✓ creature as the Dog: through a door');
     assert.ok(same, 'the picture the Boy lies in');
 }
 // The first boy's Dog Biscuit (five to the right of the petals) brings him back.
-start(preset('boys'), 3);
+start(DOGS_WAY, 3);
 joined();
 hit(999); run(200);
 assert.strictEqual(word(HP), 0);

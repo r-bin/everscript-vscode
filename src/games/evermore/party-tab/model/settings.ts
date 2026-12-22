@@ -107,7 +107,7 @@ const BASE: Setting[] = [
         choices: [
             choice('boy', 'Player 1', "The camera follows player 1's character, also while the AI walks it."),
             choice('both', 'Both of you', 'The camera stays between you. Too far apart for one screen, player 1 stays in view.'),
-            choice('auto', 'Who had it', 'The camera stays with whoever a scene, a load or the AI button gave it to.'),
+            choice('auto', 'Who had it', 'The camera stays with whoever a scene, a door, a load or the AI button gave it to.'),
         ],
         idle: { text: 'Off for now: a button of yours takes the camera.', when: (s) => s.members.some((m) => BUTTONS.some((b) => m.buttons[b] === 'camera')) },
         get: (s) => s.camera,
@@ -162,6 +162,15 @@ export const SETTINGS: readonly Setting[] = [
         idle: { text: 'Matters once each boy has his own money.', when: (s) => !splitsMoney(s) },
         get: (s) => flag(s.killMoney === 'killer'),
         set: (s, v) => ({ ...s, killMoney: v === 'on' ? 'killer' : 'both' }),
+    },
+    {
+        id: 'seconddown', group: 'boys', label: "Game over when the second boy dies",
+        choices: onOff(
+            'The game is over when either boy dies, also one the AI plays.',
+            'He gets up after a moment and walks on without HP until he is healed, like the Dog. The game is over when the first boy dies.',
+        ),
+        get: (s) => flag(s.secondDown === 'gameOver'),
+        set: (s, v) => ({ ...s, secondDown: v === 'on' ? 'gameOver' : 'dog' }),
     },
 ];
 

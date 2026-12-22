@@ -280,6 +280,7 @@ character, wherever the camera is.
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8F:B06D` | Every frame: the step-on area search | Asks for the leader | Asks for both, each with its own `$2429`; the script belongs to that player |
+| `$8C:DB9C` (`room_leader`, `P2_STEP_ON`) | The script command that loads a room | The leader, who opened the door, comes out first and is `active` in the enter script | The same: when player 2 opened it, player 2's character leads into the room; player 1's leads again once no script holds the two (with *Who had it*: from player 1's next door on). A second boy counts as a boy in that room's scripts |
 | `$8F:AD10` | The search has found a box (X = its script) | Starts it unless latched | The same, except while the patch asks where a character stands: then it notes the box and leaves the search (`rtl` past its own return) |
 | `$8C:D05C` | A script waits until `$2429` changes (the desert's wind) | Until the leader left | Until neither is in there |
 | `$90:8E90` (entry of the per-room reset; callers `$8E:E4F7`, `$8C:DB9C`, `$8E:9898`) | A room starts (entered, loaded by a script, or drawn again after a full-screen ring menu) | Resets the room's state | Also: nobody acts; who lands in an area waits until leaving it once |
@@ -393,6 +394,7 @@ MesenCE is still to do.
 | `OWN_ARMOUR` | Body armour, helmet, arm guard (`$0AC0`, 6 bytes) and his defence; a piece fits one boy | The defence sums (`first_armour` `$8F:84B4`, `second_armour` `$8F:8643`), putting on (`wear_piece` `$8E:9250`), the faces (`worn_face` `$8E:B48D`), selling (`sell_piece` `$8E:8FF2`) |
 | `OWN_MONEY` | The purse (`$0AC6`, 12 bytes): his rings, shops and scripts | A kill's money (`kill_money` `$8F:869C`) |
 | `KILLER_PAID` | A kill's money goes to the killer (default); without it both get it in full | `struck` (`$8F:C17F`) and `spell_hit` (`$91:9CF2`) note who struck last in the enemy's record, `+$72` |
+| `SECOND_BOY_GAME_OVER` | The second boy's death is a game over (default); without it he gets up without HP, as the Dog | `second_boy_dies` (`$90:8546`) notes him in `$143C`, where the game notes only the Boy; the game's own scene follows |
 | `SECOND_BOY_TALKS` | A script his player started takes him for a Boy, so teachers teach him | `script_equal` (`$8C:EB3E`), `operand_on_dog`; not in loot scripts |
 
 A script another one starts or calls has the same starter (`slot_turn`). A scene nobody started uses the first boy's things: Hard Ball's

@@ -115,4 +115,4 @@ four extra blocks of 0.5–1 KB.
 
 - **Scripts that mean one specific boy.** "The boy falls asleep" must not hit whichever boy is the leader.
 - **Screens.** Shops, level-up and equipment need a clear sign of whose screen it is.
-- **Revival and game over.** Suggestion: game over only when every human player is down.
+- **Revival and game over.** Decided 2026-12-22 (owner): a setting. Default: either boy's death is a game over; or the second gets up without HP, as the Dog.

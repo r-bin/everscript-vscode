@@ -103,8 +103,8 @@ const lose = () => {
         const boy = word(BOY + HP) ? BOY : DOG;
         if (word(boy + HP)) for (let n = 0; n < 4; n++) if (word(ENEMIES + 0x8e * n + HP)) place(ENEMIES + 0x8e * n, word(boy + 0x1a), word(boy + 0x1c) - 12);
         run(40);
-        if (!word(BOY + HP)) press(1, MASK.b, 40); // the last words wait for a button
-        if (!word(BOY + HP) && !word(DOG + HP)) picture('own-save-game-over');
+        if (!word(BOY + HP) || !word(DOG + HP)) press(1, MASK.b, 40); // the last words wait for a button
+        if (!word(BOY + HP) || !word(DOG + HP)) picture('own-save-game-over');
     }
     assert.notStrictEqual(word(ROOM), OUTSIDE, 'beaten: the game starts over');
 };

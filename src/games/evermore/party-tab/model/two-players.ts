@@ -210,6 +210,9 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: 'The test for the leader in the step-on area search.', when: 'Every frame on the field.',
                 before: 'Only the leader set off areas: its flags (CHAR_HELD), its cell (CELL_TRIGGER), then the search for its box, to its `plb : rtl` at leader_step_on_cell_test+$16 ($8F:B08E).', after: "Alone, step_on loads what the hook replaced and returns carry clear: the game's own test runs on. While both play, each played character sets off the areas it walks into, with its own \"which area am I in\" word, and the script belongs to its player. A character the AI plays sets off none, as in the game. Carry set then branches to the rtl, past the game's test." },
               sites: [[0x8fb06d, [0xac, 0x42, 0x0f, 0xb9, 0x10, 0x00], 'step_on', (c) => [...jsl(c), 0xb0, 0x1b], 'P2_STEP_ON']] },
+            { words: { why: 'The script command that loads a room, before the room is reset.', when: 'A door, or any script that changes the room.',
+                before: 'The leader, who had opened the door, came out first and was "active" in the new room\'s script.', after: "The same: the one who opened it leads into the room; after player 2's door player 1's leads again once no script holds the two (with !CAMERA_BOY; without it, from player 1's next door on)." },
+              sites: [[0x8cdb9c, jsl(0x908e90), 'room_leader', jsl, 'P2_STEP_ON']] },
             { words: { why: 'A script that waits until its area is left (the desert\'s wind) compares that word here.', when: 'Every turn of such a script.',
                 before: 'It waited until the leader left.', after: 'It waits until neither character is in the area.' },
               sites: [[0x8cd05c, [0xad, 0x29, 0x24, 0xd9, 0x05, 0x00], 'step_left', (c) => [...jsl(c), ...nops(2)], 'P2_STEP_ON']] },
@@ -402,6 +405,16 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: "The second boy's death is a boy's",
+        why: "The game is over when the Boy dies; the Dog's death only costs it a rest, after which it walks on without HP. The second boy lives in the Dog's record, "
+            + "so without this he would get up like a Dog.",
+        hooks: [
+            { words: { why: "The death command's way for the two characters: it drops what the dead one had on him, then notes a dead Boy for the game over.", when: 'The Boy, the Dog or the second boy dies.',
+                before: 'Only the Boy was noted.', after: "The second boy too; a real Dog or a creature in his place is not." },
+              sites: [[0x908546, jsl(0x91bb27), 'second_boy_dies', jsl, 'SECOND_BOY_GAME_OVER']] },
+        ],
+    },
+    {
         title: 'The second boy on the menu screens',
         why: 'The game draws one stats page for the Boy and another for the Dog, and an Action screen with a row for each, all with fixed words and pictures. '
             + "While the Dog's place shows the second boy these screens show a boy: the Boy's stats page with his records in the Boy's places while it is up, and a boy's "
@@ -508,10 +521,10 @@ export const SWITCHES = [
     { id: 'OWN_RINGS', about: 'a ring menu answers only the pad that opened it (0: both pads steer it)' },
     { id: 'OWN_SCRIPTS', about: 'a text, chest or scene answers the pad that started it, and its "active" character is player 1\'s while both are in (0: both pads, the leader)' },
     { id: 'ONE_AT_A_TIME', about: "a check or talk waits while the partner's own script holds the partner, so two such scripts never share their words (0: both start at once, as with the game's one player)" },
-    { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; one put into an area by a door or a script sets it off only after leaving it once; player 1's under the AI sets off none, even while it leads (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
+    { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas; who opened a door comes out first and leads into the room; one put into an area by a door or a script sets it off only after leaving it once; player 1's under the AI sets off none, even while it leads (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'CAMERA_BETWEEN', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'OWN_MONEY', 'KILLER_PAID', 'SECOND_BOY_SCREENS', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['SECOND_BOY_GAME_OVER', 'RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'CAMERA_BETWEEN', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'OWN_MONEY', 'KILLER_PAID', 'SECOND_BOY_SCREENS', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -541,6 +554,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     OWN_MONEY: "two boys: each has his own purse, in his ring, his shops and the scripts his player starts (0: one purse for both; needs !OWN_THINGS)",
     KILLER_PAID: "two boys, each his own purse: a kill's money goes to the boy who made it, with a weapon or a formula (0: both get the full amount; needs !OWN_MONEY)",
     OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
+    SECOND_BOY_GAME_OVER: "two boys: the game is over when the second boy dies, whoever plays him, as when the first does (0: he gets up after a while and walks on without HP, as the Dog)",
     SECOND_BOY_SCREENS: "two boys: the second is a boy on the menu screens: the stats page is the Boy's with his name (the one given to the Dog), stats and weapon, the weapon skill screen opens on his weapon's page, the Action screen's lower row has a boy's marker and words (0: the Dog's page and row; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
@@ -552,7 +566,7 @@ const ALWAYS: readonly Told[] = [
     "Each AI button (!AI_BUTTON_P1, !AI_BUTTON_P2) hands the own character to the AI, which follows the other as the game's partner does, and takes it back; both may be the AI's, then nobody plays. It never depends on what the other player does, and does nothing while a script holds the character or a scene left it out (where a room has a Select script, it runs that then). It counts once it is the only button down, as the game's Select. A charge begun by the other pad stops when a character changes hands.",
     "With player 1's character handed over, player 2's leads if it can; if it cannot (left out, or held by a scene), the AI walks player 1's as the leader on its own trail. !CAMERA_BOY says where the camera is meanwhile.",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
-    "Scripts see one player's game: while both characters are in, `active` is player 1's and `inactive` player 2's, whoever started the script. Player 2's is `active` only when a scene left player 1's out, or while it leads because a scene put it in control (opcode $98), so the scene's own `player_control(inactive())` gives control back. Inside the loot scripts (LOOT_SCRIPTS..LOOT_SCRIPTS_END: sniff spots, gourds, chests) `active` is who opened them, so the game's own Boy/Dog checks decide who loots.",
+    "Scripts see one player's game: while both characters are in, `active` is player 1's and `inactive` player 2's, whoever started the script. Player 2's is `active` only when a scene left player 1's out, or while it leads because a scene put it in control (opcode $98) or because it opened the door to this room, so the scene's own `player_control(inactive())` gives control back. Inside the loot scripts (LOOT_SCRIPTS..LOOT_SCRIPTS_END: sniff spots, gourds, chests) `active` is who opened them, so the game's own Boy/Dog checks decide who loots.",
     "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera and sets off no step-on area. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and stands until player 2 takes it back. When player 1's comes back, it leads again.",
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
@@ -613,6 +627,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['KILLER_PAID', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('money') && setup.killMoney === 'killer'],
         ['OWN_WEAPON', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('weapon')],
         ['SECOND_BOY_SCREENS', twoBoys && looksLikeBoy(two.forms)],
+        ['SECOND_BOY_GAME_OVER', twoBoys && looksLikeBoy(two.forms) && setup.secondDown === 'gameOver'],
         ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));

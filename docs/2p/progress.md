@@ -4,7 +4,7 @@
 [two-player-mode.md](two-player-mode.md). Items 1-16 and 20 below are mandatory (owner, 2026-12-22); how each is solved, proven and in which
 order: [plan.md](plan.md). A box is ticked only when a test played it; its name goes next to it.
 
-## For the owner's test (v0.608.0)
+## For the owner's test (v0.609.0)
 
 Nobody has played, by hand or by a test:
 
@@ -14,8 +14,7 @@ Nobody has played, by hand or by a test:
 - The camera between both characters in rooms whose scripts change the camera's window.
 - A whole playthrough.
 
-Known limits: Regrowth and Slow Burn work at the first boy's level whoever cast them (a status does not keep its caster; v0.608.0). Two-boys saves
-of v0.603-v0.606 keep the first boy, the second starts with a new game's things.
+Known limits: items 24 and 25.
 
 Left over from the export's review (readability, nothing a player sees): names for the resume points, one macro for the Dog's Boy-like
 form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `ONE_AT_A_TIME`), four constants to `evermore.asm`.
@@ -90,6 +89,15 @@ completeness, then looks, then optional work and research.
 14. [x] **Armour per boy** (`OWN_ARMOUR`, `party/own-armour`): each piece worn by one boy, his own defence. Selling a worn piece ran on the
     interpreter only.
 
+24. [ ] **Regrowth and Slow Burn at the caster's level.** Both always use the first boy's: they work on as a status of whoever they hit, and a
+    status does not keep its caster ([per-boy-data.md](per-boy-data.md), *Alchemy*). To do: note the caster where the status is put on (`$91:B83F` on),
+    read it at `$91:B193` and `$91:B3B1`.
+25. [ ] **Two-boys saves of v0.603-v0.606**: the first boy is kept, the second starts with a new game's things (their block has the older layout, at
+    `$30:7F00`, magic `$4232`). To do: read that block once and carry over what it holds (ring, bag, weapon).
+26. [x] **The second boy's death** is a game over, or the Dog's way (`SECOND_BOY_GAME_OVER`, `party/death`; owner, 2026-12-22).
+27. [x] **Who opens a door comes out first** and stops ahead, as the leader in vanilla, whichever player it is (`party/field`, against vanilla for
+    both; owner, 2026-12-22).
+
 ### 4. Two boys: looks
 
 15. [x] **HUD portrait.** The second boy's HP box shows the Boy's face in his colours, in Acts 1 to 4 (`party/screens`).
@@ -132,6 +140,8 @@ completeness, then looks, then optional work and research.
 | Who loots by default? | Every boy, not the dog (built so; a rule in the tab) |
 | Alchemy with two boys? | Decided 2026-12-22: one shared book of known formulas; each has his own ring and his own formula levels, and a formula sits on one ring at a time |
 | A kill's money with two boys? | Decided 2026-12-22: each has his own purse; a setting says whether the killer or both get it |
+| The second boy at 0 HP? | Decided 2026-12-22: a setting: game over (default), or as the dead Dog in vanilla |
+| Hard Ball's first lesson? | Decided 2026-12-22, built so (`party/own-formulas`): player 1 sets off the scene and may put the formula on his ring; player 2 then talks to the teacher and may take it only if it is not on player 1's |
 | What stays shared with two boys? | Decided 2026-12-22: no progress is shared. Shared are only key items, trade goods, charms, story flags (the first boy's: scripts read them at fixed addresses) and the one copy of each weapon |
 | Enemy HP with two players? | ×1 by default, ×1.5 and ×2 as options |
 

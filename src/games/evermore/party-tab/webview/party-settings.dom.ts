@@ -79,14 +79,16 @@ function apartHtml(v: View): string {
         (idle ? `<p class="pty-line is-note">${esc(idle)}</p>` : '');
 }
 
+/** Under the master switch: what the boys have apart, and what goes with it. */
+const ofApart = (x: Setting): boolean => x.id.startsWith('own-') || x.id === 'killmoney';
 function groupHtml(v: View, id: GroupId, name: string): string {
     const n = changedIn(v.setup, id).length;
     return `<section class="pty-group" aria-labelledby="pty-h-${id}" data-pty-group="${id}"><div class="pty-grouphead"><h3 class="pty-h" id="pty-h-${id}">${esc(name)}</h3>` +
         `<span class="pty-changed">${n ? `<span class="pty-moddot"></span>${n} changed` : ''}</span>` +
         // aria-disabled, not disabled: the button keeps the focus after it was used.
         `<button type="button" class="pty-reset" data-pty-reset="${id}" data-key="reset${id}" aria-disabled="${!n}" aria-label="Reset ${esc(name)}" title="${n ? 'Put this group back' : 'Nothing changed here'}">${uiIconSvg('refresh')}</button></div>` +
-        (id === 'boys' ? apartHtml(v) + `<div class="pty-singles">${settingsIn(id).map((x) => settingHtml(v, x)).join('')}</div>`
-            : settingsIn(id).map((x) => settingHtml(v, x)).join('')) +
+        (id === 'boys' ? apartHtml(v) + `<div class="pty-singles">${settingsIn(id).filter(ofApart).map((x) => settingHtml(v, x)).join('')}</div>` : '') +
+        settingsIn(id).filter((x) => !ofApart(x)).map((x) => settingHtml(v, x)).join('') +
         '</section>';
 }
 

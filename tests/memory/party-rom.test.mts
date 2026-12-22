@@ -396,7 +396,7 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(base, s, 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }));
     const files = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base, rom: out }, 'party'), text: string = files[0].text;
     assert.deepStrictEqual([...new Set(pieces.map((p: { feature?: string }) => p.feature))], ['TWO_PLAYERS']);
-    assert.match(text, /Hooks: where the game's own code changes \(24\)/);
+    assert.match(text, /Hooks: where the game's own code changes \(25\)/);
     assert.match(text, /- Two players: player 1 plays the Boy, player 2 the Dog(; the partner's ring button hands the partner's menu to the partner's player)? +\(/, "the game's rules are not spelled out");
     assert.match(text, /\n!AI_BUTTON_P1 = PAD_SELECT +;[^]*\n!AI_BUTTON_P2 = PAD_SELECT +;/, 'Select hands to the AI and back, and brings player 2 in');
     assert.doesNotMatch(text, /\n!AI = 1 /, "without a join button player 2's Select is the core, no switch");
@@ -408,10 +408,10 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     assert.doesNotMatch(text, /second boy|two boys|Own toggle|SECOND_BOY|OWN_(ALCHEMY|INGREDIENTS|CONSUMABLES|WEAPON)/i, 'nor a word about two boys');
     // Short: the comments by the code they explain (more of them is bloat), the whole by what the mode does. The limit was 1,650 with 1,106
     // lines of code (v0.581.0); scenes with one character, `active` and the loot glitch brought it to 1,307 (v0.603.0);
-    // the pyramid's Select script (room_select, room_script) added 50 lines.
+    // the pyramid's Select script (room_select, room_script) added 50 lines, leading through a door (room_leader) 40.
     const lines = text.split('\n'), said = lines.filter((l) => l.trim().startsWith(';')).length, code = lines.filter((l) => l.trim() && !l.trim().startsWith(';')).length;
     assert.ok(said < 0.36 * code, `short: ${said} comment lines for ${code} of code`);
-    assert.ok(lines.length < 1950, `short (${lines.length} lines)`);
+    assert.ok(lines.length < 2000, `short (${lines.length} lines)`);
     assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'and it rebuilds the ROM');
 }
 
