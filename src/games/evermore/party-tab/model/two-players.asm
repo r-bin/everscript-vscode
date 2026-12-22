@@ -1,8 +1,6 @@
-; The two-player mode. One idea carries it: the game reads pad 1
-; from PAD_HELD and PAD_UNUSED (held, minus what was used up) in some sixty places, so those words
-; hold the pad of whoever acts right now and no reader changes. "Who acts" is Two.ctx: a character while
-; it is controlled, the player who pressed the button while a ring menu is open, the player who
-; started it while a script runs. The hooks that call it follow, grouped by goal.
+; The two-player mode. One idea carries it: the game reads pad 1 from PAD_HELD and PAD_UNUSED (held, minus what was used up) in
+; some sixty places, so those words hold the pad of whoever acts right now and no reader changes. "Who acts" is Two.ctx: a character
+; while it is controlled, who opened a ring menu while it is open, who started a script while it runs.
 ;
 ; Entered with A/X/Y 16 bits and direct page 0. "DB=7E" marks a routine that needs data bank $7E.
 ;;
@@ -94,9 +92,6 @@ if !OWN_WEAPON
 assert !OWN_RINGS, "OWN_WEAPON needs OWN_RINGS: the weapons ring chooses for the steering player's boy (Two.ctx)"
 assert !SECOND_BOY_WEAPON, "OWN_WEAPON needs SECOND_BOY_WEAPON: his own weapon's look goes where the Boy's is copied"
 endif
-
-; The game's words and values (PAD_HELD, RING_REQUESTS, the script slots, STEP_BOX, BOY, DOG, OTHER, the character
-; record's fields as Character.x) come from evermore-ram.asm and evermore.asm, the headers every Evermore patch shares.
 
 ; Who acts (Two.ctx), and the player of the character party_tick drives (Two.who): a player, or 0 for nobody in particular. Even, so
 ; that a player's value minus 2 is the offset of its word in the per-player settings tables.
@@ -892,15 +887,12 @@ endif
 endif
 
 if !SLOT_LIMIT
-; script_allocate_slot found the first free slot, X, but never asks whether it is one of the 20: with all taken it is a place
-; past them, in the run list or the RAM after it, and the game writes the new script there. Replaces `lda LONG_PTR : asl : tay`,
-; right after the search; the next instructions read A's carry and Y. With a slot free, nothing changes.
-; With none, the script does not start. Three places ask for a slot while scripts run, and none can be told "no", so each is
-; left by an exit of its own: the return address of whoever asked is moved past the lines that queue the slot.
-;   launch_trigger_script (B, a door, a talk, a hit): `ply : rtl` for its `pla ... rtl`; its caller goes on.
-;   the call opcodes and start-thread: `clc : rts`: the script that asked ends its turn and goes on after the command in the next
-;   frame. It yields, as after any call, so a loop that only its callee lets wait cannot hang the game.
-; Any other caller (none in the game with the slots full: the room and session starts empty them first) gets the game's answer.
+; script_allocate_slot has just found the first free slot, X, and never asks whether it is one of the 20. Replaces
+; `lda LONG_PTR : asl : tay`; the next instructions read A's carry and Y. With a slot free, nothing changes. With none the
+; script does not start; none of the three places that ask can be told "no", so the return address of the one that asked is
+; moved past its lines that queue the slot. Other callers (room and session start) empty the slots first.
+;   launch_trigger_script (B, a door, a talk, a hit): its caller goes on.
+;   the call opcodes and start-thread: the script that asked ends its turn, as after any call, and goes on in the next frame.
 ; Stack: 1,s this hook's return, 4,s the allocator's saved bank, 5,s the return of who asked.
 NO_SLOT = OUR_SLOT_RAM      ; a slot nobody runs: the allocator's clearing and the launcher's "reason" (+$09-$4E) land between two SLOT_CTX words
 slot_limit:
