@@ -46,10 +46,10 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
     const theDog = size === 2 && !dogs ? 1 : party.findIndex((m) => m.role === 'dog');
 
     if (!boys) add('problem', null, 'Nobody is the Boy. The scripts move the Boy and wait for him hundreds of times, so the story would stop.', 'docs/2p/features.md');
-    if (s.players > 1) add('code', null, 'Two players: player 1 plays the Boy and player 2 the Dog from the start, each may hand the own character to the AI with a button; both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera follows one of them, and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true, [
+    if (s.players > 1) add('code', null, 'Two players: player 1 plays the Boy and player 2 the Dog from the start, each may hand the own character to the AI with a button; both walk, fight and open ring menus, both open doors and set off what they walk onto, the camera ' + (s.camera === 'both' ? 'stays between them' : 'follows one of them') + ', and a text or menu answers to whoever started it. ' + (s.leash ? 'Whoever leaves the screen walks back on their own.' : 'Whoever leaves the screen stays in control, unseen.'), 'docs/2p/two-player-mode.md', true, [
         'Player 1 the Boy, player 2 the Dog; a button hands yours to the AI and back',
         'Both walk, fight, open ring menus, open doors, and set off step-ons',
-        'Camera follows one player; menus and text answer to whoever started them',
+        (s.camera === 'both' ? 'Camera stays between both players' : 'Camera follows one player') + '; menus and text answer to whoever started them',
         s.leash ? 'Off-screen player walks back on their own' : 'Off-screen player keeps control, unseen',
         s.lootHandOver ? "Select right after opening a container: the other character loots, as in the game" : 'Select right after opening a container: whoever opened it still loots',
     ]);

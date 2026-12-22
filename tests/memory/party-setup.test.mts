@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { OWN, OWN_TEXT, PRESETS, partySize, presetOf, readSetup, ruleSetOf, setMemberForm, settledRuleSet, vanillaSetup, VANILLA_DOG, withBoyOneBody, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
+const { OWN, OWN_TEXT, PRESETS, partySize, presetOf, readSetup, ringsFor, ruleSetOf, setMemberForm, settledRuleSet, vanillaSetup, VANILLA_DOG, withBoyOneBody, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
 const { apart, APART_TEXT, baseline, cardOf, changedIn, GROUPS, groupsOf, isSwitch, resetGroup, ruleSetLine, SETTINGS, toggleApart, withPreset, withRole, withSetting } = require('../../dist/games/evermore/party-tab/model/settings');
 const { assess } = require('../../dist/games/evermore/party-tab/model/assess');
 const { handlePartyMessage, handlesPartyMessage } = require('../../dist/games/evermore/party-tab');
@@ -62,7 +62,7 @@ test("rule sets act as presets and reflect edits without locking any setting", (
     setMemberForm(modified, modified.members[1], 1, 'char:62');
     assert.strictEqual(ruleSetOf(modified), 'custom');
 
-    // Clicking Default resets everything to Default convenience settings.
+    // Clicking Default resets the rules.
     const d = withRuleSet(modified, 'default');
     assert.strictEqual(d.ruleSet, 'default');
     assert.strictEqual(d.members[0].buttons.select, 'ai');
@@ -80,7 +80,7 @@ test('Custom can be picked by hand: it changes nothing and stays until Vanilla o
     assert.strictEqual(readSetup(JSON.parse(JSON.stringify(c))).ruleSet, 'custom', 'and after storage');
     const edited = { ...JSON.parse(JSON.stringify(d)), leash: true };
     assert.strictEqual(settledRuleSet(edited), 'custom', 'an edit under Default lands on Custom');
-    assert.strictEqual(settledRuleSet({ ...edited, ruleSet: 'custom', leash: false }), 'default', 'and undoing it back on Default, though Vanilla has the same rules');
+    assert.strictEqual(settledRuleSet({ ...edited, ruleSet: 'custom', leash: false }), 'default', 'and undoing it back on Default');
     assert.strictEqual(withRuleSet(c, 'vanilla').customPicked, false, 'Vanilla ends the pick');
 });
 
@@ -89,7 +89,7 @@ test("a Boy wears one body in every act by default; with the rule off each act h
     assert.strictEqual(s.boyOneBody, true);
     assert.strictEqual(withRuleSet(s, 'vanilla').boyOneBody, true);
     const per = withBoyOneBody(s, false, 0);
-    assert.strictEqual(per.ruleSet, 'custom', 'a rule changed');
+    assert.deepStrictEqual([per.ruleSet, withBoyOneBody(withRuleSet(s, 'vanilla'), false, 0).ruleSet], ['default', 'custom'], 'Default says nothing about looks, Vanilla does');
     setMemberForm(per, per.members[0], 2, 'char:56');
     assert.deepStrictEqual(per.members[0].forms, ['boy', 'boy', 'char:56', 'boy', 'boy']);
     assert.deepStrictEqual(readSetup(JSON.parse(JSON.stringify(per))).members[0].forms, per.members[0].forms, 'kept by storage');
@@ -190,19 +190,59 @@ type Choice = { value: string; label: string; effect(s: object): string };
 type Setting = { id: string; group: string; label: string; choices: Choice[]; get(s: object): string };
 const stored = (s: object) => JSON.parse(JSON.stringify(s));
 
-test('Vanilla and Default hold the same rules: the one picked stays the one shown, also after storage, and the line says so', () => {
-    for (const set of ['vanilla', 'default']) {
-        const s = withRuleSet(preset('coop'), set);
-        assert.strictEqual(settledRuleSet(s), set);
-        assert.strictEqual(readSetup(stored(s)).ruleSet, set);
+test('Default is Vanilla plus the camera between both; the one picked is the one shown, also after storage', () => {
+    const [v, d] = ['vanilla', 'default'].map((set) => withRuleSet(preset('coop'), set));
+    assert.deepStrictEqual([v.camera, d.camera], ['boy', 'both']);
+    assert.deepStrictEqual({ ...d, camera: v.camera, ruleSet: v.ruleSet, basedOn: v.basedOn }, v, 'and nothing else');
+    for (const s of [v, d]) {
+        assert.strictEqual(settledRuleSet(s), s.ruleSet);
+        assert.strictEqual(readSetup(stored(s)).ruleSet, s.ruleSet);
     }
-    assert.match(ruleSetLine(withRuleSet(preset('coop'), 'default')), /Today the same as Vanilla/);
-    assert.match(ruleSetLine(withRuleSet(preset('coop'), 'vanilla')), /Today the same as Default/);
+    assert.match(ruleSetLine(d), /camera/);
+    assert.notStrictEqual(ruleSetLine(v), ruleSetLine(d));
+});
+
+test('Default keeps who you play and resets the rules; Vanilla always gives Boy and Dog', () => {
+    for (const p of PRESETS) assert.strictEqual(p.make().ruleSet, 'default', `${p.id}: a card alone is no Custom`);
+    let s = preset('boys');
+    Object.assign(s, { own: ['ring'], leash: true, camera: 'auto', boyColors: Array(11).fill(31), dogColors: [Array(15).fill(12), null, null, null, null] });
+    s.members[0].buttons.b = 'run';
+    s.members[1].rings = ['items'];
+    const d = withRuleSet(s, 'default');
+    for (const kept of ['own', 'boyColors', 'dogColors', 'boyOneBody']) assert.deepStrictEqual(d[kept], s[kept], `${kept} stays`);
+    assert.deepStrictEqual(d.members.map((m: { role: string; forms: string[] }) => [m.role, m.forms]), s.members.map((m: { role: string; forms: string[] }) => [m.role, m.forms]));
+    assert.deepStrictEqual([d.leash, d.camera, d.members[0].buttons.b, d.members[1].rings.length], [false, 'both', 'attack', ringsFor('boy').length], 'the rules are back');
+    assert.deepStrictEqual([d.ruleSet, settledRuleSet(d), readSetup(stored(d)).ruleSet], ['default', 'default', 'default'], 'and it is Default, whoever plays');
+    assert.ok(GROUPS.every((g: { id: string }) => !changedIn(d, g.id).length), 'nothing is marked as changed');
+    const v = withRuleSet(d, 'vanilla');
+    assert.deepStrictEqual([cardOf(v), v.own, v.boyColors, v.camera], ['coop', [], null, 'boy']);
+
+    // A card after a rule set keeps the rules; back to Boy and Dog is back to the rule set.
+    const plain = preset('boys');
+    for (const set of ['vanilla', 'default']) {
+        const two = withPreset(withRuleSet(plain, set), 'boys');
+        assert.deepStrictEqual([two.camera, two.ruleSet], set === 'vanilla' ? ['boy', 'custom'] : ['both', 'default'], `${set}, then Two boys`);
+        assert.strictEqual(withPreset(two, 'coop').ruleSet, set, `${set}, Two boys, Boy and Dog`);
+    }
+    s = withPreset(withRuleSet(plain, 'vanilla'), 'boys');
+    assert.match(ruleSetLine(s), /Changed: who plays\. Vanilla undoes it/);
+    assert.ok(GROUPS.every((g: { id: string }) => !changedIn(s, g.id).length));
+});
+
+test('a setup stored under the Default without the camera is the new Default; what was chosen by hand stays', () => {
+    const old = (change: object) => readSetup({ ...stored(withRuleSet(preset('coop'), 'default')), version: 3, camera: 'boy', ...change });
+    assert.deepStrictEqual([old({}).camera, old({}).ruleSet], ['both', 'default']);
+    assert.deepStrictEqual([old({ ruleSet: 'custom', leash: true }).camera, old({ ruleSet: 'custom', leash: true }).ruleSet], ['both', 'custom'], 'one with changes keeps those');
+    assert.strictEqual(old({ camera: 'auto', ruleSet: 'custom' }).camera, 'auto');
+    assert.strictEqual(old({ customPicked: true }).camera, 'boy', 'Custom picked by hand');
+    assert.deepStrictEqual([old({ basedOn: 'vanilla', ruleSet: 'vanilla' }).camera, old({ basedOn: 'vanilla', ruleSet: 'vanilla' }).ruleSet], ['boy', 'vanilla']);
+    assert.strictEqual(old({ version: 4 }).camera, 'boy', 'saved by this version: chosen');
+    assert.strictEqual(readSetup({ camera: 'toString' }).camera, 'boy');
 });
 
 test('every setting says what each choice does, changes only itself, survives storage and is put back by its group', () => {
-    for (const id of ['coop', 'boys']) {
-        const s = preset(id);
+    for (const [id, set] of [['coop', 'default'], ['boys', 'default'], ['coop', 'vanilla'], ['boys', 'vanilla']]) {
+        const s = withPreset(withRuleSet(preset(id), set), id);
         for (const x of SETTINGS as Setting[]) {
             assert.ok(GROUPS.some((g: { id: string }) => g.id === x.group), x.id);
             if (id === 'coop' && x.group === 'boys') continue;
@@ -213,8 +253,10 @@ test('every setting says what each choice does, changes only itself, survives st
                 effects.add(c.effect(next));
                 assert.strictEqual(x.get(readSetup(stored(next))), c.value, `${x.id}=${c.value} is stored`);
                 for (const y of SETTINGS as Setting[]) if (y !== x) assert.strictEqual(y.get(next), y.get(s), `${x.id} leaves ${y.id}`);
-                assert.strictEqual(changedIn(next, x.group).length, c.value === was ? 0 : 1, `${x.id}=${c.value}`);
-                assert.deepStrictEqual(readSetup(stored(resetGroup(next, x.group, 1))), readSetup(stored(s)), `${x.id}: reset`);
+                // Default says nothing about who plays: how a Boy looks and what two boys share is no change of it.
+                const kept = set === 'default' && (x.id === 'onebody' || x.group === 'boys');
+                assert.strictEqual(changedIn(next, x.group).length, c.value === was || kept ? 0 : 1, `${set}, ${x.id}=${c.value}`);
+                if (!kept) assert.deepStrictEqual(readSetup(stored(resetGroup(next, x.group, 1))), readSetup(stored(s)), `${x.id}: reset`);
             }
             assert.strictEqual(effects.size, x.choices.length, `${x.id}: each choice has its own words`);
         }
@@ -240,7 +282,7 @@ test('two boys: the preset shares nothing, the master switch follows its things,
 });
 
 test('a card changes who plays and keeps the settings; a second boy by role shares nothing either', () => {
-    let s = withSetting(preset('coop'), 'leash', 'on', 1);
+    let s = withSetting(withRuleSet(preset('coop'), 'vanilla'), 'leash', 'on', 1);
     s.members[1].buttons.x = 'none';
     s = withPreset(s, 'boys');
     assert.deepStrictEqual([s.leash, s.members[1].buttons.x, s.members[1].role, s.own], [true, 'none', 'boy', [...OWN]]);

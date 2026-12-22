@@ -261,6 +261,8 @@ endstruct
 ; ---- Rooms, the camera and triggers -----------------------------------------------------------------
 CAMERA_LEFT = $2401         ; the camera's edges, in room pixels
 CAMERA_TOP = $2405
+CAMERA_GOAL_X = $BF         ; direct page: where this frame's camera wants to be (its left edge); it moves there at the room's speed
+CAMERA_GOAL_Y = $C1
 ROOM_ORIGIN_X = $0F86       ; the room's origin, in trigger cells
 ROOM_ORIGIN_Y = $0F88
 STEP_DITHER = $0F36         ; 0, 3, 1, 2 by turns: a step of n moves n / 4 pixels on average (STEP_DITHER_COUNTER)

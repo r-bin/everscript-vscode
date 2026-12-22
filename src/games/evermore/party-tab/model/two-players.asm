@@ -20,6 +20,7 @@
 ;;   CAMERA        a button that takes the camera to the own character
 ;;   CAMERA_BOY    the camera stays on player 1's character: back to it whenever both play, as in the game, and on it
 ;;                 while the AI walks it after player 2's
+;;   CAMERA_BETWEEN  with CAMERA_BOY: while both play, the camera keeps both in view, player 1's first
 ;;   PARTNER       the partner's ring button does something else than the game's (`PARTNER_RING`)
 ;;   LOOT          somebody else than the Boy loots (`LOOT_RULE`)
 ;;   TWO_BOYS      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
@@ -76,6 +77,9 @@ assert !RINGS, "PARTNER needs RINGS: its choices live in the rule table's code"
 endif
 if !TWO_BOYS
 assert !LOOT, "TWO_BOYS needs LOOT"
+endif
+if !CAMERA_BETWEEN
+assert !CAMERA_BOY, "CAMERA_BETWEEN needs CAMERA_BOY: its hook, and player 1's character leading"
 endif
 if !SECOND_BOY_COLORS
 assert !SECOND_BOY_WEAPON, "SECOND_BOY_COLORS needs SECOND_BOY_WEAPON"
@@ -2474,6 +2478,23 @@ p1_leads_again_done:
 ; partner), yet the camera stays on the Boy (player 1's), which the AI walks after player 2's. Otherwise the
 ; leader, as in the game. DB=7E. Returns A = x, Y = y (the game's deadzone filter reads only those).
 camera_target:
+if !CAMERA_BETWEEN
+    ; Both characters in view (camera_both) while both are played and no scene holds them; else the leader, as in the game.
+    ldy.w Two.p2
+    beq camera_target_found ; player 2's is the AI's
+    cpx.w Two.p2
+    beq camera_target_found ; player 2's leads: player 1's is the AI's or left out, or a scene put player 2's in control
+    lda.w Field.ai1
+    bne camera_target_found ; player 1's is the AI's and leads all the same (make_leader was refused)
+    jsr away
+    bne camera_target_found ; a scene left player 2's out
+    lda.w Character.hp,y
+    beq camera_target_found ; player 2's is dead: player 1 may walk on
+    lda.w Boy.flags
+    and.w Dog.flags
+    bit.w #CHAR_SCRIPTED
+    beq camera_both         ; no scene holds both
+else
     lda.w Field.ai1
     beq camera_target_found
     lda.w Two.p2
@@ -2481,10 +2502,78 @@ camera_target:
     jsr p1_away
     bne camera_target_found ; a scene left player 1's out: the leader, whom leader_present keeps in
     tyx
+endif
 camera_target_found:
     lda.w Character.x,x
     ldy.w Character.y,x
     rtl
+endif
+if !CAMERA_BETWEEN
+
+; The game's deadzone filter moves the camera's goal just enough to have one place inside the room's window on the screen.
+; Run for player 2's character and then for player 1's (X), it has both inside; when they are too far apart for that, the
+; second run undoes part of the first. Player 1's gives half of that part: both are as far outside the window, the camera
+; is in the middle. It gives no more than CAMERA_REACH, so player 1's stays in view. Speed, room edges and a room's own
+; window stay the game's.
+CAMERA_REACH = 32           ; pixels past the window's edge: in most rooms 40 from the screen's sides and above the HUD's boxes
+camera_both:
+    phx
+    tyx
+    jsr camera_keep
+    plx
+    lda.b CAMERA_GOAL_Y
+    pha
+    lda.b CAMERA_GOAL_X
+    pha
+    jsr camera_keep
+    ply                     ; the goal for player 2's: back in place, so that the game's own run of the filter,
+    tya                     ; with player 1's place moved by what it gives, pulls it back only that far
+    sec
+    sbc.b CAMERA_GOAL_X
+    sty.b CAMERA_GOAL_X
+    jsr camera_give
+    clc
+    adc.w Character.x,x
+    ply                     ; the same for y
+    pha
+    tya
+    sec
+    sbc.b CAMERA_GOAL_Y
+    sty.b CAMERA_GOAL_Y
+    jsr camera_give
+    clc
+    adc.w Character.y,x
+    tay
+    pla
+    rtl
+
+; Half of A (signed), at most CAMERA_REACH either way.
+camera_give:
+    cmp.w #$8000            ; its sign into the carry: ror halves a negative number too
+    ror a
+    bmi camera_give_back
+    cmp.w #CAMERA_REACH
+    bcc camera_given
+    lda.w #CAMERA_REACH
+camera_given:
+    rts
+camera_give_back:
+    cmp.w #-CAMERA_REACH
+    bcs camera_given
+    lda.w #-CAMERA_REACH
+    rts
+
+; Moves the camera's goal to have the character X in the window, by the game's filter. That ends with an rts in its own
+; bank: it returns to the rtl right before it, the end of the camera's frame, and that comes back here. Keeps X.
+camera_keep:
+    phk
+    pea camera_kept-1
+    pea.w camera_deadzone_window_filter-2
+    lda.w Character.x,x
+    ldy.w Character.y,x
+    jml camera_deadzone_window_filter
+camera_kept:
+    rts
 endif
 
 ; Player 2 takes the own character from the AI. DB=7E.
