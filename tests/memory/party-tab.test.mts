@@ -79,7 +79,7 @@ async function main(): Promise<void> {
         assert.strictEqual(await page.locator('#pty-undo').count(), 0, 'no Undo button');
         assert.strictEqual(await page.locator('.pty-hint').count(), 0, 'no verbose prose');
         assert.strictEqual(await page.locator('.pty-tab').count(), 4, 'all 4 tabs always present');
-        assert.strictEqual(await page.locator('[data-pty-ruleset="default"]').getAttribute('aria-pressed'), 'true');
+        assert.strictEqual(await page.locator('[data-pty-ruleset="vanilla"]').getAttribute('aria-pressed'), 'true', 'nothing stored: Vanilla and Default share every rule (v0.579.0), and Vanilla is named first');
         await page.locator('[data-pty-ruleset="vanilla"]').click();
         assert.strictEqual(await page.locator('#pty-r-select').count(), 1, 'left controls stay identical in Vanilla');
         assert.strictEqual(await page.locator('.pty-tab').count(), 4, 'right tabs stay identical in Vanilla');
@@ -282,7 +282,7 @@ async function main(): Promise<void> {
             await page.locator('#pty-play').click();
             await pump();
             assert.strictEqual(built[1].target, 'play');
-            assert.match(await page.locator('#pty-status').innerText(), /Playing[\s\S]*east jungle \(Gothica's Dog\)/);
+            assert.match(await page.locator('#pty-status').innerText(), /Playing[\s\S]*Jungle, east \(Gothica's Dog\)/);
             await page.keyboard.press('Escape');
             assert.ok(await page.locator('#pty-status').isHidden());
             assert.deepStrictEqual(errors, []);
