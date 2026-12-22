@@ -48,6 +48,7 @@ for (const [name, rom, two] of roms) {
     for (let i = 0; i < 60; i++) { run(5, MASK.b); run(30); }
     for (let i = 0; i < 6 && held(BOY); i++) { run(6, MASK.y); run(150); }  // the alchemist's menu closes with Y
     assert.ok(!held(BOY), `${name}: the Boy is let go`);
+    poke(BOY + 0x2a, 900);                                   // the shore's enemies do not kill him meanwhile
     assert.ok(moved(BOY, () => run(40, LEFT)), `${name}: player 1 walks him`);
     if (two) {
         assert.ok(!moved(BOY, () => run(40, 0, RIGHT)) && !moved(DOG, () => run(10, 0, DOWN)), `${name}: player 2 moves nobody`);
