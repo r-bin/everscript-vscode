@@ -88,6 +88,7 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 | Setup, notes, ROM bytes | `node --test tests/memory/party-setup.test.mts tests/memory/party-rom.test.mts` |
 | Play, by topic: `tests/debugger/party/<topic>.test.mts` on one shared bench, `harness.mts` (boot a setup, both pads, WRAM, pictures, a routine on the interpreter) | One: `node tests/debugger/party/loot.test.mts` (2–8 s). All: `npm run govern -- -- node tools/test.mts --jobs 2 tests/debugger/party/` (21 s) |
 | Does it feel like vanilla: one input script on both ROMs, compared at game events (WRAM and pictures) | `npm run govern -- -- node tools/2p/compare.mts --pair a --scripts walk,heal` (5 s a script; verdicts with `--emulator mesen`). New behaviour: add a script in `tools/2p/scripts.mts` |
+| Nobody joined, a whole run from power-on: a MesenCE movie on both ROMs, with a one-frame-late vanilla as the control | `npm run govern -- -- node tools/2p/replay.mts [<movie.mmo>]` |
 | The patch, judged (after any change that moves its asm) | `npm run export:2p`, then a fresh `asar-reviewer` on `out/asar/two-players`; under 10/10 is not done (`asar-export` skill). Code only a part has: `npm run export:2p -- out/asar/two-boys --preset boys` (any preset id) |
 | The Vanilla export's switches, each off, applied by Asar and played | `npm run govern -- -- node tests/debugger/party-switches.test.mts` (20 s) |
 | The build menu's starts and extras (`play-start`: intro skip, Jaguar Ring, holds) | `npm run govern -- -- node tests/debugger/play-start.test.mts` (10 s) |

@@ -30,15 +30,16 @@ completeness, then looks, then optional work and research.
 
 1. [x] **Script slots.** Decided (owner, 2026-12-22): no limit, we do not fix the game's own bugs. The overflow is a glitch
    ([cheats.md](../cheats.md)); 2P does the same as vanilla (`tests/debugger/party/stability-slots.test.mts`).
-2. [ ] **Cause of the reported freeze at the swamp boss.**
-3. [ ] **Nobody joined = vanilla.** It plays the same; a vanilla recording on the two-player ROM has not been tried.
-4. [ ] **Trouble spots** as short tests: the inns and pyramid entrance, colosseum, pyramid switches, desert spin, skeleton
-   boat, space-station question, swamp boss.
+2. [x] **Reported freeze at the swamp boss.** Not ours (owner, 2026-12-22): reported for the old 2P patch. Its cause was never found.
+3. [x] **Nobody joined = vanilla.** Two power-on runs in MesenCE with port 2 empty (`tools/2p/replay.mts`): the demo's loop, and a new game
+   to the flowers ([two-player-mode.md](two-player-mode.md), *Tested*). Same rooms, same order; only timing differs.
+4. [ ] **Trouble spots.** The owner plays them (2026-12-22): the inns, desert spin, skeleton boat, space-station question, pyramid switches.
+   The colosseum and the pyramid's entrance have a test (`stability-one-character.test.mts`).
 5. [ ] **Guard pattern through a whole playthrough** in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day).
-6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync). Sizes the allocator limit.
+6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync).
 
-6a. [ ] **Scenes with only the Boy or only the Dog in** (act 2 and others), entered as the game enters them. So far only the bits
-   (`PARTY_UNAVAILABLE`) were set by hand.
+6a. [ ] **Scenes with only the Boy or only the Dog in**: all listed in [one-character-scenes.md](one-character-scenes.md). Act 2 and the
+   pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
 6c. [ ] **Script turns cost more with two players.** With 19-20 scripts running, 2P gets through about 10 % fewer of a script's turns than
    vanilla in the same time (513-524 against 572, `stability-slots.test.mts`): lag. Make `slot_turn`/`slot_done` cheaper.
    Measured (MesenCE, 600 frames, both walking): the acts' start rooms run almost no scripts and lose no field tick; with 19 scripts a turn's
