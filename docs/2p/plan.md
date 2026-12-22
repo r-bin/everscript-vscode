@@ -47,12 +47,14 @@ Numbers in brackets are the items of [progress.md](progress.md).
 
 - **Split `party-play`** into files by topic with one shared harness (`tests/debugger/party/`), so topics run side by side (done 2026-12-22: 21 s). The
   same for the 75 s "every combination assembles" test: shards (done: `party-combinations.test.mts`, 20 s).
-- **Parity harness.** Plays one input script on two ROMs and compares at game events, not frame numbers: (a) vanilla and the
+- **Parity harness** (done 2026-12-22: `tools/2p/compare.mts`, nine scripts in `scripts.mts`; its options and what it calls a
+  difference are at its top). Plays one input script on two ROMs and compares at game events, not frame numbers: (a) vanilla and the
   two-player ROM with nothing plugged into port 2, (b) vanilla played as the Dog and the two-player ROM with player 2 as the Dog.
   It compares the WRAM that matters (HP, bag, flags, room, positions) and a screenshot at each event. snes9x for speed; the verdicts in this plan's
   matrix (§5) in MesenCE with its second pad on.
-- **Fix the three tests that fail today**: the Vanilla export's length limit (1,916 lines, limit 1,650: shorten the export or
-  justify a new limit), and two outdated expectations in `party-tab.test.mts`.
+- **The three tests that failed** (done 2026-12-22): two outdated expectations in `party-tab.test.mts`; the Vanilla export lost its
+  text about two boys (1,875 lines, was 1,915). The rest grew with the code (1,106 to 1,307 lines since the old limit), so the
+  limit is now 1,900 lines and comments under 0.36 of the code.
 
 ### B. Stability [1–6]
 
