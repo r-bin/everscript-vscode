@@ -25,7 +25,7 @@ the mode changes only those:
    companion AI. Many places ask "is this the leader?": who gets the pad, who charges without a limit, who sets off
    doors, who "the active character" in a script is. Each of these questions now asks about the player instead.
 3. **One thing at a time.** One player can start only one talk, sign or chest at a time, so the game's scripts share
-   words to pass values on, and its script allocator has no limit (it gets one: `SLOT_LIMIT`). Two players could start two at once, so a second
+   words to pass values on, and its script allocator has no limit. Two players could start two at once, so a second
    one waits.
 
 Everything the mode adds goes into ROM and WRAM the game leaves empty, and it reaches the game's code through
@@ -51,7 +51,7 @@ one talk or check at a time), switches every build has, and parts only some setu
 `two-players.ts` (`SWITCHES`, `partsOf`) keeps the switches and the parts a setup needs; the rest, and the tables only it reads,
 never reach the ROM or its Asar export. The export keeps each kept block as a switch at the top of the patch (`!CHARGE = 1`), so
 a reader can turn it off: each off still assembles, what is left still plays, and a switch another needs asserts it.
-Vanilla gets the core, the six switches, the partner button (v0.579.0) and the camera on the Boy (v0.581.0): 25 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
+Vanilla gets the core, the five switches, the partner button (v0.579.0) and the camera on the Boy (v0.581.0): 24 hooks, one table (`!AI_BUTTON_P1 = PAD_SELECT`). Both AI buttons are
 core, no switch (v0.577.0): player 2's toggles the Dog and the AI, player 1's the Boy and the AI, each independent of the other player and of a held direction (v0.579.0)
 (the aggressive-leash glitch needs it); a pad without one gets Select. Since v0.578.0 player 2 is in from the first field
 frame (`Two.p2_ai` 0, the session start's value) and the game's matcher, whose one entry is Select's character switch,
@@ -68,7 +68,6 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `OWN_SCRIPTS` (a script answers its starter; *active* is player 1's character, see [Who is active](#who-is-active); `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
 | `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game |
 | `P2_STEP_ON` (player 2 opens doors and step-on areas; `$8F:B06D`, `$8C:D05C`, `$8F:AD10`; needs `OWN_SCRIPTS`) | Only the leader, as in the game |
-| `SLOT_LIMIT` (with all 20 script slots taken a new script does not start; `$8C:CF2E`) | It is written past the last slot, as in the game |
 
 `$90:8E90` (the room start) goes in with `OWN_SCRIPTS` or `P2_STEP_ON`.
 
@@ -215,20 +214,8 @@ faster. Keeping a few spare made a crowded room refuse the B press instead of ri
 the slots whose `ScriptSlot.state` is not 0 in `partner_acts` and set carry when too few are left (git history of
 `two-players.asm` before v0.575.0).
 
-**The limit since then** (`SLOT_LIMIT`). One hook right after the allocator's search. With a slot free nothing changes, in a
-crowded room neither. With none, the script does not start, and whoever asked leaves by an exit of its own code, as none of them
-can be told "no":
-
-| Who asks (`$8C:CF18`) | What it does with the slot (X) | With none left |
-|---|---|---|
-| `launch_trigger_script` `$8C:CE73`: B, step-on boxes, talks, hits and deaths, a room's Select script and room hooks | Its character, the run list; `$8C:CE4D` also writes the reason at `+$09` | Returns through `ply : rtl` (`$8C:CE5A`). X is a place in `OUR_SLOT_RAM` nobody reads, for the reason. A step-on box counts as set off: leave it and enter again |
-| The call opcodes `$8C:D3DA` | The caller's return, the callee takes the caller's place in the run list | `clc : rts` (`$8C:D3FB`): the caller goes on after the call in the next frame, as if the callee had ended at once |
-| Start-thread `$8C:D40E` | Its character, the run list; goes on in the same turn | The same `clc : rts` |
-| A room's enter script `$8C:CED8`, the session start `$8C:CE3C` | The run list | Not reached: the slots are emptied before (`$8C:CEE9`; the session start) |
-
-The refused call ends its turn on purpose: a loop whose only wait is inside the script it calls would otherwise never give the
-frame back. Its arguments are used up (the allocator's own end clears them). The build menu's Start button starts its script
-through `launch_trigger_script`, so it is covered too.
+v0.606.0 had a limit (`SLOT_LIMIT`); v0.606.1 took it out: the overflow is the game's own glitch
+([cheats.md](../cheats.md#the-21st-script-lands-on-the-alchemy-levels)), and we do not fix the game (owner).
 
 ## Hooks
 
@@ -278,7 +265,6 @@ character, wherever the camera is.
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8C:CF44` | The allocator marks slot X as running | Marks it | Notes who started it |
-| `$8C:CF2E` (`SLOT_LIMIT`) | The allocator's search is done (X) | Uses X, past the last slot too | With all 20 taken the script does not start |
 | `$8C:D011`, `$8C:D01B` | The scheduler: before and after one script's turn | Every script reads pad 1 | The pads are switched around the turn |
 
 **Scripts ask about the right character.** "The active character" was the leader; now it follows [Who is active](#who-is-active).
@@ -455,6 +441,7 @@ of its bytes, then the things. The vanilla slot is never changed, so saves load 
 | A sign read by player 2 | Only player 2's B turns the page; same number of presses as with one player |
 | 216,000 frames of random presses on both pads, acts 1–4, three setups, stop instructions watched (v0.557.0) | No stop, no hang; player 2 started at least 46 of the 123 room changes |
 | The same in MesenCE, acts 2 and 3 and a 4 MB ROM, 9,000 frames each | No stop; rooms change |
+| Against vanilla at game events (`tools/2p/compare.mts`, 2026-12-22, nine scripts, our snes9x core; MesenCE with 3 starts each) | With one pad in: the same but for the AI Dog's and townspeople's dice. Player 2 as the Dog against vanilla's Dog: walking, own ring, eating a petal and Heal the same. Different: **(1) talking: the script holds the Boy, and the Dog that asked walks off during the text** (vanilla holds the Dog); (2) through a door the Boy arrives in front and the Dog at the door, in the raptors' scene they stand on each other's places (follows from [Who is active](#who-is-active)); (3) in our core only, not in MesenCE: `SCRIPT_BUSY` ($1436) flickers when the Dog presses B at a gourd |
 | Frames the field loop gets done in 1,200 | 1,126 of 1,127, 632 of 639, 1,200 of 1,200 against one player |
 
 **Not checked:** a whole playthrough with two players, bosses, and the rooms listed as trouble spots in

@@ -5,14 +5,12 @@ end: 91D887
 kind: code
 category: 🧠
 name: alchemy_deduct_ingredients_and_award_xp
-title: Validate inventory, deduct alchemy ingredients ($7E:22FF), and award spell XP ($7E:2F52)
-confidence: confirmed
+title: Not a routine - data; the ingredient payment is in the tail of calc_spell_power_and_cast
+confidence: guess
 tags: [combat, alchemy, inventory, xp]
-evidence: ["disasm: validates cost against $C4:601F, deducts quantities from $7E:22FF, increments usage at $7E:2FDE, awards XP using $C4:5B9C at $7E:2F52", "docs: docs/entities/alchemy_spells.md, .agents/skills/alchemy-spell-mechanics/SKILL.md; clean C in docs/disassembly/combat/alchemy-ingredients.md"]
+evidence: ["cdl: the bytes here are read as data, never executed", "disasm: the payment and experience this entry once described are in the routine entered by calc_spell_power_and_cast (`$91:CCD8`)"]
 see: [routines/calc_spell_power_and_cast.md, routines/ALCHEMY_COST_DATA.md, knowledge/wram/ING_QTY_WAX.md]
 ---
-Called immediately upon selecting an alchemy formula to cast:
-- Validates that player owns required quantities for Ingredient 1 and Ingredient 2 using table `$C4:601F`.
-- Deducts ingredients from `$7E:22FF`–`$7E:2314`.
-- Increments formula usage stat counter at `$7E:2FDE + X`.
-- Awards formula experience to `$7E:2F52 + X` based on current level (table `$C4:5B9C`), advancing level at 100 XP (cap Level 9:99).
+`$91:D800` is a data table, not code. What was described here happens in
+[calc_spell_power_and_cast](calc_spell_power_and_cast.md): the formula gains experience (`$2F52`, level `$2F98`), each
+ingredient's quantity (ROM table `$C4:601F`) is added to its spent counter at `$2FDE` and taken from `$22FF`.

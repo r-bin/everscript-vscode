@@ -16,3 +16,7 @@ ball frame) until the form loader (`$8F:9471`) copies the act's portrait from it
 `$4FA5`. The Scripts tab draws `boy()` with this sprite (maps/hud-icons.ts).
 
 Not found yet: which code loads `$D0AD6B` into the portrait's OBJ palette.
+
+
+`$4EF7` is field `+$6E` of the Boy's entity, the portrait the HUD box draws; the Dog's same field is `$4FA5`, written
+again at each form change by the form loader.
