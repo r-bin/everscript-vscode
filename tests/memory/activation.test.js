@@ -61,6 +61,7 @@ const vscodeMock = {
         createOutputChannel:    () => ({ appendLine() {}, show() {} }),
         createTextEditorDecorationType: () => ({ dispose() {} }),
         registerCustomEditorProvider: () => ({ dispose() {} }),
+        registerWebviewPanelSerializer: () => ({ dispose() {} }),
         createWebviewPanel: () => ({
             webview: { html: '', onDidReceiveMessage: () => ({ dispose() {} }), asWebviewUri: (u) => u },
             onDidDispose: () => ({ dispose() {} }),

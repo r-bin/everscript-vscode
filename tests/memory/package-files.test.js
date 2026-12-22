@@ -55,6 +55,9 @@ const pages = [
     ['the ROM panel page files', () => {
         for (const f of fs.readdirSync(path.join(ROOT, 'src/core/roms/webview'))) fs.statSync(path.join(ROOT, 'src/core/roms/webview', f));
     }],
+    ['the Patcher panel page files', () => {
+        for (const f of req('dist/core/patcher/panel.js').patcherAssetFiles()) fs.readFileSync(f);
+    }],
     ['the Mana Maps page', () => { const p = req('dist/games/mana/maps/page.js'); for (const f of [...Object.values(p.CSS || {}), ...(p.SCRIPTS || [])].flat()) if (typeof f === 'string') fs.readFileSync(f); }],
     ['the knowledge entries', () => { const k = req('dist/games/evermore/localizations/knowledge.js'); k.entries('ram'); k.entries('rom'); }],
     ['the known script names (address lookup)', () => new (req('dist/games/evermore/emulator/address-lookup.js').RomAddressLookup)(null)],

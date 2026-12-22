@@ -90,6 +90,7 @@ async function run(): Promise<void> {
     const s = new PatcherSession(clean);
     s.add('alpha.ips', ips([[0x12000, 6], [0x02000, 4, [0x22, 0x00, 0x00, 0xe0]], [0x200000, 0x400]], 0x1000, 0x33), '/p/alpha.ips');
     s.add('beta.ips', ips([[0x12002, 4], [0x15000, 2], [0x200100, 0x400]], 0x2000, 0x55), '/p/beta.ips');
+    s.add('gamma.ips', ips([[0x18000, 8]], 0, 0x77), '/p/gamma.ips');
     const view = patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId);
     const insp = inspectCell(clean, s.entries, s.options, view.collisions[0].first, idx);
     const emptyView = patcherView(null, '', [], { autocorrect: false, fixChecksum: true });
@@ -125,24 +126,56 @@ async function run(): Promise<void> {
         assert.strictEqual(withRom.noromHidden, true);
         assert.strictEqual(withRom.dockHidden, false);
         assert.strictEqual(withRom.compactDrop, true, 'drop zone compacts when patches exist');
-        assert.strictEqual(withRom.patches, 2);
+        assert.strictEqual(withRom.patches, 3);
         assert.ok(withRom.colls >= 2);
         assert.strictEqual(withRom.summaryVisible, true, 'conflict summary visible');
         assert.match(withRom.statusText ?? '', /conflict/i);
 
-        // Clicking a collision requests inspect and renders Byte Diff Inspector
+        // Zero vertical jump for all toggle switches across toggle/autocorrect/solo + focus preserved
+        const sendView = async (v: unknown) => page.evaluate((next: unknown) => window.dispatchEvent(new MessageEvent('message', { data: { command: 'state', view: next } })), v);
+        const switchTops = async () => page.evaluate(() => [...document.querySelectorAll('.pt-switch')].map((el) => Math.round(el.getBoundingClientRect().top)));
+        const baseTops = await switchTops();
+        await page.focus(`[data-toggle="${s.entries[0].id}"]`);
+        s.toggle(s.entries[0].id, false);
+        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
+        assert.deepStrictEqual(await switchTops(), baseTops, 'toggling #1 OFF causes 0px vertical switch shift');
+        assert.strictEqual(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.toggle), s.entries[0].id, 'focus preserved on toggle switch after re-render');
+        s.toggle(s.entries[0].id, true);
+        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
+        assert.deepStrictEqual(await switchTops(), baseTops, 'toggling #1 ON causes 0px vertical switch shift');
+        s.options = { ...s.options, autocorrect: true };
+        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
+        assert.deepStrictEqual(await switchTops(), baseTops, 'enabling Autocorrect causes 0px vertical switch shift');
+        s.options = { ...s.options, autocorrect: false };
+        s.toggle(s.entries[1].id, false);
+        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
+        assert.deepStrictEqual(await switchTops(), baseTops, 'toggling #2 OFF causes 0px vertical switch shift');
+        s.toggle(s.entries[1].id, true);
+        s.solo(s.entries[0].id);
+        await sendView(patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId));
+        assert.deepStrictEqual(await switchTops(), baseTops, 'soloing causes 0px vertical switch shift');
+        s.solo(s.entries[0].id);
+        await sendView(view);
+        assert.deepStrictEqual(await switchTops(), baseTops, 'unsoloing causes 0px vertical switch shift');
+
+        // Clicking a collision requests inspect and renders aligned Byte Diff Inspector
         await page.click('[data-coll="0"]');
         const postedInspect = await page.evaluate(() => (window as any).__posted.some((m: any) => m.command === 'inspect'));
         assert.strictEqual(postedInspect, true, 'collision click posts inspect');
         await page.evaluate(({ i, at }: any) => window.dispatchEvent(new MessageEvent('message', { data: { command: 'inspected', inspection: i, focusAt: at } })), { i: insp, at: view.collisions[0].at });
-        const diffState = await page.evaluate(() => ({
-            open: !document.getElementById('pt-inspector')!.hidden,
-            hasDiffRow: document.querySelectorAll('.pt-diff-row').length >= 3,
-            hasWinTag: !!document.querySelector('.pt-tag.is-win'),
-        }));
+        const diffState = await page.evaluate(() => {
+            const cols = [...document.querySelectorAll('.pt-diff-row .pt-diff-bytes')].slice(1, 3).map((el) => Math.round(el.getBoundingClientRect().left));
+            return {
+                open: !document.getElementById('pt-inspector')!.hidden,
+                hasDiffRow: document.querySelectorAll('.pt-diff-row').length >= 3,
+                hasWinTag: !!document.querySelector('.pt-tag.is-win'),
+                colsAligned: cols.length === 2 && cols[0] === cols[1],
+            };
+        });
         assert.strictEqual(diffState.open, true);
         assert.strictEqual(diffState.hasDiffRow, true, 'clean + patch diff rows rendered');
         assert.strictEqual(diffState.hasWinTag, true, 'winner badge rendered on conflict');
+        assert.strictEqual(diffState.colsAligned, true, 'byte diff columns align across Clean ROM and patch rows');
 
         // Clicking a patch card opens Patch Detail Inspector; Escape closes it
         await page.click('.pt-patch[data-index="0"]');

@@ -15,8 +15,9 @@
   warnings, growth fill, and `.moved.ips` export.
 - Right side rail (resizable via drag splitter, persisted): smart drop zone (compact once patches are loaded; VS Code
   asks for Shift while dropping), bulk actions (`Reload all`, `All off`/`All on`, two-step `Clear`), priority hint,
-  2-row patch cards (`#order`, toggle, `Solo`, `Reload`, `Reveal`, `Remove`, drag-to-reorder with insertion line,
-  `Alt+↑/↓`), conflict summary splitting Extension vs Game memory, filter chips (`All` / `To fix` / `Shared`), and
+  constant-height 3-row patch cards (so toggling never shifts switches vertically; `#order`, toggle, `Solo`, `Reload`,
+  `Reveal`, `Remove`, inline `Moved`/`Fill` tags, single-line summary retained while off, drag-to-reorder with insertion
+  line, `Alt+↑/↓`), conflict summary splitting Extension vs Game memory, filter chips (`All` / `To fix` / `Shared`), and
   3-line collision cards with colored patch chips.
 - Growth fill (`$00` past the game's end) is stripped on load for IPS, BPS, built ROMs, and Asar assemblies; the built
   ROM is padded to a valid power-of-two size anyway.
@@ -25,7 +26,7 @@
 
 | File | What |
 |---|---|
-| `panel.ts` | VS Code side: the panel, messages (inspect, reload, solo, clear, exportMoved, reveal), persistence, export |
+| `panel.ts` | VS Code side: panel with inlined CSS/JS + boot error trap, serializer for reloads, messages (inspect, reload, solo, clear, exportMoved, reveal), persistence, export |
 | `session.ts` | The list: add (applied alone; Asar assembled + fill stripped), refuse twins, toggle, solo, reload, clear, reorder |
 | `model.ts` | Pure: what the page draws (cells, rows, collisions, RLE region map, ext/game split, move rewrites), merged ROM |
 | `inspect.ts` | Pure: single-cell byte runs (written/conflict/revert/same/checksum), clean vs patch bytes, hooks in/out |

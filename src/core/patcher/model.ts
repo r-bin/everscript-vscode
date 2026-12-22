@@ -217,6 +217,18 @@ export function patcherView(clean: Uint8Array | null, romName: string, entries: 
         r.touches = touches(own, clean.length, index);
         r.hooks = findHooks(p.image, own, clean.length, map, filled).map((h) => ({ ...h, from: cellOf(h.at), to: cellOf(h.target) }));
     });
+    // Keep standalone summaries for disabled patches so toggling never collapses card height.
+    entries.forEach((e, idx) => {
+        if (e.enabled || !e.applied || e.error) return;
+        const r = out[idx];
+        const offSize = Math.max(clean.length, e.applied.image.length);
+        const offOwn = ownership(clean, e.applied, offSize);
+        let bytes = 0;
+        for (let i = 0; i < offOwn.length; i++) if (offOwn[i]) bytes++;
+        r.bytes = bytes;
+        r.touches = touches(offOwn, clean.length, index);
+        r.hooks = findHooks(e.applied.image, offOwn, clean.length, map, (i) => offOwn[i] > 0).map((h) => ({ ...h, from: cellOf(h.at), to: cellOf(h.target) }));
+    });
     for (const m of moves) {
         rowOf(m.patch).moves.push({
             from: m.from, to: m.to, span: m.span, rewrites: m.rewrites.length,

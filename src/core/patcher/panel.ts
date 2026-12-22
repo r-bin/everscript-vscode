@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as lib from '../../platform';
 import { sourceDir } from '../../platform/source-dir';
-import { pageBundlePath } from '../webview/page-bundle';
+import { pageBundle, pageBundlePath } from '../webview/page-bundle';
 import { exportBuiltRom } from '../roms/export';
 import { onDidChangeRoms } from '../roms/host';
 import { exportTargetOf } from '../webview/ui/export-button';
@@ -42,19 +42,35 @@ function selectedClean(): { rom: Uint8Array | null; name: string; path: string |
     } catch { return none; }
 }
 
-function html(webview: vscode.Webview): string {
-    const nonce = crypto.randomBytes(16).toString('hex');
-    const uri = (f: string) => webview.asWebviewUri(vscode.Uri.file(f));
-    const css = [path.join(UI, 'tokens.css'), path.join(UI, 'export-button.css'), path.join(PAGE, 'patcher.css')];
-    return `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
-${css.map((f) => `<link rel="stylesheet" href="${uri(f)}">`).join('\n')}</head>
-<body><main id="app" class="pt-app"></main>
-<script nonce="${nonce}" src="${uri(pageBundlePath('patcher'))}"></script></body></html>`;
+export function patcherAssetFiles(): string[] {
+    return [
+        path.join(UI, 'tokens.css'),
+        path.join(UI, 'export-button.css'),
+        path.join(PAGE, 'patcher.css'),
+        pageBundlePath('patcher'),
+    ];
 }
 
-function openPatcher(context: vscode.ExtensionContext): void {
-    if (panel) { panel.reveal(); return; }
+function html(webview: vscode.Webview): string {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const css = [path.join(UI, 'tokens.css'), path.join(UI, 'export-button.css'), path.join(PAGE, 'patcher.css')]
+        .map((f) => fs.readFileSync(f, 'utf8').replace(/<\/style/gi, '<\\/style'))
+        .join('\n');
+    const js = pageBundle('patcher').replace(/<\/script/gi, '<\\/script');
+    return `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}' ${webview.cspSource}; script-src 'nonce-${nonce}';">
+<style nonce="${nonce}">${css}</style></head>
+<body><main id="app" class="pt-app"><div class="pt-boot">Loading Patcher…</div></main>
+<script nonce="${nonce}">(function(){function show(m){if(document.getElementById('pt-patches'))return;var a=document.getElementById('app');if(!a)return;var d=document.createElement('div');d.className='pt-boot pt-boot-err';d.textContent='Patcher failed to start: '+String(m||'unknown error');a.replaceChildren(d);}window.addEventListener('error',function(e){show(e.message||e.error);});window.addEventListener('unhandledrejection',function(e){show(e.reason&&e.reason.message||e.reason);});})();</script>
+<script nonce="${nonce}">${js}</script></body></html>`;
+}
+
+function attachPatcherPanel(context: vscode.ExtensionContext, created: vscode.WebviewPanel): void {
+    panel = created;
+    created.webview.options = {
+        enableScripts: true,
+        localResourceRoots: [context.extensionUri, vscode.Uri.file(PAGE), vscode.Uri.file(UI), vscode.Uri.file(path.dirname(pageBundlePath('patcher')))],
+    };
     const clean = selectedClean();
     const s = new PatcherSession(clean.rom);
     const savedOpts = context.globalState.get<Partial<PatcherOptions>>(REMEMBER_OPTS);
@@ -68,17 +84,16 @@ function openPatcher(context: vscode.ExtensionContext): void {
     for (const f of context.globalState.get<Array<{ path: string; enabled: boolean }>>(REMEMBER, [])) {
         try { s.add(path.basename(f.path), new Uint8Array(fs.readFileSync(f.path)), f.path, f.enabled); } catch { /* moved or deleted: dropped */ }
     }
-    const created = panel = vscode.window.createWebviewPanel('everscript.patcher', 'Patcher', vscode.ViewColumn.Active, {
-        enableScripts: true, retainContextWhenHidden: true,
-        localResourceRoots: [vscode.Uri.file(PAGE), vscode.Uri.file(UI), vscode.Uri.file(path.dirname(pageBundlePath('patcher')))],
-    });
-    created.webview.html = html(created.webview);
     const post = (m: object) => void created.webview.postMessage(m);
     const toast = (text: string, kind: 'ok' | 'err' | 'info' = 'info') => post({ command: 'toast', text, kind });
     const push = () => {
-        post({ command: 'state', view: patcherView(s.rom, romName, s.entries, s.options, index, s.soloId) });
-        void context.globalState.update(REMEMBER, s.remembered());
-        void context.globalState.update(REMEMBER_OPTS, s.options);
+        try {
+            post({ command: 'state', view: patcherView(s.rom, romName, s.entries, s.options, index, s.soloId) });
+            void context.globalState.update(REMEMBER, s.remembered());
+            void context.globalState.update(REMEMBER_OPTS, s.options);
+        } catch (e) {
+            toast(`Patcher error: ${(e as Error).message}`, 'err');
+        }
     };
     const addFile = (name: string, bytes: Uint8Array, file: string | null) => {
         const r = s.add(name, bytes, file);
@@ -164,6 +179,16 @@ function openPatcher(context: vscode.ExtensionContext): void {
         } catch (e) { toast((e as Error).message, 'err'); post({ command: 'exported', target: msg.target, error: true }); }
     }, null, subs);
     created.onDidDispose(() => { panel = null; subs.forEach((d) => d.dispose()); }, null, context.subscriptions);
+    created.webview.html = html(created.webview);
+}
+
+function openPatcher(context: vscode.ExtensionContext): void {
+    if (panel) { panel.reveal(); return; }
+    const created = vscode.window.createWebviewPanel('everscript.patcher', 'Patcher', vscode.ViewColumn.Active, {
+        enableScripts: true, retainContextWhenHidden: true,
+        localResourceRoots: [context.extensionUri, vscode.Uri.file(PAGE), vscode.Uri.file(UI), vscode.Uri.file(path.dirname(pageBundlePath('patcher')))],
+    });
+    attachPatcherPanel(context, created);
 }
 
 function exportMerged(context: vscode.ExtensionContext, s: PatcherSession, target: ReturnType<typeof exportTargetOf>, basePath: string | null,
@@ -190,7 +215,12 @@ function exportMerged(context: vscode.ExtensionContext, s: PatcherSession, targe
 }
 
 function activatePatcher(context: vscode.ExtensionContext): void {
-    context.subscriptions.push(vscode.commands.registerCommand('everscript.openPatcher', () => openPatcher(context)));
+    context.subscriptions.push(
+        vscode.commands.registerCommand('everscript.openPatcher', () => openPatcher(context)),
+        vscode.window.registerWebviewPanelSerializer('everscript.patcher', {
+            async deserializeWebviewPanel(restored: vscode.WebviewPanel) { attachPatcherPanel(context, restored); },
+        }),
+    );
 }
 
 export { activatePatcher };

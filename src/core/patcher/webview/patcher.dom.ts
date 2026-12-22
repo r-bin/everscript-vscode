@@ -23,11 +23,18 @@ const post = (m: object) => vscode.postMessage(m);
 const ROW_TYPE = 'application/x-everscript-patch';
 const DEFAULT_SIDE = 380;
 
-const saved: PersistedState = vscode.getState?.() ?? {};
+const rawSaved = vscode.getState?.();
+const saved: PersistedState = rawSaved && typeof rawSaved === 'object' ? rawSaved : {};
 let sideWidth = typeof saved.sideWidth === 'number' ? saved.sideWidth : DEFAULT_SIDE;
 let showRegions = !!saved.showRegions;
 let hooksMode: HooksMode = saved.hooksMode ?? 'selected';
 let collFilter: CollFilter = saved.collFilter ?? 'all';
+let view: PatcherView | null = null;
+let busy = false;
+let selectedPatchId: string | null = null;
+let selectedCell: { cell: number; focusAt: number | null } | null = null;
+let lastInspection: CellInspection | null = null;
+let selectedCollIdx = -1;
 const saveState = () => vscode.setState?.({ sideWidth, showRegions, hooksMode, zoom: map.getZoom(), collFilter });
 
 const app = document.getElementById('app')!;
@@ -38,13 +45,6 @@ const map = new RomMap($('pt-canvas') as HTMLCanvasElement, $('pt-scroll'), () =
 if (typeof saved.zoom === 'number' && saved.zoom > 1) map.setZoom(saved.zoom);
 map.setShowRegions(showRegions);
 map.setHooksMode(hooksMode);
-
-let view: PatcherView | null = null;
-let busy = false;
-let selectedPatchId: string | null = null;
-let selectedCell: { cell: number; focusAt: number | null } | null = null;
-let lastInspection: CellInspection | null = null;
-let selectedCollIdx = -1;
 
 function applySideWidth(w: number): void {
     const maxW = Math.max(280, Math.min(560, window.innerWidth - 360));
@@ -85,6 +85,13 @@ function renderInspector(): void {
     }
 }
 
+function patchFocusSelector(): string | null {
+    const a = document.activeElement as HTMLElement | null;
+    if (!a || !$('pt-patches').contains(a)) return null;
+    for (const k of ['toggle', 'solo', 'reload', 'reveal', 'remove'] as const) if (a.dataset[k]) return `[data-${k}="${a.dataset[k]}"]`;
+    return a.dataset.id ? `.pt-patch[data-id="${a.dataset.id}"]` : null;
+}
+
 const filteredCollisions = (v: PatcherView): Array<{ c: CollisionRow; idx: number }> =>
     v.collisions.map((c, idx) => ({ c, idx })).filter(({ c }) => collFilter === 'fix' ? c.kind !== 'same' : collFilter === 'shared' ? c.kind === 'same' : true);
 const badCollisionIndices = (v: PatcherView): number[] => v.collisions.map((c, i) => (c.kind !== 'same' ? i : -1)).filter((i) => i >= 0);
@@ -110,6 +117,9 @@ function render(v: PatcherView): void {
         ? `${ptIcon('plus')}<span>Drop patches here or click to add…</span>`
         : `<span>Drop patch files here</span><span class="pt-dim">.ips · .bps · .asm · patched ROM — hold Shift in VS Code</span>`;
 
+    const side = document.querySelector<HTMLElement>('.pt-side');
+    const prevScroll = side?.scrollTop ?? 0;
+    const focusSel = patchFocusSelector();
     $('pt-patches').innerHTML = v.patches.length ? v.patches.map((p, i) => patchRowHtml(p, i, v.soloId === p.id, selectedPatchId === p.id && !selectedCell)).join('')
         : '<li class="pt-empty">No patches yet: drop files on this page, or use Add Patch…</li>';
     const on = v.patches.filter((p) => p.enabled && !p.error).length;
@@ -128,11 +138,9 @@ function render(v: PatcherView): void {
     const sum = $('pt-coll-summary');
     sum.hidden = bad === 0;
     if (bad > 0) {
-        const lines: string[] = [];
-        if (v.counts.extConflicts > 0) lines.push(`<div class="pt-sum-row"><span><b>${v.counts.extConflicts}</b> in Extension memory${v.options.autocorrect ? '' : ' — Autocorrect can move these'}</span>${v.options.autocorrect ? '' : '<button type="button" class="pt-mini-btn is-accent" data-option="autocorrect" data-force-on="1">Autocorrect</button>'}</div>`);
-        if (v.counts.gameConflicts > 0) lines.push(`<div class="pt-sum-row"><span><b>${v.counts.gameConflicts}</b> in Game memory — turn a patch off or edit it</span></div>`);
         sum.className = 'pt-summary-card';
-        sum.innerHTML = lines.join('');
+        sum.innerHTML = (v.counts.extConflicts > 0 ? `<div class="pt-sum-row"><span><b>${v.counts.extConflicts}</b> in Extension memory${v.options.autocorrect ? '' : ' — Autocorrect can move these'}</span>${v.options.autocorrect ? '' : '<button type="button" class="pt-mini-btn is-accent" data-option="autocorrect" data-force-on="1">Autocorrect</button>'}</div>` : '')
+            + (v.counts.gameConflicts > 0 ? `<div class="pt-sum-row"><span><b>${v.counts.gameConflicts}</b> in Game memory — turn a patch off or edit it</span></div>` : '');
     }
 
     const list = filteredCollisions(v);
@@ -141,6 +149,8 @@ function render(v: PatcherView): void {
         + v.stuck.map((s) => `<li class="pt-coll is-conflict"><div class="pt-coll-top"><span class="pt-badge is-err">Stuck</span></div><div class="pt-coll-where">${esc(s)}</div></li>`).join('')
         + (v.counts.total > v.counts.listed ? `<li class="pt-empty">${v.counts.total - v.counts.listed} more not listed</li>` : '');
 
+    if (side) side.scrollTop = prevScroll;
+    if (focusSel) document.querySelector<HTMLElement>(focusSel)?.focus({ preventScroll: true });
     const badIdx = badCollisionIndices(v);
     $('pt-stepper').hidden = badIdx.length === 0;
     const pos = badIdx.indexOf(selectedCollIdx);
@@ -217,27 +227,11 @@ document.addEventListener('click', (e) => {
     if (el.dataset.reveal) return post({ command: 'reveal', id: el.dataset.reveal });
     if (el.dataset.exportMoved) return post({ command: 'exportMoved', id: el.dataset.exportMoved });
     if (el.dataset.remove) return post({ command: 'remove', id: el.dataset.remove });
-    if (el.dataset.moveStep && view) {
-        const idx = view.patches.findIndex((p) => p.id === el.dataset.moveStep);
-        if (idx >= 0) post({ command: 'move', id: el.dataset.moveStep, index: idx + Number(el.dataset.dir ?? 0) });
-        return;
-    }
-    if (el.dataset.jumpCell) {
-        const cell = Number(el.dataset.jumpCell);
-        selectedCollIdx = -1; selectedPatchId = null; selectedCell = { cell, focusAt: null };
-        map.pin(null); map.show(cell, cell);
-        return post({ command: 'inspect', cell, focusAt: null });
-    }
+    if (el.dataset.moveStep && view) { const i = view.patches.findIndex((p) => p.id === el.dataset.moveStep); if (i >= 0) post({ command: 'move', id: el.dataset.moveStep, index: i + Number(el.dataset.dir ?? 0) }); return; }
+    if (el.dataset.jumpCell) { const cell = Number(el.dataset.jumpCell); selectedCollIdx = -1; selectedPatchId = null; selectedCell = { cell, focusAt: null }; map.pin(null); map.show(cell, cell); return post({ command: 'inspect', cell, focusAt: null }); }
     if (el.dataset.collFilter) { collFilter = el.dataset.collFilter as CollFilter; saveState(); if (view) render(view); return; }
     if (el.dataset.stepColl) return stepConflict(Number(el.dataset.stepColl) > 0 ? 1 : -1);
-    if (el.dataset.dock) {
-        if (el.dataset.dock === 'regions') { showRegions = !showRegions; map.setShowRegions(showRegions); }
-        else if (el.dataset.dock === 'hooks') { hooksMode = hooksMode === 'selected' ? 'all' : hooksMode === 'all' ? 'off' : 'selected'; map.setHooksMode(hooksMode); }
-        else if (el.dataset.dock === 'zoomIn') map.setZoom(map.getZoom() * 1.25);
-        else if (el.dataset.dock === 'zoomOut') map.setZoom(map.getZoom() / 1.25);
-        else if (el.dataset.dock === 'zoomFit') map.fit();
-        updateDock(); saveState(); return;
-    }
+    if (el.dataset.dock) { const d = el.dataset.dock; if (d === 'regions') { showRegions = !showRegions; map.setShowRegions(showRegions); } else if (d === 'hooks') { hooksMode = hooksMode === 'selected' ? 'all' : hooksMode === 'all' ? 'off' : 'selected'; map.setHooksMode(hooksMode); } else if (d === 'zoomIn') map.setZoom(map.getZoom() * 1.25); else if (d === 'zoomOut') map.setZoom(map.getZoom() / 1.25); else if (d === 'zoomFit') map.fit(); updateDock(); saveState(); return; }
     if (el.dataset.option) return post({ command: 'option', key: el.dataset.option, on: el.dataset.forceOn ? true : el.getAttribute('aria-pressed') !== 'true' });
     if (el.dataset.coll) return selectCollision(+el.dataset.coll);
     if (el.dataset.act) {
@@ -337,6 +331,7 @@ canvas.addEventListener('click', (e) => {
 });
 
 let dragging: string | null = null;
+let dropAfter = false;
 $('pt-patches').addEventListener('dragstart', (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('.pt-patch');
     if (!li || !e.dataTransfer) return;
@@ -345,7 +340,7 @@ $('pt-patches').addEventListener('dragstart', (e) => {
     e.dataTransfer.effectAllowed = 'move';
     li.classList.add('is-dragging');
 });
-$('pt-patches').addEventListener('dragend', () => { dragging = null; document.querySelectorAll('.is-dragging,.is-drop-above,.is-drop-below').forEach((n) => n.classList.remove('is-dragging', 'is-drop-above', 'is-drop-below')); });
+$('pt-patches').addEventListener('dragend', () => { dragging = null; dropAfter = false; document.querySelectorAll('.is-dragging,.is-drop-above,.is-drop-below').forEach((n) => n.classList.remove('is-dragging', 'is-drop-above', 'is-drop-below')); });
 const isRow = (e: DragEvent) => !!dragging || !!e.dataTransfer?.types.includes(ROW_TYPE);
 document.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -353,7 +348,7 @@ document.addEventListener('dragover', (e) => {
     if (isRow(e)) {
         document.querySelectorAll('.is-drop-above,.is-drop-below').forEach((n) => n.classList.remove('is-drop-above', 'is-drop-below'));
         const row = (e.target as HTMLElement).closest<HTMLElement>('.pt-patch');
-        if (row) { const r = row.getBoundingClientRect(); row.classList.add(e.clientY < r.top + r.height / 2 ? 'is-drop-above' : 'is-drop-below'); }
+        if (row) { const r = row.getBoundingClientRect(); dropAfter = e.clientY >= r.top + r.height / 2; row.classList.add(dropAfter ? 'is-drop-below' : 'is-drop-above'); }
     } else $('pt-overlay').hidden = false;
 });
 document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('pt-overlay').hidden = true; });
@@ -362,7 +357,12 @@ document.addEventListener('drop', async (e) => {
     $('pt-overlay').hidden = true;
     if (isRow(e)) {
         const target = (e.target as HTMLElement).closest<HTMLElement>('.pt-patch');
-        if (dragging && target) post({ command: 'move', id: dragging, index: +target.dataset.index! });
+        if (dragging && target) {
+            const from = view?.patches.findIndex((p) => p.id === dragging) ?? -1;
+            let next = +target.dataset.index! + (dropAfter ? 1 : 0);
+            if (from >= 0 && from < next) next--;
+            post({ command: 'move', id: dragging, index: next });
+        }
         return;
     }
     const dt = e.dataTransfer;

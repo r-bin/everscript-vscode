@@ -12,8 +12,8 @@ export function appShellHtml(): string {
   <h1 class="pt-title">Patcher</h1>
   <span class="pt-rom" id="pt-rom"></span>
   <button type="button" class="pt-btn" data-act="switchRom" title="Choose the clean ROM the patches are made for">Switch ROM…</button>
-  <span class="pt-spacer"></span>
   <button type="button" class="pt-status-pill" id="pt-status" data-act="jumpFirstConflict" hidden></button>
+  <span class="pt-spacer"></span>
   <button type="button" class="pt-btn pt-toggle" id="pt-autocorrect" aria-pressed="false" data-option="autocorrect"
     title="Move later patches' code past the game's end out of earlier patches' way, by whole banks">Autocorrect <span class="pt-btn-tag" id="pt-auto-tag" hidden></span></button>
   <button type="button" class="pt-btn pt-toggle" id="pt-checksum" aria-pressed="true" data-option="fixChecksum"
@@ -88,15 +88,21 @@ export function patchRowHtml(p: PatchRow, i: number, isSolo: boolean, isSelected
         : !p.enabled ? '<span class="pt-badge">Off</span>'
         : p.clashes ? `<span class="pt-badge is-err">${plural(p.clashes, 'byte')} clash</span>`
         : `<span class="pt-badge is-ok">${fmtSize(p.bytes)}</span>`;
-    const touch = p.enabled && !p.error ? p.touches.slice(0, 4).map((t) => {
+    const touchParts = p.touches.slice(0, 4).map((t) => {
         const items = t.items.length ? ` — ${t.items.join(', ')}${t.more ? ` and ${t.more} more` : ''}` : '';
         return `<span class="pt-touch" title="${esc(`${t.kind}: ${t.bytes} bytes${items}`)}"><b>${esc(t.kind)}</b> ${fmtSize(t.bytes)}</span>`;
-    }).join('') : '';
-    const moreTouches = p.enabled && !p.error && p.touches.length > 4 ? `<span class="pt-dim">+${p.touches.length - 4} more</span>` : '';
+    });
+    if (p.touches.length > 4) touchParts.push(`<span class="pt-dim">+${p.touches.length - 4} more</span>`);
     const broken = p.hooks.filter((h) => h.broken).length;
-    const hooks = p.enabled && p.hooks.length ? `<span class="pt-touch${broken ? ' is-err' : ''}" title="JSL/JML hooks into extension memory"><b>${plural(p.hooks.length, 'hook')}</b>${broken ? ` · ${broken} empty` : ''}</span>` : '';
-    const fill = p.removedFill >= 256 ? `<div class="pt-sub pt-sub-pad">Fill removed: ${fmtSize(p.removedFill)}</div>` : '';
-    const moved = fill + p.moves.map((m) => `<div class="pt-sub pt-sub-pad">Moved ${hex(m.from)} → ${hex(m.to)}${m.warnings.length ? ` · ${m.warnings.length} to check` : ''}</div>`).join('');
+    if (p.hooks.length) touchParts.push(`<span class="pt-touch${broken ? ' is-err' : ''}" title="JSL/JML hooks into extension memory"><b>${plural(p.hooks.length, 'hook')}</b>${broken ? ` · ${broken} empty` : ''}</span>`);
+    const summaryTitle = p.error ? p.error : p.touches.map((t) => `${t.kind} ${fmtSize(t.bytes)}`).concat(p.hooks.length ? [plural(p.hooks.length, 'hook')] : []).join(' · ');
+    const summaryHtml = p.error
+        ? `<div class="pt-p-summary is-err" title="${esc(p.error)}">${esc(p.error)}</div>`
+        : `<div class="pt-p-summary" title="${esc(summaryTitle)}">${touchParts.length ? touchParts.join('') : '<span class="pt-dim">No byte changes</span>'}</div>`;
+    const fillTag = p.removedFill >= 256 ? `<span class="pt-tag" title="${esc(`Fill removed: ${fmtSize(p.removedFill)} of trailing $00 growth fill`)}">Fill −${fmtSize(p.removedFill)}</span>` : '';
+    const warnCount = p.moves.reduce((n, m) => n + m.warnings.length, 0);
+    const moveTitle = p.moves.map((m) => `Moved ${hex(m.from)} → ${hex(m.to)}${m.warnings.length ? ` · ${m.warnings.length} to check` : ''}`).join('\n');
+    const moveTag = p.moves.length ? `<span class="pt-tag is-ext" title="${esc(moveTitle)}">Moved${warnCount ? ' ⚠' : ''}</span>` : '';
     const sel = isSelected ? ' is-sel' : '';
     return `<li class="pt-patch pt-c${p.color % PALETTE_SIZE}${p.enabled ? '' : ' is-off'}${p.error ? ' is-err' : ''}${sel}" draggable="true" tabindex="0" data-id="${p.id}" data-index="${i}">
   <div class="pt-p-top">
@@ -111,8 +117,8 @@ export function patchRowHtml(p: PatchRow, i: number, isSolo: boolean, isSelected
       <button type="button" class="pt-icon-btn" data-remove="${p.id}" aria-label="Remove ${esc(p.name)}" title="Remove from list">${ptIcon('close')}</button>
     </span>
   </div>
-  <div class="pt-p-meta"><span>${FORMAT[p.format]} · ${fmtSize(p.fileSize)}${p.error ? ' · ' + esc(p.error) : ''}</span><span class="pt-spacer"></span>${state}</div>
-  ${touch || hooks ? `<div class="pt-touches">${touch}${moreTouches}${hooks}</div>` : ''}${moved}
+  <div class="pt-p-meta"><span>${FORMAT[p.format]} · ${fmtSize(p.fileSize)}</span>${moveTag}${fillTag}<span class="pt-spacer"></span>${state}</div>
+  ${summaryHtml}
 </li>`;
 }
 
