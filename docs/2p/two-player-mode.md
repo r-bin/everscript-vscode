@@ -398,6 +398,11 @@ the Dog. The face beside his HP is data, not code: the form's entry carries the 
 unarmed, the second one too. Test: `party/screens`. The levels in the bottom row grey out by
 `DOG_ATTACK_LEVEL`. A real Dog and a creature keep the game's screens.
 
+Without HP the second boy lies down as the Boy does (`BOY_LYING`), but by the Dog's rules: he can still walk, no script takes him away, and a
+Dog Biscuit brings him back (`party/creatures`). Seen and the same as the Boy: ring, equipment ring, target cursor, casting pose. Still the
+Dog's or shared: the idle animation the Boy plays when left alone (the second boy keeps standing), L and R sniff, the item text "Brings dog
+back to life", and the target cursor, which starts for both players on whoever was chosen last (`SELECTED_TARGET_ACTOR`, one word in the game).
+
 The two-player code with every *Own* toggle no longer fits the empty ROM in bank `$81` (2.9 KB): then `buildPartyRom` puts it into a
 4th MB (`$F0:0000`, `withFourthMb`) and leaves the empty ROM to the Boy's bodies. It runs from any bank: it reads its tables with long
 addresses and never points the data bank at itself.

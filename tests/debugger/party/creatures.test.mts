@@ -100,4 +100,15 @@ console.log('  ✓ creature as the Dog: through a door');
     for (let i = 0; i < 400 && !same; i++) { run(1); same = word(BOY + 6) === lying[0] && (word(BOY + 8) & 0xff) === lying[1]; }
     assert.ok(same, 'the picture the Boy lies in');
 }
-console.log('  ✓ two boys: the second boy lies down when his HP are gone');
+// The first boy's Dog Biscuit (five to the right of the petals) brings him back.
+start(preset('boys'), 3);
+joined();
+hit(999); run(200);
+assert.strictEqual(word(HP), 0);
+const press = (pad: number, wait: number) => { run(5, pad); run(wait); };
+press(MASK.y, 80);
+for (let i = 0; i < 3; i++) press(DOWN, 50);
+for (let i = 0; i < 5; i++) press(RIGHT, 30);
+press(MASK.b, 60); press(MASK.b, 400);
+assert.strictEqual(word(HP), 36, 'a Dog Biscuit: all HP again');
+console.log('  ✓ two boys: the second boy lies down when his HP are gone, a Dog Biscuit brings him back');
