@@ -15,6 +15,7 @@
 ;;   OWN_SCRIPTS   a script answers the pad of the player who started it; its "active" is player 1's character (script_active)
 ;;   ONE_AT_A_TIME  a check or talk waits while the partner's own script holds the partner
 ;;   P2_STEP_ON    player 2's character opens doors and sets off step-on areas (needs OWN_SCRIPTS)
+;;   SLOT_LIMIT    with all 20 script slots taken a new script does not start (the game writes it past the last slot)
 ;; Parts, only in setups that ask for them:
 ;;   RINGS         the ring buttons open other menus than the game's (`RING_RULE`), or PARTNER
 ;;   LAYOUT        a pad's buttons differ from the game's: translated before the control code
@@ -885,6 +886,46 @@ if !OWN_SCRIPTS
 endif
     lda.w #SLOT_RUNS
     sta.w ScriptSlot.state,x
+    rtl
+endif
+
+if !SLOT_LIMIT
+; script_allocate_slot found the first free slot, X, but never asks whether it is one of the 20: with all taken it is a place
+; past them, in the run list or the RAM after it, and the game writes the new script there. Replaces `lda LONG_PTR : asl : tay`,
+; right after the search; the next instructions read A's carry and Y. With a slot free, nothing changes.
+; With none, the script does not start. Three places ask for a slot while scripts run, and none can be told "no", so each is
+; left by an exit of its own: the return address of whoever asked is moved past the lines that queue the slot.
+;   launch_trigger_script (B, a door, a talk, a hit): `ply : rtl` for its `pla ... rtl`; its caller goes on.
+;   the call opcodes and start-thread: `clc : rts`: the script that asked ends its turn and goes on after the command in the next
+;   frame. It yields, as after any call, so a loop that only its callee lets wait cannot hang the game.
+; Any other caller (none in the game with the slots full: the room and session starts empty them first) gets the game's answer.
+; Stack: 1,s this hook's return, 4,s the allocator's saved bank, 5,s the return of who asked.
+NO_SLOT = OUR_SLOT_RAM      ; a slot nobody runs: the allocator's clearing and the launcher's "reason" (+$09-$4E) land between two SLOT_CTX words
+slot_limit:
+    cpx.w #SCRIPT_RUN_LIST
+    bcc slot_found
+    lda 5,s
+    cmp.w #(launch_trigger_script+$1A)&$FFFF    ; its jsl's last byte
+    beq slot_refuse_launch
+    cmp.w #(sub_8CD3DA+$03)&$FFFF               ; the call opcodes'
+    beq slot_refuse_opcode
+    cmp.w #(script_op_07_start_thread+$11)&$FFFF
+    bne slot_found
+slot_refuse_opcode:
+    lda.w #(sub_8CD3DA+$20)&$FFFF               ; its `clc : rts` at +$21
+    bra slot_refused
+slot_refuse_launch:
+    lda.w #(script_start_entity_event_script+$0C)&$FFFF ; its `ply : rtl` at +$0D
+slot_refused:
+    sta 5,s
+    lda.w #(script_allocate_slot+$79)&$FFFF     ; on at +$7A: the allocator's end, which uses up the call's arguments
+    sta 1,s
+    ldx.w #NO_SLOT
+    rtl
+slot_found:
+    lda.b LONG_PTR          ; the three instructions the hook took
+    asl a
+    tay
     rtl
 endif
 

@@ -140,6 +140,8 @@ export async function runMesenScript(opts: {
     tag: string;
     outDir?: string;
     timeoutMs?: number;
+    /** More command-line settings, e.g. `--snes.port2.type=SnesController` for a second pad. */
+    args?: readonly string[];
 }): Promise<MesenRunResult> {
     const workDir = mkdtempSync(join(tmpdir(), 'oe-mesen-'));
     const romPath = join(workDir, `${opts.tag.replace(/[^a-z0-9_-]/gi, '_')}-${randomUUID().slice(0, 8)}.sfc`);
@@ -149,7 +151,7 @@ export async function runMesenScript(opts: {
 
     try {
         const exec = await new Promise<{ stdout: string; stderr: string; code: number | null; timedOut: boolean }>((resolve) => {
-            const p = spawn(opts.mesen, ['--testrunner', romPath, luaPath, '--snes.ramPowerOnState=AllZeros'], {
+            const p = spawn(opts.mesen, ['--testrunner', romPath, luaPath, '--snes.ramPowerOnState=AllZeros', ...(opts.args ?? [])], {
                 cwd: workDir,
                 stdio: ['ignore', 'pipe', 'pipe'],
             });
