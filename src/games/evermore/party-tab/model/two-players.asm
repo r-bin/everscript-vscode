@@ -2490,14 +2490,21 @@ p1_leads_again_done:
 ; partner), yet the camera stays on the Boy (player 1's), which the AI walks after player 2's. Otherwise the
 ; leader, as in the game. DB=7E. Returns A = x, Y = y (the game's deadzone filter reads only those).
 camera_target:
+    lda.w Field.ai1
+    beq camera_target_own
+    lda.w Two.p2
+    beq camera_target_found ; nobody plays: the camera stays with the leader
+    jsr p1_away
+    bne camera_target_found ; a scene left player 1's out: the leader, whom leader_present keeps in
+    tyx
 if !CAMERA_BETWEEN
+    bra camera_target_found
+camera_target_own:
     ; Both characters in view (camera_both) while both are played and no scene holds them; else the leader, as in the game.
     ldy.w Two.p2
     beq camera_target_found ; player 2's is the AI's
     cpx.w Two.p2
-    beq camera_target_found ; player 2's leads: player 1's is the AI's or left out, or a scene put player 2's in control
-    lda.w Field.ai1
-    bne camera_target_found ; player 1's is the AI's and leads all the same (make_leader was refused)
+    beq camera_target_found ; player 2's leads: a scene left player 1's out or put player 2's in control
     jsr away
     bne camera_target_found ; a scene left player 2's out
     lda.w Character.hp,y
@@ -2507,13 +2514,7 @@ if !CAMERA_BETWEEN
     bit.w #CHAR_SCRIPTED
     beq camera_both         ; no scene holds both
 else
-    lda.w Field.ai1
-    beq camera_target_found
-    lda.w Two.p2
-    beq camera_target_found ; nobody plays: the camera stays with the leader
-    jsr p1_away
-    bne camera_target_found ; a scene left player 1's out: the leader, whom leader_present keeps in
-    tyx
+camera_target_own:
 endif
 camera_target_found:
     lda.w Character.x,x

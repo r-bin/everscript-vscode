@@ -76,7 +76,7 @@ for (const id of ['coop', 'boys']) {
         picture(`camera-far-${name}-${id}`);
     }
 
-    // Hand-overs: whoever is still played has the camera; both back, it is between them again.
+    // Hand-overs: one played alone, player 1's has the camera, also while the AI has it (owner); both back, it is between them again.
     const spread = (): void => { place(BOY, 300, 480); place(DOG, 470, 480); };
     const tap = (one: number, two: number): void => { glide(5, one, two); glide(60, 0, 0, spread); };
     const between = (what: string): void => assert.ok(!inWindow(BOY) && !inWindow(DOG) && inWindow(BOY, REACH) && inWindow(DOG, REACH), `${id}: ${what}: between both (${seen(BOY)} and ${seen(DOG)})`);
@@ -89,7 +89,7 @@ for (const id of ['coop', 'boys']) {
     between('player 2 is back');
     tap(MASK.select, 0);
     assert.deepStrictEqual([word(AI1), word(CONTROLLED)], [1, DOG], `${id}: player 1 hands over`);
-    assert.ok(inWindow(DOG), `${id}: player 2 has the camera (${seen(DOG)})`);
+    assert.ok(inWindow(BOY), `${id}: the camera stays on the Boy (${seen(BOY)})`);
     tap(MASK.select, 0);
     assert.deepStrictEqual([word(AI1), word(CONTROLLED)], [0, BOY], `${id}: player 1 takes back`);
     between('player 1 is back');

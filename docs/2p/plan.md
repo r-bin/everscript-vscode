@@ -148,14 +148,14 @@ group camera (measured, [features.md](features.md), "Camera"). Vanilla's export 
 
 | Setting | What the player gets | Risk | We say |
 |---|---|---|---|
-| Walk back when off screen | The AI walks player 2 back into view | Takes the pad away for a moment; the aggressive leash is a glitch of its own | Yes, try it: the camera now makes it rare |
-| Who can loot: Both | The Dog's player opens chests too | None known; for Boy and Dog no longer the game's rule | Ask: it is a rule, but the most wanted one |
+| Walk back when off screen | The AI walks player 2 back into view | Takes the pad away for a moment; the aggressive leash is a glitch of its own | **No** (owner, 2026-12-22): no AI walks a played Dog that is out of range |
+| Who can loot: Both | The Dog's player opens chests too | None known; for Boy and Dog no longer the game's rule | **No for now** (owner, 2026-12-22) |
 | X opens your partner's menu: You pick | No handing over, the 8-cast alone | Takes a choice from the partner | No |
 | Y opens: By player / The Boy's | Other menus than the own character's | The Dog's menu gets hard to reach | No |
 | Select passes the loot on: off | No loot lost by a Select at the wrong moment | Removes a glitch of the game | No: glitches stay |
 | Select: Take camera / Nothing | Nobody goes to the AI by accident | No AI while one is away; turns this camera off | No |
 | Speed in another body: The Boy's | A slow creature keeps up | The walk looks too fast for its steps | Only for *Creature Dog* players: leave it |
-| *Not built:* pull player 2 to player 1 after some seconds off screen | Nobody gets lost behind walls | Could skip a wall or a trigger | Good idea if *Walk back* is not enough |
+| *Not built:* pull player 2 to player 1 after some seconds off screen | Nobody gets lost behind walls | Could skip a wall or a trigger | Not now: the owner wants no walking back |
 | *Not built:* an arrow at the screen's edge towards a player off it | You see where the other one is | Sprites and frame time | Good idea |
 
 ## 4. Order
