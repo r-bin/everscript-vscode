@@ -36,6 +36,11 @@ table addresses) and is not linked to a build that moved them. Scene recipe, all
   137`) plays the landing scene unless `$22AB` bit `$40` is set (`wram/JUNGLE_START_FLAGS_22AB.md`); with it set, add
   `unfreeze_boy_and_dog` and `fade_in` before the last `end`.
 
+- **A scene that needs story state**: let the game's own script lead in. The intro's first script (`$92:E0CA`) becomes "set the
+  flags it asks for, call (`29` + pointer) the tail of the script that ends in the scene's `load_map`": the bits, forms and freezes
+  are then the game's. A script pointer packs as `(bank - $92) << 15 | low 15 bits`. `tests/debugger/party/stability-scenes.mts`
+  does it (`withEntry`, `callScript`), on vanilla and patched ROMs alike.
+
 Keep the original script beside the tree (`cp … ../<tree>-<room>-enter.orig.txt`) to undo the scene later.
 
 ## 3. Look with MesenCE, not our snes9x core

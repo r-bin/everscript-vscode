@@ -743,8 +743,8 @@
 | `$7E:2352` | [`QUEEN_S_KEY_ON_DOG`](knowledge/wram/QUEEN_S_KEY_ON_DOG.md) | `u8` | dog, script | Game script variable: Queen's Key on Dog |
 | `$7E:2353` | [`QUEEN_S_KEY_ON_BOY`](knowledge/wram/QUEEN_S_KEY_ON_BOY.md) | `u8` | boy, script | Queen's Key on Boy state byte. |
 | `$7E:2354` | [`IVOR_SEWER_PROGRESSION`](knowledge/wram/IVOR_SEWER_PROGRESSION.md) | `u8[3]` | map, script | Game Script Subsystem: Ivor Tower sewer maze, prison key handoff, and pipe navigation progression state registers ($7E:2354..$7E:2356). |
-| `$7E:2357` | [`PYRAMID_CURRENT_LEVEL`](knowledge/wram/PYRAMID_CURRENT_LEVEL.md) | `u8` | map | Antiqua Pyramid current floor level index (1 = bottom, 2 = top) |
-| `$7E:2358` | [`PYRAMID_ENTRANCE_SECTOR`](knowledge/wram/PYRAMID_ENTRANCE_SECTOR.md) | `u16` | map | Antiqua Pyramid entrance doorway / sector index word (0..2). |
+| `$7E:2357` | [`PYRAMID_CURRENT_LEVEL`](knowledge/wram/PYRAMID_CURRENT_LEVEL.md) | `u8` | map | The Boy's floor in the Antiqua pyramid (0 outside, 1 bottom, 2 top) |
+| `$7E:2358` | [`PYRAMID_ENTRANCE_SECTOR`](knowledge/wram/PYRAMID_ENTRANCE_SECTOR.md) | `u8` | map | The Dog's floor in the Antiqua pyramid (0 outside, 1 bottom, 2 top) |
 | `$7E:235A` | [`DOG_AI_STATE_ALIGN_PAD`](knowledge/wram/DOG_AI_STATE_ALIGN_PAD.md) | `u8` | dog, unused | 1-byte alignment gap ($7E:235A) between Great Pyramid sector and Dog AI registers (unused to our knowledge). |
 | `$7E:235B` | [`DOG_AI_STATE`](knowledge/wram/DOG_AI_STATE.md) | `DogAiCommand` | dog | Dog AI behavioral command state (Follow, Heel, Sniff, Attack) |
 | `$7E:235C` | [`dog_ai_alert_timer`](knowledge/wram/dog_ai_alert_timer.md) | `u8` | dog | Timer countdown ticks for dog barking / alert animation when scent is detected. |

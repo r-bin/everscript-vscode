@@ -167,7 +167,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: 'The leader changed: the camera moved and the palette flashed.', after: 'The camera moves there; the character it asked for is "active" while it leads; the rest of the scene answers to both pads.' },
               sites: [[0x8ce5a5, [0xcd, 0x42, 0x0f, 0xf0, 0x04, ...jsl(0x8cf1a7)], 'script_control', (c) => [...jsl(c), ...nops(5)], 'OWN_SCRIPTS']] },
             { words: { why: 'The script values "active", "inactive" and "is the camera on the Dog".', when: 'A script reads one of them.',
-                before: 'Each answered by the leader.', after: 'With two players: player 1\'s character, or player 2\'s when a scene left player 1\'s out; the character a scene put in control while it leads; inside the loot scripts, who opened them. Alone, the leader.' },
+                before: 'Each answered by the leader.', after: 'With two players: player 1\'s character, or player 2\'s when a scene left player 1\'s out; the character a scene put in control while it leads; inside the loot scripts, who opened them; where a room has a script on Select (the pyramid), who started the script. Alone, the leader.' },
               sites: [[0x8cef34, [0xad, 0x42, 0x0f, 0x85, 0x02], 'operand_active', (c) => [...jsl(c), 0xea], 'OWN_SCRIPTS'],
                   [0x8cef3e, [0xad, 0x42, 0x0f, 0xf0, 0x06, 0x49, 0x89, 0x4e, 0x49, 0x37, 0x4f, 0x85, 0x02], 'operand_inactive', (c) => [...jsl(c), 0x80, 0x07, ...nops(7)], 'OWN_SCRIPTS'],
                   [0x8cef5e, [0xad, 0x42, 0x0f, 0xcd, 0x40, 0x0f], 'operand_on_dog', (c) => [...jsl(c), ...nops(2)], 'OWN_SCRIPTS']] },
@@ -412,7 +412,7 @@ const ALWAYS = [
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
 const LIMITS = [
-    'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone (checked only with PARTY_UNAVAILABLE set by hand; there the other player has nothing to play).',
+    'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone of acts 3 and 4 (act 2 and the pyramid are played; the other player has nothing to play there).',
     "Player 1's character handed to the AI is still `active`. `camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
     "A loot script that calls a shared script outside LOOT_SCRIPTS..LOOT_SCRIPTS_END is answered there by the rule for any script (player 1's character).",
     'The players are not saved: a new or a loaded game starts with both playing (the session start resets both; player 2 takes the Dog again on the first field frame). With an Own toggle the second boy\'s things are saved beside the slot (SRAM $7F00-$7FFF); a save whose checksum comes out as the slot\'s old one is missed (1 in 65,536). Checked on the interpreter only: a real save point, a title-screen load and a game over (save_slot_load has one caller, so it either comes through second_load or reloads nothing) are not played yet.',
@@ -424,7 +424,7 @@ const LIMITS = [
     "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: player 1's keeps the camera (unless player 1's is left out).",
     "A scene that puts player 1's character in control (opcode $98) while the AI has it leaves it to the AI, leading, until player 1's AI button takes it back.",
-    "A room's own Select script (SELECT_SCRIPT) never runs while both play: both Selects are AI buttons.",
+    "A room's own Select script (SELECT_SCRIPT: the pyramid's floors) runs for either player's Select while one character is on another floor or stopped, as in the game; while both walk free, Select is the AI button.",
     'With all 20 script slots taken, what a script calls or starts is skipped (!SLOT_LIMIT), and a door or step-on area has to be left and entered again. Never seen full in play.',
     "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons: that character stands until pad 2 is back.",
 ];

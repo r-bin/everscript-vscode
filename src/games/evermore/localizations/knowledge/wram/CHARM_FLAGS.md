@@ -13,8 +13,8 @@ see: [routines/equipment_weapon_equip_and_buff_sync.md, routines/sub_8F8458.md, 
 Persistent SRAM save bitfields (`$7E:2261`..`$7E:2264`) tracking owned charms, relics, and persistent status buff state:
 
 - `$7E:2261`:
-  - Bit 0: Barrier active on companion
-  - Bit 1: Barrier active on Boy
+  - Bit 0: the Dog is out (a scene left it out)
+  - Bit 1: the Boy is out
   - Bit 2: Sun Stone (heat / magma immunity)
   - Bit 5: Atlas buff active / Silver Sheath (+25% sword attack damage, checked by `$8F:8464`)
   - Bit 6: Defender armor boost / Chocobo Egg (+HP table swap, checked by `$8F:857D`)
@@ -25,7 +25,11 @@ Persistent SRAM save bitfields (`$7E:2261`..`$7E:2264`) tracking owned charms, r
 - `$7E:2263`:
   - Bit 2: Wizard's Coin (+5% magic defense, checked by `$8C:9447`)
 
-## Bits 0 and 1: party split, not (only) barriers
+## Bits 0 and 1: party split
+
+Settled 2026-12-22: played on vanilla through the game's own scripts (`tests/debugger/party/stability-one-character.test.mts`): bit 1
+is set through the Dog's part of act 2, bit 0 from the shore to the end of the colosseum fight. Every writer: `docs/2p/one-character-scenes.md`.
+Previously believed: Barrier flags.
 
 The script names call `$2261` bit 0 *Dog unavailable* and bit 1 *Boy unavailable*, and the door walk
 agrees with them: the Dog-maze exits (room `0x73` back to the kitchens `0x71`/`0x72`) leave `$2261 = 0x02`,

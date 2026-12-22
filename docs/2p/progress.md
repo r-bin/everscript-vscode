@@ -37,8 +37,8 @@ completeness, then looks, then optional work and research.
 5. [ ] **Guard pattern through a whole playthrough** in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day).
 6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync). Sizes the allocator limit.
 
-6a. [ ] **Scenes with only the Boy or only the Dog in** (act 2 and others), entered as the game enters them. So far only the bits
-   (`PARTY_UNAVAILABLE`) were set by hand.
+6a. [ ] **Scenes with only the Boy or only the Dog in**: all listed in [one-character-scenes.md](one-character-scenes.md). Act 2 and the
+   pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
 6b. [ ] **1P and 2P feel the same**: the matrix of [plan.md](plan.md) §5, against vanilla, pictures included.
 
 ### 2. Two boys: correct data and screens that work

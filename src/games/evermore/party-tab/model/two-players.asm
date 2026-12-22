@@ -40,15 +40,16 @@
 ;; back, a tap of player 1's does the same with the Boy; neither looks at the other player. Each acts when its button is the
 ;; only one down, as the game's matcher does (a direction held when handing over: the AI's own idle walk goes on, no
 ;; code of ours). The game's own Select (switch
-;; characters) never runs; a room's Select script does, but only while player 2 is not playing.
+;; characters) never runs. A room's own Select script (SELECT_SCRIPT, the pyramid's floors) runs for either player's Select while
+;; one of the two is on another floor or stopped (room_select).
 ;; While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored: only player 2
-;; plays it. A room's own Select script (SELECT_SCRIPT) never runs while both play, as both Selects are AI buttons.
+;; plays it.
 ;; Vanilla as if made for two: the Boy is `active` and has the camera, the Dog `inactive`; with only one in,
 ;; that one. A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the
-;; camera, sets off no step-on box, and its player's AI button does nothing. Pad 1 steers nothing while only the Dog is in;
+;; camera, sets off no step-on box, and its player's AI button does nothing (in the pyramid it brings that character's floor). Pad 1 steers nothing while only the Dog is in;
 ;; handed to the AI then, the Dog keeps the camera and stands (nobody plays) until player 2 takes it back. Scripts' `active`
 ;; (script_active): player 1's while both are in; player 2's when a scene left player 1's out; the one a scene put in control
-;; (opcode $98) while it leads; inside the loot scripts, who opened them. With player 1's handed to the AI it is still player 1's,
+;; (opcode $98) while it leads; inside the loot scripts, who opened them; where a room has a script on Select, who started it. With player 1's handed to the AI it is still player 1's,
 ;; and `camera_on_dog` answers by `active`, not by where the camera is. A loot script that calls a shared script outside its
 ;; range is answered there as any script.
 
@@ -793,9 +794,18 @@ ring_request:
     sta.w Two.open_dog
     rts
 ring_request_boy:
+if !SECOND_BOY_RING
+    lda.w Two.who
+    cmp.w Two.ctx
+    bne ring_first_boy
+    jsr second_boy_steers   ; the second boy opens it around himself: he must be free, not the first one, whom a scene may
+    bcs ring_boy_free       ; hold or have left out (the palace grounds in act 2)
+ring_first_boy:
+endif
     lda.w Boy.flags
     bit.w #CHAR_NOT_FREE
     bne ring_no_request
+ring_boy_free:
     lda.w #RING_BOY
     tsb.w RING_REQUESTS
     lda.w Two.who
@@ -1066,6 +1076,10 @@ script_active_own:
     pla
     rts
 script_active_unstamped:
+    lda.l WRAM+SELECT_SCRIPT
+    bmi script_active_scene ; the usual: no script on Select
+    jmp actor               ; the pyramid, where the two go apart (room_select): a door moves who walked into it, not player 1's
+script_active_scene:
     lda.l WRAM+Two.scene_lead
     beq script_active_p1
     cmp.l WRAM+LEADER
@@ -2192,7 +2206,7 @@ endif
 
 ; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426). Player 2 takes the own character on the first
 ; field frame with pads in both ports, unless player 2 gave it to the AI; the AI buttons then hand over and take back. Select switches no characters: the
-; game's matcher (whose one entry is that switch) runs only for a room's own Select script (SELECT_SCRIPT), and
+; game's matcher (whose one entry is that switch) runs only for a room's own Select script (SELECT_SCRIPT) before anyone joined, and
 ; while no character is steered.
 field_pads:
     %push_db(DB_WRAM)
@@ -2213,6 +2227,18 @@ endif
     %pads_both(field_buttons) ; one pad: nobody takes it (player 2 does once a second pad is in)
     jsr p2_takes        ; player 2 plays from the first field frame on
     bra field_pads_done
+pads_select:
+    lda.w Two.p2
+    ora.w Two.p2_ai
+    bne pads_done       ; two players: Select is ours, a room's script on it too (ai_buttons)
+    lda.w SELECT_SCRIPT
+    bpl pads_vanilla    ; bit 15 clear: a room's Select script is set, the game's matcher starts it
+pads_done:
+    plb
+    rtl
+pads_vanilla:
+    plb
+    jml joypad_sequence_matcher
 field_both:
     lda.w #0
     jsr set_ctx
@@ -2251,28 +2277,14 @@ field_pads_done:
     inc.w Two.busy
     jsr load_ctx
     dec.w Two.busy
-pads_select:
-    lda.w SELECT_SCRIPT
-    bpl pads_vanilla    ; bit 15 clear: a room's Select script is set, the game's matcher starts it
-    plb
-    rtl
-pads_vanilla:
-    plb
-    jml joypad_sequence_matcher
+    jmp pads_select
 
 if !CAMERA
 ; The camera, and with it the doors, go to the character Y. DB=7E.
 take_camera:
-    ldx.w SELECT_SCRIPT ; a room may have put a script on Select: it runs instead
+    lda.w SELECT_SCRIPT ; a room may have put a script on Select: it runs instead
     bmi make_leader
-    ldy.w LEADER
-    lda.w Character.flags,y
-    bit.w #CHAR_SCRIPTED
-    bne leader_kept
-    jsl launch_trigger_script
-    lda.w #NO_SCRIPT
-    sta.w SELECT_SCRIPT
-    rts
+    jmp room_script
 endif
 ; Y becomes the leader, unless a scene holds a character: the doors and the AI follow it, and the camera too unless
 ; camera_target (!CAMERA_BOY) keeps it on the Boy. The game's swap flashes the palette. DB=7E.
@@ -2437,6 +2449,11 @@ ai_buttons:
     bne ai_one
     lda.l AI_BUTTON+AI_BUTTON_P2_OFFSET
     trb.w Two.unused2
+    lda.w Two.p2
+    beq ai_two_own          ; the AI has player 2's: the press takes it back
+    jsr room_select
+    bcs ai_room
+ai_two_own:
     jsr p2_away
     bne ai_two_used         ; a scene left player 2's out: nothing to hand over (the press is used up)
     lda.w Two.p2
@@ -2456,6 +2473,10 @@ ai_two_hand:
     inc.w Two.p2_ai
     jsr p2_to_ai
 ai_two_used:
+    sec
+    rts
+ai_room:
+    jsr room_script
     sec
     rts
 ai_one:
@@ -2488,6 +2509,11 @@ ai_one_both:
     lda.l AI_BUTTON
     trb.w Two.unused1
 ai_one_pressed:
+    lda.w Field.ai1
+    bne ai_one_own          ; the AI has player 1's: the press takes it back
+    jsr room_select
+    bcs ai_room
+ai_one_own:
     jsr p1_away
     bne ai_acted            ; a scene left player 1's out: nothing to hand over (the press is used up)
     lda.w Field.ai1
@@ -2516,6 +2542,47 @@ ai_one_taken:
     jsr ai_release
 ai_acted:
     sec
+    rts
+; Carry set: a press of either AI button is for the room's script on Select (SELECT_SCRIPT). Only the pyramid has one: the two
+; go apart there, and that script alone reaches the other one: it stops the leader where it stands, lets the other walk and
+; loads its floor. So it runs while one of the two is left out, or, both played, stands stopped on the same floor. Both free:
+; nobody has to change, and the button stays the AI's. DB=7E; keeps X and Y.
+room_select:
+    lda.w SELECT_SCRIPT
+    bmi room_select_not     ; no script on Select
+    lda.w PARTY_UNAVAILABLE
+    and.w #BOY_UNAVAILABLE|DOG_UNAVAILABLE
+    bne room_select_yes
+    lda.w Two.p2
+    beq room_select_not
+    lda.w Field.ai1
+    bne room_select_not
+    lda.w Boy.flags
+    ora.w Dog.flags
+    bit.w #CHAR_SCRIPTED
+    beq room_select_not
+room_select_yes:
+    sec
+    rts
+room_select_not:
+    clc
+    rts
+
+; Starts the room's script on Select as the game does (select_switch_character): bound to the leader, unless a script holds
+; it, and once: the script puts itself back on Select when it is done. It asks for the leader (`camera_on_dog`). DB=7E.
+room_script:
+    ldy.w LEADER
+    lda.w Character.flags,y
+    bit.w #CHAR_SCRIPTED
+    bne room_script_done
+if !OWN_SCRIPTS
+    sty.w Two.scene_lead
+endif
+    ldx.w SELECT_SCRIPT
+    jsl launch_trigger_script
+    lda.w #NO_SCRIPT
+    sta.w SELECT_SCRIPT
+room_script_done:
     rts
 
 ; Player 1's character leads, unless a scene holds one. Returns Y = player 1's character, Z set when it leads.
