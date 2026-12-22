@@ -149,6 +149,8 @@
   "tests/debugger/party/own-ring.test.mts",
   "tests/debugger/party/own-bag.test.mts",
   "tests/debugger/party/own-weapon.test.mts",
+  "tests/debugger/party/screens.test.mts",
+  "tests/debugger/party/creatures.test.mts",
   "tests/debugger/party-switches.test.mts",
   "tests/debugger/party/stability-slots.test.mts",
   "tests/debugger/play-start.test.mts",

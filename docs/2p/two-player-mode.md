@@ -383,6 +383,26 @@ chooses; player 2's weapons ring starts on his bone; the first boy's Neutron Bla
 becomes his and he swings its animations; player 1's ring starts on the Neutron Blade, shows both faces and refuses the Crusader Sword;
 the bone is taken by both.
 
+**The second boy on the menu screens** (`SECOND_BOY_SCREENS`, with two boys). The game has one page per character: figures, name and
+weapon of the Boy at fixed places. His pages are the game's Boy pages, drawn and left by the game's own code.
+
+| Hook | Page | What it does |
+|---|---|---|
+| `$8E:92E0` (`stats_page_open`), `$8D:A9A0` (`stats_page_other`) | *Status* of his ring; R on the first boy's page | The two boys' stats, names, XP needed and weapon change places (`page_swap`), then the game draws the Boy's page |
+| `$8D:AFDA` (`stats_page_loop`), `$8D:A997` (`stats_page_leave`) | The Dog's page; leaving a page | R leads back to the first boy; everything goes back to its place |
+| `$8E:93C9`, `$8E:941C` (`skill_open`, `skill_close`, `OWN_WEAPON`) | *Weapon Skill* | `WEAPON` is the presser's while it is open |
+| `$8D:8664`, `$8D:883E`, `$8D:8931`, `$8D:894E`, `$8D:895D` | *Action* | His ring starts on his row; the bottom row has the Boy's words and marker |
+
+A menu page is modal (only the sound and the NMI run beside it), so nothing else sees the swapped records. His name is the one given to
+the Dog. The face beside his HP is data, not code: the form's entry carries the Boy's (`dog_load_form`). In towns (`PACIFIED`) both boys are
+unarmed, the second one too. Test: `party/screens`. The levels in the bottom row grey out by
+`DOG_ATTACK_LEVEL`. A real Dog and a creature keep the game's screens.
+
+Without HP the second boy lies down as the Boy does (`BOY_LYING`), but by the Dog's rules: he can still walk, no script takes him away, and a
+Dog Biscuit brings him back (`party/creatures`). Seen and the same as the Boy: ring, equipment ring, target cursor, casting pose. Still the
+Dog's or shared: the idle animation the Boy plays when left alone (the second boy keeps standing), L and R sniff, the item text "Brings dog
+back to life", and the target cursor, which starts for both players on whoever was chosen last (`SELECTED_TARGET_ACTOR`, one word in the game).
+
 The two-player code with every *Own* toggle no longer fits the empty ROM in bank `$81` (2.9 KB): then `buildPartyRom` puts it into a
 4th MB (`$F0:0000`, `withFourthMb`) and leaves the empty ROM to the Boy's bodies. It runs from any bank: it reads its tables with long
 addresses and never points the data bank at itself.
@@ -406,6 +426,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 | Where | What |
 |---|---|
 | `$7E:AE00–AE2F`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it; since v0.584.0 `Two` ends right at `BODY_RAM`, `$AE30`: a new word of `Two` needs `Field` or other RAM); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
+| `$7E:AEF0–AEFF` | `SecondPage`: which stats page is open and what it moved (`SECOND_BOY_SCREENS`) |
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 

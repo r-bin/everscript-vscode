@@ -11,8 +11,10 @@ import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRA
 import type { Action, Button, FormId, PartnerButton, PartySetup, Ring } from './setup';
 import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
-import { EMPTY_ROM, FOURTH_MB, withFourthMb, word } from './patch';
+import { EMPTY_ROM, fill, FOURTH_MB, withFourthMb, word } from './patch';
 import { putTwoPlayers } from './two-players';
+import { disassembleScript, opcode } from '../../maps/animation-opcodes';
+import { ANIMATION_TABLE, facingScript } from '../../maps/animation-table';
 import { applyPlay, START_ROOMS, writeStart } from '../../play-start';
 import type { StartKit } from '../../play-start';
 import type { CheatMenu, PlayPick } from '../../play-start';
@@ -43,6 +45,10 @@ const FORM_TABLE = 0x8f945d, FORM_SIZE = 40;
 /** The Boy's animations as a character record of their own: Bad Boy's, the Boy with a sword; and the Boy's colors without a weapon. */
 const BOY_BODY = 58, BOY_PALETTE = 0xad0b;
 const CHARACTERS = 0x8eb678, CHARACTER_SIZE = 74;
+/** The animation the Boy lies on the ground with once his HP are gone (read from play: script $C7:339F). */
+const BOY_LYING = 0x41ba;
+/** The Boy's own sprite records (word, bank): his marker on the Action screen (`boy_load_weapon`, $8F:92B8) and his face beside the HP (`hud_portraits_init`). */
+const BOY_MARKER = [0x65, 0x01, 0xca], BOY_FACE = [0xac, 0x37, 0xcc];
 /** The Boy's weapons (knowledge BOY_WEAPON_TABLE): 15 entries of 36 bytes, +4 the palette he wears with it (bank $90). */
 const WEAPONS = 0xc438e6, WEAPON_COUNT = 15, WEAPON_SIZE = 36, PALETTE_BANK = 0x900000;
 
@@ -107,20 +113,30 @@ const PARTNER_WORDS: Record<PartnerButton, string> = {
 const charText = (asm: PartyAsm, rom: Uint8Array, id: number): string => { const n = asm.characterName?.(rom, id); return n ? `${n} (character #${id})` : `character #${id}`; };
 
 /** The test kit as a switch of the export's start: what it hands out, by name. */
-const TEST_KIT = { id: 'TEST_KIT', about: "before the start: every weapon, the Laser Lance in hand, Cure, Flash and Heal known and on the alchemy ring, two of each consumable (the Call Beads too; their capacity stays), twenty of each ingredient, and the Boy and the Dog invincible (0: the start hands out nothing)" };
+const TEST_KIT = { id: 'TEST_KIT', about: "before the start: every weapon, the Laser Lance in hand, Cure, Flash and Heal known and on the alchemy ring, two of each consumable (the Call Beads too; their capacity stays), twenty of each ingredient, the names Boy and Dog (the naming screens are skipped; Boy 2 for a second boy), and both invincible (0: the start hands out nothing)" };
+/** A name into `at`, zero-ended, two letters a word. */
+function nameWrites([at, label]: [number, string], name: string, why: string): ScriptCommand[] {
+    const letters = [...name].map((c) => c.charCodeAt(0));
+    return Array.from({ length: (name.length >> 1) + 1 }, (_, k) =>
+        writeWord([at + 2 * k, k ? `${label}+${2 * k}` : label], (letters[2 * k] ?? 0) | (letters[2 * k + 1] ?? 0) << 8, k ? undefined : `${why}: ${name}`));
+}
 /** What a start in an act hands out, so every button and menu has something to do: script commands. */
-function testKit(noDamage = true): ScriptCommand[] {
+function testKit(noDamage: boolean, twoBoys: boolean): ScriptCommand[] {
     const out = [
         writeWord([0x22da, 'WEAPONS_OWNED'], [0x3ffe, 'ALL_WEAPONS'], 'every weapon'),
         writeWord([0x2441, 'WEAPON_REQUEST'], [8, 'WEAPON_LASER_LANCE'], 'the Laser Lance in hand'),
         writeWord([0x2258, 'ALCHEMY_KNOWN'], [0x8040, '(1<<FORMULA_CURE)|(1<<FORMULA_FLASH)'], 'formulas known: a bit each'),
         writeWord([0x225a, 'ALCHEMY_KNOWN+2'], [0x0004, '1<<(FORMULA_HEAL-16)']),
-        writeByte([0x0ad2, 'ALCHEMY_RING'], [12, 'FORMULA_CURE*2'], 'the alchemy ring (2·formula a slot), slot 1: Cure'),
-        writeByte([0x0ad3, 'ALCHEMY_RING+1'], [30, 'FORMULA_FLASH*2'], 'slot 2: Flash'),
-        writeByte([0x0ad4, 'ALCHEMY_RING+2'], [36, 'FORMULA_HEAL*2'], 'slot 3: Heal'),
-        writeByte([0x0ad5, 'ALCHEMY_RING+3'], [0xff, 'RING_SLOT_EMPTY'], 'slot 4: empty'),
+        // The game fills the ring from its last slot (alchemy_ring_put); the Alchemy Formulas screen draws the ingredient icons by
+        // slot from there, so formulas in the first slots stand apart from their icons.
+        writeByte([0x0ada, 'ALCHEMY_RING+8'], [36, 'FORMULA_HEAL*2'], 'the alchemy ring (2·formula a slot), filled from the last slot: Heal'),
+        writeByte([0x0ad9, 'ALCHEMY_RING+7'], [30, 'FORMULA_FLASH*2'], 'Flash'),
+        writeByte([0x0ad8, 'ALCHEMY_RING+6'], [12, 'FORMULA_CURE*2'], 'Cure'),
         writeBytes([0x2315, 'CONSUMABLES'], [8, 'CONSUMABLE_COUNT'], 2, 'two of each consumable'),
         writeBytes([0x22ff, 'INGREDIENTS'], [22, 'INGREDIENT_COUNT'], [20, '20'], 'twenty of each ingredient'),
+        // The naming screens are skipped, so the stats pages would read "'s Stats".
+        ...nameWrites([0x2210, 'BOY_NAME'], 'Boy', "the Boy's name"),
+        ...nameWrites([0x2234, 'DOG_NAME'], twoBoys ? 'Boy 2' : 'Dog', twoBoys ? "the second boy's (the Dog's)" : "the Dog's name"),
     ];
     return noDamage ? [...out, attributeBit('boy', [0x14, 'ATTR_INVINCIBLE'], 'the Boy and the Dog take no damage'), attributeBit('dog', [0x14, 'ATTR_INVINCIBLE'])] : out;
 }
@@ -187,14 +203,36 @@ function entryLines(e: Uint8Array): string[] {
     ];
 }
 
-/** A creature as a Dog form: the act's own entry with the creature's palette, reach and animations. */
-function creatureEntry(rom: Uint8Array, own: Uint8Array, id: number): Uint8Array {
+/**
+ * The four scripts of an animation that walks on its own (its `step` commands), with every distance zero, or null when it
+ * does not. Some enemies never stand: their standing record is their walk, and the game plays a character's standing
+ * record whenever it has nothing to do, so such a Dog would drift away.
+ */
+function stillScripts(rom: Uint8Array, record: number): number[][] | null {
+    let walks = false;
+    const scripts = FACES.map((facing) => {
+        const lines = disassembleScript(rom, facingScript(rom, record, facing));
+        return lines.flatMap(({ bytes }) => {
+            if (opcode(bytes[0])?.kind !== 'step') return bytes;
+            walks ||= bytes[1] !== 0;
+            return [bytes[0], 0];
+        });
+    });
+    return walks ? scripts : null;
+}
+/** The facings an animation with four pictures has: up, right, down, left. */
+const FACES = [0, 4, 8, 12] as const;
+/** The flag of an animation record with four of them. */
+const FOUR_FACINGS = 0x40;
+
+/** A creature as a Dog form: the act's own entry with the creature's palette, reach and animations (`still`: its standing one, `lying`: with no HP left). */
+function creatureEntry(rom: Uint8Array, own: Uint8Array, id: number, still?: number, lying?: number): Uint8Array {
     const at = CHARACTERS + id * CHARACTER_SIZE, get = (field: number) => busU16(rom, at + field);
-    const stand = get(FIELD.stand), walk = get(FIELD.walk) || stand, bite = get(FIELD.attack) || stand;
+    const stand = still ?? get(FIELD.stand), walk = get(FIELD.walk) || stand, bite = get(FIELD.attack) || stand;
     if (!stand) throw new Error(`character #${id} has no standing picture`);
     const attacks = [0, 2, 4, 6].map((k) => get(FIELD.attack + k) || bite);
     const anims = [stand, walk, get(FIELD.run) || walk, stand, get(FIELD.knockback) || stand, ...attacks,
-        stand, walk, stand, stand, stand, stand];
+        stand, walk, lying ?? stand, stand, stand, stand];
     const entry = own.slice();
     entry.set(word(get(FIELD.palette)), 6);
     entry.set(word(get(FIELD.reach)), 8);
@@ -242,6 +280,7 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
     // With two boys the second one lives in the Dog's place.
     const boy = boys[0];
     const dog = party.find((m) => m.role === 'dog') ?? (party.length === 2 ? boys[1] : undefined);
+    const stills: { record: number; scripts: number[][]; name: string }[] = [];
     const writtenPals = new Set<number>([
         ...setup.dogColors.flatMap((c, a) => (c && dog ? [origPal(a)] : [])),
         ...(setup.boyColors && boy ? [BOY_PALETTE] : []),
@@ -249,8 +288,15 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
     inFeature(FEATURES.dogBody, () => dog?.forms.forEach((id, a) => {
         if (id === VANILLA_DOG[a] || CRASHING_BODIES.includes(id)) return;
         const form = formNumber(VANILLA_DOG[a]), own = entryOf(form);
-        const entry = id.startsWith('dog:') ? entryOf(formNumber(id)) : creatureEntry(vanilla, own, id === BOY_FORM ? BOY_BODY : Number(id.slice(5)));
+        const isBoy = id === BOY_FORM || BOY_RECOLORS.includes(id), body = id === BOY_FORM ? BOY_BODY : Number(id.slice(5));
+        // Nothing stands with this act's own Dog's record now, unless another act wears that Dog: room for a standing creature.
+        const still = id.startsWith('char:') && !dog.forms.includes(VANILLA_DOG[a]) ? stillScripts(vanilla, busU16(vanilla, CHARACTERS + body * CHARACTER_SIZE + FIELD.stand)) : null;
+        const record = busU16(own, FORM_ANIMS);
+        if (still) stills.push({ record, scripts: still, name: `${charText(asm, vanilla, body)} in ${ACTS[a].name}` });
+        const entry = id.startsWith('dog:') ? entryOf(formNumber(id)) : creatureEntry(vanilla, own, body, still ? record : undefined, isBoy ? BOY_LYING : undefined);
         if (id === BOY_FORM) entry.set(word(BOY_PALETTE), 6);
+        // A second boy: the Boy's marker on the Action screen and the Boy's face beside the HP.
+        if (isBoy) entry.set([...BOY_MARKER, ...BOY_FACE], 0);
         const actPal = origPal(a);
         const copiedPal = entry[6] | (entry[7] << 8);
         if (setup.dogColors[a]) {
@@ -314,6 +360,19 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
             fourth = putTwoPlayers(rom, setup, MASK, asm, FOURTH_MB.start, FOURTH_MB.end);
         }
     });
+    // Behind the code: the standing animations of creatures that never stand.
+    if (stills.length) inFeature(FEATURES.dogBody, () => stills.forEach(({ record, scripts, name }) => {
+        const bytes = scripts.flat(), fits = free + bytes.length <= EMPTY_ROM.end;
+        if (!fits) rom = withFourthMb(rom);
+        let at = fits ? free : fourth;
+        notePiece({ kind: 'data', at, bytes, title: `${name}, standing: its animation, up, right, down and left, with every step 0`,
+            why: 'Its own standing animation is its walk: left alone, it would drift off.' });
+        const table = scripts.flatMap((script) => { const from = at; at = fill(rom, at, script, 'A standing creature', FOURTH_MB.end); return [...word(from & 0xffff), from >> 16, FOUR_FACINGS]; });
+        const bus = ANIMATION_TABLE + record;
+        rom.set(table, fileOf(bus));
+        notePiece({ kind: 'data', at: bus, bytes: table, title: `The standing record of the Dog it replaces: now ${name}`, why: 'Per facing the script and the flag for four facings.' });
+        if (fits) free = at; else fourth = at;
+    }));
     if (report.boys.length) rom = inFeature(FEATURES.boyBody, () => putBoyLooks(rom, looks, asm, free, fourth));
 
     // The colors, the Boy's and the Dog's together: a palette is 16 words in bank $90, color 0 see-through.
@@ -394,7 +453,7 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
             inFeature(FEATURES.testKit, () => { for (const at of FRIENDLY_TOUCH) put(at, BNE_OUT, NOPS, 'Body contact hurts a friendly toucher too: its bne skip becomes nop nop (the test kit makes the party friendly)', 'hook'); });
         // Outside the act's own rooms, the act's Dog is asked for.
         prelude = play ? [writeWord([DOG_FORM_REQUEST, 'DOG_FORM_REQUEST'], formName(Number(VANILLA_DOG[act].slice(4))), "the act's own Dog form")] : [];
-        kit = { ...TEST_KIT, commands: testKit(!atlasGod) };
+        kit = { ...TEST_KIT, commands: testKit(!atlasGod, !!boy && dog?.role === 'boy') };
         if (!play) writeStart(rom, start, prelude, kit);
         report.start = { act, room: start.room };
     }

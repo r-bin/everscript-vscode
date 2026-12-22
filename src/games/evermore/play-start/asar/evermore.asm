@@ -73,6 +73,20 @@ macro weapon_owned(weapon)
     and.l WRAM,x
 endmacro
 
+; Two blocks of <size> bytes (even) in bank $7E change places; <loop> is the label it takes. DB=7E, A/X/Y 16 bits, all used.
+macro swap_words(a, b, size, loop)
+    ldx.w #<size>-2
+<loop>:
+    lda.w <a>,x
+    ldy.w <b>,x
+    sta.w <b>,x
+    tya
+    sta.w <a>,x
+    dex
+    dex
+    bpl <loop>
+endmacro
+
 ; X = a weapon's record (in WEAPON_RECORDS' bank): its look into the stats record <stats> (DB=7E), as boy_load_weapon writes
 ; the Boy's: the seven animations, the knockback and the dodge. The game has no routine for another record than the Boy's.
 macro weapon_look(stats)
@@ -489,6 +503,10 @@ SPRITE_CURSOR = $CC36B9     ; the menus' pointing cursor
 SPRITE_ARROW_UP = $CC36C5
 SPRITE_ARROW_DOWN = $CC36CC
 SPRITE_Y_EXIT = $CC3995     ; "Y EXIT"
+SPRITE_SEARCH = $CC3A8F     ; the Action screen's words: "SEARCH" and "FIGHT" (the Dog's row), "DEFENSIVE" and "AGGRESSIVE" (the Boy's)
+SPRITE_FIGHT = $CC3AB3
+SPRITE_DEFENSIVE = $CC3A24
+SPRITE_AGGRESSIVE = $CC3A57
 SPRITE_PLAIN = 2            ; the first chunk's offset: no box
 SPRITE_BOXED = 6            ; ... after a box
 CHUNK_8 = $10               ; a chunk 8 × 8
@@ -591,13 +609,16 @@ ROOM_BLIMP_SHORE = $4F      ; Crustacia's east shore, outside Blimp's cave (a st
 
 ; ---- WRAM the game never touches, which our patches use --------------------------------------------
 ; Two players: OUR_RAM..BODY_RAM and BODY_RAM_END..OUR_RAM_END, and a word per script slot from OUR_SLOT_RAM
-; (its structs Two and Field); with two boys SECOND_BOY_RAM..SECOND_BOY_RAM_END (its struct Second). The Boy's body: BODY_RAM..BODY_RAM_END (its struct Body).
+; (its structs Two and Field); with two boys SECOND_BOY_RAM..SECOND_BOY_RAM_END (its struct Second),
+; then SECOND_PAGE_RAM. The Boy's body: BODY_RAM..BODY_RAM_END (its struct Body).
 OUR_RAM = $AE00
 OUR_RAM_END = $AE50
 BODY_RAM = $AE30
 BODY_RAM_END = $AE3A
 SECOND_BOY_RAM = $AE50      ; two boys: the second boy's own copies of what the game keeps once (struct Second)
-SECOND_BOY_RAM_END = $AF00
+SECOND_BOY_RAM_END = $AEF0
+SECOND_PAGE_RAM = $AEF0     ; ... and what his stats page keeps while it is open (struct SecondPage)
+SECOND_PAGE_RAM_END = $AF00
 OUR_SLOT_RAM = $B000
 OUR_SLOT_RAM_END = $B62C     ; past the word of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
 ; Battery RAM the game never touches (past SAVE_SLOTS_END, evermore-ram.asm), which our patches use.

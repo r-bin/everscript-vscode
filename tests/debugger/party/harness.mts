@@ -151,13 +151,15 @@ export function seen(): [number, number, boolean] {
     return [ask(0x8cef34).arg, ask(0x8cef3e).arg, ask(0x8cef5e).z];
 }
 
+/** The picture on the screen: 256 × 224, four bytes a pixel. */
+export function pixels(): Uint8Array {
+    const screen = new Uint8Array(g.HEAPU8.buffer, core._getScreenBuffer(), 512 * 448 * 4), out = new Uint8Array(256 * 224 * 4);
+    // The core draws 512 × 448, every pixel doubled: every second pixel of every second row is the picture.
+    for (let py = 0; py < 224; py++) for (let px = 0; px < 256; px++) out.set(screen.subarray(py * 4096 + px * 8, py * 4096 + px * 8 + 4), py * 1024 + px * 4);
+    return out;
+}
 /** Saves the picture on the screen as `name`.png into PARTY_PLAY_SHOT, if set. */
 export function picture(name: string): void {
     const dir = process.env.PARTY_PLAY_SHOT;
-    if (!dir) return;
-    const { encodePng } = require('../../../dist/platform/png');
-    const screen = new Uint8Array(g.HEAPU8.buffer, core._getScreenBuffer(), 512 * 448 * 4), pixels = new Uint8Array(256 * 224 * 4);
-    // The core draws 512 × 448, every pixel doubled: every second pixel of every second row is the picture.
-    for (let py = 0; py < 224; py++) for (let px = 0; px < 256; px++) pixels.set(screen.subarray(py * 4096 + px * 8, py * 4096 + px * 8 + 4), py * 1024 + px * 4);
-    writeFileSync(`${dir}/${name}.png`, encodePng(256, 224, pixels));
+    if (dir) writeFileSync(`${dir}/${name}.png`, require('../../../dist/platform/png').encodePng(256, 224, pixels()));
 }

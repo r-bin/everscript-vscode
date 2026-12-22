@@ -248,7 +248,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.match(text, /\n!BRIAN_ENTER = 1 +; Brian's room gets an enter script/, "Brian's room's enter script is a part of the start");
     assert.match(text, /\n!TEST_KIT = 1 +; before the start: every weapon/, 'and so is the test kit, each gift named');
     assert.match(text, /\nif !TEST_KIT\n    %write_word\(WEAPONS_OWNED[^]*\nendif\n    %write_word\(DOG_FORM_REQUEST[^\n]*\n    %load_map\(/, 'the start itself stays outside the kit');
-    assert.match(text, /\n    %write_byte\(ALCHEMY_RING\+1, FORMULA_FLASH\*2\) +; slot 2: Flash\n/, 'a ring slot a line');
+    assert.match(text, /\n    %write_byte\(ALCHEMY_RING\+7, FORMULA_FLASH\*2\) +; Flash\n/, 'a ring slot a line');
     assert.match(text, /\n    %write_bytes\(CONSUMABLES, CONSUMABLE_COUNT, 2\) +; two of each consumable\n/, 'a count a byte');
     assert.match(text, /in per_frame_field_tick\+\$8, was: jsl joypad_sequence_matcher\norg per_frame_field_tick\+\$8    ; \$8E:E426\n/, 'hooks say where they are, by our names');
     assert.match(text, /\nif !CHEAT_MENU\n    !play_holds_next = cheat_menu_cheat_menu_hook /, 'the held extras chain to the cheat menu by its label, only when it is in');

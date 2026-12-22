@@ -12,12 +12,14 @@ import { join } from 'path';
 import { busU16 } from '../../../platform';
 import { sourceDir } from '../../../platform/source-dir';
 import * as maps from '../maps';
-import { characterName } from '../maps/character-record';
+import { characterName, CHARACTER_STRIDE, CHARACTER_TABLE } from '../maps/character-record';
 import { facingScript } from '../maps/animation-table';
 import { runAnimation } from '../maps/animation-vm';
 import { DOG_FORMS, readSetup, ACTS } from './model/setup';
 import type { Ring } from './model/setup';
 import { FORM_ANIMATIONS } from './model/assess';
+import type { FormFacts } from './model/assess';
+import { meanStep } from './model/boy-body';
 import type { PaletteEntry, PartyForm, PartyIndex, Scene } from './model/pictures';
 import { boyColorSets, buildPartyRom } from './model/rom';
 import type { PartyAsm } from './model/rom';
@@ -102,6 +104,12 @@ function dogRestingSprite(rom: Rom, form: number): { sprite: number; palAddr: nu
     return { sprite, palAddr };
 }
 
+/** How a character walks and whether it has an attack, for the notes (a character record's animations: walk +$34, first attack +$38). */
+function gaitOf(rom: Rom, id: number): Pick<FormFacts, 'pace' | 'touches'> {
+    const record = (field: number) => busU16(rom, CHARACTER_TABLE + id * CHARACTER_STRIDE + field), walk = record(0x34) || record(0x32), attack = record(0x38);
+    return { pace: Math.round(meanStep(rom, walk, maps.FACING_SOUTH) * 10) / 10, touches: attack === walk };
+}
+
 function formsOf(rom: Rom, characters: PartyCharacter[], dogPicture: PartyDeps['dogPicture']): PartyForm[] {
     const picture = (c: PartyCharacter | undefined) => c?.thumbs?.s || c?.thumbs?.e || null;
     const out: PartyForm[] = [];
@@ -131,7 +139,7 @@ function formsOf(rom: Rom, characters: PartyCharacter[], dogPicture: PartyDeps['
         const hostile = !!c.disposition?.hostile;
         out.push({
             id: 'char:' + c.id, charIndex: c.id, category: hostile ? 'enemy' : 'npc', group: hostile ? 'Creatures' : 'People', name: c.name, tag: '#' + c.id, uri,
-            missing: FORM_ANIMATIONS.filter((x) => !has.has(x)), palettes: c.stats?.palette2 ? 2 : 1,
+            missing: FORM_ANIMATIONS.filter((x) => !has.has(x)), palettes: c.stats?.palette2 ? 2 : 1, ...gaitOf(rom, c.id),
             palAddr, baseColors: palAddr ? maps.paletteBgr(rom, palAddr) : undefined, indexed: encodeIndexed(rom, charRestingSprite(rom, c.id)),
         });
     }
