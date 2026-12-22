@@ -100,8 +100,9 @@ completeness, then looks, then optional work and research.
 |---|---|
 | Tap Start swaps boy/dog, hold Start leaves? | Decided 2026-12-17 (v0.578.0): no. Player 1 plays the Boy and player 2 the Dog from the start; Select toggles the own character and the AI, nobody switches, Start does nothing |
 | Who loots by default? | Every boy, not the dog (built so; a rule in the tab) |
-| Alchemy with two boys? | Decided 2026-12-22: each learns, equips, casts and levels his own |
-| What stays shared with two boys? | Decided 2026-12-22: no progress is shared. Shared are only key items, trade goods, charms, story flags (scripts ask the party) and the one copy of each weapon |
+| Alchemy with two boys? | Decided 2026-12-22: each learns, equips, casts and levels his own; a formula sits on one boy's ring at a time, also when both know it |
+| A kill's money with two boys? | Decided 2026-12-22: each has his own purse; a setting says whether the killer or both get it |
+| What stays shared with two boys? | Decided 2026-12-22: no progress is shared. Shared are only key items, trade goods, charms, story flags (the first boy's: scripts read them at fixed addresses) and the one copy of each weapon |
 | Enemy HP with two players? | ×1 by default, ×1.5 and ×2 as options |
 
 ## How to test without the intro

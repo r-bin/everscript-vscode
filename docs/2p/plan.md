@@ -23,8 +23,13 @@ casts only those, levels his own formulas and his own weapons.
 | Ingredients, consumables, alchemy ring, known formulas, formula levels, weapon in hand, weapon levels, armour worn, money; HP, level, stats (already his: the Dog's record) | Key items, charms, trade goods and story flags: scripts ask "does the party have it", and splitting them can block the story |
 | | Weapons found: the game has one of each. Each is in one hand at a time, the bone in both (owner, 2026-12-21) |
 
-One earlier rule changes with this. *A formula on one boy's ring cannot go on the other's* (2026-12-21) was made for one shared
-book. With a book per boy (`OWN_FORMULAS`) each puts what he knows on his ring; the rule stays while the book is shared.
+**The owner's answers (2026-12-22):**
+
+- **A formula is a singleton on the rings**, like a weapon in the hands: once one boy has put it on his ring, the other cannot, also
+  when both know it (own books included). He can as soon as the first takes it off.
+- **Money** is per boy, with an option for a kill's money: the killer gets it, or both get the full amount. Nobody knows yet which plays better.
+- **Key items, charms, trade goods, story flags** would ideally be split too, but scripts read them at fixed addresses. They
+  stay the first boy's inventory, which both use. Not planned: it means reworking the scripts.
 
 ## 2. Values
 
@@ -76,16 +81,16 @@ his scripts' turns. This package makes that swap a **table** (game place, size, 
 | Row | Game place | Size | Used outside rings and scripts? |
 |---|---|---|---|
 | Known formulas | `$2258` | 5 (bits 3–7 of the last byte are not formulas: keep them) | Room enter scripts read them (room `$5A`): those are nobody's, so the first boy's |
-| Formula progress, levels, uses | `$2F52`, `$2F98`, `$2FDE` | 3 × 70 | A spell's power is read when it lands, after the ring closed: read the caster's |
+| Formula progress, levels, uses | `$2F52`, `$2F98`, `$2FDE` | 3 × 70 | No: a spell's power, level and cost are settled at the cast, inside the ring ([per-boy-data.md](per-boy-data.md) §1) |
 | Weapon levels | `$0ADD` | a word per weapon | Yes: charge limit and a kill's progress, on the field |
 | Armour worn | `$0AC0`–`$0AC4` | 6 | Yes: defence is rebuilt into the stats record |
-| Money | `$0AC6` | 12 | Yes: a kill's money |
+| Money | `$0AC6` | 12 | Yes: a kill's money (setting: the killer / both) |
 
 - **Field uses** cannot rely on the swap. Each gets one hook where the game asks "whose level", answered for the second boy.
 - **Cost.** About 280 bytes swapped twice per script turn of his. Swap only when the owner changes, by block move, and measure the
   frame time; the limit is no extra lag frame against today.
-- **Story formulas.** List every script that gives or tests a formula. Where one is offered once and guarded by a story flag, the
-  second boy would never get it: say per script how he does (his own turn at the teacher, or the scene gives it to both).
+- **Story formulas.** The research ([per-boy-data.md](per-boy-data.md) §2) lists every offer. A formula the second boy could never get by
+  going himself (enter scripts, offers behind a story flag, Atlas) goes into both books when it is given: one table of formula bits.
 - **Reach [12]** and charge level [11] come from his weapon and his own levels.
 - **Saving [7].** `SecondSave` grows to about 330 bytes a slot; it moves to a larger part of the unused SRAM (`$30:6CC6`–`$7FFF`)
   with a new magic. The vanilla slot is never touched. **Played for real**: save at a save point, power off, load, game over.
