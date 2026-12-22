@@ -7,8 +7,12 @@
   Each patch has its own color (`--pt-c0…9`); two patches on a cell show as stripes, with a red edge when they
   conflict. The header checksum is drawn as a border + top-right corner triangle (amber: stale; green: fixed) so it
   never hides a patch color.
+- **Expert** toggle in the header (default OFF): Normal mode shows plain-English summaries, decoded hunk insights
+  (trimmed hooks, code edits, text edits, numeric deltas), and hides raw hex grids, pointer arrows, and addresses.
+  Expert mode reveals Hex + ASCII byte diffs, segmented extension blocks (classification, compression, confidence,
+  amber dashed outline for blocks with no pointer to their exact start), trimmed/full hooks & pointers, and fill tags.
 - Floating bottom-center pill dock: toggle **Regions** (subtle tint on untouched clean cells from the game's annotator),
-  cycle **Hooks** (`Selected` / `All` / `Off`), and zoom (`−`, `Fit`/percent, `+`; also `Ctrl`/`⌘`+wheel and `+`/`-`/`0`).
+  cycle **Hooks** (`Selected` / `All` / `Off`, Expert mode), and zoom (`−`, `Fit`/percent, `+`; also `Ctrl`/`⌘`+wheel and `+`/`-`/`0`).
 - Collapsible **Inspector** drawer below the map: click any cell or collision to inspect byte-by-byte Hex + ASCII diffs
   (clean ROM vs each patch, winner tag, Off/Solo actions, entering/leaving hooks with jump buttons); click a patch card
   to pin it (dims unrelated cells, draws its hooks) and inspect its touched regions, hooks, Autocorrect moves/rewrites,
@@ -31,8 +35,9 @@
 | `model.ts` | Pure: what the page draws (cells, rows, collisions, RLE region map, ext/game split, move rewrites), merged ROM |
 | `inspect.ts` | Pure: single-cell byte runs (written/conflict/revert/same/checksum), clean vs patch bytes, hooks in/out |
 | `cells.ts` | Cell states and the palette size, shared by the model and the page |
-| `annotate.ts` | The annotator registry (a game names its ROM's regions) and the byte → region index |
-| `hooks.ts` | Long jumps from the game into the extension, read from a patch's bytes |
+| `annotate.ts` | The annotator registry (regions, byte detail, optional pointer/block/hunk hooks) and `RegionIndex` |
+| `classify.ts` | Pure: extension block segmentation, content & compression classifier, game-hunk insight, Normal-mode summary |
+| `hooks.ts` | Soft-patch hook/pointer recovery (4-byte long ops including trimmed, game pointers, raw 24-bit ptrs to block starts) |
 | `webview/` | `patcher.dom.ts` (page), `patcher-map.dom.ts` (canvas map), `patcher-inspector.dom.ts` (drawers, icons, popover), `patcher.css` |
 
 The comparison and moves are `src/platform/patches/` (same code as `npm run patch:collisions`); how to read a result:

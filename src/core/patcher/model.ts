@@ -9,10 +9,11 @@ import type { MapKind } from '../../platform/roms/header';
 import { autocorrect, bankSizeOf, busOf, findCollisions, fixMergedChecksum, mergePatches, ownership, padGrown } from '../../platform/patches';
 import type { AppliedPatch, Collision, Move, PatchFormat } from '../../platform/patches';
 import { EXTENSION, UNMAPPED } from './annotate';
-import type { RegionIndex } from './annotate';
+import type { CompressionKind, ContentKind, RegionIndex } from './annotate';
 import { CELL, CELLS_PER_ROW } from './cells';
-import { findHooks } from './hooks';
-import type { Hook } from './hooks';
+import { analyzeGameHunk, classifyExtensionBlock, segmentExtensionBlocks, summarizePatchIntent } from './classify';
+import { findExtensionPointers, findHooks } from './hooks';
+import type { Hook, PointerOp } from './hooks';
 
 /** One file in the list: its own bytes stay, so a ROM switch re-applies it. */
 export interface PatchEntry {
@@ -46,6 +47,22 @@ export interface Touch { kind: string; bytes: number; items: string[]; more: num
 
 export interface MoveRewriteRow { at: number; bus: number | null; kind: 'long' | 'bank'; was: number; now: number }
 
+export interface ExtensionBlockRow {
+    start: number; end: number; size: number; bus: number | null;
+    fromCell: number; toCell: number;
+    kind: ContentKind; label: string;
+    compression: CompressionKind; compressionLabel: string | null;
+    confidence: 'high' | 'medium' | 'low'; detail: string;
+    pointersToStart: number; pointersInside: number;
+    suspicious: boolean; suspiciousReason: string | null;
+}
+
+export interface PointerRow {
+    at: number; target: number; op: PointerOp; label: string;
+    broken: boolean; trimmed: boolean; toBlockStart: boolean;
+    from: number; to: number;
+}
+
 export interface PatchRow {
     id: string; name: string; path: string | null; format: PatchFormat; fileSize: number; enabled: boolean; color: number;
     error?: string;
@@ -58,6 +75,13 @@ export interface PatchRow {
     moves: Array<{ from: number; to: number; span: number; rewrites: number; rewriteList: MoveRewriteRow[]; warnings: string[] }>;
     /** What it changes, by kind (Strings, Maps, …, Extension), largest first. */
     touches: Touch[];
+    /** Plain-English summary of what this patch is about (Normal mode). */
+    summary: string;
+    /** Segmented extension blocks with classification, compression, and pointer suspiciousness. */
+    blocks: ExtensionBlockRow[];
+    suspiciousBlocks: number;
+    /** Rich pointers/hooks into extension memory (including trimmed 4-byte hooks and game pointers). */
+    pointers: PointerRow[];
     /** Its jumps into extension memory, with the cells they start and land in. */
     hooks: Array<Hook & { from: number; to: number }>;
 }
@@ -166,7 +190,7 @@ export function patcherView(clean: Uint8Array | null, romName: string, entries: 
     const row = (e: PatchEntry): PatchRow => ({
         id: e.id, name: e.name, path: e.path, format: e.format, fileSize: e.fileSize, enabled: e.enabled, color: e.color, error: e.error,
         removedFill: e.applied?.removedFill ?? 0,
-        bytes: 0, clashes: 0, extClashes: 0, runs: [], moves: [], touches: [], hooks: [],
+        bytes: 0, clashes: 0, extClashes: 0, runs: [], moves: [], touches: [], summary: '', blocks: [], suspiciousBlocks: 0, pointers: [], hooks: [],
     });
     const out = entries.map(row);
     if (!clean) {
@@ -216,6 +240,7 @@ export function patcherView(clean: Uint8Array | null, romName: string, entries: 
         if (open >= 0) r.runs.push([open, last]);
         r.touches = touches(own, clean.length, index);
         r.hooks = findHooks(p.image, own, clean.length, map, filled).map((h) => ({ ...h, from: cellOf(h.at), to: cellOf(h.target) }));
+        fillAnalysis(r, clean, p.image, own, map, bankBytes, cellBytes, filled, index);
     });
     // Keep standalone summaries for disabled patches so toggling never collapses card height.
     entries.forEach((e, idx) => {
@@ -227,7 +252,9 @@ export function patcherView(clean: Uint8Array | null, romName: string, entries: 
         for (let i = 0; i < offOwn.length; i++) if (offOwn[i]) bytes++;
         r.bytes = bytes;
         r.touches = touches(offOwn, clean.length, index);
-        r.hooks = findHooks(e.applied.image, offOwn, clean.length, map, (i) => offOwn[i] > 0).map((h) => ({ ...h, from: cellOf(h.at), to: cellOf(h.target) }));
+        const offFilled = (i: number) => i < offOwn.length && offOwn[i] > 0;
+        r.hooks = findHooks(e.applied.image, offOwn, clean.length, map, offFilled).map((h) => ({ ...h, from: cellOf(h.at), to: cellOf(h.target) }));
+        fillAnalysis(r, clean, e.applied.image, offOwn, map, bankBytes, cellBytes, offFilled, index);
     });
     for (const m of moves) {
         rowOf(m.patch).moves.push({
@@ -289,6 +316,49 @@ export function patcherView(clean: Uint8Array | null, romName: string, entries: 
         counts: { conflict: count('conflict'), revert: count('revert'), same: count('same'), extConflicts, gameConflicts, listed: listed.length,
             total: report.collisions.filter((c) => c.kind !== 'checksum').length },
     };
+}
+
+/** Compute extension blocks, rich pointers (including trimmed hooks), hunk kinds, and plain-English summary for one patch. */
+function fillAnalysis(
+    r: PatchRow, clean: Uint8Array, image: Uint8Array, own: Uint8Array,
+    map: MapKind | null, bankBytes: number, cellBytes: number,
+    filled: (i: number) => boolean, index: RegionIndex | null,
+): void {
+    const cellOf = (i: number) => (i / cellBytes) | 0;
+    const rawBlocks = segmentExtensionBlocks(own, clean.length, bankBytes);
+    const ptrs = findExtensionPointers(clean, image, own, map, rawBlocks, filled, index);
+    r.pointers = ptrs.map((p) => ({ at: p.at, target: p.target, op: p.op, label: p.label, broken: p.broken, trimmed: p.trimmed, toBlockStart: p.toBlockStart, from: cellOf(p.at), to: cellOf(p.target) }));
+    r.blocks = rawBlocks.map((b) => {
+        const incoming = ptrs.filter((p) => p.target >= b.start && p.target < b.end);
+        const toStart = incoming.filter((p) => p.target === b.start).length;
+        const inside = incoming.length - toStart;
+        const cls = classifyExtensionBlock(clean, image, b.start, b.end, map, incoming, index);
+        const suspicious = toStart === 0;
+        const suspiciousReason = suspicious
+            ? (inside > 0 ? `Only ${inside} pointer${inside === 1 ? '' : 's'} into interior, none to start` : 'No pointer found to block start')
+            : null;
+        return {
+            start: b.start, end: b.end, size: b.end - b.start, bus: busOf(b.start, map),
+            fromCell: cellOf(b.start), toCell: cellOf(b.end - 1),
+            kind: cls.kind, label: cls.label, compression: cls.compression, compressionLabel: cls.compressionLabel,
+            confidence: cls.confidence, detail: cls.detail,
+            pointersToStart: toStart, pointersInside: inside, suspicious, suspiciousReason,
+        };
+    });
+    r.suspiciousBlocks = r.blocks.filter((b) => b.suspicious).length;
+
+    const hunkKinds = new Map<ContentKind, number>();
+    let runs = 0;
+    const lim = Math.min(clean.length, own.length);
+    for (let i = 0; i < lim && runs < 64; i++) {
+        if (!own[i]) continue;
+        const s = i;
+        while (i < lim && own[i]) i++;
+        const ins = analyzeGameHunk(clean, image, s, i - s, map, index);
+        hunkKinds.set(ins.kind, (hunkKinds.get(ins.kind) ?? 0) + 1);
+        runs++;
+    }
+    r.summary = summarizePatchIntent(r.touches, r.blocks, r.pointers.length, hunkKinds);
 }
 
 /** The ROM the Export button builds: the enabled patches merged in list order, the checksum fixed when asked. */

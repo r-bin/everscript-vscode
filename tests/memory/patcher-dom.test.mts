@@ -88,7 +88,12 @@ async function run(): Promise<void> {
         detail: (o: number) => `String #${(o - 0x10000) >> 4}`,
     }, clean.length);
     const s = new PatcherSession(clean);
-    s.add('alpha.ips', ips([[0x12000, 6], [0x02000, 4, [0x22, 0x00, 0x00, 0xe0]], [0x200000, 0x400]], 0x1000, 0x33), '/p/alpha.ips');
+    const aImg = new Uint8Array(clean.length + 0x1000); aImg.set(clean);
+    for (let k = 0; k < 6; k++) aImg[0x12000 + k] = (clean[0x12000 + k] ^ 0x33) & 0xff;
+    aImg.set([0x22, 0x00, 0x00, 0xe0], 0x02000);
+    aImg.set([0xa9, 0x01, 0x6b], 0x200000); // referenced ASM block
+    aImg.set([0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x54, 0x65, 0x73, 0x74, 0x00], 0x200200); // unreferenced ASCII block (suspicious)
+    s.add('alpha.ips', ipsDiff(clean, aImg), '/p/alpha.ips');
     s.add('beta.ips', ips([[0x12002, 4], [0x15000, 2], [0x200100, 0x400]], 0x2000, 0x55), '/p/beta.ips');
     s.add('gamma.ips', ips([[0x18000, 8]], 0, 0x77), '/p/gamma.ips');
     const view = patcherView(clean, 'test.sfc', s.entries, s.options, idx, s.soloId);
@@ -158,26 +163,47 @@ async function run(): Promise<void> {
         await sendView(view);
         assert.deepStrictEqual(await switchTops(), baseTops, 'unsoloing causes 0px vertical switch shift');
 
-        // Clicking a collision requests inspect and renders aligned Byte Diff Inspector
+        // Clicking a collision requests inspect: Normal mode hides raw hex grid and shows plain-English insight
         await page.click('[data-coll="0"]');
         const postedInspect = await page.evaluate(() => (window as any).__posted.some((m: any) => m.command === 'inspect'));
         assert.strictEqual(postedInspect, true, 'collision click posts inspect');
         await page.evaluate(({ i, at }: any) => window.dispatchEvent(new MessageEvent('message', { data: { command: 'inspected', inspection: i, focusAt: at } })), { i: insp, at: view.collisions[0].at });
+        const normalState = await page.evaluate(() => ({
+            expertPressed: document.getElementById('pt-expert')!.getAttribute('aria-pressed'),
+            open: !document.getElementById('pt-inspector')!.hidden,
+            hasInsight: !!document.querySelector('.pt-insight'),
+            hasDiffGrid: !!document.querySelector('.pt-diff-grid'),
+            hooksBtnHidden: getComputedStyle(document.getElementById('pt-dock-hooks')!).display === 'none',
+            hasUnrefBadge: (document.getElementById('pt-patches')!.textContent ?? '').includes('unref'),
+        }));
+        assert.strictEqual(normalState.expertPressed, 'false', 'Expert mode defaults OFF');
+        assert.strictEqual(normalState.open, true);
+        assert.strictEqual(normalState.hasInsight, true, 'Normal mode renders plain-English insight card');
+        assert.strictEqual(normalState.hasDiffGrid, false, 'Normal mode hides raw hex byte grid');
+        assert.strictEqual(normalState.hooksBtnHidden, true, 'Hooks dock button hidden in Normal mode');
+        assert.strictEqual(normalState.hasUnrefBadge, true, 'suspicious unreferenced block tag shown on card');
+
+        // Toggle Expert mode ON -> 0px switch jump, hex grid aligned, Hooks dock button visible
+        const beforeExpertTops = await switchTops();
+        await page.click('#pt-expert');
+        assert.deepStrictEqual(await switchTops(), beforeExpertTops, 'toggling Expert mode causes 0px vertical switch shift');
         const diffState = await page.evaluate(() => {
             const cols = [...document.querySelectorAll('.pt-diff-row .pt-diff-bytes')].slice(1, 3).map((el) => Math.round(el.getBoundingClientRect().left));
             return {
-                open: !document.getElementById('pt-inspector')!.hidden,
+                expertPressed: document.getElementById('pt-expert')!.getAttribute('aria-pressed'),
                 hasDiffRow: document.querySelectorAll('.pt-diff-row').length >= 3,
                 hasWinTag: !!document.querySelector('.pt-tag.is-win'),
                 colsAligned: cols.length === 2 && cols[0] === cols[1],
+                hooksBtnVisible: getComputedStyle(document.getElementById('pt-dock-hooks')!).display !== 'none',
             };
         });
-        assert.strictEqual(diffState.open, true);
-        assert.strictEqual(diffState.hasDiffRow, true, 'clean + patch diff rows rendered');
+        assert.strictEqual(diffState.expertPressed, 'true', 'Expert mode toggled ON');
+        assert.strictEqual(diffState.hasDiffRow, true, 'clean + patch diff rows rendered in Expert mode');
         assert.strictEqual(diffState.hasWinTag, true, 'winner badge rendered on conflict');
         assert.strictEqual(diffState.colsAligned, true, 'byte diff columns align across Clean ROM and patch rows');
+        assert.strictEqual(diffState.hooksBtnVisible, true, 'Hooks dock button visible in Expert mode');
 
-        // Clicking a patch card opens Patch Detail Inspector; Escape closes it
+        // Clicking a patch card opens Patch Detail Inspector (Expert mode shows Extension blocks & Pointers); Escape closes it
         await page.click('.pt-patch[data-index="0"]');
         const patchInsp = await page.evaluate(() => ({
             open: !document.getElementById('pt-inspector')!.hidden,
@@ -185,7 +211,8 @@ async function run(): Promise<void> {
         }));
         assert.strictEqual(patchInsp.open, true);
         assert.match(patchInsp.text, /Regions touched/);
-        assert.match(patchInsp.text, /Extension hooks/);
+        assert.match(patchInsp.text, /Extension blocks/);
+        assert.match(patchInsp.text, /Pointers & hooks/);
         await page.keyboard.press('Escape');
         assert.strictEqual(await page.evaluate(() => document.getElementById('pt-inspector')!.hidden), true, 'Escape closes inspector');
 

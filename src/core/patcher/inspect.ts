@@ -5,11 +5,13 @@
 import { readHeader } from '../../platform/roms/header';
 import { bankSizeOf, busOf, ownership } from '../../platform/patches';
 import { EXTENSION } from './annotate';
-import type { RegionIndex } from './annotate';
+import type { HunkInsight, RegionIndex } from './annotate';
 import { CELLS_PER_ROW } from './cells';
-import { findHooks } from './hooks';
+import { analyzeGameHunk, classifyExtensionBlock, segmentExtensionBlocks } from './classify';
+import { findExtensionPointers } from './hooks';
+import type { PointerOp } from './hooks';
 import { effectivePatches } from './model';
-import type { PatchEntry, PatcherOptions } from './model';
+import type { ExtensionBlockRow, PatchEntry, PatcherOptions } from './model';
 
 const MAX_RUNS = 40;
 const MAX_RUN_BYTES = 64;
@@ -32,6 +34,7 @@ export interface InspectedRun {
     isExt: boolean;
     clean: number[];
     truncated: boolean;
+    insight: HunkInsight | null;
     patches: InspectedPatchByte[];
 }
 
@@ -40,7 +43,8 @@ export interface InspectedHook {
     patchId: string;
     patchName: string;
     color: number;
-    op: 'JSL' | 'JML';
+    op: PointerOp;
+    label: string;
     at: number;
     atBus: number | null;
     target: number;
@@ -48,6 +52,7 @@ export interface InspectedHook {
     fromCell: number;
     toCell: number;
     broken: boolean;
+    trimmed: boolean;
 }
 
 export interface CellInspection {
@@ -59,6 +64,7 @@ export interface CellInspection {
     regionKind: string;
     regionName: string;
     runs: InspectedRun[];
+    blocks: ExtensionBlockRow[];
     hooks: InspectedHook[];
     checksum: { at: number; bus: number | null; fixed: boolean } | null;
 }
@@ -136,6 +142,7 @@ export function inspectCell(
                 isExt: i >= clean.length,
                 clean: [],
                 truncated: false,
+                insight: null,
                 patches: who.map((k) => ({
                     id: on[k].id,
                     name: on[k].name,
@@ -163,28 +170,61 @@ export function inspectCell(
 
     const filled = (i: number) => owns.some((o) => o[i] > 0);
     const hooks: InspectedHook[] = [];
+    const blocks: ExtensionBlockRow[] = [];
+    const blockByRange: Array<{ start: number; end: number; row: ExtensionBlockRow }> = [];
+
     patches.forEach((p, k) => {
-        const found = findHooks(p.image, owns[k], clean.length, map, filled);
-        for (const h of found) {
+        const rawBlocks = segmentExtensionBlocks(owns[k], clean.length, bankBytes);
+        const ptrs = findExtensionPointers(clean, p.image, owns[k], map, rawBlocks, filled, index);
+        for (const h of ptrs) {
             const fromCell = cellOf(h.at);
             const toCell = cellOf(h.target);
             if (fromCell !== cell && toCell !== cell) continue;
             hooks.push({
                 direction: fromCell === cell ? 'out' : 'in',
-                patchId: on[k].id,
-                patchName: on[k].name,
-                color: on[k].color,
-                op: h.op,
-                at: h.at,
-                atBus: busOf(h.at, map),
-                target: h.target,
-                targetBus: busOf(h.target, map),
-                fromCell,
-                toCell,
-                broken: h.broken,
+                patchId: on[k].id, patchName: on[k].name, color: on[k].color,
+                op: h.op, label: h.label,
+                at: h.at, atBus: busOf(h.at, map),
+                target: h.target, targetBus: busOf(h.target, map),
+                fromCell, toCell, broken: h.broken, trimmed: h.trimmed,
             });
+        }
+        for (const b of rawBlocks) {
+            const incoming = ptrs.filter((pt) => pt.target >= b.start && pt.target < b.end);
+            const toStart = incoming.filter((pt) => pt.target === b.start).length;
+            const inside = incoming.length - toStart;
+            const cls = classifyExtensionBlock(clean, p.image, b.start, b.end, map, incoming, index);
+            const suspicious = toStart === 0;
+            const row: ExtensionBlockRow = {
+                start: b.start, end: b.end, size: b.end - b.start, bus: busOf(b.start, map),
+                fromCell: cellOf(b.start), toCell: cellOf(b.end - 1),
+                kind: cls.kind, label: cls.label, compression: cls.compression, compressionLabel: cls.compressionLabel,
+                confidence: cls.confidence, detail: cls.detail,
+                pointersToStart: toStart, pointersInside: inside, suspicious,
+                suspiciousReason: suspicious ? (inside > 0 ? `Only ${inside} pointer${inside === 1 ? '' : 's'} into interior, none to start` : 'No pointer found to block start') : null,
+            };
+            blockByRange.push({ start: b.start, end: b.end, row });
+            if (b.start <= to && b.end > from) blocks.push(row);
         }
     });
 
-    return { cell, from, to, bus: busOf(from, map), isExt, regionKind, regionName, runs, hooks, checksum };
+    for (const r of runs) {
+        if (r.kind === 'checksum') { r.insight = null; continue; }
+        if (r.isExt) {
+            const b = blockByRange.find((x) => r.at >= x.start && r.at < x.end)?.row;
+            r.insight = b ? {
+                kind: b.kind,
+                label: b.label,
+                compressionLabel: b.compressionLabel,
+                summary: `${b.detail}${b.suspicious ? ' · suspicious (no ptr to start)' : ` · ${b.pointersToStart} ptr${b.pointersToStart === 1 ? '' : 's'} to start`}`,
+            } : null;
+        } else {
+            const winnerName = r.patches[r.patches.length - 1]?.id;
+            const wk = on.findIndex((e) => e.id === winnerName);
+            const winnerImage = wk >= 0 ? patches[wk].image : clean;
+            r.insight = analyzeGameHunk(clean, winnerImage, r.at, r.length, map, index);
+        }
+    }
+
+    return { cell, from, to, bus: busOf(from, map), isExt, regionKind, regionName, runs, blocks, hooks, checksum };
 }

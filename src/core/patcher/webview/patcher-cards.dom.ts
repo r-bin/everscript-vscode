@@ -14,6 +14,8 @@ export function appShellHtml(): string {
   <button type="button" class="pt-btn" data-act="switchRom" title="Choose the clean ROM the patches are made for">Switch ROM…</button>
   <button type="button" class="pt-status-pill" id="pt-status" data-act="jumpFirstConflict" hidden></button>
   <span class="pt-spacer"></span>
+  <button type="button" class="pt-btn pt-toggle" id="pt-expert" aria-pressed="false" data-act="toggleExpert"
+    title="Show technical details: hex byte diffs, extension blocks, pointers, compression, and addresses">Expert</button>
   <button type="button" class="pt-btn pt-toggle" id="pt-autocorrect" aria-pressed="false" data-option="autocorrect"
     title="Move later patches' code past the game's end out of earlier patches' way, by whole banks">Autocorrect <span class="pt-btn-tag" id="pt-auto-tag" hidden></span></button>
   <button type="button" class="pt-btn pt-toggle" id="pt-checksum" aria-pressed="true" data-option="fixChecksum"
@@ -38,8 +40,8 @@ export function appShellHtml(): string {
       <div class="pt-scroll" id="pt-scroll"><canvas id="pt-canvas"></canvas></div>
       <div class="pt-dock" id="pt-dock" hidden>
         <button type="button" class="pt-dock-btn" id="pt-dock-regions" data-dock="regions" aria-pressed="false" title="Tint untouched clean ROM cells by region kind">Regions</button>
-        <span class="pt-dock-sep" aria-hidden="true"></span>
-        <button type="button" class="pt-dock-btn" id="pt-dock-hooks" data-dock="hooks" title="Cycle JSL/JML hook arrows: Selected, All, Off">Hooks: Selected</button>
+        <span class="pt-dock-sep pt-expert-only" aria-hidden="true"></span>
+        <button type="button" class="pt-dock-btn pt-expert-only" id="pt-dock-hooks" data-dock="hooks" title="Cycle extension pointer &amp; hook arrows: Selected, All, Off">Hooks: Selected</button>
         <span class="pt-dock-sep" aria-hidden="true"></span>
         <div class="pt-dock-group">
           <button type="button" class="pt-dock-btn" data-dock="zoomOut" aria-label="Zoom out" title="Zoom out (-)">−</button>
@@ -83,7 +85,7 @@ export function appShellHtml(): string {
 <div class="pt-toasts" id="pt-toasts"></div>`;
 }
 
-export function patchRowHtml(p: PatchRow, i: number, isSolo: boolean, isSelected: boolean): string {
+export function patchRowHtml(p: PatchRow, i: number, isSolo: boolean, isSelected: boolean, expertMode = false): string {
     const state = p.error ? `<span class="pt-badge is-err" title="${esc(p.error)}">Not applied</span>`
         : !p.enabled ? '<span class="pt-badge">Off</span>'
         : p.clashes ? `<span class="pt-badge is-err">${plural(p.clashes, 'byte')} clash</span>`
@@ -93,16 +95,21 @@ export function patchRowHtml(p: PatchRow, i: number, isSolo: boolean, isSelected
         return `<span class="pt-touch" title="${esc(`${t.kind}: ${t.bytes} bytes${items}`)}"><b>${esc(t.kind)}</b> ${fmtSize(t.bytes)}</span>`;
     });
     if (p.touches.length > 4) touchParts.push(`<span class="pt-dim">+${p.touches.length - 4} more</span>`);
-    const broken = p.hooks.filter((h) => h.broken).length;
-    if (p.hooks.length) touchParts.push(`<span class="pt-touch${broken ? ' is-err' : ''}" title="JSL/JML hooks into extension memory"><b>${plural(p.hooks.length, 'hook')}</b>${broken ? ` · ${broken} empty` : ''}</span>`);
-    const summaryTitle = p.error ? p.error : p.touches.map((t) => `${t.kind} ${fmtSize(t.bytes)}`).concat(p.hooks.length ? [plural(p.hooks.length, 'hook')] : []).join(' · ');
+    const ptrCount = p.pointers.length || p.hooks.length;
+    const broken = p.pointers.length ? p.pointers.filter((h) => h.broken).length : p.hooks.filter((h) => h.broken).length;
+    if (ptrCount) touchParts.push(`<span class="pt-touch${broken ? ' is-err' : ''}" title="Pointers &amp; hooks into extension memory"><b>${plural(ptrCount, 'ptr')}</b>${broken ? ` · ${broken} empty` : ''}</span>`);
+    const blkKinds = [...new Set(p.blocks.map((b) => b.compressionLabel ? `${b.label} (${b.compressionLabel})` : b.label))];
+    const expertText = p.touches.map((t) => `${t.kind} ${fmtSize(t.bytes)}`).concat(blkKinds, ptrCount ? [plural(ptrCount, 'ptr')] : []).join(' · ');
     const summaryHtml = p.error
         ? `<div class="pt-p-summary is-err" title="${esc(p.error)}">${esc(p.error)}</div>`
-        : `<div class="pt-p-summary" title="${esc(summaryTitle)}">${touchParts.length ? touchParts.join('') : '<span class="pt-dim">No byte changes</span>'}</div>`;
-    const fillTag = p.removedFill >= 256 ? `<span class="pt-tag" title="${esc(`Fill removed: ${fmtSize(p.removedFill)} of trailing $00 growth fill`)}">Fill −${fmtSize(p.removedFill)}</span>` : '';
+        : expertMode
+            ? `<div class="pt-p-summary" title="${esc(expertText)}">${touchParts.length ? touchParts.join('') : '<span class="pt-dim">No byte changes</span>'}</div>`
+            : `<div class="pt-p-summary" title="${esc(p.summary || 'No byte changes')}"><span>${esc(p.summary || 'No byte changes')}</span></div>`;
+    const fillTag = p.removedFill >= 256 ? `<span class="pt-tag pt-expert-only" title="${esc(`Fill removed: ${fmtSize(p.removedFill)} of trailing $00 growth fill`)}">Fill −${fmtSize(p.removedFill)}</span>` : '';
     const warnCount = p.moves.reduce((n, m) => n + m.warnings.length, 0);
     const moveTitle = p.moves.map((m) => `Moved ${hex(m.from)} → ${hex(m.to)}${m.warnings.length ? ` · ${m.warnings.length} to check` : ''}`).join('\n');
     const moveTag = p.moves.length ? `<span class="pt-tag is-ext" title="${esc(moveTitle)}">Moved${warnCount ? ' ⚠' : ''}</span>` : '';
+    const unrefTag = p.suspiciousBlocks > 0 ? `<span class="pt-tag is-warn" title="${esc(`${plural(p.suspiciousBlocks, 'extension block')} with no pointer to its start — suspicious`)}">⚠ ${p.suspiciousBlocks} unref</span>` : '';
     const sel = isSelected ? ' is-sel' : '';
     return `<li class="pt-patch pt-c${p.color % PALETTE_SIZE}${p.enabled ? '' : ' is-off'}${p.error ? ' is-err' : ''}${sel}" draggable="true" tabindex="0" data-id="${p.id}" data-index="${i}">
   <div class="pt-p-top">
@@ -117,7 +124,7 @@ export function patchRowHtml(p: PatchRow, i: number, isSolo: boolean, isSelected
       <button type="button" class="pt-icon-btn" data-remove="${p.id}" aria-label="Remove ${esc(p.name)}" title="Remove from list">${ptIcon('close')}</button>
     </span>
   </div>
-  <div class="pt-p-meta"><span>${FORMAT[p.format]} · ${fmtSize(p.fileSize)}</span>${moveTag}${fillTag}<span class="pt-spacer"></span>${state}</div>
+  <div class="pt-p-meta"><span>${FORMAT[p.format]} · ${fmtSize(p.fileSize)}</span>${moveTag}${unrefTag}${fillTag}<span class="pt-spacer"></span>${state}</div>
   ${summaryHtml}
 </li>`;
 }
@@ -127,7 +134,7 @@ export function collisionRowHtml(c: CollisionRow, idx: number, isSelected: boole
     const kindLabel = c.kind === 'same' ? 'Shared' : c.kind === 'revert' ? 'Revert' : 'Conflict';
     const chips = c.patches.map((p) => `<span class="pt-coll-patch"><i class="pt-dot pt-c${p.color % PALETTE_SIZE}"></i><span>#${p.order} ${esc(p.name)}</span></span>`).join('');
     return `<li class="pt-coll is-${c.kind}${isSelected ? ' is-sel' : ''}" tabindex="0" data-coll="${idx}">
-  <div class="pt-coll-top"><span class="pt-badge ${badgeCls}">${kindLabel}</span><span class="pt-mono">${hex(c.at)}${c.bus !== null ? ` <span class="pt-dim">${bus(c.bus)}</span>` : ''}</span><span class="pt-dim">${plural(c.length, 'byte')}</span><span class="pt-spacer"></span><span class="pt-tag${c.isExt ? ' is-ext' : ''}">${c.isExt ? 'Ext' : 'Game'}</span></div>
+  <div class="pt-coll-top"><span class="pt-badge ${badgeCls}">${kindLabel}</span><span class="pt-mono pt-expert-only">${hex(c.at)}${c.bus !== null ? ` <span class="pt-dim">${bus(c.bus)}</span>` : ''}</span><span class="pt-dim pt-expert-only">${plural(c.length, 'byte')}</span><span class="pt-spacer"></span><span class="pt-tag${c.isExt ? ' is-ext' : ''}">${c.isExt ? 'Ext' : 'Game'}</span></div>
   ${c.where ? `<div class="pt-coll-where">${esc(c.where)}</div>` : ''}
   <div class="pt-coll-patches">${chips}</div>
 </li>`;

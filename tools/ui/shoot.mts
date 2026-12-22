@@ -118,7 +118,7 @@ window.dispatchEvent(new MessageEvent('message', { data: { command: 'state', sta
 
 /** The Patcher page (src/core/patcher) with a view from its model: none (No ROM), or a synthetic 3 MB HiROM with
  *  regions, hooks, clashing patches (game + extension), one switched off and code past the end (no game bytes). */
-function buildPatcherHtml(theme: 'dark' | 'light', withRom: boolean, openInspector = false): string {
+function buildPatcherHtml(theme: 'dark' | 'light', withRom: boolean, mode: 'norom' | 'synthetic' | 'inspector' | 'expert' = 'synthetic'): string {
     const css = ['src/core/webview/ui/tokens.css', 'src/core/webview/ui/export-button.css', 'src/core/patcher/webview/patcher.css']
         .map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
     const js = readFileSync(join(ROOT, 'dist/webview/patcher.js'), 'utf8');
@@ -152,18 +152,25 @@ function buildPatcherHtml(theme: 'dark' | 'light', withRom: boolean, openInspect
             detail: (o: number, r: { kind: string }) => (r.kind === 'Strings' ? `String #${(o - 0x10000) >> 4}` : null),
         }, clean.length);
         const s = new PatcherSession(clean);
-        s.add('widescreen-hud.ips', ips([[0x12000, 12], [0x02000, 4, [0x22, 0x00, 0x00, 0xf0]], [0x300000, 0x2400]], 0x4000, 0x5a), '/patches/widescreen-hud.ips');
+        clean[0x02000] = 0x22; clean[0x02001] = 0x10; clean[0x02002] = 0x20; clean[0x02003] = 0xc0; // clean JSL for trimmed hook
+        const h1 = new Uint8Array(clean.length + 0x4000); h1.set(clean);
+        for (let k = 0; k < 12; k++) h1[0x12000 + k] = (clean[0x12000 + k] ^ 0x5a) & 0xff;
+        h1.set([0x00, 0x00, 0xf0], 0x02001); // trimmed hook targeting $300000 ($F0:0000)
+        h1.set([0xa9, 0x01, 0x6b], 0x300000); // linked ASM block
+        h1.set([0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x50, 0x61, 0x74, 0x63, 0x68, 0x00], 0x300200); // suspicious unreferenced ASCII block
+        s.add('widescreen-hud.ips', ipsDiff(clean, h1), '/patches/widescreen-hud.ips');
         s.add('faster-menus.bps.ips', ips([[0x12004, 6], [0x84000, 300], [0x300800, 0x800]], 0x1000, 0x3c), '/patches/faster-menus.ips');
         const off = s.add('debug-text.ips', ips([[0x1c0000, 3000]], 0, 0x77), '/patches/debug-text.ips').added;
         s.toggle(off.id, false);
         view = patcherView(clean, 'synthetic.sfc', s.entries, s.options, idx, s.soloId);
-        if (openInspector && view.collisions.length) {
+        if ((mode === 'inspector' || mode === 'expert') && view.collisions.length) {
             initInspection = inspectCell(clean, s.entries, s.options, view.collisions[0].first, idx);
         }
     } else view = patcherView(null, '', [], { autocorrect: false, fixChecksum: true });
     const cls = theme === 'dark' ? 'vscode-dark' : 'vscode-light';
+    const enableExpert = mode === 'expert' ? `document.getElementById('pt-expert')?.click();` : '';
     const postInsp = initInspection
-        ? `document.querySelector('[data-coll="0"]')?.click(); window.dispatchEvent(new MessageEvent('message', { data: { command: 'inspected', inspection: ${JSON.stringify(initInspection)}, focusAt: ${view.collisions[0].at} } }));`
+        ? `document.querySelector('[data-coll="0"]')?.click(); window.dispatchEvent(new MessageEvent('message', { data: { command: 'inspected', inspection: ${JSON.stringify(initInspection)}, focusAt: ${view.collisions[0].at} } })); ${enableExpert}`
         : '';
     return `<!doctype html><html><head><meta charset="utf-8"><style>${VS_THEMES[theme]}\n${css}</style></head>
 <body class="${cls}"><main id="app" class="pt-app"></main>
@@ -242,10 +249,10 @@ async function main(): Promise<void> {
                 await page.screenshot({ path: join(outDir, `roms-${theme}-norom.png`) });
                 await page.close();
             }
-            for (const mode of wantPatcher ? ['norom', 'synthetic', 'inspector'] as const : []) {
+            for (const mode of wantPatcher ? ['norom', 'synthetic', 'inspector', 'expert'] as const : []) {
                 const page = await ctx.newPage();
                 page.on('pageerror', (err: Error) => errors.push(`[${theme}/patcher] ${err.message}`));
-                await page.setContent(buildPatcherHtml(theme, mode !== 'norom', mode === 'inspector'), { waitUntil: 'load' });
+                await page.setContent(buildPatcherHtml(theme, mode !== 'norom', mode), { waitUntil: 'load' });
                 await page.waitForTimeout(150);
                 await page.screenshot({ path: join(outDir, `patcher-${theme}-${mode}.png`) });
                 await page.close();

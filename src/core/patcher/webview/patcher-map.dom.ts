@@ -36,6 +36,7 @@ export class RomMap {
     private cellW = 4;
     private zoom = 1;
     private showRegions = false;
+    private expertMode = false;
     private hooksMode: HooksMode = 'selected';
     private linked: PatchRow | null = null;
     private pinned: PatchRow | null = null;
@@ -84,6 +85,7 @@ export class RomMap {
     }
 
     setShowRegions(on: boolean): void { this.showRegions = on; this.draw(); }
+    setExpertMode(on: boolean): void { this.expertMode = on; this.draw(); }
     setHooksMode(mode: HooksMode): void { this.hooksMode = mode; this.draw(); }
     setHoveredCell(cell: number | null): void {
         if (this.hoveredCell === cell) return;
@@ -247,14 +249,17 @@ export class RomMap {
         if (focusPatch) {
             this.outline(focusPatch.runs, c.link, 1.5, 1);
         }
-        if (this.hooksMode === 'all') {
-            for (const p of v.patches) {
-                if (!p.enabled) continue;
-                const dim = focusPatch && focusPatch.id !== p.id ? 0.2 : 0.85;
-                for (const hk of p.hooks) this.arrow(hk.from, hk.to, hk.broken ? c.err : c.patch[p.color % PALETTE_SIZE], hk.broken, dim);
+        if (this.expertMode) {
+            for (const p of v.patches) if (p.enabled) for (const b of p.blocks) if (b.suspicious) this.outline([[b.fromCell, b.toCell]], c.warn, 1.5, 0.9, true);
+            if (this.hooksMode === 'all') {
+                for (const p of v.patches) {
+                    if (!p.enabled) continue;
+                    const dim = focusPatch && focusPatch.id !== p.id ? 0.2 : 0.85;
+                    for (const hk of (p.pointers.length ? p.pointers : p.hooks)) this.arrow(hk.from, hk.to, hk.broken ? c.err : c.patch[p.color % PALETTE_SIZE], hk.broken, dim);
+                }
+            } else if (this.hooksMode === 'selected' && focusPatch) {
+                for (const hk of (focusPatch.pointers.length ? focusPatch.pointers : focusPatch.hooks)) this.arrow(hk.from, hk.to, hk.broken ? c.err : c.patch[focusPatch.color % PALETTE_SIZE], hk.broken, 1);
             }
-        } else if (this.hooksMode === 'selected' && focusPatch) {
-            for (const hk of focusPatch.hooks) this.arrow(hk.from, hk.to, hk.broken ? c.err : c.patch[focusPatch.color % PALETTE_SIZE], hk.broken, 1);
         }
         if (this.flash) {
             this.outline([this.flash], c.bg, 3.5, 0.9);
@@ -359,12 +364,13 @@ export class RomMap {
         ctx.restore();
     }
 
-    private outline(runs: Array<[number, number]>, color: string, w: number, alpha: number): void {
+    private outline(runs: Array<[number, number]>, color: string, w: number, alpha: number, dashed = false): void {
         const ctx = this.ctx;
         ctx.save();
         ctx.strokeStyle = color;
         ctx.lineWidth = w;
         ctx.globalAlpha = alpha;
+        if (dashed) ctx.setLineDash([4, 3]);
         for (const [a, b] of runs) {
             for (let row = (a / CELLS_PER_ROW) | 0; row <= ((b / CELLS_PER_ROW) | 0); row++) {
                 const c0 = Math.max(a, row * CELLS_PER_ROW) % CELLS_PER_ROW;

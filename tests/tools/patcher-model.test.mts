@@ -187,4 +187,87 @@ assert.strictEqual(v.rom, null);
 assert.ok(v.blocked);
 assert.deepStrictEqual(s.remembered(), [], 'dropped bytes without a path are not remembered');
 
+// Extension block segmentation, suspiciousness, trimmed hooks, and content/compression classifiers.
+const { analyzeGameHunk, classifyExtensionBlock } = require('../../dist/core/patcher/classify') as typeof import('../../src/core/patcher/classify.ts');
+const { findEvermorePointers, classifyEvermoreBlock } = require('../../dist/games/evermore/rom/patch-detect') as typeof import('../../src/games/evermore/rom/patch-detect.ts');
+
+// Clean ROM has opcode $22 (JSL) at $002000; patch writes ONLY the 3 operand bytes ($00,$00,$D8) -> trimmed hook!
+const cleanHook = new Uint8Array(clean);
+cleanHook[0x2000] = 0x22; cleanHook[0x2001] = 0x10; cleanHook[0x2002] = 0x20; cleanHook[0x2003] = 0xc0;
+const trimSess = new PatcherSession(cleanHook);
+const trimTarget = new Uint8Array(cleanHook.length + 0x200);
+trimTarget.set(cleanHook);
+trimTarget.set([0x00, 0x00, 0xd8], 0x2001); // trimmed: opcode $22 came from clean ROM!
+trimTarget.set([0xa9, 0x01, 0x6b], 0x180000); // linked ASM block at $180000 ($D8:0000)
+trimTarget.set([0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x00], 0x180100); // unreferenced ASCII block!
+trimSess.add('trimmed.ips', ipsDiff(cleanHook, trimTarget), null);
+const trimView = patcherView(cleanHook, 'trim.sfc', trimSess.entries, trimSess.options);
+const trimRow = trimView.patches[0];
+assert.ok(trimRow.pointers.some((p) => p.op === 'JSL' && p.trimmed && p.target === 0x180000 && p.toBlockStart), 'trimmed 4-byte JSL recovered from soft-patched image');
+const asmBlk = trimRow.blocks.find((b) => b.start === 0x180000)!;
+const strBlk = trimRow.blocks.find((b) => b.start === 0x180100)!;
+assert.strictEqual(asmBlk.suspicious, false, 'block with trimmed pointer to start is NOT suspicious');
+assert.strictEqual(asmBlk.kind, 'asm', 'linked ASM block classified as 65c816 ASM');
+assert.strictEqual(strBlk.suspicious, true, 'unreferenced block IS suspicious');
+assert.strictEqual(strBlk.kind, 'strings', 'ASCII extension block classified as strings');
+assert.strictEqual(trimRow.suspiciousBlocks, 1);
+
+// Pointer only into interior of a block -> STILL suspicious.
+const midTarget = new Uint8Array(cleanHook.length + 0x100);
+midTarget.set(cleanHook);
+midTarget.set([0x04, 0x00, 0xd8], 0x2001); // points to $180004 (interior!)
+midTarget.set([0xea, 0xea, 0xea, 0xea, 0xa9, 0x01, 0x6b], 0x180000);
+const midSess = new PatcherSession(cleanHook);
+midSess.add('mid.ips', ipsDiff(cleanHook, midTarget), null);
+const midRow = patcherView(cleanHook, 'mid.sfc', midSess.entries, midSess.options).patches[0];
+assert.strictEqual(midRow.blocks[0].suspicious, true, 'pointer only into interior leaves block suspicious');
+assert.strictEqual(midRow.blocks[0].pointersInside, 1);
+assert.strictEqual(midRow.blocks[0].pointersToStart, 0);
+
+// Generic classifiers: 24-bit pointer table, high-entropy compressed block, numeric delta, and trimmed hook hunk insight.
+const ptrBuf = new Uint8Array(12);
+ptrBuf.set([0x00, 0x10, 0xc0, 0x10, 0x20, 0xc1, 0x20, 0x30, 0xc2, 0x30, 0x40, 0xc3]);
+const ptrImg = new Uint8Array(clean.length + 12); ptrImg.set(clean); ptrImg.set(ptrBuf, clean.length);
+assert.strictEqual(classifyExtensionBlock(clean, ptrImg, clean.length, ptrImg.length, 'hirom', [], null).kind, 'pointers', '24-bit pointer table detected');
+
+const randImg = new Uint8Array(clean.length + 256); randImg.set(clean);
+let seed = 1234567;
+for (let i = 0; i < 256; i++) { seed = (seed * 1103515245 + 12345) >>> 0; randImg[clean.length + i] = (seed >>> 16) & 0xff; }
+assert.strictEqual(classifyExtensionBlock(clean, randImg, clean.length, randImg.length, 'hirom', [], null).compression, 'compressed', 'high-entropy block flagged as compressed');
+
+const numImg = new Uint8Array(clean); numImg[0x5000] = 100; numImg[0x5001] = 0;
+const numClean = new Uint8Array(clean); numClean[0x5000] = 50; numClean[0x5001] = 0;
+const numIns = analyzeGameHunk(numClean, numImg, 0x5000, 2, 'hirom', null);
+assert.strictEqual(numIns.kind, 'numbers', 'unknown 2-byte edit reported as numeric delta');
+assert.match(numIns.summary, /50 → 100 \(\+50\)/);
+
+const hookIns = analyzeGameHunk(cleanHook, trimTarget, 0x2001, 3, 'hirom', null);
+assert.strictEqual(hookIns.kind, 'asm', 'trimmed JSL operand hunk recognized as asm');
+assert.match(hookIns.label, /Trimmed hook/);
+
+// Evermore pointer detector: enter-script table, inline 0x29 script call, string key table (compressed), and standalone LZSS block.
+const evClean = new Uint8Array(0x300000);
+evClean[0xffd5] = 0x31; evClean[0xffd7] = 0x0c;
+evClean[0x128000] = 0x00; evClean[0x128001] = 0x10; // global table at $129000
+const evImg = new Uint8Array(0x308200); evImg.set(evClean);
+const evOwn = new Uint8Array(evImg.length);
+// Packed pointer: bank $92 + $5E = $F0, upper half $8000 -> bus $F0:8000 -> file $308000
+const packed = (0x5e << 15);
+evImg.set([packed & 0xff, (packed >> 8) & 0xff, (packed >> 16) & 0xff], 0x12801b); evOwn[0x12801b] = 1;
+evImg.set([0x29, packed & 0xff, (packed >> 8) & 0xff, (packed >> 16) & 0xff], 0x129500); evOwn[0x129501] = 1;
+// Compressed string key at $11D000 pointing to file $300080 -> p = ((0x30<<15)|0x0080) | 0x800000
+const strVal = (0x30 << 15) | 0x0080 | 0x800000;
+evImg.set([strVal & 0xff, (strVal >> 8) & 0xff, (strVal >> 16) & 0xff], 0x11d000); evOwn[0x11d000] = 1;
+const evPtrs = findEvermorePointers(evClean, evImg, evOwn, [{ start: 0x308000, end: 0x308040 }, { start: 0x300080, end: 0x3000a0 }]);
+assert.ok(evPtrs.some((p) => p.op === 'SCRIPT' && p.at === 0x12801b && p.target === 0x308000 && p.trimmed), 'Evermore trimmed enter-script pointer recovered');
+assert.ok(evPtrs.some((p) => p.op === 'SCRIPT' && p.at === 0x129500 && p.target === 0x308000 && p.trimmed), 'Evermore trimmed 0x29 call pointer recovered');
+assert.ok(evPtrs.some((p) => p.op === 'STRING' && p.at === 0x11d000 && p.hintCompression === 'evermore-dict'), 'Evermore compressed string key recovered');
+
+// Standalone Evermore LZSS block (8 literal bytes of 0xAA: flag bits = 11111111 -> 12 bytes raw bits)
+const lzStart = 0x300100;
+const lzBytes = [0x0f, 0x00, 0x03, 0x08, 0x00, 0xd5, 0x6a, 0xb5, 0x5a, 0xad, 0x56, 0xab, 0x55, 0xaa, 0x00, 0x00, 0x00];
+evImg.set(lzBytes, lzStart);
+const lzCls = classifyEvermoreBlock(evClean, evImg, lzStart, lzStart + lzBytes.length, []);
+assert.strictEqual(lzCls?.compression, 'evermore-lzss', 'standalone Evermore LZSS block detected');
+
 console.log('patcher-model: ok');

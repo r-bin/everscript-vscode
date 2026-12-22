@@ -14,7 +14,7 @@ import {
 import { RomMap } from './patcher-map.dom';
 import type { HooksMode } from './patcher-map.dom';
 
-interface PersistedState { sideWidth?: number; showRegions?: boolean; hooksMode?: HooksMode; zoom?: number; collFilter?: CollFilter }
+interface PersistedState { sideWidth?: number; showRegions?: boolean; expertMode?: boolean; hooksMode?: HooksMode; zoom?: number; collFilter?: CollFilter }
 type CollFilter = 'all' | 'fix' | 'shared';
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState?(): PersistedState | null; setState?(s: PersistedState): void };
@@ -23,19 +23,12 @@ const post = (m: object) => vscode.postMessage(m);
 const ROW_TYPE = 'application/x-everscript-patch';
 const DEFAULT_SIDE = 380;
 
-const rawSaved = vscode.getState?.();
-const saved: PersistedState = rawSaved && typeof rawSaved === 'object' ? rawSaved : {};
-let sideWidth = typeof saved.sideWidth === 'number' ? saved.sideWidth : DEFAULT_SIDE;
-let showRegions = !!saved.showRegions;
-let hooksMode: HooksMode = saved.hooksMode ?? 'selected';
-let collFilter: CollFilter = saved.collFilter ?? 'all';
-let view: PatcherView | null = null;
-let busy = false;
-let selectedPatchId: string | null = null;
-let selectedCell: { cell: number; focusAt: number | null } | null = null;
-let lastInspection: CellInspection | null = null;
-let selectedCollIdx = -1;
-const saveState = () => vscode.setState?.({ sideWidth, showRegions, hooksMode, zoom: map.getZoom(), collFilter });
+const rawSaved = vscode.getState?.(), saved: PersistedState = rawSaved && typeof rawSaved === 'object' ? rawSaved : {};
+let sideWidth = typeof saved.sideWidth === 'number' ? saved.sideWidth : DEFAULT_SIDE, showRegions = !!saved.showRegions, expertMode = !!saved.expertMode;
+let hooksMode: HooksMode = saved.hooksMode ?? 'selected', collFilter: CollFilter = saved.collFilter ?? 'all';
+let view: PatcherView | null = null, busy = false, selectedPatchId: string | null = null, selectedCollIdx = -1;
+let selectedCell: { cell: number; focusAt: number | null } | null = null, lastInspection: CellInspection | null = null;
+const saveState = () => vscode.setState?.({ sideWidth, showRegions, expertMode, hooksMode, zoom: map.getZoom(), collFilter });
 
 const app = document.getElementById('app')!;
 app.innerHTML = appShellHtml();
@@ -43,8 +36,9 @@ app.innerHTML = appShellHtml();
 const $ = (id: string) => document.getElementById(id)!;
 const map = new RomMap($('pt-canvas') as HTMLCanvasElement, $('pt-scroll'), () => { updateDock(); saveState(); });
 if (typeof saved.zoom === 'number' && saved.zoom > 1) map.setZoom(saved.zoom);
-map.setShowRegions(showRegions);
-map.setHooksMode(hooksMode);
+map.setShowRegions(showRegions); map.setHooksMode(hooksMode);
+const syncExpert = () => { document.body.classList.toggle('pt-expert', expertMode); $('pt-expert').setAttribute('aria-pressed', String(expertMode)); map.setExpertMode(expertMode); };
+syncExpert();
 
 function applySideWidth(w: number): void {
     const maxW = Math.max(280, Math.min(560, window.innerWidth - 360));
@@ -69,13 +63,13 @@ function renderInspector(): void {
     if (!view) { box.hidden = true; return; }
     if (selectedCell && lastInspection && lastInspection.cell === selectedCell.cell) {
         box.hidden = false;
-        box.innerHTML = renderCellInspector(lastInspection, view, selectedCell.focusAt);
+        box.innerHTML = renderCellInspector(lastInspection, view, selectedCell.focusAt, expertMode);
         box.querySelector<HTMLElement>('.pt-run.is-focused')?.scrollIntoView({ block: 'nearest' });
     } else if (selectedPatchId) {
         const idx = view.patches.findIndex((p) => p.id === selectedPatchId);
         if (idx >= 0) {
             box.hidden = false;
-            box.innerHTML = renderPatchInspector(view.patches[idx], idx + 1, view.patches.length, view);
+            box.innerHTML = renderPatchInspector(view.patches[idx], idx + 1, view.patches.length, view, expertMode);
             return;
         }
         selectedPatchId = null;
@@ -120,7 +114,7 @@ function render(v: PatcherView): void {
     const side = document.querySelector<HTMLElement>('.pt-side');
     const prevScroll = side?.scrollTop ?? 0;
     const focusSel = patchFocusSelector();
-    $('pt-patches').innerHTML = v.patches.length ? v.patches.map((p, i) => patchRowHtml(p, i, v.soloId === p.id, selectedPatchId === p.id && !selectedCell)).join('')
+    $('pt-patches').innerHTML = v.patches.length ? v.patches.map((p, i) => patchRowHtml(p, i, v.soloId === p.id, selectedPatchId === p.id && !selectedCell, expertMode)).join('')
         : '<li class="pt-empty">No patches yet: drop files on this page, or use Add Patch…</li>';
     const on = v.patches.filter((p) => p.enabled && !p.error).length;
     const valid = v.patches.filter((p) => !p.error).length;
@@ -236,6 +230,7 @@ document.addEventListener('click', (e) => {
     if (el.dataset.coll) return selectCollision(+el.dataset.coll);
     if (el.dataset.act) {
         const act = el.dataset.act;
+        if (act === 'toggleExpert' || act === 'enableExpert') { expertMode = act === 'enableExpert' ? true : !expertMode; syncExpert(); saveState(); if (view) render(view); return; }
         if (act === 'toggleHelp') return toggleHelpPopover(el, view);
         if (act === 'closeInspector') return closeInspector();
         if (act === 'jumpFirstConflict') return stepConflict(1);
@@ -316,7 +311,8 @@ canvas.addEventListener('mousemove', (e) => {
     const what = state === CELL.conflict ? '<span class="pt-err">conflict</span>' : state === CELL.stale ? 'checksum (stale)' : state === CELL.checksum ? 'checksum (fixed)' : h.state & CELL.ext ? 'extension' : '';
     const reg = h.region ? `<span class="pt-region-pill">${esc(h.region.name || h.region.kind)}</span>` : '';
     const owners = h.owners.map((o) => `<span class="pt-coll-patch"><i class="pt-dot pt-c${o.color % PALETTE_SIZE}"></i>${esc(o.name)}</span>`).join('');
-    hud(`${reg}<span>${hex(h.from)}–${hex(h.to)}${h.bus !== null ? ` · ${bus(h.bus)}` : ''}</span>${owners}${what ? `<span>· ${what}</span>` : ''}`);
+    const addr = expertMode ? `<span>${hex(h.from)}–${hex(h.to)}${h.bus !== null ? ` · ${bus(h.bus)}` : ''}</span>` : '';
+    hud(`${reg}${addr}${owners}${what ? `<span>· ${what}</span>` : ''}`);
 });
 canvas.addEventListener('mouseleave', () => { map.setHoveredCell(null); hud(null); });
 canvas.addEventListener('click', (e) => {

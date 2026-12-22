@@ -44,18 +44,42 @@ function toAscii(bytes: number[]): string {
     return bytes.map((b) => (b >= 0x20 && b < 0x7f ? esc(String.fromCharCode(b)) : '.')).join('');
 }
 
-function renderRun(run: InspectedRun, view: PatcherView, isFocused: boolean): string {
+function renderRun(run: InspectedRun, view: PatcherView, isFocused: boolean, expertMode: boolean): string {
     const badgeCls = run.kind === 'conflict' || run.kind === 'revert' ? 'is-err' : run.kind === 'checksum' ? (view.checksum === 'fixed' ? 'is-ok' : 'is-warn') : run.kind === 'written' ? 'is-ok' : '';
     const label = run.kind === 'conflict' ? 'Conflict' : run.kind === 'revert' ? 'Revert' : run.kind === 'same' ? 'Shared' : run.kind === 'checksum' ? 'Checksum' : 'Written';
-    const cleanLen = run.clean.length;
     const isConflict = run.kind === 'conflict' || run.kind === 'revert';
+    const showAutocorrect = run.isExt && isConflict && !view.options.autocorrect;
+    const insight = run.insight;
+    const insightBar = insight ? `<div class="pt-insight">
+  <span class="pt-tag is-ext">${esc(insight.label)}</span>
+  ${insight.compressionLabel ? `<span class="pt-tag">${esc(insight.compressionLabel)}</span>` : ''}
+  <span class="pt-insight-text">${esc(insight.summary)}</span>
+</div>` : '';
+
+    const head = `<div class="pt-run-head">
+    <span class="pt-badge ${badgeCls}">${label}</span>
+    <span class="pt-mono pt-expert-only">${hex(run.at)}${run.bus !== null ? ` <span class="pt-dim">${bus(run.bus)}</span>` : ''}</span>
+    <span class="pt-dim pt-expert-only">${plural(run.length, 'byte')}${run.truncated ? ' (first 64 shown)' : ''}</span>
+    ${run.where ? `<span class="pt-region-pill">${esc(run.where)}</span>` : ''}
+    <span class="pt-spacer"></span>
+    ${!expertMode ? `<button type="button" class="pt-mini-btn" data-act="enableExpert" title="Switch to Expert mode to inspect raw hex bytes">Show hex</button>` : ''}
+    ${showAutocorrect ? `<button type="button" class="pt-mini-btn is-accent" data-option="autocorrect" data-force-on="1">Enable Autocorrect</button>` : ''}
+  </div>`;
+
+    if (!expertMode) {
+        const winners = run.patches.map((p, idx) => {
+            const win = isConflict && idx === run.patches.length - 1 ? '<span class="pt-tag is-win">wins</span>' : '';
+            return `<div class="pt-simple-row"><span class="pt-diff-lbl"><i class="pt-dot pt-c${p.color % PALETTE_SIZE}"></i><span class="pt-order">#${p.order}</span><span class="pt-diff-name" title="${esc(p.name)}">${esc(p.name)}</span>${win}</span><span class="pt-spacer"></span><span class="pt-diff-acts"><button type="button" class="pt-mini-btn" data-toggle-off="${p.id}">Off</button><button type="button" class="pt-mini-btn${view.soloId === p.id ? ' is-sel' : ''}" data-solo="${p.id}">Solo</button></span></div>`;
+        }).join('');
+        return `<section class="pt-run${isFocused ? ' is-focused' : ''}">${head}${insightBar}<div class="pt-simple-list">${winners}</div></section>`;
+    }
+
+    const cleanLen = run.clean.length;
     const byteCols = Math.max(cleanLen, ...run.patches.map((p) => p.bytes.length));
     const headHex = Array.from({ length: byteCols }, (_, i) => `<span class="pt-bcell pt-bidx">${hex2((run.at + i) & 0xff)}</span>`).join('');
-
     const cleanCells = cleanLen
         ? run.clean.map((b) => `<span class="pt-bcell">${hex2(b)}</span>`).join('') + (byteCols > cleanLen ? `<span class="pt-bcell pt-dim">--</span>`.repeat(byteCols - cleanLen) : '')
         : `<span class="pt-bcell pt-dim">--</span>`.repeat(byteCols);
-
     const patchRows = run.patches.map((p, idx) => {
         const isWinner = isConflict && idx === run.patches.length - 1;
         const cells = p.bytes.map((b, bi) => {
@@ -74,58 +98,52 @@ function renderRun(run: InspectedRun, view: PatcherView, isFocused: boolean): st
   <span class="pt-diff-acts"><button type="button" class="pt-mini-btn" data-toggle-off="${p.id}" title="Turn off ${esc(p.name)}">Off</button><button type="button" class="pt-mini-btn${view.soloId === p.id ? ' is-sel' : ''}" data-solo="${p.id}" title="Solo ${esc(p.name)}">Solo</button></span>
 </div>`;
     }).join('');
-
-    const showAutocorrect = run.isExt && isConflict && !view.options.autocorrect;
-    return `<section class="pt-run${isFocused ? ' is-focused' : ''}">
-  <div class="pt-run-head">
-    <span class="pt-badge ${badgeCls}">${label}</span>
-    <span class="pt-mono">${hex(run.at)}${run.bus !== null ? ` <span class="pt-dim">${bus(run.bus)}</span>` : ''}</span>
-    <span class="pt-dim">${plural(run.length, 'byte')}${run.truncated ? ' (first 64 shown)' : ''}</span>
-    ${run.where ? `<span class="pt-region-pill">${esc(run.where)}</span>` : ''}
-    <span class="pt-spacer"></span>
-    ${showAutocorrect ? `<button type="button" class="pt-mini-btn is-accent" data-option="autocorrect" data-force-on="1">Enable Autocorrect</button>` : ''}
-  </div>
-  <div class="pt-diff-scroll">
-    <div class="pt-diff-grid">
-      <div class="pt-diff-row is-head"><span class="pt-diff-lbl pt-dim">Source</span><span class="pt-diff-bytes">${headHex}</span><span class="pt-diff-ascii pt-dim">ASCII</span><span class="pt-diff-acts"></span></div>
-      <div class="pt-diff-row is-clean"><span class="pt-diff-lbl"><span class="pt-dim">Clean ROM</span></span><span class="pt-diff-bytes">${cleanCells}</span><span class="pt-diff-ascii pt-dim">${cleanLen ? toAscii(run.clean) : '(extension)'}</span><span class="pt-diff-acts"></span></div>
-      ${patchRows}
-    </div>
-  </div>
-</section>`;
+    return `<section class="pt-run${isFocused ? ' is-focused' : ''}">${head}${insightBar}
+  <div class="pt-diff-scroll"><div class="pt-diff-grid">
+    <div class="pt-diff-row is-head"><span class="pt-diff-lbl pt-dim">Source</span><span class="pt-diff-bytes">${headHex}</span><span class="pt-diff-ascii pt-dim">ASCII</span><span class="pt-diff-acts"></span></div>
+    <div class="pt-diff-row is-clean"><span class="pt-diff-lbl"><span class="pt-dim">Clean ROM</span></span><span class="pt-diff-bytes">${cleanCells}</span><span class="pt-diff-ascii pt-dim">${cleanLen ? toAscii(run.clean) : '(extension)'}</span><span class="pt-diff-acts"></span></div>
+    ${patchRows}
+  </div></div></section>`;
 }
 
-export function renderCellInspector(insp: CellInspection, view: PatcherView, focusAt?: number | null): string {
+export function renderCellInspector(insp: CellInspection, view: PatcherView, focusAt?: number | null, expertMode = false): string {
     const extConflict = insp.isExt && insp.runs.some((r) => r.kind === 'conflict' || r.kind === 'revert');
     const regText = insp.regionKind
         ? (insp.regionName && insp.regionName !== insp.regionKind ? `${insp.regionKind} · ${insp.regionName}` : insp.regionKind)
         : (insp.isExt ? 'Extension memory' : 'Code or unmapped');
     const runsHtml = insp.runs.length
-        ? insp.runs.map((r) => renderRun(r, view, focusAt !== null && focusAt !== undefined && focusAt >= r.at && focusAt < r.at + r.length)).join('')
-        : (!insp.hooks.length && !insp.checksum ? `<p class="pt-insp-empty">No enabled patch writes this ${fmtSize(insp.to - insp.from + 1)} cell. Clean region: <b>${esc(regText)}</b>.</p>` : '');
+        ? insp.runs.map((r) => renderRun(r, view, focusAt !== null && focusAt !== undefined && focusAt >= r.at && focusAt < r.at + r.length, expertMode)).join('')
+        : (!insp.hooks.length && !insp.checksum ? `<p class="pt-insp-empty">No enabled patch writes this cell. Clean region: <b>${esc(regText)}</b>.</p>` : '');
     const checksumHtml = insp.checksum
-        ? `<div class="pt-insp-note"><span class="pt-badge ${insp.checksum.fixed ? 'is-ok' : 'is-warn'}">${insp.checksum.fixed ? 'Checksum fixed' : 'Checksum stale'}</span> <span class="pt-mono">${hex(insp.checksum.at)}${insp.checksum.bus !== null ? ` · ${bus(insp.checksum.bus)}` : ''}</span> <span class="pt-dim">${insp.checksum.fixed ? 'Header checksum and complement will be recomputed on export.' : 'Turn on Fix Checksum to recompute before export.'}</span></div>`
+        ? `<div class="pt-insp-note"><span class="pt-badge ${insp.checksum.fixed ? 'is-ok' : 'is-warn'}">${insp.checksum.fixed ? 'Checksum fixed' : 'Checksum stale'}</span> <span class="pt-mono pt-expert-only">${hex(insp.checksum.at)}${insp.checksum.bus !== null ? ` · ${bus(insp.checksum.bus)}` : ''}</span> <span class="pt-dim">${insp.checksum.fixed ? 'Header checksum and complement will be recomputed on export.' : 'Turn on Fix Checksum to recompute before export.'}</span></div>`
         : '';
-    const hooksHtml = insp.hooks.length
-        ? `<div class="pt-insp-sec"><h3 class="pt-insp-h">Hooks touching this cell (${insp.hooks.length})</h3><ul class="pt-hook-list">${insp.hooks.map((h) => {
+    const blocksHtml = expertMode && insp.blocks.length
+        ? `<div class="pt-insp-sec"><h3 class="pt-insp-h">Extension blocks (${insp.blocks.length})</h3><ul class="pt-hook-list">${insp.blocks.map((b) => `<li class="pt-block-row${b.suspicious ? ' is-susp' : ''}"><span class="pt-mono">${hex(b.start)}–${hex(b.end - 1)}</span><span class="pt-tag is-ext">${esc(b.label)}</span>${b.compressionLabel ? `<span class="pt-tag">${esc(b.compressionLabel)}</span>` : ''}${b.suspicious ? `<span class="pt-badge is-warn">Suspicious</span>` : `<span class="pt-dim">${b.pointersToStart} ptr${b.pointersToStart === 1 ? '' : 's'} to start</span>`}</li>`).join('')}</ul></div>`
+        : '';
+    const hooksHtml = expertMode && insp.hooks.length
+        ? `<div class="pt-insp-sec"><h3 class="pt-insp-h">Pointers &amp; hooks (${insp.hooks.length})</h3><ul class="pt-hook-list">${insp.hooks.map((h) => {
             const jump = h.direction === 'out' ? h.toCell : h.fromCell;
             const arrow = h.direction === 'out' ? `→ ${bus(h.targetBus) || hex(h.target)}` : `← ${bus(h.atBus) || hex(h.at)}`;
-            return `<li><button type="button" class="pt-hook-btn" data-jump-cell="${jump}"><i class="pt-dot pt-c${h.color % PALETTE_SIZE}"></i><span class="pt-badge${h.broken ? ' is-err' : ''}">${h.direction === 'out' ? 'Out' : 'In'} · ${h.op}</span><span class="pt-mono">${arrow}</span><span class="pt-dim">${esc(h.patchName)}</span>${h.broken ? '<span class="pt-badge is-err">empty target</span>' : ''}</button></li>`;
+            return `<li><button type="button" class="pt-hook-btn" data-jump-cell="${jump}"><i class="pt-dot pt-c${h.color % PALETTE_SIZE}"></i><span class="pt-badge${h.broken ? ' is-err' : ''}">${h.direction === 'out' ? 'Out' : 'In'} · ${esc(h.label)}</span>${h.trimmed ? '<span class="pt-tag">trimmed</span>' : ''}<span class="pt-mono">${arrow}</span><span class="pt-dim">${esc(h.patchName)}</span>${h.broken ? '<span class="pt-badge is-err">empty target</span>' : ''}</button></li>`;
         }).join('')}</ul></div>`
         : '';
     return `<div class="pt-insp-head">
   <span class="pt-insp-title">Cell</span>
-  <span class="pt-mono"><b>${hex(insp.from)}–${hex(insp.to)}</b>${insp.bus !== null ? ` <span class="pt-dim">${bus(insp.bus)}</span>` : ''}</span>
+  <span class="pt-mono pt-expert-only"><b>${hex(insp.from)}–${hex(insp.to)}</b>${insp.bus !== null ? ` <span class="pt-dim">${bus(insp.bus)}</span>` : ''}</span>
   <span class="pt-region-pill${insp.isExt ? ' is-ext' : ''}">${esc(regText)}</span>
   <span class="pt-spacer"></span>
   ${extConflict && !view.options.autocorrect ? `<button type="button" class="pt-mini-btn is-accent" data-option="autocorrect" data-force-on="1">Autocorrect</button>` : ''}
   <button type="button" class="pt-icon-btn" data-act="closeInspector" aria-label="Close inspector" title="Close (Esc)">${ptIcon('close')}</button>
 </div>
-<div class="pt-insp-body">${checksumHtml}${runsHtml}${hooksHtml}</div>`;
+<div class="pt-insp-body">${checksumHtml}${blocksHtml}${runsHtml}${hooksHtml}</div>`;
 }
 
-export function renderPatchInspector(p: PatchRow, order: number, total: number, view: PatcherView): string {
+export function renderPatchInspector(p: PatchRow, order: number, total: number, view: PatcherView, expertMode = false): string {
     const isSolo = view.soloId === p.id;
+    const suspNote = p.suspiciousBlocks > 0
+        ? `<div class="pt-insp-note pt-susp-note"><span class="pt-badge is-warn">Suspicious</span> <span>${plural(p.suspiciousBlocks, 'extension block')} ${p.suspiciousBlocks === 1 ? 'has' : 'have'} no pointer to its start.</span></div>`
+        : '';
+    const aboutHtml = `<div class="pt-insp-note"><span class="pt-tag is-ext">Summary</span> <span>${esc(p.summary || 'No byte changes')}</span></div>${suspNote}`;
     const touchesHtml = p.touches.length
         ? `<ul class="pt-touch-detail">${p.touches.map((t) => {
             const items = t.items.length ? `${t.items.map(esc).join(', ')}${t.more ? ` <span class="pt-dim">(+${t.more} more)</span>` : ''}` : '<span class="pt-dim">Unnamed range</span>';
@@ -133,9 +151,14 @@ export function renderPatchInspector(p: PatchRow, order: number, total: number, 
         }).join('')}</ul>`
         : `<p class="pt-insp-empty">${p.enabled ? 'No written bytes.' : 'Patch is turned off — enable it to inspect written regions and hooks.'}</p>`;
 
-    const hooksHtml = p.hooks.length
-        ? `<ul class="pt-hook-list">${p.hooks.map((h) => `<li><button type="button" class="pt-hook-btn" data-jump-cell="${h.to}"><span class="pt-badge${h.broken ? ' is-err' : ''}">${h.op}</span><span class="pt-mono">${hex(h.at)} → ${hex(h.target)}</span>${h.broken ? '<span class="pt-badge is-err">empty space</span>' : ''}</button></li>`).join('')}</ul>`
-        : '<p class="pt-insp-empty">No JSL/JML hooks into extension memory.</p>';
+    const blocksHtml = p.blocks.length
+        ? `<ul class="pt-hook-list">${p.blocks.map((b) => `<li><button type="button" class="pt-hook-btn${b.suspicious ? ' is-susp' : ''}" data-jump-cell="${b.fromCell}"><span class="pt-mono">${hex(b.start)}</span><span class="pt-dim">${fmtSize(b.size)}</span><span class="pt-tag is-ext">${esc(b.label)}</span>${b.compressionLabel ? `<span class="pt-tag">${esc(b.compressionLabel)}</span>` : ''}${b.suspicious ? `<span class="pt-badge is-warn" title="${esc(b.suspiciousReason ?? '')}">no ptr</span>` : `<span class="pt-dim">${b.pointersToStart}→</span>`}</button></li>`).join('')}</ul>`
+        : '<p class="pt-insp-empty">No extension blocks.</p>';
+
+    const ptrList = p.pointers.length ? p.pointers : p.hooks.map((h) => ({ ...h, label: h.op, trimmed: false, toBlockStart: true }));
+    const hooksHtml = ptrList.length
+        ? `<ul class="pt-hook-list">${ptrList.slice(0, 32).map((h) => `<li><button type="button" class="pt-hook-btn" data-jump-cell="${h.to}"><span class="pt-badge${h.broken ? ' is-err' : ''}">${esc(h.label)}</span>${h.trimmed ? '<span class="pt-tag">trimmed</span>' : ''}<span class="pt-mono">${hex(h.at)} → ${hex(h.target)}</span>${h.broken ? '<span class="pt-badge is-err">empty space</span>' : ''}</button></li>`).join('')}</ul>`
+        : '<p class="pt-insp-empty">No pointers into extension memory.</p>';
 
     const movesHtml = p.moves.length
         ? p.moves.map((m) => {
@@ -151,6 +174,10 @@ export function renderPatchInspector(p: PatchRow, order: number, total: number, 
         ? `<div class="pt-insp-note"><span class="pt-badge">Fill removed</span> <span class="pt-dim">${fmtSize(p.removedFill)} of trailing $00 growth fill stripped on load. Merged ROM is padded to a valid power-of-two size.</span></div>`
         : '';
 
+    const rightCol = expertMode
+        ? `<h3 class="pt-insp-h">Extension blocks (${p.blocks.length})</h3>${blocksHtml}<h3 class="pt-insp-h pt-mt">Pointers &amp; hooks (${ptrList.length})</h3>${hooksHtml}<h3 class="pt-insp-h pt-mt">Autocorrect &amp; fill</h3>${fillHtml}${movesHtml}`
+        : `<h3 class="pt-insp-h">Autocorrect &amp; fill</h3>${fillHtml}${movesHtml}<p class="pt-insp-empty pt-mt">Turn on <b>Expert</b> mode to inspect extension blocks, trimmed hooks, and compression details.</p>`;
+
     return `<div class="pt-insp-head">
   <i class="pt-dot pt-c${p.color % PALETTE_SIZE}"></i>
   <span class="pt-order">#${order}</span>
@@ -165,10 +192,10 @@ export function renderPatchInspector(p: PatchRow, order: number, total: number, 
   ${p.moves.length ? `<button type="button" class="pt-mini-btn" data-export-moved="${p.id}" title="Export relocated IPS against clean ROM">${ptIcon('download')} .moved.ips</button>` : ''}
   <button type="button" class="pt-icon-btn" data-act="closeInspector" aria-label="Close inspector" title="Close (Esc)">${ptIcon('close')}</button>
 </div>
-<div class="pt-insp-body pt-insp-cols">
+<div class="pt-insp-body">${aboutHtml}<div class="pt-insp-cols">
   <div class="pt-insp-sec"><h3 class="pt-insp-h">Regions touched</h3>${touchesHtml}</div>
-  <div class="pt-insp-sec"><h3 class="pt-insp-h">Extension hooks (${p.hooks.length})</h3>${hooksHtml}<h3 class="pt-insp-h pt-mt">Autocorrect &amp; fill</h3>${fillHtml}${movesHtml}</div>
-</div>`;
+  <div class="pt-insp-sec">${rightCol}</div>
+</div></div>`;
 }
 
 let activePopover: HTMLElement | null = null;
