@@ -176,9 +176,9 @@ stats `$0A3F`-`$0A47`, `WEAPON`, `$0AC0`-`$0AC4`, money; loop `$8D:A6F6`. Dog pa
 `$0A9A`, `$0A93`, `$0A89`-`$0A91`, collar `$0ABE`, level `$0B07`/`$0B08`; loop `$8D:AFDA`. The Dog's record is the Boy's `+$4A`. Built (`SECOND_BOY_SCREENS`,
 [two-player-mode.md](two-player-mode.md), *The second boy on the menu screens*): while the page is up the two boys' records change places.
 
-**(b)** The reported "broken" symptom was not reproduced: with the same ring both boys' pages are the same picture. An empty
-ring (`$FF` slots) lists nothing. The game's own oddity: the icons are placed by ring slot (`$8D:C887`, positions `$8D:C8FC`), the text rows
-skip empty slots, so with fewer than nine formulas the icons stand lower than their rows, in Boy and Dog too.
+**(b)** With the same ring both boys' pages are the same picture. An empty ring (`$FF` slots) lists nothing. The "broken" screen was our
+test kit's: `$8D:C887` places the icons by ring slot, last slot on top (`$8D:C8FC`), the text rows skip empty slots, and the kit had filled
+the ring from the first slot. The game fills it from the last (`alchemy_ring_put`, `$91:CC90`).
 
 **(c)** Built as data: only the form's entry writes the face (`dog_load_form`), so the entry of a Dog form with the Boy's body
 carries the Boy's; the colours match (pictures, Acts 1 to 4). A save does not hold it: the `$6E` at `$8D:B543` is an offset in the slot (the HP).

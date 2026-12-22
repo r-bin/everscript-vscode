@@ -127,10 +127,11 @@ function testKit(noDamage: boolean, twoBoys: boolean): ScriptCommand[] {
         writeWord([0x2441, 'WEAPON_REQUEST'], [8, 'WEAPON_LASER_LANCE'], 'the Laser Lance in hand'),
         writeWord([0x2258, 'ALCHEMY_KNOWN'], [0x8040, '(1<<FORMULA_CURE)|(1<<FORMULA_FLASH)'], 'formulas known: a bit each'),
         writeWord([0x225a, 'ALCHEMY_KNOWN+2'], [0x0004, '1<<(FORMULA_HEAL-16)']),
-        writeByte([0x0ad2, 'ALCHEMY_RING'], [12, 'FORMULA_CURE*2'], 'the alchemy ring (2·formula a slot), slot 1: Cure'),
-        writeByte([0x0ad3, 'ALCHEMY_RING+1'], [30, 'FORMULA_FLASH*2'], 'slot 2: Flash'),
-        writeByte([0x0ad4, 'ALCHEMY_RING+2'], [36, 'FORMULA_HEAL*2'], 'slot 3: Heal'),
-        writeByte([0x0ad5, 'ALCHEMY_RING+3'], [0xff, 'RING_SLOT_EMPTY'], 'slot 4: empty'),
+        // The game fills the ring from its last slot (alchemy_ring_put); the Alchemy Formulas screen draws the ingredient icons by
+        // slot from there, so formulas in the first slots stand apart from their icons.
+        writeByte([0x0ada, 'ALCHEMY_RING+8'], [36, 'FORMULA_HEAL*2'], 'the alchemy ring (2·formula a slot), filled from the last slot: Heal'),
+        writeByte([0x0ad9, 'ALCHEMY_RING+7'], [30, 'FORMULA_FLASH*2'], 'Flash'),
+        writeByte([0x0ad8, 'ALCHEMY_RING+6'], [12, 'FORMULA_CURE*2'], 'Cure'),
         writeBytes([0x2315, 'CONSUMABLES'], [8, 'CONSUMABLE_COUNT'], 2, 'two of each consumable'),
         writeBytes([0x22ff, 'INGREDIENTS'], [22, 'INGREDIENT_COUNT'], [20, '20'], 'twenty of each ingredient'),
         // The naming screens are skipped, so the stats pages would read "'s Stats".

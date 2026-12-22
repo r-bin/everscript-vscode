@@ -2,13 +2,14 @@
 addr: 8DC8FC
 end: 8DC8FF
 size: 4
-kind: padding
-category: ⚙️
+kind: data
+category: 🧪
 name: BANK8D_PAD_C8FC
-title: Bank $8D alignment padding ($C8FC)
+title: Icon rows of the Alchemy Formulas screen, by ring slot (the first four of nine)
 confidence: confirmed
-tags: ["unused","padding"]
-evidence: ["ROM alignment gap preceding data_8DC900 in Bank $8D"]
+tags: [alchemy, menu, data]
+evidence: ["disasm 2026-12-22: read by $8D:C8B8 with X = the ring slot (0-8), low byte only: 152, 138, 124, 110, 96, 82, 68, 54, 40 up to $8D:C904"]
+see: ["routines/alchemy_formulas_icons_draw.md"]
 ---
-
-4 B alignment padding and unmapped ROM space in Bank $8D ($8D:C8FC..$8D:C8FF).
+Nine screen rows, one byte a ring slot: slot 0 at the bottom (152), slot 8 on top (40), 14 pixels apart. Five of them were recorded as
+`data_8DC900`. Not padding, as the name says.

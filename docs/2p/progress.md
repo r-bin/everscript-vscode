@@ -48,9 +48,9 @@ completeness, then looks, then optional work and research.
 7. [ ] **Saving the second boy.** Built v0.603.0: his weapon, ring and bag go into a block per slot in spare SRAM and come
    back with a load ([two-player-mode.md](two-player-mode.md), *Saving the second boy*). Open: play it once in the emulator
    (a save point, a title-screen load, a game over).
-8. [x] **Alchemy screen.** Not reproduced as broken: with the same ring both boys' *Alchemy Formulas* pages are the same picture, and an
-   empty own ring lists nothing (`party/screens`). One oddity is the game's own, Boy and Dog too: with fewer than nine
-   formulas the ingredient icons stand lower than their rows (icons go by ring slot, rows skip empty slots). Owner: is that what was meant?
+8. [x] **Alchemy screen.** Symptom: on *Alchemy Formulas* the ingredient icons stood in the lower half, apart from their formulas. Cause: our
+   test kit filled the ring from its first slot; the game fills it from the last (`alchemy_ring_put`) and places the icons by slot. The
+   kit now does the same. With the same ring both boys' pages are the same picture; an empty own ring lists nothing (`party/screens`).
 9. [x] **Stats page.** The second boy has the Boy's page with his name, figures and weapon, by his ring and by R both ways; the same
    figures give the same picture (`party/screens`). The name was empty because the act starts skip the naming screens; the test kit writes one.
 10. [x] **Scripts that check whether a formula is already known**: listed ([per-boy-data.md](per-boy-data.md) §2). Nothing to do: the book

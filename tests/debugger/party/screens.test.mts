@@ -90,6 +90,11 @@ const formulas = (player: number, ring?: number[]) => {
 };
 const NINE = [36, 12, 30, 50, 0, 2, 4, 6, 8];
 const empty = formulas(2);
+// The start's three formulas have their ingredients beside them: the game places the icons by ring slot, from the last one on top.
+open(1, FORMULAS); picture('screens-formulas-kit');
+const kit = pixels(), icons = (p: Uint8Array, atY: number) => part(p, 190, atY, 56, 42);
+assert.ok(!same(icons(kit, 38), icons(empty[0], 38)) && same(icons(kit, 116), icons(empty[0], 116)), 'the icons stand in the first rows, none below');
+close(1);
 for (const [i, name] of ['formulas', 'ingredients'].entries()) {
     const mine = formulas(1, NINE)[i], his = formulas(2, NINE)[i];
     assert.ok(same(mine, his), `${name}: the same things give the same screen for both boys`);
