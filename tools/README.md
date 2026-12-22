@@ -22,6 +22,7 @@ Node 26 runs the `.mts` files directly. Tools find a ROM through the ROM library
 | `exhirom/` | Evermore as an 8 MB ExHiROM and its proof ([README](exhirom/README.md)) | `npm run exhirom` |
 | `open-evermore/` | Explode the ROM into a folder of named parts, implode it back in any layout with validation, prove the layout plays the same ([README](open-evermore/README.md), [docs](../docs/open-evermore/README.md)) | `node tools/open-evermore/open-evermore.mts explode\|implode\|prove` |
 | `skins/` | Export a character's frames (the Boy's by default) as sprite sheets with a boundaries layer; import the painted sheets back into an Open Evermore tree and build the ROM ([docs](../docs/open-evermore/skins.md)) | `node tools/skins/skins.mts export\|import` |
+| `renderer/` | Prototype: a room as a 3D model, drawn from any angle to `out/renderer/` ([docs](../docs/renderer/README.md)) | `node tools/renderer/render.mts [--open 0,1,2]` |
 | `table-hack/` | Content tables moved into the 4th MB and the proof ([README](table-hack/README.md)) | `npm run table-hack` |
 | `cdl/` | Replay a movie headless on our core, with the CDL recorder | `node tools/cdl/replay.js` |
 | `playbacks/` | Record the vanilla attract loop as a sample playback | `node tools/playbacks/record-attract.js` |
