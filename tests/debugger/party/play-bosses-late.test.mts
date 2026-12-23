@@ -3,5 +3,5 @@ import { playBosses } from './bosses-bench.mts';
 
 playBosses([
     { name: 'Timberdrake', act: 3, room: 0x20, from: [27, 36], free: [180, 230] },
-    { name: 'the Faces', act: 4, room: 0x45, from: [24, 66], at: [192, 480], free: [192, 400] },
+    { name: 'the Faces', act: 4, room: 0x45, from: [24, 66], at: [192, 480], free: [192, 400], won: [0x22e6, 0x80] },
 ]);

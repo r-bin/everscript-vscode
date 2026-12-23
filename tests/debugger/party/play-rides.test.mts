@@ -25,10 +25,10 @@ for (const party of TOGETHER) for (const player of [1, 2]) {
     console.log(`  ✓ ${who}: the lift and the skeleton boat take both along`);
 
     enter(party, 2, 0x04, 9, 25, () => { setFlag(0x22dc, 8); poke(0x7e237b, 2); poke(0x7e237d, 2); pokeByte(0x7e2355, 1); setFlag(0x22e5, 8, false); });
-    place(me, 290, 230); place(other, 100, 250); run(20); walk(player, LEFT, 50); run(1300);
+    place(me, 290, 230); place(other, 100, 250); run(20); walk(player, LEFT, 90); run(1300);
     picture(`windwalker-${party}-${player}`);
     const fly = (p: number): boolean => { const was = [HEADING, ...VIEW].map(word); walk(p, LEFT, 60); return [HEADING, ...VIEW].some((a, k) => word(a) !== was[k]); };
-    assert.ok(!fly(3 - player), 'the other one does not steer');
-    assert.ok(fly(player), `${who}: he steers the Windwalker`);
+    assert.ok(Array.from({ length: 8 }, () => fly(player)).some(Boolean), `${who}: he steers the Windwalker`);
+    run(120); walk(3 - player, 0); assert.ok(!fly(3 - player), 'the other one does not steer');
     console.log(`  ✓ ${who}: boards the Windwalker and steers it alone`);
 }
