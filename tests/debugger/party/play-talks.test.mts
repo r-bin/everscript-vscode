@@ -5,7 +5,7 @@ import { bytes, MASK, place, pokeByte, UP, word, x, y } from './harness.mts';
 import { bothWalk, enter, free, own, people, press, SCRIPT_BUSY, setFlag, talk, TOGETHER, until, walk } from './play-bench.mts';
 import type { Party } from './play-bench.mts';
 
-const HOUSES = 0x7d, HOUSE = 0x7e234b, WEST = 0x40, TOLD: [number, number] = [0x22dc, 0x04];
+const HOUSES = 0x7d, HOUSE = 0x7e234b, WEST = 0x40, RING_PTR = 0x7e0095, SHOP_RING = 0x0ba1;
 const story = (): number[] => bytes(0x2258, 0x9e);
 const busy = (): boolean => word(SCRIPT_BUSY) !== 0 || !free();
 /** How many B end a talk, and the story flags it leaves. */
@@ -32,10 +32,10 @@ console.log('  ✓ the villagers of act 3 answer a second boy as the Boy, and th
 
 /** The first talk over the counter of the western shop, up to the ring of its wares: the flags it sets. */
 function counter(party: Party, player: number): number[] {
-    enter(party, 3, HOUSES, 54, 98, () => { pokeByte(HOUSE, 5); setFlag(0x22dd, WEST); setFlag(...TOLD, false); });
+    enter(party, 3, HOUSES, 54, 98, () => { pokeByte(HOUSE, 5); setFlag(0x22dd, WEST); setFlag(0x22dc, 0x04, false); });
     place(own(3 - player), 432, 830); place(own(player), 432, 772); walk(player, UP, 30); press(player, MASK.b, 40);
     assert.ok(busy(), `${party}, player ${player}: he is asked`);
-    const told = until(() => (word(TOLD[0]) & TOLD[1]) !== 0, player, MASK.b, 60);
+    const told = until(() => word(RING_PTR) === SHOP_RING, player, MASK.b, 60);
     assert.ok(told && until(() => !busy(), player, MASK.y, 20, 90), `${party}, player ${player}: told, and out of the shop with Y`);
     if (party !== 'vanilla') bothWalk(`${party}, after the counter's talk`);
     return story();

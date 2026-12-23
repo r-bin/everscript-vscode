@@ -181,6 +181,7 @@
   "tests/debugger/party/play-shops-late.test.mts",
   "tests/debugger/party/play-shops.test.mts",
   "tests/debugger/party/play-signs.test.mts",
+  "tests/debugger/party/play-station.test.mts",
   "tests/debugger/party/play-talks.test.mts",
   "tests/debugger/party/script-turns.test.mts",
   "tests/debugger/party/stability-slots.test.mts",

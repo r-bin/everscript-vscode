@@ -1,6 +1,6 @@
-// Emulator, Party tab: the inns of acts 2 and 3, asked by each player: his purse pays, both are healed and walk again; without the money nothing happens.
+// Emulator, Party tab: the inns of acts 2 and 3, asked by each player: his purse pays, both sleep (the second boy as a boy, not a dog), are healed and walk again; without the money nothing happens.
 import assert from 'node:assert';
-import { BOY, DOG, MASK, picture, place, poke, pokeByte, run, SECOND_RAM, UP, word } from './harness.mts';
+import { BOY, byte, DOG, MASK, picture, place, poke, pokeByte, run, SECOND_RAM, UP, word } from './harness.mts';
 import { bothWalk, enter, free, LIFE, own, SCRIPT_BUSY, setFlag, TOGETHER, until, walk, press } from './play-bench.mts';
 
 /** `at`: where one asks, `aside` where the other waits. */
@@ -18,7 +18,10 @@ for (const inn of INNS) for (const party of TOGETHER) for (const player of party
     poke(BOY + LIFE, 5); poke(DOG + LIFE, 6);
     walk(player, UP, 40); press(player, MASK.b, 60);
     assert.ok(word(SCRIPT_BUSY), 'the innkeeper talks');
-    assert.ok(until(() => free() && !word(SCRIPT_BUSY), player, MASK.b, 45), `${party}, player ${player}: the scene ends`);
+    let asDog = 0;
+    const seen = (): void => { const at = word(DOG + 6) | byte(DOG + 8) << 16; if (at && (at < 0xca0003 || at >= 0xcb17dd)) asDog++; }; // outside the Boy's own pictures
+    assert.ok(until(() => { seen(); return free() && !word(SCRIPT_BUSY); }, player, MASK.b, 45), `${party}, player ${player}: the scene ends`);
+    if (party === 'two boys') assert.strictEqual(asDog, 0, 'the second boy keeps the Boy\'s poses');
     picture(`inn-${party}-${player}-${had}`);
     const mine = player === 2 ? HIS_PURSES : PURSES, paid = had >= inn.price;
     assert.strictEqual(spent(mine, had), paid ? inn.price : 0, `${party}, player ${player} with ${had}: what he pays`);

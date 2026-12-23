@@ -214,6 +214,9 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: 'The script command that lets a character walk again.', when: 'A talk or scene ends.',
                 before: 'The character it names was free.', after: "The same, but in a talk the second boy started his release frees the first boy too: the game's inns lead the Boy to bed and then free only who asked." },
               sites: [[0x8cdb15, jsl(0x8fcd4d), 'unfreeze_asker', jsl, 'SECOND_BOY_TALKS']] },
+            { words: { why: 'The script commands animate and animate_and_wait, where they look an animation up by its number.', when: 'A scene lets a character sleep, fall, sit or jump.',
+                before: "The animation asked for played.", after: "The same, but the second boy takes the Boy's pose where a scene names the Dog's: he slept, fell and sat as a dog in the Boy's colours, and a talk took him for the Dog meanwhile." },
+              sites: [[0x8ce13c, [0xbf, 0x92, 0x3c, 0xc4], 'second_boy_poses', jsl, 'SECOND_BOY_TALKS']] },
         ],
     },
     {
@@ -595,7 +598,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures, and his strikes add its power to the Dog's attack (0: he swings the form's sword with the Dog's attack alone, whatever the Boy holds)",
     SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
     SECOND_BOY_CASTS: "two boys: a formula is cast, and an item used, by the boy whose menu it is (0: always the Boy; needs !SECOND_BOY_RING)",
-    SECOND_BOY_TALKS: "two boys: who the second boy talks to answers a Boy: the Boy's lines, and teachers teach him (0: the Dog's lines, and no lessons; needs !OWN_SCRIPTS)",
+    SECOND_BOY_TALKS: "two boys: who the second boy talks to answers a Boy: the Boy's lines, and teachers teach him; scenes pose him as the Boy (0: the Dog's lines and poses, and no lessons; needs !OWN_SCRIPTS)",
     SECOND_BOY_RING: "two boys: the second boy's menu is a Boy's, with his things in it, whoever opens or steers it, and opens around him (0: the Dog's menu; needs !OWN_RINGS)",
     OWN_THINGS: "two boys: each has his own of what the !OWN_ switches below name; the second boy's start as a new game's, are in the game's places while his player has a ring open or a script of his runs, and are saved in battery RAM beside the save (SECOND_SAVE_SRAM) (0: with those off too, the boys share everything; needs !OWN_RINGS and !OWN_SCRIPTS)",
     OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring; a formula sits on one boy's ring only (the alchemist refuses one the other has on his) (0: one ring for both; needs !OWN_THINGS, and !DOG_BODY to matter)",

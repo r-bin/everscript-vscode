@@ -414,7 +414,7 @@ MesenCE is still to do.
 | `OWN_MONEY` | The purse (`$0AC6`, 12 bytes): his rings, shops and scripts | A kill's money (`kill_money` `$8F:869C`) |
 | `KILLER_PAID` | A kill's money goes to the killer (default); without it both get it in full | `struck` (`$8F:C17F`) and `spell_hit` (`$91:9CF2`) note who struck last in the enemy's record, `+$72` |
 | `SECOND_BOY_GAME_OVER` | The second boy's death is a game over (default); without it he gets up without HP, as the Dog | `second_boy_dies` (`$90:8546`) notes him in `$143C`, where the game notes only the Boy; the game's own scene follows |
-| `SECOND_BOY_TALKS` | A script his player started takes him for a Boy, so teachers teach him | `script_equal` (`$8C:EB3E`), `operand_on_dog`; not in loot scripts |
+| `SECOND_BOY_TALKS` | A script his player started takes him for a Boy, so teachers teach him, and its release frees the first boy too. Scenes that name the Dog's poses (asleep, falling, sitting) get the Boy's: the ones they give the Boy beside him, else he stands | `script_equal` (`$8C:EB3E`), `operand_on_dog`, `unfreeze_asker` (`$8C:DB15`); not in loot scripts. `second_boy_poses` (`$8C:E13C`), always |
 
 A script another one starts or calls has the same starter (`slot_turn`). A scene nobody started uses the first boy's things: Hard Ball's
 first lesson opens on player 1's ring. Played: `party/own-formulas`, `own-levels`, `own-armour`, `own-money`, `own-save`. Selling was run on the interpreter only.

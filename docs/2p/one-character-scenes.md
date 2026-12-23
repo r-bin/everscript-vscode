@@ -33,7 +33,7 @@ game's own script that leads into the scene, so the game writes the bits.
 `$0200`, no animation) while the victory script (`$99:E417`) walks him and waits: it waits forever. The same fight started at 40 different
 frames stood still 8 times on vanilla and 9 times with two boys (the Boy placed beside the enemy each round, so more often than in play).
 
-Played since by exploration scripts, tests not written yet: see "Played 2026-12-23" below. Not played: the walk
+More scenes, each with its test: "Played 2026-12-23" below. Not played: the walk
 from the shore to the colosseum. The player whose character is out has nothing to do meanwhile, as nobody has in vanilla.
 
 ## The pyramid
@@ -54,18 +54,19 @@ With two players (`room_select`, `room_script` in `two-players.asm`):
 one left behind comes back at (0, 0), the room's corner (vanilla and ours alike, entered by a script; whether the pyramid's switches allow it in play is open).
 Two players can part without a Select, so they may meet it where one does not.
 
-## Played 2026-12-23 (exploration; tests still to write)
+## Played 2026-12-23
 
-Vanilla against two boys, partly Boy + Dog, on `tests/debugger/party/play-bench.mts`. No fault of 2P's scripts found here.
+Vanilla against Boy + Dog and two boys, by `tests/debugger/party/play-*.test.mts` on `play-bench.mts` (the test's name in brackets).
 Positions are pixels in the room; walk onto a step, a character placed inside its box does not set it off.
 
 | Scene | How to reach it | Result |
 |---|---|---|
-| Dog maze to prison (`$71` to `$74`) | Act 3, `$71` at tile (170, 170), `$234B` = `$60`; `$73` is left by its door, the Dog put to (1464, 712), then `$71`, `$6F`, `$74`; there the Dog walks down from (240, 260) | All parties: only the Dog's player moves and opens a ring, then both are back |
-| `$68` | The "levers" are stairs too steep for the Dog: the Boy walks up at (48, 232), the Dog is told to stay and rejoins later. Lift: `$22DF` bit 1, walk down at (248, 168) | As vanilla. With two boys the second boy is also told to stay, as the Dog (open: see `progress.md`) |
-| Pyramid's bottom floor (`$55`) | `$2357` = 0, `$2358` = 1; switch at tile (84, 50), leap from (75, 71) | Pass. Paired steps after the sons (`$22E3` bit 6): pass, but the step at tiles (105-107, 73-74) was not reached in any party |
-| `$46`, the intro | `$22EC` bit 5; gourd at (552, 232), two bots, then `$38` | Pass: player 2 does nothing until the jungle, then both are free |
-| Inn `$0C` | Asker at (40, 470), up + B | Pass: the asker's purse pays 30, both healed; too little money is refused. `$7D`'s inn not played |
-| Desert `$1B`, sand at (130, 285) | Walk in | Player 1 sinks as in vanilla. Player 2 alone in it: nothing, as vanilla's follower |
-| Skeleton boat | `$0A`: (60, 612) left, `$1B`: (640, 440) left | One amulet, both free. **Slow** when the second boy's player starts it: `progress.md` |
-| Windwalker | `$04` with `$22DC` bit 3, `$237B` = `$237D` = 2, `$2355` = 1; walk left from (290, 230) | Either boards, both leave, only the one who boarded steers. Landing not shown |
+| Dog maze to prison (`$71` to `$74`; `play-dog-maze`) | Act 3, `$71` at tile (170, 170), `$234B` = `$60`; `$73` is left by its door, the Dog put to (1464, 712), then `$71`, `$6F`, `$74`; there the Dog walks down from (240, 260) | All parties: only the Dog's player moves and opens a ring, then both are back |
+| `$68` (`play-rides`: the lift) | The "levers" are stairs too steep for the Dog: the Boy walks up at (48, 232), the Dog is told to stay and rejoins later. Lift: `$22DF` bit 1, walk down at (248, 168) | As vanilla. With two boys the second boy is also told to stay, as the Dog; stays so (`progress.md`) |
+| Pyramid's bottom floor (`$55`; `play-pyramid`) | `$2357` = 0, `$2358` = 1; switch at tile (84, 50), leap from (75, 71) | Pass. Paired steps after the sons (`$22E3` bit 6): pass, but the step at tiles (105-107, 73-74) was not reached in any party |
+| `$46`, the intro (`play-intro`) | `$22EC` bit 5; gourd at (552, 232), two bots, then `$38` | Pass: player 2 does nothing until the jungle, then both are free |
+| Inns `$0C`, `$7D` (`play-inn`) | `$0C`: asker at (40, 470), `$7D` with `$234B` = 5 and `$22DD` bit 6 clear: at (72, 368); up + B | The asker's purse pays 30 or 40, both sleep, are healed and walk; too little money is refused |
+| Counter in `$7D` (`play-talks`) | `$234B` = 5, `$22DD` bit 6 set, `$22DC` bit 2 clear: asker at (432, 772), up + B | The first talk, then the shop's ring; both free after it |
+| Desert `$1B`, sand at (130, 285) (seen, no test) | Walk in | Player 1 sinks as in vanilla. Player 2 alone in it: nothing, as vanilla's follower |
+| Skeleton boat (`play-rides`) | `$0A`: (60, 612) left, `$1B`: (640, 440) left | One amulet, both free |
+| Windwalker (`play-rides`) | `$04` with `$22DC` bit 3, `$237B` = `$237D` = 2, `$2355` = 1; walk left from (290, 230) | Either boards, both leave, only the one who boarded steers. `$2355` = 2 asks about the space station (`play-station`): only who boarded answers, Yes leads to `$46`. Landing not shown |

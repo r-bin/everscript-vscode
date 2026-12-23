@@ -6,30 +6,33 @@ order: [plan.md](plan.md). A box is ticked only when a test played it; its name 
 
 ## For the owner's test (v0.609.0)
 
-**Paused 2026-12-23, branch `2p/play`** (WIP). Shops, alchemists and four bosses have tests that pass whole
-(`tests/debugger/party/play-shops*`, `play-alchemists`, `play-bosses*`). `play-dog-maze`, `play-intro`, `play-inn`, `play-pyramid` and `play-rides` are
-written from exploration scripts that matched vanilla ([one-character-scenes.md](one-character-scenes.md), "Played 2026-12-23"), but no
-result of a run of these files was seen yet.
-
-Level-up texts, no test yet: with two boys the weapon's text named the killer's own weapon (seen). The Dog's text takes its name from `$7E:2234`,
-where the second boy's stands (read from `$8F:84F5`, not seen). The
-texts are in the popup slots `$7E:3074` (8 of 64 bytes); a character's next level needs the experience in his record `+$94` (`$4F1D`, `$4FCB`).
+**Played 2026-12-23 by Boy + Dog and two boys, each player, against vanilla** (`tests/debugger/party/play-*`; how each scene is reached:
+[one-character-scenes.md](one-character-scenes.md)): shops, the alchemists, the inns of `$0C` and `$7D`, act 3's talks and the counter in `$7D`,
+signs, level-ups, the intro, the Dog's maze, the pyramid, the rides and the question for the space station, the camera in `$51`, `$0C` and `$7D`,
+and the bosses Salabog, Megataur, Timberdrake, the Faces, Magmar, Rimsala and Aquagoth to their end.
 
 Still not played, by hand or by a test:
 
-- The Dog's or second boy's own level-up text (only the first character's and the weapon's were seen), signs read by player 2, the talks of act 3, `$7D`'s inn.
-- Windwalker's landing (in flight `$237D` stayed `$FFFF` everywhere scanned) and the space-station question (`$2355` = 2).
-- Bosses: Thraxx, Magmar and Aquagoth end with vanilla's flags; the ends of Rimsala, Verminator, Carltron and Mungola are not proven.
-- The camera between both characters in rooms whose scripts change the camera's window (`$51`, `$0C`, `$7D`, `$01`, `$5E`).
+- **Verminator's end**: in our headless runs the scene after the last blow stalls in vanilla too (three timings).
+- **Mungola's end**: at 1 HP the puppets could not be struck by the test, in vanilla either.
+- **Carltron's end**: a long row of spawned fighters, not over after 200 rounds.
+- **Thraxx** ends with vanilla's flags, seen by hand only.
+- **Windwalker's landing**: `$237D` stayed `$FFFF` at every place scanned.
+- The camera's pan before Verminator (`$5E`) with two players; `$01`'s runs in Salabog's test.
 - A whole playthrough.
 
-Found, not fixed:
+Fixed on the way:
 
-- The skeleton boat's ride took 3,730 frames when the second boy's player started it, about 2,690 for the first. Cause, measured: every turn
-  of his script swapped all his things (245 bytes, twice a frame); with nothing to swap 2,682. Now a script's turn swaps only his bag and
-  purse (`PURSE_THINGS`), and the rest (`MENU_THINGS`) goes in for the alchemist's menu and the shop rings a script opens
-  (`script_alchemist`, `script_shop`, `script_stock`): 2,782-2,844. Built, not yet tested beyond the ride: own-*, own-save, menus-*, play-shops.
-- Owner to decide: `$68`'s stairs tell a second boy to stay as if he were the Dog. The steps are `$94:EC40`, `$94:ECDB`, `$94:ED94`, `$94:EE31`.
+- `$7D`'s inn, asked by the second boy, left the first boy unable to walk (`unfreeze_asker`).
+- Scenes posed the second boy as the Dog: he slept, fell and sat as a dog in the Boy's colours, and while so a talk took him for the
+  Dog; after the first talk at `$7D`'s counter the first boy stayed held (`second_boy_poses`).
+  Left as they were: the leap, tumble and walk `$46`, `$4E`, `$62`. Their own steps carry him (the pyramid's leap needs them), and the
+  Boy has none like them, so there he is still seen as a dog for a moment.
+- The skeleton boat's ride took 3,730 frames when the second boy's player started it, 2,690 for the first. Every turn of his script
+  swapped all his things. Now it swaps only bag and purse (`PURSE_THINGS`); the rest (`MENU_THINGS`) goes in for the alchemist's menu and
+  the shop rings a script opens: about 2,800.
+
+Decided (2026-12-23): `$68`'s stairs keep telling a second boy to stay as if he were the Dog (`$94:EC40`, `$94:ECDB`, `$94:ED94`, `$94:EE31`).
 
 Known limit: item 25.
 
@@ -65,13 +68,14 @@ completeness, then looks, then optional work and research.
 2. [x] **Reported freeze at the swamp boss.** Not ours (owner, 2026-12-22): reported for the old 2P patch. Its cause was never found.
 3. [x] **Nobody joined = vanilla.** Two power-on runs in MesenCE with port 2 empty (`tools/2p/replay.mts`): the demo's loop, and a new game
    to the flowers ([two-player-mode.md](two-player-mode.md), *Tested*). Same rooms, same order; only timing differs.
-4. [ ] **Trouble spots.** The owner plays them (2026-12-22): the inns, desert spin, skeleton boat, space-station question, pyramid switches.
+4. [ ] **Trouble spots.** The owner plays them (2026-12-22): the inns, desert spin, skeleton boat, space-station question, pyramid switches
+   (all but the desert spin also have a test: `play-inn`, `play-rides`, `play-station`, `play-pyramid`).
    The colosseum and the pyramid's entrance have a test (`stability-one-character.test.mts`).
 5. [ ] **Guard pattern through a whole playthrough** in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day).
 6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync).
 
 6a. [ ] **Scenes with only the Boy or only the Dog in**: all listed in [one-character-scenes.md](one-character-scenes.md). Act 2 and the
-   pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
+   pyramid's floors play (`stability-one-character.test.mts`), act 3's maze and prison too (`play-dog-maze`); its short scenes are not.
 6c. [x] **Script turns cost less with two players.** A turn's two hooks (`slot_turn`, `slot_done`) do the swaps only when they are needed: the
    pads when the script's player is not the one who acts, the things when the second boy's are in. The area word (`STEP_BOX`) is loaded
    only with such a swap of pads: for nobody's scripts `step_on` leaves the leader's. Not in `$8C:D2A8` alone, as once planned: eleven
@@ -137,7 +141,7 @@ completeness, then looks, then optional work and research.
     (`stillScripts`, data only). All 140 bodies stood still, walked or were named (`cannotWalk`) in one run (2026-12-22). The preset's
     four bodies in each of Acts 1 to 4: stand, walk, strike, hurt, no HP, healed, AI and back; and a door (`party/creatures`).
 23. [x] **The camera between both characters**, on in the *Default* rule set, which now differs from *Vanilla* (`party/camera`, `party-setup`).
-    Nothing else is on in Default (owner, [plan.md](plan.md), package H). Not played: rides, bosses.
+    Nothing else is on in Default (owner, [plan.md](plan.md), package H). Rooms with their own window: `play-camera`.
 22. [x] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): cards for what to play, groups in play order, the current
     effect under each setting, *Everything separate* for two boys, readable in both themes, nothing cut off (`party-tab.test.mts`).
 
