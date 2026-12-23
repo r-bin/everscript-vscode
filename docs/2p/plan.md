@@ -209,7 +209,7 @@ A branch's last commit may start with "WIP": its message says what is broken or 
 
 To go on:
 
-1. Finish `2p/engine` and `2p/play`, merge both into `2p/int2`. New test files must stand in `tests/tiers.json`, or the runner starts nothing (and ends with 0 in a background job).
+1. Finish `2p/engine` and `2p/play`, merge both into `2p/int2`. Merge `2p/play` first: it has the tier entries `2p/engine` lacks. New test files must stand in `tests/tiers.json`, or the runner starts nothing (and ends with 0 in a background job).
 2. The export's length: the hook `$8C:D09C` stood in the `OWN_SCRIPTS` group with another switch, so each hook got its own `if`. A group has one switch. Do not raise the limit. `5d102abf`
    should have solved it: `party-rom` must show it.
 3. All of `tests/debugger/party/` (two halves side by side), `party-setup`, `party-rom`, `party-combinations`, `party-tab`, `party-switches`, `npm test`.
@@ -230,7 +230,10 @@ that measured a turn's cost is kept outside git, in `out/2p/turncost.mts`.
   level-up text, the inn in `$7D`, the talks of act 3, rooms that change the camera's window (`$51`, `$0C`, `$7D` set the map's
   edges per hut, `MAP_X_START` to `MAP_Y_END`; `$01`, `$5E` pan by `CAMERA_PAN_X`/`_Y`, -1 lets go; `$5E` sets the edges too).
 - **The slow boat:** the skeleton boat's ride takes 3,736-3,976 frames when the second boy's player starts it, else 2,638-2,697. Suspected, not measured: his things are
-  swapped on every script turn (`slot_runs`, `second_put_carry`). `5d102abf` brings it to 2,782-2,844 (first boy about 2,690), untested otherwise. `node ride.mts 'two boys' 2`.
+  swapped on every script turn (`slot_runs`, `second_put_carry`). Cause, measured: every turn swapped all his things, 245 bytes, twice a frame.
+  `5d102abf` brings it to 2,782-2,844 (first boy 2,679-2,695; the start alone moves it by about 70, so compare several). The alchemist's menu and the two
+  shop rings now swap the rest by hooks of their own. Safe as far as read: no decoded script names his ring, formulas, levels or armour; addresses
+  computed at run time were not checked. A shop talk and a scene are not timed yet. `node ride.mts 'two boys' 2`.
 - **For the owner:** should `$68`'s stairs tell a second boy to stay, as they tell the Dog? Until answered they stay as they are.
 
 For tests in shops: room `$54`'s counters stand at x 320 (armour), 480 (ingredients), 640 (consumables), y about 115; the view must reach the counter before
