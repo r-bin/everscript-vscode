@@ -141,6 +141,7 @@
  "emulator": [
   "tests/debugger/party/one-player.test.mts",
   "tests/debugger/party/boy-body.test.mts",
+  "tests/debugger/party/menus-content.test.mts",
   "tests/debugger/party/menus.test.mts",
   "tests/debugger/party/control.test.mts",
   "tests/debugger/party/field.test.mts",
