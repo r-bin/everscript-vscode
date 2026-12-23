@@ -55,13 +55,18 @@ completeness, then looks, then optional work and research.
 
 6a. [ ] **Scenes with only the Boy or only the Dog in**: all listed in [one-character-scenes.md](one-character-scenes.md). Act 2 and the
    pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
-6c. [ ] **Script turns cost more with two players.** With 19-20 scripts running, 2P gets through about 10 % fewer of a script's turns than
-   vanilla in the same time (513-524 against 572, `stability-slots.test.mts`): lag. Make `slot_turn`/`slot_done` cheaper.
-   Measured (MesenCE, 600 frames, both walking): the acts' start rooms run almost no scripts and lose no field tick; with 19 scripts a turn's
-   two hooks take 1,420 master clocks (vanilla's instructions there: 108) and 572 of 600 field ticks are left. Idea, not built: skip `set_ctx` and
-   `latch_load` for a script of nobody; the only game code in a turn that still reads `STEP_BOX` is `$8C:D2A9`, which could load it itself.
-   Everything apart for two boys (same measurement, both walking and striking): 600 of 600 field ticks in the start rooms of Acts 1-4 and in the
-   jungle room `$41` with ten flowers; with 19 scripts 541 (Boy and Dog 563, vanilla 600).
+6c. [x] **Script turns cost less with two players.** A turn's two hooks (`slot_turn`, `slot_done`) do the swaps only when they are needed: the
+   pads when the script's player is not the one who acts, the things when the second boy's are in. The area word (`STEP_BOX`) is loaded
+   where a turn comes to a command (`slot_runs`), no longer for a script that only waits. Not in `$8C:D2A8` alone, as once planned:
+   eleven scripts (from `$93:9FDD`) read that word as a variable. Measured (MesenCE, 19 scripts of nobody, 600 frames, both walking):
+
+   | | Vanilla | Boy and Dog, before → now | Two boys, before → now |
+   |---|---|---|---|
+   | Master clocks a turn, both hooks | 108 | 1,420 → 444 | 1,570 → 496 |
+   | Field ticks in 600 frames | 573 | 515 → 528 | 489 → 518 |
+
+   A script's own pad and area: `party/script-turns`. 19 turns still cost about 6,400 clocks a frame more than the game's, of 357,000.
+   Few scripts run in the start rooms of Acts 1-4 and in the jungle room `$41` with ten flowers: no field tick was lost there even before.
 6b. [ ] **1P and 2P feel the same**: the matrix of [plan.md](plan.md) §5, against vanilla, pictures included.
    The owner plays the next version first (2026-12-22); no agent plays the whole matrix.
 

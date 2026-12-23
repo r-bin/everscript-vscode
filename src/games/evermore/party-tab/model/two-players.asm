@@ -970,39 +970,52 @@ endif
 endif
 
 if !OWN_SCRIPTS
-; Around one script's turn in the scheduler ($8C:D011, $8C:D01B). DB=7E.
+; Around one script's turn in the scheduler ($8C:D011, $8C:D01B): up to 20 a frame, most of them a script that waits, started by
+; nobody. So a turn swaps the pads only when its player is not the one who acts already. DB=7E.
 slot_turn:
     stx.b RUN_INDEX
     sty.b SCRIPT_SLOT
+    lda.w SLOT_CTX,y
+    cmp.w Two.ctx
+    beq slot_turns
     lda.w Two.p2
     beq slot_turns      ; alone: every script reads pad 1, as in the game
     lda.w SLOT_CTX,y
-    jsr set_ctx
-if !P2_STEP_ON
-    jsr latch_load      ; a script that waits until its box is left means its own player's
-endif
+    jsr switch_ctx
 slot_turns:
     rtl
-if !OWN_THINGS
-; Replaces `lda.w $0000,y : sta.b SCRIPT_PC` where a script's turn comes to its next command ($8C:D09C; Y = its slot): a script
-; the second boy's player started (a chest, a shop, an alchemist) has his things. A turn that only waits does not come here,
-; so it swaps nothing. DB=7E; A and X are free.
+if !OWN_THINGS || !P2_STEP_ON
+; Replaces `lda.w $0000,y : sta.b SCRIPT_PC` where a script's turn comes to its next command ($8C:D09C; Y = its slot): the one way
+; to a command, so what only commands read is made ready here. A turn that only waits does not come here. DB=7E; A and X are free.
 slot_runs:
-    jsr second_boy_acts
+if !P2_STEP_ON
+    lda.w Two.p2
+    beq slot_runs_box
+    jsr latch_load          ; the area word is its own player's: the command that waits until an area is left takes it ($8C:D2A8),
+slot_runs_box:              ; and some scripts read it as a variable (from $93:9FDD)
+endif
+if !OWN_THINGS
+    jsr second_boy_acts     ; a script the second boy's player started (a chest, a shop, an alchemist) has his things
     jsr second_put_carry
+endif
     lda.w $0000,y           ; the two instructions the hook took: where the script goes on
     sta.b SCRIPT_PC
     rtl
 endif
 slot_done:
 if !OWN_THINGS
+    lda.w Second.in
+    beq slot_done_things
     lda.w #0
-    jsr second_put      ; the first boy's things back after every turn
+    jsr second_put      ; the first boy's things back
+slot_done_things:
 endif
+    lda.w Two.ctx
+    beq slot_done_alone
     lda.w Two.p2
     beq slot_done_alone
     lda.w #0
-    jsr set_ctx
+    jsr switch_ctx
 slot_done_alone:
     ldx.b RUN_INDEX
     inx

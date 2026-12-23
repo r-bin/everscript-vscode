@@ -8,7 +8,7 @@ recorded reads and writes per address, disassembly, a walk of every room, trigge
 never ran can be missed.
 
 **The swap today** ("covered" below): the second boy's copies are in the game's places while his player's ring is open
-(`ring_open`, `$8E:A091`) and during each turn of a script his player started (`slot_turn`, `$8C:D011`). Everything
+(`ring_open`, `$8E:A091`) and while a script his player started runs commands (`slot_runs`, `$8C:D09C`). Everything
 else is the *field* (first boy's data) and needs a hook.
 
 ## 1. What is covered, and the hooks left

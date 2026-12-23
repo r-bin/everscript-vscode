@@ -101,6 +101,9 @@ const OWN_ANY: readonly Switch[] = ['OWN_THINGS'];
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
 const ROOM_ENTER: readonly Switch[] = ['OWN_SCRIPTS'];   // P2_STEP_ON needs it
 
+/** Where a script's turn comes to its next command: for the second boy's things and for the area word commands read. */
+const RUNS_COMMANDS: readonly Switch[] = ['OWN_THINGS', 'P2_STEP_ON'];
+
 const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: "Each player's buttons reach the game",
@@ -187,12 +190,12 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + 'Player 2\'s is "active" only when a scene left player 1\'s out, or while a scene put it in control.',
         hooks: [
             { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
-                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back.',
+                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back. A script nobody started costs only the check.',
                 also: [OWN_ANY, " The first boy's things are back in the game's places after every turn."] },
               sites: [[0x8cd011, [0x86, 0x80, 0x84, 0x7e], 'slot_turn', jsl, 'OWN_SCRIPTS'], [0x8cd01b, [0xa6, 0x80, 0xe8, 0xe8], 'slot_done', jsl, 'OWN_SCRIPTS']] },
             { words: { why: "Where a script's turn comes to its next command; a turn that only waits (a pause, an area to be left) ends before it.", when: 'A script runs commands.',
-                before: 'It used the one ring and bag.', after: "A script the second boy's player started has his things in the game's places until its turn ends (slot_done)." },
-              sites: [[0x8cd09c, [0xb9, 0x00, 0x00, 0x85, 0x82], 'slot_runs', (c) => [...jsl(c), 0xea], OWN_ANY]] },
+                before: 'It used the one ring and bag, and the one word that says which step-on area the leader is in.', after: "A script the second boy's player started has his things in the game's places until its turn ends (slot_done). The area word is its own player's." },
+              sites: [[0x8cd09c, [0xb9, 0x00, 0x00, 0x85, 0x82], 'slot_runs', (c) => [...jsl(c), 0xea], RUNS_COMMANDS]] },
             { words: { why: 'The reset of the room\'s state: entering a room, the script command that loads one, and the room drawn again after a full-screen ring menu ($8E:9898).', when: 'A room starts or is drawn again.',
                 before: "The room's state was reset.", after: 'Also: nobody acts, so the room\'s enter script answers to both pads; a player put into an area by the door waits until leaving it once, so nobody is thrown straight back.' },
               sites: [[0x908e90, [0x8b, 0x4b, 0xab, 0x22, 0x07, 0x85, 0x80], 'room_enter', (c) => [...jml(c), ...nops(3)], ROOM_ENTER]] },

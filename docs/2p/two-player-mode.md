@@ -346,7 +346,7 @@ One swap (`second_put`) moves all owned things at once; `Second.in` says whose a
 
 - while his player's ring is open (`ring_open`: the steering boy, `second_boy_steers`), which is where items are used and formulas paid
   for (`alchemy_deduct_ingredients_and_award_xp` runs inside the ring);
-- during every turn of a script his player started (`slot_turn`/`slot_done`, by `SLOT_CTX`: `second_boy_acts`): chests, gourds, shops,
+- during every turn of a script his player started that runs commands (`slot_runs`/`slot_done`, by `SLOT_CTX`: `second_boy_acts`): chests, gourds, shops,
   an alchemist. What such a script gives, sells or takes is his.
 
 Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so the slot is the first boy's
@@ -363,7 +363,8 @@ script's turn: steered by the script's player (`OWN_SCRIPTS`) and, with two boys
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `ring_close` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring and bag | The steering boy's in before the ring builds its items; what was there before (`Second.was_ring`) back after |
-| `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One ring and bag | A script the second boy's player started has his things during its turn; the first boy's after every turn |
+| `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One pad | The pads of the script's player during its turn; the first boy's things back after a turn that had the second boy's |
+| `$8C:D09C` (`slot_runs`, `OWN_THINGS` or `P2_STEP_ON`) | A script's turn comes to its next command | One ring and bag; `STEP_BOX`, the area the leader is in | A script the second boy's player started has his things; `STEP_BOX` is its own player's area |
 | `$8C:E3CB` (`save_first`, any Own toggle) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs; then back to what was there |
 | `$8D:D432` (`save_second`, any Own toggle) | The picker writes the slot (`jsl save_menu_sram_slot_checksum_and_validator`, its one call) | Only the slot | Then his `SecondSave` block, at once: the power may go off while the save screen is still up |
 | `$91:9E1D` (`effect_level`, `OWN_FORMULA_LEVELS`) | A formula's effect script asks for the formula's level (op `$4A`; Heal, Cure, Revive and others have a part per level) | The one level | The level of the boy in the effect's `EFFECT_CASTER` |
