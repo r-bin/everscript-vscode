@@ -189,3 +189,31 @@ Every cell ends as **pass** (with the test's name), **differs** (with what), or 
 ## 6. Not in this plan
 
 Players 3 and 4, enemy HP scaling, the Bazooka for the second boy (progress items 17–19, 21; the group camera is package H since 2026-12-22). They stay optional.
+
+## 7. Paused 2026-12-23: where the work stands
+
+The owner's order of that day: finish the mode ("2 boys can play the game as if the game would have always be designed that way", "menus show
+content that matches to the type the selected player has"). We read the second as: a menu belongs to the character it was opened for,
+not to the pad that steers it. Three packages, each on a local branch from `8161333c`; **nothing is merged, pushed or released**.
+
+| Branch | Holds | State |
+|---|---|---|
+| `2p/menus` | The second boy's menu is his, whoever opens or steers it (`c9a69f05`, `296be25f`): *You pick*, X while the AI has him, *By player*, X inside a menu, items used by him | The fix and its tests pass on our snes9x core (all of `tests/debugger/party/`, `party-rom`, `party-setup`, `party-combinations`). Follow-up when paused: player 1 on the Dog again, armour picked by the other player, Call Beads, shops, MesenCE |
+| `2p/engine` | Regrowth and Slow Burn at the caster's level (`e99d823a`, item 24); the Bazooka for the second boy (`8fe0b020`, item 17) | Not reviewed. When paused: script turns made cheaper (item 6c) |
+| `2p/play` | Tests that play shops, alchemists and bosses with two players | When paused: tests being written, no result reported |
+
+A branch's last commit may start with "WIP": its message says what is broken or untested.
+
+To go on:
+
+1. `git log develop..<branch>` for each; finish the follow-ups above.
+2. Merge one at a time: menus, engine, play. Expect conflicts in `two-players.asm`/`.ts`, `progress.md` and `tests/tiers.json`. On `2p/menus` the struct
+   `Two` is exactly full (ends at `$AE30`): a word another branch adds to it must go into `Field` or other RAM. The Bazooka's `ring_pick` must go by whose
+   menu it is, as the rest of `2p/menus` does.
+3. After each merge: all of `tests/debugger/party/`, `party-setup`, `party-rom`, `party-combinations`, `party-tab`, `party-switches`.
+4. `npm run export:2p` (Vanilla and `--preset boys`), a fresh `asar-reviewer`, fix; then the `release-ritual` skill.
+
+A new worktree needs what git does not hold: `node_modules` (a link), `npm run build:ts`, and `snes9x_2005.js`/`.wasm` in
+`src/core/emulator/core/snes9x2005-wasm/`. Without the core nearly every party test fails.
+
+Left out on purpose: item 25 (two-boys saves of v0.603-v0.606), code in the patch for a few development versions only.
