@@ -150,7 +150,9 @@ macro character_record(name, at)
         .struck_by: skip 2  ; ours: the game never uses this word of a character's record (KILLER_PAID)
         skip $04
         .ai_state: skip 2   ; the companion AI's state (AI_*)
-        skip $1A
+        skip $16
+        .ring_place: skip 2 ; 2·(the ring of its flow its menu was left on), where it opens again
+        skip $02
         .xp_required: skip 2
         skip $02
         .trail_anchor: skip 2 ; its place on the leader's trail, negative for none
@@ -292,6 +294,7 @@ WEAPON_LOADED = $1434       ; the weapon whose palette and pictures are loaded
 
 ; ---- Ring menus ------------------------------------------------------------------------------------
 RING_CALLER = $05A7         ; the character whose ring menu is open (RING_MENU_CALLER_ACTOR)
+RING_FLOW = $97             ; direct page: the rings the open menu cycles through (RING_FLOWS and its kin, bank $8E)
 RING_ORIGIN_X = $0615       ; where the open ring is drawn around: the caller's x (RING_MENU_ORIGIN_X)
 RING_ORIGIN_Y = $0617       ; ... and its y less RING_ORIGIN_RAISE (RING_MENU_ORIGIN_Y)
 RING_ORIGIN_RAISE = 13      ; the ring's centre above the character's feet ($8E:A0FA)

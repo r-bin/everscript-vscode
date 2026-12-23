@@ -40,6 +40,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
 - Find the **one** place where the game asks the question (loot: three script operands; rings: the request word `$05A9`, and `$8E:AE59` inside an open ring).
   If there are many, the rule is not ready to build: say so in a note with `play: false`.
 - The 8-cast must work under the default rules: the Dog's X calls up the Boy's menu while he casts (`PARTNER_RING`). Never close that way in.
+- A menu's content and picks belong to the character whose menu it is (`Two.ring_of`), never to the pad that steers it (`party/menus-content`).
 - Who starts a menu, text or scene steers it. The one exception is X with *Partner steers*, which hands over.
 - Scripts that ask the same question for another reason must keep the true answer.
 
@@ -60,6 +61,7 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 | Setup, notes, ROM bytes | `node --test tests/memory/party-setup.test.mts tests/memory/party-rom.test.mts` |
 | Play, by topic: `tests/debugger/party/<topic>.test.mts` on one shared bench, `harness.mts` (boot a setup, both pads, WRAM, pictures, a routine on the interpreter) | One: `node tests/debugger/party/loot.test.mts` (2–8 s). All: `npm run govern -- -- node tools/test.mts --jobs 2 tests/debugger/party/` (21 s) |
 | Does it feel like vanilla: one input script on both ROMs, compared at game events (WRAM and pictures) | `npm run govern -- -- node tools/2p/compare.mts --pair a --scripts walk,heal` (5 s a script; verdicts with `--emulator mesen`). New behaviour: add a script in `tools/2p/scripts.mts` |
+| Whose things a menu shows, in MesenCE with both pads | `npm run govern -- -- node tools/2p/menus.mts --jobs 1` (some minutes) |
 | Nobody joined, a whole run from power-on: a MesenCE movie on both ROMs, with a one-frame-late vanilla as the control | `npm run govern -- -- node tools/2p/replay.mts [<movie.mmo>]` |
 | The patch, judged (after any change that moves its asm) | `npm run export:2p`, then a fresh `asar-reviewer` on `out/asar/two-players`; under 10/10 is not done (`asar-export` skill). Code only a part has: `npm run export:2p -- out/asar/two-boys --preset boys` (any preset id) |
 | The Vanilla export's switches, each off, applied by Asar and played | `npm run govern -- -- node tests/debugger/party-switches.test.mts` (20 s) |

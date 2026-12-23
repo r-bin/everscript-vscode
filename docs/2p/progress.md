@@ -104,6 +104,11 @@ completeness, then looks, then optional work and research.
 16. [x] **Action screen.** The bottom row is a boy's: *Defensive … Aggressive* and his marker, the same picture as the top row
     (`party/screens`). Each row's levels go by its own boy's weapon (`action_open`).
 
+28. [x] **A menu shows and does what belongs to the character whose menu it is** (owner, 2026-12-23), whoever opened or steers it: every way in, X inside
+    an open menu, weapons, items, formulas, pages (`party/menus-content`; table in [two-player-mode.md](two-player-mode.md), *The rules*), also with
+    player 1 on the Dog, in shops, with armour and Call Beads picked by the other player (`party/menus-dog-first`, `menus-shops`, `menus-picks`);
+    the ways in, X inside, the stats page and a weapon in MesenCE too (`tools/2p/menus.mts`). Not played: a Dog's collar ring beside a creature.
+
 ### 5. A creature as the Dog, and the tab
 
 20. [x] **The *Creature Dog* preset in Act 3** slid out of the room (Ivor Tower, `$62`). Cause: 13 characters never stand as enemies; their

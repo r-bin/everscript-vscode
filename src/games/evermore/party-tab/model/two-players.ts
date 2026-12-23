@@ -50,12 +50,16 @@ const WAS: Readonly<Record<number, string>> = {
     0x909eb5: 'lda.w Character.x,x : ldy.w Character.y,x',
     0x8eae59: 'lda.w RING_FLAGS : bit.w #RING_OPEN : bne ring_menu_check_companion_toggle+$29',
     0x8ea766: 'lda.l RingItem.index,x : tax',
-    0x8ea76e: 'bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01',
+    0x8ea861: 'lda.l RingItem.index,x',
+    0x8ead38: 'lda.l RingItem.index,x : tax',
+    0x8ea201: 'lda.w RING_CALLER : sta.b ENTITY',
     0x8ce3cb: 'jsl save_menu_slot_picker_loop',
     0x8dd432: 'jsl save_menu_sram_slot_checksum_and_validator',
     0x8db4dd: 'jsl save_slot_load',
     0x919e1d: 'lda.w FORMULA_LEVELS,x : cmp.b $16',
     0x8ea0ea: 'lda.l WRAM+Character.x,x',
+    0x8ea341: 'lda.w RING_CALLER : cmp.w #BOY',
+    0x8eae61: 'lda.w RING_CALLER : eor.w #BOY^DOG',
     0x8ea0f5: 'lda.l WRAM+Character.y,x',
     0x8e9a13: 'ldx.w WEAPON : cpx.b RING_WEAPON',
     0x8ea49a: 'ldx.w WEAPON : lda.l weapon_entries,x',
@@ -157,7 +161,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         hooks: [
             { words: { why: 'The routine that runs a ring menu the control code asked for; the game calls it from the two places that open one ($8E:E520, $8E:E53F).', when: 'A ring button was pressed and the menu opens (the game pauses).',
                 before: 'Pad 1 steered the menu.', after: "Who asked for it steers it; the other pad is ignored until it closes. Then nobody acts again.",
-                also: [OWN_ANY, " The steering boy's own things are in the game's places while it is open."] },
+                also: [OWN_ANY, " The things of the boy whose menu it is are in the game's places while it is open."] },
               sites: [[0x8ea091, [0xad, 0x06, 0x01, 0x89, 0x80, 0x00], 'ring_open', (c) => [...jml(c), ...nops(2)], 'OWN_RINGS']] },
         ],
     },
@@ -247,26 +251,35 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
-        title: 'The second boy casts his own formulas',
-        why: "With two boys both have the Boy's ring, so the game takes the Boy as the caster of every formula: each formula's cast routine "
-            + 'reads RING_CALLER, the character whose ring is open. Around the one call that starts a formula, RING_CALLER names the boy whose player '
-            + 'steers the ring, and goes back when the ring stays open.',
+        title: 'The second boy casts and uses his own',
+        why: "With two boys both have the Boy's rings, so the game takes the Boy as the caster of every formula and the user of every item: the "
+            + 'routines read RING_CALLER. Before the three calls that start one, RING_CALLER names the boy whose menu it is; the next ring of the '
+            + 'menu starts with the Boy in it again.',
         hooks: [
-            { words: { why: "The alchemy ring's call of the chosen formula's cast routine (jsr (ALCHEMY_RING_ACTIONS,x)), just before it.", when: 'A formula is chosen in the alchemy ring.',
-                before: 'The Boy cast it.', after: 'The boy whose player steers the ring casts it.' },
-              sites: [[0x8ea766, [0xbf, 0x06, 0x00, 0x8e, 0xaa], 'second_boy_casts', (c) => [...jsl(c), 0xea], 'SECOND_BOY_CASTS']] },
-            { words: { why: 'Right after that call, when the cast routine returns to the ring (no target chosen, nothing to cast).', when: 'A formula was chosen and not cast.',
-                before: 'The ring went on.', after: 'The ring goes on with its own caster again.' },
-              sites: [[0x8ea76e, [0xb0, 0x03, 0x4c, 0xcd, 0xa6], 'second_boy_kept', (c) => [...jml(c), 0xea], 'SECOND_BOY_CASTS']] },
+            { words: { why: "The alchemy, items and Call Bead rings' call of what was chosen (jsr (ALCHEMY_RING_ACTIONS,x) and its kin), just before it.", when: 'A formula, an item or a Call Bead is chosen.',
+                before: 'The Boy cast or used it.', after: 'The boy whose menu it is does, and the target cursor starts on him.' },
+              sites: [[0x8ea766, [0xbf, 0x06, 0x00, 0x8e, 0xaa], 'second_boy_casts', (c) => [...jsl(c), 0xea], 'SECOND_BOY_CASTS'],
+                  [0x8ea861, [0xbf, 0x06, 0x00, 0x8e], 'second_boy_casts', jsl, 'SECOND_BOY_CASTS'],
+                  [0x8ead38, [0xbf, 0x06, 0x00, 0x8e, 0xaa], 'second_boy_casts', (c) => [...jsl(c), 0xea], 'SECOND_BOY_CASTS']] },
+            { words: { why: 'Where each ring of an open menu starts and takes its character.', when: 'A menu opens or goes on to another ring.',
+                before: 'RING_CALLER.', after: "The same; the second boy's menu goes on as a Boy's when nothing was cast." },
+              sites: [[0x8ea201, [0xad, 0xa7, 0x05, 0x85, 0x4c], 'ring_comes_up', (c) => [...jsl(c), 0xea], 'SECOND_BOY_CASTS']] },
         ],
     },
     {
-        title: "The second boy's ring opens around him",
-        why: "With two boys both players open the Boy's ring, so RING_CALLER is the Boy and the game draws the ring around the first boy and keeps "
-            + 'him in frame. RING_CALLER must stay the Boy (it chooses the ring\'s flow and what its choices do); only where the ring is placed changes.',
+        title: "The second boy's menu is his own",
+        why: "The game has a menu for the Boy and one for the Dog, each with its own request. With two boys the Dog's request opens the second boy's: ring_open "
+            + "makes RING_CALLER the Boy (it chooses the rings and what their choices do) and notes whose menu it is (Two.ring_of), so his weapons, armour and "
+            + 'formulas show whoever opened it and whoever steers it. What is left is the change by X inside an open menu, and where the menu is placed.',
         hooks: [
+            { words: { why: "The test whether the other character is free, before X may change the menu.", when: 'Every frame while a ring menu is open.',
+                before: 'The other one than RING_CALLER.', after: 'The other one than whose menu it is.' },
+              sites: [[0x8eae61, [0xad, 0xa7, 0x05, 0x49, 0xbe, 0x01], 'menu_partner', (c) => [...jsl(c), ...nops(2)], 'SECOND_BOY_RING']] },
+            { words: { why: "Where X, pressed inside an open menu, goes from the Boy's rings to the Dog's or back.", when: 'X changes the open menu.',
+                before: "The Dog's rings after the Boy's.", after: "Between two boys the Boy's rings again, filled with the other boy's things; with a real Dog as before." },
+              sites: [[0x8ea341, [0xad, 0xa7, 0x05, 0xc9, 0x89, 0x4e], 'menu_change', (c) => [...jsl(c), ...nops(2)], 'SECOND_BOY_RING']] },
             { words: { why: "The two reads of RING_CALLER's place an opening ring is drawn around (the game's own lines store them).", when: 'A ring opens.',
-                before: 'Around the Boy.', after: "Around the boy whose player steers it, who is also the camera's second character while it is open." },
+                before: 'Around the Boy.', after: "Around the boy whose menu it is, who is also the camera's second character while it is open." },
               sites: [[0x8ea0ea, [0xbf, 0x1a, 0x00, 0x7e], 'ring_x', jsl, 'SECOND_BOY_RING'], [0x8ea0f5, [0xbf, 0x1c, 0x00, 0x7e], 'ring_y', jsl, 'SECOND_BOY_RING']] },
         ],
     },
@@ -312,17 +325,17 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: 'Each boy holds his own weapon',
         why: "The game keeps one weapon in hand (WEAPON) and reads it in its weapons ring in three places: where the cursor starts, the attack shown beside "
-            + "the chosen weapon's, and the small face on the weapon in hand. The second boy's (Second.weapon) is read there instead while his player steers "
-            + "the ring, both boys' weapons get a face, and the ring's choice goes to the steering boy; neither may take the other's weapon but the bone.",
+            + "the chosen weapon's, and the small face on the weapon in hand. The second boy's (Second.weapon) is read there instead in his "
+            + "menu, both boys' weapons get a face, and the ring's choice goes to the boy whose menu it is; neither may take the other's weapon but the bone.",
         hooks: [
             { words: { why: 'The weapons ring builder (calc_equipped_armor_defense, misnamed: it builds the weapons ring) puts its cursor on the weapon in hand.', when: 'The weapons ring opens.',
-                before: "On the Boy's weapon.", after: "On the weapon of the boy whose player steers it." },
+                before: "On the Boy's weapon.", after: "On the weapon of the boy whose menu it is." },
               sites: [[0x8e9a13, [0xae, 0xba, 0x0a, 0xe4, 0x12], 'ring_held_cmp', (c) => [...jsl(c), 0xea], 'OWN_WEAPON']] },
             { words: { why: "The weapons ring shows the held weapon's attack beside the chosen one's.", when: 'Every redraw of the weapons ring.',
-                before: "The Boy's weapon's.", after: "The steering boy's weapon's." },
+                before: "The Boy's weapon's.", after: "The weapon's of the boy whose menu it is." },
               sites: [[0x8ea49a, [0xae, 0xba, 0x0a, 0xbf, 0x74, 0x38, 0xc4], 'ring_held_entry', (c) => [...jsl(c), ...nops(3)], 'OWN_WEAPON']] },
             { words: { why: 'The weapon skill screen picks its page (swords, axes, spears), cursor and picture by WEAPON, from its first call to its last.', when: 'Weapon Skill is chosen in the ring, and left.',
-                before: "It showed the Boy's weapon.", after: "WEAPON is the weapon of the boy whose player opened the ring while the screen is open, and the first boy's again when it closes." },
+                before: "It showed the Boy's weapon.", after: "WEAPON is the weapon of the boy whose menu it is while the screen is open, and the first boy's again when it closes." },
               sites: [[0x8e93c9, jsl(0x8d896c), 'skill_open', jsl, 'OWN_WEAPON'], [0x8e941c, jsl(0x8ee56a), 'skill_close', jsl, 'OWN_WEAPON']] },
             { words: { why: "The ring's item drawing puts a small face on the weapon in hand.", when: 'Every frame the weapons ring is drawn, for each weapon.',
                 before: "One face, on the Boy's weapon.", after: "A face on each boy's weapon: two, or one when both hold the bone." },
@@ -378,7 +391,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: "The collar's.", after: "The second boy's three pieces; the collar's while he wears none, and for a real Dog." },
               sites: [[0x8f8643, [0xae, 0xbe, 0x0a, 0xf0, 0x1c], 'second_armour', (c) => [...jml(c), 0xea], 'OWN_ARMOUR']] },
             { words: { why: "The armour ring's choice, where it knows the piece.", when: 'A piece is chosen in the armour ring.',
-                before: 'It was put on, or taken off.', after: "The same for the steering boy; a piece the other boy wears is refused unless they own two of it." },
+                before: 'It was put on, or taken off.', after: "The same for the boy whose menu it is; a piece the other boy wears is refused unless they own two of it." },
               sites: [[0x8e9250, [0xbf, 0x94, 0x38, 0xc4], 'wear_piece', jml, 'OWN_ARMOUR']] },
             { words: { why: 'The small face on what is worn, in the armour ring.', when: 'Every frame the armour ring is drawn, for each piece.',
                 before: 'On the worn pieces.', after: "On both boys' pieces." },
@@ -476,20 +489,19 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
     const [one, two] = setup.members;
     const twoBoys = one.role === 'boy' && two.role === 'boy';
     const dogs = setup.members.slice(0, 2).filter((m) => m.role === 'dog');
+    // Two boys: the Dog's request is the second boy's menu (SECOND_BOY_RING), and each opens his own whatever the rule.
     const boyRing = one.rings.some((r) => r !== 'armor' && r !== 'beads') || one.role === 'dog' ? 2 : 0;
     const dogRing = dogs.length && !dogs[0].rings.includes('options') ? 0 : 4;
     const { rings, partner } = setup.rules;
-    const opensBoys = (player: number, dog: boolean): boolean => (rings === 'role' ? !dog || twoBoys : rings === 'player' ? !player : true);
-    // Two boys by role both have the Boy's menus, so the partner's are the Boy's as well: handed over, his second player gets those.
-    const sameMenus = rings === 'role' && twoBoys;
+    const opensBoys = (player: number, dog: boolean): boolean => (rings === 'role' || twoBoys ? !dog : rings === 'player' ? !player : true);
     const ringRule = (player: number, dog: boolean): number[] => {
         const own = opensBoys(player, dog);
-        return [own ? boyRing : dogRing, own && !(sameMenus && partner === 'handOver') ? dogRing : boyRing];
+        return [own ? boyRing : dogRing, own ? dogRing : boyRing];
     };
     const PARTNER: Record<PartnerButton, (player: number, dog: boolean) => number> = {
-        handOver: () => (sameMenus ? 3 : 2),
+        handOver: () => 2,
         steer: () => 1,
-        boyOnly: (player, dog) => Number(!opensBoys(player, dog)),
+        boyOnly: (player, dog) => Number(!twoBoys && !opensBoys(player, dog)),
         nothing: () => 0,
     };
     const loots = (rule: Rule, player: number, dog: boolean): number =>
@@ -502,7 +514,7 @@ export function ruleTables(setup: PartySetup, mask: Record<Button, number>): Rec
         LAYOUT_CHANGED: layout.map((l) => Number(l.some(([from, to]) => to !== (from === 0x2000 || from === 0x1000 ? 0 : from === 0x10 ? 0x20 : from)))),
         LAYOUT: layout.flat(2),
         RING_RULE: who.flatMap(([p, dog]) => ringRule(p, dog)),
-        // While both play: 0 nothing, 1 who pressed steers, 2 the partner steers, 3 as 2 but not inside an open ring.
+        // While both play: 0 nothing, 1 who pressed steers, 2 the partner steers.
         PARTNER_RING: who.map(([p, dog]) => PARTNER[partner](p, dog)),
         LOOT_RULE: who.map(([p, dog]) => loots(setup.rules.loot, p, dog)),
         CAMERA_BUTTON: pads.map((pad) => maskOf(pad, 'camera', mask)),
@@ -541,9 +553,9 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
     SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures, and his strikes add its power to the Dog's attack (0: he swings the form's sword with the Dog's attack alone, whatever the Boy holds)",
     SECOND_BOY_COLORS: "the second boy wears the weapon's colours too (0: his own, the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
-    SECOND_BOY_CASTS: "two boys: a formula is cast by the boy whose player steers the ring (0: the Boy casts every formula)",
+    SECOND_BOY_CASTS: "two boys: a formula is cast, and an item used, by the boy whose menu it is (0: always the Boy; needs !SECOND_BOY_RING)",
     SECOND_BOY_TALKS: "two boys: who the second boy talks to answers a Boy: the Boy's lines, and teachers teach him (0: the Dog's lines, and no lessons; needs !OWN_SCRIPTS)",
-    SECOND_BOY_RING: "two boys: the Boy's ring opened by the second boy's player opens around him (0: around the first boy; needs !OWN_RINGS)",
+    SECOND_BOY_RING: "two boys: the second boy's menu is a Boy's, with his things in it, whoever opens or steers it, and opens around him (0: the Dog's menu; needs !OWN_RINGS)",
     OWN_THINGS: "two boys: each has his own of what the !OWN_ switches below name; the second boy's start as a new game's, are in the game's places while his player has a ring open or a script of his runs, and are saved in battery RAM beside the save (SECOND_SAVE_SRAM) (0: with those off too, the boys share everything; needs !OWN_RINGS and !OWN_SCRIPTS)",
     OWN_ALCHEMY_RING: "two boys: each has his own alchemy ring; a formula sits on one boy's ring only (the alchemist refuses one the other has on his) (0: one ring for both; needs !OWN_THINGS, and !DOG_BODY to matter)",
     OWN_FORMULA_LEVELS: "two boys: each levels the formulas with his own casts; a formula one learns, both know (0: one level a formula for both; needs !OWN_THINGS)",
@@ -638,7 +650,7 @@ const TABLE_WHY: Record<string, string> = {
     LAYOUT_CHANGED: 'Per pad: 1 when its buttons differ from the game\'s, so the code translates them.',
     LAYOUT: 'Per pad, per button: its mask in the pad word, and the action\'s mask the control code expects.',
     RING_RULE: 'By character: the ring request its own ring button makes, then its partner\'s (RING_BOY, RING_DOG, 0 none).',
-    PARTNER_RING: 'By character, while both play: 0 nothing, 1 who pressed steers, 2 the partner steers, 3 as 2 but not inside an open ring.',
+    PARTNER_RING: 'By character, while both play: 0 nothing, 1 who pressed steers, 2 the partner steers.',
     LOOT_RULE: 'By character: who loots for it (BOY or DOG, a character record).',
     CAMERA_BUTTON: 'Per pad: the mask of the button that takes the camera to the own character (0: none).',
     AI_BUTTON: 'Per pad: the mask of the button that hands the own character to the AI and takes it back.',
@@ -646,7 +658,7 @@ const TABLE_WHY: Record<string, string> = {
 
 /** The characters the tables run by: player 1's Boy, Dog, player 2's Boy, Dog. */
 const BY_CHARACTER = ["player 1's Boy", "player 1's Dog", "player 2's Boy", "player 2's Dog"];
-const PARTNER_WORDS = ['nothing', 'who pressed steers', 'the partner steers', 'the partner steers, not inside an open ring'];
+const PARTNER_WORDS = ['nothing', 'who pressed steers', 'the partner steers'];
 const RING_WORDS: Record<number, string> = { 0: '0', 2: 'RING_BOY', 4: 'RING_DOG' };
 const LOOTER: Record<number, string> = { 0x4e89: 'BOY', 0x4f37: 'DOG' };
 /** A table of `ruleTables` as Asar rows, by name (include/snes.asm, evermore.asm): one row a pad or a character. */
