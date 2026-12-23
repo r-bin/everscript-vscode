@@ -1,10 +1,10 @@
 # Progress
 
-**Status 2026-12-22:** two players are built into the Party tab's ROM, Boy and Dog or two boys, with own ring, bag and weapon per boy:
+**Status 2026-12-24:** two players are built into the Party tab's ROM, Boy and Dog or two boys, with own ring, bag and weapon per boy:
 [two-player-mode.md](two-player-mode.md). Items 1-16 and 20 below are mandatory (owner, 2026-12-22); how each is solved, proven and in which
 order: [plan.md](plan.md). A box is ticked only when a test played it; its name goes next to it.
 
-## For the owner's test (v0.609.0)
+## For the owner's test (v0.612.0)
 
 **Played 2026-12-23 by Boy + Dog and two boys, each player, against vanilla** (`tests/debugger/party/play-*`; how each scene is reached:
 [one-character-scenes.md](one-character-scenes.md)): shops, the alchemists, the inns of `$0C` and `$7D`, act 3's talks and the counter in `$7D`,
