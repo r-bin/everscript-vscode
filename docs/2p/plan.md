@@ -194,24 +194,26 @@ Players 3 and 4, enemy HP scaling (progress items 18, 19, 21; the Bazooka for th
 
 The owner's order of that day: finish the mode ("2 boys can play the game as if the game would have always be designed that way", "menus show
 content that matches to the type the selected player has"). We read the second as: a menu belongs to the character it was opened for,
-not to the pad that steers it. Three packages, each on a local branch from `8161333c`; **nothing is merged, pushed or released**.
+not to the pad that steers it. Three packages, each on a local branch from `8161333c`; **nothing is in `develop`, pushed or released**.
+
+**State at the second pause, the same evening.** The three packages are merged in `2p/int2` (from `develop` at `7375fee8`); `2p/engine` and `2p/play` go on
+from there. `2p/menus` is done and wholly inside.
 
 | Branch | Holds | State |
 |---|---|---|
-| `2p/menus` | The second boy's menu is his, whoever opens or steers it (`c9a69f05`, `296be25f`): *You pick*, X while the AI has him, *By player*, X inside a menu, items used by him. Follow-up, tests only (`375df7d0`, WIP): `menus-dog-first`, `menus-picks` (armour, Call Beads), `menus-shops`, `tools/2p/menus.mts` | Done. All pass; MesenCE 40 cases, 0 wrong (ways in, X inside, stats page, a weapon pick; the rest snes9x only). The full party run passed on `296be25f`, not repeated on `375df7d0`, nor `npm test`, the type check, `check:legal`, `check:ai-context` |
-| `2p/engine` | Regrowth and Slow Burn at the caster's level (`e99d823a`, item 24, `party/own-statuses`); the Bazooka for the second boy (`8fe0b020`, item 17, `party/own-bazooka`); script turns cheaper (`d05fa45c`, WIP, item 6c: 1,420 to 444 master clocks a turn, two boys 1,570 to 496) | Items 24 and 17 done; `own-save` not run since his save block gained the shell's byte. 6c: `script-turns` and `stability-slots` pass, `party-rom.test.mts:399` **fails** (expects 25 hooks in the Vanilla export; probably 26 now, `$8C:D09C` for `P2_STEP_ON`: confirm, then update). The full party run and `party-combinations` were not finished on it |
-| `2p/play` | Tests and docs only (`71c9c734`, WIP): `play-alchemists`, `play-shops`, `play-bosses`, and what was played by hand-made scripts. No 2P bug to fix in its area | `play-alchemists` passes. Four shops, the worn piece, Salabog, Megataur, Timberdrake and Faces passed in partial runs; the final `play-shops` and `play-bosses` were never run whole (`play-bosses` still has its `BOSS=` filter). Full party run not done |
+| `2p/int2` | Menus: the second boy's menu is his, whoever opens or steers it (`tools/2p/menus.mts`: MesenCE, 40 cases, 0 wrong). Regrowth and Slow Burn at the caster's level (item 24). His Bazooka (17). Cheaper script turns (6c). Tests of shops, alchemists, bosses | On `d620d96a` 29 of 30 party test files pass; `stability-one-character` was stopped unfinished, `play-shops` and `play-bosses` left out. `party-tab`, `party-switches`, the type check pass. `party-rom` **fails**: the Vanilla export has 2,017 lines, the limit is 2,000. `party-combinations` not run |
+| `2p/engine` | `5d102abf` (WIP): a script the second boy starts swaps only his bag and purse, the rest only for its menus; the step-on area word follows a swap of pads, so the Vanilla export has 25 hooks and 1,982 lines again | The boat's ride is measured, the ROM builds; **everything else is untested on it**: `party-rom`, `party-setup`, `party-combinations`, `own-*`, `menus-*`, `play-shops`, `script-turns`, `stability-slots`, `compare.mts`. Not begun: the Bazooka in the second boy's menu when another steers it (`own-bazooka`) |
+| `2p/play` | Tests only (`0f7ec7aa` WIP, `6872eb55`): shops, alchemists and bosses finished, all `play-*` in `tests/tiers.json`; new `play-dog-maze`, `play-intro`, `play-inn`, `play-pyramid`, `play-rides` | `play-shops`, `-shops-late`, `-alchemists`, `-bosses`, `-bosses-late` pass whole. The five new files are **unproven**: stopped before a result, four of them had ended within 45 s, maybe failed. Next: run them, write `play-level-up` (`out/2p/lvl.mts`: the weapon's text names the killer's own weapon), then the unplayed list below |
 
 A branch's last commit may start with "WIP": its message says what is broken or untested.
 
 To go on:
 
-1. `git log develop..<branch>` for each; finish the follow-ups above.
-2. Merge one at a time: menus, engine, play. Expect conflicts in `two-players.asm`/`.ts`, `progress.md` and `tests/tiers.json`. On `2p/menus` the struct
-   `Two` is exactly full (ends at `$AE30`): a word another branch adds to it must go into `Field` or other RAM. The Bazooka's `ring_pick` must go by whose
-   menu it is, as the rest of `2p/menus` does.
-3. After each merge: all of `tests/debugger/party/`, `party-setup`, `party-rom`, `party-combinations`, `party-tab`, `party-switches`.
-4. `npm run export:2p` (Vanilla and `--preset boys`), a fresh `asar-reviewer`, fix; then the `release-ritual` skill.
+1. Finish `2p/engine` and `2p/play`, merge both into `2p/int2`. Merge `2p/play` first: it has the tier entries `2p/engine` lacks. New test files must stand in `tests/tiers.json`, or the runner starts nothing (and ends with 0 in a background job).
+2. The export's length: the hook `$8C:D09C` stood in the `OWN_SCRIPTS` group with another switch, so each hook got its own `if`. A group has one switch. Do not raise the limit. `5d102abf`
+   should have solved it: `party-rom` must show it.
+3. All of `tests/debugger/party/` (two halves side by side), `party-setup`, `party-rom`, `party-combinations`, `party-tab`, `party-switches`, `npm test`.
+4. `npm run export:2p` (Vanilla and `--preset boys`), a fresh `asar-reviewer`, fix; merge into `develop`; then the `release-ritual` skill.
 
 A new worktree needs what git does not hold: `node_modules` (a link), `npm run build:ts`, and `snes9x_2005.js`/`.wasm` in
 `src/core/emulator/core/snes9x2005-wasm/`. Without the core nearly every party test fails.
@@ -225,10 +227,14 @@ that measured a turn's cost is kept outside git, in `out/2p/turncost.mts`.
   pyramid's bottom floor, `$46`, the inn in `$0C`, desert spin, skeleton boat, boarding and steering the Windwalker. The scripts are outside git in
   `out/2p/`; recipes in `one-character-scenes.md` on that branch.
 - Ends not proven: Rimsala, Verminator, Carltron, Mungola. Not played: landing the Windwalker, the space-station question, signs read by player 2, the
-  level-up text, the inn in `$7D`, the talks of act 3, rooms that change the camera's window.
-- **Open bug:** the skeleton boat's ride takes 3,736-3,976 frames when the second boy's player starts it, else 2,638-2,697. Suspected, not measured: his things are
-  swapped on every script turn (`slot_runs`, `second_put_carry`). Seen without item 6c: measure again on `2p/engine` first. `node ride.mts 'two boys' 2`.
-- **For the owner:** should `$68`'s stairs tell a second boy to stay, as they tell the Dog?
+  level-up text, the inn in `$7D`, the talks of act 3, rooms that change the camera's window (`$51`, `$0C`, `$7D` set the map's
+  edges per hut, `MAP_X_START` to `MAP_Y_END`; `$01`, `$5E` pan by `CAMERA_PAN_X`/`_Y`, -1 lets go; `$5E` sets the edges too).
+- **The slow boat:** the skeleton boat's ride takes 3,736-3,976 frames when the second boy's player starts it, else 2,638-2,697. Suspected, not measured: his things are
+  swapped on every script turn (`slot_runs`, `second_put_carry`). Cause, measured: every turn swapped all his things, 245 bytes, twice a frame.
+  `5d102abf` brings it to 2,782-2,844 (first boy 2,679-2,695; the start alone moves it by about 70, so compare several). The alchemist's menu and the two
+  shop rings now swap the rest by hooks of their own. Safe as far as read: no decoded script names his ring, formulas, levels or armour; addresses
+  computed at run time were not checked. A shop talk and a scene are not timed yet. `node ride.mts 'two boys' 2`.
+- **For the owner:** should `$68`'s stairs tell a second boy to stay, as they tell the Dog? Until answered they stay as they are.
 
 For tests in shops: room `$54`'s counters stand at x 320 (armour), 480 (ingredients), 640 (consumables), y about 115; the view must reach the counter before
 the buyer. One Y on the stats page closes page and menu; a second one opens the menu again. The scripts in `out/2p/` import by absolute path from the
