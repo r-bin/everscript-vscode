@@ -23,6 +23,12 @@ Still not played, by hand or by a test:
 
 Fixed on the way:
 
+- Select right after B on a container, and once more while the loot script slept, left the character in the Dog's place frozen for good
+  (Boy + Dog too): freeze, bend and release each asked anew who loots. They now go by whose B opened it (`loot_opener`); who *may* loot still
+  follows Select, as the game's glitch does. When it was player 2's Select, the second boy's loot went into the first boy's bag: scripts his script
+  called had no player. They now get the caller's (`slot_new`), and `slot_runs` goes by the presser (party/loot, "Select twice").
+- With one pad, X opened the second boy's menu, but the weapon chosen there was not shown and his kills paid the first boy. Both are
+  his now (party/own-one-pad). Consequence: with one pad his purse fills, but only his own player can spend it.
 - `$7D`'s inn, asked by the second boy, left the first boy unable to walk (`unfreeze_asker`).
 - Scenes posed the second boy as the Dog: he slept, fell and sat as a dog in the Boy's colours, and while so a talk took him for the
   Dog; after the first talk at `$7D`'s counter the first boy stayed held (`second_boy_poses`).
@@ -40,7 +46,7 @@ For the owner: should `$68`'s stairs tell a second boy to stay, as they tell the
 Known limit: item 25.
 
 Left over from the export's review (readability, nothing a player sees): names for the resume points, one macro for the Dog's Boy-like
-form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `ONE_AT_A_TIME`), four constants to `evermore.asm`.
+form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `OWN_SCRIPTS`), four constants to `evermore.asm`.
 
 ## Proven
 

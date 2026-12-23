@@ -464,9 +464,9 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     if (switched.length) {
         top.push('; What it does (each is a switch under Settings):');
         for (const g of switched) {
-            top.push(`;   - ${g.f!.name}${g.f!.about ? `: ${g.f!.about}` : ''}    (!${g.f!.id})`);
+            top.push(...commentWrap(`${g.f!.name}${g.f!.about ? `: ${g.f!.about}` : ''} (!${g.f!.id})`, '   - ').map((l) => l.replace(/^; /, ';')));
             for (const a of g.f!.always ?? []) top.push(...commentWrap(a, '      · ').map((l) => l.replace(/^; /, ';')));
-            if (g.f!.switches?.length) top.push(`;     and its parts, each a switch: ${g.f!.switches.map((s) => `!${s.id}`).join(', ')}`);
+            if (g.f!.switches?.length) top.push(`;     Its ${g.f!.switches.length} parts are switches too: see Settings.`);
             if (g.f!.limits?.length) top.push(';     Limits:', ...g.f!.limits.flatMap((a) => commentWrap(a, '      · ').map((l) => l.replace(/^; /, ';'))));
         }
         top.push(';');

@@ -190,8 +190,8 @@ if !OWN_WEAPON
 ;   !OWN_WEAPON            WEAPON while the weapon skill screen is open; AMMO_SELECTED by the first boy's choice, as the game
 endif
 ; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
-; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 slots of two words (player, B's character); a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
-; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
+; SLOT_CTX spans 1.5 KB for 20 slots of two words (player, B's character); a ring menu or full-screen redraw open while player 2
+; takes or hands over the Dog settles at the next room enter (Two.ctx reset). A press shorter than a lag frame can go unseen.
 ; Another patch may keep its words in BODY_RAM..BODY_RAM_END (evermore.asm): Field is placed around them, so both apply together.
 
 ; Who acts (Two.ctx), and the player of the character party_tick drives (Two.who): a player, or 0 for nobody in particular. Even, so
@@ -240,7 +240,9 @@ endif
 if !ONE_AT_A_TIME
     .partner_ctx: skip 2    ; partner_acts: the partner's player
 endif
+if !P2_STEP_ON
     .finding: skip 2        ; not 0: step_on_trigger_search only finds the box (step_found)
+endif
 if !RINGS
     .rings_new: skip 2      ; the ring requests the control code just made
 endif
@@ -250,10 +252,10 @@ if !LAYOUT
     .moved: skip 2          ; the translated buttons that were not used up yet
 endif
 if !SECOND_BOY_RING
-    .ring_of: skip 2        ; the character whose menu is open, whoever steers it (BOY, DOG: the second boy); 0: none, or a script's (a shop)
+    .ring_of: skip 2        ; whose menu is open, whoever steers it (BOY, DOG: the second boy); 0: none, or a script's (a shop)
     .first_place: skip 2    ; the first boy's Character.ring_place while the second's menu is open
 endif
-    .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI (player 1's: Field.ai1); 0 (the session start): player 2 plays it,
+    .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI (player 1's: Field.ai1); 0: player 2 plays it,
                             ; taken on the first field frame with two pads (until then Two.p2 is still 0)
     .end:
 endstruct
@@ -270,7 +272,7 @@ struct Field BODY_RAM_END
     .box: skip 2            ; the script of the step-on box found (step_box_find)
     .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's (or, leading, as both AI's)
 if !OWN_SCRIPTS
-    .talker: skip 2         ; the character that just pressed B at a person, sign or pot: the script that starts takes it (slot_new), 0 once one did
+    .talker: skip 2         ; who just pressed B at a person, sign or pot, until the script that starts takes it (slot_new)
 endif
     .end:
 endstruct
@@ -284,12 +286,12 @@ if !OWN_THINGS
 ; are swapped while his player uses them; otherwise the game's places hold the first boy's, always while the game saves.
 ; Every field is there whatever the switches, so a save goes from one build to another.
 struct Second SECOND_BOY_RAM
-    .in: skip 2             ; which of the second boy's things are in the game's places, the first boy's in Second: MENU_THINGS, PURSE_THINGS
+    .in: skip 2             ; which of his things are in the game's places, the first boy's here: MENU_THINGS, PURSE_THINGS
     .was_ring: skip 2       ; Second.in before an opening ring put in its boy's (second_ring_in)
     .was_menu: skip 2       ; Second.in before the save put in the first boy's (save_first)
     .left: skip 2           ; second_put: the bytes of the row left to swap
     .loaded: skip 2         ; not 0: second_load just took his things from the save loaded; the session start keeps them
-    .kept: skip 2           ; the game's word a menu screen shows the second boy's in place of: WEAPON (skill_open), DOG_ATTACK_LEVEL (action_open)
+    .kept: skip 2           ; the game's word a screen shows his in place of: WEAPON (skill_open), DOG_ATTACK_LEVEL (action_open)
     .things:                ; from here to .end: what is his, and what a save keeps (SecondSave)
     .weapon: skip 2         ; OWN_WEAPON: his weapon in hand as WEAPON (2·weapon), 0 until his player chooses one (second_weapon)
     .ring: skip 9           ; ALCHEMY_RING (ALCHEMY_RING_SLOTS; Asar takes no name here)
@@ -325,12 +327,10 @@ assert SECOND_THINGS&1 == 0, "the save copies Second.things by words"
 assert Second.ingredients-Second.ring == ALCHEMY_RING_SLOTS, "Second.ring holds one alchemy ring"
 assert Second.consumables-Second.ingredients == INGREDIENT_COUNT, "Second.ingredients"
 assert Second.ammo-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
-FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS
 assert Second.levels-Second.formulas == FORMULA_BOOK, "Second.formulas"
-WEAPON_LEVELS_SIZE = Second.worn-Second.levels ; a word for each of the 13 weapons
-WORN_SIZE = WORN_GLOVE+2-WORN_CHEST
+assert Second.worn-Second.levels == WEAPON_LEVELS_SIZE, "Second.levels"
 assert Second.money-Second.worn == WORN_SIZE, "Second.worn"
-MONEY_SIZE = Second.end-Second.money ; the four acts' currencies
+assert Second.end-Second.money == MONEY_SIZE, "Second.money"
 endif
 if !SECOND_BOY_SCREENS
 struct SecondPage SECOND_PAGE_RAM
@@ -875,7 +875,8 @@ ring_stays:
     lda.w #1
     rtl
 
-; The change itself. Replaces `jsl joypad_acknowledge_or_clear_buttons` (uses up the buttons A) at $8E:AE79: the menu may come with its player.
+; The change itself. Replaces `jsl joypad_acknowledge_or_clear_buttons` (uses up the buttons A) at $8E:AE79: the menu may
+; come with its player.
 ring_handed:
     %push_db(DB_WRAM)
     trb.w PAD_UNUSED
@@ -1097,10 +1098,9 @@ endif
 if !OWN_SCRIPTS || !PARTNER || !LOOT || !LOOTER_BENDS_DOWN || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS
 if !LOOT_HANDOVER
 ; A = the looter: the character a loot script means (`actor`: who opened it), unless player 1's AI button handed player 1's
-; to the AI before the script asked "is it the Boy?": then the other one, as the game's own Select makes it in that window
-; (its active is the new leader). When the Dog is the other one that is his empty pickup: the item
-; staged, the container shut, so the game's glitches keep working. Only one frame can do it: player 1 cannot open a container while the AI has
-; his character, and from the frame after the button the loot script holds it (CHAR_NOT_FREE), which ai_buttons refuses.
+; to the AI before the script asked "is it the Boy?": then the other one, as the game's own Select makes it in that window.
+; For the Dog that is the empty pickup, the item staged and the container shut: the game's glitches keep working. Only one
+; frame can do it: from the next the script holds who opened it (loot_opener, CHAR_NOT_FREE), which ai_buttons refuses.
 ; Keeps X and Y; any DB; ends on A's flags.
 loot_actor:
     jsr actor
@@ -1319,9 +1319,10 @@ unfreeze_done:
 
 ; Replaces `lda.l animate_id_records,x` in the script commands animate and animate_and_wait ($8C:E13C): X = the animation's number,
 ; Y = whom; returns A = its record. Scenes name the poodle's, the wolf's, the greyhound's and the toaster's own poses; the second
-; boy takes the Boy's instead: mostly the one the same scenes give the Boy beside him, or he stands. Looking like the Boy throughout, he also stays
-; one for dog_looks_like_boy. Not in the list: $0046, $004E and $0062, the Dog's leap, tumble and walk whose steps carry him where the scene wants him; no Boy's
-; pose moves so far, so there he is still seen as a dog.
+; boy takes the Boy's instead: mostly the one the same scenes give the Boy beside him, or he stands. Looking like the Boy
+; throughout, he also stays one for dog_looks_like_boy. Not in the list: $0046, $004E and $0062, the Dog's leap, tumble and
+; walk whose steps carry him where the scene wants him; no Boy's pose moves so far, so
+; there he is still seen as a dog.
 second_boy_poses:
     cpy.w #DOG
     bne poses_record
@@ -1356,8 +1357,9 @@ POSES:                      ; the Dog's pose, the Boy's (0: he stands)
     dw $00D4,0, $00D6,0, $00D8,0, $00DA,0, $019E,0, $01A0,0     ; the toaster's, hurt, eating
 POSES_END:
 
-; Carry set: the script running is one the second boy's B started, or one of the room he leads into (room_leader). Not the loot scripts (they ask who may loot, loot_test),
-; and not where a scene left him alone: there the Dog's part is his. Any DB; A and X are free.
+; Carry set: the script running is one the second boy's B started, or one of the room he leads into (room_leader). Not the
+; loot scripts (they ask who may loot, loot_test), and not where a scene left him alone: there the Dog's part is his. Any
+; DB; A and X are free.
 second_boy_talks:
     jsr in_loot_script
     bcs talks_not
@@ -1412,7 +1414,9 @@ if !PARTNER || !LOOT
 ; X = a rule table's row (RULE_ROW a player) and word (2 for the Dog) of who acts.
 actor_index:
     jsr actor
+if !LOOT
 index_of:               ; ... of the character A
+endif
     pha
     ldx.w #0
     cmp.l WRAM+Two.p2
@@ -1835,8 +1839,9 @@ if !OWN_MONEY
 ; Each boy has his own purse (Second.money, as MONEY): it is swapped with the rest of his things, so his chests, shops and scripts
 ; use it. Only a kill pays outside his turns.
 
-; Replaces `tax : lda.b KILL_MONEY : clc` where award_kill_money ($8F:869C) adds the money A of KILL_MONEY to MONEY,x: X = the act's currency, moved
-; to the other copy when the purse that is paid is not in the game's place. ENTITY is the dead enemy. DB=7E; Y is free.
+; Replaces `tax : lda.b KILL_MONEY : clc` where award_kill_money ($8F:869C) adds the money A of KILL_MONEY to MONEY,x: X =
+; the act's currency, moved to the other copy when the purse that is paid is not in the game's place. ENTITY is the dead
+; enemy. DB=7E; Y is free.
 kill_money:
     tax
 if !KILLER_PAID
@@ -2130,14 +2135,17 @@ endif
 if !OWN_WEAPON
 ; Each boy holds his own weapon: the game's WEAPON stays the first boy's, Second.weapon is the second boy's. The weapons
 ; are shared (WEAPONS_OWNED), but one boy cannot take the weapon the other holds; only the bone, the first one found, may
-; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); he charges by it with OWN_LEVELS, else by DOG_ATTACK_LEVEL.
-; The Bazooka's shells are shared too, but which one is loaded is each boy's (AMMO_SELECTED, Second.ammo). Second.weapon is saved beside the save slot (save_second, second_load).
+; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); he charges by it with OWN_LEVELS,
+; else by DOG_ATTACK_LEVEL.
+; The Bazooka's shells are shared too, but which one is loaded is each boy's (AMMO_SELECTED, Second.ammo). Second.weapon is
+; saved beside the save slot (save_second, second_load).
 ; While a script holds the second boy
 ; (CHAR_NOT_FREE), a weapons ring his player opens is the first boy's, as in the game: its choice is the first boy's weapon.
 
 ; A = the second boy's weapon (2·weapon), 0 when he has none of his own and mirrors the first boy (SECOND_BOY_WEAPON):
 ; no second boy, the first boy unarmed (Act 0, a place that takes the weapon away), or no bone found yet. None chosen, or the
-; game itself handed the first boy his (a room's WEAPON_REQUEST): the bone. The same with one pad, when he is the AI's. Any DB; keeps X and Y; ends on A's flags.
+; game itself handed the first boy his (a room's WEAPON_REQUEST): the bone. The same with one pad, when he is the AI's. Any
+; DB; keeps X and Y; ends on A's flags.
 second_weapon:
     jsr dog_looks_like_boy
     bcc held_none
@@ -2274,8 +2282,8 @@ ammo_his:
     sta.l WRAM+Second.weapon
     jml ring_close
 
-; Replaces `lda.w AMMO_SELECTED : and.w #$00FF` where the ammunition ring puts its cursor ($8E:9A74): the shell of the boy whose menu it is. Any DB;
-; keeps X and Y; ends on A's flags.
+; Replaces `lda.w AMMO_SELECTED : and.w #$00FF` where the ammunition ring puts its cursor ($8E:9A74): the shell of the boy
+; whose menu it is. Any DB; keeps X and Y; ends on A's flags.
 ring_ammo:
     jsr second_boy_menu
     lda.l WRAM+Second.ammo
@@ -2286,7 +2294,8 @@ ring_ammo_told:
     rtl
 
 ; Replaces `ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA` where the ammunition ring prints "held ^ chosen" ($8E:A58B): X = the place
-; in weapon_entries of the weapon of the boy whose menu it is, with his shell in it. The hook's `bra` goes on past the game's own sum. Any DB; Y is free.
+; in weapon_entries of the weapon of the boy whose menu it is, with his shell in it. The hook's `bra` goes on past the
+; game's own sum. Any DB; Y is free.
 ring_held_ammo:
     jsr ring_held
     cmp.w #WEAPON_BAZOOKA
@@ -2474,8 +2483,9 @@ stats_page_open:
     bcs page_second
     jml status_menu_boy_stats_screen_formatter
 
-; Replaces the first `lda.w #0 : sta.w PAGE_TITLE+Window.left` of the Dog's formatter ($8D:A9A0): reached from the Dog's ring and by R from the
-; Boy's page. With a second boy R changes between the boys, and his page tells which one is up.
+; Replaces the first `lda.w #0 : sta.w PAGE_TITLE+Window.left` of the Dog's formatter ($8D:A9A0): reached from the Dog's
+; ring and by R from the Boy's page.
+; With a second boy R changes between the boys, and his page tells which one is up.
 stats_page_other:
     jsr dog_looks_like_boy
     bcs page_other
@@ -2627,8 +2637,9 @@ endif
 
 if !SECOND_BOY_CASTS
 ; What the second boy's menu does, he does: a formula, an item, a Call Bead takes its user, its caster and where the target cursor
-; starts from RING_CALLER, the Boy in both boys' menus. Replaces `lda.l RingItem.index,x` before each of the three rings' `jsr (<actions>,x)`
-; ($8E:A766, $8E:A861, $8E:AD38). A cast leaves the menu with the caster in RING_CALLER, as the game leaves the last one. Any DB; returns A = X = the index.
+; starts from RING_CALLER, the Boy in both boys' menus. Replaces `lda.l RingItem.index,x` before each of the three rings'
+; `jsr (<actions>,x)` ($8E:A766, $8E:A861, $8E:AD38). A cast leaves the menu with the caster in RING_CALLER, as the game
+; leaves the last one. Any DB; returns A = X = the index.
 second_boy_casts:
     jsr second_boy_menu   ; keeps X
     bcc casts_kept
@@ -3047,8 +3058,8 @@ script_controls:
     rtl
 endif
 
-; B in front of a sign or pot, and talking: not while the partner's own script holds the partner, or a
-; text waits. Two such scripts at once would share the words they pass on ($2391, what the next pickup gives, and others).
+; B in front of a sign or pot, and talking: not while the partner's own script holds the partner, or a text waits. Two such
+; scripts at once would share the words they pass on ($2391, LOOT_MAILBOX: what the next pickup gives, and others).
 ;; Until v0.575 it also waited while 5 or fewer of the 20 script slots were free (!SLOTS_SPARE): the allocator
 ;; overwrites a running script when all are taken. Dropped as unasked (docs/2p/two-player-mode.md, "Script slots").
 ; DB=7E. check_trigger is hooked at the entry of player_b_trigger_search_box_setup (B in the control code, $8F:CE49
@@ -3344,9 +3355,9 @@ endif
 ; ---------------------------------------------------------------- the AI buttons, the camera
 
 ; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426). Player 2 takes the own character on the first
-; field frame with pads in both ports, unless player 2 gave it to the AI; the AI buttons then hand over and take back. Select switches no characters: the
-; game's matcher (whose one entry is that switch) runs only for a room's own Select script (SELECT_SCRIPT) before anyone joined, and
-; while no character is steered.
+; field frame with pads in both ports, unless player 2 gave it to the AI; the AI buttons then hand over and take back.
+; Select switches no characters: the game's matcher (whose one entry is that switch) runs only for a room's own Select
+; script (SELECT_SCRIPT) before anyone joined, and while no character is steered.
 field_pads:
     %push_db(DB_WRAM)
 if !OWN_SCRIPTS
@@ -3663,7 +3674,8 @@ endif
 ; does; nobody switches characters. Player 2's hands the Dog over and takes it back, player 1's the Boy, each
 ; independent of the other. DB=7E. Carry set: it acted.
 ;   player 2's, the AI has the Dog -> p2_takes  player 2's, playing   -> p2_to_ai (player 1's own not touched)
-;   player 1's                     -> hands the Boy over (player 2's leads if it can; the view goes with it unless !CAMERA_BOY), or takes him back
+;   player 1's                     -> hands the Boy over (player 2's leads if it can; the view goes with it unless
+;                                    !CAMERA_BOY), or takes him back
 ;   Neither looks at the other player: each toggles the own character at any time, when its button is the only one down (the game's
 ;   matcher rule): a press made with another button down stays noted and counts the moment the others are let go.
 ai_buttons:
@@ -3710,8 +3722,7 @@ ai_one:
     bne ai_one_both
     lda.w Two.p2_ai
     beq ai_idle             ; one pad: no second player, nothing to hand over (and nobody switches characters)
-                            ; player 2 gave the Dog to the AI: the game's words are player 1's pad (Two.unused1 is kept only while player 2 plays)
-ai_one_game_pad:
+                            ; the Dog is the AI's: the game's words are pad 1 (Two.unused1 is kept only while player 2 plays)
     lda.w PAD_UNUSED
     and.l AI_BUTTON
     beq ai_idle

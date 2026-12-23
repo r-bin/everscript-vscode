@@ -148,7 +148,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     },
     {
         title: 'One talk or check at a time',
-        why: 'B at a person, sign or pot starts a script. Scripts hand values to each other through shared words (LOOT_MAILBOX '
+        why: 'B at a person, sign or pot starts a script. Scripts hand values to each other through shared words ($2391, LOOT_MAILBOX, '
             + 'and others), and one player can never start two such scripts at once; two players could, so a second one waits. '
             + 'With OWN_SCRIPTS both hooks also note who pressed B, for the script that starts.',
         hooks: [
@@ -194,8 +194,8 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         why: 'A text, a chest or a scene runs for many frames. The buttons it waits for must be those of the player who '
             + 'started it, even while the other player walks on, so the pads are switched around each script\'s turn. '
             + 'Scripts also say "the active character", which in the game is always the leader. With two players it is '
-            + 'player 1\'s character whoever started the script, as if the game had been made for two: the Dog is "inactive". '
-            + 'Player 2\'s is "active" only when a scene left player 1\'s out, or while a scene put it in control.',
+            + 'player 1\'s character, with the exceptions listed at script_active: loot, talks, doors, the pyramid '
+            + 'and scenes that choose somebody.',
         hooks: [
             { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
                 before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back.',
@@ -205,7 +205,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: "The room's state was reset.", after: 'Also: nobody acts, so the room\'s enter script answers to both pads; a player put into an area by the door waits until leaving it once, so nobody is thrown straight back.' },
               sites: [[0x908e90, [0x8b, 0x4b, 0xab, 0x22, 0x07, 0x85, 0x80], 'room_enter', (c) => [...jml(c), ...nops(3)], ROOM_ENTER]] },
             { words: { why: 'The script command that puts a character in control.', when: 'A scene hands control to the Boy or the Dog.',
-                before: 'The leader changed: the camera moved and the palette flashed.', after: 'The camera moves there; the character it asked for is "active" while it leads; the rest of the scene answers to both pads.' },
+                before: 'The leader changed: the camera moved and the palette flashed.', after: 'The camera moves there; the character it asked for is "active" while it leads (5 at script_active); the rest of the scene answers to both pads.' },
               sites: [[0x8ce5a5, [0xcd, 0x42, 0x0f, 0xf0, 0x04, ...jsl(0x8cf1a7)], 'script_control', (c) => [...jsl(c), ...nops(5)], 'OWN_SCRIPTS']] },
             { words: { why: 'The script values "active", "inactive" and "is the camera on the Dog".', when: 'A script reads one of them.',
                 before: 'Each answered by the leader.', after: 'With two players: player 1\'s character, or player 2\'s when a scene left player 1\'s out; the character a scene put in control while it leads; inside the loot scripts, who opened them; where a room has a script on Select (the pyramid), who started the script. Alone, the leader.' },
@@ -509,15 +509,15 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: 'Someone else than the Boy loots',
         why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
-            + 'and hold the Boy still while the text shows. The looter is whoever LOOT_RULE '
-            + 'names, and these are the only places that need to know.',
+            + 'and hold the Boy still while the text shows. Who may loot is LOOT_RULE\'s '
+            + 'answer; the one held is whoever opened it, whatever the AI buttons do meanwhile.',
         hooks: [
             { words: { why: 'The script commands that freeze and unfreeze the Boy.', when: 'A loot script shows and closes its text.',
-                before: 'The Boy was held.', after: 'The looter is held.' },
+                before: 'The Boy was held.', after: 'Whoever opened the container is held.' },
               sites: [[0x8cdb1b, [0xa9, 0x01, 0x00, 0x80, 0x11], 'freeze_looter', (c) => [...jml(c), 0xea], 'LOOT'],
                   [0x8cdac5, [0xa9, 0x01, 0x00, 0x80, 0x11], 'unfreeze_looter', (c) => [...jml(c), 0xea], 'LOOT']] },
             { words: { why: 'The script value "the Boy".', when: 'A loot script animates "the Boy" picking up.',
-                before: 'The Boy bent down.', after: 'The looter does, when it has the Boy\'s pictures (two boys).' },
+                before: 'The Boy bent down.', after: 'Whoever opened it does, when that one has the Boy\'s pictures (two boys).' },
               sites: [[0x8cef20, [0xad, 0x3e, 0x0f, 0x85, 0x02], 'operand_boy', (c) => [...jsl(c), 0xea], 'LOOTER_BENDS_DOWN']] },
         ],
     },
@@ -604,7 +604,7 @@ export const PART_ABOUT: Readonly<Record<Part, string>> = {
     SECOND_BOY_CASTS: 'a formula is cast, and an item used, by the boy whose menu it is (0: always by the first; needs !SECOND_BOY_RING)',
     SECOND_BOY_TALKS: "people talk to the second boy as to a Boy, teachers teach him, and scenes pose him as the Boy (0: the Dog's lines and poses, no lessons; needs !OWN_SCRIPTS)",
     SECOND_BOY_RING: "the second boy's menu is a Boy's, around him, with his things in it, whoever opens or steers it (0: the Dog's menu; needs !OWN_RINGS)",
-    OWN_THINGS: 'each boy has his own of what the !OWN_ switches below name, saved in battery RAM beside the save (0, with those: they share everything; needs !OWN_RINGS and !OWN_SCRIPTS)',
+    OWN_THINGS: 'each boy has his own of what the !OWN_ switches below name, saved in battery RAM beside the save (0: they share everything; turn off the switches from !OWN_ALCHEMY_RING to !KILLER_PAID below too; needs !OWN_RINGS and !OWN_SCRIPTS)',
     OWN_ALCHEMY_RING: "each has his own alchemy ring; a formula sits on one boy's at a time (0: one ring for both; needs !OWN_THINGS)",
     OWN_FORMULA_LEVELS: 'each levels the formulas by his own casts; what one learns, both know (0: one level a formula; needs !OWN_THINGS)',
     OWN_INGREDIENTS: 'each has his own ingredients (0: one bag for both; needs !OWN_THINGS)',
@@ -631,7 +631,7 @@ const ALWAYS: readonly Told[] = [
     [OWN_ANY, "His save: a block beside the game's slot, which stays as it is, so saves load in this ROM and in the unchanged one."],
     [['SECOND_BOY_SCREENS'], "His screens: stats, weapon skills and Action show a boy (!SECOND_BOY_SCREENS), and people talk to one (!SECOND_BOY_TALKS)."],
     [OWN_ANY, "Shared by both boys: the formulas known, the weapons and armour owned, charms, trade goods, key items and the story."],
-    "Player 1 plays the Boy and player 2 the Dog, each with the own pad, from the first field frame on. Nobody switches characters: the game's Select matcher runs only for a room's own Select script, and only before anyone joined (after that the players' Select runs that script, room_select).",
+    "Player 1 plays the Boy and player 2 the character in the Dog's place, each with the own pad, from the first field frame on. Nobody switches characters: the game's Select matcher runs only for a room's own Select script, and only before anyone joined (after that the players' Select runs that script, room_select).",
     "Each AI button (!AI_BUTTON_P1, !AI_BUTTON_P2) hands the own character to the AI, which follows the other as the game's partner does, and takes it back; both may be the AI's, then nobody plays. It never depends on what the other player does, and does nothing while a script holds the character or a scene left it out (where a room has a Select script, it runs that then). It counts once it is the only button down, as the game's Select. A charge begun by the other pad stops when a character changes hands.",
     "With player 1's character handed over, player 2's leads if it can; if it cannot (left out, or held by a scene), the AI walks player 1's as the leader on its own trail. !CAMERA_BOY says where the camera is meanwhile.",
     "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
@@ -640,19 +640,20 @@ const ALWAYS: readonly Told[] = [
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
 const LIMITS: readonly Told[] = [
-    'Not played through: a whole game, the bosses, the rides (Windwalker) and the parts where the Boy or the Dog is alone of acts 3 and 4 (act 2 and the pyramid are played; the other player has nothing to play there).',
+    "Not played: a whole game in one go, the ends of the fights with Verminator, Mungola and Carltron, and the Windwalker's landing.",
     "`camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
     'The players are not saved: a new or a loaded game starts with both playing.',
     [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7800-$7FFF), written with it. Played: both save, power off, load, a game over, a new game after it, the vanilla game loading and saving the same battery RAM, a damaged block."],
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
     "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
     [['CAMERA_BETWEEN'], "Not played with !CAMERA_BETWEEN: rides, bosses, rooms whose scripts change the camera's window."],
-    "After player 2 hands the Dog to the AI, a script player 2 started answers pad 1.",
+    "After player 2 hands the own character to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT: the pyramid's floors) runs for either player's Select while one character is on another floor or stopped, as in the game; while both walk free, Select is the AI button.",
     "With all 20 script slots taken the next script is written past the last one, over the formulas' progress and levels, as in the game (a glitch, kept). Never seen full in play.",
     [['OWN_FORMULA_LEVELS'], "In a turn of a script the second boy's player started, that glitch writes over his formulas' levels instead."],
-    "With one pad plugged in, player 2 takes nothing: the game plays as with one player (no switching). Pad 2 pulled out while player 2 plays reads as no buttons.",
+    "With one pad plugged in, player 2 takes nothing: the AI plays that character (no switching). Pad 2 pulled out while player 2 plays reads as no buttons.",
+    [OWN_ANY, "With one pad the second boy still has his own things, weapon and purse; talks and shops use the first boy's."],
 ];
 /** The part that reads each rule table: the table goes in with it. */
 const TABLE_PART: Readonly<Record<string, Part>> = { LAYOUT_CHANGED: 'LAYOUT', LAYOUT: 'LAYOUT', RING_RULE: 'RINGS', PARTNER_RING: 'PARTNER', LOOT_RULE: 'LOOT', CAMERA_BUTTON: 'CAMERA' };

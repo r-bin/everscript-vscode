@@ -290,7 +290,7 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
         ...setup.dogColors.flatMap((c, a) => (c && dog ? [origPal(a)] : [])),
         ...(setup.boyColors && boy ? [BOY_PALETTE] : []),
     ]);
-    const boyForm = (id: FormId) => id === BOY_FORM || BOY_RECOLORS.includes(id), entries: { at: number; entry: Uint8Array; title: string; boy: boolean }[] = [];
+    const boyForm = (id: FormId) => id === BOY_FORM || BOY_RECOLORS.includes(id), entries: { at: number; entry: Uint8Array; title: string; where: string; boy: boolean }[] = [];
     const isSecondBoy = !!dog?.forms.every(boyForm);
     inFeature(isSecondBoy ? FEATURES.secondBoy : FEATURES.dogBody, () => { dog?.forms.forEach((id, a) => {
         if (id === VANILLA_DOG[a] || CRASHING_BODIES.includes(id)) return;
@@ -320,13 +320,24 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
         if (!entry[0] && !entry[1]) entry.set(own.subarray(0, 3), 0);
         rom.set(entry, fileOf(entryAt(form)));
         const title = `The Dog's form ${form} (${ACTS[a].name}) becomes ${id === BOY_FORM ? 'the Boy' : id}: its 40-byte entry in dog_load_form's table (palette, reach, 15 animations)`;
-        entries.push({ at: entryAt(form), entry, title, boy: isBoy });
+        const where = `form ${form}, ${ACTS[a].name}`;
+        entries.push({ at: entryAt(form), entry, title, where, boy: isBoy });
         // Act 1's wolf also has a form that carries the stick.
-        if (form === 2) { rom.set(entry, fileOf(entryAt(4))); entries.push({ at: entryAt(4), entry, title: title.replace('form 2', 'form 4, the wolf with the stick,'), boy: isBoy }); }
+        if (form === 2) { rom.set(entry, fileOf(entryAt(4))); entries.push({ at: entryAt(4), entry, title: title.replace('form 2', 'form 4, the wolf with the stick,'), where: `form 4, ${ACTS[a].name}, with the stick`, boy: isBoy }); }
         report.dogs.push(a);
     });
         // The export: a boy's entry that comes more than once is a macro, before the first place that has it.
-        entries.sort((x, y) => x.at - y.at).forEach(({ at, entry, title, boy: isBoy }, k) => {
+        entries.sort((x, y) => x.at - y.at);
+        // Six boys side by side: one heading, a line each.
+        if (entries.length > 1 && entries.every((o, k) => o.boy && o.at === entries[0].at + k * o.entry.length && Buffer.from(o.entry).equals(Buffer.from(entries[0].entry)))) {
+            const lines = entryLines(entries[0].entry, new Map(BOY_FORM_NAMES.map((n) => [asm.shared.get(n) ?? -1, n])));
+            notePiece({ kind: 'data', at: entries[0].at, bytes: entries.flatMap((o) => [...o.entry]), title: "The Dog's forms become the Boy: their entries in dog_load_form's table",
+                why: "was: each act's own Dog: his picture, face, palette, reach and animations",
+                prelude: ["; A Dog form's 40-byte entry that is the Boy, armed with a sword.", 'macro dog_form_boy()', ...lines, 'endmacro'],
+                lines: ['DOG_FORMS:', ...entries.map((o) => `    %dog_form_boy()     ; ${o.where}`)] });
+            return;
+        }
+        entries.forEach(({ at, entry, title, boy: isBoy }, k) => {
             const lines = entryLines(entry, new Map(isBoy ? BOY_FORM_NAMES.map((n) => [asm.shared.get(n) ?? -1, n]) : []));
             const alike = isBoy ? entries.filter((o) => o.boy && Buffer.from(o.entry).equals(Buffer.from(entry))) : [], first = entries.find((o) => alike.includes(o));
             const call = alike.length > 1 && alike.length === entries.filter((o) => o.boy).length;

@@ -583,6 +583,7 @@ BOY_ANIM_KNOCKBACK = $3F2E
 BOY_ANIM_LYING = $41BA      ; on the ground, no HP left
 
 INGREDIENT_COUNT = 22
+FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS ; the size of progress, levels and ingredients spent together
 WEAPON_COUNT = WEAPON_BAZOOKA/2 ; the bazooka included
 AMMO_COUNT = 3
 FORMULA_COUNT = 35

@@ -66,7 +66,7 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `CHARGE` (player 2 charges past 100 %; `$8F:CC77`) | Player 2's character stops at 100 %, as the AI partner does |
 | `OWN_RINGS` (a ring menu answers its opener; `$8E:A091`) | Both pads steer an open menu |
 | `OWN_SCRIPTS` (a script answers its starter; *active* is player 1's character, see [Who is active](#who-is-active); `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
-| `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game |
+| `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game (the two hooks stay for `OWN_SCRIPTS`: they note who pressed B) |
 | `P2_STEP_ON` (player 2 opens doors and step-on areas; `$8F:B06D`, `$8C:D05C`, `$8F:AD10`; needs `OWN_SCRIPTS`) | Only the leader, as in the game |
 
 `$90:8E90` (the room start) goes in with `OWN_SCRIPTS` or `P2_STEP_ON`.
@@ -171,7 +171,7 @@ A third, since v0.596.0, glitch kept in v0.597.0 (owner: a Boy's talk and a Dog'
 a pot) means the character that pressed B, kept in its slot (`SLOT_CTX+2`, stamped by `note_talker` at `$8F:AC84` / `$8F:AC5D`, `Field.talker` `$AE4E`),
 so the Boy's and the Dog's talks differ. The game's glitch stays: B, then Select alone on the very next frame hands the presser to the AI
 (player 1's: `Field.ai1`; player 2's leaves `Two.p2` 0) and the script, asking after, means the other character, as `loot_actor` does for loot. A scene's
-opcode `$98` drops the stamp. A script that a stamped one calls or starts gets its stamp (`slot_new`): most talks hold the player
+opcode `$98` drops the stamp. A script that a stamped one calls or starts gets its stamp (`slot_new`; once player 2 handed the character over, `Two.ctx` 0, also its player): most talks hold the player
 by a script of its own ($92:A040), which used to mean the Boy, so player 2's Dog walked off while its text was open. Alone (nobody joined) the game's own rule holds: the leader. The loot scripts keep their own rule below.
 
 In a room with its own script on Select (the pyramid) a script means who started it, since the two go apart there.
@@ -332,8 +332,8 @@ character, wherever the camera is.
 
 | Address | When | The game | Now |
 |---|---|---|---|
-| `$8C:DB1B`, `$8C:DAC5` | A loot script freezes and unfreezes the Boy | Holds the Boy | Holds the looter |
-| `$8C:EF20` | Script operand *boy*, in the loot script | The Boy | The looter, when it looks like the Boy (`LOOTER_BENDS_DOWN`) |
+| `$8C:DB1B`, `$8C:DAC5` | A loot script freezes and unfreezes the Boy | Holds the Boy | Holds whoever opened it (`loot_opener`), whatever Select does meanwhile |
+| `$8C:EF20` | Script operand *boy*, in the loot script | The Boy | Whoever opened it, when that one looks like the Boy (`LOOTER_BENDS_DOWN`) |
 
 **The second boy's menu is his own** (`SECOND_BOY_RING`). The game has two menus, each with its own request bit in `$05A9`: 2 the Boy's, 4 the
 Dog's. With two boys the Dog's request opens the second boy's: at `$8E:A091` `ring_open` notes whose menu it is (`Two.ring_of`), makes
@@ -364,7 +364,7 @@ One swap (`second_put`) moves all owned things at once; `Second.in` says whose a
 
 - while his menu is open, whoever steers it (`ring_open`, `Two.ring_of`), which is where items are used and formulas paid
   for (`alchemy_deduct_ingredients_and_award_xp` runs inside the ring);
-- during every turn of a script his player started that runs commands (`slot_runs`/`slot_done`, by `SLOT_CTX`: `second_boy_acts`): chests, gourds, shops,
+- during every turn of a script his player started that runs commands (`slot_runs`/`slot_done`, by who pressed B, `SLOT_CTX+2`, else by its player: `second_boy_acts`): chests, gourds, shops,
   an alchemist. What such a script gives, sells or takes is his.
 
 Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so the slot is the first boy's
