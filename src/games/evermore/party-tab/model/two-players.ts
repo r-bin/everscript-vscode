@@ -577,7 +577,7 @@ export const SWITCHES = [
 export const PARTS = ['SECOND_BOY_GAME_OVER', 'RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'CAMERA_BETWEEN', 'PARTNER', 'LOOT', 'TWO_BOYS', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'OWN_MONEY', 'KILLER_PAID', 'SECOND_BOY_SCREENS', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
-const PART_ABOUT: Readonly<Record<Part, string>> = {
+export const PART_ABOUT: Readonly<Record<Part, string>> = {
     RINGS: "the ring buttons open the menus the rule names (RING_RULE) (0: the game's: each its own, the partner's)",
     LAYOUT: "a pad's own button layout (LAYOUT) (0: the game's buttons on both pads)",
     LEASH: 'a player who leaves the screen is walked back by the AI (0: walks on unseen)',
@@ -585,8 +585,8 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     CAMERA_BOY: "the camera stays on the Boy (player 1's), also while the AI walks him, and the Boy leads again whenever both play (0: it follows the leader, player 2's Dog while player 1 has handed the Boy to the AI)",
     CAMERA_BETWEEN: "while both play, the camera keeps both characters in view and goes to the middle when they walk apart; too far for one screen, player 1's stays in view; one the AI plays, a dead or an absent one does not count, and a scene that holds both has the game's camera (0: as !CAMERA_BOY alone, on player 1's; needs !CAMERA_BOY)",
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
-    LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game)',
-    LOOT_HANDOVER: "player 1's AI button pressed between opening a container and the loot script's question makes the other character the looter, as the game's own Select does (the Dog's empty pickup: vanilla glitches keep working); no hook, in the loot scripts' question; needs !OWN_SCRIPTS or !LOOT (0: whoever opened it loots)",
+    LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game; needs !OWN_SCRIPTS)',
+    LOOT_HANDOVER: "player 1's AI button pressed between opening a container and the loot script's question makes the other character the looter, as the game's own Select does (the Dog's empty pickup: vanilla glitches keep working); no hook, in the loot scripts' question (0: whoever opened it loots; needs !OWN_SCRIPTS)",
     TWO_BOYS: 'the looter bends down when it looks like the Boy (needs !LOOT)',
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
     SECOND_BOY_WEAPON: "two boys: the second holds the Boy's weapon, its animations copied into the Dog's stats each field frame while the Dog's place shows the Boy's pictures, and his strikes add its power to the Dog's attack (0: he swings the form's sword with the Dog's attack alone, whatever the Boy holds)",

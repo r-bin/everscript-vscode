@@ -83,6 +83,12 @@ assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's scri
 if !PARTNER
 assert !RINGS, "PARTNER needs RINGS: its choices live in the rule table's code"
 endif
+if !LOOT
+assert !OWN_SCRIPTS, "LOOT needs OWN_SCRIPTS: the loot scripts' question is answered there (operand_active)"
+endif
+if !LOOT_HANDOVER
+assert !OWN_SCRIPTS, "LOOT_HANDOVER needs OWN_SCRIPTS: it is part of the answer to the loot scripts' question"
+endif
 if !TWO_BOYS
 assert !LOOT, "TWO_BOYS needs LOOT"
 endif
@@ -1022,7 +1028,7 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING
+if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS
 if !LOOT_HANDOVER
 ; A = the looter: the character a loot script means (`actor`: who opened it), unless player 1's AI button handed player 1's
 ; to the AI before the script asked "is it the Boy?": then the other one, as the game's own Select makes it in that window
