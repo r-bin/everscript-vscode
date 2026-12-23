@@ -73,9 +73,11 @@ export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 
     const todo: [number, boolean, boolean][] = [[entry, m8, x8]];
     while (todo.length && seen.size < max) {
         let [pc, pm, px] = todo.pop()!;
+        const path: Line[] = [];
         while (!seen.has(pc) && seen.size < max && !(pc !== entry && tails.has(pc & 0x3FFFFF))) {
             const [l] = disassemble(rom, pc, 1, pm, px, cdl);
             seen.set(pc, l);
+            path.push(l);
             ({ m8: pm, x8: px } = l);
             const op = l.bytes[0];
             if (l.text.startsWith('REP')) { if (l.bytes[1] & 0x20) pm = false; if (l.bytes[1] & 0x10) px = false; }
@@ -97,6 +99,13 @@ export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 
             const callee = op === 0x20 ? (pc & 0xFF0000) | (l.bytes[1] | l.bytes[2] << 8)
                 : op === 0x22 ? l.bytes[1] | l.bytes[2] << 8 | l.bytes[3] << 16 : -1;
             if (calls && callee >= 0 && !tails.has(callee & 0x3FFFFF)) todo.push([callee, pm, px]);
+            // LDA #address; PHA; RTS: a jump to the byte behind it (the end of the LZSS decompressor, $8C:9A05)
+            const lda = path[path.length - 3], pha = path[path.length - 2];
+            if (op === 0x60 && pha?.bytes[0] === 0x48 && lda?.bytes[0] === 0xA9 && lda.bytes.length === 3) {
+                const to = (pc & 0xFF0000) | (((lda.bytes[1] | lda.bytes[2] << 8) + 1) & 0xFFFF);
+                l.text = `RTS to $${h(to, 6)}`;                                                  // no return of the routine
+                todo.push([to, pm, px]);
+            }
             if ([0x60, 0x6B, 0x40, 0x80, 0x82, 0x4C, 0x5C, 0x6C, 0x7C, 0xDC, 0xDB, 0x00, 0x02].includes(op)) break;
             pc = (pc & 0xFF0000) | ((pc + l.bytes.length) & 0xFFFF);
         }

@@ -185,6 +185,28 @@ ROM call.
 flight under snes9x (G1 has no state from the reference or the local 7-hour .evsmv), and the recomp's
 `i08-mode7-from-state` desyncs with no binding. It needs a headless route to the flight (c-strategy wave 4).
 
+## 83 more routines, and the tools for rows no no-input run reaches (2026-12-24, branch `c-bindings`)
+
+437 bindings in the manifest, none with a blocker; all but one (`$80:D934`) are bound in the recomp, 416 as generic rows. In sync
+there on replays 01 and 02 against MesenCE, and on 03 and 04 against the recomp's own run without C (its
+progress-internal.md, "Two batches on real states").
+
+- **States.** G1's no-input run enters none of the menus, fights or effects. The recomp now writes real entry states of any
+  routine from a replay in sync (`tools/compare/probes/capture-states.mts`), in G1's format: 74 of the 83 routines ran on 04.
+- **`SOE_FUZZ_WRAM(0xADDR, bytes)`** in a file's comment: the random states of G1 and walk-check also vary that WRAM. The flight's
+  routines have no register inputs; without it every fuzzed state took the same path.
+- **`LDA #x; PHA; RTS`** (`$8C:98C9`, the LZSS decoder): `disasm.mts` and `walk-check.mts` take it as the jump to x + 1 it is.
+- **A tail in `JML`** (`build.mts`): the routine returns the way its target does.
+- **A marked jump target** (`walk-check.mts`): `SOE_AT(x); soe_call_*(x)` is a tail at once, as the recomp's walk now takes it.
+- G1's step limit for real states is 64x the ROM's, at least 3 million: the compiled C of a decompressor is that much slower.
+
+Left out: 1- to 4-byte routines (G1's trampoline needs 4 bytes, and a C for one instruction gains nothing: count them as pieces of
+their callers), `$8C:F121` and `$8F:D6CE` (they return for their caller), `$90:8115`. `freeze_dog` (`$8C:DB20`) has no state on any
+replay; the scripted flight's moving leg (`$80:C308`, `$80:DB36`, `$80:DB8D`) has no recording and is checked on random states only.
+
+Seven knowledge entries said something else than the code does and are corrected: `$80:C308`, `$80:C35E`, `$80:D113` (its end),
+`$80:DB36`, `$80:DBB3`, `$80:DEC4`, `$90:8C75`. The names stay.
+
 ## Next
 
 The 302 rows are the start; the way to all 1,448 recorded routines: [../recomp/c-strategy.md](../recomp/c-strategy.md)

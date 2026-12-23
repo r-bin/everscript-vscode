@@ -23,7 +23,22 @@ Three numbers, kept apart (c-port §8):
 "Close to it" is M1 at 100 % of the reachable routines and M2 at 95 % or more. Whatever is left is a short, named list of
 routines that need a framework change (interrupt delivery inside C, c-port §4.5), never one that just has no C yet.
 
-## 2. Where we are (census, 2026-12-09, v0.548.0)
+## 2. Where we are (census, 2026-12-24, branch `c-bindings`)
+
+| C | Routines | Instructions | Recorded cycles | Without the NMI waits |
+|---|---:|---:|---:|---:|
+| bound (manifest rows + the recomp's helpers) | 439 | 10,966 | 57.1 % | 44.0 % |
+| inside | 188 | 2,819 | 33.4 % | 43.5 % |
+| sketch | 267 | 10,141 | 3.2 % | 4.2 % |
+| none | 554 | 25,867 | 6.3 % | 8.3 % |
+
+M2 = 87.5 %. The cycles are not comparable with the table below: this library was rebuilt from the committed census and one
+no-input recording, not from the owner's recordings. 821 routines (36,008 instructions) are open: 211 under 10 instructions,
+282 with 10-29, 210 with 30-79, 87 with 80-199, 31 with 200 or more; 460 are in layer 1. The two batches of 2026-12-23
+(83 routines: the scripted Mode 7 flight, the text and LZSS decoders, and small routines of the menus, the script VM, the
+effects and the palettes): [../todo/c-bindings-manifest.md](../todo/c-bindings-manifest.md).
+
+### Before that (census, 2026-12-09, v0.548.0)
 
 The bound row counts `$80:D934` (`mode7_flight_heading_yaw_rotation_matrix_calc`): it has `SOE_BIND` but no G1
 state and no recomp row, because no run reaches the Mode 7 flight (wave 4).

@@ -102,6 +102,10 @@ export function checkBindings(rom: Uint8Array, list: Binding[]): string[] {
                 rets = retsT;
             }
         }
+        if (!rets.size)                                           // it ends in a JML: the target returns for it ($8D:A099)
+            for (const l of body.filter(l => l.bytes[0] === 0x5C))
+                for (const x of walk(rom, l.bytes[3] << 16 | l.bytes[1] | l.bytes[2] << 8, cdl))
+                    if (/^(RTS|RTL|RTI)$/.test(x.text)) rets.add(x.text);
         const inner = (t: number) => t > b.addr && t < b.addr + trampSize(b);
         // The routine's own branch back into the trampoline's bytes (a loop head right after the entry, $90:DE61) never
         // runs in the image: the C runs the whole routine, unless it hands the rest to the ROM by a soe_call_* into its

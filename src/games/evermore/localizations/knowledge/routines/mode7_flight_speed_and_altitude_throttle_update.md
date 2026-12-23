@@ -5,27 +5,18 @@ size: 302
 kind: code
 category: 🧠
 name: mode7_flight_speed_and_altitude_throttle_update
-title: Updates flight throttle, forward speed, and altitude climbing/diving limits during Mode 7 sequences
-confidence: guess
-tags: [unverified, rea-partial-read, mode7]
-evidence: ["disasm: only the first ~20 instructions plus caller/callee names of the REA dossier were read (v0.387.7-12 batch); the purpose is inferred from those, not verified"]
+title: Place the Mode 7 map under the vehicle, with the half-pixel correction of a turned map
+confidence: confirmed
+tags: [mode7]
+evidence: ["disasm: the whole body, results in $010E, $0110, $14A0, $14A2; no joypad word is read", "c: C = ROM on real and random states (G1): reconstructed-c/80/80DBB3_mode7_flight_speed_and_altitude_throttle_update.c"]
 ---
-Low confidence — Updates flight throttle, forward speed, and altitude climbing/diving limits during Mode 7 sequences.
-
-> Inferred from a partial read of the routine; names, purposes and variable roles below are hypotheses until the whole body is traced or tested.
-
-Handles flight speed acceleration and altitude adjustments during Windwalker Mode 7 gameplay.
-The routine samples joypad input bits stored in `$14AE` and `$14AC` (accelerate/brake buttons).
-
-It modifies altitude angle `$BB` and forward velocity parameter `$0A`, applying clamp limits to maintain cruising boundaries between ceiling altitude (`#$016A`) and ground skimming height (`#$0100`).
+Sets the background's scroll (`$010E`, `$0110`) and the centre of the rotation (`$14A0`, `$14A2`) from the vehicle's position
+(`$14AC`, `$14AE`). The map is shown at half size, so an odd position is half a map pixel off. That half pixel would make the
+ground jitter while the map is turned, so it is put back in screen space: a vector of length one half (one odd axis) or the
+diagonal of a half (both), turned by the heading (DP `$BB`) and divided by the scale for the height `$14BA` (table `$80:F893`).
+DP `$0A` is that length (0, 256 or 362), not a speed; the name stays for the reconstructed C.
 
 ## Callers
-- `$80:C1A2` (`FUN_80c1a2`)
+- `$80:C1A2`
 
-## Callees
-- None
-
-## Variables and memory (hypotheses)
-- `$14AC`, `$14AE` (Mode 7 joypad throttle input flags)
-- `$0A` (Forward flight velocity scalar)
-- `$BB` (Current aircraft altitude and pitch angle)
+Previously believed: "Updates flight throttle, forward speed, and altitude climbing/diving limits during Mode 7 sequences".

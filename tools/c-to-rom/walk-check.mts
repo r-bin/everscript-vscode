@@ -21,12 +21,12 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { stripHeader, hex, REFERENCE_FRAMES } from './emu.mts';
 import { buildImage, bindings, sourceFiles, OUT, type Binding } from './build.mts';
-import { run, loadSamples, findCachePath, fuzz, type Sample } from './g1.mts';
+import { run, loadSamples, findCachePath, fuzz, fuzzedWram, type Sample } from './g1.mts';
 
 const require = createRequire(import.meta.url);
 const { OPCODES, MODE_SIZE } = require('../../dist/platform/snes/opcodes-65816');
 
-const CODE_BANKS = new Set([0xF8, 0xF9, 0xFA, 0xFB]);
+const CODE_BANKS = new Set([0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF]);   // build.mts's
 const MARK = 0x21FC;
 const CONDITIONAL = new Set([0x10, 0x30, 0x50, 0x70, 0x90, 0xB0, 0xD0, 0xF0]);
 
@@ -81,7 +81,7 @@ const show = (st: Step | undefined) => st ? hex(st.pc) : 'the end';
 
 /** Replays the walk (soe_cost.c) over the vanilla path with the C's events; null when it follows the path to the end. */
 function replay(path: Step[], events: Event[], image: Uint8Array): string | null {
-    let i = 0, want = 0, landed = false, depth = 0, started = false;
+    let i = 0, want = 0, landed = false, marked = false, depth = 0, started = false;
     const rom8 = (a: number) => image[a & 0x3FFFFF];
     // one instruction, as the walk takes it; an error when it leaves the vanilla path
     const step = (): string | null => {
@@ -95,6 +95,8 @@ function replay(path: Step[], events: Event[], image: Uint8Array): string | null
         }
         if (st.op === 0x20 || st.op === 0x22 || st.op === 0xFC) depth++;
         if (st.op === 0x60 || st.op === 0x6B) {
+            // an RTS to an address the routine pushed itself: the recomp's walk goes on at the mark ($8C:9A09)
+            if (depth === 0 && want && next && (next.pc & 0xFFFF) === want) { i++; return null; }
             if (depth === 0) { i++; return want ? `${hex(st.pc)}: a return at depth 0 with a mark still ahead (${hex(want, 4)})` : null; }
             depth--;
         }
@@ -110,18 +112,18 @@ function replay(path: Step[], events: Event[], image: Uint8Array): string | null
                 if ((path[0].pc & 0xFFFF) !== e.pc) return `the first mark ${hex(e.pc, 4)} is not the entry ${hex(path[0].pc)}`;
                 continue;
             }
-            if (landed && path[i] && (path[i].pc & 0xFFFF) === e.pc) { landed = false; continue; }
+            if (landed && path[i] && (path[i].pc & 0xFFFF) === e.pc) { landed = false; marked = true; continue; }
             landed = false;
             for (let n = 0; ; n++) {
                 const err = step(); if (err) return err;
-                if (path[i] && (path[i].pc & 0xFFFF) === e.pc) break;
+                if (path[i] && (path[i].pc & 0xFFFF) === e.pc) { marked = true; break; }
                 if (!path[i] || n > 4096) return `mark ${hex(e.pc, 4)} not reached (the ROM went on at ${show(path[i])})`;
             }
         } else if (e.k === 'io') {
             for (let n = 0; ; n++) {
                 const st = path[i];
                 if (!st || n > 4096) return `I/O $${hex(e.addr, 4)} not reached`;
-                if (st.io === e.addr || (st.io >= 0 && (st.io & 0xFFFF) === e.addr)) { i++; landed = true; break; }
+                if (st.io === e.addr || (st.io >= 0 && (st.io & 0xFFFF) === e.addr)) { i++; landed = true; marked = false; break; }
                 landed = false;
                 const err = step(); if (err) return err;
             }
@@ -129,7 +131,8 @@ function replay(path: Step[], events: Event[], image: Uint8Array): string | null
             for (let n = 0; ; n++) {
                 const st = path[i];
                 if (!st || n > 4096) return `call to ${hex(e.target)} not reached`;
-                if ((n > 0 || landed) && same(st.pc, e.target)) return null;               // a tail: the ROM code finishes it
+                if ((n > 0 || landed || marked) && same(st.pc, e.target)) return null;     // a tail, fallen into or marked: the ROM code finishes it
+                marked = false;
                 const bank = st.pc & 0xFF0000;
                 const to = st.op === 0x22 ? rom8(st.pc + 1) | rom8(st.pc + 2) << 8 | rom8(st.pc + 3) << 16
                     : st.op === 0x20 ? bank | rom8(st.pc + 1) | rom8(st.pc + 2) << 8 : st.op === 0xFC ? e.target : -1;
@@ -196,7 +199,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const real = loadSamples(file);
         // as G1: SOE_FUZZ_A(mask, value) keeps the fuzzed entries the C describes
         const fuzzA = /SOE_FUZZ_A\(\s*0x([0-9A-Fa-f]+)\s*,\s*0x([0-9A-Fa-f]+)\s*\)/.exec(readFileSync(join(process.cwd(), b.file), 'utf8'));
-        const fuzzed = real.flatMap((s, i) => fuzz(s, fuzzN, b.addr ^ i))
+        const extra = fuzzedWram(readFileSync(join(process.cwd(), b.file), 'utf8'));
+        const fuzzed = real.flatMap((s, i) => fuzz(s, fuzzN, b.addr ^ i, extra))
             .filter(s => !fuzzA || (s.regs.a & parseInt(fuzzA[1], 16)) === parseInt(fuzzA[2], 16));
         const ss = [...real, ...fuzzed];
         let ok = 0, first = '';
