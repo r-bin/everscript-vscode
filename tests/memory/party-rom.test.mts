@@ -113,10 +113,11 @@ test('the rules: loot and rings by role, by player or for everyone', () => {
     assert.deepStrictEqual(partner('boyOnly', 'player'), [0, 0, 1, 1], "by player it is player 2 who lacks the Boy's");
     assert.deepStrictEqual(partner('nothing'), [0, 0, 0, 0]);
     const boys = preset('boys');
-    assert.deepStrictEqual(partner('handOver', 'role', boys), [3, 3, 3, 3], 'two boys: from the field only');
-    assert.deepStrictEqual(ruleTables({ ...boys, rules: { ...boys.rules, partner: 'handOver' } }, MASK).RING_RULE, [2, 2, 2, 2, 2, 2, 2, 2], "each calls up the other's own menu, the Boy's");
+    assert.deepStrictEqual(partner('handOver', 'role', boys), [2, 2, 2, 2], 'two boys: as with a Dog, inside an open menu too');
+    assert.deepStrictEqual(ruleTables({ ...boys, rules: { ...boys.rules, partner: 'handOver' } }, MASK).RING_RULE, [2, 4, 4, 2, 2, 4, 4, 2], "the Dog's request is the second boy's menu");
     assert.deepStrictEqual(loot('role', boys), [BOY, BOY, BOY, BOY], 'both are Boys');
-    assert.deepStrictEqual(own('role', boys), [2, 2, 2, 2]);
+    assert.deepStrictEqual(own('role', boys), [2, 4, 2, 4]);
+    assert.deepStrictEqual(own('everyone', boys), [2, 4, 2, 4], 'each opens his own, whatever the rule');
 });
 
 // Every body the list offers, in one ROM per body; and the fullest setup: five of the largest with two players.

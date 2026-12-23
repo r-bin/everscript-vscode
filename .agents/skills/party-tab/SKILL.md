@@ -40,6 +40,7 @@ Rules are `role`, `player` or `everyone` per subject (`RULES`, `PartyRules`), va
 - Find the **one** place where the game asks the question (loot: three script operands; rings: the request word `$05A9`, and `$8E:AE59` inside an open ring).
   If there are many, the rule is not ready to build: say so in a note with `play: false`.
 - The 8-cast must work under the default rules: the Dog's X calls up the Boy's menu while he casts (`PARTNER_RING`). Never close that way in.
+- A menu's content and picks belong to the character whose menu it is (`Two.ring_of`), never to the pad that steers it (`party/menus-content`).
 - Who starts a menu, text or scene steers it. The one exception is X with *Partner steers*, which hands over.
 - Scripts that ask the same question for another reason must keep the true answer.
 

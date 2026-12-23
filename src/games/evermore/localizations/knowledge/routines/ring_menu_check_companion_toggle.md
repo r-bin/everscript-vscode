@@ -26,3 +26,6 @@ Checks controller input while the ring menu is open to determine if the player r
 
 The field has the same button at `$8F:CDFA` / `$8F:CF2D` (`RING_FLOWS`). Whoever locks the partner's menu has to close both ways in
 (the two-player ROM does, `docs/2p/two-player-mode.md`, v0.556.0).
+
+The change itself is at `$8E:A329` (action code `$0020`): it unwinds to the stack in `$0B1F`, notes the ring in the caller's `+$90`, and at
+`$8E:A341` picks the other flow and caller by `$05A7`, then starts at `$8E:A0DE` again. The rings are not filled anew, both characters' were at the open.

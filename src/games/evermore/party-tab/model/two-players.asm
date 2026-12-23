@@ -29,7 +29,7 @@
 ;;   SECOND_BOY_COLORS  with SECOND_BOY_WEAPON: he also wears its colours, when neither boy has other colours
 ;;   SECOND_BOY_CASTS   two boys: a formula is cast by the boy whose player steers the ring
 ;;   SECOND_BOY_TALKS   two boys: who the second boy talks to takes him for a Boy, not the Dog
-;;   SECOND_BOY_RING    two boys: the Boy's ring opened by the second boy's player opens around him
+;;   SECOND_BOY_RING    two boys: the second boy's menu is a Boy's, with his things, around him, whoever opens or steers it
 ;;   OWN_THINGS         two boys: each has his own of what the switches below name (any of them; struct Second)
 ;;   OWN_ALCHEMY_RING   two boys: each has his own alchemy ring (which formulas sit on it)
 ;;   OWN_FORMULA_LEVELS two boys: each levels the formulas by his own casts; which are known stays shared
@@ -72,7 +72,7 @@ if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_RING || !OWN_THINGS
 ; OWN_WEAPON Second.weapon (a weapon ring the second boy's player steers chooses his, not WEAPON_REQUEST) and RING_PICKED
 ; (his refused Bazooka: nothing picked),
 ; SECOND_BOY_SCREENS, while his stats page is open (the game stands still): the two stats records, names and stats pointers change places, WEAPON is his,
-; SECOND_BOY_RING CAMERA_SECOND (the second boy while his player's Boy ring is open; the game clears it when the ring closes).
+; SECOND_BOY_RING RING_CALLER, RING_FLOW and Character.ring_place (his menu is the Boy's rings), CAMERA_SECOND (he, while it is open; the game clears it when the ring closes).
 ; Two boys: the second's strikes take the Dog's attack plus his weapon's power (weapon_power), with the Dog's level and charge, and his formulas the shared levels and bag; a formula he
 ; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
 endif
@@ -94,10 +94,10 @@ if !SECOND_BOY_COLORS
 assert !SECOND_BOY_WEAPON, "SECOND_BOY_COLORS needs SECOND_BOY_WEAPON"
 endif
 if !SECOND_BOY_RING
-assert !OWN_RINGS, "SECOND_BOY_RING needs OWN_RINGS: the ring opens around the boy of who steers it (Two.ctx)"
+assert !OWN_RINGS, "SECOND_BOY_RING needs OWN_RINGS: its hook tells whose menu opens"
 endif
 if !SECOND_BOY_CASTS
-assert !OWN_RINGS, "SECOND_BOY_CASTS needs OWN_RINGS: the caster is whoever steers the ring (Two.ctx)"
+assert !SECOND_BOY_RING, "SECOND_BOY_CASTS needs SECOND_BOY_RING: the caster is the boy whose menu it is"
 endif
 if !OWN_THINGS
 assert !OWN_RINGS, "OWN_THINGS needs OWN_RINGS: a ring is the steering player's boy's (Two.ctx)"
@@ -156,7 +156,6 @@ if !PARTNER
 PARTNER_NOTHING = 0
 PARTNER_WHO_PRESSED = 1 ; it opens the partner's ring, steered by who pressed it
 PARTNER_STEERS = 2      ; the partner's pad steers it
-RING_FIELD_ONLY = 3     ; as PARTNER_STEERS, but not inside an open ring
 endif
 
 ; Ours, in WRAM the game never touches (OUR_RAM, evermore.asm). Every field is a word unless it says otherwise.
@@ -197,8 +196,9 @@ if !LAYOUT
     .raw_unused: skip 2     ; ... not yet used up
     .moved: skip 2          ; the translated buttons that were not used up yet
 endif
-if !SECOND_BOY_CASTS
-    .caster_was: skip 2     ; RING_CALLER before a formula's cast routine ran (second_boy_casts)
+if !SECOND_BOY_RING
+    .ring_of: skip 2        ; the character whose menu is open, whoever steers it (BOY, DOG: the second boy); 0: none, or a script's (a shop)
+    .first_place: skip 2    ; the first boy's Character.ring_place while the second's menu is open
 endif
     .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI (player 1's: Field.ai1); 0 (the session start): player 2 plays it,
                             ; taken on the first field frame with two pads (until then Two.p2 is still 0)
@@ -232,7 +232,7 @@ if !OWN_THINGS
 ; Every field is there whatever the switches, so a save goes from one build to another.
 struct Second SECOND_BOY_RAM
     .in: skip 2             ; not 0: the game's places hold the second boy's things, Second the first boy's
-    .was_ring: skip 2       ; Second.in before an opening ring put in its steering boy's (second_ring_in)
+    .was_ring: skip 2       ; Second.in before an opening ring put in its boy's (second_ring_in)
     .was_menu: skip 2       ; Second.in before the save put in the first boy's (save_first)
     .left: skip 2           ; second_swap: the bytes of the row left to swap
     .loaded: skip 2         ; not 0: second_load just took his things from the save loaded; the session start keeps them
@@ -797,10 +797,12 @@ endif
 
 if !PARTNER
 ; What the partner button does: A = PARTNER_RING for who acts, carry set when it opens a ring menu at all.
-; With the AI as the partner, as in the game. Any DB, keeps X and Y.
+; With the AI playing either character, who pressed steers, as in the game. Any DB, keeps X and Y.
 partner_ring:
     lda.l WRAM+Two.p2
     beq partner_ring_free
+    lda.l WRAM+Field.ai1
+    bne partner_ring_free
     phx
     jsr actor_index
     lda.l PARTNER_RING,x
@@ -817,8 +819,6 @@ partner_ring_free:
 ring_switch:
     jsr partner_ring
     bcc ring_stays
-    cmp.w #RING_FIELD_ONLY
-    beq ring_stays
     lda.l WRAM+RING_FLAGS
     bit.w #RING_OPEN
     rtl
@@ -857,18 +857,9 @@ ring_request:
     sta.w Two.open_dog
     rts
 ring_request_boy:
-if !SECOND_BOY_RING
-    lda.w Two.who
-    cmp.w Two.ctx
-    bne ring_first_boy
-    jsr second_boy_steers   ; the second boy opens it around himself: he must be free, not the first one, whom a scene may
-    bcs ring_boy_free       ; hold or have left out (the palace grounds in act 2)
-ring_first_boy:
-endif
     lda.w Boy.flags
     bit.w #CHAR_NOT_FREE
     bne ring_no_request
-ring_boy_free:
     lda.w #RING_BOY
     tsb.w RING_REQUESTS
     lda.w Two.who
@@ -894,6 +885,10 @@ ring_open_dog:
     lda.w Two.open_dog
 ring_opened:
     jsr set_ctx
+if !SECOND_BOY_RING
+    lda.w RING_CALLER
+    jsr menu_enter
+endif
 if !OWN_THINGS
     phx                     ; the game's callers may pass X
     jsr second_ring_in      ; the ring builds its items from the game's places as it opens
@@ -901,6 +896,9 @@ if !OWN_THINGS
 endif
     plb
     jsl ring_open_game
+if !SECOND_BOY_RING
+    %call_keeping_regs(menu_leave)
+endif
 if !OWN_THINGS
     %call_keeping_regs(second_ring_out) ; every way out (a cast too: ring_close unwinds to the stack it saved) comes back here
 endif
@@ -1333,13 +1331,19 @@ dies_done:
 endif
 
 if !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS
-; Carry set: a player acts (Two.ctx) and plays the second boy (`actor`). Any DB; A is free.
+; Carry set: the second boy's menu is open, whoever steers it; with no menu open, a player acts (Two.ctx) and plays the
+; second boy (`actor`). Any DB; A is free.
 second_boy_acts:
+if !SECOND_BOY_RING
+    lda.l WRAM+Two.ring_of
+    bne acts_for
+endif
     lda.l WRAM+Two.p2
     beq steers_not          ; player 2 out: the game's one player, whoever leads
     lda.l WRAM+Two.ctx
     beq steers_not          ; nobody in particular (a room's enter script)
     jsr actor
+acts_for:
     cmp.w #DOG
     bne steers_not
     jmp dog_looks_like_boy  ; a real Dog has no formulas and no bag
@@ -1349,6 +1353,10 @@ second_boy_acts:
 second_boy_steers:
     jsr second_boy_acts
     bcc steers_done
+if !SECOND_BOY_RING
+    lda.l WRAM+Two.ring_of  ; his menu is open: the game asked whether he is free
+    bne steers_done
+endif
     lda.l WRAM+Dog.flags
     and.w #CHAR_NOT_FREE
     bne steers_not
@@ -1889,7 +1897,7 @@ held_none:
     lda.w #0
     rts
 
-; A = the weapon in hand of the boy whose player steers the ring (second_boy_steers). Any DB; keeps X and Y.
+; A = the weapon in hand of the boy whose menu it is (second_boy_steers). Any DB; keeps X and Y.
 ring_held:
     jsr second_boy_steers   ; carry set: the Dog's place shows the second boy (dog_looks_like_boy)
     bcc held_first
@@ -1901,7 +1909,7 @@ held_his:
     rts
 
 ; Replaces `ldx.w WEAPON : cpx.b RING_WEAPON` in calc_equipped_armor_defense ($8E:9A13; despite its name it builds the weapons ring)
-; and puts its cursor on the weapon in hand: on the steering boy's. Its flags go to the game's `bne`. Any DB; keeps Y.
+; and puts its cursor on the weapon in hand: on that of the boy whose menu it is. Its flags go to the game's `bne`. Any DB; keeps Y.
 ring_held_cmp:
     jsr ring_held
     tax
@@ -1909,7 +1917,7 @@ ring_held_cmp:
     rtl
 
 ; Replaces `ldx.w WEAPON : lda.l weapon_entries,x` in ring_weapons_loop ($8E:A49A): the attack shown beside the chosen
-; weapon's ("held ^ chosen") is the steering boy's weapon's. The game's `tax` follows. Any DB; keeps Y.
+; weapon's ("held ^ chosen") is the weapon's of the boy whose menu it is. The game's `tax` follows. Any DB; keeps Y.
 ring_held_entry:
     jsr ring_held
     tax
@@ -2004,11 +2012,94 @@ taken_not:
 endif
 
 if !SECOND_BOY_RING
-; Both boys open the Boy's ring (RING_CALLER is the Boy), and the game draws it around RING_CALLER and keeps him in frame.
-; The ring and the camera's second character go to the boy whose player steers it (second_boy_steers: the same test as his
-; casts). RING_CALLER stays the Boy, so the ring's flow, its remembered place (the record's +$90) and what it does stay the Boy's.
-; The game's own lines place it; only the two reads of the place change. DB is the ring's ($8E): low WRAM through its mirror.
-; Replaces `lda.l Character.x,x` ($8E:A0EA, X = RING_CALLER): the steering boy's x, and he is CAMERA_SECOND (the game
+; The game has a menu for the Boy and one for the Dog, each with its own request (RING_BOY, RING_DOG). With two boys the Dog's
+; request opens the second boy's: the Boy's rings (RING_CALLER is the Boy) with the second boy's things in them. Two.ring_of tells
+; whose menu it is; whose pad steers it (Two.ctx) changes nothing in it. A real Dog or a creature keeps the Dog's.
+
+; The menu of character A comes up. DB=7E, direct page 0; A is free.
+menu_enter:
+    sta.w Two.ring_of
+    jsr menu_is_second
+    bcc menu_entered
+    lda.w #BOY
+    sta.w RING_CALLER
+    lda.w #RING_FLOWS&$FFFF
+    sta.b RING_FLOW
+    lda.w Boy.ring_place    ; each boy's opens on the ring he left
+    sta.w Two.first_place
+    lda.w Dog.ring_place
+    sta.w Boy.ring_place
+menu_entered:
+    rts
+
+; ... and is left. DB=7E; A is free.
+menu_leave:
+    jsr menu_is_second
+    stz.w Two.ring_of
+    bcc menu_left
+    lda.w RING_CALLER
+    cmp.w #BOY
+    bne menu_first_place    ; he cast: RING_CALLER is he, and the game noted the ring in his own record
+    lda.w Boy.ring_place
+    sta.w Dog.ring_place
+menu_first_place:
+    lda.w Two.first_place
+    sta.w Boy.ring_place
+menu_left:
+    rts
+
+; Carry set: the open menu is the second boy's. Any DB; A is free.
+menu_is_second:
+    lda.l WRAM+Two.ring_of
+    cmp.w #DOG
+    bne menu_not_his
+    jmp dog_looks_like_boy
+menu_not_his:
+    clc
+    rts
+
+; The partner button inside an open menu. Replaces `lda.w RING_CALLER : cmp.w #BOY` ($8E:A341), where the game goes from the Boy's rings
+; to the Dog's (zero flag set) or back: between two boys always to the Boy's rings, filled anew with the other's things.
+menu_change:
+    jsr dog_looks_like_boy
+    bcs menu_other_boy
+    lda.w RING_CALLER
+    cmp.w #BOY
+    rtl
+menu_other_boy:
+    %push_db(DB_WRAM)
+    lda.w Two.ring_of
+    pha
+    jsr menu_leave
+    pla
+    eor.w #BOY
+    eor.w #DOG
+    jsr menu_enter
+if !OWN_THINGS
+    jsr second_boy_acts
+    jsr second_put_carry
+endif
+    plb
+    jsl calc_equipped_armor_defense ; the four builders of an opening menu ($8E:A0BC): weapons,
+    jsl ring_items_build
+    jsl ring_alchemy_build
+    jsl init_equipment_screen_slots ; options
+    lda.w #1                ; zero flag clear: the Boy's rings
+    rtl
+
+; Replaces `lda.w RING_CALLER : eor.w #BOY^DOG` ($8E:AE61): A = the character the partner button would change to. Any DB; X is free.
+menu_partner:
+    lda.l WRAM+Two.ring_of
+    bne menu_partner_of
+    lda.l WRAM+RING_CALLER
+menu_partner_of:
+    eor.w #BOY
+    eor.w #DOG
+    rtl
+
+; The game draws the menu around RING_CALLER and keeps him in frame; the second boy's goes around him. Only the two reads of
+; the place change. DB is the ring's ($8E): low WRAM through its mirror.
+; Replaces `lda.l Character.x,x` ($8E:A0EA, X = RING_CALLER): the menu's boy's x, and he is CAMERA_SECOND (the game
 ; stored RING_CALLER there just before; it clears it when the ring closes).
 ring_x:
     phx
@@ -2028,7 +2119,7 @@ ring_y:
     plx
     rtl
 
-; A = the character an opening ring goes around: the second boy for his player's Boy ring, else RING_CALLER (X). Keeps X.
+; A = the character an opening ring goes around: the second boy for his menu or his script's shop, else RING_CALLER (X). Keeps X.
 ring_anchor:
     cpx.w #BOY
     bne ring_anchor_caller
@@ -2207,17 +2298,11 @@ row_known:
 endif
 
 if !SECOND_BOY_CASTS
-; Replaces `lda.l RingItem.index,x : tax` before the alchemy ring's `jsr (ALCHEMY_RING_ACTIONS,x)` (the formulas' cast
-; routines, a table at $8E:A777): each takes its caster from RING_CALLER, the character whose ring is open. The Boy's
-; ring is open for both boys, so the caster becomes the boy of the player who steers it (`actor`, by Two.ctx);
-; second_boy_kept puts the old one back when the routine returns to the ring (no cast). A cast leaves the ring by its
-; own way out (ring_close) and keeps the caster, as the game keeps the last one. Any DB; returns A = X = the formula's action.
+; What the second boy's menu does, he does: a formula, an item, a Call Bead takes its user, its caster and where the target cursor
+; starts from RING_CALLER, the Boy in both boys' menus. Replaces `lda.l RingItem.index,x` before each of the three rings' `jsr (<actions>,x)`
+; ($8E:A766, $8E:A861, $8E:AD38). A cast leaves the menu with the caster in RING_CALLER, as the game leaves the last one. Any DB; returns A = X = the index.
 second_boy_casts:
-    lda.l WRAM+RING_CALLER
-    sta.l WRAM+Two.caster_was
-    cmp.w #BOY
-    bne casts_kept      ; the Dog's own ring: no formulas
-    jsr second_boy_steers
+    jsr second_boy_steers   ; keeps X
     bcc casts_kept
     lda.w #DOG
     sta.l WRAM+RING_CALLER
@@ -2226,21 +2311,17 @@ casts_kept:
     tax
     rtl
 
-; Replaces `bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01` right after that call ($8E:A76E): its rts leaves the
-; ring (carry set), the loop goes on (carry clear), with its own caster again. The ring reads the routine's A and carry,
-; so both are kept, in whatever width it returned.
-second_boy_kept:
-    php
-    rep #$20
-    pha
-    lda.l WRAM+Two.caster_was
-    sta.l WRAM+RING_CALLER
-    pla
-    plp
-    bcs kept_leaves
-    jml ring_alchemy_loop+$01
-kept_leaves:
-    jml ring_alchemy_loop+$A7
+; Nothing cast, and another ring of the open menu comes up: it is a Boy's menu again (what the armour ring lists goes by RING_CALLER).
+; Replaces `lda.w RING_CALLER : sta.b ENTITY` ($8E:A201), where the game starts each ring. DB is the ring's.
+ring_comes_up:
+    jsr menu_is_second
+    bcc ring_same_caller
+    lda.w #BOY
+    sta.w RING_CALLER
+ring_same_caller:
+    lda.w RING_CALLER
+    sta.b ENTITY
+    rtl
 endif
 
 if !OWN_THINGS
@@ -2361,10 +2442,8 @@ new_level:
     plx
     rts
 
-; As a ring opens: its steering boy's things (second_boy_steers, the same test as his casts with SECOND_BOY_CASTS, so ring
+; As a ring opens: the things of the boy whose menu it is (second_boy_steers, the same test as his casts with SECOND_BOY_CASTS, so ring
 ; and caster agree); second_ring_out puts back what was there (a shop's ring opens during its script's turn). DB=7E; A, X free.
-; The things stay whose they were at the open: X handing an open ring to the other player (PARTNER_STEERS) keeps them. Two
-; boys' rules never do that (X does nothing inside their rings, RING_FIELD_ONLY); a table changed to PARTNER_STEERS would.
 second_ring_in:
     lda.w Second.in
     sta.w Second.was_ring
