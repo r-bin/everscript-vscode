@@ -6,13 +6,18 @@ order: [plan.md](plan.md). A box is ticked only when a test played it; its name 
 
 ## For the owner's test (v0.609.0)
 
-**Paused 2026-12-23, branch `2p/play`** (WIP). Most scenes below were played by exploration scripts and match vanilla
-([one-character-scenes.md](one-character-scenes.md), "Played 2026-12-23"); only shops, alchemists and bosses have test files
-(`tests/debugger/party/play-*.test.mts`), and their last versions were not run whole.
+**Paused 2026-12-23, branch `2p/play`** (WIP). Shops, alchemists and four bosses have tests that pass whole
+(`tests/debugger/party/play-shops*`, `play-alchemists`, `play-bosses*`). `play-dog-maze`, `play-intro`, `play-inn`, `play-pyramid` and `play-rides` are
+written from exploration scripts that matched vanilla ([one-character-scenes.md](one-character-scenes.md), "Played 2026-12-23"), but no
+result of a run of these files was seen yet.
+
+Level-up texts, no test yet: with two boys the weapon's text named the killer's own weapon (seen). The Dog's text takes its name from `$7E:2234`,
+where the second boy's stands (read from `$8F:84F5`, not seen). The
+texts are in the popup slots `$7E:3074` (8 of 64 bytes); a character's next level needs the experience in his record `+$94` (`$4F1D`, `$4FCB`).
 
 Still not played, by hand or by a test:
 
-- Level-up text of the second boy, signs read by player 2, the talks of act 3, `$7D`'s inn.
+- The Dog's or second boy's own level-up text (only the first character's and the weapon's were seen), signs read by player 2, the talks of act 3, `$7D`'s inn.
 - Windwalker's landing (in flight `$237D` stayed `$FFFF` everywhere scanned) and the space-station question (`$2355` = 2).
 - Bosses: Thraxx, Magmar and Aquagoth end with vanilla's flags; the ends of Rimsala, Verminator, Carltron and Mungola are not proven.
 - The camera between both characters in rooms whose scripts change the camera's window (`$51`, `$0C`, `$7D`, `$01`, `$5E`).

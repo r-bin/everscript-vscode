@@ -1,7 +1,7 @@
 // For the play-*.test.mts topics: enters any room with story flags set, finds the people in it and talks to them, on vanilla
 // and on the two-player ROM. On top of harness.mts.
 import assert from 'node:assert';
-import { BOY, boot, byte, DOG, DOWN, MASK, padsOf, place, poke, pokeByte, preset, PRESETS, ROOM, run, STARTS, UP, vanillaSetup, withRuleSet, word, x, y } from './harness.mts';
+import { BOY, boot, byte, DOG, DOWN, LEFT, MASK, padsOf, place, poke, pokeByte, preset, PRESETS, RIGHT, ROOM, run, STARTS, UP, vanillaSetup, withRuleSet, word, x, y } from './harness.mts';
 
 export const SCRIPT_BUSY = 0x7e1436, FIRST_ENTITY = 0x3ddf, NEXT = 0x5e, TALKS = 0x40, HELD = 0x20, LIFE = 0x2a;
 /** The parties every scene is played with. */
@@ -58,6 +58,21 @@ export const moves = (player: number, pad: number, frames = 30): boolean => {
     run(frames, ...padsOf(player, pad));
     return Math.abs(x(who) - from[0]) + Math.abs(y(who) - from[1]) > 8;
 };
+/** `player` walks one way. */
+export const walk = (player: number, pad: number, frames = 60): void => run(frames, ...padsOf(player, pad));
+export const free = (): boolean => !held(BOY) && !held(DOG);
+/** Bit 0: the Dog (the second boy) is out of the party, bit 1: the Boy is. */
+export const out = (): number => byte(0x7e2261) & 3;
+/** `frames` in which no enemy sees or kills the party. */
+export function calm(frames: number): void {
+    for (let i = 0; i < frames; i += 2) { for (const who of [BOY, DOG]) { poke(who + 0x10, word(who + 0x10) | 2); poke(who + LIFE, 200); } run(2); }
+}
+/** Each player walks his own character, some way the walls allow. */
+export function bothWalk(scene: string): void {
+    for (const player of [1, 2]) assert.ok([LEFT, RIGHT, UP, DOWN].some((d) => moves(player, d, 20)), `${scene}: player ${player} walks`);
+}
+/** The two-player parties. */
+export const TOGETHER: Party[] = ['Boy + Dog', 'two boys'];
 /** Nobody of the party dies. */
 export const keepAlive = (): void => { for (const who of [BOY, DOG]) poke(who + LIFE, 400); };
 export { assert };
