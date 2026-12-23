@@ -12,6 +12,7 @@ for (const party of TOGETHER) {
     on(400, () => out() === 1 && !held(BOY));
     assert.strictEqual(out(), 1, 'the Boy is alone');
     assert.ok(moves(1, LEFT) || moves(1, RIGHT), 'player 1 walks');
+    run(30);
     const at = [spot(BOY), spot(DOG)];
     run(40, 0, LEFT); press(2, MASK.y, 60);
     assert.deepStrictEqual([spot(BOY), spot(DOG), word(RING) & 0x8000], [...at, 0], 'player 2 moves nobody and opens no ring');

@@ -1302,6 +1302,60 @@ equal_yes:
     inc a
     rtl
 
+; Replaces `jsl entity_unfreeze_mobilize` in the script command unfreeze ($8C:DB15), ENTITY = whom. A talk that led the Boy about (an
+; inn) ends with `unfreeze(active)`: for the game that is the Boy. In the second boy's talk it is him, so the first boy goes free too.
+unfreeze_asker:
+    jsl entity_unfreeze_mobilize
+    lda.b ENTITY
+    cmp.w #DOG
+    bne unfreeze_done
+    jsr second_boy_talks
+    bcc unfreeze_done
+    lda.w #BOY
+    sta.b ENTITY
+    jsl entity_unfreeze_mobilize
+unfreeze_done:
+    rtl
+
+; Replaces `lda.l animate_id_records,x` in the script commands animate and animate_and_wait ($8C:E13C): X = the animation's number,
+; Y = whom; returns A = its record. Scenes name the poodle's, the wolf's, the greyhound's and the toaster's own poses; the second
+; boy takes the Boy's instead: mostly the one the same scenes give the Boy beside him, or he stands. Looking like the Boy throughout, he also stays
+; one for dog_looks_like_boy. Not in the list: $0046, $004E and $0062, the Dog's leap, tumble and walk whose steps carry him where the scene wants him; no Boy's
+; pose moves so far, so there he is still seen as a dog.
+second_boy_poses:
+    cpy.w #DOG
+    bne poses_record
+    txa
+    ldx.w #POSES_END-POSES-4
+poses_find:
+    cmp.l POSES,x
+    beq poses_found
+    dex
+    dex
+    dex
+    dex
+    bpl poses_find
+    tax                     ; not one of the Dog's
+poses_record:
+    lda.l animate_id_records,x
+    rtl
+poses_found:
+    lda.l POSES+2,x
+    tax
+    bne poses_record
+    lda.l WRAM+DogStats.anims ; he stands
+    rtl
+POSES:                      ; the Dog's pose, the Boy's (0: he stands)
+    dw $003A,$0028, $0048,$0028, $005A,$0028                    ; asleep
+    dw $003C,$0026, $0040,$0026, $0050,$0026                    ; falling
+    dw $0052,$0026, $0054,$0026, $0064,$0026, $0066,$0026
+    dw $0044,$0024, $0038,$0020, $0058,$002E                    ; landing, into the whirl, teleported
+    dw $0032,$0018, $0034,$001C, $0170,$0018, $0172,$0018       ; with the stick, barking
+    dw $003E,0, $004A,0, $005C,0                                ; sitting
+    dw $004C,0, $005E,0, $0060,0, $016E,0                       ; ducking, standing
+    dw $00D4,0, $00D6,0, $00D8,0, $00DA,0, $019E,0, $01A0,0     ; the toaster's, hurt, eating
+POSES_END:
+
 ; Carry set: the script running is one the second boy's B started, or one of the room he leads into (room_leader). Not the loot scripts (they ask who may loot, loot_test),
 ; and not where a scene left him alone: there the Dog's part is his. Any DB; A and X are free.
 second_boy_talks:
