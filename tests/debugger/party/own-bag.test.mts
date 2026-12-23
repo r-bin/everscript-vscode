@@ -11,7 +11,7 @@ joined();
 const firstBag = bag(BAG);
 assert.ok(firstBag.some(Boolean), "the act's start gives the first boy some ingredients");
 toggle(2, true);
-assert.deepStrictEqual([word(SECOND_IN) & 0xff, bag(BAG), bag(SECOND_BAG)], [1, Array(30).fill(0), firstBag], "player 2's first ring: his own bag, empty; the first boy's kept");
+assert.deepStrictEqual([word(SECOND_IN), bag(BAG), bag(SECOND_BAG)], [3, Array(30).fill(0), firstBag], "player 2's first ring: his own bag, empty; the first boy's kept");
 pokeByte(BAG + 22, 3);     // three petals for him
 toggle(2, false);
 const hisBag = Array(30).fill(0); hisBag[22] = 3;
@@ -42,7 +42,7 @@ const gourd = (player: number) => {
     run(40, ...padsOf(player, UP)); run(3);
     run(5, ...padsOf(player, MASK.b)); run(160);
     const sum = (b: number[]) => b.reduce((a, n) => a + n, 0);
-    return [sum(bag(BAG)) - sum(first), sum(bag(SECOND_BAG)) - sum(second), word(SECOND_IN) & 0xff];
+    return [sum(bag(BAG)) - sum(first), sum(bag(SECOND_BAG)) - sum(second), word(SECOND_IN)];
 };
 const [p2First, p2His, p2In] = gourd(2);
 assert.ok(p2First === 0 && p2His > 0 && p2In === 0, `player 2's gourd: his bag +${p2His}, the first boy's +${p2First}, the first boy's back after the script`);

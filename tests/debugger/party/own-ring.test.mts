@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { ALCHEMY_RING, boot, BOY, busNow, bytes, castHeal, cheatMenu, Cpu65816, CTX, DOG, DOWN, hookAt, joined, LEFT, MASK, pokeByte, preset, RIGHT, run, SECOND_IN, SECOND_RING, start, toggle, word, x } from './harness.mts';
 
-// Each boy's own alchemy ring (OWN_ALCHEMY_RING, struct Second: .ring 9 bytes, .in). The menu that
+// Each boy's own alchemy ring (OWN_ALCHEMY_RING, struct Second: .ring 9 bytes, .in: 1 the menu things, 2 bag and purse, 3 all). The menu that
 // edits the ring is stood in for by writing ALCHEMY_RING while player 2's ring is open.
 const slots = (at: number) => bytes(at, 9);
 const ownRing = { ...preset('boys'), own: ['ring'] };
@@ -10,11 +10,11 @@ start(ownRing, 1);
 joined();
 const first = slots(ALCHEMY_RING);
 toggle(2, true);
-assert.deepStrictEqual([word(SECOND_IN) & 0xff, slots(ALCHEMY_RING), slots(SECOND_RING)], [1, Array(9).fill(0xff), first], "player 2's first ring: his own, empty (a formula sits on one ring only); the first boy's kept");
+assert.deepStrictEqual([word(SECOND_IN), slots(ALCHEMY_RING), slots(SECOND_RING)], [3, Array(9).fill(0xff), first], "player 2's first ring: his own, empty (a formula sits on one ring only); the first boy's kept");
 const his = Array(9).fill(0xff); his[0] = first.find((f) => f !== 0xff) ?? 0;
 pokeByte(ALCHEMY_RING, his[0]);
 toggle(2, false);
-assert.deepStrictEqual([word(SECOND_IN) & 0xff, slots(ALCHEMY_RING), slots(SECOND_RING)], [0, first, his], "closed: the first boy's back, the second's kept");
+assert.deepStrictEqual([word(SECOND_IN), slots(ALCHEMY_RING), slots(SECOND_RING)], [0, first, his], "closed: the first boy's back, the second's kept");
 toggle(1, true);
 assert.deepStrictEqual(slots(ALCHEMY_RING), first, "player 1's ring is the first boy's");
 toggle(1, false);
@@ -24,7 +24,7 @@ toggle(2, false);
 // His ring starts empty: the first boy's formulas go onto his, as an alchemist's menu would put them.
 const giveHim = () => { toggle(2, true); first.forEach((f, i) => pokeByte(ALCHEMY_RING + i, f)); toggle(2, false); };
 assert.deepStrictEqual(castHeal(2, ownRing, giveHim), [2, DOG, true], "with own rings, player 2's Heal: the second boy casts it");
-assert.deepStrictEqual([word(SECOND_IN) & 0xff, slots(ALCHEMY_RING)], [0, slots(SECOND_RING)], 'a cast leaves the ring through ring_close: the first boy\'s ring is back');
+assert.deepStrictEqual([word(SECOND_IN), slots(ALCHEMY_RING)], [0, slots(SECOND_RING)], 'a cast leaves the ring through ring_close: the first boy\'s ring is back');
 console.log('  ✓ two players: two boys, each his own alchemy ring');
 
 // The build menu's Start button (play-start start_alchemy.asm): the alchemists' selection, run as a script by the player who

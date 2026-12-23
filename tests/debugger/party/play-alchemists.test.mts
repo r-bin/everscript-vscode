@@ -2,7 +2,7 @@
 // two boys talks to him; the formula then sits on that boy's ring, the other is refused until it is taken off. With the Dog,
 // player 2 gets the Dog's words and learns nothing, as in vanilla.
 import assert from 'node:assert';
-import { ALCHEMY_RING, byte, bytes, MASK, picture, pokeByte, SECOND_RING } from './harness.mts';
+import { ALCHEMY_RING, byte, bytes, MASK, picture, pokeByte, SECOND_IN, SECOND_RING } from './harness.mts';
 import { enter, people, press, SCRIPT_BUSY, setFlag, talk, until } from './play-bench.mts';
 
 /** `known`: the formula's story flag. */
@@ -17,8 +17,10 @@ for (const a of ALCHEMISTS) {
     const [x, y] = a.from, story = a.story;
     const ask = (player: number): void => assert.ok(talk(player, people()[0], [...a.aside]), `${a.name}: player ${player} talks`);
     const leave = (player: number): void => assert.ok(until(() => !byte(SCRIPT_BUSY), player, MASK.y, 16, 110), `${a.name}: player ${player}'s talk ends`);
-    /** B, until the formula is on the ring in the game's place (`on`) or off it; false when it never is. */
-    const toggle = (player: number, on: boolean, times: number): boolean => until(() => has(ALCHEMY_RING) === on, player, MASK.b, times, 70);
+    /** Whether it is on `player`'s ring, wherever that is now: the second boy's is in the game's place while his menu is open. */
+    const wears = (player: number): boolean => has((player === 2) === ((byte(SECOND_IN) & 1) !== 0) ? ALCHEMY_RING : SECOND_RING);
+    /** B, until the formula is on `player`'s ring (`on`) or off it; false when it never is. */
+    const toggle = (player: number, on: boolean, times: number): boolean => until(() => wears(player) === on, player, MASK.b, times, 70);
 
     enter('Boy + Dog', a.act, a.room, x, y, story);
     ask(2);
@@ -38,8 +40,10 @@ for (const a of ALCHEMISTS) {
     leave(1);
     assert.deepStrictEqual([has(ALCHEMY_RING), has(SECOND_RING)], [false, true], `${a.name}: nothing changed`);
     ask(2);
+    assert.ok(wears(2), `${a.name}: player 2 has it on`);
     assert.ok(toggle(2, false, 14), `${a.name}: player 2 takes it off`);
     leave(2);
+    assert.deepStrictEqual([has(ALCHEMY_RING), has(SECOND_RING)], [false, false], `${a.name}: it is on neither ring`);
     ask(1);
     assert.ok(toggle(1, true, 14), `${a.name}: now player 1 puts it on`);
     leave(1);

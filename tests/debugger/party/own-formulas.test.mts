@@ -1,7 +1,7 @@
 // Emulator, Party tab: two boys at a real alchemist: he takes the second boy for a Boy and teaches him; the formula is then known to
 // both, but sits on one boy's ring at a time; and each levels the formulas by his own casts.
 import assert from 'node:assert';
-import { acting, ALCHEMY_RING, boot, BOY, byte, bytes, castHeal, DOG, joined, MASK, padsOf, picture, place, poke, pokeByte, preset, run, SECOND_RING, SECOND_RAM, STARTS, UP, word } from './harness.mts';
+import { acting, ALCHEMY_RING, boot, BOY, byte, bytes, castHeal, DOG, joined, MASK, padsOf, picture, place, poke, pokeByte, preset, run, SECOND_IN, SECOND_RING, SECOND_RAM, STARTS, UP, word } from './harness.mts';
 
 // Horace's cave ($2E): he teaches Revive once the Boy found the Dog (the story flag set here by hand), sells ingredients after it,
 // and on every later talk opens the selection again.
@@ -24,6 +24,8 @@ assert.ok(horace, 'Horace stands at his pot');
 let teacher = { who: horace, at: [136, 120], talker: [136, 146], other: [190, 190] };
 const knowsRevive = () => (byte(KNOWN + 3) & 0x20) !== 0;
 const has = (ring: number) => bytes(ring, 9).includes(REVIVE);
+/** Whether it is on `player`'s ring, wherever that is now: the second boy's is in the game's place while his selection is open. */
+const wears = (player: number) => has((player === 2) === ((word(SECOND_IN) & 1) !== 0) ? ALCHEMY_RING : SECOND_RING);
 const press = (player: number, pad: number, wait = 60) => { run(5, ...padsOf(player, pad)); run(wait); };
 const talk = (player: number) => {
     const [talker, other] = player === 1 ? [BOY, DOG] : [DOG, BOY];
@@ -45,7 +47,7 @@ talk(2);
 for (let i = 0; i < 12 && !knowsRevive(); i++) press(2, MASK.b);
 assert.ok(knowsRevive(), 'the second boy talks to the alchemist: he is taught Revive, as the Boy');
 for (let i = 0; i < 6 && !has(ALCHEMY_RING); i++) press(2, MASK.b); // the texts, then the selection, its cursor on the new formula
-assert.ok(has(ALCHEMY_RING) && !has(SECOND_RING), "player 2 puts it on his ring (his is in the game's place during his talk)");
+assert.ok(has(ALCHEMY_RING) && !has(SECOND_RING), "player 2 puts it on his ring (his is in the game's place while the selection is open)");
 picture('own-formulas-player2');
 leave(2);
 assert.ok(has(SECOND_RING) && !has(ALCHEMY_RING), "afterwards it is on the second boy's ring, not on the first's");
@@ -64,11 +66,13 @@ assert.deepStrictEqual([...bytes(ALCHEMY_RING, 9)].sort(), [...first].sort(), 'a
 leave(1);
 
 talk(2);
-for (let i = 0; i < 8 && has(ALCHEMY_RING); i++) press(2, MASK.b);
-assert.ok(!has(ALCHEMY_RING), 'player 2 takes it off');
+assert.ok(wears(2), 'player 2 has it on');
+for (let i = 0; i < 8 && wears(2); i++) press(2, MASK.b);
+assert.ok(!wears(2), 'player 2 takes it off');
 leave(2);
+assert.ok(!has(ALCHEMY_RING) && !has(SECOND_RING), 'and it is on neither ring');
 talk(1);
-for (let i = 0; i < 8 && !has(ALCHEMY_RING); i++) press(1, MASK.b);
+for (let i = 0; i < 8 && !wears(1); i++) press(1, MASK.b);
 leave(1);
 assert.ok(has(ALCHEMY_RING) && !has(SECOND_RING), 'now player 1 puts it on his');
 console.log("  ✓ two boys: a real alchemist teaches player 2's boy; the formula is known to both and sits on one ring at a time");

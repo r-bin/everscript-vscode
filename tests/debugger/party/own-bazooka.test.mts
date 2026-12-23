@@ -2,6 +2,7 @@
 // from the shared shells, and it sits in one hand at a time; every shot compared with the first boy's, which is the game's.
 import assert from 'node:assert';
 import { BOY, boot, byte, bytes, CTX, DOG, DOWN, joined, MASK, padsOf, picture, place, poke, pokeByte, preset, RIGHT, run, SECOND_RAM, SECOND_WEAPON, start, STARTS, WEAPON, word, x, y } from './harness.mts';
+import * as menu from './menus-bench.mts';
 
 const RING_PTR = 0x95, WEAPONS_RING = 0x07a4, AMMO_RING = 0x0c8f, BAZOOKA = 0x1a, SHELLS = 0x2345, LOADED = 0x2349, HIS_SHELL = SECOND_RAM.ammo;
 const ITEM = { bone: 0x28, spear: 0x28 + 0x12 - 2, bazooka: 0x40, shell: [0x42, 0x44, 0x46] };
@@ -97,3 +98,23 @@ for (const n of [3, 0]) {
     assert.ok(first[0], 'the flower is hit');
 }
 console.log('  ✓ two boys: his shells hit an enemy; without shells he strikes with the Bazooka');
+
+// Whose menu it is decides, not who steers it: player 1 in the second boy's menu ("You pick", or the AI plays him) gives him the Bazooka
+// with his shell, player 2 in the first boy's gives it to the first. The ammunition ring opens on the shell that boy had.
+const WAYS = [["player 1, 'You pick'", 1, menu.X, 0, 1], ['player 1, the second boy with the AI', 1, menu.X, 2, 1], ["player 2, 'You pick'", 2, menu.X, 0, 0], ['player 2, his own', 2, menu.Y, 0, 1]] as const;
+for (const [name, player, pad, away, his] of WAYS) {
+    menu.boot(menu.setupOf('boys', 'steer'), away);
+    poke(0x22da, 0x3ffe); for (let i = 0; i < 3; i++) pokeByte(SHELLS + i, 20);
+    pokeByte(LOADED, 4); pokeByte(HIS_SHELL, 2);
+    const held = () => [word(WEAPON), word(SECOND_WEAPON), byte(LOADED), byte(HIS_SHELL)], before = held();
+    menu.press(player, pad, 80); menu.turnTo(player, WEAPONS_RING);
+    menu.turn(player, ITEM.bazooka); menu.press(player, MASK.b, 30); menu.press(player, MASK.b, 60);
+    assert.strictEqual(menu.ring(), AMMO_RING, `${name}: the ammunition ring`);
+    assert.strictEqual(item(AMMO_RING), ITEM.shell[his ? 1 : 2], `${name}: on the shell the menu's boy had`);
+    menu.turn(player, ITEM.shell[0]); picture(`own-bazooka-menu-${player}-${pad}-${away}`);
+    menu.press(player, MASK.b, 30); menu.press(player, MASK.b, 100);
+    for (let i = 0; i < 4 && menu.ring(); i++) menu.press(player, menu.Y, 80);
+    before[his] = BAZOOKA; before[2 + his] = 0;
+    assert.deepStrictEqual(held(), before, `${name}: the menu's boy holds it with that shell, the other boy's weapon and shell stay`);
+}
+console.log("  ✓ two boys: the Bazooka goes to the boy whose menu it is, whoever steers it");

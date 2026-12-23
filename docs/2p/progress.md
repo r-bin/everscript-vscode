@@ -25,10 +25,12 @@ Still not played, by hand or by a test:
 
 Found, not fixed:
 
-- The skeleton boat's ride took 3,730 frames when the second boy's player started it, about 2,690 for the first. Cause, measured: every turn
-  of his script swapped all his things (245 bytes, twice a frame); with nothing to swap 2,682. Now a script's turn swaps only his bag and
-  purse (`PURSE_THINGS`), and the rest (`MENU_THINGS`) goes in for the alchemist's menu and the shop rings a script opens
-  (`script_alchemist`, `script_shop`, `script_stock`): 2,782-2,844. Built, not yet tested beyond the ride: own-*, own-save, menus-*, play-shops.
+- Fixed: the skeleton boat's ride took 3,730 frames when the second boy's player started it, about 2,690 for the first. Every turn of
+  his script swapped all his things (245 bytes, twice a frame). Now it swaps his bag and purse (`PURSE_THINGS`); the rest (`MENU_THINGS`) goes
+  in for the alchemist's menu and the shop rings a script opens (`script_alchemist`, `script_shop`, `script_stock`): 2,772-2,844. A shop talk
+  (384 and 385 frames) and the raptors' scene (138) last as long for either player as in vanilla. Safe because no command reaches the rest: no
+  operand of the 64,839 decoded instructions names it, every computed address is a character's record + `$0F`-`$3C`, and the core's access
+  log saw his scripts read it only inside the alchemist's menu (alchemists, shops, chests, talks, the ride).
 - Owner to decide: `$68`'s stairs tell a second boy to stay as if he were the Dog. The steps are `$94:EC40`, `$94:ECDB`, `$94:ED94`, `$94:EE31`.
 
 Known limit: item 25.
