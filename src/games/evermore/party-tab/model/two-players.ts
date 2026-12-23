@@ -211,6 +211,9 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: 'The script operator ==, where it compares its two values.', when: 'A script compares two values.',
                 before: 'Equal or not.', after: "The same, but in a talk the second boy started the two characters' records count as each other: \"is the active character the Boy?\" is yes for him, and he gets a Boy's lines and lessons." },
               sites: [[0x8ceb3e, [0xc5, 0x02, 0xd0, 0x0a, 0xa9, 0x01, 0x00], 'script_equal', (c) => [...jsl(c), ...nops(3)], 'SECOND_BOY_TALKS']] },
+            { words: { why: 'The script command that lets a character walk again.', when: 'A talk or scene ends.',
+                before: 'The character it names was free.', after: "The same, but in a talk the second boy started his release frees the first boy too: the game's inns lead the Boy to bed and then free only who asked." },
+              sites: [[0x8cdb15, jsl(0x8fcd4d), 'unfreeze_asker', jsl, 'SECOND_BOY_TALKS']] },
         ],
     },
     {

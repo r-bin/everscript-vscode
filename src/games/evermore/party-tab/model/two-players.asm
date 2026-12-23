@@ -1209,6 +1209,21 @@ equal_yes:
     inc a
     rtl
 
+; Replaces `jsl entity_unfreeze_mobilize` in the script command unfreeze ($8C:DB15), ENTITY = whom. A talk that led the Boy about (an
+; inn) ends with `unfreeze(active)`: for the game that is the Boy. In the second boy's talk it is him, so the first boy goes free too.
+unfreeze_asker:
+    jsl entity_unfreeze_mobilize
+    lda.b ENTITY
+    cmp.w #DOG
+    bne unfreeze_done
+    jsr second_boy_talks
+    bcc unfreeze_done
+    lda.w #BOY
+    sta.b ENTITY
+    jsl entity_unfreeze_mobilize
+unfreeze_done:
+    rtl
+
 ; Carry set: the script running is one the second boy's B started, or one of the room he leads into (room_leader). Not the loot scripts (they ask who may loot, loot_test),
 ; and not where a scene left him alone: there the Dog's part is his. Any DB; A and X are free.
 second_boy_talks:
