@@ -173,6 +173,7 @@
   "tests/debugger/party/play-dog-maze.test.mts",
   "tests/debugger/party/play-inn.test.mts",
   "tests/debugger/party/play-intro.test.mts",
+  "tests/debugger/party/play-level-up.test.mts",
   "tests/debugger/party/play-pyramid.test.mts",
   "tests/debugger/party/play-rides.test.mts",
   "tests/debugger/party/play-shops-late.test.mts",
