@@ -200,7 +200,7 @@ not to the pad that steers it. Three packages, each on a local branch from `8161
 |---|---|---|
 | `2p/menus` | The second boy's menu is his, whoever opens or steers it (`c9a69f05`, `296be25f`): *You pick*, X while the AI has him, *By player*, X inside a menu, items used by him | The fix and its tests pass on our snes9x core (all of `tests/debugger/party/`, `party-rom`, `party-setup`, `party-combinations`). Follow-up when paused: player 1 on the Dog again, armour picked by the other player, Call Beads, shops, MesenCE |
 | `2p/engine` | Regrowth and Slow Burn at the caster's level (`e99d823a`, item 24, `party/own-statuses`); the Bazooka for the second boy (`8fe0b020`, item 17, `party/own-bazooka`); script turns cheaper (`d05fa45c`, WIP, item 6c: 1,420 to 444 master clocks a turn, two boys 1,570 to 496) | Items 24 and 17 done; `own-save` not run since his save block gained the shell's byte. 6c: `script-turns` and `stability-slots` pass, `party-rom.test.mts:399` **fails** (expects 25 hooks in the Vanilla export; probably 26 now, `$8C:D09C` for `P2_STEP_ON`: confirm, then update). The full party run and `party-combinations` were not finished on it |
-| `2p/play` | Tests that play shops, alchemists and bosses with two players | When paused: tests being written, no result reported |
+| `2p/play` | Tests and docs only (`71c9c734`, WIP): `play-alchemists`, `play-shops`, `play-bosses`, and what was played by hand-made scripts. No 2P bug to fix in its area | `play-alchemists` passes. Four shops, the worn piece, Salabog, Megataur, Timberdrake and Faces passed in partial runs; the final `play-shops` and `play-bosses` were never run whole (`play-bosses` still has its `BOSS=` filter). Full party run not done |
 
 A branch's last commit may start with "WIP": its message says what is broken or untested.
 
@@ -218,5 +218,16 @@ A new worktree needs what git does not hold: `node_modules` (a link), `npm run b
 
 `compare.mts` with its five delays can call vanilla's own variation a "sometimes" (MesenCE, talk, pair b); ten delays on both ROMs cleared it. The script
 that measured a turn's cost is kept outside git, in `out/2p/turncost.mts`.
+
+**From `2p/play`:**
+
+- Played by scripts, no tests yet, the same as vanilla (all with two boys, only some with Boy and Dog): the Dog's maze to the prison, `$68`'s stairs and lift, the
+  pyramid's bottom floor, `$46`, the inn in `$0C`, desert spin, skeleton boat, boarding and steering the Windwalker. The scripts are outside git in
+  `out/2p/`; recipes in `one-character-scenes.md` on that branch.
+- Ends not proven: Rimsala, Verminator, Carltron, Mungola. Not played: landing the Windwalker, the space-station question, signs read by player 2, the
+  level-up text, the inn in `$7D`, the talks of act 3, rooms that change the camera's window.
+- **Open bug:** the skeleton boat's ride takes 3,736-3,976 frames when the second boy's player starts it, else 2,638-2,697. Suspected, not measured: his things are
+  swapped on every script turn (`slot_runs`, `second_put_carry`). Seen without item 6c: measure again on `2p/engine` first. `node ride.mts 'two boys' 2`.
+- **For the owner:** should `$68`'s stairs tell a second boy to stay, as they tell the Dog?
 
 Left out on purpose: item 25 (two-boys saves of v0.603-v0.606), code in the patch for a few development versions only.
