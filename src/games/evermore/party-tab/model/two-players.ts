@@ -149,14 +149,15 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: 'One talk or check at a time',
         why: 'B at a person, sign or pot starts a script. Scripts hand values to each other through shared words (LOOT_MAILBOX '
-            + 'and others), and one player can never start two such scripts at once; two players could, so a second one waits.',
+            + 'and others), and one player can never start two such scripts at once; two players could, so a second one waits. '
+            + 'With OWN_SCRIPTS both hooks also note who pressed B, for the script that starts.',
         hooks: [
             { words: { why: 'The routine that looks for what is in front of a character; the Boy\'s and the Dog\'s control code call it ($8F:CE49, $8F:CF7B).', when: 'A played character presses B.',
                 before: 'What was in front started its script at once.', after: "It waits while the partner's own script holds the partner or a text is open." },
-              sites: [[0x8fac84, [0xa4, 0x4c, 0xb9, 0x1a, 0x00], 'check_trigger', (c) => [...jml(c), ...nops(1)], 'ONE_AT_A_TIME']] },
+              sites: [[0x8fac84, [0xa4, 0x4c, 0xb9, 0x1a, 0x00], 'check_trigger', (c) => [...jml(c), ...nops(1)], ['OWN_SCRIPTS', 'ONE_AT_A_TIME']]] },
             { words: { why: 'The talk code starting the script of the character talked to.', when: 'A played character talks to someone.',
                 before: 'The script started at once.', after: 'The same wait as for checking.' },
-              sites: [[0x8fac5d, jsl(0x8cce4d), 'talk', jsl, 'ONE_AT_A_TIME']] },
+              sites: [[0x8fac5d, jsl(0x8cce4d), 'talk', jsl, ['OWN_SCRIPTS', 'ONE_AT_A_TIME']]] },
         ],
     },
     {

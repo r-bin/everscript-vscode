@@ -1001,7 +1001,7 @@ slot_new:
     lda.w Two.ctx
     sta.w SLOT_CTX,x
 if !OWN_SCRIPTS
-    beq slot_new_stamped    ; nobody acts (a room's enter script): A = 0, no presser
+    beq slot_new_nobody
     lda.w Field.talker      ; B started it: its `active` is who pressed B, whatever Select does meanwhile (script_active)
     bne slot_new_stamped
     lda.w SCRIPT_BUSY
@@ -1015,6 +1015,21 @@ endif
     lda.w #SLOT_RUNS
     sta.w ScriptSlot.state,x
     rtl
+if !OWN_SCRIPTS
+slot_new_nobody:            ; nobody acts: a room's enter script has no presser (A = 0) ...
+    lda.w Two.p2
+    beq slot_new_out
+    lda.w #0
+    bra slot_new_stamped
+slot_new_out:               ; ... but once player 2 handed the character over, every script runs as nobody's: the one that calls
+    lda.w SCRIPT_BUSY       ; still knows its player and presser
+    beq slot_new_stamped
+    ldy.b SCRIPT_SLOT
+    lda.w SLOT_CTX,y
+    sta.w SLOT_CTX,x
+    lda.w SLOT_CTX+2,y
+    bra slot_new_stamped
+endif
 endif
 
 if !OWN_SCRIPTS
@@ -1039,7 +1054,14 @@ if !OWN_THINGS
 ; Replaces `lda.w $0000,y : sta.b SCRIPT_PC`, the one way to a script's next command ($8C:D09C; Y = its slot; a waiting script does
 ; not come here): one the second boy's player started (a chest, a talk) has his bag and purse. DB=7E; A and X are free.
 slot_runs:
+    lda.w SLOT_CTX+2,y      ; whose B started it: his, also when his player gave him to the AI at once (Two.p2 is 0 then)
+    cmp.w #DOG
+    beq slot_runs_his
     jsr second_boy_acts
+    bra slot_runs_whose
+slot_runs_his:
+    jsr dog_looks_like_boy
+slot_runs_whose:
     lda.w #0
     rol a
     asl a                   ; carry set: PURSE_THINGS
@@ -1108,6 +1130,25 @@ loot_actor_done:
     rts
 else
 loot_actor:             ; without LOOT_HANDOVER the looter is who opened it: actor
+endif
+if !LOOT || !LOOTER_BENDS_DOWN
+; A = whose B opened the container: the one its script holds, bends down and lets go. Not loot_actor: the script asks at
+; each of these, and an AI button pressed in between must not make it let go of somebody else (the held one would stay held).
+; Keeps X and Y; any DB.
+loot_opener:
+if !OWN_SCRIPTS
+    phx
+    ldx.b SCRIPT_SLOT
+    lda.l WRAM+SLOT_CTX+2,x ; note_talker's mark
+    plx
+    cmp.w #0
+    bne loot_opener_done
+endif
+    jmp actor
+if !OWN_SCRIPTS
+loot_opener_done:
+    rts
+endif
 endif
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 ; Long reads: the operand hooks run with any data bank.
@@ -1341,7 +1382,7 @@ operand_boy:
     lda.b SCRIPT_PC
     cmp.w #LOOT_ANIMATES_BOY&$FFFF
     bne operand_the_boy
-    jsr loot_actor
+    jsr loot_opener
     bra operand_boy_set
 operand_the_boy:
     lda.l WRAM+BOY_PTR
@@ -2894,7 +2935,7 @@ unfreeze_looter:
 looter:
     jsr in_loot_script
     bcc looter_boy
-    jsr loot_actor
+    jsr loot_opener
     cmp.w #DOG
     bne looter_boy
     lda.w #FREEZE_DOG
@@ -2964,7 +3005,7 @@ endif
 ;; overwrites a running script when all are taken. Dropped as unasked (docs/2p/two-player-mode.md, "Script slots").
 ; DB=7E. check_trigger is hooked at the entry of player_b_trigger_search_box_setup (B in the control code, $8F:CE49
 ; and $8F:CF7B, are its callers); talk replaces the call of script_start_entity_event_script in the talk code.
-if !ONE_AT_A_TIME
+if !OWN_SCRIPTS || !ONE_AT_A_TIME
 check_trigger:
     jsr partner_acts
     bcs check_refused
@@ -2983,9 +3024,7 @@ talk:
     jsl script_start_entity_event_script
 talk_refused:
     rtl
-endif
 
-if !ONE_AT_A_TIME
 ; B at a person, sign or pot: the character that pressed it is the one the script that starts means by `active`, however
 ; the leader changes before the script asks (player 1's Select the frame after B). Kept A, X, Y and the carry flag. DB=7E.
 note_talker:
@@ -2996,7 +3035,9 @@ if !OWN_SCRIPTS
     pla
 endif
     rts
+endif
 
+if !ONE_AT_A_TIME
 partner_acts:           ; carry set: wait. Keeps X and Y.
     lda.w Two.p2
     beq partner_free
