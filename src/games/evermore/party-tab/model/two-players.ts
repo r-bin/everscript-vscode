@@ -86,6 +86,9 @@ const WAS: Readonly<Record<number, string>> = {
     0x8fc17f: 'ldx.b ENTITY : txa : sta.w Character.target,y',
     0x919cf2: 'jsl dispatch_hit_reaction_and_knockback',
     0x8dbcad: 'jsl alchemy_ring_put',
+    0x8cdf9c: 'jsl alchemy_menu_selection_loop',
+    0x8cefbd: 'jsl shop_mode_catalog_loader',
+    0x8cf001: 'jsl shop_inventory_menu_setup',
     0x8e92e0: 'jsl status_menu_boy_stats_screen_formatter',
     0x8da9a0: 'lda.w #0 : sta.w $04A3',
     0x8dafda: 'lda.w #$AAAB : ldx.w #$000A',
@@ -104,9 +107,6 @@ const OWN_ANY: readonly Switch[] = ['OWN_THINGS'];
 
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
 const ROOM_ENTER: readonly Switch[] = ['OWN_SCRIPTS'];   // P2_STEP_ON needs it
-
-/** Where a script's turn comes to its next command: for the second boy's things and for the area word commands read. */
-const RUNS_COMMANDS: readonly Switch[] = ['OWN_THINGS', 'P2_STEP_ON'];
 
 const HOOK_GROUPS: readonly HookGroup[] = [
     {
@@ -194,13 +194,9 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + 'Player 2\'s is "active" only when a scene left player 1\'s out, or while a scene put it in control.',
         hooks: [
             { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
-                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back. A script nobody started costs only the check.',
+                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back.',
                 also: [OWN_ANY, " The first boy's things are back in the game's places after every turn."] },
               sites: [[0x8cd011, [0x86, 0x80, 0x84, 0x7e], 'slot_turn', jsl, 'OWN_SCRIPTS'], [0x8cd01b, [0xa6, 0x80, 0xe8, 0xe8], 'slot_done', jsl, 'OWN_SCRIPTS']] },
-            { words: { why: "Where a script's turn comes to its next command; a turn that only waits (a pause, an area to be left) ends before it.", when: 'A script runs commands.',
-                before: 'It used the one word that says which step-on area the leader is in.', after: "The area word is its own player's.",
-                also: [OWN_ANY, " A script the second boy's player started has his things in the game's places until its turn ends (slot_done)."] },
-              sites: [[0x8cd09c, [0xb9, 0x00, 0x00, 0x85, 0x82], 'slot_runs', (c) => [...jsl(c), 0xea], RUNS_COMMANDS]] },
             { words: { why: 'The reset of the room\'s state: entering a room, the script command that loads one, and the room drawn again after a full-screen ring menu ($8E:9898).', when: 'A room starts or is drawn again.',
                 before: "The room's state was reset.", after: 'Also: nobody acts, so the room\'s enter script answers to both pads; a player put into an area by the door waits until leaving it once, so nobody is thrown straight back.' },
               sites: [[0x908e90, [0x8b, 0x4b, 0xab, 0x22, 0x07, 0x85, 0x80], 'room_enter', (c) => [...jml(c), ...nops(3)], ROOM_ENTER]] },
@@ -293,6 +289,19 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: "The two reads of RING_CALLER's place an opening ring is drawn around (the game's own lines store them).", when: 'A ring opens.',
                 before: 'Around the Boy.', after: "Around the boy whose menu it is, who is also the camera's second character while it is open." },
               sites: [[0x8ea0ea, [0xbf, 0x1a, 0x00, 0x7e], 'ring_x', jsl, 'SECOND_BOY_RING'], [0x8ea0f5, [0xbf, 0x1c, 0x00, 0x7e], 'ring_y', jsl, 'SECOND_BOY_RING']] },
+        ],
+    },
+    {
+        title: "A script the second boy's player started uses his things",
+        why: "A script's commands name only the bag and the purse; the rest (ring, levels, armour) is six times the bytes, and only the menus a "
+            + 'script opens read it: an alchemist and a shop. So those are swapped for the menu alone, not every frame of a long scene.',
+        hooks: [
+            { words: { why: "Where a script's turn comes to its next command; a turn that only waits ends before it.", when: 'A script runs commands.',
+                before: 'It used the one bag and purse.', after: "They are his when his player started the script, until its turn ends (slot_done)." },
+              sites: [[0x8cd09c, [0xb9, 0x00, 0x00, 0x85, 0x82], 'slot_runs', (c) => [...jsl(c), 0xea], OWN_ANY]] },
+            { words: { why: "The script commands' calls of the alchemist's menu and of the two shop rings.", when: 'A script opens one of them.',
+                before: "It showed the one Boy's things.", after: "All of the second boy's are in when his player started the script, until its turn ends." },
+              sites: [[0x8cdf9c, jsl(0x8db98f), 'script_alchemist', jsl, OWN_ANY], [0x8cefbd, jsl(0x8e9fa8), 'script_shop', jsl, OWN_ANY], [0x8cf001, jsl(0x8e9ebe), 'script_stock', jsl, OWN_ANY]] },
         ],
     },
     {

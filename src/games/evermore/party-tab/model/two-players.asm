@@ -230,10 +230,10 @@ if !OWN_THINGS
 ; are swapped while his player uses them; otherwise the game's places hold the first boy's, always while the game saves.
 ; Every field is there whatever the switches, so a save goes from one build to another.
 struct Second SECOND_BOY_RAM
-    .in: skip 2             ; not 0: the game's places hold the second boy's things, Second the first boy's
+    .in: skip 2             ; which of the second boy's things are in the game's places, the first boy's in Second: MENU_THINGS, PURSE_THINGS
     .was_ring: skip 2       ; Second.in before an opening ring put in its boy's (second_ring_in)
     .was_menu: skip 2       ; Second.in before the save put in the first boy's (save_first)
-    .left: skip 2           ; second_swap: the bytes of the row left to swap
+    .left: skip 2           ; second_put: the bytes of the row left to swap
     .loaded: skip 2         ; not 0: second_load just took his things from the save loaded; the session start keeps them
     .kept: skip 2           ; the game's word a menu screen shows the second boy's in place of: WEAPON (skill_open), DOG_ATTACK_LEVEL (action_open)
     .things:                ; from here to .end: what is his, and what a save keeps (SecondSave)
@@ -968,8 +968,8 @@ endif
 endif
 
 if !OWN_SCRIPTS
-; Around one script's turn in the scheduler ($8C:D011, $8C:D01B): up to 20 a frame, most of them a script that waits, started by
-; nobody. So a turn swaps the pads only when its player is not the one who acts already. DB=7E.
+; Around one script's turn in the scheduler ($8C:D011, $8C:D01B). Up to 20 a frame, most of a waiting script nobody started: the
+; pads are swapped only for another player than the one who acts. DB=7E.
 slot_turn:
     stx.b RUN_INDEX
     sty.b SCRIPT_SLOT
@@ -980,22 +980,20 @@ slot_turn:
     beq slot_turns      ; alone: every script reads pad 1, as in the game
     lda.w SLOT_CTX,y
     jsr switch_ctx
+if !P2_STEP_ON
+    jsr latch_load      ; the area word is its own player's (nobody's scripts have the one step_on left)
+endif
 slot_turns:
     rtl
-if !OWN_THINGS || !P2_STEP_ON
-; Replaces `lda.w $0000,y : sta.b SCRIPT_PC` where a script's turn comes to its next command ($8C:D09C; Y = its slot): the one way
-; to a command, so what only commands read is made ready here. A turn that only waits does not come here. DB=7E; A and X are free.
-slot_runs:
-if !P2_STEP_ON
-    lda.w Two.p2
-    beq slot_runs_box
-    jsr latch_load          ; the area word is its own player's: the command that waits until an area is left takes it ($8C:D2A8),
-slot_runs_box:              ; and some scripts read it as a variable (from $93:9FDD)
-endif
 if !OWN_THINGS
-    jsr second_boy_acts     ; a script the second boy's player started (a chest, a shop, an alchemist) has his things
-    jsr second_put_carry
-endif
+; Replaces `lda.w $0000,y : sta.b SCRIPT_PC`, the one way to a script's next command ($8C:D09C; Y = its slot; a waiting script does
+; not come here): one the second boy's player started (a chest, a talk) has his bag and purse. DB=7E; A and X are free.
+slot_runs:
+    jsr second_boy_acts
+    lda.w #0
+    rol a
+    asl a                   ; carry set: PURSE_THINGS
+    jsr second_put
     lda.w $0000,y           ; the two instructions the hook took: where the script goes on
     sta.b SCRIPT_PC
     rtl
@@ -1014,6 +1012,9 @@ endif
     beq slot_done_alone
     lda.w #0
     jsr switch_ctx
+if !P2_STEP_ON
+    jsr latch_load
+endif
 slot_done_alone:
     ldx.b RUN_INDEX
     inx
@@ -1574,6 +1575,7 @@ KILLS_FULL = $0300
 first_kill:
     ldx.w WEAPON
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     beq first_kill_here
     lda.w #0
     jsr kill_counts
@@ -1590,6 +1592,9 @@ kill_counts:
     ldy.w Second.in
     phy
     txy
+    eor.w Second.in             ; the levels are MENU_THINGS: the purse stays as it is
+    and.w #MENU_THINGS
+    eor.w Second.in
     jsr second_put              ; keeps Y
     tyx
     cpx.w #WEAPON_BAZOOKA
@@ -1615,6 +1620,7 @@ level_none:
 first_level:
     ldx.w WEAPON
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     bne first_level_kept
     lda.l WRAM+WEAPON_LEVELS+1,x
     rtl
@@ -1630,8 +1636,9 @@ level_charge:
     beq charge_dogs
     tax
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     beq charge_his
-    lda.l WRAM+WEAPON_LEVELS,x  ; his script runs: his levels are in the game's place
+    lda.l WRAM+WEAPON_LEVELS,x  ; his menu is open: his levels are in the game's place
     bra charge_level
 charge_his:
     jsr second_level
@@ -1701,7 +1708,9 @@ kill_firsts:
 kill_whose:
     lda.w #0
     rol a
+    asl a                   ; PURSE_THINGS for the second boy
     eor.w Second.in
+    and.w #PURSE_THINGS
     beq kill_paid           ; the killer's purse is in the game's place
     txa
     clc
@@ -1766,6 +1775,7 @@ level_of:
     lda.w #1
 level_whose:                ; 0: the second boy's, 1: anyone else's
     eor.w Second.in
+    and.w #MENU_THINGS
     beq level_in_second
     lda.w FORMULA_LEVELS,x
     rts
@@ -1845,6 +1855,7 @@ if !OWN_ARMOUR
 first_armour:
     ldx.w #WORN_CHEST
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     beq first_armour_sum
     ldx.w #Second.worn
 first_armour_sum:
@@ -1858,6 +1869,7 @@ second_armour:
     bcc second_collar
     ldx.w #Second.worn
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     beq second_armour_sum
     ldx.w #WORN_CHEST
 second_armour_sum:
@@ -2389,7 +2401,7 @@ if !OWN_WEAPON
 page_weapon_same:
 endif
 if !OWN_THINGS
-    lda.w #1
+    lda.w #ALL_THINGS
     jsr second_put
 endif
     jsr page_swap
@@ -2509,47 +2521,58 @@ if !OWN_THINGS
 ; the slot keeps the first boy's (the second boy's go into its SecondSave block, save_second, and come back with a load,
 ; second_load). Charms, trade goods, key items and story flags stay shared.
 
-; What is swapped: a row per thing: the game's place, the second boy's copy, its bytes.
+; Two groups, swapped apart: a script's commands name what is in the bag and the purse (64,839 of the game's instructions walked: no
+; other thing), every frame in a long scene; the rest, six times as many bytes, only a menu reads.
+MENU_THINGS = 1
+PURSE_THINGS = 2
+ALL_THINGS = MENU_THINGS|PURSE_THINGS
+
+; What is swapped: a row per thing: the game's place, the second boy's copy, its bytes, its group.
 second_rows:
 if !OWN_ALCHEMY_RING
-    dw ALCHEMY_RING, Second.ring, ALCHEMY_RING_SLOTS ; which formulas sit on the ring's slots
+    dw ALCHEMY_RING, Second.ring, ALCHEMY_RING_SLOTS, MENU_THINGS ; which formulas sit on the ring's slots
 endif
 if !OWN_INGREDIENTS
-    dw INGREDIENTS, Second.ingredients, INGREDIENT_COUNT
+    dw INGREDIENTS, Second.ingredients, INGREDIENT_COUNT, PURSE_THINGS
 endif
 if !OWN_CONSUMABLES
-    dw CONSUMABLES, Second.consumables, CONSUMABLE_COUNT
+    dw CONSUMABLES, Second.consumables, CONSUMABLE_COUNT, PURSE_THINGS
 endif
 if !OWN_FORMULA_LEVELS
-    dw FORMULA_PROGRESS, Second.formulas, FORMULA_BOOK ; progress, levels, ingredients used
+    dw FORMULA_PROGRESS, Second.formulas, FORMULA_BOOK, MENU_THINGS ; progress, levels, ingredients used
 endif
 if !OWN_LEVELS
-    dw WEAPON_LEVELS, Second.levels, WEAPON_LEVELS_SIZE
+    dw WEAPON_LEVELS, Second.levels, WEAPON_LEVELS_SIZE, MENU_THINGS
 endif
 if !OWN_ARMOUR
-    dw WORN_CHEST, Second.worn, WORN_SIZE
+    dw WORN_CHEST, Second.worn, WORN_SIZE, MENU_THINGS
 endif
 if !OWN_MONEY
-    dw MONEY, Second.money, MONEY_SIZE
+    dw MONEY, Second.money, MONEY_SIZE, PURSE_THINGS
 endif
 second_rows_end:
 
-; The game's places get the second boy's things (A not 0) or the first boy's (A 0). DB=7E; A and X are free, keeps Y.
-second_put_carry:       ; ... the second boy's if carry is set
+; The game's places get the second boy's things of the groups A and the first boy's others. DB=7E; A and X are free, keeps Y.
+second_put_carry:       ; all are the second boy's if carry is set, else the first's
+    lda.w #ALL_THINGS
+    bcs second_put
     lda.w #0
-    rol a
 second_put:
-    eor.w Second.in
+    cmp.w Second.in
     beq second_put_done     ; already so
-    lda.w Second.in
-    eor.w #1
-    sta.w Second.in
     phy
+    tax
+    eor.w Second.in
+    pha                     ; the groups that change places
+    stx.w Second.in
     ldx.w #0
 second_row:                 ; X = the row's offset
     cpx.w #second_rows_end-second_rows
     beq second_rows_done
     phx
+    lda.l second_rows+6,x
+    and 3,s                 ; is its group one of them?
+    beq second_row_done
     lda.l second_rows+4,x
     sta.w Second.left
     lda.l second_rows+2,x
@@ -2582,10 +2605,11 @@ second_byte:
 second_row_done:
     pla
     clc
-    adc.w #6
+    adc.w #8
     tax
     bra second_row
 second_rows_done:
+    pla
     ply
 second_put_done:
     rts
@@ -2661,6 +2685,24 @@ endif
 endif
 
 if !OWN_THINGS
+; A menu a script opens shows what is its boy's: the calls of the alchemist's menu ($8C:DF9C, opcode $63) and of the two shop rings
+; ($8C:EFBD, $8C:F001). His bag and purse are in already; slot_done puts all back. Any DB; A is free, as in the game.
+script_alchemist:
+    jsr script_menu
+    jml alchemy_menu_selection_loop
+script_shop:
+    jsr script_menu
+    jml shop_mode_catalog_loader
+script_stock:
+    jsr script_menu
+    jml shop_inventory_menu_setup
+script_menu:
+    %push_db(DB_WRAM)
+    jsr second_boy_acts
+    jsr second_put_carry
+    plb
+    rts
+
 ; Replaces `jsl save_menu_slot_picker_loop` in the save script's opcode ($8C, $8C:E3CB). The picker writes the game's places
 ; into the save slot the player picks, so they hold the first boy's things while it runs, whoever started the script; his own
 ; come back after it. Part of the Own switches, no switch of its own. Any widths and DB; keeps A, X, Y, DB and the flags.

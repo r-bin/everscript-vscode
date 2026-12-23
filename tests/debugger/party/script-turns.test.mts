@@ -6,7 +6,7 @@ import { busNow, Cpu65816, hookAt, preset, start, TWO_PLAYERS_RAM, withRuleSet }
 
 const SCHEDULER = 0x8ccffd, BUSY = 0x1436, SLOTS = 0x28fc, RUN_LIST = 0x2f28, AREA = 0x2429, PAD_HELD = 0x0ec6, PAD_UNUSED = 0x0104;
 const SCRIPT = 0xfd00, SEEN = 0xfd40, PADS = TWO_PLAYERS_RAM.state, LATCH = TWO_PLAYERS_RAM.latch;
-const ONE = 0x0100, TWO = 0x0200, BOYS_AREA = 0x0012, DOGS_AREA = 0x0034, STALE = 0x0056;
+const ONE = 0x0100, TWO = 0x0200, BOYS_AREA = 0x0012, DOGS_AREA = 0x0034;
 const variable = (a: number): number[] => [a - 0x2258 & 0xff, a - 0x2258 >> 8];
 
 for (const [name, setup] of [['Boy and Dog', withRuleSet(preset('coop'), 'vanilla')], ['two boys', preset('boys')]] as const) {
@@ -27,9 +27,10 @@ for (const [name, setup] of [['Boy and Dog', withRuleSet(preset('coop'), 'vanill
         cpu.step = () => { if (cpu.pc === (leave & 0xffff) && cpu.pb === leave >> 16) pads = word(PAD_HELD); return step(); };
         cpu.call(SCHEDULER);
         assert.deepStrictEqual([word(TWO_PLAYERS_RAM.ctx), word(PAD_HELD), word(PAD_UNUSED)], [0, ONE | TWO, ONE | TWO], 'after the turn both pads count');
+        assert.strictEqual(word(AREA), BOYS_AREA, "and the area word is the leader's, as step_on leaves it");
         return pads;
     };
-    const begin = (code: number[]): void => { ram.set(code, SCRIPT); ram.set([SCRIPT & 0xff, SCRIPT >> 8, 0x7e, 0x02, 0x00], SLOTS); set(LATCH, BOYS_AREA); set(LATCH + 2, DOGS_AREA); set(AREA, STALE); };
+    const begin = (code: number[]): void => { ram.set(code, SCRIPT); ram.set([SCRIPT & 0xff, SCRIPT >> 8, 0x7e, 0x02, 0x00], SLOTS); set(LATCH, BOYS_AREA); set(LATCH + 2, DOGS_AREA); set(AREA, BOYS_AREA); };
     for (const [player, pads, area] of [[0, ONE | TWO, BOYS_AREA], [2, ONE, BOYS_AREA], [4, TWO, DOGS_AREA]]) {
         begin([0x18, ...variable(SEEN), 0x88, ...variable(AREA), 0x3a]);        // SEEN = the area word; next frame
         assert.strictEqual(turn(player), pads, `${name}, player word ${player}: its pads`);
