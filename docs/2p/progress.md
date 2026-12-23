@@ -25,8 +25,10 @@ Still not played, by hand or by a test:
 
 Found, not fixed:
 
-- The skeleton boat's ride takes 3,736-3,976 frames when the second boy's player starts it, 2,638-2,697 otherwise. Likely cause (read,
-  not measured): `slot_runs` / `second_put_carry` (`OWN_THINGS`) swaps his things on every turn of a script he started, and the ride is a busy loop.
+- The skeleton boat's ride took 3,730 frames when the second boy's player started it, about 2,690 for the first. Cause, measured: every turn
+  of his script swapped all his things (245 bytes, twice a frame); with nothing to swap 2,682. Now a script's turn swaps only his bag and
+  purse (`PURSE_THINGS`), and the rest (`MENU_THINGS`) goes in for the alchemist's menu and the shop rings a script opens
+  (`script_alchemist`, `script_shop`, `script_stock`): 2,782-2,844. Built, not yet tested beyond the ride: own-*, own-save, menus-*, play-shops.
 - Owner to decide: `$68`'s stairs tell a second boy to stay as if he were the Dog. The steps are `$94:EC40`, `$94:ECDB`, `$94:ED94`, `$94:EE31`.
 
 Known limit: item 25.
@@ -72,8 +74,8 @@ completeness, then looks, then optional work and research.
    pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
 6c. [x] **Script turns cost less with two players.** A turn's two hooks (`slot_turn`, `slot_done`) do the swaps only when they are needed: the
    pads when the script's player is not the one who acts, the things when the second boy's are in. The area word (`STEP_BOX`) is loaded
-   where a turn comes to a command (`slot_runs`), no longer for a script that only waits. Not in `$8C:D2A8` alone, as once planned:
-   eleven scripts (from `$93:9FDD`) read that word as a variable. Measured (MesenCE, 19 scripts of nobody, 600 frames, both walking):
+   only with such a swap of pads: for nobody's scripts `step_on` leaves the leader's. Not in `$8C:D2A8` alone, as once planned: eleven
+   scripts (from `$93:9FDD`) read that word as a variable. Measured (MesenCE, 19 scripts of nobody, 600 frames, both walking):
 
    | | Vanilla | Boy and Dog, before → now | Two boys, before → now |
    |---|---|---|---|
