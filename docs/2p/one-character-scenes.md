@@ -15,7 +15,7 @@ players. Addresses are the writing command's. *Short*: set and cleared inside on
 | `$71` kitchens, `$72`, `$73` the Dog's maze | **Boy** (act 3) | `$97:EB8E`, `$98:8732`, `$98:85D3`, `$98:904A`, `$98:9513` | `$97:EDAE`, `$98:8AEB` |
 | `$74` pipe room | **Boy** (act 3) | `$98:AD80` | `$98:A62D` |
 | `$78`, `$6E`, `$11`, `$37`, `$63`, `$6F`, `$70` (act 3) | short scenes | `$98:9BB5`, `$98:A327`, `$98:E972`, `$99:A608`, `$9A:AC3B`, `$9A:BEE2`, `$9A:D367` | `$98:9C6E`, `$98:EA0F` |
-| `$46` the lab (act 4) | **Dog** | `$9B:C423` | `$9B:C5EF` (a B trigger) |
+| `$46` the lab (the game's intro, not act 4) | **Dog** | `$9B:C423` | `$9B:C5EF` (a B trigger) |
 
 ## Played
 
@@ -33,7 +33,7 @@ game's own script that leads into the scene, so the game writes the bits.
 `$0200`, no animation) while the victory script (`$99:E417`) walks him and waits: it waits forever. The same fight started at 40 different
 frames stood still 8 times on vanilla and 9 times with two boys (the Boy placed beside the enemy each round, so more often than in play).
 
-Not played: acts 3 and 4 (`$71`-`$74`, `$46`), `$68`'s levers, the pyramid's bottom floor and its paired switches, the walk
+Played since by exploration scripts, tests not written yet: see "Played 2026-12-23" below. Not played: the walk
 from the shore to the colosseum. The player whose character is out has nothing to do meanwhile, as nobody has in vanilla.
 
 ## The pyramid
@@ -53,3 +53,19 @@ With two players (`room_select`, `room_script` in `two-players.asm`):
 **The game's own glitch, kept:** only Select notes where a character stands. Go through a door before the first Select, and the
 one left behind comes back at (0, 0), the room's corner (vanilla and ours alike, entered by a script; whether the pyramid's switches allow it in play is open).
 Two players can part without a Select, so they may meet it where one does not.
+
+## Played 2026-12-23 (exploration; tests still to write)
+
+Vanilla against two boys, partly Boy + Dog, on `tests/debugger/party/play-bench.mts`. No fault of 2P's scripts found here.
+Positions are pixels in the room; walk onto a step, a character placed inside its box does not set it off.
+
+| Scene | How to reach it | Result |
+|---|---|---|
+| Dog maze to prison (`$71` to `$74`) | Act 3, `$71` at tile (170, 170), `$234B` = `$60`; `$73` is left by its door, the Dog put to (1464, 712), then `$71`, `$6F`, `$74`; there the Dog walks down from (240, 260) | All parties: only the Dog's player moves and opens a ring, then both are back |
+| `$68` | The "levers" are stairs too steep for the Dog: the Boy walks up at (48, 232), the Dog is told to stay and rejoins later. Lift: `$22DF` bit 1, walk down at (248, 168) | As vanilla. With two boys the second boy is also told to stay, as the Dog (open: see `progress.md`) |
+| Pyramid's bottom floor (`$55`) | `$2357` = 0, `$2358` = 1; switch at tile (84, 50), leap from (75, 71) | Pass. Paired steps after the sons (`$22E3` bit 6): pass, but the step at tiles (105-107, 73-74) was not reached in any party |
+| `$46`, the intro | `$22EC` bit 5; gourd at (552, 232), two bots, then `$38` | Pass: player 2 does nothing until the jungle, then both are free |
+| Inn `$0C` | Asker at (40, 470), up + B | Pass: the asker's purse pays 30, both healed; too little money is refused. `$7D`'s inn not played |
+| Desert `$1B`, sand at (130, 285) | Walk in | Player 1 sinks as in vanilla. Player 2 alone in it: nothing, as vanilla's follower |
+| Skeleton boat | `$0A`: (60, 612) left, `$1B`: (640, 440) left | One amulet, both free. **Slow** when the second boy's player starts it: `progress.md` |
+| Windwalker | `$04` with `$22DC` bit 3, `$237B` = `$237D` = 2, `$2355` = 1; walk left from (290, 230) | Either boards, both leave, only the one who boarded steers. Landing not shown |
