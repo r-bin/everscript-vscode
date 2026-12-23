@@ -188,7 +188,7 @@ Every cell ends as **pass** (with the test's name), **differs** (with what), or 
 
 ## 6. Not in this plan
 
-Players 3 and 4, enemy HP scaling, the Bazooka for the second boy (progress items 17–19, 21; the group camera is package H since 2026-12-22). They stay optional.
+Players 3 and 4, enemy HP scaling (progress items 18, 19, 21; the Bazooka for the second boy is built; the group camera is package H since 2026-12-22). They stay optional.
 
 ## 7. Paused 2026-12-23: where the work stands
 

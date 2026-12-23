@@ -242,8 +242,8 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
   the attacker's stats record (`+$19`, the attack) in `scale_damage_by_stamina`. The Boy's attack holds his weapon's power
   (`character_defense_and_buff_rebuild` adds `WeaponRecord.attack`, plus a quarter for school 0: the bone and the swords). The Dog's holds none
   (`companion_stats_scaling_and_form_rebuild`). So for the Dog's character, while it shows the second boy, the hook adds the power of
-  his weapon (his own with `OWN_WEAPON`, else the first boy's) the same way. Nothing is stored. Unarmed or with the Bazooka he strikes
-  as the Dog. His charge stays the Dog's (`DOG_ATTACK_LEVEL`). Checked on the interpreter on live WRAM (`party/own-weapon`).
+  his weapon (his own with `OWN_WEAPON`, else the first boy's) the same way. Nothing is stored. Unarmed he strikes as the Dog; with the Bazooka itself
+  as the Boy does (`BAZOOKA_STRIKE`). His charge stays the Dog's (`DOG_ATTACK_LEVEL`). Checked on the interpreter on live WRAM (`party/own-weapon`).
 - **Loot for everyone with a real Dog**: the Dog is held while the text shows, but has no bending animation.
 - **Enemies prefer the camera's character**, as in the game.
 - **Players 3 and 4** are left out.
@@ -363,7 +363,7 @@ One swap (`second_put`) moves all owned things at once; `Second.in` says whose a
 
 - while his menu is open, whoever steers it (`ring_open`, `Two.ring_of`), which is where items are used and formulas paid
   for (`alchemy_deduct_ingredients_and_award_xp` runs inside the ring);
-- during every turn of a script his player started (`slot_turn`/`slot_done`, by `SLOT_CTX`: `second_boy_acts`): chests, gourds, shops,
+- during every turn of a script his player started that runs commands (`slot_runs`/`slot_done`, by `SLOT_CTX`: `second_boy_acts`): chests, gourds, shops,
   an alchemist. What such a script gives, sells or takes is his.
 
 Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so the slot is the first boy's
@@ -380,7 +380,8 @@ script's turn: steered by the script's player (`OWN_SCRIPTS`) and, with two boys
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `ring_close` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring and bag | The steering boy's in before the ring builds its items; what was there before (`Second.was_ring`) back after |
-| `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One ring and bag | A script the second boy's player started has his things during its turn; the first boy's after every turn |
+| `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One pad | The pads of the script's player during its turn; the first boy's things back after a turn that had the second boy's |
+| `$8C:D09C` (`slot_runs`, `OWN_THINGS` or `P2_STEP_ON`) | A script's turn comes to its next command | One ring and bag; `STEP_BOX`, the area the leader is in | A script the second boy's player started has his things; `STEP_BOX` is its own player's area |
 | `$8C:E3CB` (`save_first`, any Own toggle) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs; then back to what was there |
 | `$8D:D432` (`save_second`, any Own toggle) | The picker writes the slot (`jsl save_menu_sram_slot_checksum_and_validator`, its one call) | Only the slot | Then his `SecondSave` block, at once: the power may go off while the save screen is still up |
 | `$91:9E1D` (`effect_level`, `OWN_FORMULA_LEVELS`) | A formula's effect script asks for the formula's level (op `$4A`; Heal, Cure, Revive and others have a part per level) | The one level | The level of the boy in the effect's `EFFECT_CASTER` |
@@ -424,8 +425,7 @@ his player chooses, which means the Bone Crusher (weapon 2) once found. Neither 
 be in both hands. The weapons (`WEAPONS_OWNED`) stay shared; their levels are his with `OWN_LEVELS` (below). His look comes from his weapon's record (`weapon_entries`
 `$C4:3874` → `WeaponRecord`: `.anims` `+8`-`+$14`, `.dodge` `+$16`, `.knockback` `+$18`, `.palette` `+4`), written into the Dog's stats
 record by `second_boy_arms` each field frame, as `boy_load_weapon` writes the Boy's; with the first boy unarmed (`WEAPON` 0: Act 0, a place
-that takes weapons away) he mirrors him as before. Not done: the
-Bazooka is the first boy's only (its shots are the Boy's code); the reach the AI fights with follows his weapon (`%weapon_look` copies the record's range to `$0A83`). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
+that takes weapons away) he mirrors him as before. The Bazooka: see below. The reach the AI fights with follows his weapon (`%weapon_look` copies the record's range to `$0A83`). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
 
 The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; each is hooked:
 
@@ -434,7 +434,21 @@ The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; 
 | `$8E:9A13` (`ring_held_cmp`) | `calc_equipped_armor_defense` builds the ring and puts its cursor on `WEAPON` | On the weapon of the boy whose menu it is (`ring_held`) |
 | `$8E:A49A` (`ring_held_entry`) | `ring_weapons_loop` prints "held ^ chosen" attack (`WeaponRecord.attack` of both) | The attack of the weapon of the boy whose menu it is |
 | `$8E:B476` (`ring_face`) | The ring's item drawing (`$8E:B46E`, rings with `RING_FLAGS` bit 6) puts the small face (`$C4:5A75` entry 0, the Boy's) on the item equal to `WEAPON` | A face on each boy's weapon: two, one when both hold the bone |
-| `$8E:91D0` (`ring_pick`) | The ring's B on a weapon (`ring_weapons_choose`, named `alchemy_formula_select_and_confirm` before v0.599.0): Bazooka → its ammunition ring (`$8E:91D5`), else `WEAPON_REQUEST` and the ring closes (`$8E:91E8`); the field code equips him later (`$8F:92B2`) | The other boy's weapon (not the bone) is refused: `RING_PICKED` cleared, carry clear, the ring goes on (`$8E:91E7`'s `rts`). The second boy's player's choice goes into `Second.weapon` and the ring closes (`ring_close`); he cannot take the Bazooka. The first boy's goes on as in the game |
+| `$8E:91D0` (`ring_pick`) | The ring's B on a weapon (`ring_weapons_choose`, named `alchemy_formula_select_and_confirm` before v0.599.0): Bazooka → its ammunition ring (`$8E:91D5`), else `WEAPON_REQUEST` and the ring closes (`$8E:91E8`); the field code equips him later (`$8F:92B2`) | The other boy's weapon (not the bone) is refused: `RING_PICKED` cleared, carry clear, the ring goes on (`$8E:91E7`'s `rts`). The second boy's player's choice goes into `Second.weapon` and the ring closes (`ring_close`). The Bazooka goes on to its ammunition ring for either. The first boy's goes on as in the game |
+
+**The Bazooka** is one weapon in one hand, its shells one bag; which shell is loaded is each boy's (`AMMO_SELECTED` `$2349`, `Second.ammo`,
+saved with his things). The game names the Boy in five more places, each hooked:
+
+| Address | The game | Now |
+|---|---|---|
+| `$8E:9A74` (`ring_ammo`) | The ammunition ring's cursor starts on the shell loaded | On the steering boy's |
+| `$8E:A58B` (`ring_held_ammo`) | It prints "held → chosen" attack by `WEAPON` and the shell | By the steering boy's |
+| `$8E:9213` (`ammo_pick`) | The choice loads the shell and asks for the Bazooka in the Boy's hand | The second boy's player's goes into `Second.ammo` and `Second.weapon` |
+| `$90:831E` (`shell_used`) | An attack whose animation is Thunder Ball's takes one shell of the kind loaded; none left: a blow | Of the kind the shooting boy loaded |
+| `$90:DD58` (`shell_power`) | The projectile's power is the Boy's attack, which *is* the shell's with the Bazooka in hand (`$8F:847C`) | The second boy's shell has its own record's |
+
+Everything else follows from what he already had: the animations of the shell's record, a blow's power, the thrower noted in the
+projectile. Played: `party/own-bazooka`, each shot, blow and shell compared with the first boy's.
 
 How the ring confirms (flag `$0002` of `RING_FLAGS`, the weapons and armour rings): the first B marks the slot in `RING_PICKED` (`$0BF9`,
 it blinks), a second B on it confirms, Y clears the mark and a second Y closes the ring (`$8E:AE0B`, `$8E:AE3A`). The armour ring draws
@@ -488,6 +502,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 |---|---|
 | `$7E:AE00–AE2F`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it; in the largest build `Two` ends right at `BODY_RAM`, `$AE30`: a new word of `Two` needs `Field` or other RAM); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
 | `$7E:AFC0–AFC5` | `SecondPage`: which stats page is open and what it moved (`SECOND_BOY_SCREENS`) |
+| `$7E:B800–B9FF` | `STATUS_CASTER`: who cast the Regrowth or Slow Burn a character has, a word at a sixteenth of its record's address (`OWN_FORMULA_LEVELS`) |
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 

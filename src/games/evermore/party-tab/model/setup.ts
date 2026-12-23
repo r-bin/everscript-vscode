@@ -126,7 +126,7 @@ export const OWN_TEXT: Readonly<Record<Own, { name: string; on: string; off: str
     },
     weapon: {
         name: 'Weapon in hand',
-        on: 'Never the same one, but for the Bone Crusher. The Bazooka is for player 1 only.',
+        on: 'Never the same one, but for the Bone Crusher.',
         off: 'Both boys always hold the same weapon.',
     },
     levels: {

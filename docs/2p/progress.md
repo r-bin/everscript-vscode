@@ -14,7 +14,7 @@ Nobody has played, by hand or by a test:
 - The camera between both characters in rooms whose scripts change the camera's window.
 - A whole playthrough.
 
-Known limits: items 24 and 25.
+Known limit: item 25.
 
 Left over from the export's review (readability, nothing a player sees): names for the resume points, one macro for the Dog's Boy-like
 form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `ONE_AT_A_TIME`), four constants to `evermore.asm`.
@@ -55,13 +55,18 @@ completeness, then looks, then optional work and research.
 
 6a. [ ] **Scenes with only the Boy or only the Dog in**: all listed in [one-character-scenes.md](one-character-scenes.md). Act 2 and the
    pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
-6c. [ ] **Script turns cost more with two players.** With 19-20 scripts running, 2P gets through about 10 % fewer of a script's turns than
-   vanilla in the same time (513-524 against 572, `stability-slots.test.mts`): lag. Make `slot_turn`/`slot_done` cheaper.
-   Measured (MesenCE, 600 frames, both walking): the acts' start rooms run almost no scripts and lose no field tick; with 19 scripts a turn's
-   two hooks take 1,420 master clocks (vanilla's instructions there: 108) and 572 of 600 field ticks are left. Idea, not built: skip `set_ctx` and
-   `latch_load` for a script of nobody; the only game code in a turn that still reads `STEP_BOX` is `$8C:D2A9`, which could load it itself.
-   Everything apart for two boys (same measurement, both walking and striking): 600 of 600 field ticks in the start rooms of Acts 1-4 and in the
-   jungle room `$41` with ten flowers; with 19 scripts 541 (Boy and Dog 563, vanilla 600).
+6c. [x] **Script turns cost less with two players.** A turn's two hooks (`slot_turn`, `slot_done`) do the swaps only when they are needed: the
+   pads when the script's player is not the one who acts, the things when the second boy's are in. The area word (`STEP_BOX`) is loaded
+   where a turn comes to a command (`slot_runs`), no longer for a script that only waits. Not in `$8C:D2A8` alone, as once planned:
+   eleven scripts (from `$93:9FDD`) read that word as a variable. Measured (MesenCE, 19 scripts of nobody, 600 frames, both walking):
+
+   | | Vanilla | Boy and Dog, before → now | Two boys, before → now |
+   |---|---|---|---|
+   | Master clocks a turn, both hooks | 108 | 1,420 → 444 | 1,570 → 496 |
+   | Field ticks in 600 frames | 573 | 515 → 528 | 489 → 518 |
+
+   A script's own pad and area: `party/script-turns`. 19 turns still cost about 6,400 clocks a frame more than the game's, of 357,000.
+   Few scripts run in the start rooms of Acts 1-4 and in the jungle room `$41` with ten flowers: no field tick was lost there even before.
 6b. [ ] **1P and 2P feel the same**: the matrix of [plan.md](plan.md) §5, against vanilla, pictures included.
    The owner plays the next version first (2026-12-22); no agent plays the whole matrix.
 
@@ -89,9 +94,8 @@ completeness, then looks, then optional work and research.
 14. [x] **Armour per boy** (`OWN_ARMOUR`, `party/own-armour`): each piece worn by one boy, his own defence. Selling a worn piece ran on the
     interpreter only.
 
-24. [ ] **Regrowth and Slow Burn at the caster's level.** Both always use the first boy's: they work on as a status of whoever they hit, and a
-    status does not keep its caster ([per-boy-data.md](per-boy-data.md), *Alchemy*). To do: note the caster where the status is put on (`$91:B83F` on),
-    read it at `$91:B193` and `$91:B3B1`.
+24. [x] **Regrowth and Slow Burn at the caster's level** (`OWN_FORMULA_LEVELS`, `party/own-statuses`): Regrowth played by each boy; renewed by
+    the other boy, and Slow Burn, on the interpreter.
 25. [ ] **Two-boys saves of v0.603-v0.606**: the first boy is kept, the second starts with a new game's things (their block has the older layout, at
     `$30:7F00`, magic `$4232`). To do: read that block once and carry over what it holds (ring, bag, weapon).
 26. [x] **The second boy's death** is a game over, or the Dog's way (`SECOND_BOY_GAME_OVER`, `party/death`; owner, 2026-12-22).
@@ -122,7 +126,7 @@ completeness, then looks, then optional work and research.
 
 ### 6. Optional
 
-17. [ ] **Bazooka for the second boy.** `ring_pick` refuses it for him because its shots are the Boy's code.
+17. [x] **Bazooka for the second boy** (`OWN_WEAPON`, `party/own-bazooka`): five hooks, his own shell loaded; the bag of shells is shared.
 18. [ ] **Players 3 and 4.**
 19. [ ] **Frame time of a full room with 3–4 players** (only with item 18).
 21. [ ] **How many rooms use all five enemy palettes in play?** (By their enter scripts, 7 of 128 list more than four.

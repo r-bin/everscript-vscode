@@ -14,7 +14,7 @@ const BOY = 0x4e89, DOG = 0x4f37;
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
 export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, talker: 0xae4e, slots: 0xb000 } as const;
 /** Two boys: the second boy's own things (struct Second of two-players.asm). */
-export const SECOND_RAM = { in: 0xae50, loaded: 0xae58, weapon: 0xae5c, ring: 0xae5e, bag: 0xae67, formulas: 0xae86, levels: 0xaf28, worn: 0xaf42, money: 0xaf48, end: 0xaf54 } as const;
+export const SECOND_RAM = { in: 0xae50, loaded: 0xae58, weapon: 0xae5c, ring: 0xae5e, bag: 0xae67, ammo: 0xae85, formulas: 0xae86, levels: 0xaf28, worn: 0xaf42, money: 0xaf48, end: 0xaf54 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -56,6 +56,9 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ce3cb: 'jsl save_menu_slot_picker_loop',
     0x8dd432: 'jsl save_menu_sram_slot_checksum_and_validator',
     0x8db4dd: 'jsl save_slot_load',
+    0x91ad0a: 'jsl status_effect_apply',
+    0x91b193: 'lda.l WRAM+FORMULA_LEVELS,x',
+    0x91b3b1: 'lda.w FORMULA_LEVELS,x : asl a',
     0x919e1d: 'lda.w FORMULA_LEVELS,x : cmp.b $16',
     0x8ea0ea: 'lda.l WRAM+Character.x,x',
     0x8ea341: 'lda.w RING_CALLER : cmp.w #BOY',
@@ -65,6 +68,11 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ea49a: 'ldx.w WEAPON : lda.l weapon_entries,x',
     0x8eb476: 'ldx.w WEAPON : cpx.b RING_WEAPON : beq ring_draw_items+$143 : jmp ring_draw_items+$190',
     0x8e91d0: 'cmp.w #WEAPON_BAZOOKA : bne ring_weapons_choose+$3C',
+    0x8e9213: 'sep #$20 : sta.l WRAM+AMMO_SELECTED',
+    0x8e9a74: 'lda.w AMMO_SELECTED : and.w #$00FF',
+    0x8ea58b: 'ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA',
+    0x90831e: 'lda.w AMMO_SELECTED : and.w #$00FE',
+    0x90dd58: 'lda.w BoyStats.attack : sta.w Projectile.power,y',
     0x8f97c0: 'lda.w DOG_ATTACK_LEVEL : cmp.w #$0300',
     0x8f973e: 'ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA',
     0x8f8262: 'ldx.w WEAPON : lda.w WEAPON_LEVELS+1,x',
@@ -96,6 +104,9 @@ const OWN_ANY: readonly Switch[] = ['OWN_THINGS'];
 
 /** The reset at a room's start: for the scripts' pads and for the step-on areas. */
 const ROOM_ENTER: readonly Switch[] = ['OWN_SCRIPTS'];   // P2_STEP_ON needs it
+
+/** Where a script's turn comes to its next command: for the second boy's things and for the area word commands read. */
+const RUNS_COMMANDS: readonly Switch[] = ['OWN_THINGS', 'P2_STEP_ON'];
 
 const HOOK_GROUPS: readonly HookGroup[] = [
     {
@@ -183,12 +194,12 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + 'Player 2\'s is "active" only when a scene left player 1\'s out, or while a scene put it in control.',
         hooks: [
             { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
-                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back.',
+                before: 'Every script read pad 1.', after: 'During its turn a script reads its own player\'s pad; afterwards the pads are put back. A script nobody started costs only the check.',
                 also: [OWN_ANY, " The first boy's things are back in the game's places after every turn."] },
               sites: [[0x8cd011, [0x86, 0x80, 0x84, 0x7e], 'slot_turn', jsl, 'OWN_SCRIPTS'], [0x8cd01b, [0xa6, 0x80, 0xe8, 0xe8], 'slot_done', jsl, 'OWN_SCRIPTS']] },
             { words: { why: "Where a script's turn comes to its next command; a turn that only waits (a pause, an area to be left) ends before it.", when: 'A script runs commands.',
-                before: 'It used the one ring and bag.', after: "A script the second boy's player started has his things in the game's places until its turn ends (slot_done)." },
-              sites: [[0x8cd09c, [0xb9, 0x00, 0x00, 0x85, 0x82], 'slot_runs', (c) => [...jsl(c), 0xea], OWN_ANY]] },
+                before: 'It used the one ring and bag, and the one word that says which step-on area the leader is in.', after: "A script the second boy's player started has his things in the game's places until its turn ends (slot_done). The area word is its own player's." },
+              sites: [[0x8cd09c, [0xb9, 0x00, 0x00, 0x85, 0x82], 'slot_runs', (c) => [...jsl(c), 0xea], RUNS_COMMANDS]] },
             { words: { why: 'The reset of the room\'s state: entering a room, the script command that loads one, and the room drawn again after a full-screen ring menu ($8E:9898).', when: 'A room starts or is drawn again.',
                 before: "The room's state was reset.", after: 'Also: nobody acts, so the room\'s enter script answers to both pads; a player put into an area by the door waits until leaving it once, so nobody is thrown straight back.' },
               sites: [[0x908e90, [0x8b, 0x4b, 0xab, 0x22, 0x07, 0x85, 0x80], 'room_enter', (c) => [...jml(c), ...nops(3)], ROOM_ENTER]] },
@@ -318,8 +329,11 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + "shows the second boy, the weapon he holds is added there, as the game adds the Boy's.",
         hooks: [
             { words: { why: "scale_damage_by_stamina reads the attacker's attack (+$19 of its stats record).", when: 'Every strike, shot and contact hit, for any attacker.',
-                before: "The Dog's attack, whatever the second boy holds.", after: "The Dog's attack plus the power of the weapon he holds (his own, or the first boy's he mirrors), a quarter more for the swords and the bone, as the Boy's. Unarmed, with the Bazooka and for anyone else: the game's." },
+                before: "The Dog's attack, whatever the second boy holds.", after: "The Dog's attack plus the power of the weapon he holds (his own, or the first boy's he mirrors), a quarter more for the swords and the bone, as the Boy's. Unarmed and for anyone else: the game's." },
               sites: [[0x8fc03e, [0xbd, 0x60, 0x00, 0xaa, 0xbf, 0x19, 0x00, 0x8e], 'weapon_power', (c) => [...jsl(c), ...nops(4)], 'SECOND_BOY_WEAPON']] },
+            { words: { why: "A shell's power is the Boy's attack, which holds the shell's while he has the Bazooka.", when: 'The Bazooka fires.',
+                before: "The Boy's attack, whoever fired.", after: "The second boy's shell has its own power." },
+              sites: [[0x90dd58, [0xad, 0x3f, 0x0a, 0x99, 0x28, 0x00], 'shell_power', (c) => [...jsl(c), ...nops(2)], 'SECOND_BOY_WEAPON']] },
         ],
     },
     {
@@ -341,18 +355,32 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: "One face, on the Boy's weapon.", after: "A face on each boy's weapon: two, or one when both hold the bone." },
               sites: [[0x8eb476, [0xae, 0xba, 0x0a, 0xe4, 0x12, 0xf0, 0x03, 0x4c, 0xcd, 0xb4], 'ring_face', (c) => [...jsl(c), 0xf0, 0x04, 0x4c, 0xcd, 0xb4, 0xea], 'OWN_WEAPON']] },
             { words: { why: "The weapons ring's choice, before it asks for the Bazooka's ammunition or the weapon (WEAPON_REQUEST).", when: 'A weapon is chosen in the weapons ring.',
-                before: 'The Boy took it.', after: "The other boy's weapon (but the bone) closes the ring with nothing changed, as the weapon in hand does; the second boy's player's choice becomes his weapon and the ring closes (his Bazooka is refused, the ring stays open); the first boy's goes on as in the game." },
+                before: 'The Boy took it.', after: "The other boy's weapon (but the bone) closes the ring with nothing changed, as the weapon in hand does; the second boy's player's choice becomes his weapon and the ring closes; the first boy's goes on as in the game. The Bazooka asks either for its ammunition." },
               sites: [[0x8e91d0, [0xc9, 0x1a, 0x00, 0xd0, 0x13], 'ring_pick', (c) => [...jml(c), 0xea], 'OWN_WEAPON']] },
+            { words: { why: "The Bazooka's ammunition ring: its cursor, the attack it shows beside the chosen shell's, and its choice.", when: 'The Bazooka is chosen in the weapons ring.',
+                before: "They used the one shell loaded (AMMO_SELECTED), and the choice equipped the Boy.", after: "They use the steering boy's shell; the second boy's player's choice equips the second boy." },
+              sites: [[0x8e9a74, [0xad, 0x49, 0x23, 0x29, 0xff, 0x00], 'ring_ammo', (c) => [...jsl(c), ...nops(2)], 'OWN_WEAPON'],
+                  [0x8ea58b, [0xae, 0xba, 0x0a, 0xe0, 0x1a, 0x00], 'ring_held_ammo', (c) => [...jsl(c), 0x80, 0x0f], 'OWN_WEAPON'],
+                  [0x8e9213, [0xe2, 0x20, 0x8f, 0x49, 0x23, 0x7e], 'ammo_pick', (c) => [...jml(c), ...nops(2)], 'OWN_WEAPON']] },
+            { words: { why: 'A shot takes one shell from the bag.', when: 'An attack with the Bazooka starts.',
+                before: 'The one loaded.', after: "The one the shooting boy loaded." },
+              sites: [[0x90831e, [0xad, 0x49, 0x23, 0x29, 0xfe, 0x00], 'shell_used', (c) => [...jsl(c), ...nops(2)], 'OWN_WEAPON']] },
         ],
     },
     {
         title: "A formula runs at its caster's level",
         why: "A formula's power is settled in its caster's ring, but its script asks for the level again while it runs on the field (Heal, Cure and Revive have a "
-            + "part for every level). There the game's places hold the first boy's levels.",
+            + "part for every level), and Regrowth and Slow Burn as long as they last. There the game's places hold the first boy's levels.",
         hooks: [
             { words: { why: "The effect scripts' branch on a formula's level.", when: 'A formula with parts per level runs.',
                 before: 'It asked for the one level.', after: "It asks for the level of the boy who cast it." },
               sites: [[0x919e1d, [0xbd, 0x98, 0x2f, 0xc5, 0x16], 'effect_level', (c) => [...jsl(c), 0xea], 'OWN_FORMULA_LEVELS']] },
+            { words: { why: "A formula puts a status on a character.", when: 'Regrowth, Slow Burn and the others land.',
+                before: 'The status did not say who cast it.', after: "For Regrowth and Slow Burn the caster is noted beside it." },
+              sites: [[0x91ad0a, [0x22, 0x32, 0xb6, 0x91], 'status_put', jsl, 'OWN_FORMULA_LEVELS']] },
+            { words: { why: "The two statuses that ask for their formula's level while they last.", when: 'Regrowth heals, Slow Burn burns.',
+                before: 'They asked for the one level.', after: "They ask for the level of the boy who cast them." },
+              sites: [[0x91b193, [0xbf, 0x98, 0x2f, 0x7e], 'regrowth_level', jsl, 'OWN_FORMULA_LEVELS'], [0x91b3b1, [0xbd, 0x98, 0x2f, 0x0a], 'slow_burn_level', jsl, 'OWN_FORMULA_LEVELS']] },
         ],
     },
     {
@@ -565,7 +593,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     OWN_ARMOUR: "two boys: each wears his own body armour, helmet and arm guard; the pieces are shared, and one piece is worn by one boy; the collar counts for the second boy only while he wears none of them (0: the first boy wears the armour, the second the collar; needs !OWN_THINGS)",
     OWN_MONEY: "two boys: each has his own purse, in his ring, his shops and the scripts his player starts (0: one purse for both; needs !OWN_THINGS)",
     KILLER_PAID: "two boys, each his own purse: a kill's money goes to the boy who made it, with a weapon or a formula (0: both get the full amount; needs !OWN_MONEY)",
-    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
+    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; each loads his own shell into the Bazooka; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
     SECOND_BOY_GAME_OVER: "two boys: the game is over when the second boy dies, whoever plays him, as when the first does (0: he gets up after a while and walks on without HP, as the Dog)",
     SECOND_BOY_SCREENS: "two boys: the second is a boy on the menu screens: the stats page is the Boy's with his name (the one given to the Dog), stats and weapon, the weapon skill screen opens on his weapon's page, the Action screen's lower row has a boy's marker and words (0: the Dog's page and row; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
 };
@@ -587,7 +615,6 @@ const LIMITS: readonly Told[] = [
     "`camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
     'The players are not saved: a new or a loaded game starts with both playing.',
     [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7800-$7FFF), written with it. Played: both save, power off, load, a game over, a new game after it, the vanilla game loading and saving the same battery RAM, a damaged block."],
-    [['OWN_FORMULA_LEVELS'], "Regrowth and Slow Burn work on as a status of whoever they hit, which does not say who cast them: how fast they heal or burn follows the first boy's level."],
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
     "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
     [['CAMERA_BETWEEN'], "Not played with !CAMERA_BETWEEN: rides, bosses, rooms whose scripts change the camera's window."],

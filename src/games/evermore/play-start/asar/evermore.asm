@@ -557,6 +557,9 @@ RING_ITEM_INGREDIENTS = $118 ; not in ingredient order (RingItem.index)
 RING_ITEM_INGREDIENTS_LAST = $142
 RING_ITEM_ATLAS_AMULET = RING_ITEM_INGREDIENTS+(10*2) ; among the ingredients' ring items
 WEAPON_BAZOOKA = $1A        ; WEAPON: the bazooka, the last (weapons count by 2; 0, the fist, has no record)
+STATUS_REGROWTH = $40       ; a character's status (status_effect_apply): Regrowth's
+STATUS_SLOW_BURN = $70      ; ... Slow Burn's
+BAZOOKA_STRIKE = $12        ; what a strike with the Bazooka itself adds to the attack ($8F:8469)
 WEAPON_BONE = 2             ; WEAPON: the Bone Crusher, the first weapon
 INGREDIENT_COUNT = 22
 WEAPON_COUNT = WEAPON_BAZOOKA/2 ; the bazooka included
@@ -612,7 +615,7 @@ ROOM_BLIMP_SHORE = $4F      ; Crustacia's east shore, outside Blimp's cave (a st
 ; ---- WRAM the game never touches, which our patches use --------------------------------------------
 ; Two players: OUR_RAM..BODY_RAM and BODY_RAM_END..OUR_RAM_END, and a word per script slot from OUR_SLOT_RAM
 ; (its structs Two and Field); with two boys SECOND_BOY_RAM..SECOND_BOY_RAM_END (its struct Second),
-; then SECOND_PAGE_RAM. The Boy's body: BODY_RAM..BODY_RAM_END (its struct Body).
+; then SECOND_PAGE_RAM, and STATUS_RAM. The Boy's body: BODY_RAM..BODY_RAM_END (its struct Body).
 OUR_RAM = $AE00
 OUR_RAM_END = $AE50
 BODY_RAM = $AE30
@@ -623,6 +626,8 @@ SECOND_PAGE_RAM = $AFC0     ; ... and what his stats page keeps while it is open
 SECOND_PAGE_RAM_END = $B000
 OUR_SLOT_RAM = $B000
 OUR_SLOT_RAM_END = $B62C     ; past the word of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
+STATUS_RAM = $B800          ; ... and who cast the status a character has (STATUS_CASTER)
+STATUS_RAM_END = $BA00
 ; Battery RAM the game never touches (past SAVE_SLOTS_END, evermore-ram.asm), which our patches use.
 SECOND_SAVE_SRAM = $7800    ; two boys: a block per save slot with the second boy's things (struct SecondSave)
 SECOND_SAVE_SRAM_END = $8000

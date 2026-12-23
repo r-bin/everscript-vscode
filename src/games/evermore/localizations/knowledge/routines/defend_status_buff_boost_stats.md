@@ -17,3 +17,7 @@ Applies defensive statistical boosts for Defend and related alchemy formulas:
 3. Sets standard 3600-frame (60.0s) countdown timer in the slot (`+$02`).
 4. Activates entity outline color cycling shader bit in `entity->outline_glow_bits` (`+$9A`).
 5. Invokes `character_defense_and_buff_rebuild` (`$8F:8398`) to immediately recalculate effective physical and magical defense ratings.
+
+The entry's second part is another status: `$91:B167` is the tick of status `$40`, **Regrowth** (one HP, then a wait of 60 − 6 ×
+its level ticks, read at `$91:B193` from `$7E2F98+$36`; ends past 3,600 ticks). Y is the character at its start only: drawing
+the new HP (`$8F:9144`) overwrites it. `$91:B153`–`$91:B166` is text, not code.
