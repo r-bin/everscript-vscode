@@ -118,7 +118,13 @@ a menu of their own (`Two.ring_of`), so *Y opens* does nothing for them: each op
 | A petal from the second boy's menu | | He uses it, on himself first | The first boy used it, on himself |
 
 A shop's ring lists the shop's stock or what the party owns, whoever asks (read from its builders, `$8E:9BC1`-`$8E:9CA1`); it runs in its
-script's turn and has the starter's things.
+script's turn and has the starter's things. It compares nothing with what he wears: name, how many he has, the price. Played with each boy
+at an armour and a consumables counter (`party/menus-shops`): his purse pays, his bag fills, the other's things stay; a piece of armour
+goes to the party's stock and nobody puts it on.
+
+Also played: player 1 on the Dog or a creature, every way in (`party/menus-dog-first`); armour and Call Beads picked in a boy's menu by the
+other player, or while the AI plays him (`party/menus-picks`). The bead is the menu's boy's and he is the caster. A healing call's cursor starts
+on the second character's place whoever calls, as in vanilla (there on the Dog, when the Boy calls).
 
 **Who starts it, steers it.** A menu, text or scene answers only to the player who opened it or set it off. Only X with *Partner
 steers* hands over. A room's enter script is nobody's: both pads answer.
