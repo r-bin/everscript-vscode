@@ -471,6 +471,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 |---|---|
 | `$7E:AE00–AE2F`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it; since v0.584.0 `Two` ends right at `BODY_RAM`, `$AE30`: a new word of `Two` needs `Field` or other RAM); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
 | `$7E:AFC0–AFC5` | `SecondPage`: which stats page is open and what it moved (`SECOND_BOY_SCREENS`) |
+| `$7E:B800–B9FF` | `STATUS_CASTER`: who cast the Regrowth or Slow Burn a character has, a word at a sixteenth of its record's address (`OWN_FORMULA_LEVELS`) |
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 

@@ -113,6 +113,7 @@ BOY_PTR = $0F3E             ; BOY, kept where scripts read "the Boy"
 DOG_PTR = $0F40             ; DOG, kept where scripts read "the Dog" (`camera_on_dog` compares with it)
 BOY = $4E89                 ; the Boy's character record (Boy.hp ...)
 DOG = $4F37                 ; the Dog's, $AE after it
+FIRST_CHARACTER = $3DE5     ; the first of the others' records, $8E bytes each (ENTITY_DYNAMIC_POOL)
 OTHER = BOY^DOG             ; eor a character with it to get the other one
 PARTY_UNAVAILABLE = $2261   ; a scene left a character out: its bits in evermore.asm (knowledge CHARM_FLAGS bits 0-1, the party split)
 
@@ -225,6 +226,7 @@ ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, a byte each: 2·formula,
 ALCHEMY_RING_SLOTS = 9      ; its slots; only the alchemy menu (alchemy_menu_selection_loop) and a new game write them
 
 EFFECT_CASTER = $0028       ; a formula at work: +$28 of its effect slot, the character that cast it (its power is at +$2A)
+EFFECT_NOW = $6C            ; dp: the effect slot whose script runs
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------
 ALCHEMY_KNOWN = $2258       ; formulas known: a bit each, Acid Rain first (ALCHEMY_KNOWN_FLAGS)

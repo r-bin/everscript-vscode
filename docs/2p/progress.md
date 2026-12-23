@@ -14,7 +14,7 @@ Nobody has played, by hand or by a test:
 - The camera between both characters in rooms whose scripts change the camera's window.
 - A whole playthrough.
 
-Known limits: items 24 and 25.
+Known limit: item 25.
 
 Left over from the export's review (readability, nothing a player sees): names for the resume points, one macro for the Dog's Boy-like
 form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `ONE_AT_A_TIME`), four constants to `evermore.asm`.
@@ -89,9 +89,8 @@ completeness, then looks, then optional work and research.
 14. [x] **Armour per boy** (`OWN_ARMOUR`, `party/own-armour`): each piece worn by one boy, his own defence. Selling a worn piece ran on the
     interpreter only.
 
-24. [ ] **Regrowth and Slow Burn at the caster's level.** Both always use the first boy's: they work on as a status of whoever they hit, and a
-    status does not keep its caster ([per-boy-data.md](per-boy-data.md), *Alchemy*). To do: note the caster where the status is put on (`$91:B83F` on),
-    read it at `$91:B193` and `$91:B3B1`.
+24. [x] **Regrowth and Slow Burn at the caster's level** (`OWN_FORMULA_LEVELS`, `party/own-statuses`): Regrowth played by each boy; renewed by
+    the other boy, and Slow Burn, on the interpreter.
 25. [ ] **Two-boys saves of v0.603-v0.606**: the first boy is kept, the second starts with a new game's things (their block has the older layout, at
     `$30:7F00`, magic `$4232`). To do: read that block once and carry over what it holds (ring, bag, weapon).
 26. [x] **The second boy's death** is a game over, or the Dog's way (`SECOND_BOY_GAME_OVER`, `party/death`; owner, 2026-12-22).

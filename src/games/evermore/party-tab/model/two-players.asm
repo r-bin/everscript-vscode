@@ -1693,20 +1693,84 @@ if !OWN_FORMULA_LEVELS
 ; Y = the effect's slot; returns the flags of the comparison. DB=7E; keeps X and Y.
 effect_level:
     lda.w EFFECT_CASTER,y
-    eor.w #DOG
-    beq level_of
-    lda.w #1
-level_of:                   ; 0: the second boy cast it, 1: anyone else
-    eor.w Second.in
-    beq level_in_second
-    lda.w FORMULA_LEVELS,x
-    bra level_known
-level_in_second:            ; the caster's are not in the game's places
-    lda.w Second.formulas+FORMULA_LEVELS-FORMULA_PROGRESS,x
-level_known:
+    jsr level_of
     cmp.b EFFECT_LEVEL_LOW
     rtl
 EFFECT_LEVEL_LOW = $16      ; the lowest level the script's branch is for
+
+; A = the level of formula X (2·formula) of the boy whose character is A. DB=7E; keeps X and Y.
+level_of:
+    eor.w #DOG
+    beq level_whose
+    lda.w #1
+level_whose:                ; 0: the second boy's, 1: anyone else's
+    eor.w Second.in
+    beq level_in_second
+    lda.w FORMULA_LEVELS,x
+    rts
+level_in_second:            ; that boy's are not in the game's places
+    lda.w Second.formulas+FORMULA_LEVELS-FORMULA_PROGRESS,x
+    rts
+
+; Regrowth and Slow Burn work on as a status of whoever they hit, at the level their formula has at that moment, and a status does
+; not say who cast it. So the caster is noted when the status is put on (or renewed), a word per character at a sixteenth of its
+; record's address: records lie more than 32 bytes apart, so no two share one.
+STATUS_CASTER = STATUS_RAM-(FIRST_CHARACTER>>4)
+assert STATUS_CASTER+(DOG>>4)+2 <= STATUS_RAM_END, "STATUS_CASTER runs past STATUS_RAM_END"
+
+; Replaces `jsl status_effect_apply` in the effect scripts' command for it ($91:AD0A): X = the status, Y = the character, EFFECT_NOW the
+; effect's slot. Carry set by the game: it is on. DB=7E; A, X and Y are free.
+status_put:
+    phx
+    phy
+    jsl status_effect_apply
+    ply
+    plx
+    bcc status_noted
+    cpx.w #STATUS_REGROWTH
+    beq status_note
+    cpx.w #STATUS_SLOW_BURN
+    bne status_noted
+status_note:
+    jsr status_word
+    ldy.b EFFECT_NOW
+    lda.w EFFECT_CASTER,y
+    sta.w STATUS_CASTER,x
+status_noted:
+    rtl
+
+; Replaces `lda.l WRAM+FORMULA_LEVELS,x` in Regrowth's tick ($91:B193): X = 2·formula; A = the level of who cast the status. The
+; game has just drawn the new HP, so Y is no longer the character: the loop over its statuses pushed it before it called the tick
+; (after this hook's return address, 3 bytes, and the tick's, 2). DB=7E; Y is free.
+regrowth_level:
+    lda 6,s
+    tay
+    jsr status_level
+    rtl
+
+; Replaces `lda.w FORMULA_LEVELS,x : asl a` in Slow Burn's ($91:B3B1): X = 2·formula, Y = who burns. DB=7E; keeps Y.
+slow_burn_level:
+    jsr status_level
+    asl a
+    rtl
+
+; A = the level of formula X (2·formula) of who cast the status of the character Y. DB=7E; keeps X and Y.
+status_level:
+    phx
+    jsr status_word
+    lda.w STATUS_CASTER,x
+    plx
+    bra level_of
+
+; X = the offset in STATUS_CASTER of the character Y. A is free, keeps Y.
+status_word:
+    tya
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tax
+    rts
 endif
 
 if !OWN_ARMOUR

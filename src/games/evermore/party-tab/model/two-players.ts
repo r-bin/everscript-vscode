@@ -54,6 +54,9 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ce3cb: 'jsl save_menu_slot_picker_loop',
     0x8dd432: 'jsl save_menu_sram_slot_checksum_and_validator',
     0x8db4dd: 'jsl save_slot_load',
+    0x91ad0a: 'jsl status_effect_apply',
+    0x91b193: 'lda.l WRAM+FORMULA_LEVELS,x',
+    0x91b3b1: 'lda.w FORMULA_LEVELS,x : asl a',
     0x919e1d: 'lda.w FORMULA_LEVELS,x : cmp.b $16',
     0x8ea0ea: 'lda.l WRAM+Character.x,x',
     0x8ea0f5: 'lda.l WRAM+Character.y,x',
@@ -335,11 +338,17 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     {
         title: "A formula runs at its caster's level",
         why: "A formula's power is settled in its caster's ring, but its script asks for the level again while it runs on the field (Heal, Cure and Revive have a "
-            + "part for every level). There the game's places hold the first boy's levels.",
+            + "part for every level), and Regrowth and Slow Burn as long as they last. There the game's places hold the first boy's levels.",
         hooks: [
             { words: { why: "The effect scripts' branch on a formula's level.", when: 'A formula with parts per level runs.',
                 before: 'It asked for the one level.', after: "It asks for the level of the boy who cast it." },
               sites: [[0x919e1d, [0xbd, 0x98, 0x2f, 0xc5, 0x16], 'effect_level', (c) => [...jsl(c), 0xea], 'OWN_FORMULA_LEVELS']] },
+            { words: { why: "A formula puts a status on a character.", when: 'Regrowth, Slow Burn and the others land.',
+                before: 'The status did not say who cast it.', after: "For Regrowth and Slow Burn the caster is noted beside it." },
+              sites: [[0x91ad0a, [0x22, 0x32, 0xb6, 0x91], 'status_put', jsl, 'OWN_FORMULA_LEVELS']] },
+            { words: { why: "The two statuses that ask for their formula's level while they last.", when: 'Regrowth heals, Slow Burn burns.',
+                before: 'They asked for the one level.', after: "They ask for the level of the boy who cast them." },
+              sites: [[0x91b193, [0xbf, 0x98, 0x2f, 0x7e], 'regrowth_level', jsl, 'OWN_FORMULA_LEVELS'], [0x91b3b1, [0xbd, 0x98, 0x2f, 0x0a], 'slow_burn_level', jsl, 'OWN_FORMULA_LEVELS']] },
         ],
     },
     {
@@ -575,7 +584,6 @@ const LIMITS: readonly Told[] = [
     "`camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
     'The players are not saved: a new or a loaded game starts with both playing.',
     [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7800-$7FFF), written with it. Played: both save, power off, load, a game over, a new game after it, the vanilla game loading and saving the same battery RAM, a damaged block."],
-    [['OWN_FORMULA_LEVELS'], "Regrowth and Slow Burn work on as a status of whoever they hit, which does not say who cast them: how fast they heal or burn follows the first boy's level."],
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
     "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
     [['CAMERA_BETWEEN'], "Not played with !CAMERA_BETWEEN: rides, bosses, rooms whose scripts change the camera's window."],
