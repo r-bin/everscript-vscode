@@ -14,7 +14,7 @@ const BOY = 0x4e89, DOG = 0x4f37;
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
 export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, talker: 0xae4e, slots: 0xb000 } as const;
 /** Two boys: the second boy's own things (struct Second of two-players.asm). */
-export const SECOND_RAM = { in: 0xae50, loaded: 0xae58, weapon: 0xae5c, ring: 0xae5e, bag: 0xae67, formulas: 0xae86, levels: 0xaf28, worn: 0xaf42, money: 0xaf48, end: 0xaf54 } as const;
+export const SECOND_RAM = { in: 0xae50, loaded: 0xae58, weapon: 0xae5c, ring: 0xae5e, bag: 0xae67, ammo: 0xae85, formulas: 0xae86, levels: 0xaf28, worn: 0xaf42, money: 0xaf48, end: 0xaf54 } as const;
 
 /** What the control code asks for in the pad word, when the layouts are translated before it. */
 const CANONICAL: Partial<Record<Action, number>> = { attack: 0x8000, run: 0x0080, ownRing: 0x4000, otherRing: 0x0040, sniff: 0x0020 };
@@ -64,6 +64,11 @@ const WAS: Readonly<Record<number, string>> = {
     0x8ea49a: 'ldx.w WEAPON : lda.l weapon_entries,x',
     0x8eb476: 'ldx.w WEAPON : cpx.b RING_WEAPON : beq ring_draw_items+$143 : jmp ring_draw_items+$190',
     0x8e91d0: 'cmp.w #WEAPON_BAZOOKA : bne ring_weapons_choose+$3C',
+    0x8e9213: 'sep #$20 : sta.l WRAM+AMMO_SELECTED',
+    0x8e9a74: 'lda.w AMMO_SELECTED : and.w #$00FF',
+    0x8ea58b: 'ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA',
+    0x90831e: 'lda.w AMMO_SELECTED : and.w #$00FE',
+    0x90dd58: 'lda.w BoyStats.attack : sta.w Projectile.power,y',
     0x8f97c0: 'lda.w DOG_ATTACK_LEVEL : cmp.w #$0300',
     0x8f973e: 'ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA',
     0x8f8262: 'ldx.w WEAPON : lda.w WEAPON_LEVELS+1,x',
@@ -308,8 +313,11 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + "shows the second boy, the weapon he holds is added there, as the game adds the Boy's.",
         hooks: [
             { words: { why: "scale_damage_by_stamina reads the attacker's attack (+$19 of its stats record).", when: 'Every strike, shot and contact hit, for any attacker.',
-                before: "The Dog's attack, whatever the second boy holds.", after: "The Dog's attack plus the power of the weapon he holds (his own, or the first boy's he mirrors), a quarter more for the swords and the bone, as the Boy's. Unarmed, with the Bazooka and for anyone else: the game's." },
+                before: "The Dog's attack, whatever the second boy holds.", after: "The Dog's attack plus the power of the weapon he holds (his own, or the first boy's he mirrors), a quarter more for the swords and the bone, as the Boy's. Unarmed and for anyone else: the game's." },
               sites: [[0x8fc03e, [0xbd, 0x60, 0x00, 0xaa, 0xbf, 0x19, 0x00, 0x8e], 'weapon_power', (c) => [...jsl(c), ...nops(4)], 'SECOND_BOY_WEAPON']] },
+            { words: { why: "A shell's power is the Boy's attack, which holds the shell's while he has the Bazooka.", when: 'The Bazooka fires.',
+                before: "The Boy's attack, whoever fired.", after: "The second boy's shell has its own power." },
+              sites: [[0x90dd58, [0xad, 0x3f, 0x0a, 0x99, 0x28, 0x00], 'shell_power', (c) => [...jsl(c), ...nops(2)], 'SECOND_BOY_WEAPON']] },
         ],
     },
     {
@@ -331,8 +339,16 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: "One face, on the Boy's weapon.", after: "A face on each boy's weapon: two, or one when both hold the bone." },
               sites: [[0x8eb476, [0xae, 0xba, 0x0a, 0xe4, 0x12, 0xf0, 0x03, 0x4c, 0xcd, 0xb4], 'ring_face', (c) => [...jsl(c), 0xf0, 0x04, 0x4c, 0xcd, 0xb4, 0xea], 'OWN_WEAPON']] },
             { words: { why: "The weapons ring's choice, before it asks for the Bazooka's ammunition or the weapon (WEAPON_REQUEST).", when: 'A weapon is chosen in the weapons ring.',
-                before: 'The Boy took it.', after: "The other boy's weapon (but the bone) closes the ring with nothing changed, as the weapon in hand does; the second boy's player's choice becomes his weapon and the ring closes (his Bazooka is refused, the ring stays open); the first boy's goes on as in the game." },
+                before: 'The Boy took it.', after: "The other boy's weapon (but the bone) closes the ring with nothing changed, as the weapon in hand does; the second boy's player's choice becomes his weapon and the ring closes; the first boy's goes on as in the game. The Bazooka asks either for its ammunition." },
               sites: [[0x8e91d0, [0xc9, 0x1a, 0x00, 0xd0, 0x13], 'ring_pick', (c) => [...jml(c), 0xea], 'OWN_WEAPON']] },
+            { words: { why: "The Bazooka's ammunition ring: its cursor, the attack it shows beside the chosen shell's, and its choice.", when: 'The Bazooka is chosen in the weapons ring.',
+                before: "They used the one shell loaded (AMMO_SELECTED), and the choice equipped the Boy.", after: "They use the steering boy's shell; the second boy's player's choice equips the second boy." },
+              sites: [[0x8e9a74, [0xad, 0x49, 0x23, 0x29, 0xff, 0x00], 'ring_ammo', (c) => [...jsl(c), ...nops(2)], 'OWN_WEAPON'],
+                  [0x8ea58b, [0xae, 0xba, 0x0a, 0xe0, 0x1a, 0x00], 'ring_held_ammo', (c) => [...jsl(c), 0x80, 0x0f], 'OWN_WEAPON'],
+                  [0x8e9213, [0xe2, 0x20, 0x8f, 0x49, 0x23, 0x7e], 'ammo_pick', (c) => [...jml(c), ...nops(2)], 'OWN_WEAPON']] },
+            { words: { why: 'A shot takes one shell from the bag.', when: 'An attack with the Bazooka starts.',
+                before: 'The one loaded.', after: "The one the shooting boy loaded." },
+              sites: [[0x90831e, [0xad, 0x49, 0x23, 0x29, 0xfe, 0x00], 'shell_used', (c) => [...jsl(c), ...nops(2)], 'OWN_WEAPON']] },
         ],
     },
     {
@@ -562,7 +578,7 @@ const PART_ABOUT: Readonly<Record<Part, string>> = {
     OWN_ARMOUR: "two boys: each wears his own body armour, helmet and arm guard; the pieces are shared, and one piece is worn by one boy; the collar counts for the second boy only while he wears none of them (0: the first boy wears the armour, the second the collar; needs !OWN_THINGS)",
     OWN_MONEY: "two boys: each has his own purse, in his ring, his shops and the scripts his player starts (0: one purse for both; needs !OWN_THINGS)",
     KILLER_PAID: "two boys, each his own purse: a kill's money goes to the boy who made it, with a weapon or a formula (0: both get the full amount; needs !OWN_MONEY)",
-    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; the Bazooka is the first boy's; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
+    OWN_WEAPON: "two boys: each holds his own weapon, chosen in the weapons ring his player steers; neither takes the one the other holds, only the bone may be in both hands; each loads his own shell into the Bazooka; the ring shows a face on each boy's weapon; his strikes hit with his weapon's power (SECOND_BOY_WEAPON) (0: he holds the first boy's weapon; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
     SECOND_BOY_GAME_OVER: "two boys: the game is over when the second boy dies, whoever plays him, as when the first does (0: he gets up after a while and walks on without HP, as the Dog)",
     SECOND_BOY_SCREENS: "two boys: the second is a boy on the menu screens: the stats page is the Boy's with his name (the one given to the Dog), stats and weapon, the weapon skill screen opens on his weapon's page, the Action screen's lower row has a boy's marker and words (0: the Dog's page and row; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
 };

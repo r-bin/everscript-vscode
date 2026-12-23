@@ -215,6 +215,7 @@ DOG_NAME = $2234
 NAME_SIZE = DOG_NAME-BOY_NAME
 DOG_MARKER = $143E          ; the sprite record that marks the Dog's setting on the Action screen: its form's (dog_load_form)
 WEAPON = $0ABA              ; the Boy's weapon in hand: 2·weapon (WEAPON_BAZOOKA ...)
+AMMO_SELECTED = $2349       ; the Bazooka's shell, a byte: 0 Thunder Ball, 2 Particle Bomb, 4 Cryo-Blast
 WORN_COLLAR = $0ABE         ; the armour worn: its record (ARMOR_RECORDS), 0 for none
 WORN_CHEST = $0AC0
 WORN_HELM = $0AC2
@@ -227,6 +228,14 @@ ALCHEMY_RING_SLOTS = 9      ; its slots; only the alchemy menu (alchemy_menu_sel
 
 EFFECT_CASTER = $0028       ; a formula at work: +$28 of its effect slot, the character that cast it (its power is at +$2A)
 EFFECT_NOW = $6C            ; dp: the effect slot whose script runs
+
+; A thing thrown or shot, $2C bytes each from $6387 (the fields we use).
+struct Projectile 0
+    skip $10
+    .thrower: skip 2        ; the character that threw it
+    skip $16
+    .power: skip 2
+endstruct
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------
 ALCHEMY_KNOWN = $2258       ; formulas known: a bit each, Acid Rain first (ALCHEMY_KNOWN_FLAGS)

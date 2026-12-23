@@ -116,7 +116,7 @@ completeness, then looks, then optional work and research.
 
 ### 6. Optional
 
-17. [ ] **Bazooka for the second boy.** `ring_pick` refuses it for him because its shots are the Boy's code.
+17. [x] **Bazooka for the second boy** (`OWN_WEAPON`, `party/own-bazooka`): five hooks, his own shell loaded; the bag of shells is shared.
 18. [ ] **Players 3 and 4.**
 19. [ ] **Frame time of a full room with 3–4 players** (only with item 18).
 21. [ ] **How many rooms use all five enemy palettes in play?** (By their enter scripts, 7 of 128 list more than four.

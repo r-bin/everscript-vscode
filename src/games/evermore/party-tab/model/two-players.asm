@@ -69,8 +69,7 @@ if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_RING || !OWN_THINGS
 ; SPRITE_PALETTES and CGRAM through load_sprite_palette), SECOND_BOY_CASTS RING_CALLER (left on the caster after a cast),
 ; OWN_ALCHEMY_RING ALCHEMY_RING, OWN_INGREDIENTS INGREDIENTS, OWN_CONSUMABLES CONSUMABLES (the second boy's in them while his
 ; player's ring is open and during the turns of a script his player started; the first's otherwise, always while the game saves),
-; OWN_WEAPON Second.weapon (a weapon ring the second boy's player steers chooses his, not WEAPON_REQUEST) and RING_PICKED
-; (his refused Bazooka: nothing picked),
+; OWN_WEAPON Second.weapon (a weapon ring the second boy's player steers chooses his, not WEAPON_REQUEST),
 ; SECOND_BOY_SCREENS, while his stats page is open (the game stands still): the two stats records, names and stats pointers change places, WEAPON is his,
 ; SECOND_BOY_RING CAMERA_SECOND (the second boy while his player's Boy ring is open; the game clears it when the ring closes).
 ; Two boys: the second's strikes take the Dog's attack plus his weapon's power (weapon_power), with the Dog's level and charge, and his formulas the shared levels and bag; a formula he
@@ -242,7 +241,7 @@ struct Second SECOND_BOY_RAM
     .ring: skip 9           ; ALCHEMY_RING (ALCHEMY_RING_SLOTS; Asar takes no name here)
     .ingredients: skip 22   ; INGREDIENTS (INGREDIENT_COUNT)
     .consumables: skip 8    ; CONSUMABLES (CONSUMABLE_COUNT)
-    skip 1                  ; even: the save copies words
+    .ammo: skip 1           ; OWN_WEAPON: his Bazooka's shell, as AMMO_SELECTED
     .formulas: skip 162     ; FORMULA_PROGRESS, FORMULA_LEVELS and INGREDIENTS_SPENT, one after the other (FORMULA_BOOK)
     .levels: skip 26        ; WEAPON_LEVELS (WEAPON_LEVELS_SIZE)
     .worn: skip 6           ; WORN_CHEST, WORN_HELM and WORN_GLOVE (WORN_SIZE); the collar is the Dog's thing
@@ -271,7 +270,7 @@ assert Second.end <= SECOND_BOY_RAM_END, "Second runs past SECOND_BOY_RAM_END"
 assert SECOND_THINGS&1 == 0, "the save copies Second.things by words"
 assert Second.ingredients-Second.ring == ALCHEMY_RING_SLOTS, "Second.ring holds one alchemy ring"
 assert Second.consumables-Second.ingredients == INGREDIENT_COUNT, "Second.ingredients"
-assert Second.formulas-1-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
+assert Second.ammo-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
 FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS
 assert Second.levels-Second.formulas == FORMULA_BOOK, "Second.formulas"
 WEAPON_LEVELS_SIZE = Second.worn-Second.levels ; a word for each of the 13 weapons
@@ -1405,6 +1404,7 @@ arms_done:
 if !OWN_WEAPON
 ; A = his own weapon: what boy_load_weapon writes into the Boy's stats record from the weapon's, written into the Dog's.
 arms_own:
+    jsr second_ammo_entry
     tax
     lda.l weapon_entries,x  ; its record, in WEAPON_RECORDS' bank
     tax
@@ -1444,8 +1444,8 @@ holds_none:
 ; (character_defense_and_buff_rebuild adds WeaponRecord.attack, a quarter of it again for school 0: $8F:8485-$8F:84B4); the
 ; Dog's has no weapon in it (companion_stats_scaling_and_form_rebuild). So for the Dog's character while his place shows the
 ; second boy, the weapon he holds (second_boy_arms gives him its look) is added here, as the Boy's is there. Nothing is
-; stored, so the Dog's own attack, its level and the Atlas stay the game's; a sum past $FFFF stays $FFFF. Not with the
-; Bazooka: its power is the Boy's own word (BAZOOKA_BASE_ATTACK_POWER), and the second boy never fires its shots.
+; stored, so the Dog's own attack, its level and the Atlas stay the game's; a sum past $FFFF stays $FFFF. With the Bazooka in
+; hand a strike adds BAZOOKA_STRIKE, as the Boy's (BAZOOKA_BASE_ATTACK_POWER, $8F:8465); its shells have their own power (shell_power).
 ; Replaces `lda.w Character.stats,x : tax : lda.l StatsBank.attack,x` at $8F:C03E. X = the attacker's
 ; character record, Y kept, DB the game's (the record is read as the game reads it); A = the power; X is free (the game's
 ; plx follows).
@@ -1457,7 +1457,7 @@ weapon_power:
     jsr second_holds
     beq power_game_pull     ; unarmed, or a real Dog: the Dog's own strike
     cmp.w #WEAPON_BAZOOKA
-    beq power_game_pull
+    beq power_bazooka
     phy
     tay                     ; Y = 2·weapon
     tax
@@ -1477,6 +1477,7 @@ weapon_power:
 power_add:
     pla                     ; the weapon's power
     ply
+power_sum:
     plx                     ; the Dog's stats record
     clc
     adc.l StatsBank.attack,x
@@ -1484,11 +1485,40 @@ power_add:
     lda.w #$FFFF            ; the Atlas glitch's attack plus a weapon: the most, not a wrap to a weak hit
 power_done:
     rtl
+power_bazooka:
+    lda.w #BAZOOKA_STRIKE
+    bra power_sum
 power_game_pull:
     pla
 power_game:
     tax
     lda.l StatsBank.attack,x
+    rtl
+
+; The Bazooka's shells take their power from the Boy's attack, which is the shell's while he holds it ($8F:847C). One the second boy
+; fired has his shell's. Replaces `lda.w BoyStats.attack : sta.w Projectile.power,y` in the set-up of such a projectile
+; ($90:DD58); Y = the projectile. DB=7E; X is free (the game loads it next), keeps Y.
+shell_power:
+    lda.w Projectile.thrower,y
+    cmp.w #DOG
+    bne shell_of_boy
+    jsr second_holds
+    cmp.w #WEAPON_BAZOOKA
+    bne shell_of_boy        ; he let it go since
+if !OWN_WEAPON
+    jsr second_weapon       ; 0 while he mirrors the first boy's
+    beq shell_of_boy
+    jsr second_ammo_entry
+    tax
+    lda.l weapon_entries,x
+    tax
+    lda.l WEAPON_RECORDS+WeaponRecord.attack,x
+    bra shell_told
+endif
+shell_of_boy:
+    lda.w BoyStats.attack
+shell_told:
+    sta.w Projectile.power,y
     rtl
 endif
 
@@ -1549,6 +1579,16 @@ kill_counts:
     ply
     rts
 
+; A = the second boy's level with weapon X, while his levels are his copy; the Bazooka has none, as in the game (0). Any DB; keeps X.
+second_level:
+    cpx.w #WEAPON_BAZOOKA
+    beq level_none
+    lda.l WRAM+Second.levels,x
+    rts
+level_none:
+    lda.w #0
+    rts
+
 ; Replaces `ldx.w WEAPON : lda.w WEAPON_LEVELS+1,x` in boy_load_weapon ($8F:8262), which sets how far the first boy may charge:
 ; his level, wherever it is now. Any DB.
 first_level:
@@ -1573,7 +1613,7 @@ level_charge:
     lda.l WRAM+WEAPON_LEVELS,x  ; his script runs: his levels are in the game's place
     bra charge_level
 charge_his:
-    lda.l WRAM+Second.levels,x
+    jsr second_level
 charge_level:
     and.w #$FF00
     asl a
@@ -1601,7 +1641,7 @@ action_open:                ; replaces ring_option_action's call of the formatte
     jsr second_holds
     beq action_dogs
     tax
-    lda.w Second.levels,x
+    jsr second_level
     sta.w DOG_ATTACK_LEVEL
 action_dogs:
     plb
@@ -1917,7 +1957,7 @@ if !OWN_WEAPON
 ; Each boy holds his own weapon: the game's WEAPON stays the first boy's, Second.weapon is the second boy's. The weapons
 ; are shared (WEAPONS_OWNED), but one boy cannot take the weapon the other holds; only the bone, the first one found, may
 ; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); he charges by it with OWN_LEVELS, else by DOG_ATTACK_LEVEL.
-; The Bazooka stays the first boy's: its shots are the Boy's code. Second.weapon is saved beside the save slot (save_second, second_load).
+; The Bazooka's shells are shared too, but which one is loaded is each boy's (AMMO_SELECTED, Second.ammo). Second.weapon is saved beside the save slot (save_second, second_load).
 ; While a script holds the second boy
 ; (CHAR_NOT_FREE), a weapons ring his player opens is the first boy's, as in the game: its choice is the first boy's weapon.
 
@@ -2013,8 +2053,8 @@ face_not:
 ; Replaces `cmp.w #WEAPON_BAZOOKA : bne <equip>` in the weapons ring's choice (ring_weapons_choose,
 ; $8E:91D0; A = the chosen weapon, X its ring item): the other boy's weapon, unless it is the bone, closes the ring with
 ; nothing changed, as choosing the weapon in hand does (owner, 2026-12-21); the second boy's player chooses Second.weapon and the
-; ring closes; the first boy's choice goes on as in the game (WEAPON_REQUEST, or the Bazooka's ammunition ring). The second
-; boy's Bazooka is refused and the ring stays open. Any DB; entered by jml, left by jml into the routine.
+; ring closes; the first boy's choice goes on as in the game (WEAPON_REQUEST). The Bazooka opens its ammunition ring for either
+; (ammo_pick). Any DB; entered by jml, left by jml into the routine.
 ring_pick:
     phx
     pha
@@ -2026,32 +2066,93 @@ ring_pick:
     pla
     plx
     cmp.w #WEAPON_BAZOOKA
-    bne pick_first
-    jml ring_weapons_choose+$29 ; $8E:91D5: the Bazooka's ammunition ring
-pick_first:
+    beq pick_bazooka
     jml ring_weapons_choose+$3C ; $8E:91E8: WEAPON_REQUEST, the ring closes and the game equips him
 pick_second:
-    lda $01,s               ; the chosen weapon (pha above)
-    cmp.w #WEAPON_BAZOOKA
-    beq pick_refused        ; its shots are the Boy's code
     lda.l WRAM+WEAPON
     jsr pick_taken
     bcs pick_kept
     pla
-    sta.l WRAM+Second.weapon ; second_boy_arms gives him its look on the next field frame
     plx
+    cmp.w #WEAPON_BAZOOKA
+    beq pick_bazooka
+    sta.l WRAM+Second.weapon ; second_boy_arms gives him its look on the next field frame
     jml ring_close          ; the ring closes, as after the game's choice
 pick_kept:                  ; the other boy's: each keeps his weapon, the ring closes
     pla
     plx
     jml ring_close
-pick_refused:
-    lda.w #RING_PICKED_NONE ; nothing chosen, as before the first B: the next Y closes the ring
-    sta.l WRAM+RING_PICKED
+pick_bazooka:
+    jml ring_weapons_choose+$29 ; $8E:91D5: the Bazooka's ammunition ring
+
+; Replaces `sep #$20 : sta.l WRAM+AMMO_SELECTED` in the ammunition ring's choice (ring_menu_bazooka_ammo_select, $8E:9213; A = the shell):
+; the second boy's player chooses his shell and with it the Bazooka, and the ring closes; the first boy's goes on as in the game.
+; Any DB; entered by jml, left by jml.
+ammo_pick:
+    pha
+    jsr second_boy_steers
     pla
-    plx
-    clc                     ; carry clear: the ring goes on (jmp ring_weapons_loop, a path vanilla never takes; measured: a pick after it works)
-    jml ring_weapons_choose+$3B ; $8E:91E7: its rts
+    sep #$20
+    bcs ammo_his
+    sta.l WRAM+AMMO_SELECTED
+    jml ring_menu_bazooka_ammo_select+$19 ; $8E:9219
+ammo_his:
+    sta.l WRAM+Second.ammo
+    rep #$20
+    lda.w #WEAPON_BAZOOKA
+    sta.l WRAM+Second.weapon
+    jml ring_close
+
+; Replaces `lda.w AMMO_SELECTED : and.w #$00FF` where the ammunition ring puts its cursor ($8E:9A74): the steering boy's shell. Any DB;
+; keeps X and Y; ends on A's flags.
+ring_ammo:
+    jsr second_boy_steers
+    lda.l WRAM+Second.ammo
+    bcs ring_ammo_told
+    lda.l WRAM+AMMO_SELECTED
+ring_ammo_told:
+    and.w #$00FF
+    rtl
+
+; Replaces `ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA` where the ammunition ring prints "held ^ chosen" ($8E:A58B): X = the steering boy's
+; weapon's place in weapon_entries, with his shell in it. The hook's `bra` goes on past the game's own sum. Any DB; Y is free.
+ring_held_ammo:
+    jsr ring_held
+    cmp.w #WEAPON_BAZOOKA
+    bne held_ammo_told
+    jsl ring_ammo
+    clc
+    adc.w #WEAPON_BAZOOKA
+held_ammo_told:
+    tax
+    rtl
+
+; Replaces `lda.w AMMO_SELECTED : and.w #$00FE` where an attack takes a shell from the bag ($90:831E, Y = the attacker's character):
+; the second boy's shell for his own Bazooka. DB=7E; X is free (the game's `tax` follows), keeps Y.
+shell_used:
+    cpy.w #DOG
+    bne shell_first
+    jsr second_weapon
+    cmp.w #WEAPON_BAZOOKA
+    bne shell_first
+    lda.w Second.ammo
+    bra shell_index
+shell_first:
+    lda.w AMMO_SELECTED
+shell_index:
+    and.w #$00FE
+    rtl
+
+; A = the place in weapon_entries of the second boy's weapon A (2·weapon): the Bazooka's by his shell. Any DB; keeps X and Y.
+second_ammo_entry:
+    cmp.w #WEAPON_BAZOOKA
+    bne ammo_entry_done
+    lda.l WRAM+Second.ammo
+    and.w #$00FF
+    clc
+    adc.w #WEAPON_BAZOOKA
+ammo_entry_done:
+    rts
 
 ; Carry set: A, the other boy's weapon, is the one chosen and not the bone. The chosen weapon is ring_pick's pha, at
 ; $03,s here (above it this call's return address).

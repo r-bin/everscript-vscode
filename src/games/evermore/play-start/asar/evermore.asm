@@ -559,6 +559,7 @@ RING_ITEM_ATLAS_AMULET = RING_ITEM_INGREDIENTS+(10*2) ; among the ingredients' r
 WEAPON_BAZOOKA = $1A        ; WEAPON: the bazooka, the last (weapons count by 2; 0, the fist, has no record)
 STATUS_REGROWTH = $40       ; a character's status (status_effect_apply): Regrowth's
 STATUS_SLOW_BURN = $70      ; ... Slow Burn's
+BAZOOKA_STRIKE = $12        ; what a strike with the Bazooka itself adds to the attack ($8F:8469)
 WEAPON_BONE = 2             ; WEAPON: the Bone Crusher, the first weapon
 INGREDIENT_COUNT = 22
 WEAPON_COUNT = WEAPON_BAZOOKA/2 ; the bazooka included
