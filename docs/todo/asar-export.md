@@ -145,8 +145,7 @@ v0.601.0 (the second boy's strike power, `weapon_power` at $8F:C03E; the other b
 the two-boys export (`--preset boys`) 9/14, values 6/10. Fixed: `StatsBank` instead of a bare `$8E0000`,
 `BAZOOKA_BASE_ATTACK_POWER`, an assert on `Character.stats`, the sum capped at $FFFF, comments true without OWN_WEAPON. Open:
 - **Owner's choice (V1):** `weapon_power` and `second_boy_arms` act with one pad too, whenever the Dog's place shows the
-  Boy. (a) Gate both on `Two.p2`, or (b) say two boys is a DOG_BODY feature and move SECOND_BOY_* under it.
-- DOG_BODY's six 40-byte form records, raw (`db $67,$18,$CB` a 24-bit pointer): a `%dog_form` macro and names in evermore.asm.
+  Boy. (a) Gate both on `Two.p2`, or (b) say two boys is a DOG_BODY (now DOG_IS_A_BOY) feature and move SECOND_BOY_* under it.
 - The export's header and evermore.asm name OWN_*, `Second`, RING_PICKED, WEAPON_REQUEST, INGREDIENTS... that a build
   without the OWN_* parts lacks: the exporter should drop them.
 - `opcode $98` → the script command's name; `power_weapon:` is used only with OWN_WEAPON (kept); `arms_palette:` unused without colours.
@@ -159,5 +158,5 @@ evermore.asm, the session start's and the limits' words, `block_offset`'s commen
 - **Hook the slot writer itself** (inside `save_menu_sram_slot_checksum_and_validator`, $8D:B323-$B46F, after its checksum
   store): no checksum comparison, no 1-in-65,536 miss, ~20 lines fewer. Needs an emulator check (the entry is a guess).
 - `slot_sum` as a `%save_slot_checksum()` macro in evermore.asm; the two byte loops as `mvn`.
-- DOG_BODY's six form rows (above): `%dog_form_as_boy(picture, face)` and Boy animation names; the first row's label
-  `asset_8f936d_dog_form_4` sits under a "form 10" comment, one of them is wrong.
+- The first Dog form's label `asset_8f936d_dog_form_4` sits under a "form 10" comment, one of them is wrong (the six rows are
+  `%dog_form_boy()` since the independent review).

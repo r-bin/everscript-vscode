@@ -35,10 +35,12 @@ BOY_UNARMED_COLORS = $8F9342 ; stamina_prime_and_weapon_slice_dispatch+$53: the 
 ; ---- Sprite palettes -------------------------------------------------------------------------------
 ; The characters' palettes lie in bank $90: 16 colors of a word each, color 0 see-through (knowledge
 ; dog_load_form, BOY_WEAPON_TABLE and the character records give each by its address in the bank).
+
 ; %palette(address) goes to color 1 of the palette at $90:address; the words after it are colors 1, 2, ...
 ;   %palette(PALETTE_BOY)
 ;       dw rgb(31, 0, 0)    ; color 1 becomes red (rgb: include/colors.asm)
 PALETTES = $900000
+
 PALETTE_BOY = $AD0B         ; the Boy without a weapon
 PALETTE_BOY_WEAPONS = $A7CB ; the Boy's palettes with a weapon, one per weapon kind
 PALETTE_ICONS_FORMULAS = $C30B ; the ring items' icons (RingItem.palette): the cursor's and the formulas'
@@ -509,6 +511,11 @@ SPRITE_SEARCH = $CC3A8F     ; the Action screen's words: "SEARCH" and "FIGHT" (t
 SPRITE_FIGHT = $CC3AB3
 SPRITE_DEFENSIVE = $CC3A24
 SPRITE_AGGRESSIVE = $CC3A57
+FIGHT_X = $A7               ; where the game puts "FIGHT" on that screen
+BOY_MARKER = $CA0165        ; the Boy's marker on the Action screen (boy_load_weapon)
+BOY_FACE = $CC37AC          ; his face beside the HP (hud_portraits_init)
+DOG_PAGE_PICTURE = $AAAB    ; the Dog's stats page's loop starts with a picture: its block, and where it goes
+DOG_PAGE_PICTURE_AT = $000A
 SPRITE_PLAIN = 2            ; the first chunk's offset: no box
 SPRITE_BOXED = 6            ; ... after a box
 CHUNK_8 = $10               ; a chunk 8 × 8
@@ -561,6 +568,20 @@ STATUS_REGROWTH = $40       ; a character's status (status_effect_apply): Regrow
 STATUS_SLOW_BURN = $70      ; ... Slow Burn's
 BAZOOKA_STRIKE = $12        ; what a strike with the Bazooka itself adds to the attack ($8F:8469)
 WEAPON_BONE = 2             ; WEAPON: the Bone Crusher, the first weapon
+WEAPON_LEVEL_1 = $0100      ; WEAPON_LEVELS: a new game's, level 1 with no progress
+KILLS_FULL = $0300          ; DOG_ATTACK_LEVEL: kills raise it no further ($8F:97C0)
+
+; The Boy's animations with a sword, as a character's or a Dog form's record names them (bank $C4).
+BOY_ANIM_STAND = $3FBE
+BOY_ANIM_WALK = $3FCE
+BOY_ANIM_RUN = $3FDE
+BOY_ANIM_ATTACK_1 = $3FFE
+BOY_ANIM_ATTACK_2 = $400E
+BOY_ANIM_ATTACK_3 = $401E
+BOY_ANIM_ATTACK_4 = $402E
+BOY_ANIM_KNOCKBACK = $3F2E
+BOY_ANIM_LYING = $41BA      ; on the ground, no HP left
+
 INGREDIENT_COUNT = 22
 WEAPON_COUNT = WEAPON_BAZOOKA/2 ; the bazooka included
 AMMO_COUNT = 3

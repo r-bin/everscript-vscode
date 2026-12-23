@@ -81,8 +81,8 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `CAMERA_BETWEEN` | *Camera follows*: Both of you (needs `CAMERA_BOY`) | `camera_both` in that hook |
 | `AI` | A button hands the own character to the AI | `AI_BUTTON`, `AI1` |
 | `PARTNER` | The partner's ring button is not *You steer* | `PARTNER_RING`; the hooks `$8E:AE59`, `$8E:AE79` |
-| `LOOT` | Somebody else than the Boy loots | `LOOT_RULE`; the hooks `$8C:DB1B`, `$8C:DAC5` |
-| `TWO_BOYS` | With `LOOT`: the Dog's place looks like the Boy | The hook `$8C:EF20` |
+| `LOOT` (needs `OWN_SCRIPTS`) | Somebody else than the Boy loots | `LOOT_RULE`; the hooks `$8C:DB1B`, `$8C:DAC5` |
+| `LOOTER_BENDS_DOWN` | With `LOOT`: the Dog's place looks like the Boy | The hook `$8C:EF20` |
 | `FIRST_IS_DOG` | Player 1 plays the Dog | Player 2 joins as the Boy |
 
 *You steer* needs no code: X then does what the game does, so the two ring hooks stay out.
@@ -186,7 +186,8 @@ can still give a button the camera (`CAMERA`, e.g. Start): the camera goes to th
 ### Doors and step-on areas
 
 Both players open doors and set off what they walk into, wherever the camera is; the script answers that player's pad, and
-its *active* is the Boy all the same ([Who is active](#who-is-active)). A character the AI plays sets off nothing, as in the game.
+its *active* is the Boy all the same ([Who is active](#who-is-active)). A character the AI plays sets off nothing
+while the other is played. With both characters the AI's, the game's own test runs: the leader sets them off, as in the game.
 
 - Nobody is thrown back through a door: whoever does not have the camera and is put into an area by a script (more than 32 px in
   one frame) or joins while standing in it, sets it off only after leaving it once.
@@ -327,16 +328,16 @@ character, wherever the camera is.
 | `$8E:AE59` | Every frame in an open ring: X? | Changes when the partner has a menu | While both play, as `PARTNER_RING` says for who acts |
 | `$8E:AE79` | X changed the menu; the press is used up | The same pad steers on | With *Partner steers*, the pad is handed over too |
 
-**Someone else than the Boy loots** (`LOOT`, `TWO_BOYS`). The three loot scripts are the only places that ask.
+**Someone else than the Boy loots** (`LOOT`, `LOOTER_BENDS_DOWN`). The three loot scripts are the only places that ask.
 
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8C:DB1B`, `$8C:DAC5` | A loot script freezes and unfreezes the Boy | Holds the Boy | Holds the looter |
-| `$8C:EF20` | Script operand *boy*, in the loot script | The Boy | The looter, when it looks like the Boy (`TWO_BOYS`) |
+| `$8C:EF20` | Script operand *boy*, in the loot script | The Boy | The looter, when it looks like the Boy (`LOOTER_BENDS_DOWN`) |
 
 **The second boy's menu is his own** (`SECOND_BOY_RING`). The game has two menus, each with its own request bit in `$05A9`: 2 the Boy's, 4 the
 Dog's. With two boys the Dog's request opens the second boy's: at `$8E:A091` `ring_open` notes whose menu it is (`Two.ring_of`), makes
-`RING_CALLER` the Boy and dp `$97` the Boy's flow (`$998C`), and puts the second boy's things in. `second_boy_steers` answers by `Two.ring_of`
+`RING_CALLER` the Boy and dp `$97` the Boy's flow (`$998C`), and puts the second boy's things in. `second_boy_menu` answers by `Two.ring_of`
 while a menu is open, by the acting player otherwise (a script's shop). `Character.ring_place` (`+$90`, the ring a menu was left on) is kept per boy.
 
 | Address | When | The game | Now |

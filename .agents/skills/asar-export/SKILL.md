@@ -79,6 +79,7 @@ The builder notes script data with its commands (a `lines` per command), not as 
   together is one feature (`COLORS`); features in a reader's order (`featureOrder`: the main one first, looks together).
 - **Hooks in groups** under one heading that says why the goal needs them; each hook says why this place, when the game runs
   it, what the game did and what happens now (`group`, `why`, `when`, `before`, `after`); shared words: "(as above)".
+  Hooks in a row with one switch share one `if`. What the switches need of each other stands first in the section, as asserts (`needs`).
 - **Hooks**, few and exact: `org routine+$1A    ; $80:847A`, `was:` with the game's code by our names, then
   `jsl feature_label` and the rest as instructions (`bra routine+$49`, `nop #4`), never a bare-number branch.
   Hook a routine's **entry** (run the instructions the hook took, then `jml routine+n`) rather than each call site, and

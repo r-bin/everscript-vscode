@@ -67,6 +67,7 @@ WINDOW_MAP = $7FC800        ; the frame layer's map, 32 × 32 words, which the w
 NUMBER_TEXT = $2FF4         ; the game's buffer for a number printed as text (CURRENCY_FORMATTED_STRING_BUF)
 WINDOWS = $034D             ; the game's text windows: Window records, the first three WINDOW_SIZE apart (WINDOW_DESCRIPTOR_n)
 WINDOW_SIZE = 44
+PAGE_TITLE = $0499          ; the stats pages' title window (a Window)
 WINDOW_0 = WINDOWS          ; the first three
 WINDOW_1 = WINDOWS+WINDOW_SIZE
 WINDOW_2 = WINDOWS+(2*WINDOW_SIZE)
@@ -167,6 +168,7 @@ endmacro
 %character_record(Character, 0)
 %character_record(Boy, BOY)
 %character_record(Dog, DOG)
+XP_REQUIRED_SIZE = 4        ; Character.xp_required and the word after it
 
 ; ---- Stats and equipment ----------------------------------------------------------------------------
 ; A character's stats record ($4A bytes; knowledge CharacterStats): the Boy's at $0A26, the Dog's right after it.
@@ -230,6 +232,8 @@ ALCHEMY_RING_SLOTS = 9      ; its slots; only the alchemy menu (alchemy_menu_sel
 
 EFFECT_CASTER = $0028       ; a formula at work: +$28 of its effect slot, the character that cast it (its power is at +$2A)
 EFFECT_NOW = $6C            ; dp: the effect slot whose script runs
+EFFECT_LEVEL_LOW = $16      ; dp: the lowest level a branch of an effect's script is for (alchemy_formula_branch_if_variable_in_range)
+KILL_MONEY = ARG            ; award_kill_money: the money a dead enemy pays
 
 ; A thing thrown or shot, $2C bytes each from $6387 (the fields we use).
 struct Projectile 0
