@@ -27,7 +27,7 @@ void apu_send_sfx_command_bind(soe_regs r) {
     soe_call_rtl(0x8C81FDu, r);
 }
 
-void sub_8C82DC_bind(soe_regs r) {
+void play_sound_bind(soe_regs r) {
     r->p &= (uint8_t)~(SOE_M | SOE_X);
     ABS16(r, 0x0E4Fu) = r->a;
     apu_send_sfx_command_bind(r);

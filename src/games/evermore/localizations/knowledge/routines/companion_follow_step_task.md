@@ -1,7 +1,7 @@
 ---
 addr: 8F9AC6
-end: 8F9C14
-size: 335
+end: 8F9ADB
+size: 22
 kind: code
 category: 🧠
 name: companion_follow_step_task

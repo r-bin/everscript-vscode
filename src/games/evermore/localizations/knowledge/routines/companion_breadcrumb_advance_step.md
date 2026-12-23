@@ -1,7 +1,7 @@
 ---
 addr: 8F9967
-size: 351
-end: 8F9AC5
+size: 162
+end: 8F9A08
 kind: code
 category: 🧠
 name: companion_breadcrumb_advance_step

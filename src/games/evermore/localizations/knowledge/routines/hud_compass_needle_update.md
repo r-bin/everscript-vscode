@@ -1,7 +1,7 @@
 ---
 addr: 9098FA
-size: 162
-end: 90999B
+size: 71
+end: 909940
 kind: code
 category: 🧠
 name: hud_compass_needle_update

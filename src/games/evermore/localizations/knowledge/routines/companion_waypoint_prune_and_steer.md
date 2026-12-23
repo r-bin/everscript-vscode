@@ -1,7 +1,7 @@
 ---
 addr: 8F9C24
-size: 360
-end: 8F9D8B
+size: 182
+end: 8F9CD9
 kind: code
 category: 🧠
 name: companion_waypoint_prune_and_steer

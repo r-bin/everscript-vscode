@@ -64,5 +64,5 @@ SOE_BIND(freeze_boy_and_dog, 0x8CDB25, RTS)
 {
     SOE_AT(0xDB25);
     r->a = 0x0003;
-    sub_8CDB31_bind(r);
+    freeze_characters_bind(r);
 }
