@@ -21,6 +21,20 @@ Still not played, by hand or by a test:
 - The camera's pan before Verminator (`$5E`) with two players; `$01`'s runs in Salabog's test.
 - A whole playthrough.
 
+**Open on `2p/engine` (paused 2026-12-24, after the final review).** Built, tests in `party/script-boy` pass: player 2's Select while a script
+holds his character does nothing (as player 1's); an enemy's remains (`$92:A54C`) are the fourth loot script; ten scripts that ask "is it the
+Boy?" and then name the Boy alone mean the second boy when he asked (`BOY_SCRIPTS`, `names_second_boy`). Built, no test of their own:
+the second boy is known by his form's marker (`DOG_MARKER`), not his picture, so a real Dog keeps his poses; a script's menu
+goes by `script_is_his`, as its bag does; `step_both` drops a B's mark (its test ran, but was not shown to fail without the fix). To do: the
+vanilla export is 2,004 lines (limit 2,000); `OWN_THINGS` 0 alone still gives "label not found" (plan: the export turns its switches off
+with it); `tests/tools/asar-patch.test.mts` expects four spaces before `(!MOD)`, the wrapped header has one: the test is to follow;
+long comments; the combinations, switches, Asar and full party runs; this list into [per-boy-data.md](per-boy-data.md).
+
+Scan of all decoded scripts (`out/2p/scan.cjs`, needs the ROM): 459 places ask who is active, 159 name the Boy or the Dog directly on the
+Boy's side. Most are step-on and enter scripts, where *active* is player 1's, or scenes that give each of the two a place (inns,
+`$0A`, `$0C`, `$48`, `$7D`: the second boy takes the Dog's place there). Left as they are: the two finds of a weapon (`$99:8867` in `$14`,
+`$9B:C457` in `$46`): the first boy gets it in hand, so he shows it, and the second is not held meanwhile.
+
 Fixed on the way:
 
 - Select right after B on a container, and once more while the loot script slept, left the character in the Dog's place frozen for good

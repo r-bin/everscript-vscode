@@ -13,12 +13,14 @@ SCRIPT_INTRO_END = $92E3AD  ; its end (after its return at $92:E3AC): a start wr
 GLOBAL_WEST_ENTRANCE = $1D  ; call_id: the room change of an outdoor east exit into a west entrance (the arrival's walk-in and state)
 SCRIPT_SKIP_INTRO_GATE = $92E4AB ; in room $31's enter script: "no save: skip arming Start" (a jump_if_true)
 SCRIPT_SKIP_INTRO_DISTANCE = SCRIPT_SKIP_INTRO_GATE+4 ; its jump distance, a word
-LOOT_SCRIPTS = $92A44C      ; loot_nature, loot_gourd and loot_other_gourd, to LOOT_SCRIPTS_END
-LOOT_SCRIPTS_END = $92A4E1
-LOOT_ASKS_BOY_1 = $92A450   ; where each of the three asks "is it the Boy?"
+LOOT_SCRIPTS = $92A44C      ; loot_nature, loot_gourd, loot_other_gourd and (after what draws its find) loot_remains, an enemy's, to LOOT_SCRIPTS_END
+LOOT_SCRIPTS_END = $92A584
+LOOT_ASKS_BOY_1 = $92A450   ; where each of the four asks "is it the Boy?"
 LOOT_ASKS_BOY_2 = $92A486
 LOOT_ASKS_BOY_3 = $92A4B7
+LOOT_ASKS_BOY_4 = $92A550
 LOOT_ANIMATES_BOY = $92A456 ; "animate boy, loot" in loot_nature
+LOOT_ANIMATES_BOY_4 = $92A556 ; ... in loot_remains
 
 ; Values a script reads (expression sub-ops with bit 7 set: the last of an expression)
 EXPR_BOY = $D0

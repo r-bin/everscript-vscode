@@ -507,18 +507,19 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
-        title: 'Someone else than the Boy loots',
-        why: 'Gourds, pots, chests and ingredients end in three loot scripts. They ask "is the active character the Boy?" '
+        title: '"The Boy" is who loots, or who asked',
+        why: 'Gourds, pots, chests, ingredients and what an enemy leaves end in four loot scripts. They ask "is the active character the Boy?" '
             + 'and hold the Boy still while the text shows. Who may loot is LOOT_RULE\'s '
-            + 'answer; the one held is whoever opened it, whatever the AI buttons do meanwhile.',
+            + 'answer; the one held is whoever opened it, whatever the AI buttons do meanwhile. '
+            + 'Ten more scripts (BOY_SCRIPTS) ask the same and then name the Boy alone: with SECOND_BOY_TALKS that is the second boy when he asked.',
         hooks: [
-            { words: { why: 'The script commands that freeze and unfreeze the Boy.', when: 'A loot script shows and closes its text.',
-                before: 'The Boy was held.', after: 'Whoever opened the container is held.' },
-              sites: [[0x8cdb1b, [0xa9, 0x01, 0x00, 0x80, 0x11], 'freeze_looter', (c) => [...jml(c), 0xea], 'LOOT'],
-                  [0x8cdac5, [0xa9, 0x01, 0x00, 0x80, 0x11], 'unfreeze_looter', (c) => [...jml(c), 0xea], 'LOOT']] },
-            { words: { why: 'The script value "the Boy".', when: 'A loot script animates "the Boy" picking up.',
-                before: 'The Boy bent down.', after: 'Whoever opened it does, when that one has the Boy\'s pictures (two boys).' },
-              sites: [[0x8cef20, [0xad, 0x3e, 0x0f, 0x85, 0x02], 'operand_boy', (c) => [...jsl(c), 0xea], 'LOOTER_BENDS_DOWN']] },
+            { words: { why: 'The script commands that freeze and unfreeze the Boy.', when: 'A loot script shows and closes its text; a lever, a find, a talk.',
+                before: 'The Boy was held.', after: 'Whoever opened the container is held; in the BOY_SCRIPTS the second boy, if he asked.' },
+              sites: [[0x8cdb1b, [0xa9, 0x01, 0x00, 0x80, 0x11], 'freeze_looter', (c) => [...jml(c), 0xea], ['LOOT', 'SECOND_BOY_TALKS']],
+                  [0x8cdac5, [0xa9, 0x01, 0x00, 0x80, 0x11], 'unfreeze_looter', (c) => [...jml(c), 0xea], ['LOOT', 'SECOND_BOY_TALKS']]] },
+            { words: { why: 'The script value "the Boy".', when: 'A loot script animates "the Boy" picking up; a lever, a find, a talk poses him.',
+                before: 'The Boy bent down.', after: 'Whoever opened it does, when that one has the Boy\'s pictures (two boys); in the BOY_SCRIPTS the second boy, if he asked.' },
+              sites: [[0x8cef20, [0xad, 0x3e, 0x0f, 0x85, 0x02], 'operand_boy', (c) => [...jsl(c), 0xea], ['LOOTER_BENDS_DOWN', 'SECOND_BOY_TALKS']]] },
         ],
     },
 ];

@@ -61,7 +61,7 @@
 ;; hands its starter on (slot_new).
 
 ;; What each switch needs. The export has these right under its settings, a line each (two-players.ts, `needsOf`).
-assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
+assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script answers the pad of who walked in"
 if !PARTNER
 assert !RINGS, "PARTNER needs RINGS: its choices live in the rule table's code"
 endif
@@ -277,8 +277,8 @@ endif
     .end:
 endstruct
 assert Field.end <= OUR_RAM_END, "Field runs past OUR_RAM_END"
-; Who started each script: a word per slot at the slot's own offset from OUR_SLOT_RAM, so the scheduler's slot address
-; indexes it with no arithmetic; of the 1.5 KB that spans, only the 20 words at slot offsets are used.
+; Who started each script and who pressed B for it: two words per slot, at the slot's own offset from OUR_SLOT_RAM, so the scheduler's slot address
+; indexes it with no arithmetic; of the 1.5 KB that spans, only the 20 pairs at slot offsets are used.
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS
 assert SLOT_CTX+SCRIPT_RUN_LIST <= OUR_SLOT_RAM_END, "SLOT_CTX runs past OUR_SLOT_RAM_END"
 if !OWN_THINGS
@@ -1055,14 +1055,7 @@ if !OWN_THINGS
 ; Replaces `lda.w $0000,y : sta.b SCRIPT_PC`, the one way to a script's next command ($8C:D09C; Y = its slot; a waiting script does
 ; not come here): one the second boy's player started (a chest, a talk) has his bag and purse. DB=7E; A and X are free.
 slot_runs:
-    lda.w SLOT_CTX+2,y      ; whose B started it: his, also when his player gave him to the AI at once (Two.p2 is 0 then)
-    cmp.w #DOG
-    beq slot_runs_his
-    jsr second_boy_acts
-    bra slot_runs_whose
-slot_runs_his:
-    jsr dog_looks_like_boy
-slot_runs_whose:
+    jsr script_is_his
     lda.w #0
     rol a
     asl a                   ; carry set: PURSE_THINGS
@@ -1070,6 +1063,19 @@ slot_runs_whose:
     lda.w $0000,y           ; the two instructions the hook took: where the script goes on
     sta.b SCRIPT_PC
     rtl
+
+; Carry set: the script running deals in the second boy's things: his B started it (also when his player gave him to the AI
+; at once and Two.p2 is 0), or it is nobody's B and he acts. Keeps X and Y. DB=7E.
+script_is_his:
+    phx
+    ldx.b SCRIPT_SLOT
+    lda.w SLOT_CTX+2,x
+    plx
+    cmp.w #DOG
+    beq script_his_boy
+    jmp second_boy_acts
+script_his_boy:
+    jmp dog_looks_like_boy
 endif
 slot_done:
 if !OWN_THINGS
@@ -1290,9 +1296,14 @@ script_equal:
 equal_character:
     pha
     jsr second_boy_talks
+    bcc equal_as_is
+    jsr names_second_boy    ; there `boy` is his record already
+    bcs equal_as_is
     pla
-    bcc equal_asked
     eor.w #OTHER
+    bra equal_asked
+equal_as_is:
+    pla
 equal_asked:
     eor.b ARG
     beq equal_yes
@@ -1326,6 +1337,8 @@ unfreeze_done:
 second_boy_poses:
     cpy.w #DOG
     bne poses_record
+    jsr dog_looks_like_boy
+    bcc poses_record        ; a real Dog or a creature: its own poses
     txa
     ldx.w #POSES_END-POSES-4
 poses_find:
@@ -1347,14 +1360,36 @@ poses_found:
     lda.l WRAM+DogStats.anims ; he stands
     rtl
 POSES:                      ; the Dog's pose, the Boy's (0: he stands)
-    dw $003A,$0028, $0048,$0028, $005A,$0028                    ; asleep
-    dw $003C,$0026, $0040,$0026, $0050,$0026                    ; falling
-    dw $0052,$0026, $0054,$0026, $0064,$0026, $0066,$0026
-    dw $0044,$0024, $0038,$0020, $0058,$002E                    ; landing, into the whirl, teleported
-    dw $0032,$0018, $0034,$001C, $0170,$0018, $0172,$0018       ; with the stick, barking
-    dw $003E,0, $004A,0, $005C,0                                ; sitting
-    dw $004C,0, $005E,0, $0060,0, $016E,0                       ; ducking, standing
-    dw $00D4,0, $00D6,0, $00D8,0, $00DA,0, $019E,0, $01A0,0     ; the toaster's, hurt, eating
+    dw DOG_ASLEEP, BOY_ASLEEP
+    dw DOG_ASLEEP_2, BOY_ASLEEP
+    dw DOG_ASLEEP_3, BOY_ASLEEP
+    dw DOG_FALLS, BOY_FALLS
+    dw DOG_FALLS_2, BOY_FALLS
+    dw DOG_FALLS_3, BOY_FALLS
+    dw DOG_FALLS_4, BOY_FALLS
+    dw DOG_FALLS_5, BOY_FALLS
+    dw DOG_FALLS_6, BOY_FALLS
+    dw DOG_FALLS_7, BOY_FALLS
+    dw DOG_LANDS, BOY_LANDS
+    dw DOG_WHIRLS, BOY_WHIRLS
+    dw DOG_TELEPORTS, BOY_TELEPORTS
+    dw DOG_STICK, BOY_BENDS
+    dw DOG_STICK_2, BOY_RISES
+    dw DOG_BARKS, BOY_BENDS
+    dw DOG_BARKS_2, BOY_BENDS
+    dw DOG_SITS, 0
+    dw DOG_SITS_2, 0
+    dw DOG_SITS_3, 0
+    dw DOG_DUCKS, 0
+    dw DOG_STANDS, 0
+    dw DOG_STANDS_2, 0
+    dw DOG_STANDS_3, 0
+    dw DOG_TOASTER, 0
+    dw DOG_TOASTER_2, 0
+    dw DOG_TOASTER_3, 0
+    dw DOG_TOASTER_4, 0
+    dw DOG_HURT, 0
+    dw DOG_EATS, 0
 POSES_END:
 
 ; Carry set: the script running is one the second boy's B started, or one of the room he leads into (room_leader). Not the
@@ -1382,10 +1417,55 @@ talks_presser:
 talks_not:
     clc
     rts
+
+; Carry set: `boy` is the second boy here: his B started the script, and it is one that asks "is it the Boy?" and then holds,
+; turns and poses `boy` alone. Scenes that also name the Dog stay as they are: there each boy has his own place. Nor the two finds of
+; a weapon ($99:8867, $9B:C457): the first boy gets it in hand, so he shows it. Any DB; A is free, keeps X and Y.
+names_second_boy:
+    phx
+    jsr second_boy_talks
+    bcc names_done
+    ldx.w #BOY_SCRIPTS_END-BOY_SCRIPTS-BOY_SCRIPTS_ROW
+names_find:
+    lda.b SCRIPT_PC+2
+    and.w #$00FF
+    cmp.l BOY_SCRIPTS+4,x
+    bne names_next
+    lda.b SCRIPT_PC
+    cmp.l BOY_SCRIPTS,x
+    bcc names_next
+    cmp.l BOY_SCRIPTS+2,x
+    bcc names_found
+names_next:
+    txa
+    sec
+    sbc.w #BOY_SCRIPTS_ROW
+    tax
+    bpl names_find
+    clc
+    bra names_done
+names_found:
+    sec
+names_done:
+    plx
+    rts
+BOY_SCRIPTS_ROW = 6
+BOY_SCRIPTS:                ; from, to (not in it), bank; the room
+    dw $AE34,$AE51,$94      ; a talk
+    dw $C540,$C689,$94      ; a talk
+    dw $87D7,$87F1,$95      ; $55, a find
+    dw $B934,$B970,$96      ; $07, a lever
+    dw $C09B,$C113,$96      ; $05, two levers
+    dw $878A,$8867,$99      ; $14, two formulas
+    dw $8D9C,$8F8C,$99      ; $12, eight levers
+    dw $91AE,$91F2,$99      ; $13, a lever
+    dw $92AD,$92E1,$9B      ; $00, a find
+    dw $CFD6,$D050,$9B      ; $46, the counter
+BOY_SCRIPTS_END:
 endif
 
 if !LOOT
-; Carry set when the script is at the "is it the Boy?" of one of the three loot scripts; then A is
+; Carry set when the script is at the "is it the Boy?" of one of the four loot scripts; then A is
 ; the Boy for whoever may loot and the Dog for whoever may not.
 loot_test:
     lda.b SCRIPT_PC+2
@@ -1398,6 +1478,8 @@ loot_test:
     cmp.w #LOOT_ASKS_BOY_2&$FFFF
     beq loot_here
     cmp.w #LOOT_ASKS_BOY_3&$FFFF
+    beq loot_here
+    cmp.w #LOOT_ASKS_BOY_4&$FFFF
     beq loot_here
 loot_elsewhere:
     clc
@@ -1432,16 +1514,29 @@ actor_index_done:
     rts
 endif
 
-if !LOOTER_BENDS_DOWN
-; `boy` in "animate boy, loot": the looter, when it has the Boy's pictures. Replaces `lda $0F3E : sta $02`.
+if !LOOTER_BENDS_DOWN || !SECOND_BOY_TALKS
+; The script value `boy`, where it stands for who asked: "animate boy, loot" means who opened the container, when that one has
+; the Boy's pictures (LOOTER_BENDS_DOWN), and in the BOY_SCRIPTS the second boy (names_second_boy). Replaces `lda $0F3E : sta $02`.
 operand_boy:
+if !LOOTER_BENDS_DOWN
     jsr in_loot_script
-    bcc operand_the_boy
+    bcc operand_boy_asker
     lda.b SCRIPT_PC
     cmp.w #LOOT_ANIMATES_BOY&$FFFF
+    beq operand_boy_opener
+    cmp.w #LOOT_ANIMATES_BOY_4&$FFFF
     bne operand_the_boy
+operand_boy_opener:
     jsr loot_opener
     bra operand_boy_set
+operand_boy_asker:
+endif
+if !SECOND_BOY_TALKS
+    jsr names_second_boy
+    bcc operand_the_boy
+    lda.w #DOG
+    bra operand_boy_set
+endif
 operand_the_boy:
     lda.l WRAM+BOY_PTR
 operand_boy_set:
@@ -1454,24 +1549,17 @@ if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_TALKS || !OWN_THINGS |
 ; Two boys: the second one lives in the Dog's records with the Boy's pictures (!DOG_IS_A_BOY). He holds the Boy's weapon,
 ; and a formula is cast by the boy whose menu it is. While the Dog's place shows a real Dog or a creature, none of this acts.
 
-assert (BOY_PICTURES>>16)+1 == BOY_PICTURES_END>>16, "dog_looks_like_boy tests two banks"
-; Carry set: the Dog's place shows one of the Boy's pictures (BOY_PICTURES..BOY_PICTURES_END), so it is the second boy.
-; Any DB; A is free.
+; Carry set: the Dog's place is the second boy's: his form names the Boy's marker (dog_load_form writes it, nothing else does),
+; whatever picture a scene shows him in. Any DB; A is free.
 dog_looks_like_boy:
-    lda.l WRAM+Dog.picture+2 ; its bank
-    and.w #$00FF
-    cmp.w #BOY_PICTURES>>16
-    beq looks_first_bank
-    cmp.w #BOY_PICTURES_END>>16
+    lda.l WRAM+DOG_MARKER
+    cmp.w #BOY_MARKER&$FFFF
     bne looks_not
-    lda.l WRAM+Dog.picture
-    cmp.w #BOY_PICTURES_END&$FFFF
-    bcs looks_not
-    sec                 ; below the end: one of his
-    rts
-looks_first_bank:
-    lda.l WRAM+Dog.picture
-    cmp.w #BOY_PICTURES&$FFFF ; carry set: at or past the start
+    lda.l WRAM+DOG_MARKER+2 ; its bank
+    and.w #$00FF
+    cmp.w #BOY_MARKER>>16
+    bne looks_not
+    sec
     rts
 looks_not:
     clc
@@ -2847,7 +2935,7 @@ script_stock:
     jml shop_inventory_menu_setup
 script_menu:
     %push_db(DB_WRAM)
-    jsr second_boy_acts
+    jsr script_is_his
     jsr second_put_carry
     plb
     rts
@@ -2983,8 +3071,9 @@ restore_none:
     rts
 endif
 
-if !LOOT
-; freeze_boy and unfreeze_boy in the loot scripts hold the looter. A = whom: 1 the Boy, 2 the Dog.
+if !LOOT || !SECOND_BOY_TALKS
+; freeze_boy and unfreeze_boy hold who opened the container in the loot scripts, and the second boy in the BOY_SCRIPTS
+; (names_second_boy). A = whom: 1 the Boy, 2 the Dog.
 freeze_looter:
     jsr looter
     jml freeze_characters
@@ -2992,20 +3081,29 @@ unfreeze_looter:
     jsr looter
     jml unfreeze_characters
 looter:
+if !LOOT
     jsr in_loot_script
-    bcc looter_boy
+    bcc looter_asker
     jsr loot_opener
     cmp.w #DOG
-    bne looter_boy
-    lda.w #FREEZE_DOG
-    rts
+    beq looter_dog
+    bra looter_boy
+looter_asker:
+endif
+if !SECOND_BOY_TALKS
+    jsr names_second_boy
+    bcs looter_dog
+endif
 looter_boy:
     lda.w #FREEZE_BOY
+    rts
+looter_dog:
+    lda.w #FREEZE_DOG
     rts
 endif
 
 if !LOOT || !LOOTER_BENDS_DOWN || !OWN_SCRIPTS
-; Carry set: the script runs inside loot_nature, loot_gourd or loot_other_gourd.
+; Carry set: the script runs inside one of the four loot scripts: loot_nature, loot_gourd, loot_other_gourd, loot_remains.
 in_loot_script:
     lda.b SCRIPT_PC+2
     and.w #$00FF
@@ -3196,6 +3294,9 @@ step_on:
     clc
     rtl
 step_both:
+if !OWN_SCRIPTS
+    stz.w Field.talker      ; a B this frame that started nothing is not about the areas walked into
+endif
     lda.w Two.ctx
     pha
     ldy.w #BOY
@@ -3701,6 +3802,10 @@ ai_two_own:
     sec
     rts
 ai_two_to_ai:
+    ldy.w Two.p2
+    lda.w Character.flags,y
+    bit.w #CHAR_NOT_FREE
+    bne ai_two_used         ; a script holds it, and lets go of it by `active`: not the player's to hand over, as player 1's
     lda.w Field.ai1
     bne ai_two_hand         ; player 1 gave the own character to the AI: nobody plays, the camera stays
     jsr p1_away

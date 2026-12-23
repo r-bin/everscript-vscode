@@ -161,6 +161,7 @@
   "tests/debugger/party/own-armour.test.mts",
   "tests/debugger/party/own-money.test.mts",
   "tests/debugger/party/own-one-pad.test.mts",
+  "tests/debugger/party/script-boy.test.mts",
   "tests/debugger/party/own-save.test.mts",
   "tests/debugger/party/screens.test.mts",
   "tests/debugger/party/creatures.test.mts",
