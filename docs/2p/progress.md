@@ -6,13 +6,23 @@ order: [plan.md](plan.md). A box is ticked only when a test played it; its name 
 
 ## For the owner's test (v0.609.0)
 
-Nobody has played, by hand or by a test:
+**Paused 2026-12-23, branch `2p/play`** (WIP). Most scenes below were played by exploration scripts and match vanilla
+([one-character-scenes.md](one-character-scenes.md), "Played 2026-12-23"); only shops, alchemists and bosses have test files
+(`tests/debugger/party/play-*.test.mts`), and their last versions were not run whole.
 
-- Two boys: selling (a piece the other boy wears above all), shops and alchemists other than Horace and Hard Ball's teacher, the level-up text.
-- Bosses, rides (Windwalker), the one-character scenes of acts 3 and 4, the pyramid's bottom floor and its paired switches.
-- Inns, desert spin, skeleton boat, the space-station question, signs read by player 2, the talks of act 3.
-- The camera between both characters in rooms whose scripts change the camera's window.
+Still not played, by hand or by a test:
+
+- Level-up text of the second boy, signs read by player 2, the talks of act 3, `$7D`'s inn.
+- Windwalker's landing (in flight `$237D` stayed `$FFFF` everywhere scanned) and the space-station question (`$2355` = 2).
+- Bosses: Thraxx, Magmar and Aquagoth end with vanilla's flags; the ends of Rimsala, Verminator, Carltron and Mungola are not proven.
+- The camera between both characters in rooms whose scripts change the camera's window (`$51`, `$0C`, `$7D`, `$01`, `$5E`).
 - A whole playthrough.
+
+Found, not fixed:
+
+- The skeleton boat's ride takes 3,736-3,976 frames when the second boy's player starts it, 2,638-2,697 otherwise. Likely cause (read,
+  not measured): `slot_runs` / `second_put_carry` (`OWN_THINGS`) swaps his things on every turn of a script he started, and the ride is a busy loop.
+- Owner to decide: `$68`'s stairs tell a second boy to stay as if he were the Dog. The steps are `$94:EC40`, `$94:ECDB`, `$94:ED94`, `$94:EE31`.
 
 Known limit: item 25.
 
