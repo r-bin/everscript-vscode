@@ -388,6 +388,14 @@ module.exports = {
       to: { path: '^src/games/evermore/memory/(render-|webview/)' },
     },
 
+    {
+      name: 'web-no-vscode-or-node',
+      comment: 'src/web/ is the browser Pages entry and must never import vscode or Node built-ins.',
+      severity: 'error',
+      from: { path: '^src/web/' },
+      to: { path: '^(vscode|node:.*)$' },
+    },
+
   ],
 
 
