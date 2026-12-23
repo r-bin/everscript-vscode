@@ -11,7 +11,8 @@ order: [plan.md](plan.md). A box is ticked only when a test played it; its name 
 written from exploration scripts that matched vanilla ([one-character-scenes.md](one-character-scenes.md), "Played 2026-12-23"), but no
 result of a run of these files was seen yet.
 
-Level-up texts, seen by a script, no test yet: the second boy is called by his own name's field (`$7E:2234`) and the weapon is the killer's own. The
+Level-up texts, no test yet: with two boys the weapon's text named the killer's own weapon (seen). The Dog's text takes its name from `$7E:2234`,
+where the second boy's stands (read from `$8F:84F5`, not seen). The
 texts are in the popup slots `$7E:3074` (8 of 64 bytes); a character's next level needs the experience in his record `+$94` (`$4F1D`, `$4FCB`).
 
 Still not played, by hand or by a test:
