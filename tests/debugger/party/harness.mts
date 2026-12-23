@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { runInThisContext } from 'node:vm';
+import { onePad } from '../../../tools/2p/one-pad.mts';
 
 const require = createRequire(import.meta.url);
 const { busU16 } = require('../../../dist/platform');
@@ -74,10 +75,10 @@ export function powerOn(rom: Uint8Array, sram = new Uint8Array(0x2000)): void {
 }
 /** The setup's ROM as it starts by itself: the title screen, a new game or a load. */
 export const romOf = (setup: object): Uint8Array => buildPartyRom(vanilla, setup, null, ASM).rom;
-/** Builds the setup's ROM for `act` (0-4), with the build menu's pick if given, and plays it up to the first field frames; `story` sets the flags the room's enter script reads. */
-export function boot(setup: object, act: number, play?: object, story?: () => void): void {
+/** Builds the setup's ROM for `act` (0-4), with the build menu's pick if given, and plays it up to the first field frames; `story` sets the flags the room's enter script reads; `pads` 1: no second pad is plugged in. */
+export function boot(setup: object, act: number, play?: object, story?: () => void, pads = 2): void {
     built = buildPartyRom(vanilla, setup, act, ASM, play).rom;
-    powerOn(built);
+    powerOn(pads === 1 ? onePad(built) : built);
     for (let i = 0; i < 820; i++) { story?.(); run(1); }
 }
 export function start(setup: object, act: number): void {

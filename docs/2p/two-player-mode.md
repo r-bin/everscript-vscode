@@ -427,7 +427,7 @@ his player chooses, which means the Bone Crusher (weapon 2) once found. Neither 
 be in both hands. The weapons (`WEAPONS_OWNED`) stay shared; their levels are his with `OWN_LEVELS` (below). His look comes from his weapon's record (`weapon_entries`
 `$C4:3874` → `WeaponRecord`: `.anims` `+8`-`+$14`, `.dodge` `+$16`, `.knockback` `+$18`, `.palette` `+4`), written into the Dog's stats
 record by `second_boy_arms` each field frame, as `boy_load_weapon` writes the Boy's; with the first boy unarmed (`WEAPON` 0: Act 0, a place
-that takes weapons away) he mirrors him as before. The Bazooka: see below. The reach the AI fights with follows his weapon (`%weapon_look` copies the record's range to `$0A83`). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
+that takes weapons away) he mirrors him as before. The Bazooka: see below. The reach the AI fights with follows his weapon (`%weapon_look` copies the record's range to `$0A83`). With one pad plugged in he is the AI's and keeps his own things all the same: X opens his menu, the weapon chosen there is in his hand, and his kills pay his purse (`own-one-pad.test.mts`). Only talks and shops then pay from the first boy's, who is the one that asks. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
 
 The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; each is hooked:
 

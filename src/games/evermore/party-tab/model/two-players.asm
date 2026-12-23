@@ -1844,9 +1844,6 @@ if !KILLER_PAID
     lda.w Character.struck_by,y
     cmp.w #DOG
     bne kill_firsts
-    lda.w Two.p2
-    ora.w Two.p2_ai
-    beq kill_firsts         ; nobody joined: one purse, the first boy's
     jsr dog_looks_like_boy  ; carry set: the second boy made the kill
     bra kill_whose
 kill_firsts:
@@ -2139,16 +2136,13 @@ if !OWN_WEAPON
 ; (CHAR_NOT_FREE), a weapons ring his player opens is the first boy's, as in the game: its choice is the first boy's weapon.
 
 ; A = the second boy's weapon (2·weapon), 0 when he has none of his own and mirrors the first boy (SECOND_BOY_WEAPON):
-; no second boy, nobody joined (one pad: the game plays as with one player), the first boy unarmed (Act 0, a place that takes the weapon away), or no bone found yet. None chosen,
-; or the game itself handed the first boy his (a room's WEAPON_REQUEST): the bone. Any DB; keeps X and Y; ends on A's flags.
+; no second boy, the first boy unarmed (Act 0, a place that takes the weapon away), or no bone found yet. None chosen, or the
+; game itself handed the first boy his (a room's WEAPON_REQUEST): the bone. The same with one pad, when he is the AI's. Any DB; keeps X and Y; ends on A's flags.
 second_weapon:
     jsr dog_looks_like_boy
     bcc held_none
 second_weapon_found:    ; ... once the Dog's place is known to show the Boy (second_boy_arms)
     lda.l WRAM+WEAPON
-    beq held_none
-    lda.l WRAM+Two.p2       ; nobody joined: his weapon is the first boy's, no second face on the ring
-    ora.l WRAM+Two.p2_ai
     beq held_none
     lda.l WRAM+Second.weapon
     beq held_bone
