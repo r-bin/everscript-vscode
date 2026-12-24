@@ -242,7 +242,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.match(text, /\n!TWO_PLAYERS = 1 +; Two players\n/, 'every feature is a switch');
     assert.match(text, /\n!TWO_PLAYERS_AT = !FREE_SPACE +; Two players\n/, 'and a place in the free space');
     assert.match(text, /\nif !TWO_PLAYERS\n[^]*namespace two_players\n/);
-    assert.match(text, /\nRING_RULE:\n    dw /, 'the rules are named tables');
+    assert.match(text, /\nPARTNER_RING:\n    dw /, 'the rules are named tables');
     assert.doesNotMatch(text, /\nLAYOUT:/, 'and only those the code reads');
     assert.match(text, /\n!AI_BUTTON_P2 = PAD_SELECT /, 'a one-word rule is a setting, by name');
     assert.doesNotMatch(text, /JOIN_BUTTON|LEAVE_FRAMES|!SWAP\b/, 'no join button, hold or swap in any setup');
@@ -270,7 +270,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const ids = [...text.matchAll(/^!(\w+) = 1 +; /gm)].map((m) => m[1]);
     vanillaExport(apply, rom);
     // A switch off takes off what needs it (the asserts in two-players.asm), and the rest still assembles.
-    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON', 'LOOT', 'LOOT_HANDOVER', 'LOOTER_BENDS_DOWN'], RINGS: ['PARTNER'], LOOT: ['LOOTER_BENDS_DOWN'], CAMERA_BOY: ['CAMERA_BETWEEN'] };
+    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON', 'LOOT', 'LOOT_HANDOVER', 'LOOTER_BENDS_DOWN'], OWN_RINGS: ['PARTNER'], LOOT: ['LOOTER_BENDS_DOWN'], CAMERA_BOY: ['CAMERA_BETWEEN'] };
     for (const id of ids) apply((t) => [id, ...(needs[id] ?? [])].reduce((u, k) => u.replace(`!${k} = 1 `, `!${k} = 0 `), t));
     assert.throws(() => apply((t) => t.replace('!OWN_SCRIPTS = 1 ', '!OWN_SCRIPTS = 0 ')), /P2_STEP_ON needs OWN_SCRIPTS/, 'a switch that another needs says so');
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));

@@ -196,7 +196,7 @@ The owner's order of 2026-12-23: finish the mode ("2 boys can play the game as i
 content that matches to the type the selected player has"). We read the second as: a menu belongs to the character it was opened for,
 not to the pad that steers it ([two-player-mode.md](two-player-mode.md)).
 
-Release notes & test coverage live in [progress.md](progress.md).
+Release notes & test coverage live in [progress.md](progress.md). Shipped in **v0.612.0** (46/46 unit/Asar/party-rom, 9,769/9,769 combinations, 6/6 switches, 47/47 party emulator tests; independent `asar-reviewer`: Vanilla **14/14, 10/10 done**, Two Boys **13/14, 10/10 done**).
 
 For whoever goes on:
 

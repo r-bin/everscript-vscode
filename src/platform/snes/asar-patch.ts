@@ -50,6 +50,8 @@ export interface PatchPiece {
     value?: string;
     /** Data whose rows are the player's choices: each a setting at the top, which `lines` use as `!name`. */
     choices?: readonly { name: string; value: string; why: string }[];
+    /** Constants emitted above those choices in Settings so the choice lines read top-down. */
+    choiceConstants?: readonly string[];
     /** A hook or data that only a switch of its feature puts in (`PatchFeature.switches`): the Asar condition, `!SWAP` or `!A || !B`. */
     condition?: string;
 }
@@ -208,7 +210,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const fixed = features.find((f) => f.id === pl.feature)?.fixed;
         setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${pl.define} = !${pl.space.name}${pl.at > pl.space.at ? '+$' + hex(pl.at - pl.space.at, 4) : ''}`)}; ${featureName(pl.feature)}${fixed ? ` (fixed: ${fixed})` : ''}`);        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${endOf(pl)} = !${placeAfter(pl)?.define ?? `${pl.space.name}_END`}`)}; ${featureName(pl.feature)} must not pass it`);
     }
-    const settingName = new Set<string>();
+    const settingName = new Set<string>(), emittedChoiceConsts = new Set<string>();
     const choice = (feature: string | undefined, name: string, value: string, why: string): string => {
         const n = settingName.has(name) && feature ? `${feature}_${name}` : name;
         settingName.add(n);
@@ -249,7 +251,8 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         out('');
     } else if (places.length) {
         // The ROM keeps its size: a place moved past its end would leave an odd-sized file.
-        const end = bus(busOfFile(base.length));
+        const endAddr = busOfFile(base.length);
+        const end = spaces.find((s) => s.at === endAddr)?.atName ?? bus(endAddr);
         for (const pl of places) out(`assert !${pl.define} < ${end}, "!${pl.define}: this patch does not grow the ROM; keep it below ${end}"`);
         out('');
     }
@@ -301,7 +304,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const outsideNames = (p: PatchPiece, s: PieceSource, asDefine: Set<string>): string[] => {
         const lines: string[] = [];
         for (const [n, v] of Object.entries(s.symbols).sort((a, b) => a[1] - b[1])) {
-            if (n.startsWith('!') || tableAt.get(v) === n || defined.get(n) === v) continue;
+            if (n.startsWith('!') || tableAt.get(v) === n || defined.get(n) === v || emittedChoiceConsts.has(`${n} = ${v}`)) continue;
             if (x.gameName?.(n) === v && useName(n, v)) continue;
             const rel = relative(v), owner = placeOf(v)?.feature, label = target.get(v)?.name;
             if (rel && owner && owner !== p.feature) {
@@ -375,10 +378,16 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const dataLines = (p: PatchPiece) => {
         if (p.label) out(`${p.label}:`);
         if (p.label && p.width === 2 && p.bytes.length === 2 && p.feature) out(`    dw !${choice(p.feature, p.label, p.value ?? valueText(word(p.bytes, 0), 2), p.why ?? p.title)}`);
-        else if (p.lines) out(...(p.choices ?? []).reduce((lines, c) => {
-            const n = choice(p.feature, c.name, c.value, c.why);
-            return lines.map((l) => l.replace(new RegExp(`!${c.name}(?!\\w)`, 'g'), `!${n}`));
-        }, [...p.lines]));
+        else if (p.lines) {
+            if (p.choiceConstants?.length) {
+                const group = `${p.feature ? featureName(p.feature) : 'Other'}: the choices`;
+                for (const line of p.choiceConstants) if (!emittedChoiceConsts.has(line)) { emittedChoiceConsts.add(line); setting(group, line); }
+            }
+            out(...(p.choices ?? []).reduce((lines, c) => {
+                const n = choice(p.feature, c.name, c.value, c.why);
+                return lines.map((l) => l.replace(new RegExp(`!${c.name}(?!\\w)`, 'g'), `!${n}`));
+            }, [...p.lines]));
+        }
         else if (p.format === 'colors') out(...colorRows(p.bytes));
         else if (p.width === 2 && !(p.bytes.length & 1)) out(...dwRows(p.bytes));
         else out(...[textRow(p.bytes) ?? dbRows(p.bytes)].flat());

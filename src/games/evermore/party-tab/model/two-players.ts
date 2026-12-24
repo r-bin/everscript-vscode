@@ -12,7 +12,7 @@ import type { PartyAsm } from './rom';
 const BOY = 0x4e89, DOG = 0x4f37;
 
 /** The WRAM the mode keeps its state in: words from `state`, and a word per script slot. */
-export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae12, sceneLead: 0xae14, latch: 0xae3a, ai1: 0xae4c, talker: 0xae4e, slots: 0xb000 } as const;
+export const TWO_PLAYERS_RAM = { state: 0xae00, p2: 0xae0c, ctx: 0xae08, aiHoldsP2: 0xae0e, ai1: 0xae12, sceneLead: 0xae1a, talker: 0xae1c, latch: 0xae1e, slots: 0xb000 } as const;
 /** Two boys: the second boy's own things (struct Second of two-players.asm). */
 export const SECOND_RAM = { in: 0xae50, loaded: 0xae58, weapon: 0xae5c, ring: 0xae5e, bag: 0xae67, ammo: 0xae85, formulas: 0xae86, levels: 0xaf28, worn: 0xaf42, money: 0xaf48, end: 0xaf54 } as const;
 
@@ -148,7 +148,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     },
     {
         title: 'One talk or check at a time',
-        why: 'B at a person, sign or pot starts a script. Scripts hand values to each other through shared words ($2391, LOOT_MAILBOX, '
+        why: 'B at a person, sign or pot starts a script. Scripts hand values to each other through shared words (the loot mailbox at $2391, '
             + 'and others), and one player can never start two such scripts at once; two players could, so a second one waits. '
             + 'With OWN_SCRIPTS both hooks also note who pressed B, for the script that starts.',
         hooks: [
@@ -174,7 +174,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         title: 'A ring menu answers who opened it',
         why: 'A ring menu pauses the game and reads the pad words. Without this both pads would steer it.',
         hooks: [
-            { words: { why: 'The routine that runs a ring menu the control code asked for (conditional_setup_hook: its name says less than that); the game calls it from the two places that open one ($8E:E520, $8E:E53F).', when: 'A ring button was pressed and the menu opens (the game pauses).',
+            { words: { why: 'The routine that runs a ring menu the control code asked for (ring_menu_open); the game calls it from the two places that open one ($8E:E520, $8E:E53F).', when: 'A ring button was pressed and the menu opens (the game pauses).',
                 before: 'Pad 1 steered the menu.', after: "Who asked for it steers it; the other pad is ignored until it closes. Then nobody acts again.",
                 also: [OWN_ANY, " The things of the boy whose menu it is are in the game's places while it is open."] },
               sites: [[0x8ea091, [0xad, 0x06, 0x01, 0x89, 0x80, 0x00], 'ring_open', (c) => [...jml(c), ...nops(2)], 'OWN_RINGS']] },
@@ -279,7 +279,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
               sites: [[0x8ea766, [0xbf, 0x06, 0x00, 0x8e, 0xaa], 'second_boy_casts', (c) => [...jsl(c), 0xea], 'SECOND_BOY_CASTS'],
                   [0x8ea861, [0xbf, 0x06, 0x00, 0x8e], 'second_boy_casts', jsl, 'SECOND_BOY_CASTS'],
                   [0x8ead38, [0xbf, 0x06, 0x00, 0x8e, 0xaa], 'second_boy_casts', (c) => [...jsl(c), 0xea], 'SECOND_BOY_CASTS']] },
-            { words: { why: 'Where each ring of an open menu starts and takes its character (shopkeeper_dialogue_window_init, misnamed: it runs the open ring menu, a shop\'s too).', when: 'A menu opens or goes on to another ring.',
+            { words: { why: 'Where each ring of an open menu starts and takes its character (ring_menu_run: runs the open ring menu, a shop\'s too).', when: 'A menu opens or goes on to another ring.',
                 before: 'RING_CALLER.', after: "The same; the second boy's menu goes on as a Boy's when nothing was cast." },
               sites: [[0x8ea201, [0xad, 0xa7, 0x05, 0x85, 0x4c], 'ring_comes_up', (c) => [...jsl(c), 0xea], 'SECOND_BOY_CASTS']] },
         ],
@@ -293,10 +293,10 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: "The test whether the other character is free, before X may change the menu.", when: 'Every frame while a ring menu is open.',
                 before: 'The other one than RING_CALLER.', after: 'The other one than whose menu it is.' },
               sites: [[0x8eae61, [0xad, 0xa7, 0x05, 0x49, 0xbe, 0x01], 'menu_partner', (c) => [...jsl(c), ...nops(2)], 'SECOND_BOY_RING']] },
-            { words: { why: "Where X, pressed inside an open menu, goes from the Boy's rings to the Dog's or back (shopkeeper_dialogue_window_init, misnamed: it runs the open ring menu).", when: 'X changes the open menu.',
+            { words: { why: "Where X, pressed inside an open menu, goes from the Boy's rings to the Dog's or back (ring_menu_run).", when: 'X changes the open menu.',
                 before: "The Dog's rings after the Boy's.", after: "Between two boys the Boy's rings again, filled with the other boy's things; with a real Dog as before." },
               sites: [[0x8ea341, [0xad, 0xa7, 0x05, 0xc9, 0x89, 0x4e], 'menu_change', (c) => [...jsl(c), ...nops(2)], 'SECOND_BOY_RING']] },
-            { words: { why: "The two reads of RING_CALLER's place an opening ring is drawn around; the game's own lines store them (shopkeeper_dialogue_window_init, misnamed: it runs the open ring menu).", when: 'A ring opens.',
+            { words: { why: "The two reads of RING_CALLER's place an opening ring is drawn around; the game's own lines store them (ring_menu_run).", when: 'A ring opens.',
                 before: 'Around the Boy.', after: "Around the boy whose menu it is, who is also the camera's second character while it is open." },
               sites: [[0x8ea0ea, [0xbf, 0x1a, 0x00, 0x7e], 'ring_x', jsl, 'SECOND_BOY_RING'], [0x8ea0f5, [0xbf, 0x1c, 0x00, 0x7e], 'ring_y', jsl, 'SECOND_BOY_RING']] },
         ],
@@ -362,7 +362,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + "the chosen weapon's, and the small face on the weapon in hand. The second boy's (Second.weapon) is read there instead in his "
             + "menu, both boys' weapons get a face, and the ring's choice goes to the boy whose menu it is; neither may take the other's weapon but the bone.",
         hooks: [
-            { words: { why: 'The weapons ring builder (calc_equipped_armor_defense, misnamed: it builds the weapons ring) puts its cursor on the weapon in hand.', when: 'The weapons ring opens.',
+            { words: { why: 'The weapons ring builder (ring_weapons_build) puts its cursor on the weapon in hand.', when: 'The weapons ring opens.',
                 before: "On the Boy's weapon.", after: "On the weapon of the boy whose menu it is." },
               sites: [[0x8e9a13, [0xae, 0xba, 0x0a, 0xe4, 0x12], 'ring_held_cmp', (c) => [...jsl(c), 0xea], 'OWN_WEAPON']] },
             { words: { why: "The weapons ring shows the held weapon's attack beside the chosen one's.", when: 'Every redraw of the weapons ring.',
@@ -432,7 +432,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             + "boy's pieces (Second.worn) count in the Dog's rebuild, where he lives, and the first boy's in the Boy's, whichever of them has the game's places at that "
             + "moment. The pieces the party owns stay shared, so a piece on one boy is refused to the other, and a shop leaves each the one he wears.",
         hooks: [
-            { words: { why: "The Boy's defence (sub_8F84B4 to sub_8F84D5): the sum of the three pieces.", when: "Anything that changes a character's strength: armour, a weapon, a level, a buff.",
+            { words: { why: "The Boy's defence (boy_armour_defence_sum to boy_armour_defence_store): the sum of the three pieces.", when: "Anything that changes a character's strength: armour, a weapon, a level, a buff.",
                 before: "The three worn words.", after: "The first boy's three pieces, wherever they are; the game's own sums are skipped." },
               sites: [[0x8f84b4, [0xa9, 0x00, 0x00, 0xae, 0xc0, 0x0a], 'first_armour', (c) => [...jsl(c), 0x80, 0x1b], 'OWN_ARMOUR']] },
             { words: { why: "The Dog's defence: the collar.", when: 'The same moments.',
@@ -595,28 +595,28 @@ export const PART_ABOUT: Readonly<Record<Part, string>> = {
     CAMERA: 'a button takes the camera to the own character (CAMERA_BUTTON) (0: the camera stays with player 1)',
     CAMERA_BOY: "the camera stays on the Boy (player 1's), also while the AI walks him, and he leads again whenever both play (0: it follows the leader)",
     CAMERA_BETWEEN: "while both play, the camera keeps both in view, player 1's first when they are too far apart (0: on player 1's alone; needs !CAMERA_BOY)",
-    PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !RINGS)",
+    PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !OWN_RINGS)",
     LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game; needs !OWN_SCRIPTS)',
-    LOOT_HANDOVER: "player 1's AI button pressed between opening a container and its script's question makes the other character the looter, as the game's Select does (0: whoever opened it loots; needs !OWN_SCRIPTS)",
+    LOOT_HANDOVER: "P1 AI press before a container's check swaps looter (0: opener loots; B talks still flip on Two.ai1; needs !OWN_SCRIPTS)",
     LOOTER_BENDS_DOWN: 'the looter bends down when it looks like the Boy (needs !LOOT)',
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
-    SECOND_BOY_WEAPON: "the second boy holds the Boy's weapon, and its power counts in his strikes (0: he swings his form's sword with the Dog's attack)",
-    SECOND_BOY_COLORS: "he wears the weapon's colours too (0: the Boy's unarmed ones; needs !SECOND_BOY_WEAPON)",
-    SECOND_BOY_CASTS: 'a formula is cast, and an item used, by the boy whose menu it is (0: always by the first; needs !SECOND_BOY_RING)',
-    SECOND_BOY_TALKS: "people talk to the second boy as to a Boy, teachers teach him, and scenes pose him as the Boy (0: the Dog's lines and poses, no lessons; needs !OWN_SCRIPTS)",
-    SECOND_BOY_RING: "the second boy's menu is a Boy's, around him, with his things in it, whoever opens or steers it (0: the Dog's menu; needs !OWN_RINGS)",
-    OWN_THINGS: 'each boy has his own of what the !OWN_ switches below name, saved in battery RAM beside the save (0: they share everything; turn off the switches from !OWN_ALCHEMY_RING to !KILLER_PAID below too; needs !OWN_RINGS and !OWN_SCRIPTS)',
-    OWN_ALCHEMY_RING: "each has his own alchemy ring; a formula sits on one boy's at a time (0: one ring for both; needs !OWN_THINGS)",
-    OWN_FORMULA_LEVELS: 'each levels the formulas by his own casts; what one learns, both know (0: one level a formula; needs !OWN_THINGS)',
-    OWN_INGREDIENTS: 'each has his own ingredients (0: one bag for both; needs !OWN_THINGS)',
-    OWN_CONSUMABLES: 'each has his own consumables (0: shared; needs !OWN_THINGS)',
-    OWN_LEVELS: "each levels the weapons by his own kills and charges as far as his level lets him (0: the second boy's kills raise the Dog's attack level; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
-    OWN_ARMOUR: 'each wears his own body armour, helmet and arm guard, one piece on one boy; the collar counts for the second only while he wears none (0: the first wears the armour, the second the collar; needs !OWN_THINGS)',
-    OWN_MONEY: 'each has his own purse (0: one for both; needs !OWN_THINGS)',
-    KILLER_PAID: "a kill's money goes to the boy who made it (0: every kill pays both purses in full, also with one player or a real Dog in his place; needs !OWN_MONEY)",
-    OWN_WEAPON: "each holds his own weapon, chosen in his weapons ring, and his own shell in the Bazooka; only the bone may be in both hands (0: he holds the first boy's; needs !OWN_THINGS and !SECOND_BOY_WEAPON)",
-    SECOND_BOY_GAME_OVER: "the second boy's death ends the game, as the first's does (0: he gets up after a while without HP, as the Dog)",
-    SECOND_BOY_SCREENS: "the stats, weapon skill and Action screens show the second boy as a boy, with his name, stats and weapon (0: the Dog's page and row; needs !OWN_RINGS and !SECOND_BOY_WEAPON)",
+    SECOND_BOY_WEAPON: "second boy holds the Boy's weapon and power (0: form sword with Dog attack)",
+    SECOND_BOY_COLORS: "wears the weapon's colours (0: unarmed; needs !SECOND_BOY_WEAPON)",
+    SECOND_BOY_CASTS: 'spells/items cast by the opening menu boy (0: first boy; needs !SECOND_BOY_RING)',
+    SECOND_BOY_TALKS: 'second boy gets Boy talks, lessons and poses (0: Dog; needs !OWN_SCRIPTS)',
+    SECOND_BOY_RING: "second boy's menu is a Boy's with his things (0: Dog's; needs !OWN_RINGS)",
+    OWN_THINGS: 'per-boy data in Second, saved beside SRAM slot (0: shared, cascades !OWN_*; needs !OWN_RINGS, !OWN_SCRIPTS)',
+    OWN_ALCHEMY_RING: 'per-boy alchemy ring, one formula on one ring (0: shared; needs !OWN_THINGS)',
+    OWN_FORMULA_LEVELS: 'per-boy formula levels; known stays shared (0: shared; needs !OWN_THINGS)',
+    OWN_INGREDIENTS: 'per-boy ingredients bag (0: shared; needs !OWN_THINGS)',
+    OWN_CONSUMABLES: 'per-boy consumables bag (0: shared; needs !OWN_THINGS)',
+    OWN_LEVELS: 'per-boy weapon levels and charge max (0: Dog attack level; needs !OWN_THINGS, !SECOND_BOY_WEAPON)',
+    OWN_ARMOUR: 'per-boy armour/helm/glove; collar if none (0: shared; needs !OWN_THINGS)',
+    OWN_MONEY: 'per-boy purse (0: shared; needs !OWN_THINGS)',
+    KILLER_PAID: 'kill money goes to the killer (0: both purses in full; needs !OWN_MONEY)',
+    OWN_WEAPON: 'per-boy weapon and Bazooka shell; bone shared (0: mirrors P1; needs !OWN_THINGS, !SECOND_BOY_WEAPON)',
+    SECOND_BOY_GAME_OVER: 'second boy at 0 HP ends the game (0: revives like Dog)',
+    SECOND_BOY_SCREENS: 'stats/skill/Action show second boy as a boy (0: Dog screens; needs !OWN_RINGS, !SECOND_BOY_WEAPON)',
 };
 type Switch = Part | typeof SWITCHES[number]['id'];
 /** A sentence of the export's header; with switches, only a build that has one of them says it. */
@@ -649,10 +649,10 @@ const LIMITS: readonly Told[] = [
     "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
     [['CAMERA_BETWEEN'], "Not played with !CAMERA_BETWEEN: rides, bosses, rooms whose scripts change the camera's window."],
     "After player 2 hands the own character to the AI, a script player 2 started answers pad 1.",
-    "While the AI has player 2's character, a scene that gives control to it (opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
+    "While the AI has player 2's character, a scene that gives control to it (player_control, opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT: the pyramid's floors) runs for either player's Select while one character is on another floor or stopped, as in the game; while both walk free, Select is the AI button.",
     "With all 20 script slots taken the next script is written past the last one, over the formulas' progress and levels, as in the game (a glitch, kept). Never seen full in play.",
-    [['OWN_FORMULA_LEVELS'], "In a turn of a script the second boy's player started, that glitch writes over his formulas' levels instead."],
+    [['OWN_FORMULA_LEVELS'], "In a turn of a script the second boy's player started, that glitch hits the first boy's formula levels unless a menu is open (slot_runs swaps only PURSE_THINGS)."],
     "With one pad plugged in, player 2 takes nothing: the AI plays that character (no switching). Pad 2 pulled out while player 2 plays reads as no buttons.",
     [OWN_ANY, "With one pad the second boy still has his own things, weapon and purse; talks and shops use the first boy's."],
 ];
@@ -670,7 +670,7 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
     // By role, as in the game, each character loots for itself, and the Dog never does.
     const loot = t.LOOT_RULE.some((who, k) => who !== (k % 2 ? DOG : BOY));
     const on: [Part, boolean][] = [
-        ['RINGS', setup.rules.partner !== 'steer' || t.RING_RULE.some((w, k) => w !== GAME_RINGS[k])],
+        ['RINGS', t.RING_RULE.some((w, k) => w !== GAME_RINGS[k])],
         ['LAYOUT', t.LAYOUT_CHANGED.some(Boolean)],
         ['LEASH', setup.leash],
         ['LOOT_HANDOVER', setup.lootHandOver],
@@ -717,6 +717,7 @@ const TABLE_WHY: Record<string, string> = {
 /** The characters the tables run by: player 1's Boy, Dog, player 2's Boy, Dog. */
 const BY_CHARACTER = ["player 1's Boy", "player 1's Dog", "player 2's Boy", "player 2's Dog"];
 const PARTNER_WORDS = ['nothing', 'who pressed steers', 'the partner steers'];
+const PARTNER_NAMES = ['PARTNER_NONE', 'PARTNER_WHO_PRESSED', 'PARTNER_STEERS'];
 const RING_WORDS: Record<number, string> = { 0: '0', 2: 'RING_BOY', 4: 'RING_DOG' };
 const LOOTER: Record<number, string> = { 0x4e89: 'BOY', 0x4f37: 'DOG' };
 /** A table of `ruleTables` as Asar rows, by name (include/snes.asm, evermore.asm): one row a pad or a character. */
@@ -728,8 +729,14 @@ function tableLines(name: string, words: readonly number[]): string[] | undefine
         case 'LAYOUT_CHANGED': return words.map((w, k) => row(String(w), `${pads[k]}: ${w ? 'buttons of its own' : "the game's buttons"}`));
         case 'LAYOUT': return words.flatMap((w, k) => (k % 2 ? [] : [row(`${padText(w)}, ${padText(words[k + 1])}`, `${pads[k >> 4]}: this button does what that one does in the game`)]));
         case 'RING_RULE': return BY_CHARACTER.map((who, k) => row(`${ring(words[2 * k])}, ${ring(words[2 * k + 1])}`, `${who}: its own ring button, its partner's`));
-        case 'PARTNER_RING': return BY_CHARACTER.map((who, k) => row(String(words[k]), `${who}: ${PARTNER_WORDS[words[k]] ?? '?'}`));
-        case 'LOOT_RULE': return BY_CHARACTER.map((who, k) => row(LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`, `${who}: who loots for it`));
+        case 'PARTNER_RING': {
+            const labels = words.length === 2 ? [BY_CHARACTER[0], BY_CHARACTER[3]] : BY_CHARACTER;
+            return labels.map((who, k) => row(PARTNER_NAMES[words[k]] ?? String(words[k]), `${who}: ${PARTNER_WORDS[words[k]] ?? '?'}`));
+        }
+        case 'LOOT_RULE': {
+            const labels = words.length === 2 ? [BY_CHARACTER[0], BY_CHARACTER[3]] : BY_CHARACTER;
+            return labels.map((who, k) => row(LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`, `${who}: who loots for it`));
+        }
         case 'CAMERA_BUTTON': case 'AI_BUTTON': return words.map((w, k) => row(padText(w), pads[k]));
         default: return undefined;
     }
@@ -737,8 +744,18 @@ function tableLines(name: string, words: readonly number[]): string[] | undefine
 
 /** The rows of `ruleTables` that are the player's own choices, as settings an Asar export puts at the top. */
 const CHOSEN: Record<string, (words: readonly number[]) => { name: string; value: string; why: string; who: string }[]> = {
-    PARTNER_RING: (words) => BY_CHARACTER.map((who, k) => ({ name: `PARTNER_RING_${CHARACTER_KEYS[k]}`, value: String(words[k]),
-        why: `${who}: the partner button: 0 nothing, 1 who pressed steers, 2 the partner steers`, who })),
+    PARTNER_RING: (words) => {
+        const labels = words.length === 2 ? [BY_CHARACTER[0], BY_CHARACTER[3]] : BY_CHARACTER;
+        const keys = words.length === 2 ? [CHARACTER_KEYS[0], CHARACTER_KEYS[3]] : CHARACTER_KEYS;
+        return labels.map((who, k) => ({ name: `PARTNER_RING_${keys[k]}`, value: PARTNER_NAMES[words[k]] ?? String(words[k]),
+            why: `${who}: the partner button: PARTNER_NONE (0), PARTNER_WHO_PRESSED (1), PARTNER_STEERS (2)`, who }));
+    },
+    LOOT_RULE: (words) => {
+        const labels = words.length === 2 ? [BY_CHARACTER[0], BY_CHARACTER[3]] : BY_CHARACTER;
+        const keys = words.length === 2 ? [CHARACTER_KEYS[0], CHARACTER_KEYS[3]] : CHARACTER_KEYS;
+        return labels.map((who, k) => ({ name: `LOOT_RULE_${keys[k]}`, value: LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`,
+            why: `${who}: who loots for it (BOY or DOG)`, who }));
+    },
     CAMERA_BUTTON: (words) => words.map((w, k) => ({ name: `CAMERA_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that takes the camera to the own character (0: none)`, who: `player ${k + 1}` })),
     AI_BUTTON: (words) => words.map((w, k) => ({ name: `AI_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that hands the own character to the AI and takes it back`, who: `player ${k + 1}` })),
 };
@@ -756,7 +773,7 @@ function chosenLines(name: string, words: readonly number[], swapped: boolean): 
 }
 
 /** What the switches need, a line each (`assert !RINGS >= !PARTNER, "..."`), taken out of the export's source: it stands under the settings. */
-function needsOf(text: string): { needs: string[]; code: string } {
+function needsOf(text: string, on: ReadonlySet<string>): { needs: string[]; code: string } {
     const lines = text.split('\n'), needs: string[] = [], code: string[] = [];
     for (let i = 0; i < lines.length; i++) {
         const on = /^if (!\w+(?: \|\| !\w+)*)$/.exec(lines[i])?.[1];
@@ -770,22 +787,32 @@ function needsOf(text: string): { needs: string[]; code: string } {
             if (on !== undefined && j > i + 1 && lines[j] === 'endif') { code.push(...lines.slice(i + 1, j)); i = j; } else code.push(lines[i]);
         }
     }
+    // Turning off OWN_THINGS turns off its child switches so `!OWN_THINGS = 0` alone still assembles; drop the now-redundant asserts.
+    const ownChildren = ['OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_LEVELS', 'OWN_ARMOUR', 'OWN_MONEY', 'KILLER_PAID', 'OWN_WEAPON'] as const;
+    const cascade = ownChildren.filter((c) => on.has(c));
+    if (on.has('OWN_THINGS') && cascade.length) {
+        const filtered = needs.filter((l) => !/^assert !OWN_THINGS >= !/.test(l));
+        filtered.unshift('; !OWN_THINGS is the master switch for the !OWN_* / !KILLER_PAID group: turning it off turns them all off together', 'if !OWN_THINGS == 0', ...cascade.map((c) => `    !${c} = 0`), 'endif');
+        return { needs: filtered, code: code.join('\n') };
+    }
     return { needs, code: code.join('\n') };
 }
 
 /** Writes the two-player mode into `rom` at `start`, up to `end` (the empty ROM by default; hook sites untouched so far); returns the
  *  first address after it. Throws, and changes nothing but the switches noted, when it does not fit. */
 export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<Button, number>, asm: PartyAsm, start: number, end: number = EMPTY_ROM.end): number {
-    const symbols = new Map<string, number>(asm.shared), data: number[] = [];
+    const symbols = new Map<string, number>([...asm.shared, ['PARTNER_NONE', 0], ['PARTNER_WHO_PRESSED', 1], ['PARTNER_STEERS', 2]]), data: number[] = [];
     const parts = partsOf(setup, mask), on = new Set<string>([...parts, ...SWITCHES.map((s) => s.id)]);
     const text = selectBlocks(asm.twoPlayers, on), uncommented = text.replace(/;.*$/gm, '');
-    const { needs, code: told } = needsOf(selectBlocks(asm.twoPlayers, on, true));
+    const { needs, code: told } = needsOf(selectBlocks(asm.twoPlayers, on, true), on);
     // One looter for all: handing over changes nothing then.
     const idle = (id: Part) => (id === 'LOOT_HANDOVER' && parts.has('LOOT') && new Set(ruleTables(setup, mask).LOOT_RULE).size === 1 ? '; idle while every row of LOOT_RULE is the same' : '');
     noteSwitches([...SWITCHES, ...PARTS.filter((p) => parts.has(p)).map((id) => ({ id, about: PART_ABOUT[id] + idle(id) }))],
         toldTo(ALWAYS, on), toldTo(LIMITS, on), needs);
-    // Only the tables the kept code reads.
-    const tables = Object.entries(ruleTables(setup, mask)).filter(([name]) => new RegExp(`(?<![!\\w])${name}\\b`).test(uncommented));
+    // Only the tables the kept code reads; without FIRST_IS_DOG, PARTNER_RING and LOOT_RULE only hold [player 1's Boy, player 2's Dog].
+    const tables = Object.entries(ruleTables(setup, mask))
+        .filter(([name]) => new RegExp(`(?<![!\\w])${name}\\b`).test(uncommented))
+        .map(([name, words]) => [name, (name === 'PARTNER_RING' || name === 'LOOT_RULE') && !parts.has('FIRST_IS_DOG') ? [words[0], words[3]] : words] as const);
     for (const [name, words] of tables) {
         symbols.set(name, start + data.length);
         data.push(...words.flatMap(word));
@@ -794,6 +821,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
     const after = fill(rom, start, [...data, ...code], 'The two-player code', end);
     for (const [name, words] of tables)
         notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name],
+            ...(name === 'PARTNER_RING' ? { choiceConstants: ['PARTNER_NONE = 0', 'PARTNER_WHO_PRESSED = 1', 'PARTNER_STEERS = 2'] } : {}),
             ...chosenLines(name, words, parts.has('FIRST_IS_DOG')), condition: TABLE_PART[name] && `!${TABLE_PART[name]}` });
     // The export reads the source with the switches it has still in it, so a reader can turn each off.
     notePiece({ kind: 'code', at: start + data.length, bytes: code, title: 'Two players: the code',

@@ -21,14 +21,15 @@ Still not played, by hand or by a test:
 - The camera's pan before Verminator (`$5E`) with two players; `$01`'s runs in Salabog's test.
 - A whole playthrough.
 
-**Open on `2p/engine` (paused 2026-12-24, after the final review).** Built, tests in `party/script-boy` pass: player 2's Select while a script
-holds his character does nothing (as player 1's); an enemy's remains (`$92:A54C`) are the fourth loot script; ten scripts that ask "is it the
-Boy?" and then name the Boy alone mean the second boy when he asked (`BOY_SCRIPTS`, `names_second_boy`). Built, no test of their own:
-the second boy is known by his form's marker (`DOG_MARKER`), not his picture, so a real Dog keeps his poses; a script's menu
-goes by `script_is_his`, as its bag does; `step_both` drops a B's mark (its test ran, but was not shown to fail without the fix). To do: the
-vanilla export is 2,004 lines (limit 2,000); `OWN_THINGS` 0 alone still gives "label not found" (plan: the export turns its switches off
-with it); `tests/tools/asar-patch.test.mts` expects four spaces before `(!MOD)`, the wrapped header has one: the test is to follow;
-long comments; the combinations, switches, Asar and full party runs; this list into [per-boy-data.md](per-boy-data.md).
+**Finished for v0.612.0 (2026-12-24).** All remaining items from `2p/engine` are complete, tested, and approved by independent `asar-reviewer` runs:
+
+- **Tests added in `tests/debugger/party/script-boy.test.mts`:** `coop` (`SECOND_BOY_TALKS` off) opcode assertion for `$8C:E13C` (`0xBF`), `second_boy_poses` real-Dog preservation plus `DOG_HURT` (`$19E` → `DogStats.anims`) and unlisted pose (`$00` → unchanged), `script_menu`/`script_is_his` wrong-purse tests (interpreter with `Two.p2 = 0` + in-play Horace `$2E` shop with P2 B + Select), `$55`'s find across two adjacent frame phases, and real-game `step_both`/`Two.talker` test (confirmed to fail with `mark = $4F37` when `stz.w Two.talker` is NOP'd).
+- **Bugs fixed during review:** `inc.w Second.money+2,x` → 8-bit `sep #$20`/`rep #$20` (avoids incrementing next currency); `second_boy_poses` loop preserves `A`; `unfreeze_asker` saves/restores `ENTITY`; `script_control` checks `Two.p2_ai` and `p1_away` with player 2's character; `level_charge` checks `WEAPON_BAZOOKA` when `MENU_THINGS` is in; `ring_game_partner` preserves Carry from `cmp.w #PARTNER_STEERS` across `pla`; `worn_by_other` and `alchemy_put` guard on `dog_looks_like_boy`; `own-save.test.mts` uses `acting()` instead of single-frame `word(CTX)`.
+- **Export & review cleanup:** Vanilla export trimmed to **1,909 lines** (ratio `0.308`, limit `< 2,000` / `< 0.36`); Two Boys export is **4,847 lines** (ratio `0.346`); both rebuild byte-exact (`diffs: 0`) with `asar --no-title-check`. `!OWN_THINGS = 0` cascades its `!OWN_*` / `!KILLER_PAID` child switches cleanly (exit 0). Contiguous `struct Two` at `$AE00–$AE4F` (`BODY_RAM` moved to `$B630–$B639`), `PARTNER` decoupled from `RINGS`, 2-word `PARTNER_RING` / `LOOT_RULE` without `FIRST_IS_DOG`, `BOY_SCRIPTS` documented in [per-boy-data.md](per-boy-data.md) §6 using named `evermore-script.asm` ranges (`struct ScriptRange`), `struct SecondRow`, `struct PoseMap`, `ScriptSlot.pc`, `AGGRESSIVE_X`/`MARKER_BOTTOM_Y`/`BOY_AI_REACH`/`CAMERA_SCROLL_RTL`/`ANIM_ATTACK_0` in `evermore.asm`, `swap_words` in `snes.asm`, and `PATCH_NAMES` aliases in `play-start/asar.ts`.
+- **Verification (2026-12-24):** `asar-patch`, `evermore-asar-header`, `party-setup`, `party-rom` (**46/46**); `party-combinations` (**9,769/9,769**); `party-switches` (**6/6**); `tests/debugger/party/` (**47/47**: 44/47 in full `govern` run + `own-save`, `own-bazooka`, `script-boy` fixed and re-run green).
+- **Independent `asar-reviewer` sign-off (Round 6):**
+  - `out/asar/two-players` (Vanilla): **Score 14/14** (R1 2, R2 2, R3 2, R4 2, R5 2, R6 2, R7 2), **Values 10/10** (V1–V10 all 1), **Verdict: done**.
+  - `out/asar/two-boys` (Two Boys): **Score 13/14** (R1 2, R2 2, R3 2, R4 1, R5 2, R6 2, R7 2), **Values 10/10** (V1–V10 all 1), **Verdict: done**.
 
 Scan of all decoded scripts (`out/2p/scan.cjs`, needs the ROM): 459 places ask who is active, 159 name the Boy or the Dog directly on the
 Boy's side. Most are step-on and enter scripts, where *active* is player 1's, or scenes that give each of the two a place (inns,

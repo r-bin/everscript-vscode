@@ -218,3 +218,22 @@ Before them: names (`$2210`, `$2234`), HP, the stats words incl. `$0A52` (`+$9F`
 **SRAM.** Slots end at `$30:6CC5`; the recordings never touched a byte past it, and no executed instruction addresses
 `$30:6CC6`-`$7FFF`. Free: 4,922 bytes, of which `SecondSave` holds `$7800`-`$7FFF`: four blocks of `$200`, his things 248 bytes each (formulas 162, weapon
 levels 26, worn 6, money 12, weapon, ring, bag), leaving `$6CC6`-`$77FF` free. Other hacks use this area too ([two-boys.md](two-boys.md), *Saving*).
+
+## 6. `BOY_SCRIPTS`: scripts that ask "is it the Boy?" and name the Boy alone
+
+Ten decoded script ranges ask whether the caller is the Boy and then hold, turn, or pose the Boy record directly (no Dog branch, because vanilla only ever expected the Boy). When `SECOND_BOY_TALKS` is on and the second boy started one of them, `names_second_boy` in `two-players.asm` redirects the Boy operand to the second boy (`BOY_SCRIPTS`, half-open `[from, to)`):
+
+| Bank | Range | Room / what |
+|---|---|---|
+| `$94` | `$AE34`–`$AE51` | a talk |
+| `$94` | `$C540`–`$C689` | a talk |
+| `$95` | `$87D7`–`$87F1` | `$55`, a find |
+| `$96` | `$B934`–`$B970` | `$07`, a lever |
+| `$96` | `$C09B`–`$C113` | `$05`, two levers |
+| `$99` | `$878A`–`$8867` | `$14`, two formulas |
+| `$99` | `$8D9C`–`$8F8C` | `$12`, eight levers |
+| `$99` | `$91AE`–`$91F2` | `$13`, a lever |
+| `$9B` | `$92AD`–`$92E1` | `$00`, a find |
+| `$9B` | `$CFD6`–`$D050` | `$46`, the counter |
+
+Left outside `BOY_SCRIPTS` on purpose: the two weapon finds (`$99:8867` in `$14`, `$9B:C457` in `$46`). The first boy receives the weapon in hand, so he is the one shown raising it and the second boy is not held meanwhile.

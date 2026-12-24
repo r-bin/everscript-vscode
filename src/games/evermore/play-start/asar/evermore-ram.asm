@@ -50,7 +50,7 @@ SCRIPT_SLOT = $7E           ; the running script's slot (an address in SCRIPT_SL
 RUN_INDEX = $80             ; where the scheduler is in its run list
 SCRIPT_PC = $82             ; the next byte of the running script, 24 bits ($82 address, $84 bank)
 
-RING_WEAPON = $12           ; the weapon of the ring slot the weapons ring builds or draws (calc_equipped_armor_defense: despite its name it builds it; ring_draw_items)
+RING_WEAPON = $12           ; the weapon of the ring slot the weapons ring builds or draws (ring_weapons_build; ring_draw_items)
 
 ; ---- Pads (the game reads pad 1 only) ----------------------------------------------------------------
 PAD_UNUSED = $0104          ; pad 1's held buttons minus those an action already used up (joypad_acknowledge_or_clear_buttons)
@@ -149,7 +149,7 @@ macro character_record(name, at)
         skip $08
         .waypoint: skip 2   ; the waypoint the AI walks to, negative for none
         skip $06
-        .struck_by: skip 2  ; ours: the game never uses this word of a character's record (KILLER_PAID)
+        .struck_by: skip 2  ; unused word in the game's character record (cleared at spawn, copied with the record)
         skip $04
         .ai_state: skip 2   ; the companion AI's state (AI_*)
         skip $16
@@ -281,7 +281,7 @@ LOOT_MAILBOX = $2391        ; what the next pickup gives (item, amount): a scrip
 SELECT_SCRIPT = $0EB2       ; a script a room put on Select, $FFFF for none
 STEP_BOX = $2429            ; the step-on box the leader stands in (its script), $FFFF none (STEP_ON_BOX_CURRENT)
 struct ScriptSlot 0
-    skip $03
+    .pc: skip 3             ; current script PC (low word + bank byte)
     .state: skip 2          ; SLOT_* (evermore.asm)
     .box: skip 2            ; the step-on box a SLOT_WAITS_FOR_BOX script waits to be left
     skip $06

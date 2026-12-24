@@ -1,7 +1,7 @@
 // Emulator, Party tab: two boys save, switch off, load and lose, all played: Horace's save, the title screen, a real game over; and
 // the same battery RAM in the vanilla game and back.
 import assert from 'node:assert';
-import { ALCHEMY_RING, battery, boot, BOY, bytes, CTX, DOG, DOWN, joined, MASK, padsOf, picture, place, poke, pokeByte, powerOn, preset, ROOM, romOf, run, SECOND_RAM, SnesBus, STARTS, UP, vanilla, word, byte } from './harness.mts';
+import { acting, ALCHEMY_RING, battery, boot, BOY, bytes, DOG, DOWN, joined, MASK, padsOf, picture, place, poke, pokeByte, powerOn, preset, ROOM, romOf, run, SECOND_RAM, SnesBus, STARTS, UP, vanilla, word, byte } from './harness.mts';
 
 const HORACES_CAVE = 0x2e, OUTSIDE = 0x4f, TITLE = 0x61, SCRIPT_BUSY = 0x7e1436, STORY = 0x7e2258, BOY_DEFENCE = 0x7e0a41, DOG_DEFENCE = 0x7e0a8b, RAM = 0x7e0000;
 const TWO_BOYS = { ...preset('boys'), own: ['ring', 'formulaLevels', 'ingredients', 'consumables', 'weapon', 'levels', 'armour', 'money'] };
@@ -29,7 +29,7 @@ const save = (player: number, down = 0, shot = '') => { // player 0: the one pla
     place(player < 2 ? DOG : BOY, 190, 190); place(player < 2 ? BOY : DOG, 136, 146); place(horace, 136, 120);
     run(20); run(10, ...padsOf(player || 1, UP)); run(3);
     place(horace, 136, 120); press(player, MASK.b);
-    assert.deepStrictEqual([word(SCRIPT_BUSY), player && word(CTX)], [1, 2 * player], `player ${player} talks to Horace`);
+    assert.deepStrictEqual([word(SCRIPT_BUSY), player && acting()], [1, 2 * player], `player ${player} talks to Horace`);
     for (const key of [MASK.b, MASK.b, MASK.y, MASK.y, MASK.b]) press(player, key);
     for (let i = 0; i < down; i++) press(player, DOWN, 30);
     const before = battery();

@@ -502,7 +502,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 
 | Where | What |
 |---|---|
-| `$7E:AE00–AE2F`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it; in the largest build `Two` ends right at `BODY_RAM`, `$AE30`: a new word of `Two` needs `Field` or other RAM); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
+| `$7E:AE00–AE4F` | The mode's contiguous `Two` struct (a part's fields only with it); names and meaning at the top of the `.asm` (`Two.ai1`, `$AE12`: player 1's character handed to the AI; the Boy's body sits at `BODY_RAM` `$B630–B639`) |
 | `$7E:AFC0–AFC5` | `SecondPage`: which stats page is open and what it moved (`SECOND_BOY_SCREENS`) |
 | `$7E:B800–B9FF` | `STATUS_CASTER`: who cast the Regrowth or Slow Burn a character has, a word at a sixteenth of its record's address (`OWN_FORMULA_LEVELS`) |
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |

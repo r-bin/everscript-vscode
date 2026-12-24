@@ -31,6 +31,9 @@ struct ArmorRecord $C40000
 endstruct
 SAVE_SLOT_BASES = $C4599A   ; by slot·2 (ACTIVE_SAVE_SLOT): the slot's address in SRAM, $331 bytes from its checksum word (sram_compute_checksum)
 BOY_UNARMED_COLORS = $8F9342 ; stamina_prime_and_weapon_slice_dispatch+$53: the Boy without a weapon takes his palette and loads it (to its rtl)
+CAMERA_SCROLL_RTL = $909FC8 ; rtl ending camera_viewport_overworld_scroll_and_clamp (right before camera_deadzone_window_filter)
+ANIM_ATTACK_0 = 6           ; byte offset of first attack animation inside Stats/WeaponRecord .anims
+BOY_AI_REACH = $0020        ; melee reach of the Boy's body when used in a Dog form
 
 ; ---- Sprite palettes -------------------------------------------------------------------------------
 ; The characters' palettes lie in bank $90: 16 colors of a word each, color 0 see-through (knowledge
@@ -75,20 +78,6 @@ macro weapon_owned(weapon)
     and.l WRAM,x
 endmacro
 
-; Two blocks of <size> bytes (even) in bank $7E change places; <loop> is the label it takes. DB=7E, A/X/Y 16 bits, all used.
-macro swap_words(a, b, size, loop)
-    ldx.w #<size>-2
-<loop>:
-    lda.w <a>,x
-    ldy.w <b>,x
-    sta.w <b>,x
-    tya
-    sta.w <a>,x
-    dex
-    dex
-    bpl <loop>
-endmacro
-
 ; X = a weapon's record (in WEAPON_RECORDS' bank): its look into the stats record <stats> (DB=7E), as boy_load_weapon writes
 ; the Boy's: the seven animations, the knockback and the dodge. The game has no routine for another record than the Boy's.
 macro weapon_look(stats)
@@ -125,12 +114,12 @@ CHAR_SCRIPTED = $0020       ; a script holds the character: Select will not swit
 CHAR_NO_CLIP = $0400        ; walks through walls
 CHAR_BIT12 = $1000          ; +$10 bit 12: its meaning is not known yet
 CHAR_HELD = CHAR_BIT0|CHAR_SCRIPTED ; not free to walk into a step-on box
+CHAR_NOT_FREE = CHAR_HELD|CHAR_BIT12 ; not free to open a ring menu or be handed to the AI
 
 ; ---- PARTY_UNAVAILABLE's bits (evermore-ram.asm): a scene left the character out, and the HUD drops its box -----------
 ; Ivor's kitchen holes into the Dog maze set the Boy's, the pyramid's split room $56 either (the compiler's FLAG.*_UNAVAILABLE).
 DOG_UNAVAILABLE = $0001
 BOY_UNAVAILABLE = $0002     ; the word's other bits are charms (knowledge CHARM_FLAGS), not ours
-CHAR_NOT_FREE = CHAR_HELD|CHAR_BIT12 ; not free to open a ring menu or be handed to the AI
 CHAR2_CHARGING = $0800      ; +$12: an attack is being charged
 PROTECT_ATLAS = $0008       ; +$14: the Atlas glitch's invincibility
 ATLAS_STAT = $EFFF          ; what the Atlas glitch leaves in the stats it overflows
@@ -150,7 +139,7 @@ NO_WAYPOINT = $FFFF         ; Character.waypoint: none (what waypoint_node_relea
 FREEZE_BOY = $0001          ; freeze_characters, unfreeze_characters: whom (bit 3 would be a child entity)
 FREEZE_DOG = $0002
 
-; ---- Rings, scripts, sounds ------------------------------------------------------------------------
+; ---- Rings, scripts --------------------------------------------------------------------------------
 RING_BOY = $0002            ; RING_REQUESTS: the Boy's ring menus
 RING_DOG = $0004            ; the Dog's
 BOTH_RINGS = RING_BOY|RING_DOG ; eor a ring with it: the other character's
@@ -512,7 +501,9 @@ SPRITE_FIGHT = $CC3AB3
 SPRITE_DEFENSIVE = $CC3A24
 SPRITE_AGGRESSIVE = $CC3A57
 FIGHT_X = $A7               ; where the game puts "FIGHT" on that screen
+AGGRESSIVE_X = $8F          ; "AGGRESSIVE" on the Action screen, left of where the shorter "FIGHT" starts
 BOY_MARKER = $CA0165        ; the Boy's marker on the Action screen (boy_load_weapon)
+MARKER_BOTTOM_Y = 144       ; the Boy's marker on the Action screen's lower row: 55 pixels under his place on the upper one
 BOY_FACE = $CC37AC          ; his face beside the HP (hud_portraits_init)
 DOG_PAGE_PICTURE = $AAAB    ; the Dog's stats page's loop starts with a picture: its block, and where it goes
 DOG_PAGE_PICTURE_AT = $000A
@@ -673,19 +664,19 @@ ROOM_JUNGLE = $5B           ; the jungle, Act 1's start
 ROOM_BLIMP_SHORE = $4F      ; Crustacia's east shore, outside Blimp's cave (a start: its west entrance)
 
 ; ---- WRAM the game never touches, which our patches use --------------------------------------------
-; Two players: OUR_RAM..BODY_RAM and BODY_RAM_END..OUR_RAM_END, and a word per script slot from OUR_SLOT_RAM
-; (its structs Two and Field); with two boys SECOND_BOY_RAM..SECOND_BOY_RAM_END (its struct Second),
-; then SECOND_PAGE_RAM, and STATUS_RAM. The Boy's body: BODY_RAM..BODY_RAM_END (its struct Body).
+; Two players: OUR_RAM..OUR_RAM_END (struct Two), and two words per script slot from OUR_SLOT_RAM;
+; with two boys SECOND_BOY_RAM..SECOND_BOY_RAM_END (struct Second), then SECOND_PAGE_RAM, and STATUS_RAM.
+; The Boy's body: BODY_RAM..BODY_RAM_END (struct Body), past OUR_SLOT_RAM_END.
 OUR_RAM = $AE00
 OUR_RAM_END = $AE50
-BODY_RAM = $AE30
-BODY_RAM_END = $AE3A
+BODY_RAM = $B630
+BODY_RAM_END = $B63A
 SECOND_BOY_RAM = $AE50      ; two boys: the second boy's own copies of what the game keeps once (struct Second)
 SECOND_BOY_RAM_END = $AFC0
 SECOND_PAGE_RAM = $AFC0     ; ... and what his stats page keeps while it is open (struct SecondPage)
 SECOND_PAGE_RAM_END = $B000
 OUR_SLOT_RAM = $B000
-OUR_SLOT_RAM_END = $B62C     ; past the word of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
+OUR_SLOT_RAM_END = $B62C     ; past the two words of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
 STATUS_RAM = $B800          ; ... and who cast the status a character has (STATUS_CASTER)
 STATUS_RAM_END = $BA00
 ; Battery RAM the game never touches (past SAVE_SLOTS_END, evermore-ram.asm), which our patches use.

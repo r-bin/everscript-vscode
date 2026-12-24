@@ -198,7 +198,7 @@ function entryLines(e: Uint8Array, names: ReadonlyMap<number, string>): string[]
         row(`dl ${l(0)}`, '+0: his picture on the behaviour menu page'),
         row(`dl ${l(3)}`, '+3: his face beside the HP (HUD portrait)'),
         row(`dw ${w(6)}`, '+6: his palette, in bank $90'),
-        row(`dw ${w(8)}`, '+8: attack reach: the AI attacks a target lined up within it'),
+        row(`dw ${w(8) === '$0020' ? 'BOY_AI_REACH' : w(8)}`, '+8: attack reach: the AI attacks a target lined up within it'),
         row(`dw ${words(10, 3)}`, '+$0A: animations: stand, walk, run'),
         row(`dw ${words(16, 2)}`, '+$10: animations: to the record +$48, knocked back'),
         row(`dw ${words(20, 2)}`, '+$14: animations: the four attacks'),

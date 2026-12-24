@@ -31,7 +31,7 @@ No test covers rooms, bosses or spells that nobody recorded.
   among them. Loading a save does not reset them either as far as we know, so a hack should set its values up itself after
   a load.
 - **Not reserved.** Two hacks that pick the same address break each other. Known users: FuSoYa's 2-player patch
-  (`$E6–$FF`), our door-walk test harness (`$25FA–25FF`), the Party tab's ROM (two players `$AE00–AE2F` (every part on), `$AE3A–AE4F`, `$B000–B62B`, two boys' own copies `$AE50–AF5B`; `$AFC0–AFC5`: the open stats page; `$B800–B9FF`: who cast a status; the Boy's body `$AE30–AE39`), Open Evermore grown sprite-block forward lookup tables (`$CE00–FFFD` when `sprite_blocks_16 > 4,854` or `sprite_blocks_8 > 6,265`), and the [door randomizer's plan](plans/door-randomizer.md),
+  (`$E6–$FF`), our door-walk test harness (`$25FA–25FF`), the Party tab's ROM (two players `$AE00–AE4F` contiguous (every part on), `$B000–B62B`, two boys' own copies `$AE50–AF5B`; `$AFC0–AFC5`: the open stats page; `$B800–B9FF`: who cast a status; the Boy's body `$B630–B639`), Open Evermore grown sprite-block forward lookup tables (`$CE00–FFFD` when `sprite_blocks_16 > 4,854` or `sprite_blocks_8 > 6,265`), and the [door randomizer's plan](plans/door-randomizer.md),
   which names the big range.
 
 ### How code reaches them
@@ -98,7 +98,7 @@ Tested in MesenCE with a patched ROM: a script wrote a word to `$7E:B000` (opcod
 | Debug log (script calls, damage rolls) as a ring buffer | big range | 16 bytes × 512 entries = 8 KB |
 | Anything that must survive power-off | save RAM, not here | about 4.9 KB behind the four slots are unused by vanilla |
 
-The multiplayer rows are built in another shape: the Party tab's two-player ROM uses `$AE00–AE2F`, `$AE3A–AE4F`, `$AE50–AF5B`, `$AFC0–AFC5`, `$B800–B9FF` (two boys) and `$B000–B62B`
+The multiplayer rows are built in another shape: the Party tab's two-player ROM uses `$AE00–AE4F`, `$AE50–AF5B`, `$AFC0–AFC5`, `$B630–B639` (Boy's body), `$B800–B9FF` (two boys) and `$B000–B62B`
 ([two-player-mode.md](2p/two-player-mode.md)). The rest is not built. A suggested split of the big range, so that hacks can be combined (a proposal, nothing enforces it):
 
 | Range | Size | For |
