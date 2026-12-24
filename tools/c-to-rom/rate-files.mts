@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { REPO, stripHeader, hex } from './emu.mts';
 import { calypsi } from './calypsi.mts';
 import { walk, cdlFor } from './disasm.mts';
-import { bindings, sourceFiles, OUT } from './build.mts';
+import { bindings, romFiles, OUT } from './build.mts';
 import { writeQuality } from './quality.mts';
 
 const require = createRequire(import.meta.url);
@@ -32,7 +32,7 @@ const romPath: string = require('../rom').baseRomOrExit('evermore', opt('rom'));
 const rom = stripHeader(new Uint8Array(readFileSync(romPath)));
 const cdl = cdlFor(rom);
 
-const files = sourceFiles();
+const files = romFiles();
 const allBindings = bindings(files);
 
 const targetBindings = filterName

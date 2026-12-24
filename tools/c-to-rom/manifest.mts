@@ -22,7 +22,7 @@ const hex6 = (v: number) => v.toString(16).toUpperCase().padStart(6, '0');
 const COND = new Set([0x10, 0x30, 0x50, 0x70, 0x90, 0xB0, 0xD0, 0xF0]);
 const PUSHES: Record<number, string> = { 0x48: 'PHA', 0xDA: 'PHX', 0x5A: 'PHY', 0x08: 'PHP', 0x8B: 'PHB', 0x0B: 'PHD', 0x4B: 'PHK', 0xF4: 'PEA', 0xD4: 'PEI', 0x62: 'PER' };
 /** Opcodes whose operand is DB-relative: absolute, absolute indexed and the (dp) indirect modes. */
-function dbRelative(op: number): boolean {
+export function dbRelative(op: number): boolean {
     const g = op & 0x03, mode = op & 0x1F;
     if ((g === 0x01 || g === 0x03) && op !== 0x89 && [0x0D, 0x19, 0x1D, 0x01, 0x11, 0x13].includes(mode)) return true;
     if ((op & 0x1F) === 0x12 && (op & 0x03) === 0x02) return true;                           // (dp)
@@ -39,7 +39,12 @@ function dbFixed(l: Line): number | null {
 /** A DB-relative operand whose address the bank can move into a system bank's I/O area ($2000-$7FFF): indexed and
  * indirect modes, or a fixed address inside that area that is no I/O register. A fixed address below $2000 or from
  * $8000 is WRAM or ROM in every bank soe_bus maps, so it needs no DB gate; a fixed I/O register is dbIo. */
-function dbRisky(l: Line): boolean {
+/** A fixed DB-relative operand that is memory with DB $7E alone: $2000-$7FFF, no I/O register. */
+export function dbUnmapped(l: Line): boolean {
+    const a = dbFixed(l);
+    return a !== null && a >= 0x2000 && a < 0x8000 && !isIo(a);
+}
+export function dbRisky(l: Line): boolean {
     const a = dbFixed(l);
     if (a === null) return !lowIndexed(l);
     return a >= 0x2000 && a < 0x8000 && !isIo(a);
@@ -60,7 +65,7 @@ function lowIndexed(l: Line): boolean {
 }
 /** A DB-relative operand that names an I/O register (`STA $2116`): I/O only while DB is a system bank ($00-$3F,
  * $80-$BF), WRAM with DB $7E. The C reaches it through soe_io_*, so the C runs only with DB in a system bank. */
-function dbIo(l: Line): boolean {
+export function dbIo(l: Line): boolean {
     const a = dbFixed(l);
     return a !== null && isIo(a);
 }
@@ -89,7 +94,7 @@ export function ownDb(lines: Line[], entry: number): number | null {
     return db;
 }
 const LONG = (op: number) => (op & 0x03) === 0x03 && ((op & 0x1F) === 0x0F || (op & 0x1F) === 0x1F);
-const isIo = (a: number) => (a >= 0x2100 && a < 0x2200) || (a >= 0x4200 && a < 0x4400);
+const isIo = (a: number) => (a >= 0x2100 && a < 0x2200) || a === 0x4016 || a === 0x4017 || (a >= 0x4200 && a < 0x4400);
 
 const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
 /** File offsets of the fixed soe_call_* targets in (comment-free) C: code the C runs as ROM. A computed target
@@ -141,6 +146,9 @@ export interface ManifestRow {
     entry: string; body: string; ret: 'RTL' | 'RTS';
     /** Entry widths as the CDL recorded them (null: the entry was never recorded). */
     m8: boolean | null; x8: boolean | null;
+    /** The code sets both widths itself before anything depends on them ([JML,] REP #$30 first: an interrupt handler): the C
+     * runs with any entry widths. */
+    any_mx: boolean;
     /** The asm (callees included) has a DB-relative operand that DB could move into I/O (dbRisky): the C runs only with
      * DB $7E/$7F. */
     wdb: boolean;
@@ -154,6 +162,10 @@ export interface ManifestRow {
      * runs only with DB in a system bank, where those operands are I/O (with DB $7E they are WRAM). It overrides wdb:
      * the C's other DB-relative accesses go through soe_bus, which stops the run loudly if one lands in $2000-$7FFF. */
     sdb: boolean;
+    /** A drafted C without a gate although its asm has operands that DB moves: it follows DB itself (ABS*, soe_db_*). */
+    any_db: boolean;
+    /** The body is tools/c-to-rom/draft.mts's. */
+    drafted: boolean;
     /** The C declares SOE_DB_GATE(name): its own check, at the entry, that a DB outside $7E/$7F is safe for it. */
     db_gate: boolean;
     insns: number;
@@ -171,6 +183,9 @@ export interface ManifestRow {
     indirect_jumps: number;
     /** Other bindings whose C this C calls directly (`<name>_bind(r)`): compiled with it, and their blockers are its own. */
     c_deps: string[];
+    /** The C uses the asm's stack past its own pushes (soe_pull*, soe_tcs, soe_own_return): it may return to its caller's
+     * caller, so no C calls it directly (soe_call_* does: the helper then follows its return). */
+    moves_stack: boolean;
     /** Why the recomp cannot bind it as it stands (empty: it can). */
     blockers: string[];
 }
@@ -185,20 +200,42 @@ function ramAddr(name: string): number {
     }
     return ramDefines.get(name) ?? NaN;
 }
-/** A backward branch or jump: the routine can loop. */
-function loops(lines: Line[]): boolean {
+/** Can the code run in a circle that passes no SOE_AT_LOOP mark (`heads`)? At such a mark the recomp checks the slice again, so
+ * a loop with one costs at most one pass between two checks. A jump back to code that does not come round again is no loop. */
+function loops(lines: Line[], heads: Set<number>): boolean {
+    const at = new Map(lines.map(l => [l.pc & 0xFFFF, l])), state = new Map<number, 1 | 2>();
+    const next = (l: Line): number[] => {
+        const op = l.bytes[0], pc = l.pc & 0xFFFF, abs = l.bytes[1] | l.bytes[2] << 8, on = (pc + l.bytes.length) & 0xFFFF;
+        const rel = (pc + 2 + ((l.bytes[1] << 24) >> 24)) & 0xFFFF;
+        if (COND.has(op)) return [rel, on];
+        if (op === 0x80) return [rel];
+        if (op === 0x82) return [(pc + 3 + abs) & 0xFFFF];
+        if (op === 0x4C) return [abs];
+        if (op === 0x7C) return (l.to ?? []).map(t => t & 0xFFFF);
+        const jump = /^RTS to \$..([0-9A-F]{4})$/.exec(l.text);
+        if (jump) return [parseInt(jump[1], 16)];
+        return [0x60, 0x6B, 0x40, 0x5C, 0x6C, 0xDC, 0xDB, 0x00, 0x02].includes(op) ? [] : [on];
+    };
     for (const l of lines) {
-        const op = l.bytes[0], pc = l.pc & 0xFFFF;
-        if ((COND.has(op) || op === 0x80) && ((l.pc + 2 + ((l.bytes[1] << 24) >> 24)) & 0xFFFF) <= pc) return true;
-        if (op === 0x82 && ((l.pc + 3 + (l.bytes[1] | l.bytes[2] << 8)) & 0xFFFF) <= pc) return true;
-        if (op === 0x4C && (l.bytes[1] | l.bytes[2] << 8) <= pc) return true;
+        const st: [number, number][] = [[l.pc & 0xFFFF, 0]];
+        while (st.length) {
+            const top = st[st.length - 1], me = at.get(top[0]);
+            if (top[1] === 0) { if (!me || state.get(top[0]) === 2 || heads.has(top[0])) { st.pop(); continue; } state.set(top[0], 1); }
+            const n = next(me!);
+            if (top[1] >= n.length) { state.set(top[0], 2); st.pop(); continue; }
+            const to = n[top[1]++];
+            if (state.get(to) === 1 && !heads.has(to)) return true;
+            if (!state.has(to)) st.push([to, 0]);
+        }
     }
     return false;
 }
+/** The loop heads the C marks with SOE_AT_LOOP: its own and those of the C it calls. */
+const loopMarks = (code: string): Set<number> => new Set([...code.matchAll(/SOE_AT_LOOP\(\s*0x([0-9A-Fa-f]+)/g)].map(m => parseInt(m[1], 16) & 0xFFFF));
 /** The routine and everything it calls with a fixed target (callees walked with the CDL's widths at their entry),
  * except the callees the C runs as ROM code through soe_call_*: those run on the clock and the recomp checks the
  * slice again after each (SecretOfEvermoreRecomp call_rom), so their time is not the C's. */
-function calleeClosure(rom: Uint8Array, cdl: Uint8Array, entry: number, m8: boolean, x8: boolean, asRom: Set<number>) {
+function calleeClosure(rom: Uint8Array, cdl: Uint8Array, entry: number, m8: boolean, x8: boolean, asRom: Set<number>, heads: Set<number>, marks: Set<number>) {
     const seen = new Set<number>();
     let insns = 0, loop = false, wdb = false, sdb = false, yWritten = false, ySpan = 0, yOnly = true;
     const risky: string[] = [];
@@ -209,9 +246,9 @@ function calleeClosure(rom: Uint8Array, cdl: Uint8Array, entry: number, m8: bool
         seen.add(pc);
         if (depth > 8) { loop = true; yWritten = true; return; } // deeper than the cost walk follows: no bound, nor a known Y
         const f = cdl[pc & 0x3FFFFF];
-        const lines = walk(rom, pc, cdl, f & 0x01 ? !!(f & 0x20) : pm, f & 0x01 ? !!(f & 0x10) : px, 2000, asRom);
+        const lines = walk(rom, pc, cdl, f & 0x01 ? !!(f & 0x20) : pm, f & 0x01 ? !!(f & 0x10) : px, 4000, asRom, false, marks);
         insns += lines.length;
-        if (loops(lines)) loop = true;
+        if (loops(lines, heads)) loop = true;
         // a callee that sets its own DB (math_vector_2d_angle_and_distance_calc: PHB; PHK; PLB) needs no gate on the caller
         const free = ownDbAbove || (depth > 0 && ownDb(lines, pc) !== null);
         for (const l of lines) {
@@ -224,7 +261,7 @@ function calleeClosure(rom: Uint8Array, cdl: Uint8Array, entry: number, m8: bool
             // Y changes: loads, transfers, steps, pulls, an 8-bit index (SEP with bit 4), XCE
             if ([0xA0, 0xA4, 0xAC, 0xB4, 0xBC, 0xA8, 0x9B, 0xC8, 0x88, 0x7A, 0xFB].includes(op) || (op === 0xE2 && (l.bytes[1] & 0x10))) yWritten = true;
             if (!free && dbRelative(op) && dbIo(l)) sdb = true;
-            if (op === 0xFC || op === 0x7C || op === 0x6C || op === 0xDC) { loop = true; yWritten = true; }   // through a table: no static closure
+            if (op === 0xFC || (op === 0x7C && !l.to?.length) || op === 0x6C || op === 0xDC) { loop = true; yWritten = true; }   // through a table: no static closure
             if (op === 0x5C) visit(l.bytes[3] << 16 | l.bytes[1] | l.bytes[2] << 8, l.m8, l.x8, depth + 1, free);   // JML: a tail
             if (op === 0x20) visit((l.pc & 0xFF0000) | l.bytes[1] | l.bytes[2] << 8, l.m8, l.x8, depth + 1, free);
             if (op === 0x22) visit(l.bytes[3] << 16 | l.bytes[1] | l.bytes[2] << 8, l.m8, l.x8, depth + 1, free);
@@ -237,17 +274,17 @@ function calleeClosure(rom: Uint8Array, cdl: Uint8Array, entry: number, m8: bool
 /** Every file offset the routine's code or the code it calls (JSR/JSL with a fixed target, 8 deep) runs, jumps, branches
  * or calls to. soe_call_* is walked to the asm's JSL/JSR to its target, its JMP/JML/BRA/BRL there or the target itself
  * (a tail: the ROM code finishes the routine; recomp soe_cost_call): a target outside this set would stop the walk. */
-function reachable(rom: Uint8Array, cdl: Uint8Array | null, entry: number, m8: boolean, x8: boolean): Set<number> {
+function reachable(rom: Uint8Array, cdl: Uint8Array | null, entry: number, m8: boolean, x8: boolean, marks: Set<number>): Set<number> {
     const out = new Set<number>(), seen = new Set<number>();
     const visit = (pc: number, pm: boolean, px: boolean, depth: number) => {
         if (seen.has(pc) || depth > 8) return;
         seen.add(pc);
         const f = cdl ? cdl[pc & 0x3FFFFF] : 0;
-        for (const l of walk(rom, pc, cdl, f & 0x01 ? !!(f & 0x20) : pm, f & 0x01 ? !!(f & 0x10) : px)) {
+        for (const l of walk(rom, pc, cdl, f & 0x01 ? !!(f & 0x20) : pm, f & 0x01 ? !!(f & 0x10) : px, 4000, new Set(), false, marks)) {
             const op = l.bytes[0], bank = l.pc & 0xFF0000, abs = l.bytes[1] | l.bytes[2] << 8;
             out.add(l.pc & 0x3FFFFF);
             if (op === 0x4C) out.add((bank | abs) & 0x3FFFFF);
-            if (op === 0x5C) out.add((l.bytes[3] << 16 | abs) & 0x3FFFFF);
+            if (op === 0x5C) { out.add((l.bytes[3] << 16 | abs) & 0x3FFFFF); visit(l.bytes[3] << 16 | abs, l.m8, l.x8, depth + 1); }
             if (op === 0x80) out.add((bank | ((l.pc + 2 + ((l.bytes[1] << 24) >> 24)) & 0xFFFF)) & 0x3FFFFF);
             if (op === 0x82) out.add((bank | ((l.pc + 3 + abs) & 0xFFFF)) & 0x3FFFFF);
             if (op === 0x20) { out.add((bank | abs) & 0x3FFFFF); visit(bank | abs, l.m8, l.x8, depth + 1); }
@@ -260,6 +297,10 @@ function reachable(rom: Uint8Array, cdl: Uint8Array | null, entry: number, m8: b
 
 /** Per row: the soe_call_* targets of its file and what its asm reaches (calls, jumps, its own code). */
 const reachedBy = new Map<ManifestRow, { asRom: Set<number>; reached: Set<number> }>();
+
+/** Is this binding's body the generator's: a file of its own, or a body replaced in a hand-written file. */
+const isDraft = (text: string, name: string): boolean => /^ \* Drafted from the asm by tools\/c-to-rom\/draft\.mts/m.test(text)
+    || new RegExp(`The body is a draft \\(tools/c-to-rom/draft\\.mts --replace\\)[^/]*\\*/\\s*SOE_BIND\\(\\s*${name}\\s*,`).test(text);
 
 function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr: number; ret: 'RTL' | 'RTS'; file: string },
     all: { name: string; file: string }[]): ManifestRow {
@@ -276,10 +317,10 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
     const m8 = recorded ? !!(flags & 0x20) : null, x8 = recorded ? !!(flags & 0x10) : null;
     const asRom = romCallTargets(code);
     // code the C hands to the ROM through soe_call_* is not the C's: the walk stops there (its branches need no marks)
-    const lines: Line[] = walk(rom, b.addr, cdl, !!m8, !!x8, 2000, asRom);
+    const lines: Line[] = walk(rom, b.addr, cdl, !!m8, !!x8, 4000, asRom, false, marks);
     // the C it calls hands its own soe_call_* targets to the ROM as well: their I/O and time are not this C's either
     const asRomAll = romCallTargets(withCalledC(b.file, all).join('\n'));
-    const closure = calleeClosure(rom, cdl, b.addr, !!m8, !!x8, asRomAll);
+    const closure = calleeClosure(rom, cdl, b.addr, !!m8, !!x8, asRomAll, loopMarks(withCalledC(b.file, all).join('\n')), marks);
     const calls = new Set<string>(), io = new Set<string>(), pushes: string[] = [], unmarked: string[] = [];
     let branches = 0, indirect = 0, wdb = false, sdb = false, loop = false;
     const unmapped = new Set<number>();   // fixed DB-relative operands in $2000-$7FFF that are no I/O register
@@ -311,26 +352,30 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
     if (closure.sdb) sdb = true;
     const first = lines.find(l => l.pc === b.addr);
     const body = first ? (b.addr & 0xFF0000) | ((b.addr + first.bytes.length) & 0xFFFF) : b.addr;
+    const stub = first?.bytes[0] === 0x5C ? first.bytes[3] << 16 | first.bytes[2] << 8 | first.bytes[1] : 0;   // a vector's JML: what it jumps to counts
+    const head = stub ? walk(rom, stub, cdl, !!m8, !!x8, 1).find(l => l.pc === stub) : first;
+    const any_mx = head?.bytes[0] === 0xC2 && (head.bytes[1] & 0x30) === 0x30;
     const count = (re: RegExp) => (code.match(re) || []).length;
     const row: ManifestRow = {
         name: b.name, file: b.file, source_sha1: createHash('sha1').update(text).digest('hex').slice(0, 16),
-        entry: hex6(b.addr), body: hex6(body), ret: b.ret, m8, x8, wdb, db_risky: closure.risky, y_ptr_span: asRomAll.size ? 0 : closure.ySpan, sdb,
-        db_gate: new RegExp(`\\bSOE_DB_GATE\\(\\s*${b.name}\\s*\\)`).test(text),
-        insns: lines.length, loop, bound: loop || closure.loop ? null : closure.insns * 80,
+        entry: hex6(b.addr), body: hex6(body), ret: b.ret, m8, x8, any_mx, wdb, db_risky: closure.risky, y_ptr_span: asRomAll.size ? 0 : closure.ySpan, sdb,
+        any_db: false, drafted: false, db_gate: new RegExp(`\\bSOE_DB_GATE\\(\\s*${b.name}\\s*\\)`).test(text),
+        insns: lines.length, loop, bound: closure.loop ? null : closure.insns * 80,
         closure_insns: closure.insns, closure_loop: closure.loop,
         branches, entry_marked: marks.has(b.addr & 0xFFFF), unmarked_targets: unmarked,
         calls: [...calls], c_calls_rom: count(/soe_call_(rtl|rts|rom)\(/g),
-        io: [...io], c_soe_io: (withCalledC(b.file, all).join('\n').match(/soe_io_(read|write)(8|16)\(|\bsoe_multiply\(/g) || []).length,   // a tail into bound C: its I/O is that C's c_raw_io: count(/\bIO(8|16)\(/g),
+        io: [...io], c_soe_io: (withCalledC(b.file, all).join('\n').match(/soe_(io|db)_(read|write)(8|16)\(|\bsoe_multiply\(/g) || []).length,   // a tail into bound C: its I/O is that C's c_raw_io: count(/\bIO(8|16)\(/g),
         pushes, c_soe_push: count(/SOE_PUSH\(/g), indirect_jumps: indirect,
+        moves_stack: withCalledC(b.file, all).some(c => /\bsoe_(tcs|txs|pull8|pull16|own_return)\(/.test(c)),
         c_deps: [...new Set([...code.matchAll(/\b(\w+)_bind\s*\(/g)].map(m => m[1]).filter(n => n !== b.name))], blockers: [],
     };
     // a C that still reaches those registers through ABS8/ABS16 is right only where they are WRAM: the old DB gate.
     // The I/O may be in a C it calls (sprite_tile_vram_dma_enqueue: cgram_palette_dma_enqueue_or_immediate's soe_io_*).
-    const ioInC = withCalledC(b.file, all).some(c => /soe_io_(read|write)(8|16)\(/.test(c));
+    const ioInC = withCalledC(b.file, all).some(c => /soe_(io|db)_(read|write)(8|16)\(/.test(c));
     if (row.sdb && !ioInC) { row.sdb = false; row.wdb = true; }
     // the only DB risks are fixed unmapped addresses the C reaches through soe_io_* (screen_shake_init_light_profile:
     // STZ $2417 under DB $90, a dead write): the C is right only where they are unmapped, so in a system bank
-    const ioAddrs = new Set([...code.matchAll(/soe_io_(?:read|write)(?:8|16)\(\s*(0x[0-9A-Fa-f]+|[A-Z_][A-Z0-9_]*)/g)]
+    const ioAddrs = new Set([...code.matchAll(/soe_(?:io_(?:read|write)(?:8|16)\(\s*|db_(?:read|write)(?:8|16)\(\s*r,\s*)(0x[0-9A-Fa-f]+|[A-Z_][A-Z0-9_]*)/g)]
         .map(m => m[1].startsWith('0x') ? parseInt(m[1], 16) : ramAddr(m[1])));
     const fixedOnly = closure.risky.every(t => { const m = /\$([0-9A-F]{4})$/.exec(t); return !!m && unmapped.has(parseInt(m[1], 16)); });
     if (row.wdb && unmapped.size && fixedOnly && [...unmapped].every(a => ioAddrs.has(a))) { row.wdb = false; row.sdb = true; }
@@ -341,11 +386,32 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
     const own = ownDb(lines, b.addr);
     const cFollowsDb = /\br->db\s*=[^=]/.test(code) || !/\bsoe_call_(rtl|rts|rom)\(|\bABSI?(8|16)\(/.test(code);
     if (own !== null && cFollowsDb && (own === 0x7E || own === 0x7F || !unmapped.size)) { row.wdb = false; row.sdb = false; }
+    // the C says so itself (draft.mts follows DB through every path): no operand of the routine sees the entry DB where it matters
+    const ownMark = new RegExp(`\\bSOE_OWN_DB\\(\\s*${b.name}\\b([^)]*)\\)`).exec(code);
+    if (ownMark) {
+        row.wdb = row.sdb = false; row.db_risky = [];
+        for (const m of ownMark[1].matchAll(/0x([0-9A-Fa-f]{6})/g)) {             // but for the callees named: they run under the entry DB
+            const at = parseInt(m[1], 16), f = cdl ? cdl[at & 0x3FFFFF] : 0;
+            const c = calleeClosure(rom, cdl!, at, !!(f & 0x20), !!(f & 0x10), asRomAll, new Set(), marks);
+            row.wdb ||= c.wdb; row.sdb ||= c.sdb; row.db_risky.push(...c.risky);
+        }
+        if (row.sdb) unmapped.clear();
+    }
+    // a drafted C reads every operand that follows DB through DB (ABS*, soe_bus; soe_db_* for a register), so it is the ROM's under any
+    // DB, as long as no index reaches I/O ($2000-$7FFF of a system bank: soe_bus stops the run there, as for the rows with sdb and
+    // lowIndexed). The wdb gate would keep the menus' C out for good (ring_options_loop: always DB $80). It stays where an operand
+    // is WRAM with DB $7E alone (SOE_WRAM_DB).
+    row.drafted = isDraft(text, b.name);
+    if (row.drafted) {
+        const needs = new RegExp(`\\bSOE_WRAM_DB\\(\\s*${b.name}\\s*\\)`).test(code);
+        row.any_db = !needs && (row.wdb || row.sdb);
+        row.wdb = needs; row.sdb = false; unmapped.clear();
+    }
     const bl = row.blockers;
     if (m8 === null) bl.push('entry never recorded in the CDL (widths unknown)');
     if (branches && marks.size === 0) bl.push(`${branches} branches and no SOE_AT marks`);
     else if (unmarked.length) bl.push('branch targets without a mark: ' + unmarked.join(' '));
-        const reached = reachable(rom, cdl, b.addr, !!m8, !!x8);
+        const reached = reachable(rom, cdl, b.addr, !!m8, !!x8, marks);
     reachedBy.set(row, { asRom, reached });   // checked per file in manifest(): the targets are read per file
     if (row.c_raw_io) bl.push('raw IO8/IO16 in the C (use soe_io_*)');
     // with DB in a system bank such an operand is no WRAM (open bus: wram_game_state_dma_zero_fill's STZ $2F28); the
@@ -354,7 +420,7 @@ function rowFor(rom: Uint8Array, cdl: Uint8Array | null, b: { name: string; addr
         if (!ioAddrs.has(a))
             bl.push(`$${a.toString(16).toUpperCase()} is unmapped while DB is a system bank (sdb): reach it through soe_io_*`);
     }
-    if (io.size && !row.c_soe_io) bl.push('I/O registers ' + [...io].join(' ') + ' not through soe_io_*');
+    if (io.size && !row.c_soe_io && !ownMark) bl.push('I/O registers ' + [...io].join(' ') + ' not through soe_io_*');
     return row;
 }
 
@@ -385,6 +451,21 @@ export function manifest(romPath?: string): ManifestRow[] {
             todo.push(...d.c_deps);
         }
         r.c_deps = [...seen];
+    }
+    // What a drafted C calls directly under the DB it was entered with (SOE_ENTRY_DB, SOE_OWN_DB name them) must take that DB too: a
+    // hand-written C may need $7E/$7F (wdb) or a system bank (sdb).
+    const byEntry = new Map(rows.map(r => [parseInt(r.entry, 16) & 0x3FFFFF, r]));
+    const under = new Map(rows.filter(r => r.drafted).map(r => {
+        const m = new RegExp(`\\bSOE_(?:ENTRY|OWN)_DB\\(\\s*${r.name}\\b([^)]*)\\)`).exec(readFileSync(join(REPO, 'reconstructed-c', r.file.replace(/^reconstructed-c\//, '')), 'utf8'));
+        const at = [...(m?.[1] ?? '').matchAll(/0x([0-9A-Fa-f]{6})/g)].map(x => byEntry.get(parseInt(x[1], 16) & 0x3FFFFF));
+        return [r, at.filter((d): d is ManifestRow => !!d && !d.db_gate && r.c_deps.includes(d.name))];
+    }));
+    for (let again = true; again;) {
+        again = false;
+        for (const [r, deps] of under) {
+            const wdb = r.wdb || deps.some(d => d.wdb), sdb = r.sdb || (!wdb && deps.some(d => d.sdb));
+            if (wdb !== r.wdb || sdb !== r.sdb) { r.wdb = wdb; r.sdb = sdb; r.any_db = false; again = true; }
+        }
     }
     return rows;
 }

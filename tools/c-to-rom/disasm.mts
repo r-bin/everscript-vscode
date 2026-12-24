@@ -18,7 +18,7 @@ const h = (v: number, n: number) => v.toString(16).toUpperCase().padStart(n, '0'
 /** HiROM: bus address to file offset (both the $C0+ and the $80+ upper-half forms). */
 export const fileOffset = (bus: number) => bus & 0x3FFFFF;
 
-export interface Line { pc: number; bytes: number[]; text: string; m8: boolean; x8: boolean; cdl: boolean | null }
+export interface Line { pc: number; bytes: number[]; text: string; m8: boolean; x8: boolean; cdl: boolean | null; to?: number[] }
 
 const CDL_CODE = 0x01, CDL_IDX8 = 0x10, CDL_ACC8 = 0x20;
 const CDL_DIR = join(homedir(), 'Library/Application Support/Code/User/globalStorage/rbin.everscript/cdl-library');
@@ -62,13 +62,28 @@ export function disassemble(rom: Uint8Array, pc: number, count: number, m8 = fal
     return out;
 }
 
+/** The entries of the table a `JMP (abs,x)` at `pc` reads that lead to recorded code: [X, target]. The words run up to the first
+ * handler behind the table; an entry the recordings never took is left out. */
+export function tableCases(rom: Uint8Array, cdl: Uint8Array, pc: number, table: number): [number, number][] {
+    const bank = pc & 0xFF0000, out: [number, number][] = [], code = (a: number) => { const f = fileOffset(bank | (a & 0xFFFF)); return f < cdl.length && (cdl[f] & CDL_CODE) !== 0; };
+    let end = 0x10000;
+    for (let k = 0; k < 256 && table + 2 * k < end; k++) {
+        if (code(table + 2 * k)) break;
+        const at = fileOffset(bank | (table + 2 * k)), w = rom[at] | rom[at + 1] << 8;
+        if (w > table && w < end) end = w;
+        if (code(w)) out.push([2 * k, bank | w]);
+    }
+    return out;
+}
+
 /** Every instruction reachable from `entry` inside its bank without following calls: branches and jumps with a
  * fixed target are followed, RTS/RTL/RTI and indirect jumps end a path; with `tables` and a CDL, `JMP ($table,x)` follows its
  * table's words while each points at recorded code (`$8F:9EC3`'s edge handlers; only build.mts's return check). Sorted by address. */
 /** `tails`: file offsets the walk does not enter (code a C runs as ROM through soe_call_*, reached by a tail jump or by
- * falling into it). BRK, COP and STP end a path: they halt this game's CPU. */
+ * falling into it). BRK, COP and STP end a path: they halt this game's CPU.
+ * `tables` as a set of low addresses (the marks of a C): the handlers with a mark are the C's own and are followed (Line.to). */
 export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 = false, x8 = false, max = 2000,
-    tails: Set<number> = new Set(), calls = false, tables = false): Line[] {
+    tails: Set<number> = new Set(), calls = false, tables: boolean | Set<number> = false): Line[] {
     const seen = new Map<number, Line>();
     const todo: [number, boolean, boolean][] = [[entry, m8, x8]];
     while (todo.length && seen.size < max) {
@@ -86,7 +101,10 @@ export function walk(rom: Uint8Array, entry: number, cdl: Uint8Array | null, m8 
             const branch = OPCODES[op].mode === 'rel8' || OPCODES[op].mode === 'rel16';
             if (branch && target) todo.push([parseInt(target[1], 16), pm, px]);
             if (op === 0x4C) todo.push([(pc & 0xFF0000) | (l.bytes[1] | l.bytes[2] << 8), pm, px]);   // JMP abs
-            if (op === 0x7C && cdl && tables) {                                                                  // JMP (abs,x)
+            if (op === 0x7C && cdl && tables instanceof Set) {
+                l.to = tableCases(rom, cdl, pc, l.bytes[1] | l.bytes[2] << 8).map(c => c[1]).filter(t => tables.has(t & 0xFFFF));
+                for (const to of l.to) todo.push([to, pm, px]);
+            } else if (op === 0x7C && cdl && tables) {                                                                  // JMP (abs,x)
                 const table = (pc & 0xFF0000) | (l.bytes[1] | l.bytes[2] << 8);
                 for (let i = 0; i < 64; i++) {
                     const at = fileOffset((table & 0xFF0000) | ((table + 2 * i) & 0xFFFF));

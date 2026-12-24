@@ -25,7 +25,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { REPO, boot, coreId, stripHeader, hex, WRAM_SIZE, REFERENCE_FRAMES, type Core } from './emu.mts';
-import { buildImage, bindings, sourceFiles, OUT, type Binding } from './build.mts';
+import { buildImage, bindings, romFiles, OUT, type Binding } from './build.mts';
 import { disassemble, walk, cdlFor } from './disasm.mts';
 
 const require = createRequire(import.meta.url);
@@ -343,7 +343,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const traceArg = opt('trace');
     const names = a.filter(x => !x.startsWith('--'));
     const rom = stripHeader(new Uint8Array(readFileSync(romPath)));
-    const list = bindings(sourceFiles()).filter(b => !names.length || names.includes(b.name));
+    const list = bindings(romFiles()).filter(b => !names.length || names.includes(b.name));
     const toCapture = list.filter(b => fresh || !existsSync(findCachePath(rom, b, samples, frames, movieOpt ?? undefined)));
     if (captureOnly) {
         // child: one batch (the core allows 64 exec breakpoints: the routines plus their pending returns)

@@ -9,7 +9,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { bindings, sourceFiles, OUT } from '../../tools/c-to-rom/build.mts';
+import { bindings, romFiles, OUT } from '../../tools/c-to-rom/build.mts';
 import { walk, cdlFor } from '../../tools/c-to-rom/disasm.mts';
 import { calypsi } from '../../tools/c-to-rom/calypsi.mts';
 import { REPO, stripHeader, hex } from '../../tools/c-to-rom/emu.mts';
@@ -37,7 +37,7 @@ async function runTests() {
 
     const rom = stripHeader(new Uint8Array(readFileSync(romPath!)));
     const cdl = cdlFor(rom);
-    const files = sourceFiles();
+    const files = romFiles();
     const list = bindings(files);
     const cc = await calypsi('cc65816');
 

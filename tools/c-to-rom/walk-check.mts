@@ -20,7 +20,7 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { stripHeader, hex, REFERENCE_FRAMES } from './emu.mts';
-import { buildImage, bindings, sourceFiles, OUT, type Binding } from './build.mts';
+import { buildImage, bindings, romFiles, OUT, type Binding } from './build.mts';
 import { run, loadSamples, findCachePath, fuzz, fuzzedWram, type Sample } from './g1.mts';
 
 const require = createRequire(import.meta.url);
@@ -186,7 +186,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const samples = Number(opt('samples') || 48), fuzzN = Number(opt('fuzz') ?? 16), explain = a.includes('--explain');
     const names = a.filter(x => !x.startsWith('--'));
     const rom = stripHeader(new Uint8Array(readFileSync(romPath)));
-    const all = bindings(sourceFiles());
+    const all = bindings(romFiles());
     const list = all.filter(b => !names.length || names.includes(b.name))
         .filter(b => /SOE_AT(_LOOP)?\(/.test(readFileSync(join(process.cwd(), b.file), 'utf8')));
     const built = await buildImage(rom, join(OUT, 'obj-marks'), { marks: true });
