@@ -190,12 +190,13 @@ Every cell ends as **pass** (with the test's name), **differs** (with what), or 
 
 Players 3 and 4, enemy HP scaling (progress items 18, 19, 21; the Bazooka for the second boy is built; the group camera is package H since 2026-12-22). They stay optional.
 
-## 7. Finished for the owner's second test (2026-12-24)
+## 7. Finishing for v0.612.0 (2026-12-24)
 
 The owner's order of 2026-12-23: finish the mode ("2 boys can play the game as if the game would have always be designed that way", "menus show
 content that matches to the type the selected player has"). We read the second as: a menu belongs to the character it was opened for,
-not to the pad that steers it ([two-player-mode.md](two-player-mode.md)). What was fixed, what was played and what nobody has played:
-[progress.md](progress.md), first section.
+not to the pad that steers it ([two-player-mode.md](two-player-mode.md)).
+
+Release notes & test coverage live in [progress.md](progress.md).
 
 For whoever goes on:
 
@@ -207,4 +208,4 @@ For whoever goes on:
   counter before the buyer.
 - One Y on the stats page closes page and menu; a second one opens the menu again.
 
-Left out on purpose: item 25 (two-boys saves of v0.603-v0.606), code in the patch for a few development versions only.
+For the owner: should `$68`'s stairs tell a second boy to stay, as they tell the Dog? Until then they do. Left out on purpose: item 25 (two-boys saves of v0.603-v0.606).
