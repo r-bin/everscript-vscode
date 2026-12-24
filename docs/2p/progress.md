@@ -31,6 +31,27 @@ Still not played, by hand or by a test:
   - `out/asar/two-players` (Vanilla): **Score 14/14** (R1 2, R2 2, R3 2, R4 2, R5 2, R6 2, R7 2), **Values 10/10** (V1–V10 all 1), **Verdict: done**.
   - `out/asar/two-boys` (Two Boys): **Score 13/14** (R1 2, R2 2, R3 2, R4 1, R5 2, R6 2, R7 2), **Values 10/10** (V1–V10 all 1), **Verdict: done**.
 
+### Progress rating (2026-12-24, v0.612.0)
+
+| Area | Score | Status |
+|---|---|---|
+| Core features & Two Boys | **9.5 / 10** | `plan.md` packages A–H shipped; 22/22 feature items in sections 1–5 ticked `[x]` plus optional item 17 (Bazooka) = 23 total `[x]`. Boy+Dog, Creature Dog, Two Boys (own ring, bag, weapon, Bazooka, weapon/formula levels, armour, money, statuses, SRAM saving, HUD/screens, menus-by-character, group camera, Party tab UX) are all in. |
+| Patch & Asar export quality | **10 / 10** | Round-6 independent `asar-reviewer` `Verdict: done` on both exports (Vanilla 14/14 R, 10/10 V, 1,909 lines; Two Boys 13/14 R, 10/10 V, 4,847 lines); byte-exact, 9,769/9,769 combinations, 6/6 Vanilla switch-off tests. |
+| Automated test coverage | **8.5 / 10** | 47/47 `tests/debugger/party/` + 46/46 unit/Asar/party-rom + 9/9 DOM tests pass. Remaining gaps: 4 unplayed boss endings (Verminator, Mungola, Carltron stall/unhittable in headless vanilla; Thraxx by hand only), Windwalker landing, `$5E` camera pan, live-emulator armour sale (interpreter only), Dog collar ring beside a creature, Act 3 short one-character scenes, and desert spin. |
+| Human playtesting & feel sign-off | **Pending** | Items 4 (trouble spots by hand), 5–6 (continuous full-playthrough guard pattern & script peak), 6a (Act 3 short scenes), and 6b (`plan.md` §5 full matrix) await the owner's playthrough of `v0.612.0`. |
+| Optional / deferred | — | Item 25 (`v0.603`–`v0.606` legacy two-boys SRAM migration), open owner question on `$68`'s stairs telling a second boy to stay, and out-of-plan items 18/19/21 (3–4 players, 5-palette room audit). |
+
+**Overall:** **9.5 / 10** engineering & patch quality, **8.5 / 10** end-to-end "finished game" readiness — ready for the owner's playthrough.
+
+### Learnings (v0.612.0)
+
+- **Packed 3-byte WRAM fields (`Second.money`):** single-byte increments need 8-bit `sep #$20`/`rep #$20`; a 16-bit `inc.w` corrupts the adjacent currency.
+- **Hook register and flag contracts:** `pla` preserves Carry, so keep `cmp.w` before `pla` rather than clobbering `A`; `second_boy_poses`'s loop must preserve `A`; `unfreeze_asker` must save and restore `ENTITY`; `worn_by_other` and `alchemy_put` must guard on `dog_looks_like_boy`.
+- **Bazooka shell animations:** shells 0, 1, and 2 share `anims+0`, `anims+6`, and `range` (only `anims+8..+12` differ), so partial animation-copy caching skips copying on shell switches.
+- **Split-table swapping:** swapping `PURSE_THINGS` on `slot_runs` and `MENU_THINGS` only for `script_alchemist`/`script_shop`/`script_stock` cut the skeleton boat ride from 3,730 to 2,772–2,844 frames with no lost correctness (checked against all 64,839 decoded script instructions).
+- **Emulator test realism:** sample `acting()` (9 frames) instead of single-frame `word(CTX)` (`tests/debugger/party/own-save.test.mts`); test single-tick script holds (`$55`'s find at `$95:87CB`) across two adjacent frame shifts (`0` and `1`); verify negative controls (e.g. NOP'ing `stz.w Two.talker`) because interpreter-only tests can miss real `snes9x2005` latch state.
+- **Independent `asar-reviewer` loops (6 rounds):** caught both real runtime bugs (8-bit money carry, `second_boy_poses` `A` clobber, `unfreeze_asker` `ENTITY` clobber, `script_control` inversion, `level_charge` missing Bazooka check, `ring_game_partner` Carry/A bug) and export structure issues (`BODY_RAM` split, `PARTNER`↔`OWN_RINGS` coupling, `!OWN_THINGS` cascade, symbolic `choiceConstants`).
+
 Scan of all decoded scripts (`out/2p/scan.cjs`, needs the ROM): 459 places ask who is active, 159 name the Boy or the Dog directly on the
 Boy's side. Most are step-on and enter scripts, where *active* is player 1's, or scenes that give each of the two a place (inns,
 `$0A`, `$0C`, `$48`, `$7D`: the second boy takes the Dog's place there). Left as they are: the two finds of a weapon (`$99:8867` in `$14`,
@@ -60,8 +81,7 @@ For the owner: should `$68`'s stairs tell a second boy to stay, as they tell the
 
 Known limit: item 25.
 
-Left over from the export's review (readability, nothing a player sees): names for the resume points, one macro for the Dog's Boy-like
-form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `OWN_SCRIPTS`), four constants to `evermore.asm`.
+Left over from the Round-6 export review (non-blocking readability/cleanup notes): see [asar-export.md](../todo/asar-export.md).
 
 ## Proven
 

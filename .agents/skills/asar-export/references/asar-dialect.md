@@ -23,6 +23,8 @@ Part of the `asar-export` skill.
   (two players ask the step-on search where a character stands through a hook at $8F:AD10, no copy of it). The patch's own variables are parameters;
   everything it reads must be in the includes (a macro that reads a patch constant fails R5).
 - A shift that multiplies names its size (`asl a ; ·ROW_HEIGHT`) and asserts it (`assert ROW_HEIGHT == 16`).
+- Symbolic constants used in top-level Settings (via `choiceConstants`, e.g. `PARTNER_NONE`/`PARTNER_WHO_PRESSED`/`PARTNER_STEERS`) must be emitted above Settings and outside the feature `namespace`, and deduplicated from `outsideNames`.
+- Use `FOURTH_MB` (not bare `$F00000`) in non-growing ROM asserts.
 
 ## WRAM by name: structs
 

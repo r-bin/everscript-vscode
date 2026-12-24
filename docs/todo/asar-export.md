@@ -160,3 +160,18 @@ evermore.asm, the session start's and the limits' words, `block_offset`'s commen
 - `slot_sum` as a `%save_slot_checksum()` macro in evermore.asm; the two byte loops as `mvn`.
 - The first Dog form's label `asset_8f936d_dog_form_4` sits under a "form 10" comment, one of them is wrong (the six rows are
   `%dog_form_boy()` since the independent review).
+
+v0.612.0 (2026-12-24): Round-6 independent `asar-reviewer` sign-off — **`Verdict: done` on both exports**:
+- `out/asar/two-players` (Vanilla): **14/14 R**, **10/10 V** (1,909 lines, ratio `0.308`, `diffs: 0`).
+- `out/asar/two-boys` (Two Boys): **13/14 R**, **10/10 V** (4,847 lines, ratio `0.346`, `diffs: 0`; `!OWN_THINGS=0` alone exits 0).
+
+Resolved in v0.612.0 from earlier open lists: `PATCH_NAMES` aliases (`conditional_setup_hook` → `ring_menu_open`,
+`shopkeeper_dialogue_window_init` → `ring_menu_run`, `asset_8f936d_dog_form_4` → `dog_form_toaster`, and four more),
+`choiceConstants` emitting `PARTNER_*` symbols above Settings, `FOURTH_MB` in the non-growing assert, contiguous
+`struct Two` (`$AE00–$AE4F`) with `BODY_RAM` moved to `$B630–$B639`, `!OWN_THINGS = 0` master cascade, `%script_range`,
+`swap_words` in `snes.asm`, and `PARTNER` decoupled from `RINGS` (`OWN_RINGS`).
+
+Open, non-blocking Round-6 minor leftovers:
+- `two-players`: `partner_ring` (`Two.ctx - PLAYER_1` without a `beq partner_ring_free` zero guard on `Two.ctx == 0`),
+  `step_into` leaving `ENTITY` clobbered, `!PARTNER_RING_*` range assert, `ai_buttons` macro suggestion.
+- `two-boys`: unify `$8F:8643` base symbol name, `LED_BY_SCENE` helper suggestion, inline `; $BB:XXXX` comments on 6 `+$N` resumes.

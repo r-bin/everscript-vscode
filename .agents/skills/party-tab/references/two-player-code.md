@@ -20,10 +20,15 @@ Part of the `party-tab` skill.
 - Never define a macro inside an `if !NAME` block: the export with that switch at 0 stops at the first use (`Emacro_param_outside_macro`). Shared macros go into evermore.asm (`%call_keeping_regs`). Our build never turns a kept part off, so check by hand: set each `!NAME = 1` of the export to 0 and run Asar.
 - A struct field's `skip` takes a number: Asar refuses a name there (`.ring: skip ALCHEMY_RING_SLOTS`), our assembler does not, so only the export review finds it. Write the number and `assert` it against the name.
 - An axis of `$BF`/`$C1` (the camera's goal) is what the game's filter `$90:9FC9` moves; call it as `camera_keep` does (it ends with `rts` in bank $90), never copy it. The game caps the camera's speed itself (`$242F`).
-- Two boys' own things (`Second`, `second_put`): a row in `second_rows` for each thing, swapped only when the owner changes, decided per script turn (`slot_turn`) and per ring
-  (`ring_open`). A menu a script opens (shop $8A, alchemist $63) runs inside its turn and needs no hook; a shop's ring even enters
+- Two boys' own things (`Second`, `second_put`): a row in `second_rows` for each thing, swapped only when the owner changes. `slot_runs` swaps `PURSE_THINGS`; `script_alchemist`/`script_shop`/`script_stock` swap `MENU_THINGS` (`slot_done` restores the first boy's); `ring_open` swaps for open rings. A menu a script opens (shop $8A, alchemist $63) runs inside its turn and needs no extra ring hook; a shop's ring even enters
   past `ring_open` ($8E:A0DE). The save ($8C:E3CB, `save_first`) must always see the first boy's. Find whether a menu runs inside the
   turn before adding a hook for it.
+- Packed 3-byte `Second.money` fields: wrap single-byte increments in `sep #$20`/`rep #$20` (`inc.w` corrupts the next currency).
+- Preserve registers/flags in hooks: `pla` preserves Carry (keep `cmp.w` before `pla`, never `pla` first and clobber `A`); `second_boy_poses` loop preserves `A`; `unfreeze_asker` saves/restores `ENTITY`.
+- Do not partially cache `second_boy_arms` copies by `anims+0`: Bazooka shells 0/1/2 share `anims+0`, `anims+6`, and `range` (only `anims+8..+12` differ).
+- `BODY_RAM` sits outside `OUR_RAM` (`$B630–$B639`) so `struct Two` stays contiguous at `$AE00–$AE4F`.
+- `selectBlocks` has no parens or `&&`; master-switch cascades (`!OWN_THINGS = 0` → child `OWN_*`/`KILLER_PAID`) live in `needsOf()` with redundant assert filtering.
+- Emulator test traps: use `acting()` (9-frame sample) rather than single-frame `word(CTX)`; test single-tick script holds (`$55`'s find) across two adjacent frame shifts (`0` and `1`); confirm a negative control fails on real snes9x2005 latch state (e.g. `step_both`/`Two.talker`).
 - The empty ROM ends at `EMPTY_ROM.end` (`model/patch.ts`): two players first, the Boy's bodies after them; new memory goes into `TWO_PLAYERS_RAM`, the `.asm` header and
   [unused-wram.md](../../../../docs/unused-wram.md). Two boys with every *Own* toggle no longer fit: `buildPartyRom` then puts the two-player code into the 4th MB (`withFourthMb`, `$F0:0000`).
   It runs from any bank only while it reads its own tables with `lda.l` and never sets DB to its own bank: keep it so.
