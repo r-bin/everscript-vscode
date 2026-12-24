@@ -5,5 +5,5 @@ import { playBosses } from './bosses-bench.mts';
 playBosses([
     { name: 'Magmar', act: 1, room: 0x3f, from: [24, 54] },
     { name: 'Rimsala', act: 2, room: 0x58, from: [33, 58], free: [264, 420], won: [0x22d8, 0x40] },
-    { name: 'Aquagoth', act: 2, room: 0x6d, from: [27, 70] },
+    { name: 'Aquagoth', act: 2, room: 0x6d, from: [27, 70], ends: 0x6c },
 ]);

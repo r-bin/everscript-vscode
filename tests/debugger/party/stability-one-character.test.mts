@@ -12,6 +12,8 @@ const held = (who: number): boolean => (word(who + 0x10) & HELD) !== 0;
 const moved = (who: number, f: () => void): boolean => { const [x, y] = spot(who); f(); const [x2, y2] = spot(who); return Math.abs(x2 - x) + Math.abs(y2 - y) > 8; };
 /** Waits where enemies walk about: they hurt nobody meanwhile (invisible to them, flag bit 1), so no one is knocked away or dies. */
 const wait = (frames: number): void => { for (let i = 0; i < frames; i += 2) { for (const who of [BOY, DOG]) { poke(who + 0x10, word(who + 0x10) | 2); poke(who + 0x2a, 30); } run(2); } };
+/** Puts everybody but the two far away: an enemy that walks about may stand in the way to a door. */
+const clearTheWay = (): void => { for (let e = word(0x3ddf), n = 0; e && e < 0x5d00 && n < 40; e = word(e + 0x5e), n++) if (e !== BOY && e !== DOG) place(e, 300, 300); };
 /** Presses B on both pads until `done`. */
 const talkUntil = (done: () => boolean, what: string, times = 200): void => { for (let i = 0; i < times; i++) { if (done()) return; run(5, MASK.b, MASK.b); run(45); } assert.fail(what); };
 
@@ -110,12 +112,12 @@ for (const [name, rom, two] of roms) {
     assert.deepStrictEqual([held(BOY), held(DOG), word(LEADER), word(P2), word(AI1)], [true, false, DOG, DOG, 0], `${name}: player 2's Select: the Dog's turn, nobody goes to the AI`);
     assert.ok(!moved(BOY, () => run(30, LEFT)) && moved(DOG, () => run(30, 0, LEFT)), `${name}: now only the Dog walks`);
     // Player 2's goes in: its own floor changes, not the Boy's.
-    place(BOY, 800, 672); place(DOG, 752, 672); wait(30);
+    place(BOY, 800, 672); place(DOG, 752, 672); wait(30); clearTheWay();
     run(60, 0, UP); wait(300);
     assert.deepStrictEqual([word(ROOM), out(), floor(BOY), floor(DOG)], [PYRAMID_TOP, BOY_OUT, 0, 2], `${name}: the one who walked into the door went up`);
     run(6, MASK.select); wait(300);
     assert.deepStrictEqual([word(ROOM), out()], [PYRAMID, DOG_OUT], `${name}: player 1's Select brings the Boy's floor`);
-    place(BOY, 752, 672); wait(30); run(60, UP); wait(300);
+    place(BOY, 752, 672); wait(30); clearTheWay(); run(60, UP); wait(300);
     assert.deepStrictEqual([word(ROOM), out(), floor(BOY), floor(DOG)], [PYRAMID_TOP, NONE_OUT, 2, 2], `${name}: he follows`);
     picture(`pyramid-both-${name}`);
     console.log(`  ✓ ${name}: the pyramid's floors`);

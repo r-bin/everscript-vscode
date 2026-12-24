@@ -31,6 +31,17 @@ Still not played, by hand or by a test:
   - `out/asar/two-players` (Vanilla): **Score 14/14** (R1 2, R2 2, R3 2, R4 2, R5 2, R6 2, R7 2), **Values 10/10** (V1–V10 all 1), **Verdict: done**.
   - `out/asar/two-boys` (Two Boys): **Score 13/14** (R1 2, R2 2, R3 2, R4 1, R5 2, R6 2, R7 2), **Values 10/10** (V1–V10 all 1), **Verdict: done**.
 
+**Checked again 2026-12-25, from the committed state:** three of the 47 party tests failed, each time (`play-bosses`, `play-bosses-more`,
+`stability-one-character`); the 47/47 above was put together from several runs. None was the mode's fault, and v0.612.0's code is unchanged:
+
+- *Megataur, two boys*: his first blow (frame 36) killed the test kit's Boy (30 HP) before the test protected him; the game over looked like a
+  fight that never ends. Protected from the first frame, he ends as in vanilla whoever strikes.
+- *The pyramid's door, two boys*: an enemy stood in the way. The test moves them aside now.
+- *Aquagoth*: struck down on a bad frame, his end never plays and nobody can walk. That is the game's own: vanilla 3 of 14 moments, Boy + Dog
+  3 of 14, two boys 2 of 14 (his HP set to 1 by the test). The test tries another moment; the levels he gives differ in vanilla too (1 to 4).
+
+After that 47/47, with a new check: a shop still deals in the second boy's things when his player presses Select the frame after B (`own-money`).
+
 ### Progress rating (2026-12-24, v0.612.0)
 
 | Area | Score | Status |

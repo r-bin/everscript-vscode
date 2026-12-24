@@ -1,6 +1,6 @@
 // Emulator, Party tab: two boys, each his own purse, played: who gets a kill's money, struck down or by a formula; and a shop.
 import assert from 'node:assert';
-import { ALCHEMY_RING, boot, BOY, byte, DOG, joined, MASK, padsOf, place, poke, pokeByte, preset, run, SECOND_BAG, SECOND_RAM, SECOND_RING, STARTS, UP, word, x, y } from './harness.mts';
+import { ALCHEMY_RING, boot, BOY, byte, DOG, joined, MASK, P2, padsOf, place, poke, pokeByte, preset, run, SECOND_BAG, SECOND_RAM, SECOND_RING, STARTS, UP, word, x, y } from './harness.mts';
 
 const FIRST = 0x7e0ac6, HIS = 0x7e0000 + SECOND_RAM.money, INGREDIENTS = 0x7e22ff, RING_PTR = 0x7e0095, ALCHEMY = 0x07ec, FLASH = 2 * 15;
 const ENEMIES = Array.from({ length: 16 }, (_, i) => 0x3de5 + 0x8e * i);
@@ -77,5 +77,17 @@ console.log("  ✓ two boys: a kill's money to both");
     };
     assert.deepStrictEqual(shop(PRICE + 10), [1000, 10, 0, 5], 'five Limestone from his purse into his bag');
     assert.deepStrictEqual(shop(PRICE - 1), [1000, PRICE - 1, 0, 0], 'one talon short: nothing sold, though the first boy could pay');
-    console.log("  ✓ two boys: a shop takes player 2's money and fills his bag");
+    // Select the frame after B: his player is out and pad 1 answers, but the talk he began still deals in his things.
+    poke(FIRST, 1000); poke(HIS, PRICE + 10);
+    const his = byte(SECOND_BAG + LIMESTONE), firsts = byte(INGREDIENTS + LIMESTONE), one = (pad: number, wait: number) => { run(5, pad); run(wait); };
+    place(BOY, 190, 190); place(DOG, 136, 146); run(20); run(10, 0, UP); run(3);
+    run(1, 0, MASK.b); run(1, 0, MASK.select); run(60);
+    assert.strictEqual(word(P2), 0, 'the AI has the second boy');
+    for (let i = 0; i < 12 && word(RING_PTR) !== SHOP; i++) one(i < 6 ? MASK.b : i === 6 ? MASK.y : MASK.b, 150);
+    assert.strictEqual(word(RING_PTR), SHOP, 'the shop ring, on pad 1');
+    const shown = word(FIRST);
+    one(MASK.b, 100); one(MASK.b, 100);
+    for (let i = 0; i < 12 && word(SCRIPT_BUSY); i++) one(MASK.y, 120);
+    assert.deepStrictEqual([shown, word(FIRST), word(HIS), byte(INGREDIENTS + LIMESTONE) - firsts, byte(SECOND_BAG + LIMESTONE) - his], [PRICE + 10, 1000, 10, 0, 5], 'the shop shows and takes his money, and fills his bag');
+    console.log("  ✓ two boys: a shop takes player 2's money and fills his bag, also when he goes to the AI right after B");
 }

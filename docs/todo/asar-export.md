@@ -172,6 +172,17 @@ Resolved in v0.612.0 from earlier open lists: `PATCH_NAMES` aliases (`conditiona
 `swap_words` in `snes.asm`, and `PARTNER` decoupled from `RINGS` (`OWN_RINGS`).
 
 Open, non-blocking Round-6 minor leftovers:
-- `two-players`: `partner_ring` (`Two.ctx - PLAYER_1` without a `beq partner_ring_free` zero guard on `Two.ctx == 0`),
-  `step_into` leaving `ENTITY` clobbered, `!PARTNER_RING_*` range assert, `ai_buttons` macro suggestion.
+- `two-players`: `!PARTNER_RING_*` range assert, `ai_buttons` macro suggestion.
 - `two-boys`: unify `$8F:8643` base symbol name, `LED_BY_SCENE` helper suggestion, inline `; $BB:XXXX` comments on 6 `+$N` resumes.
+
+Read again 2026-12-25 (both exports rebuild exact), most useful first; nothing changed yet:
+- **Bug, harmless by luck:** `partner_ring` with nobody acting (`Two.ctx` = 0) reads the word before `PARTNER_RING` (index -2: `$82:9BDA` in the
+  Vanilla export, `$F0:FFFE` with two boys; run on the interpreter). Both hold a value that means "who pressed steers", so X works; at another
+  `!TWO_PLAYERS_AT` it may not. New in v0.612.0 (`actor_index` answered it before). Fix: `lda Two.ctx : beq partner_ring_free` before the `phx`.
+- **Untrue comment:** the header says `ENTITY` is always put back; `step_into` leaves it on the character. The game's own test does the same
+  (`sty $4C` at `$8F:B085`), so only the comment is wrong.
+- `ONE_AT_A_TIME`: a two-line `partner_acts` that never waits, for the switch at 0 (as before v0.612.0), saves the nested `if` blocks in
+  `check_trigger`, `talk` and `step_into`.
+- `step_plays` still copies the game's leader test (about 50 lines, the largest piece left that R2 dislikes).
+- Two boys: hook the save slot writer itself (see v0.603.0 above): about 20 lines and the 1-in-65,536 miss less.
+- 221 lines of the two-boys export are longer than 120 characters (65 in Vanilla's), nearly all comments behind code or settings.
