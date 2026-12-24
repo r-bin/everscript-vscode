@@ -207,12 +207,22 @@ replay; the scripted flight's moving leg (`$80:C308`, `$80:DB36`, `$80:DB8D`) ha
 Seven knowledge entries said something else than the code does and are corrected: `$80:C308`, `$80:C35E`, `$80:D113` (its end),
 `$80:DB36`, `$80:DBB3`, `$80:DEC4`, `$90:8C75`. The names stay.
 
+## Everything recorded is in C (2026-12-24, branch `c-bindings`)
+
+1,144 bindings in the manifest, none with a blocker, all bound in the recomp: 1,128 generic rows and 16 bound by hand. With the pieces inside them
+that is every one of the 1,448 recorded routines (the first five instructions of `reset_handler` excepted). How, and what it costs in
+readability: [../recomp/c-strategy.md](../recomp/c-strategy.md) §2.
+
+- **Generated.** 707 files by `draft.mts`, and 121 bodies in 105 files that were written by hand before. None of them went through G1, walk-check or
+  the ratings: the C of a draft follows the asm's stack, which the ROM image has not. The recomp's `bind-check.mts` is their proof.
+- **`any_db`, `any_mx`** (manifest): a draft follows DB in every operand and needs no gate; a routine that begins with `REP #$30` takes any
+  widths. Before, 49 rows were bound and never ran, because the menus call them with DB `$80`.
+- **`Drafter.HOOKED`** (`draft.mts`): seven entries where a mod of the recomp decides (sleep, aggro and spawn of the widescreen mode, the
+  field tick, the run step). C calls them through the recomp, never directly, or the mod would not be asked.
+- **`drafted`** (manifest): the recomp and `rate-files.mts` can tell the two kinds apart.
+
 ## Next
 
-The 302 rows are the start; the way to all 1,448 recorded routines: [../recomp/c-strategy.md](../recomp/c-strategy.md)
-(census: `node tools/c-to-rom/census.mts`). What is left of this tracker:
-
-1. The 75 rows that hand over at a call: they run in C up to their first ROM call. Finishing in C needs the callee
-   to run past a DRAM refresh stop, which only the frame driver may decide.
-2. A replay that reaches the 3 never-entered rows (`sub_90D342`, `sub_8E9B16`, `anim_select_attack_tier3`).
+1. Make drafts readable, one at a time (`docs/reverse-engineering/c-to-rom.md` §10a); each proven again by `bind-check.mts`.
+2. A replay that reaches what only the check has run (`<recomp>/docs/progress-internal.md`, "Every recorded routine in C").
 3. `bindings-proof.mts mutate` on 01 and 02 for every row that runs.
