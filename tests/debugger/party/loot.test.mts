@@ -1,6 +1,6 @@
 // Emulator, Party tab: who loots a gourd by the rule, Select during a loot, and whose a script is that B started.
 import assert from 'node:assert';
-import { BOY, byte, DOG, MASK, P2, padsOf, place, poke, preset, run, seen, start, toGourd, TWO_PLAYERS_RAM, UP, withRuleSet, word } from './harness.mts';
+import { AI1, BOY, byte, DOG, LEFT, MASK, P2, padsOf, place, poke, pokeByte, preset, run, SECOND_BAG, seen, spot, start, toggle, toGourd, TWO_PLAYERS_RAM, UP, withRuleSet, word } from './harness.mts';
 
 // A gourd north of (392, 215) in the Act 1 room; what it gives are ingredients ($22FF, a byte each).
 const bag = () => { let n = 0; for (let a = 0x7e22ff; a < 0x7e231d; a++) n += byte(a); return n; };
@@ -40,6 +40,39 @@ const handOver = (on: boolean) => {
 assert.deepStrictEqual(handOver(true), [0, 1], 'Select right after B: the Dog loots, as in the game: nothing in the bag, the item staged');
 assert.deepStrictEqual(handOver(false), [1, 1], 'the option off: the Boy who opened it loots');
 console.log('  ✓ two players: Select during a loot hands it to the other character');
+
+// Select right after B, and again (his character back) while the loot script sleeps: whoever opened it is the one held and let go,
+// so afterwards both walk; and with own bags the second boy's gourd pays the second boy.
+const SCRIPTED = 0x20, FLAGS = 0x10;
+const twice = (id: string, player: number, again: number) => {
+    const s = { ...preset(id), ...(id === 'boys' ? { own: ['ingredients', 'consumables'] } : {}) };
+    s.rules.loot = 'everyone';
+    start(s, 1);
+    const opener = player === 1 ? BOY : DOG, other = player === 1 ? DOG : BOY;
+    place(BOY, 392, 215); place(DOG, 340, 215); run(150);
+    place(opener, 392, 215); place(other, 340, 215); run(10);
+    if (id === 'boys') { toggle(2, true); toggle(2, false); for (let i = 0; i < 30; i++) pokeByte(SECOND_BAG + i, 0); }
+    run(40, ...padsOf(player, UP)); run(3);
+    const his = () => { let n = 0; for (let i = 0; i < 30; i++) n += byte(SECOND_BAG + i); return n; };
+    const before = bag();
+    let held = 0;
+    for (let f = 0; f < 260; f++) {
+        run(1, ...padsOf(player, f === 0 ? MASK.b : f === 1 || f === again ? MASK.select : 0));
+        held |= (word(opener + FLAGS) & SCRIPTED ? 1 : 0) | (word(other + FLAGS) & SCRIPTED ? 2 : 0);
+    }
+    assert.deepStrictEqual([word(AI1), word(P2)], [0, DOG], 'the second Select took the character back');
+    const from = [spot(BOY), spot(DOG)];
+    run(30, LEFT, LEFT);
+    const walked = [BOY, DOG].map((who, i) => String(spot(who)) !== String(from[i]));
+    return [held, ...walked, bag() - before, his()];
+};
+for (const again of [7, 18]) {
+    assert.deepStrictEqual(twice('coop', 1, again), [1, true, true, 1, 0], `the Boy's gourd, Select at once and after ${again} frames`);
+    assert.deepStrictEqual(twice('coop', 2, again), [1, true, true, 1, 0], `the Dog's, ${again}`);
+    assert.deepStrictEqual(twice('boys', 1, again), [1, true, true, 1, 0], `the first boy's, ${again}`);
+    assert.deepStrictEqual(twice('boys', 2, again), [1, true, true, 0, 1], `the second boy's, ${again}`);
+}
+console.log('  ✓ two players: Select twice during a loot holds nobody but the opener, and lets go of him');
 
 // A script B started means the character that pressed it by `active`, and, as in the game, the other one when Select hands the presser to the AI the very next frame (the stamp in the
 // slot, one word after its player): the Dog's player's talk is the Dog's, the Boy's is the Boy's even when player 1's Select hands him

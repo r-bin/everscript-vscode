@@ -50,7 +50,7 @@ SCRIPT_SLOT = $7E           ; the running script's slot (an address in SCRIPT_SL
 RUN_INDEX = $80             ; where the scheduler is in its run list
 SCRIPT_PC = $82             ; the next byte of the running script, 24 bits ($82 address, $84 bank)
 
-RING_WEAPON = $12           ; the weapon of the ring slot the weapons ring builds or draws (calc_equipped_armor_defense: despite its name it builds it; ring_draw_items)
+RING_WEAPON = $12           ; the weapon of the ring slot the weapons ring builds or draws (ring_weapons_build; ring_draw_items)
 
 ; ---- Pads (the game reads pad 1 only) ----------------------------------------------------------------
 PAD_UNUSED = $0104          ; pad 1's held buttons minus those an action already used up (joypad_acknowledge_or_clear_buttons)
@@ -67,6 +67,7 @@ WINDOW_MAP = $7FC800        ; the frame layer's map, 32 × 32 words, which the w
 NUMBER_TEXT = $2FF4         ; the game's buffer for a number printed as text (CURRENCY_FORMATTED_STRING_BUF)
 WINDOWS = $034D             ; the game's text windows: Window records, the first three WINDOW_SIZE apart (WINDOW_DESCRIPTOR_n)
 WINDOW_SIZE = 44
+PAGE_TITLE = $0499          ; the stats pages' title window (a Window)
 WINDOW_0 = WINDOWS          ; the first three
 WINDOW_1 = WINDOWS+WINDOW_SIZE
 WINDOW_2 = WINDOWS+(2*WINDOW_SIZE)
@@ -113,6 +114,7 @@ BOY_PTR = $0F3E             ; BOY, kept where scripts read "the Boy"
 DOG_PTR = $0F40             ; DOG, kept where scripts read "the Dog" (`camera_on_dog` compares with it)
 BOY = $4E89                 ; the Boy's character record (Boy.hp ...)
 DOG = $4F37                 ; the Dog's, $AE after it
+FIRST_CHARACTER = $3DE5     ; the first of the others' records, $8E bytes each (ENTITY_DYNAMIC_POOL)
 OTHER = BOY^DOG             ; eor a character with it to get the other one
 PARTY_UNAVAILABLE = $2261   ; a scene left a character out: its bits in evermore.asm (knowledge CHARM_FLAGS bits 0-1, the party split)
 
@@ -147,10 +149,12 @@ macro character_record(name, at)
         skip $08
         .waypoint: skip 2   ; the waypoint the AI walks to, negative for none
         skip $06
-        .struck_by: skip 2  ; ours: the game never uses this word of a character's record (KILLER_PAID)
+        .struck_by: skip 2  ; unused word in the game's character record (cleared at spawn, copied with the record)
         skip $04
         .ai_state: skip 2   ; the companion AI's state (AI_*)
-        skip $1A
+        skip $16
+        .ring_place: skip 2 ; 2·(the ring of its flow its menu was left on), where it opens again
+        skip $02
         .xp_required: skip 2
         skip $02
         .trail_anchor: skip 2 ; its place on the leader's trail, negative for none
@@ -164,6 +168,7 @@ endmacro
 %character_record(Character, 0)
 %character_record(Boy, BOY)
 %character_record(Dog, DOG)
+XP_REQUIRED_SIZE = 4        ; Character.xp_required and the word after it
 
 ; ---- Stats and equipment ----------------------------------------------------------------------------
 ; A character's stats record ($4A bytes; knowledge CharacterStats): the Boy's at $0A26, the Dog's right after it.
@@ -214,17 +219,32 @@ DOG_NAME = $2234
 NAME_SIZE = DOG_NAME-BOY_NAME
 DOG_MARKER = $143E          ; the sprite record that marks the Dog's setting on the Action screen: its form's (dog_load_form)
 WEAPON = $0ABA              ; the Boy's weapon in hand: 2·weapon (WEAPON_BAZOOKA ...)
+AMMO_SELECTED = $2349       ; the Bazooka's shell, a byte: 0 Thunder Ball, 2 Particle Bomb, 4 Cryo-Blast
 WORN_COLLAR = $0ABE         ; the armour worn: its record (ARMOR_RECORDS), 0 for none
 WORN_CHEST = $0AC0
 WORN_HELM = $0AC2
 WORN_GLOVE = $0AC4
+WORN_SIZE = WORN_GLOVE+2-WORN_CHEST ; chest, helmet and glove: a word each
 MONEY = $0AC6               ; 24 bits a currency: talons, jewels, gold coins, credits
+MONEY_SIZE = 12             ; ... four of them
 WEAPON_LEVELS = $0ADD       ; a word per weapon, by 2·weapon: the level in the high byte, its progress in the low one
+WEAPON_LEVELS_SIZE = 26     ; ... 13 weapons
 DOG_ATTACK_LEVEL = $0B07    ; the Dog's attack level as WEAPON_LEVELS: +2 a kill, stops at $0300 ($8F:97C0)
 ALCHEMY_RING = $0AD2        ; the alchemy ring's slots, a byte each: 2·formula, RING_SLOT_EMPTY for none (SELECTED_ALCHEMY_*)
 ALCHEMY_RING_SLOTS = 9      ; its slots; only the alchemy menu (alchemy_menu_selection_loop) and a new game write them
 
 EFFECT_CASTER = $0028       ; a formula at work: +$28 of its effect slot, the character that cast it (its power is at +$2A)
+EFFECT_NOW = $6C            ; dp: the effect slot whose script runs
+EFFECT_LEVEL_LOW = $16      ; dp: the lowest level a branch of an effect's script is for (alchemy_formula_branch_if_variable_in_range)
+KILL_MONEY = ARG            ; award_kill_money: the money a dead enemy pays
+
+; A thing thrown or shot, $2C bytes each from $6387 (the fields we use).
+struct Projectile 0
+    skip $10
+    .thrower: skip 2        ; the character that threw it
+    skip $16
+    .power: skip 2
+endstruct
 
 ; ---- Inventory (saved) ------------------------------------------------------------------------------
 ALCHEMY_KNOWN = $2258       ; formulas known: a bit each, Acid Rain first (ALCHEMY_KNOWN_FLAGS)
@@ -261,7 +281,7 @@ LOOT_MAILBOX = $2391        ; what the next pickup gives (item, amount): a scrip
 SELECT_SCRIPT = $0EB2       ; a script a room put on Select, $FFFF for none
 STEP_BOX = $2429            ; the step-on box the leader stands in (its script), $FFFF none (STEP_ON_BOX_CURRENT)
 struct ScriptSlot 0
-    skip $03
+    .pc: skip 3             ; current script PC (low word + bank byte)
     .state: skip 2          ; SLOT_* (evermore.asm)
     .box: skip 2            ; the step-on box a SLOT_WAITS_FOR_BOX script waits to be left
     skip $06
@@ -292,6 +312,7 @@ WEAPON_LOADED = $1434       ; the weapon whose palette and pictures are loaded
 
 ; ---- Ring menus ------------------------------------------------------------------------------------
 RING_CALLER = $05A7         ; the character whose ring menu is open (RING_MENU_CALLER_ACTOR)
+RING_FLOW = $97             ; direct page: the rings the open menu cycles through (RING_FLOWS and its kin, bank $8E)
 RING_ORIGIN_X = $0615       ; where the open ring is drawn around: the caller's x (RING_MENU_ORIGIN_X)
 RING_ORIGIN_Y = $0617       ; ... and its y less RING_ORIGIN_RAISE (RING_MENU_ORIGIN_Y)
 RING_ORIGIN_RAISE = 13      ; the ring's centre above the character's feet ($8E:A0FA)

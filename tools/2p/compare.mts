@@ -22,6 +22,7 @@
 //
 // snes9x reports pad 2 as plugged in whatever we do (no call unplugs it), so pair a gets a ROM whose test for two pads always answers
 // "one": the branch a console with one pad takes. MesenCE runs the ROM as built, with port 2 empty.
+import { onePad } from './one-pad.mts';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { cpus, tmpdir } from 'node:os';
@@ -88,14 +89,6 @@ const FIELDS: Field[] = [
 const path = require('../../dist/games').romPath('evermore');
 if (!path) { console.log('2P compare: no Evermore ROM'); process.exit(0); }
 const base = Uint8Array.from(readFileSync(path)), work = mkdtempSync(join(tmpdir(), '2p-compare-'));
-/** `%pads_both`'s test (and #$0101 : cmp #$0101 : bne) made to fail always. */
-function onePad(rom: Uint8Array): Uint8Array {
-    const out = Buffer.from(rom), test = Buffer.from('af164000290101c90101', 'hex');
-    let i = out.indexOf(test), n = 0;
-    for (; i >= 0; i = out.indexOf(test, i + 1), n++) out.writeUInt16LE(0xffff, i + 8);
-    if (n !== 2) throw new Error(`the test for two pads: ${n} places, not 2 (snes.asm, pads_both)`);
-    return out;
-}
 const roms = new Map<string, string>();
 /** `dog`: player 2 steers the Dog. `alone`: nobody joined; `aloneCore`: the same with the test for two pads answered by us. */
 type Kind = 'vanilla' | 'dog' | 'alone' | 'aloneCore';

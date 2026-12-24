@@ -25,8 +25,8 @@ const isNot = (at: number, value: number, mask = 0xffff): Cond => ({ at, value, 
 const press = (pad: number, then = 40, one = false): Step[] => [{ do: 'hold', pad, frames: 5, one }, { do: 'hold', pad: 0, frames: then }];
 const ringOpens = (button: number): Step[] => [{ do: 'hold', pad: button, frames: 5 }, { do: 'until', is: isNot(RING_PTR, 0), max: 120 }, { do: 'hold', pad: 0, frames: 30 }];
 const ringClosed: Step = { do: 'until', is: is(RING_PTR, 0), max: 400 };
-/** The Boy's ring: his own button, or the partner's for who plays the Dog. That one the partner steers (pad 1), so the
- *  steps in it are `one` for the Dog. */
+/** The Boy's ring: his own button, or the partner's for who plays the Dog. In pair b the AI has the Boy, so who
+ *  pressed steers it, as in the game (two-player-mode.md, the partner's ring button). */
 const boysRing = (a: Actor): Step[] => ringOpens(a.boy ? MASK.y : MASK.x);
 /** The start's test kit makes the party unhurt and hidden from spells. */
 const hurtable: Step[] = [BOY, DOG].map((who) => ({ do: 'write', at: who + 0x14, value: 0, mask: 0xffff } as Step)).concat([BOY, DOG].map((who) => ({ do: 'write', at: who + 0x10, value: 0, mask: 0x0002 } as Step)));
@@ -40,8 +40,8 @@ export const SCRIPTS: readonly Script[] = [
     { name: 'ring', about: 'opens the own ring and closes it', act: 1, steps: () => [...ringOpens(MASK.y), ...press(RIGHT), ...press(MASK.y, 10), ringClosed, { do: 'hold', pad: 0, frames: 60 }] },
     { name: 'item', about: 'eats a petal from the items ring', act: 1, steps: (a) => [
         ...hurtable, { do: 'write', at: BOY + 0x2a, value: 5, mask: 0xffff },
-        ...boysRing(a), { do: 'taps', one: !a.boy, pad: DOWN, is: is(RING_PTR, RING.items), max: 400 }, { do: 'mark', name: 'items ring' },
-        ...press(MASK.b, 40, !a.boy), { do: 'mark', name: 'picked' }, ...press(MASK.b, 40, !a.boy), ringClosed, { do: 'hold', pad: 0, frames: 240 }, { do: 'mark', name: 'eaten' }] },
+        ...boysRing(a), { do: 'taps', pad: DOWN, is: is(RING_PTR, RING.items), max: 400 }, { do: 'mark', name: 'items ring' },
+        ...press(MASK.b, 40), { do: 'mark', name: 'picked' }, ...press(MASK.b, 40), ringClosed, { do: 'hold', pad: 0, frames: 240 }, { do: 'mark', name: 'eaten' }] },
     { name: 'gourd', about: 'opens the gourd', act: 1, steps: (a) => [
         // Bushes stand on the way: the camera's character is put there first, then both, as tests/debugger/party/ does.
         ...[a.who, a.who].flatMap((who): Step[] => [{ do: 'place', who, x: 392, y: 215 }, { do: 'place', who: who === BOY ? DOG : BOY, x: 340, y: 215 }, { do: 'hold', pad: 0, frames: 80 }]),
@@ -52,8 +52,8 @@ export const SCRIPTS: readonly Script[] = [
         ...press(MASK.b, 60), { do: 'mark', name: 'text' }, { do: 'taps', pad: MASK.b, is: is(SCRIPT_BUSY, 0), max: 600 }, { do: 'hold', pad: 0, frames: 60 }] },
     { name: 'heal', about: 'casts Heal on the Boy', act: 1, steps: (a) => [
         ...hurtable, { do: 'write', at: BOY + 0x2a, value: 5, mask: 0xffff },
-        ...boysRing(a), { do: 'taps', one: !a.boy, pad: UP, is: is(RING_PTR, RING.alchemy), max: 400 }, { do: 'mark', name: 'alchemy ring' },
-        ...press(MASK.b, 30, !a.boy), { do: 'mark', name: 'target' }, ...press(MASK.b, 30, !a.boy), ringClosed, { do: 'hold', pad: 0, frames: 300 }, { do: 'mark', name: 'healed' }] },
+        ...boysRing(a), { do: 'taps', pad: UP, is: is(RING_PTR, RING.alchemy), max: 400 }, { do: 'mark', name: 'alchemy ring' },
+        ...press(MASK.b, 30), { do: 'mark', name: 'target' }, ...press(MASK.b, 30), ringClosed, { do: 'hold', pad: 0, frames: 300 }, { do: 'mark', name: 'healed' }] },
     { name: 'door', about: 'walks through the west door of Nobilia\'s square and waits in the next room', act: 2, steps: () => [
         { do: 'until', pad: LEFT, is: isNot(ROOM, 0x08), max: 300 }, { do: 'hold', pad: 0, frames: 400 }, { do: 'mark', name: 'arrived' }, { do: 'hold', pad: RIGHT, frames: 60 }] },
     { name: 'scene', about: 'walks north into the raptors\' scene and turns its page', act: 1, steps: () => [

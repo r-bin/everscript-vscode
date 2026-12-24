@@ -43,13 +43,14 @@ export function featureOrder(ids: readonly string[]): void {
 }
 
 /** Declares the parts of the feature being built a reader may turn off (`PatchFeature.switches`), in reading order, and
- *  what it always does (`PatchFeature.always`). False outside a feature: nothing to switch, so a piece takes no `condition`. */
-export function noteSwitches(switches: readonly { id: string; about: string }[], always: readonly string[] = [], limits: readonly string[] = []): boolean {
+ *  what it always does (`PatchFeature.always`), what it leaves open, and what the switches need of each other (`PatchFeature.needs`). False outside a feature: nothing to switch, so a piece takes no `condition`. */
+export function noteSwitches(switches: readonly { id: string; about: string }[], always: readonly string[] = [], limits: readonly string[] = [], needs: readonly string[] = []): boolean {
     const f = open?.features.find((x) => x.id === open!.feature);
     if (!f) return false;
     f.switches = [...(f.switches ?? []), ...switches.filter((sw) => !f.switches?.some((o) => o.id === sw.id))];
     f.always = [...(f.always ?? []), ...always.filter((a) => !f.always?.includes(a))];
     f.limits = [...(f.limits ?? []), ...limits.filter((a) => !f.limits?.includes(a))];
+    f.needs = [...(f.needs ?? []), ...needs.filter((a) => !f.needs?.includes(a))];
     return true;
 }
 

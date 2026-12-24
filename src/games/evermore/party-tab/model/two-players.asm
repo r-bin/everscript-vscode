@@ -23,13 +23,13 @@
 ;;   CAMERA_BETWEEN  with CAMERA_BOY: while both play, the camera keeps both in view, player 1's first
 ;;   PARTNER       the partner's ring button does something else than the game's (`PARTNER_RING`)
 ;;   LOOT          somebody else than the Boy loots (`LOOT_RULE`)
-;;   TWO_BOYS      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
+;;   LOOTER_BENDS_DOWN      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
 ;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 the Boy
 ;;   SECOND_BOY_WEAPON  two boys: the second (in the Dog's records, with the Boy's pictures) holds the Boy's weapon
 ;;   SECOND_BOY_COLORS  with SECOND_BOY_WEAPON: he also wears its colours, when neither boy has other colours
 ;;   SECOND_BOY_CASTS   two boys: a formula is cast by the boy whose player steers the ring
 ;;   SECOND_BOY_TALKS   two boys: who the second boy talks to takes him for a Boy, not the Dog
-;;   SECOND_BOY_RING    two boys: the Boy's ring opened by the second boy's player opens around him
+;;   SECOND_BOY_RING    two boys: the second boy's menu is a Boy's, with his things, around him, whoever opens or steers it
 ;;   OWN_THINGS         two boys: each has his own of what the switches below name (any of them; struct Second)
 ;;   OWN_ALCHEMY_RING   two boys: each has his own alchemy ring (which formulas sit on it)
 ;;   OWN_FORMULA_LEVELS two boys: each levels the formulas by his own casts; which are known stays shared
@@ -60,32 +60,19 @@
 ;; and `camera_on_dog` answers by `active`, not by where the camera is. A script that calls another
 ;; hands its starter on (slot_new).
 
-; Core, no switch: the AI buttons' code (player 2 takes the Dog and hands it to the AI, player 1 the same with the Boy, the camera hand-over, stop_charging).
-; Writes outside its own RAM: the pad words (PAD_HELD, PAD_UNUSED), STEP_BOX (latch_load), the characters' flags2
-; (stop_charging), the leader and the camera (the hand-overs), and the companion's waypoint and the waypoint pool
-; (ai_anchor, ai_release: Character.waypoint, companion_waypoint_anchor_init, waypoint_node_release).
-if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_RING || !OWN_THINGS
-; Parts write as well: SECOND_BOY_WEAPON the Dog's stats (DogStats.anims, DogStats.dodge; with SECOND_BOY_COLORS DogStats.palette, its word in
-; SPRITE_PALETTES and CGRAM through load_sprite_palette), SECOND_BOY_CASTS RING_CALLER (left on the caster after a cast),
-; OWN_ALCHEMY_RING ALCHEMY_RING, OWN_INGREDIENTS INGREDIENTS, OWN_CONSUMABLES CONSUMABLES (the second boy's in them while his
-; player's ring is open and during the turns of a script his player started; the first's otherwise, always while the game saves),
-; OWN_WEAPON Second.weapon (a weapon ring the second boy's player steers chooses his, not WEAPON_REQUEST) and RING_PICKED
-; (his refused Bazooka: nothing picked),
-; SECOND_BOY_SCREENS, while his stats page is open (the game stands still): the two stats records, names and stats pointers change places, WEAPON is his,
-; SECOND_BOY_RING CAMERA_SECOND (the second boy while his player's Boy ring is open; the game clears it when the ring closes).
-; Two boys: the second's strikes take the Dog's attack plus his weapon's power (weapon_power), with the Dog's level and charge, and his formulas the shared levels and bag; a formula he
-; casts reads the Dog's stats record where it reads its caster's (measured: Heal works; not every formula played).
-endif
-; Limits: the two pad hooks (pads_in, pads_out) run every NMI, also while player 2 is out (a push, a test, a pull);
-; SLOT_CTX spans 1.5 KB of OUR_SLOT_RAM for 20 slots of two words (player, B's character); a ring menu or full-screen redraw open while player 2 takes or hands over the Dog
-; is settled by the next room enter (Two.ctx reset), not before. A press shorter than a lag frame can go unseen (pads_in).
-; Another patch may keep its words in BODY_RAM..BODY_RAM_END (evermore.asm): Field is placed around them, so both apply together.
-assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script must mean the character that walked in"
+;; What each switch needs. The export has these right under its settings, a line each (two-players.ts, `needsOf`).
+assert !OWN_SCRIPTS >= !P2_STEP_ON, "P2_STEP_ON needs OWN_SCRIPTS: a door's script answers the pad of who walked in"
 if !PARTNER
-assert !RINGS, "PARTNER needs RINGS: its choices live in the rule table's code"
+assert !OWN_RINGS, "PARTNER needs OWN_RINGS: it sets who steers the partner's opening menu"
 endif
-if !TWO_BOYS
-assert !LOOT, "TWO_BOYS needs LOOT"
+if !LOOT
+assert !OWN_SCRIPTS, "LOOT needs OWN_SCRIPTS: the loot scripts' question is answered there (operand_active)"
+endif
+if !LOOT_HANDOVER
+assert !OWN_SCRIPTS, "LOOT_HANDOVER needs OWN_SCRIPTS: it is part of the answer to the loot scripts' question"
+endif
+if !LOOTER_BENDS_DOWN
+assert !LOOT, "LOOTER_BENDS_DOWN needs LOOT"
 endif
 if !CAMERA_BETWEEN
 assert !CAMERA_BOY, "CAMERA_BETWEEN needs CAMERA_BOY: its hook, and player 1's character leading"
@@ -94,13 +81,13 @@ if !SECOND_BOY_COLORS
 assert !SECOND_BOY_WEAPON, "SECOND_BOY_COLORS needs SECOND_BOY_WEAPON"
 endif
 if !SECOND_BOY_RING
-assert !OWN_RINGS, "SECOND_BOY_RING needs OWN_RINGS: the ring opens around the boy of who steers it (Two.ctx)"
+assert !OWN_RINGS, "SECOND_BOY_RING needs OWN_RINGS: its hook tells whose menu opens"
 endif
 if !SECOND_BOY_CASTS
-assert !OWN_RINGS, "SECOND_BOY_CASTS needs OWN_RINGS: the caster is whoever steers the ring (Two.ctx)"
+assert !SECOND_BOY_RING, "SECOND_BOY_CASTS needs SECOND_BOY_RING: the caster is the boy whose menu it is"
 endif
 if !OWN_THINGS
-assert !OWN_RINGS, "OWN_THINGS needs OWN_RINGS: a ring is the steering player's boy's (Two.ctx)"
+assert !OWN_RINGS, "OWN_THINGS needs OWN_RINGS: its hook puts the things of the boy whose menu opens in"
 assert !OWN_SCRIPTS, "OWN_THINGS needs OWN_SCRIPTS: a shop, a chest, an alchemist serve the boy whose player started them"
 endif
 if !SECOND_BOY_TALKS
@@ -132,7 +119,7 @@ if !OWN_CONSUMABLES
 assert !OWN_THINGS, "OWN_CONSUMABLES needs OWN_THINGS"
 endif
 if !SECOND_BOY_SCREENS
-assert !OWN_RINGS, "SECOND_BOY_SCREENS needs OWN_RINGS: a page shows the boy of who steers the ring (Two.ctx)"
+assert !OWN_RINGS, "SECOND_BOY_SCREENS needs OWN_RINGS: a page shows the boy whose menu it is"
 assert !SECOND_BOY_WEAPON, "SECOND_BOY_SCREENS needs SECOND_BOY_WEAPON: the stats page shows his strike with his weapon (weapon_power)"
 endif
 if !OWN_WEAPON
@@ -140,26 +127,93 @@ assert !OWN_THINGS, "OWN_WEAPON needs OWN_THINGS"
 assert !SECOND_BOY_WEAPON, "OWN_WEAPON needs SECOND_BOY_WEAPON: his own weapon's look goes where the Boy's is copied"
 endif
 
+; What it writes outside its own RAM:
+;   core       PAD_HELD, PAD_UNUSED; the characters' flags2 (stop_charging); the leader, the camera and the companion's
+;              waypoint through the game's own routines (make_leader, ai_anchor, ai_release); SELECT_SCRIPT (room_script, as the game)
+;   any part   ENTITY, set for the game's routine it calls and put back
+if !P2_STEP_ON
+;   !P2_STEP_ON            STEP_BOX, each player's own while his step is tested
+endif
+if !OWN_RINGS
+;   !OWN_RINGS/!PARTNER    RING_REQUESTS: rule-mapped ring requests, or partner button disabled (PARTNER_NONE)
+endif
+if !CAMERA_BETWEEN
+;   !CAMERA_BETWEEN        CAMERA_GOAL_X, CAMERA_GOAL_Y
+endif
+if !SECOND_BOY_RING
+;   !SECOND_BOY_RING       RING_CALLER, RING_FLOW, both Character.ring_place; CAMERA_SECOND (the game clears it as the ring closes)
+endif
+if !SECOND_BOY_CASTS
+;   !SECOND_BOY_CASTS      RING_CALLER (left on the caster after a cast, as the game leaves it)
+endif
+if !SECOND_BOY_WEAPON
+;   !SECOND_BOY_WEAPON     DogStats.anims to .dodge and .range; a shell's Projectile.power
+endif
+if !SECOND_BOY_COLORS
+;   !SECOND_BOY_COLORS     DogStats.palette, its word in SPRITE_PALETTES, and CGRAM through load_sprite_palette
+endif
+if !SECOND_BOY_SCREENS
+;   !SECOND_BOY_SCREENS    while his stats page is up (the game stands still): both stats records (Boy.stats, Dog.stats), names and .xp_required, WEAPON
+endif
+if !SECOND_BOY_GAME_OVER
+;   !SECOND_BOY_GAME_OVER  FALLEN
+endif
+if !OWN_THINGS
+;   !OWN_THINGS            battery RAM from SECOND_SAVE_SRAM; and, while his menu is open or his player's script uses them, the
+;                          second boy's in the game's places (second_rows), the first boy's again after it and for every save:
+endif
+if !OWN_ALCHEMY_RING
+;   !OWN_ALCHEMY_RING      ALCHEMY_RING
+endif
+if !OWN_INGREDIENTS
+;   !OWN_INGREDIENTS       INGREDIENTS
+endif
+if !OWN_CONSUMABLES
+;   !OWN_CONSUMABLES       CONSUMABLES
+endif
+if !OWN_FORMULA_LEVELS
+;   !OWN_FORMULA_LEVELS    FORMULA_PROGRESS, FORMULA_LEVELS, INGREDIENTS_SPENT; STATUS_RAM (who cast a lasting status)
+endif
+if !OWN_LEVELS
+;   !OWN_LEVELS            WEAPON_LEVELS; DOG_ATTACK_LEVEL while the Action screen is open; BOY_CHARGE_MAX (put back)
+endif
+if !OWN_ARMOUR
+;   !OWN_ARMOUR            WORN_CHEST, WORN_HELM, WORN_GLOVE
+endif
+if !OWN_MONEY
+;   !OWN_MONEY             MONEY
+endif
+if !KILLER_PAID
+;   !KILLER_PAID           Character.struck_by, a word of the record the game never uses
+endif
+if !OWN_WEAPON
+;   !OWN_WEAPON            WEAPON while the weapon skill screen is open; AMMO_SELECTED by the first boy's choice, as the game
+endif
+; Limits: pads_in runs every NMI (a push, test, pull when player 2 is out); pads_out also polls JOYSER0/JOY2L and updates
+; Two.held2/unused2 every NMI for hot-plugging pad 2. SLOT_CTX spans 1.5 KB for 20 slots of two words (player, B's character);
+; a 20-slot overflow writes past OUR_SLOT_RAM_END ($B62C) too. A ring menu or full-screen redraw open while player 2
+; takes or hands over the Dog settles at the next room enter (Two.ctx reset). A press shorter than a lag frame can go unseen.
+
 ; Who acts (Two.ctx), and the player of the character party_tick drives (Two.who): a player, or 0 for nobody in particular. Even, so
 ; that a player's value minus 2 is the offset of its word in the per-player settings tables.
 PLAYER_1 = 2
 PLAYER_2 = 4
 PLAYERS = PLAYER_1|PLAYER_2 ; eor a player with it: the other one
 AI_BUTTON_P2_OFFSET = PLAYER_2-PLAYER_1 ; offset of player 2's word in AI_BUTTON (one word per player, in player order)
-ARMED = 1               ; Field.armed: it walked to where it stands
+if !P2_STEP_ON
+ARMED = 1               ; Two.armed: it walked to where it stands
+FIELD_BOY = 0           ; Two.latch/armed/last_x/last_y pairs: the Boy's, then the Dog's
+FIELD_DOG = 2
+endif
 HOLDS_TAKEN = 1        ; Two.ai_holds_p2: the frame after player 2 takes the own character, the AI still holds a waypoint
-if !PARTNER || !LOOT
+if !RINGS || !FIRST_IS_DOG
 RULE_ROW = 4            ; a rule table: a row per player, a word per character
 endif
-if !PARTNER
-; What the partner's ring button does while both play (a word per character, from the Party tab's rules)
-PARTNER_NOTHING = 0
-PARTNER_WHO_PRESSED = 1 ; it opens the partner's ring, steered by who pressed it
-PARTNER_STEERS = 2      ; the partner's pad steers it
-RING_FIELD_ONLY = 3     ; as PARTNER_STEERS, but not inside an open ring
+if !RINGS
+RULE_PARTNER = 2        ; a row's second word: the partner's ring button
 endif
 
-; Ours, in WRAM the game never touches (OUR_RAM, evermore.asm). Every field is a word unless it says otherwise.
+; Ours, in WRAM the game never touches (OUR_RAM, evermore.asm); the game's boot clears it, so every word starts as 0.
 struct Two OUR_RAM
     .held1: skip 2          ; player 1's pad: held
     .unused1: skip 2        ; held and not yet used up
@@ -169,80 +223,71 @@ struct Two OUR_RAM
     .busy: skip 2           ; not 0: the NMI leaves every pad word alone (set_ctx, let_go, p2_takes and field_pads hold it
                             ; while they swap whose pad the words are: inc, note_used, load, dec)
     .p2: skip 2             ; player 2's character, 0 while the AI plays it
-if !OWN_RINGS || !RINGS
-    .open_boy: skip 2       ; Two.ctx of who asked for the Boy's ring
-    .open_dog: skip 2       ; ... for the Dog's
-endif
-    .ai_holds_p2: skip 2    ; not 0: the AI still holds a waypoint for player 2's character (the frame after player 2 takes it, or
-                            ; while it is walked back on screen); player 2's next played frame releases it (party_tick)
-if !OWN_SCRIPTS
-    .scene_lead: skip 2     ; the character a scene put in control (opcode $98), `active` while it leads (script_active); without
-                            ; its lowest bit (LED_BY_SCENE): player 2's, which opened the door to this room (room_leader)
-endif
+    .ai_holds_p2: skip 2    ; not 0: the AI still holds a waypoint for player 2's character (the frame after player 2 takes it);
+                            ; player 2's next played frame releases it (party_tick)
+    .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI; 0: player 2 plays it (taken on first field frame)
+    .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's (or, leading, as both AI's)
     .read2: skip 2          ; pad 2 as read this frame
     .used_up: skip 2        ; note_used: the buttons the game used up
     .who: skip 2            ; the player of the character party_tick drives
+if !OWN_SCRIPTS
+    .scene_lead: skip 2     ; the character a scene put in control (player_control, opcode $98), a door opener (room_leader), or room_script's leader
+                            ; (`active` while it leads, script_active)
+    .talker: skip 2         ; who just pressed B at a person, sign or pot, until the script that starts takes it (slot_new)
+endif
+if !P2_STEP_ON
+    .latch: skip 4          ; STEP_BOX of the Boy and of the Dog, while both play
+    .armed: skip 4          ; 0: came into the box other than by walking; it starts nothing until left
+    .last_x: skip 4         ; where the Boy and the Dog were a frame ago
+    .last_y: skip 4
+    .box: skip 2            ; the script of the step-on box found (step_box_find)
+    .finding: skip 2        ; not 0: step_on_trigger_search only finds the box (step_found)
+endif
 if !OWN_RINGS || !RINGS
+    .open_boy: skip 2       ; Two.ctx of who asked for the Boy's ring
+    .open_dog: skip 2       ; ... for the Dog's
     .rings_before: skip 2   ; RING_REQUESTS before the control code ran, to tell its new requests
+endif
+if !RINGS || !PARTNER
+    .rings_new: skip 2      ; the ring requests the control code just made
 endif
 if !ONE_AT_A_TIME
     .partner_ctx: skip 2    ; partner_acts: the partner's player
-endif
-    .finding: skip 2        ; not 0: step_on_trigger_search only finds the box (step_found)
-if !RINGS
-    .rings_new: skip 2      ; the ring requests the control code just made
 endif
 if !LAYOUT
     .raw_held: skip 2       ; the pad before translation, held
     .raw_unused: skip 2     ; ... not yet used up
     .moved: skip 2          ; the translated buttons that were not used up yet
 endif
-if !SECOND_BOY_CASTS
-    .caster_was: skip 2     ; RING_CALLER before a formula's cast routine ran (second_boy_casts)
-endif
-    .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI (player 1's: Field.ai1); 0 (the session start): player 2 plays it,
-                            ; taken on the first field frame with two pads (until then Two.p2 is still 0)
-    .end:
-endstruct
-assert Two.end <= BODY_RAM, "Two runs into BODY_RAM"
-; What the two players do on the field: step-on boxes, handing over, walking on. It starts after BODY_RAM_END:
-; BODY_RAM..BODY_RAM_END holds a sibling patch's words (evermore.asm names it), so the two can be applied together.
-FIELD_BOY = 0           ; Field's pairs of words: the Boy's, then the Dog's
-FIELD_DOG = 2
-struct Field BODY_RAM_END
-    .latch: skip 4          ; STEP_BOX of the Boy and of the Dog, while both play
-    .armed: skip 4          ; 0: came into the box other than by walking; it starts nothing until left
-    .last_x: skip 4         ; where the Boy and the Dog were a frame ago
-    .last_y: skip 4
-    .box: skip 2            ; the script of the step-on box found (step_box_find)
-    .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's (or, leading, as both AI's)
-if !OWN_SCRIPTS
-    .talker: skip 2         ; the character that just pressed B at a person, sign or pot: the script that starts takes it (slot_new), 0 once one did
+if !SECOND_BOY_RING
+    .ring_of: skip 2        ; whose menu is open, whoever steers it (BOY, DOG: the second boy); 0: none, or a script's (a shop)
+    .first_place: skip 2    ; the first boy's Character.ring_place while the second's menu is open
 endif
     .end:
 endstruct
-assert Field.end <= OUR_RAM_END, "Field runs past OUR_RAM_END"
-; Who started each script: a word per slot at the slot's own offset from OUR_SLOT_RAM, so the scheduler's slot address
-; indexes it with no arithmetic; of the 1.5 KB that spans, only the 20 words at slot offsets are used.
+assert Two.end <= OUR_RAM_END, "Two runs past OUR_RAM_END"
+; Who started each script and who pressed B for it: two words per slot, at the slot's own offset from OUR_SLOT_RAM, so the scheduler's slot address
+; indexes it with no arithmetic; of the 1.5 KB that spans, only the 20 pairs at slot offsets are used.
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS
+SLOT_PRESSER = 2            ; second word: which character pressed B (0 for any other script)
 assert SLOT_CTX+SCRIPT_RUN_LIST <= OUR_SLOT_RAM_END, "SLOT_CTX runs past OUR_SLOT_RAM_END"
 if !OWN_THINGS
 ; Two boys: the second boy's own copies of what the game keeps once. second_rows pairs each with its place in the game. They
 ; are swapped while his player uses them; otherwise the game's places hold the first boy's, always while the game saves.
 ; Every field is there whatever the switches, so a save goes from one build to another.
 struct Second SECOND_BOY_RAM
-    .in: skip 2             ; not 0: the game's places hold the second boy's things, Second the first boy's
-    .was_ring: skip 2       ; Second.in before an opening ring put in its steering boy's (second_ring_in)
+    .in: skip 2             ; which of his things are in the game's places, the first boy's here: MENU_THINGS, PURSE_THINGS
+    .was_ring: skip 2       ; Second.in before an opening ring put in its boy's (second_ring_in)
     .was_menu: skip 2       ; Second.in before the save put in the first boy's (save_first)
-    .left: skip 2           ; second_swap: the bytes of the row left to swap
+    .left: skip 2           ; second_put: the bytes of the row left to swap
     .loaded: skip 2         ; not 0: second_load just took his things from the save loaded; the session start keeps them
-    .kept: skip 2           ; the game's word a menu screen shows the second boy's in place of: WEAPON (skill_open), DOG_ATTACK_LEVEL (action_open)
+    .kept: skip 2           ; the game's word a screen shows his in place of: WEAPON (skill_open), DOG_ATTACK_LEVEL (action_open)
     .things:                ; from here to .end: what is his, and what a save keeps (SecondSave)
     .weapon: skip 2         ; OWN_WEAPON: his weapon in hand as WEAPON (2·weapon), 0 until his player chooses one (second_weapon)
     .ring: skip 9           ; ALCHEMY_RING (ALCHEMY_RING_SLOTS; Asar takes no name here)
     .ingredients: skip 22   ; INGREDIENTS (INGREDIENT_COUNT)
     .consumables: skip 8    ; CONSUMABLES (CONSUMABLE_COUNT)
-    skip 1                  ; even: the save copies words
+    .ammo: skip 1           ; OWN_WEAPON: his Bazooka's shell, as AMMO_SELECTED
     .formulas: skip 162     ; FORMULA_PROGRESS, FORMULA_LEVELS and INGREDIENTS_SPENT, one after the other (FORMULA_BOOK)
     .levels: skip 26        ; WEAPON_LEVELS (WEAPON_LEVELS_SIZE)
     .worn: skip 6           ; WORN_CHEST, WORN_HELM and WORN_GLOVE (WORN_SIZE); the collar is the Dog's thing
@@ -271,14 +316,11 @@ assert Second.end <= SECOND_BOY_RAM_END, "Second runs past SECOND_BOY_RAM_END"
 assert SECOND_THINGS&1 == 0, "the save copies Second.things by words"
 assert Second.ingredients-Second.ring == ALCHEMY_RING_SLOTS, "Second.ring holds one alchemy ring"
 assert Second.consumables-Second.ingredients == INGREDIENT_COUNT, "Second.ingredients"
-assert Second.formulas-1-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
-FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS
+assert Second.ammo-Second.consumables == CONSUMABLE_COUNT, "Second.consumables"
 assert Second.levels-Second.formulas == FORMULA_BOOK, "Second.formulas"
-WEAPON_LEVELS_SIZE = Second.worn-Second.levels ; a word for each of the 13 weapons
-WORN_SIZE = WORN_GLOVE+2-WORN_CHEST
+assert Second.worn-Second.levels == WEAPON_LEVELS_SIZE, "Second.levels"
 assert Second.money-Second.worn == WORN_SIZE, "Second.worn"
-MONEY_SIZE = Second.end-Second.money ; the four acts' currencies
-WEAPON_LEVEL_1 = $0100      ; a new game's: level 1, no progress
+assert Second.end-Second.money == MONEY_SIZE, "Second.money"
 endif
 if !SECOND_BOY_SCREENS
 struct SecondPage SECOND_PAGE_RAM
@@ -288,10 +330,6 @@ struct SecondPage SECOND_PAGE_RAM
     .end:
 endstruct
 assert SecondPage.end <= SECOND_PAGE_RAM_END, "SecondPage runs past SECOND_PAGE_RAM_END"
-PAGE_TITLE = $0499          ; the stats pages' title window (a Window)
-MARKER_BOTTOM_Y = 144       ; the Boy's marker on the Action screen's lower row: 55 pixels under his place on the upper one
-FIGHT_X = $A7               ; "FIGHT" on the Action screen
-AGGRESSIVE_X = $8F          ; "AGGRESSIVE" on the Action screen, left of where the shorter "FIGHT" starts
 endif
 
 if !P2_STEP_ON
@@ -299,23 +337,17 @@ JUMP = 32               ; pixels in one frame: a script moved it
 endif
 
 if !OWN_SCRIPTS
+if !SECOND_BOY_TALKS
 LED_BY_SCENE = 1         ; Two.scene_lead: set in both characters' addresses, cleared for one that leads because of a door
 assert BOY&DOG&LED_BY_SCENE == 1, "both characters' addresses are odd"
 endif
+endif
 
-; ---------------------------------------------------------------- the pads, once per NMI
-; Three pairs of words (held, and held minus used up): the game's (PAD_HELD, PAD_UNUSED: sixty places read them),
-; player 1's (Two.held1/unused1) and player 2's (Two.held2/unused2). The NMI reads both pads into the Two pairs;
-; load_ctx copies the pair of Two.ctx into the game's words, and note_used first takes what the game used up of the
-; old ones back to that pair. While that swap runs Two.busy is not 0 and the NMI leaves the words alone.
-; Two.ctx says whose pad the game's words hold: PLAYER_1, PLAYER_2, or 0 (both pads merged; alone, the game's own).
+; Each character's buttons reach the game: pads_in / pads_out (NMI), field_pads (field).
+; Both in, player 2's takes over via Two.p2; alone, the game's words stay untouched.
 
-; Replaces `lda.w PAD_HELD : eor.w PAD_UNUSED` at $80:847A, where the game starts its pad update. While Two.busy our code
-; is changing the pad words (a few instructions: a swap of whose pad they are): carry set skips the game's update to its
-; end, and nothing here touches them. That NMI only comes in a lag frame; the pads are read again the next one, so only
-; a press shorter than that frame could go unseen. Both in: what the game used up of its words is noted for who acted, and the words
-; become player 1's own, so the game updates player 1's pad as it always does (pads_out keeps it). Alone: the game's
-; words stay its own. Returns what the replaced code leaves in A, carry clear.
+; Replaces `lda.w PAD_HELD : eor.w PAD_UNUSED` at $80:847A. Busy: carry set skips the update (a lag frame; only a press
+; shorter than it is lost). Both in: saves used bits, loads player 1's words, pads_out keeps them. Alone: untouched.
 pads_in:
     %push_db(DB_WRAM)
     lda.w Two.busy
@@ -335,10 +367,8 @@ pads_in_busy:
     sec
     rtl
 
-; Replaces `sta.w PAD_HELD : and.w PAD_UNUSED` at $80:84A0, where the game has read pad 1 (A); its own
-; `sta.w PAD_UNUSED` follows with the A returned here. Player 2's pad is read and kept here every frame (the game
-; never reads it). Both in: player 1's words, as the game just made them, are kept, and the game's words get the pad
-; of whoever acts (load_ctx). Keeps X and Y.
+; Replaces `sta.w PAD_HELD : and.w PAD_UNUSED` at $80:84A0 (A = pad 1 read; game stores A to PAD_UNUSED next).
+; Reads pad 2 every frame; both in: keeps player 1's words and loads the actor's (load_ctx). Keeps X, Y.
 pads_out:
     %push_db(DB_WRAM)
     sta.w PAD_HELD
@@ -442,7 +472,6 @@ load_done:
 
 ; ---------------------------------------------------------------- characters
 
-
 ; Replaces the choice "leader: the pad, other: the AI" of both party behaviours ($8F:D05E, $8F:D0A8).
 ; Alone, it is the game's own choice. Y = the character. DB=7E. A is free: each routine it goes on to loads A before
 ; reading it (player_human_control_boy/_dog, and the follow through ai_companion_boy_follow).
@@ -459,7 +488,7 @@ else
 endif
     bne tick_nobody     ; only player 2's is in, and the AI has it
 tick_one:
-    lda.w Field.ai1     ; player 1 gave the own character to the AI as well: both follow
+    lda.w Two.ai1     ; player 1 gave the own character to the AI as well: both follow
     beq tick_solo
     jmp follow
 tick_solo:
@@ -506,9 +535,9 @@ tick_both:
     lda.w #PLAYER_2
 tick_whose:
     sta.w Two.who
-    ; Player 1's handed to the AI (Field.ai1): the AI walks it, leading or not (player 2's left out, a scene holding it,
+    ; Player 1's handed to the AI (Two.ai1): the AI walks it, leading or not (player 2's left out, a scene holding it,
     ; a scene's swap): only player 1's AI button takes it back.
-    lda.w Field.ai1
+    lda.w Two.ai1
     beq tick_played
     lda.w Two.who
     cmp.w #PLAYER_1
@@ -707,7 +736,7 @@ if !CHARGE
 charge_limit:
     cpy.w #BOY
     bcc charge_free
-    lda.w Field.ai1     ; player 1's handed to the AI stops at 100 %, as the game's partner, leading or not
+    lda.w Two.ai1     ; player 1's handed to the AI stops at 100 %, as the game's partner, leading or not
     beq charge_who
     cpy.w Two.p2
     bne charge_limited
@@ -716,7 +745,7 @@ charge_who:
     beq charge_free
     lda.w Two.p2
     beq charge_limited
-    lda.w Two.ai_holds_p2      ; the AI holds player 2's character only the frame after player 2 takes it (or while walking it back)
+    lda.w Two.ai_holds_p2      ; the AI holds player 2's character only the frame after player 2 takes it
     beq charge_free
 charge_limited:
     clc
@@ -753,10 +782,10 @@ if !RINGS
     lda.w #RING_BOY
     cpy.w #DOG
     bne ring_own
-    inx
-    inx
-    inx
-    inx
+    txa
+    clc
+    adc.w #RULE_ROW
+    tax
     lda.w #RING_DOG
 ring_own:
     bit.w Two.rings_new
@@ -779,8 +808,50 @@ if !PARTNER
     sta.w Two.who
 ring_partner:
 endif
-    lda.l RING_RULE+2,x
+    lda.l RING_RULE+RULE_PARTNER,x
     jsr ring_request
+else
+if !PARTNER
+    ; Game's own ring mapping, with PARTNER_RING deciding the partner's button.
+    sta.w Two.rings_new
+    ldx.w Two.ctx
+    ldy.b ENTITY
+    cpy.w #DOG
+    beq ring_game_dog
+    bit.w #RING_BOY
+    beq ring_game_boy_partner
+    stx.w Two.open_boy
+ring_game_boy_partner:
+    lda.w #RING_DOG
+    ldy.w #Two.open_dog
+    bra ring_game_partner
+ring_game_dog:
+    bit.w #RING_DOG
+    beq ring_game_dog_partner
+    stx.w Two.open_dog
+ring_game_dog_partner:
+    lda.w #RING_BOY
+    ldy.w #Two.open_boy
+ring_game_partner:
+    bit.w Two.rings_new
+    beq ring_ruled
+    pha
+    jsr partner_ring
+    bcc ring_game_drop
+    cmp.w #PARTNER_STEERS
+    pla                     ; preserves Carry from cmp.w #PARTNER_STEERS
+    bcc ring_game_store
+    txa
+    eor.w #PLAYERS
+    tax
+ring_game_store:
+    txa
+    sta.w 0,y
+    rts
+ring_game_drop:
+    pla
+    trb.w RING_REQUESTS
+    rts
 else
     ldx.w Two.ctx       ; the game's own requests stand
     bit.w #RING_BOY
@@ -791,19 +862,30 @@ ring_not_boy:
     beq ring_ruled
     stx.w Two.open_dog
 endif
+endif
 ring_ruled:
     rts
 endif
 
 if !PARTNER
 ; What the partner button does: A = PARTNER_RING for who acts, carry set when it opens a ring menu at all.
-; With the AI as the partner, as in the game. Any DB, keeps X and Y.
+; With the AI playing either character, who pressed steers, as in the game. Any DB, keeps X and Y.
 partner_ring:
     lda.l WRAM+Two.p2
     beq partner_ring_free
+    lda.l WRAM+Two.ai1
+    bne partner_ring_free
     phx
+if !FIRST_IS_DOG
     jsr actor_index
     lda.l PARTNER_RING,x
+else
+    lda.l WRAM+Two.ctx
+    sec
+    sbc.w #PLAYER_1
+    tax
+    lda.l PARTNER_RING,x
+endif
     plx
     cmp.w #PARTNER_WHO_PRESSED ; carry set: allowed
     rts
@@ -817,16 +899,15 @@ partner_ring_free:
 ring_switch:
     jsr partner_ring
     bcc ring_stays
-    cmp.w #RING_FIELD_ONLY
-    beq ring_stays
     lda.l WRAM+RING_FLAGS
     bit.w #RING_OPEN
     rtl
 ring_stays:
-    lda.w #1
+    lda.w #1                ; Z clear: partner button stays disabled
     rtl
 
-; The change itself. Replaces `jsl joypad_acknowledge_or_clear_buttons` (uses up the buttons A) at $8E:AE79: the menu may come with its player.
+; The change itself. Replaces `jsl joypad_acknowledge_or_clear_buttons` (uses up the buttons A) at $8E:AE79: the menu may
+; come with its player. A is dead on return.
 ring_handed:
     %push_db(DB_WRAM)
     trb.w PAD_UNUSED
@@ -857,18 +938,9 @@ ring_request:
     sta.w Two.open_dog
     rts
 ring_request_boy:
-if !SECOND_BOY_RING
-    lda.w Two.who
-    cmp.w Two.ctx
-    bne ring_first_boy
-    jsr second_boy_steers   ; the second boy opens it around himself: he must be free, not the first one, whom a scene may
-    bcs ring_boy_free       ; hold or have left out (the palace grounds in act 2)
-ring_first_boy:
-endif
     lda.w Boy.flags
     bit.w #CHAR_NOT_FREE
     bne ring_no_request
-ring_boy_free:
     lda.w #RING_BOY
     tsb.w RING_REQUESTS
     lda.w Two.who
@@ -878,7 +950,7 @@ ring_no_request:
 endif
 
 if !OWN_RINGS
-; Hooked at the entry of conditional_setup_hook, which the game calls in the two places that open a ring
+; Hooked at the entry of ring_menu_open, which the game calls in the two places that open a ring
 ; ($8E:E520, $8E:E53F): its buttons are the asker's while it runs. RING_CALLER, which the game set just before,
 ; tells whose ring it is.
 ;; A shop runs the same ring from script opcode $8A but jumps in past this entry, at $8E:A0DE: it stays inside its
@@ -894,6 +966,10 @@ ring_open_dog:
     lda.w Two.open_dog
 ring_opened:
     jsr set_ctx
+if !SECOND_BOY_RING
+    lda.w RING_CALLER
+    jsr menu_enter
+endif
 if !OWN_THINGS
     phx                     ; the game's callers may pass X
     jsr second_ring_in      ; the ring builds its items from the game's places as it opens
@@ -901,6 +977,9 @@ if !OWN_THINGS
 endif
     plb
     jsl ring_open_game
+if !SECOND_BOY_RING
+    %call_keeping_regs(menu_leave)
+endif
 if !OWN_THINGS
     %call_keeping_regs(second_ring_out) ; every way out (a cast too: ring_close unwinds to the stack it saved) comes back here
 endif
@@ -908,7 +987,7 @@ endif
 ring_open_game:         ; the two instructions the hook took, then the game's routine goes on; its rtl comes back here
     lda.w SCREEN_BRIGHTNESS
     bit.w #INIDISP_FORCED_BLANK
-    jml conditional_setup_hook+6
+    jml ring_menu_open+6
 endif
 
 ; ---------------------------------------------------------------- scripts
@@ -923,8 +1002,8 @@ if !P2_STEP_ON
     php
     rep #$20            ; the game's routine may return with A 8 bits
     lda.w #0
-    sta.l WRAM+Field.armed+FIELD_BOY
-    sta.l WRAM+Field.armed+FIELD_DOG
+    sta.l WRAM+Two.armed+FIELD_BOY ; Two.latch is cleared by step_present outside a box or overwritten on a new box
+    sta.l WRAM+Two.armed+FIELD_DOG
     plp
 endif
     bra ctx_none
@@ -954,56 +1033,98 @@ slot_new:
     lda.w Two.ctx
     sta.w SLOT_CTX,x
 if !OWN_SCRIPTS
-    beq slot_new_stamped    ; nobody acts (a room's enter script): A = 0, no presser
-    lda.w Field.talker      ; B started it: its `active` is who pressed B, whatever Select does meanwhile (script_active)
+    beq slot_new_nobody
+    lda.w Two.talker      ; B started it: its `active` is who pressed B, whatever Select does meanwhile (script_active)
     bne slot_new_stamped
     lda.w SCRIPT_BUSY
     beq slot_new_stamped    ; the field starts it (a step-on box): no presser
     ldy.b SCRIPT_SLOT       ; a script calls or starts it (a talk's "hold `active`" is a script of its own): the same presser
-    lda.w SLOT_CTX+2,y
+    lda.w SLOT_CTX+SLOT_PRESSER,y
 slot_new_stamped:
-    sta.w SLOT_CTX+2,x      ; a slot is SCRIPT_SLOT_SIZE bytes on: the word after its player is its own
-    stz.w Field.talker
+    sta.w SLOT_CTX+SLOT_PRESSER,x      ; a slot is SCRIPT_SLOT_SIZE bytes on: the word after its player is its own
+    stz.w Two.talker
 endif
     lda.w #SLOT_RUNS
     sta.w ScriptSlot.state,x
     rtl
+if !OWN_SCRIPTS
+slot_new_nobody:            ; nobody acts: a room's enter script has no presser (A = 0) ...
+    lda.w Two.p2
+    beq slot_new_out
+    lda.w #0
+    bra slot_new_stamped
+slot_new_out:               ; ... but once player 2 handed the character over, every script runs as nobody's: the one that calls
+    lda.w SCRIPT_BUSY       ; still knows its player and presser
+    beq slot_new_stamped
+    ldy.b SCRIPT_SLOT
+    lda.w SLOT_CTX,y
+    sta.w SLOT_CTX,x
+    lda.w SLOT_CTX+SLOT_PRESSER,y
+    bra slot_new_stamped
+endif
 endif
 
 if !OWN_SCRIPTS
-; Around one script's turn in the scheduler ($8C:D011, $8C:D01B). DB=7E.
+; Around one script's turn in the scheduler ($8C:D011, $8C:D01B). Up to 20 a frame, most of a waiting script nobody started: the
+; pads are swapped only for another player than the one who acts. DB=7E.
 slot_turn:
     stx.b RUN_INDEX
     sty.b SCRIPT_SLOT
+    lda.w SLOT_CTX,y
+    cmp.w Two.ctx
+    beq slot_turns
     lda.w Two.p2
     beq slot_turns      ; alone: every script reads pad 1, as in the game
     lda.w SLOT_CTX,y
-    jsr set_ctx
+    jsr switch_ctx
 if !P2_STEP_ON
-    jsr latch_load      ; a script that waits until its box is left means its own player's
+    jsr latch_load      ; the area word is its own player's (nobody's scripts have the one step_on left)
 endif
 slot_turns:
     rtl
 if !OWN_THINGS
-; Replaces `lda.w $0000,y : sta.b SCRIPT_PC` where a script's turn comes to its next command ($8C:D09C; Y = its slot): a script
-; the second boy's player started (a chest, a shop, an alchemist) has his things. A turn that only waits does not come here,
-; so it swaps nothing. DB=7E; A and X are free.
+; Replaces `lda.w $0000,y : sta.b SCRIPT_PC`, the one way to a script's next command ($8C:D09C; Y = its slot; a waiting script does
+; not come here): one the second boy's player started (a chest, a talk) has his bag and purse. DB=7E; A and X are free.
 slot_runs:
-    jsr second_boy_acts
-    jsr second_put_carry
-    lda.w $0000,y           ; the two instructions the hook took: where the script goes on
+    jsr script_is_his
+    lda.w #0
+    rol a
+    asl a                   ; carry set: PURSE_THINGS
+    jsr second_put
+    lda.w ScriptSlot.pc,y   ; the two instructions the hook took: where the script goes on
     sta.b SCRIPT_PC
     rtl
+
+; Carry set: the script running deals in the second boy's things: his B started it (also when his player gave him to the AI
+; at once and Two.p2 is 0), or it is nobody's B and he acts. Keeps X and Y. DB=7E.
+script_is_his:
+    phx
+    ldx.b SCRIPT_SLOT
+    lda.w SLOT_CTX+SLOT_PRESSER,x
+    plx
+    cmp.w #DOG
+    beq script_his_boy
+    jmp second_boy_acts
+script_his_boy:
+    jmp dog_looks_like_boy
 endif
 slot_done:
 if !OWN_THINGS
+    lda.w Second.in
+    beq slot_done_things
     lda.w #0
-    jsr second_put      ; the first boy's things back after every turn
+    jsr second_put      ; the first boy's things back
+slot_done_things:
 endif
+    lda.w Two.ctx
+    beq slot_done_alone
     lda.w Two.p2
     beq slot_done_alone
     lda.w #0
-    jsr set_ctx
+    jsr switch_ctx
+if !P2_STEP_ON
+    jsr latch_load
+endif
 slot_done_alone:
     ldx.b RUN_INDEX
     inx
@@ -1011,13 +1132,12 @@ slot_done_alone:
     rtl
 endif
 
-if !OWN_SCRIPTS || !PARTNER || !LOOT || !TWO_BOYS || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING
+if !OWN_SCRIPTS || !LOOT || !LOOTER_BENDS_DOWN || !P2_STEP_ON || !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS || !FIRST_IS_DOG
 if !LOOT_HANDOVER
 ; A = the looter: the character a loot script means (`actor`: who opened it), unless player 1's AI button handed player 1's
-; to the AI before the script asked "is it the Boy?": then the other one, as the game's own Select makes it in that window
-; (its active is the new leader). Under the game's loot rule that is the Dog's empty pickup: the item staged, the container
-; shut, so the game's glitches keep working. Only one frame can do it: player 1 cannot open a container while the AI has
-; his character, and from the frame after the button the loot script holds it (CHAR_NOT_FREE), which ai_buttons refuses.
+; to the AI before the script asked "is it the Boy?": then the other one, as the game's own Select makes it in that window.
+; For the Dog that is the empty pickup, the item staged and the container shut: the game's glitches keep working. Only one
+; frame can do it: from the next the script holds who opened it, which ai_buttons refuses.
 ; Keeps X and Y; any DB; ends on A's flags.
 loot_actor:
     jsr actor
@@ -1026,8 +1146,8 @@ if !FIRST_IS_DOG
 else
     cmp.w #BOY
 endif
-    bne loot_actor_done     ; player 2's opened it: Field.ai1 is not about it
-    lda.l WRAM+Field.ai1
+    bne loot_actor_done     ; player 2's opened it: Two.ai1 is not about it
+    lda.l WRAM+Two.ai1
     beq loot_actor_own
 if !FIRST_IS_DOG
     lda.w #BOY              ; handed to the AI meanwhile: the other one loots
@@ -1043,10 +1163,33 @@ else
 endif
     rts
 loot_actor_done:
-    and.w #ALL_BITS         ; A's flags (A may be 0: the leader word)
+    and.w #ALL_BITS         ; restores Z=1 when A is 0 after cmp.w #BOY (operand_inactive branches on beq)
     rts
 else
-loot_actor:             ; without LOOT_HANDOVER the looter is who opened it: actor
+if !LOOT || !LOOTER_BENDS_DOWN
+loot_actor:             ; without !LOOT_HANDOVER: falls through to loot_opener
+else
+loot_actor:             ; without !LOOT_HANDOVER: falls through to actor
+endif
+endif
+if !LOOT || !LOOTER_BENDS_DOWN
+; A = whose B opened the container: the one its script holds, bends down and lets go. Not loot_actor: the script asks at
+; each of these, and an AI button pressed in between must not make it let go of somebody else (the held one would stay held).
+; Keeps X and Y; any DB.
+loot_opener:
+if !OWN_SCRIPTS
+    phx
+    ldx.b SCRIPT_SLOT
+    lda.l WRAM+SLOT_CTX+SLOT_PRESSER,x ; note_talker's mark
+    plx
+    cmp.w #0
+    bne loot_opener_done
+endif
+    jmp actor
+if !OWN_SCRIPTS
+loot_opener_done:
+    rts
+endif
 endif
 ; A = the character that acts: the one a script means by "active". Keeps X and Y.
 ; Long reads: the operand hooks run with any data bank.
@@ -1068,15 +1211,14 @@ actor_leader:
     rts
 endif
 
-
 if !OWN_SCRIPTS
-; Everscript's `active`, as the scripts see it: while both characters are in, player 1's, and player 2's
-; is `inactive`, whoever started the script; player 2's only when a scene left player 1's out (PARTY_UNAVAILABLE). One
-; exception keeps the game's scenes whole: a character a scene put in control (opcode $98), or player 2's after opening the door to this room (room_leader), is `active` while
-; it leads, so the scene's closing `player_control(inactive())` gives control back. Alone: the leader, as in the game.
-; The loot scripts (sniff spots, gourds, chests) are the other exception: they ask who opened them (`loot_actor`), so the Dog's
-; player still sniffs and the loot rule still holds. Who acts for the pads and the partner rules is `actor` too.
-; A = the character, Z set if 0 (operand_inactive branches on it: each exit ends on a load of A); keeps X and Y; any DB.
+; Who is `active` to a script (`inactive` is the other); first match wins:
+;   1. loot script: opener (loot_actor); 2. player 2 not played: leader;
+;   3. B talk/sign/pot: presser (handed over before first ask: the other);
+;   4. room Select script (pyramid): starter;
+;   5. scene control ($98) or door opener (room_leader) while leading;
+;   6. player 2 if player 1 is out (PARTY_UNAVAILABLE); 7. player 1.
+; Pads and partner's ring button use `actor`. A = char (Z set if 0), keeps X/Y, any DB.
 script_active:
     jsr in_loot_script
     bcc script_active_rule
@@ -1086,20 +1228,18 @@ script_active_rule:
     beq script_active_leader
     phx
     ldx.b SCRIPT_SLOT
-    lda.l WRAM+SLOT_CTX+2,x ; a talk, sign or pot: the character that pressed B, even if Select handed it to the AI since
+    lda.l WRAM+SLOT_CTX+SLOT_PRESSER,x ; 3: who pressed B, 0 for any other script
     plx
     cmp.w #0
     beq script_active_unstamped
-    ; B started it: its presser, unless player 1's Select handed that character to the AI before the script asked (the one
-    ; frame it can: from the next the script holds him), then the other, as the game's own Select makes it (like loot_actor).
 if !FIRST_IS_DOG
     cmp.w #DOG
 else
     cmp.w #BOY
 endif
-    bne script_active_done  ; player 2's character: handing it over leaves Two.p2 0, the leader answers above
+    bne script_active_done  ; rule 2 already returned LEADER if player 2 was handed over
     pha
-    lda.l WRAM+Field.ai1
+    lda.l WRAM+Two.ai1      ; B talks/signs/pots flip even when !LOOT_HANDOVER is 0: active follows who holds control, as vanilla Select
     beq script_active_own
     pla
     eor.w #OTHER            ; handed over meanwhile: the other character
@@ -1110,11 +1250,13 @@ script_active_own:
 script_active_unstamped:
     lda.l WRAM+SELECT_SCRIPT
     bmi script_active_scene ; the usual: no script on Select
-    jmp actor               ; the pyramid, where the two go apart (room_select): a door moves who walked into it, not player 1's
+    jmp actor               ; 4
 script_active_scene:
     lda.l WRAM+Two.scene_lead
     beq script_active_p1
+if !SECOND_BOY_TALKS
     ora.w #LED_BY_SCENE
+endif
     cmp.l WRAM+LEADER
     beq script_active_leader
     lda.w #0            ; it no longer leads: the scene's choice is over
@@ -1142,7 +1284,7 @@ script_active_done:
 ; The script operands `active`, `inactive` and `camera_on_dog`.
 operand_active:
 if !LOOT
-    jsr loot_test       ; the three loot checks answer by the loot rule
+    jsr loot_test       ; the four loot checks answer by LOOT_RULE
     bcs operand_active_set
     jsr script_active
 operand_active_set:
@@ -1186,9 +1328,14 @@ script_equal:
 equal_character:
     pha
     jsr second_boy_talks
+    bcc equal_as_is
+    jsr names_second_boy    ; there `boy` is his record already
+    bcs equal_as_is
     pla
-    bcc equal_asked
     eor.w #OTHER
+    bra equal_asked
+equal_as_is:
+    pla
 equal_asked:
     eor.b ARG
     beq equal_yes
@@ -1198,15 +1345,105 @@ equal_yes:
     inc a
     rtl
 
-; Carry set: the script running is one the second boy's B started, or one of the room he leads into (room_leader). Not the loot scripts (they ask who may loot, loot_test),
-; and not where a scene left him alone: there the Dog's part is his. Any DB; A and X are free.
+; Replaces `jsl entity_unfreeze_mobilize` in the script command unfreeze ($8C:DB15), ENTITY = whom. A talk that led the Boy about (an
+; inn) ends with `unfreeze(active)`: for the game that is the Boy. In the second boy's talk it is him, so the first boy goes free too.
+unfreeze_asker:
+    jsl entity_unfreeze_mobilize
+    lda.b ENTITY
+    cmp.w #DOG
+    bne unfreeze_done
+    jsr second_boy_talks
+    bcc unfreeze_done
+    pha
+    lda.w #BOY
+    sta.b ENTITY
+    jsl entity_unfreeze_mobilize
+    pla
+    sta.b ENTITY
+unfreeze_done:
+    rtl
+
+; Replaces `lda.l animate_id_records,x` in the script commands animate and animate_and_wait ($8C:E13C): X = the animation's number,
+; Y = whom; returns A = its record. Scenes name the poodle's, the wolf's, the greyhound's and the toaster's own poses; the second
+; boy takes the Boy's instead: mostly the one the same scenes give the Boy beside him, or he stands. Looking like the Boy
+; throughout, he also stays one for dog_looks_like_boy. Not in the list: $0046, $004E and $0062, the Dog's leap, tumble and
+; walk whose steps carry him where the scene wants him; no Boy's pose moves so far, so
+; there he is still seen as a dog.
+second_boy_poses:
+    cpy.w #DOG
+    bne poses_record
+    jsr dog_looks_like_boy
+    bcc poses_record        ; a real Dog or a creature: its own poses
+    phx
+    txa
+    ldx.w #POSES_END-POSES-PoseMap.end
+poses_find:
+    cmp.l POSES+PoseMap.dog,x
+    beq poses_found
+    dex                     ; step back one PoseMap row (4 bytes) without touching A
+    dex
+    dex
+    dex
+    bpl poses_find
+    plx                     ; not one of the Dog's: restore original anim id
+poses_record:
+    lda.l animate_id_records,x
+    rtl
+poses_found:
+    lda.l POSES+PoseMap.boy,x
+    plx
+    tax
+    bne poses_record
+    lda.l WRAM+DogStats.anims ; he stands
+    rtl
+struct PoseMap 0
+    .dog: skip 2
+    .boy: skip 2
+    .end:
+endstruct
+POSES:                      ; the Dog's pose, the Boy's (0: he stands)
+    dw DOG_ASLEEP, BOY_ASLEEP
+    dw DOG_ASLEEP_2, BOY_ASLEEP
+    dw DOG_ASLEEP_3, BOY_ASLEEP
+    dw DOG_FALLS, BOY_FALLS
+    dw DOG_FALLS_2, BOY_FALLS
+    dw DOG_FALLS_3, BOY_FALLS
+    dw DOG_FALLS_4, BOY_FALLS
+    dw DOG_FALLS_5, BOY_FALLS
+    dw DOG_FALLS_6, BOY_FALLS
+    dw DOG_FALLS_7, BOY_FALLS
+    dw DOG_LANDS, BOY_LANDS
+    dw DOG_WHIRLS, BOY_WHIRLS
+    dw DOG_TELEPORTS, BOY_TELEPORTS
+    dw DOG_STICK, BOY_BENDS
+    dw DOG_STICK_2, BOY_RISES
+    dw DOG_BARKS, BOY_BENDS
+    dw DOG_BARKS_2, BOY_BENDS
+    dw DOG_SITS, 0
+    dw DOG_SITS_2, 0
+    dw DOG_SITS_3, 0
+    dw DOG_DUCKS, 0
+    dw DOG_STANDS, 0
+    dw DOG_STANDS_2, 0
+    dw DOG_STANDS_3, 0
+    dw DOG_TOASTER, 0
+    dw DOG_TOASTER_2, 0
+    dw DOG_TOASTER_3, 0
+    dw DOG_TOASTER_4, 0
+    dw DOG_HURT, 0
+    dw DOG_EATS, 0
+POSES_END:
+
+; Carry set: the script running is one the second boy's B started, or one of the room he leads into (room_leader). Not the
+; loot scripts (they ask who may loot, loot_test), and not where a scene left him alone: there the Dog's part is his. Any
+; DB; A and X are free.
 second_boy_talks:
     jsr in_loot_script
     bcs talks_not
     lda.l WRAM+Two.p2
     beq talks_not
     ldx.b SCRIPT_SLOT
-    lda.l WRAM+SLOT_CTX+2,x
+    lda.l WRAM+SLOT_CTX+SLOT_PRESSER,x
     bne talks_presser
     lda.l WRAM+Two.scene_lead   ; nobody's B: the room's own scripts, after he opened its door
     cmp.w #DOG&~LED_BY_SCENE
@@ -1222,10 +1459,54 @@ talks_presser:
 talks_not:
     clc
     rts
+
+; Carry set: `boy` is the second boy here: his B started the script, and it is one that asks "is it the Boy?" and then holds,
+; turns and poses `boy` alone. Scenes that also name the Dog stay as they are: there each boy has his own place. Nor the two finds of
+; a weapon (rooms $14 and $46, left outside BOY_SCRIPTS): the first boy gets it in hand, so he shows it. Any DB; A is free, keeps X and Y.
+names_second_boy:
+    phx
+    jsr second_boy_talks
+    bcc names_done
+    ldx.w #BOY_SCRIPTS_END-BOY_SCRIPTS-ScriptRange.end
+names_find:
+    lda.b SCRIPT_PC+2
+    and.w #$00FF
+    cmp.l BOY_SCRIPTS+ScriptRange.bank,x
+    bne names_next
+    lda.b SCRIPT_PC
+    cmp.l BOY_SCRIPTS+ScriptRange.from,x
+    bcc names_next
+    cmp.l BOY_SCRIPTS+ScriptRange.to,x
+    bcc names_found
+names_next:
+    txa
+    sec
+    sbc.w #ScriptRange.end
+    tax
+    bpl names_find
+    clc
+    bra names_done
+names_found:
+    sec
+names_done:
+    plx
+    rts
+BOY_SCRIPTS:                ; script ranges from evermore-script.asm (from, to exclusive, bank)
+    %script_range(SCRIPT_TALK_BOY_1, SCRIPT_TALK_BOY_1_END)
+    %script_range(SCRIPT_TALK_BOY_2, SCRIPT_TALK_BOY_2_END)
+    %script_range(SCRIPT_PYRAMID_FIND, SCRIPT_PYRAMID_FIND_END)
+    %script_range(SCRIPT_LEVER_07, SCRIPT_LEVER_07_END)
+    %script_range(SCRIPT_LEVERS_05, SCRIPT_LEVERS_05_END)
+    %script_range(SCRIPT_FORMULAS_14, SCRIPT_FORMULAS_14_END)
+    %script_range(SCRIPT_LEVERS_12, SCRIPT_LEVERS_12_END)
+    %script_range(SCRIPT_LEVER_13, SCRIPT_LEVER_13_END)
+    %script_range(SCRIPT_FIND_00, SCRIPT_FIND_00_END)
+    %script_range(SCRIPT_COUNTER_46, SCRIPT_COUNTER_46_END)
+BOY_SCRIPTS_END:
 endif
 
 if !LOOT
-; Carry set when the script is at the "is it the Boy?" of one of the three loot scripts; then A is
+; Carry set when the script is at the "is it the Boy?" of one of the four loot scripts; then A is
 ; the Boy for whoever may loot and the Dog for whoever may not.
 loot_test:
     lda.b SCRIPT_PC+2
@@ -1239,6 +1520,8 @@ loot_test:
     beq loot_here
     cmp.w #LOOT_ASKS_BOY_3&$FFFF
     beq loot_here
+    cmp.w #LOOT_ASKS_BOY_4&$FFFF
+    beq loot_here
 loot_elsewhere:
     clc
     rts
@@ -1250,7 +1533,8 @@ loot_here:
     rts
 endif
 
-if !PARTNER || !LOOT
+if !LOOT
+if !FIRST_IS_DOG
 ; X = a rule table's row (RULE_ROW a player) and word (2 for the Dog) of who acts.
 actor_index:
     jsr actor
@@ -1268,18 +1552,60 @@ actor_index_one:
     inx
 actor_index_done:
     rts
+else
+; X = LOOT_RULE word offset for character A (0: Boy, 2: Dog).
+index_of:
+    ldx.w #0
+    cmp.w #DOG
+    bne index_of_done
+    ldx.w #2
+index_of_done:
+    rts
+endif
+else
+if !FIRST_IS_DOG
+; X = a rule table's row (RULE_ROW a player) and word (2 for the Dog) of who acts.
+actor_index:
+    jsr actor
+    pha
+    ldx.w #0
+    cmp.l WRAM+Two.p2
+    bne actor_index_one
+    ldx.w #RULE_ROW
+actor_index_one:
+    pla
+    cmp.w #DOG
+    bne actor_index_done
+    inx
+    inx
+actor_index_done:
+    rts
+endif
 endif
 
-if !TWO_BOYS
-; `boy` in "animate boy, loot": the looter, when it has the Boy's pictures. Replaces `lda $0F3E : sta $02`.
+if !LOOTER_BENDS_DOWN || !SECOND_BOY_TALKS
+; The script value `boy`, where it stands for who asked: "animate boy, loot" means who opened the container, when that one has
+; the Boy's pictures (LOOTER_BENDS_DOWN), and in the BOY_SCRIPTS the second boy (names_second_boy). Replaces `lda $0F3E : sta $02`.
 operand_boy:
+if !LOOTER_BENDS_DOWN
     jsr in_loot_script
-    bcc operand_the_boy
+    bcc operand_boy_asker
     lda.b SCRIPT_PC
     cmp.w #LOOT_ANIMATES_BOY&$FFFF
+    beq operand_boy_opener
+    cmp.w #LOOT_ANIMATES_BOY_4&$FFFF
     bne operand_the_boy
-    jsr loot_actor
+operand_boy_opener:
+    jsr loot_opener
     bra operand_boy_set
+operand_boy_asker:
+endif
+if !SECOND_BOY_TALKS
+    jsr names_second_boy
+    bcc operand_the_boy
+    lda.w #DOG
+    bra operand_boy_set
+endif
 operand_the_boy:
     lda.l WRAM+BOY_PTR
 operand_boy_set:
@@ -1289,27 +1615,20 @@ endif
 
 if !SECOND_BOY_WEAPON || !SECOND_BOY_CASTS || !SECOND_BOY_TALKS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS || !SECOND_BOY_GAME_OVER
 ; ---------------------------------------------------------------- the second boy
-; Two boys: the second one lives in the Dog's records with the Boy's pictures (DOG_BODY). He holds the Boy's weapon,
-; and a formula is cast by the boy whose player chooses it.
+; Two boys: the second one lives in the Dog's records with the Boy's pictures (!DOG_IS_A_BOY). He holds the Boy's weapon,
+; and a formula is cast by the boy whose menu it is. While the Dog's place shows a real Dog or a creature, none of this acts.
 
-assert (BOY_PICTURES>>16)+1 == BOY_PICTURES_END>>16, "dog_looks_like_boy tests two banks"
-; Carry set: the Dog's place shows one of the Boy's pictures (BOY_PICTURES..BOY_PICTURES_END), so it is the second boy.
-; Any DB; A is free.
+; Carry set: the Dog's place is the second boy's: his form names the Boy's marker (dog_load_form writes it, nothing else does),
+; whatever picture a scene shows him in. Any DB; A is free.
 dog_looks_like_boy:
-    lda.l WRAM+Dog.picture+2 ; its bank
-    and.w #$00FF
-    cmp.w #BOY_PICTURES>>16
-    beq looks_first_bank
-    cmp.w #BOY_PICTURES_END>>16
+    lda.l WRAM+DOG_MARKER
+    cmp.w #BOY_MARKER&$FFFF
     bne looks_not
-    lda.l WRAM+Dog.picture
-    cmp.w #BOY_PICTURES_END&$FFFF
-    bcs looks_not
-    sec                 ; below the end: one of his
-    rts
-looks_first_bank:
-    lda.l WRAM+Dog.picture
-    cmp.w #BOY_PICTURES&$FFFF ; carry set: at or past the start
+    lda.l WRAM+DOG_MARKER+2 ; its bank
+    and.w #$00FF
+    cmp.w #BOY_MARKER>>16
+    bne looks_not
+    sec
     rts
 looks_not:
     clc
@@ -1333,33 +1652,43 @@ dies_done:
 endif
 
 if !SECOND_BOY_CASTS || !OWN_THINGS || !SECOND_BOY_RING || !SECOND_BOY_SCREENS
-; Carry set: a player acts (Two.ctx) and plays the second boy (`actor`). Any DB; A is free.
+; Carry set: the second boy's menu is open, whoever steers it; with no menu open, a player acts (Two.ctx) and plays the
+; second boy (`actor`). Any DB; A is free.
 second_boy_acts:
+if !SECOND_BOY_RING
+    lda.l WRAM+Two.ring_of
+    bne acts_for
+endif
     lda.l WRAM+Two.p2
-    beq steers_not          ; player 2 out: the game's one player, whoever leads
+    beq menu_his_not          ; player 2 out: the game's one player, whoever leads
     lda.l WRAM+Two.ctx
-    beq steers_not          ; nobody in particular (a room's enter script)
+    beq menu_his_not          ; nobody in particular (a room's enter script)
     jsr actor
+acts_for:
     cmp.w #DOG
-    bne steers_not
+    bne menu_his_not
     jmp dog_looks_like_boy  ; a real Dog has no formulas and no bag
 
 ; Carry set: as second_boy_acts, and he is free (no script holds him, CHAR_NOT_FREE) and in (no scene left him out,
 ; DOG_UNAVAILABLE). Otherwise the first boy's ring and casts stand, as in the game. Any DB; A is free.
-second_boy_steers:
+second_boy_menu:
     jsr second_boy_acts
-    bcc steers_done
+    bcc menu_his_done
+if !SECOND_BOY_RING
+    lda.l WRAM+Two.ring_of  ; his menu is open: the game asked whether he is free
+    bne menu_his_done
+endif
     lda.l WRAM+Dog.flags
     and.w #CHAR_NOT_FREE
-    bne steers_not
+    bne menu_his_not
     lda.l WRAM+PARTY_UNAVAILABLE
     and.w #DOG_UNAVAILABLE
-    bne steers_not
+    bne menu_his_not
     sec
     rts
-steers_not:
+menu_his_not:
     clc
-steers_done:
+menu_his_done:
     rts
 endif
 
@@ -1367,7 +1696,7 @@ if !SECOND_BOY_WEAPON
 ; He carries the Boy's weapon: the animations of the weapon in hand (boy_load_weapon, or the unarmed ones) go from the
 ; Boy's stats record into the Dog's, where dog_load_form put the act's form. With SECOND_BOY_COLORS the colours too
 ; (the weapon's palette, or a script's), loaded when they change. Only while the Dog's place shows one of the Boy's
-; pictures: a real Dog (an act left as a creature, or DOG_BODY off) keeps its own. Also while the AI plays him (field_pads
+; pictures: a real Dog (an act left as a creature, or !DOG_IS_A_BOY off) keeps its own. Also while the AI plays him (field_pads
 ; runs with one pad too). Every field frame. DB=7E; A and X are free.
 second_boy_arms:
     jsr dog_looks_like_boy
@@ -1405,6 +1734,7 @@ arms_done:
 if !OWN_WEAPON
 ; A = his own weapon: what boy_load_weapon writes into the Boy's stats record from the weapon's, written into the Dog's.
 arms_own:
+    jsr second_ammo_entry
     tax
     lda.l weapon_entries,x  ; its record, in WEAPON_RECORDS' bank
     tax
@@ -1414,10 +1744,10 @@ if !SECOND_BOY_COLORS
     beq arms_own_palette
     clc
     adc.w #PALETTE_BOY_WEAPONS
-    bra arms_palette
+    jmp arms_palette
 arms_own_palette:
     lda.l WEAPON_RECORDS+WeaponRecord.palette,x
-    bra arms_palette
+    jmp arms_palette
 else
     rts
 endif
@@ -1444,8 +1774,8 @@ holds_none:
 ; (character_defense_and_buff_rebuild adds WeaponRecord.attack, a quarter of it again for school 0: $8F:8485-$8F:84B4); the
 ; Dog's has no weapon in it (companion_stats_scaling_and_form_rebuild). So for the Dog's character while his place shows the
 ; second boy, the weapon he holds (second_boy_arms gives him its look) is added here, as the Boy's is there. Nothing is
-; stored, so the Dog's own attack, its level and the Atlas stay the game's; a sum past $FFFF stays $FFFF. Not with the
-; Bazooka: its power is the Boy's own word (BAZOOKA_BASE_ATTACK_POWER), and the second boy never fires its shots.
+; stored, so the Dog's own attack, its level and the Atlas stay the game's; a sum past $FFFF stays $FFFF. With the Bazooka in
+; hand a strike adds BAZOOKA_STRIKE, as the Boy's (BAZOOKA_BASE_ATTACK_POWER, $8F:8465); its shells have their own power (shell_power).
 ; Replaces `lda.w Character.stats,x : tax : lda.l StatsBank.attack,x` at $8F:C03E. X = the attacker's
 ; character record, Y kept, DB the game's (the record is read as the game reads it); A = the power; X is free (the game's
 ; plx follows).
@@ -1457,7 +1787,7 @@ weapon_power:
     jsr second_holds
     beq power_game_pull     ; unarmed, or a real Dog: the Dog's own strike
     cmp.w #WEAPON_BAZOOKA
-    beq power_game_pull
+    beq power_bazooka
     phy
     tay                     ; Y = 2·weapon
     tax
@@ -1477,18 +1807,48 @@ weapon_power:
 power_add:
     pla                     ; the weapon's power
     ply
+power_sum:
     plx                     ; the Dog's stats record
     clc
     adc.l StatsBank.attack,x
     bcc power_done
-    lda.w #$FFFF            ; the Atlas glitch's attack plus a weapon: the most, not a wrap to a weak hit
+    lda.w #ALL_BITS         ; the Atlas glitch's attack plus a weapon: the most, not a wrap to a weak hit
 power_done:
     rtl
+power_bazooka:
+    lda.w #BAZOOKA_STRIKE
+    bra power_sum
 power_game_pull:
     pla
 power_game:
     tax
     lda.l StatsBank.attack,x
+    rtl
+
+; The Bazooka's shells take their power from the Boy's attack, which is the shell's while he holds it ($8F:847C). One the second boy
+; fired has his shell's. Replaces `lda.w BoyStats.attack : sta.w Projectile.power,y` in the set-up of such a projectile
+; ($90:DD58); Y = the projectile. DB=7E; X is free (the game loads it next), keeps Y.
+shell_power:
+    lda.w Projectile.thrower,y
+    cmp.w #DOG
+    bne shell_of_boy
+    jsr second_holds
+    cmp.w #WEAPON_BAZOOKA
+    bne shell_of_boy        ; he let it go since
+if !OWN_WEAPON
+    jsr second_weapon_found ; 0 while he mirrors the first boy's
+    beq shell_of_boy
+    jsr second_ammo_entry
+    tax
+    lda.l weapon_entries,x
+    tax
+    lda.l WEAPON_RECORDS+WeaponRecord.attack,x
+    bra shell_told
+endif
+shell_of_boy:
+    lda.w BoyStats.attack
+shell_told:
+    sta.w Projectile.power,y
     rtl
 endif
 
@@ -1497,7 +1857,7 @@ if !OWN_LEVELS
 ; attacker's own routine: the Boy's (weapon_mastery_skill_level_experience_tick) raises the weapon in his hand, the Dog's
 ; (combat_kill_milestone_event_trigger) DOG_ATTACK_LEVEL, which stays the Dog's: the second boy no longer raises it.
 
-; Replaces `lda.w DOG_ATTACK_LEVEL : cmp.w #$0300` in the Dog's ($8F:97C0): the second boy's kill runs the Boy's routine with
+; Replaces `lda.w DOG_ATTACK_LEVEL : cmp.w #KILLS_FULL` in the Dog's ($8F:97C0): the second boy's kill runs the Boy's routine with
 ; his weapon and his levels, the "level up" text included. Returns the comparison for the game's `bpl` (counted, or full).
 second_kill:
     jsr second_holds
@@ -1516,13 +1876,13 @@ kill_dogs:
 kill_told:
     cmp.w #KILLS_FULL
     rtl
-KILLS_FULL = $0300
 
 ; Replaces `ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA` at the start of the Boy's ($8F:973E): the first boy may kill while the second's
 ; script (a text) has the second boy's levels in the game's place. Zero flag set ends the game's routine (the Bazooka has no level).
 first_kill:
     ldx.w WEAPON
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     beq first_kill_here
     lda.w #0
     jsr kill_counts
@@ -1539,6 +1899,9 @@ kill_counts:
     ldy.w Second.in
     phy
     txy
+    eor.w Second.in             ; the levels are MENU_THINGS: the purse stays as it is
+    and.w #MENU_THINGS
+    eor.w Second.in
     jsr second_put              ; keeps Y
     tyx
     cpx.w #WEAPON_BAZOOKA
@@ -1549,11 +1912,22 @@ kill_counts:
     ply
     rts
 
+; A = the second boy's level with weapon X, while his levels are his copy; the Bazooka has none, as in the game (0). Any DB; keeps X.
+second_level:
+    cpx.w #WEAPON_BAZOOKA
+    beq level_none
+    lda.l WRAM+Second.levels,x
+    rts
+level_none:
+    lda.w #0
+    rts
+
 ; Replaces `ldx.w WEAPON : lda.w WEAPON_LEVELS+1,x` in boy_load_weapon ($8F:8262), which sets how far the first boy may charge:
 ; his level, wherever it is now. Any DB.
 first_level:
     ldx.w WEAPON
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     bne first_level_kept
     lda.l WRAM+WEAPON_LEVELS+1,x
     rtl
@@ -1569,13 +1943,19 @@ level_charge:
     beq charge_dogs
     tax
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     beq charge_his
-    lda.l WRAM+WEAPON_LEVELS,x  ; his script runs: his levels are in the game's place
+    cpx.w #WEAPON_BAZOOKA   ; Bazooka has no weapon level (avoid reading past WEAPON_LEVELS)
+    beq charge_bazooka
+    lda.l WRAM+WEAPON_LEVELS,x  ; his menu is open: his levels are in the game's place
+    bra charge_level
+charge_bazooka:
+    lda.w #0
     bra charge_level
 charge_his:
-    lda.l WRAM+Second.levels,x
+    jsr second_level
 charge_level:
-    and.w #$FF00
+    and.w #$FF00            ; high byte = weapon level
     asl a
     asl a
     bra charge_max
@@ -1601,7 +1981,7 @@ action_open:                ; replaces ring_option_action's call of the formatte
     jsr second_holds
     beq action_dogs
     tax
-    lda.w Second.levels,x
+    jsr second_level
     sta.w DOG_ATTACK_LEVEL
 action_dogs:
     plb
@@ -1611,7 +1991,7 @@ action_close:               ; replaces its call of the loop ($8E:948A)
     %push_db(DB_WRAM)
     lda.w Second.kept
     sta.w DOG_ATTACK_LEVEL
-    jsr second_boy_steers
+    jsr second_boy_menu
     jsr second_put_carry
     plb
     rtl
@@ -1621,8 +2001,9 @@ if !OWN_MONEY
 ; Each boy has his own purse (Second.money, as MONEY): it is swapped with the rest of his things, so his chests, shops and scripts
 ; use it. Only a kill pays outside his turns.
 
-; Replaces `tax : lda.b $02 : clc` where award_kill_money ($8F:869C) adds the money A of $02 to MONEY,x: X = the act's currency, moved
-; to the other copy when the purse that is paid is not in the game's place. ENTITY is the dead enemy. DB=7E; Y is free.
+; Replaces `tax : lda.b KILL_MONEY : clc` where award_kill_money ($8F:869C) adds the money A of KILL_MONEY to MONEY,x: X =
+; the act's currency, moved to the other copy when the purse that is paid is not in the game's place. ENTITY is the dead
+; enemy. DB=7E; Y is free.
 kill_money:
     tax
 if !KILLER_PAID
@@ -1630,9 +2011,6 @@ if !KILLER_PAID
     lda.w Character.struck_by,y
     cmp.w #DOG
     bne kill_firsts
-    lda.w Two.p2
-    ora.w Two.p2_ai
-    beq kill_firsts         ; nobody joined: one purse, the first boy's
     jsr dog_looks_like_boy  ; carry set: the second boy made the kill
     bra kill_whose
 kill_firsts:
@@ -1640,7 +2018,9 @@ kill_firsts:
 kill_whose:
     lda.w #0
     rol a
+    asl a                   ; PURSE_THINGS for the second boy
     eor.w Second.in
+    and.w #PURSE_THINGS
     beq kill_paid           ; the killer's purse is in the game's place
     txa
     clc
@@ -1648,18 +2028,19 @@ kill_whose:
     tax
 kill_paid:
 else
-    lda.b KILL_MONEY        ; both are paid in full: here the purse that is not in the game's place, then the game the other
+    lda.b KILL_MONEY        ; every kill pays both in full: here the purse not in the game's place, then the game the other
     clc
     adc.w Second.money,x
     sta.w Second.money,x
     bcc kill_paid
-    inc.w Second.money+2,x
+    sep #$20
+    inc.w Second.money+2,x  ; 24-bit currency high byte only (do not touch next currency)
+    rep #$20
 kill_paid:
 endif
     lda.b KILL_MONEY
     clc
     rtl
-KILL_MONEY = $02            ; award_kill_money's amount
 
 if !KILLER_PAID
 ; The game knows who struck an enemy (.target), but the enemy's AI may choose another target before it dies, a frame or two later,
@@ -1693,20 +2074,84 @@ if !OWN_FORMULA_LEVELS
 ; Y = the effect's slot; returns the flags of the comparison. DB=7E; keeps X and Y.
 effect_level:
     lda.w EFFECT_CASTER,y
-    eor.w #DOG
-    beq level_of
-    lda.w #1
-level_of:                   ; 0: the second boy cast it, 1: anyone else
-    eor.w Second.in
-    beq level_in_second
-    lda.w FORMULA_LEVELS,x
-    bra level_known
-level_in_second:            ; the caster's are not in the game's places
-    lda.w Second.formulas+FORMULA_LEVELS-FORMULA_PROGRESS,x
-level_known:
+    jsr level_of
     cmp.b EFFECT_LEVEL_LOW
     rtl
-EFFECT_LEVEL_LOW = $16      ; the lowest level the script's branch is for
+
+; A = the level of formula X (2·formula) of the boy whose character is A. DB=7E; keeps X and Y.
+level_of:
+    eor.w #DOG
+    beq level_whose
+    lda.w #1
+level_whose:                ; 0: the second boy's, 1: anyone else's
+    eor.w Second.in
+    and.w #MENU_THINGS
+    beq level_in_second
+    lda.w FORMULA_LEVELS,x
+    rts
+level_in_second:            ; that boy's are not in the game's places
+    lda.w Second.formulas+FORMULA_LEVELS-FORMULA_PROGRESS,x
+    rts
+
+; Regrowth and Slow Burn work on as a status of whoever they hit, at the level their formula has at that moment, and a status does
+; not say who cast it. So the caster is noted when the status is put on (or renewed), a word per character at a sixteenth of its
+; record's address: records lie more than 32 bytes apart, so no two share one.
+STATUS_CASTER = STATUS_RAM-(FIRST_CHARACTER>>4)
+assert STATUS_CASTER+(DOG>>4)+2 <= STATUS_RAM_END, "STATUS_CASTER runs past STATUS_RAM_END"
+
+; Replaces `jsl status_effect_apply` in the effect scripts' command for it ($91:AD0A): X = the status, Y = the character, EFFECT_NOW the
+; effect's slot. Carry set by the game: it is on. DB=7E; A, X and Y are free.
+status_put:
+    phx
+    phy
+    jsl status_effect_apply
+    ply
+    plx
+    bcc status_noted
+    cpx.w #STATUS_REGROWTH
+    beq status_note
+    cpx.w #STATUS_SLOW_BURN
+    bne status_noted
+status_note:
+    jsr status_word
+    ldy.b EFFECT_NOW
+    lda.w EFFECT_CASTER,y
+    sta.w STATUS_CASTER,x
+status_noted:
+    rtl
+
+; Replaces `lda.l WRAM+FORMULA_LEVELS,x` in Regrowth's tick ($91:B193): X = 2·formula; A = the level of who cast the status. The
+; game has just drawn the new HP, so Y is no longer the character: the loop over its statuses pushed it before it called the tick
+; (after this hook's return address, 3 bytes, and the tick's, 2). DB=7E; Y is free.
+regrowth_level:
+    lda 6,s
+    tay
+    jsr status_level
+    rtl
+
+; Replaces `lda.w FORMULA_LEVELS,x : asl a` in Slow Burn's ($91:B3B1): X = 2·formula, Y = who burns. DB=7E; keeps Y.
+slow_burn_level:
+    jsr status_level
+    asl a
+    rtl
+
+; A = the level of formula X (2·formula) of who cast the status of the character Y. DB=7E; keeps X and Y.
+status_level:
+    phx
+    jsr status_word
+    lda.w STATUS_CASTER,x
+    plx
+    bra level_of
+
+; X = the offset in STATUS_CASTER of the character Y. A is free, keeps Y.
+status_word:
+    tya
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tax
+    rts
 endif
 
 if !OWN_ARMOUR
@@ -1720,33 +2165,36 @@ if !OWN_ARMOUR
 first_armour:
     ldx.w #WORN_CHEST
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     beq first_armour_sum
     ldx.w #Second.worn
 first_armour_sum:
     jsr armour_sum
     rtl
 
-; Replaces `ldx.w WORN_COLLAR : beq <none>` in companion_stats_scaling_and_form_rebuild ($8F:8643; A = 0): the second boy's
-; pieces; while he wears none, or for a real Dog, the collar as in the game. Entered by jml, left by jml into the routine.
+; Replaces `ldx.w WORN_COLLAR : beq <none>` in companion_stats_scaling_and_form_rebuild ($8F:8643, same address as
+; character_stats_recalculate+$43; A = 0): the second boy's pieces; while he wears none, or for a real Dog, the collar as in the game.
+; Entered by jml, left by jml into companion_stats_scaling_and_form_rebuild.
 second_armour:
     jsr dog_looks_like_boy
     bcc second_collar
     ldx.w #Second.worn
     lda.l WRAM+Second.in
+    and.w #MENU_THINGS
     beq second_armour_sum
     ldx.w #WORN_CHEST
 second_armour_sum:
     jsr armour_sum
     beq second_collar
-    jml companion_stats_scaling_and_form_rebuild+$D0 ; $8F:864D: it goes on with the sum
+    jml companion_stats_scaling_and_form_rebuild+$D0 ; $8F:864D: apply defence sum
 second_collar:
     lda.l WRAM+WORN_COLLAR
     beq second_bare
     tax
     lda.w #0
-    jml companion_stats_scaling_and_form_rebuild+$CB ; $8F:8648: adds the collar's
+    jml companion_stats_scaling_and_form_rebuild+$CB ; $8F:8648: add collar defence
 second_bare:
-    jml companion_stats_scaling_and_form_rebuild+$E7 ; $8F:8664
+    jml companion_stats_scaling_and_form_rebuild+$E7 ; $8F:8664: no defence
 
 ; A = the defence of the three pieces at X in bank $7E, flags of it. Any DB; X is free, keeps Y.
 armour_sum:
@@ -1774,13 +2222,19 @@ armour_next:
     rts
 
 ; Carry set: the other boy than the one whose ring is open wears the piece A (its record). Any DB; keeps A, X and Y.
+; Swap invariant: second_ring_in / script_menu already placed the active boy's worn gear into WORN_CHEST..WORN_GLOVE, so WRAM+Second.worn holds the other boy's.
 worn_by_other:
+    pha
+    jsr dog_looks_like_boy
+    pla
+    bcc worn_no             ; real Dog / creature: no second boy wearing armour
     cmp.l WRAM+Second.worn
     beq worn_yes
     cmp.l WRAM+Second.worn+2
     beq worn_yes
     cmp.l WRAM+Second.worn+4
     beq worn_yes
+worn_no:
     clc
 worn_yes:                   ; carry set by the equal compare
     rts
@@ -1796,10 +2250,10 @@ wear_piece:
     txa
     lsr a
     tax
-    lda.l WRAM+ARMOR-1,x    ; how many of it they own
+    lda.l WRAM+ARMOR-1,x    ; 1-based armour id: how many of it they own
     and.w #$00FF
     plx
-    cmp.w #2
+    cmp.w #2                ; need 2 owned to wear on both
     pla
     bcs wear_goes_on
     jml ring_menu_gear_toggle_equip+$6A ; $8E:9295: the ring goes on
@@ -1809,17 +2263,17 @@ wear_goes_on:
 ; Replaces the same read where the armour ring draws the small face on what is worn (ring_draw_items, $8E:B48D): the other boy's
 ; pieces get it too, by answering a piece the game finds worn. Any DB; keeps X and Y.
 worn_face:
-    lda.l ARMOR_RECORDS-2,x
+    lda.l ARMOR_RECORDS-2,x ; 1-based armour id
     jsr worn_by_other
     bcc worn_face_done
-    lda.l WRAM+WORN_CHEST
+    lda.l WRAM+WORN_CHEST   ; also works when WORN_CHEST == 0 (the game matches 0 == 0 and draws the face)
 worn_face_done:
     rtl
 
 ; Replaces the same read where a shop buys a piece ($8E:8FF2; DB=7E): the game keeps back the last of a kind that is worn; now
 ; one for each boy who wears it. Y is free. Entered and left by jml.
 sell_piece:
-    lda.l ARMOR_RECORDS-2,x
+    lda.l ARMOR_RECORDS-2,x ; 1-based armour id
     jsr worn_by_other
     bcs sell_worn
     jml shop_sell_armour+$26 ; $8E:8FF6: the game's own question
@@ -1852,22 +2306,22 @@ endif
 if !OWN_WEAPON
 ; Each boy holds his own weapon: the game's WEAPON stays the first boy's, Second.weapon is the second boy's. The weapons
 ; are shared (WEAPONS_OWNED), but one boy cannot take the weapon the other holds; only the bone, the first one found, may
-; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); he charges by it with OWN_LEVELS, else by DOG_ATTACK_LEVEL.
-; The Bazooka stays the first boy's: its shots are the Boy's code. Second.weapon is saved beside the save slot (save_second, second_load).
+; be in both hands. His strikes add his weapon's power to the Dog's attack (weapon_power); he charges by it with OWN_LEVELS,
+; else by DOG_ATTACK_LEVEL.
+; The Bazooka's shells are shared too, but which one is loaded is each boy's (AMMO_SELECTED, Second.ammo). Second.weapon is
+; saved beside the save slot (save_second, second_load).
 ; While a script holds the second boy
 ; (CHAR_NOT_FREE), a weapons ring his player opens is the first boy's, as in the game: its choice is the first boy's weapon.
 
 ; A = the second boy's weapon (2·weapon), 0 when he has none of his own and mirrors the first boy (SECOND_BOY_WEAPON):
-; no second boy, nobody joined (one pad: the game plays as with one player), the first boy unarmed (Act 0, a place that takes the weapon away), or no bone found yet. None chosen,
-; or the game itself handed the first boy his (a room's WEAPON_REQUEST): the bone. Any DB; keeps X and Y; ends on A's flags.
+; no second boy, the first boy unarmed (Act 0, a place that takes the weapon away), or no bone found yet. None chosen, or the
+; game itself handed the first boy his (a room's WEAPON_REQUEST): the bone. The same with one pad, when he is the AI's. Any
+; DB; keeps X and Y; ends on A's flags.
 second_weapon:
     jsr dog_looks_like_boy
     bcc held_none
 second_weapon_found:    ; ... once the Dog's place is known to show the Boy (second_boy_arms)
     lda.l WRAM+WEAPON
-    beq held_none
-    lda.l WRAM+Two.p2       ; nobody joined: his weapon is the first boy's, no second face on the ring
-    ora.l WRAM+Two.p2_ai
     beq held_none
     lda.l WRAM+Second.weapon
     beq held_bone
@@ -1889,9 +2343,9 @@ held_none:
     lda.w #0
     rts
 
-; A = the weapon in hand of the boy whose player steers the ring (second_boy_steers). Any DB; keeps X and Y.
+; A = the weapon in hand of the boy whose menu it is (second_boy_menu). Any DB; keeps X and Y.
 ring_held:
-    jsr second_boy_steers   ; carry set: the Dog's place shows the second boy (dog_looks_like_boy)
+    jsr second_boy_menu   ; carry set: the Dog's place shows the second boy (dog_looks_like_boy)
     bcc held_first
     jsr second_weapon_found
     bne held_his
@@ -1900,8 +2354,8 @@ held_first:
 held_his:
     rts
 
-; Replaces `ldx.w WEAPON : cpx.b RING_WEAPON` in calc_equipped_armor_defense ($8E:9A13; despite its name it builds the weapons ring)
-; and puts its cursor on the weapon in hand: on the steering boy's. Its flags go to the game's `bne`. Any DB; keeps Y.
+; Replaces `ldx.w WEAPON : cpx.b RING_WEAPON` in ring_weapons_build ($8E:9A13)
+; and puts its cursor on the weapon in hand: on that of the boy whose menu it is. Its flags go to the game's `bne`. Any DB; keeps Y.
 ring_held_cmp:
     jsr ring_held
     tax
@@ -1909,7 +2363,7 @@ ring_held_cmp:
     rtl
 
 ; Replaces `ldx.w WEAPON : lda.l weapon_entries,x` in ring_weapons_loop ($8E:A49A): the attack shown beside the chosen
-; weapon's ("held ^ chosen") is the steering boy's weapon's. The game's `tax` follows. Any DB; keeps Y.
+; weapon's ("held ^ chosen") is the weapon's of the boy whose menu it is. The game's `tax` follows. Any DB; keeps Y.
 ring_held_entry:
     jsr ring_held
     tax
@@ -1925,7 +2379,7 @@ skill_open:                 ; replaces its call of ring_menu_character_stats_car
     jsr ring_held
     sta.l WRAM+WEAPON
     jml ring_menu_character_stats_card_render
-skill_close:                ; replaces the first call of ring_option_weapon_skill_close ($8E:941C)
+skill_close:                ; replaces the entry of ring_option_weapon_skill_close ($8E:941C)
     lda.l WRAM+Second.kept
     sta.l WRAM+WEAPON
     jml menu_open_delay_frames_and_input_flush
@@ -1948,13 +2402,13 @@ face_not:
 
 ; Replaces `cmp.w #WEAPON_BAZOOKA : bne <equip>` in the weapons ring's choice (ring_weapons_choose,
 ; $8E:91D0; A = the chosen weapon, X its ring item): the other boy's weapon, unless it is the bone, closes the ring with
-; nothing changed, as choosing the weapon in hand does (owner, 2026-12-21); the second boy's player chooses Second.weapon and the
-; ring closes; the first boy's choice goes on as in the game (WEAPON_REQUEST, or the Bazooka's ammunition ring). The second
-; boy's Bazooka is refused and the ring stays open. Any DB; entered by jml, left by jml into the routine.
+; nothing changed, as choosing the weapon in hand does; the second boy's player chooses Second.weapon and the
+; ring closes; the first boy's choice goes on as in the game (WEAPON_REQUEST). The Bazooka opens its ammunition ring for either
+; (ammo_pick). Any DB; entered by jml, left by jml into the routine.
 ring_pick:
     phx
     pha
-    jsr second_boy_steers   ; keeps X
+    jsr second_boy_menu   ; keeps X
     bcs pick_second
     jsr second_weapon       ; the other boy's
     jsr pick_taken
@@ -1962,32 +2416,94 @@ ring_pick:
     pla
     plx
     cmp.w #WEAPON_BAZOOKA
-    bne pick_first
-    jml ring_weapons_choose+$29 ; $8E:91D5: the Bazooka's ammunition ring
-pick_first:
+    beq pick_bazooka
     jml ring_weapons_choose+$3C ; $8E:91E8: WEAPON_REQUEST, the ring closes and the game equips him
 pick_second:
-    lda $01,s               ; the chosen weapon (pha above)
-    cmp.w #WEAPON_BAZOOKA
-    beq pick_refused        ; its shots are the Boy's code
     lda.l WRAM+WEAPON
     jsr pick_taken
     bcs pick_kept
     pla
-    sta.l WRAM+Second.weapon ; second_boy_arms gives him its look on the next field frame
     plx
+    cmp.w #WEAPON_BAZOOKA
+    beq pick_bazooka
+    sta.l WRAM+Second.weapon ; second_boy_arms gives him its look on the next field frame
     jml ring_close          ; the ring closes, as after the game's choice
 pick_kept:                  ; the other boy's: each keeps his weapon, the ring closes
     pla
     plx
     jml ring_close
-pick_refused:
-    lda.w #RING_PICKED_NONE ; nothing chosen, as before the first B: the next Y closes the ring
-    sta.l WRAM+RING_PICKED
+pick_bazooka:
+    jml ring_weapons_choose+$29 ; $8E:91D5: the Bazooka's ammunition ring
+
+; Replaces `sep #$20 : sta.l WRAM+AMMO_SELECTED` in the ammunition ring's choice (ring_menu_bazooka_ammo_select, $8E:9213; A = the shell):
+; the second boy's player chooses his shell and with it the Bazooka, and the ring closes; the first boy's goes on as in the game.
+; Any DB; entered by jml, left by jml.
+ammo_pick:
+    pha
+    jsr second_boy_menu
     pla
-    plx
-    clc                     ; carry clear: the ring goes on (jmp ring_weapons_loop, a path vanilla never takes; measured: a pick after it works)
-    jml ring_weapons_choose+$3B ; $8E:91E7: its rts
+    sep #$20
+    bcs ammo_his
+    sta.l WRAM+AMMO_SELECTED
+    jml ring_menu_bazooka_ammo_select+$19 ; $8E:9219
+ammo_his:
+    sta.l WRAM+Second.ammo
+    rep #$20
+    lda.w #WEAPON_BAZOOKA
+    sta.l WRAM+Second.weapon
+    jml ring_close
+
+; Replaces `lda.w AMMO_SELECTED : and.w #$00FF` where the ammunition ring puts its cursor ($8E:9A74): the shell of the boy
+; whose menu it is. Any DB; keeps X and Y; ends on A's flags.
+ring_ammo:
+    jsr second_boy_menu
+    lda.l WRAM+Second.ammo
+    bcs ring_ammo_told
+    lda.l WRAM+AMMO_SELECTED
+ring_ammo_told:
+    and.w #$00FF
+    rtl
+
+; Replaces `ldx.w WEAPON : cpx.w #WEAPON_BAZOOKA` where the ammunition ring prints "held ^ chosen" ($8E:A58B): X = the place
+; in weapon_entries of the weapon of the boy whose menu it is, with his shell in it. The hook's `bra` goes on past the
+; game's own sum. Any DB; Y is free.
+ring_held_ammo:
+    jsr ring_held
+    cmp.w #WEAPON_BAZOOKA
+    bne held_ammo_told
+    jsl ring_ammo
+    clc
+    adc.w #WEAPON_BAZOOKA
+held_ammo_told:
+    tax
+    rtl
+
+; Replaces `lda.w AMMO_SELECTED : and.w #$00FE` (bit 0 cleared: even word index 0, 2, 4) where an attack takes a shell from the bag ($90:831E, Y = the attacker's character):
+; the second boy's shell for his own Bazooka. DB=7E; X is free (the game's `tax` follows), keeps Y.
+shell_used:
+    cpy.w #DOG
+    bne shell_first
+    jsr second_weapon
+    cmp.w #WEAPON_BAZOOKA
+    bne shell_first
+    lda.w Second.ammo
+    bra shell_index
+shell_first:
+    lda.w AMMO_SELECTED
+shell_index:
+    and.w #$00FE
+    rtl
+
+; A = the place in weapon_entries of the second boy's weapon A (2·weapon): the Bazooka's by his shell. Any DB; keeps X and Y.
+second_ammo_entry:
+    cmp.w #WEAPON_BAZOOKA
+    bne ammo_entry_done
+    lda.l WRAM+Second.ammo
+    and.w #$00FF
+    clc
+    adc.w #WEAPON_BAZOOKA
+ammo_entry_done:
+    rts
 
 ; Carry set: A, the other boy's weapon, is the one chosen and not the bone. The chosen weapon is ring_pick's pha, at
 ; $03,s here (above it this call's return address).
@@ -2004,11 +2520,94 @@ taken_not:
 endif
 
 if !SECOND_BOY_RING
-; Both boys open the Boy's ring (RING_CALLER is the Boy), and the game draws it around RING_CALLER and keeps him in frame.
-; The ring and the camera's second character go to the boy whose player steers it (second_boy_steers: the same test as his
-; casts). RING_CALLER stays the Boy, so the ring's flow, its remembered place (the record's +$90) and what it does stay the Boy's.
-; The game's own lines place it; only the two reads of the place change. DB is the ring's ($8E): low WRAM through its mirror.
-; Replaces `lda.l Character.x,x` ($8E:A0EA, X = RING_CALLER): the steering boy's x, and he is CAMERA_SECOND (the game
+; The game has a menu for the Boy and one for the Dog, each with its own request (RING_BOY, RING_DOG). With two boys the Dog's
+; request opens the second boy's: the Boy's rings (RING_CALLER is the Boy) with the second boy's things in them. Two.ring_of tells
+; whose menu it is; whose pad steers it (Two.ctx) changes nothing in it. A real Dog or a creature keeps the Dog's.
+
+; The menu of character A comes up. DB=7E, direct page 0; A is free.
+menu_enter:
+    sta.w Two.ring_of
+    jsr menu_is_second
+    bcc menu_entered
+    lda.w #BOY
+    sta.w RING_CALLER
+    lda.w #RING_FLOWS&$FFFF
+    sta.b RING_FLOW
+    lda.w Boy.ring_place    ; each boy's opens on the ring he left
+    sta.w Two.first_place
+    lda.w Dog.ring_place
+    sta.w Boy.ring_place
+menu_entered:
+    rts
+
+; ... and is left. DB=7E; A is free.
+menu_leave:
+    jsr menu_is_second
+    stz.w Two.ring_of
+    bcc menu_left
+    lda.w RING_CALLER
+    cmp.w #BOY
+    bne menu_first_place    ; he cast: RING_CALLER is he, and the game noted the ring in his own record
+    lda.w Boy.ring_place
+    sta.w Dog.ring_place
+menu_first_place:
+    lda.w Two.first_place
+    sta.w Boy.ring_place
+menu_left:
+    rts
+
+; Carry set: the open menu is the second boy's. Any DB; A is free.
+menu_is_second:
+    lda.l WRAM+Two.ring_of
+    cmp.w #DOG
+    bne menu_not_his
+    jmp dog_looks_like_boy
+menu_not_his:
+    clc
+    rts
+
+; The partner button inside an open menu. Replaces `lda.w RING_CALLER : cmp.w #BOY` ($8E:A341), where the game goes from the Boy's rings
+; to the Dog's (zero flag set) or back: between two boys always to the Boy's rings, filled anew with the other's things.
+menu_change:
+    jsr dog_looks_like_boy
+    bcs menu_other_boy
+    lda.w RING_CALLER
+    cmp.w #BOY
+    rtl
+menu_other_boy:
+    %push_db(DB_WRAM)
+    lda.w Two.ring_of
+    pha
+    jsr menu_leave
+    pla
+    eor.w #BOY
+    eor.w #DOG
+    jsr menu_enter
+if !OWN_THINGS
+    jsr second_boy_acts
+    jsr second_put_carry
+endif
+    plb
+    jsl ring_weapons_build ; the four builders of an opening menu ($8E:A0BC): weapons,
+    jsl ring_items_build
+    jsl ring_alchemy_build
+    jsl init_equipment_screen_slots ; options
+    lda.w #1                ; zero flag clear: the Boy's rings
+    rtl
+
+; Replaces `lda.w RING_CALLER : eor.w #BOY^DOG` ($8E:AE61): A = the character the partner button would change to. Any DB; X is free.
+menu_partner:
+    lda.l WRAM+Two.ring_of
+    bne menu_partner_of
+    lda.l WRAM+RING_CALLER
+menu_partner_of:
+    eor.w #BOY
+    eor.w #DOG
+    rtl
+
+; The game draws the menu around RING_CALLER and keeps him in frame; the second boy's goes around him. Only the two reads of
+; the place change. DB is the ring's ($8E): low WRAM through its mirror.
+; Replaces `lda.l Character.x,x` ($8E:A0EA, X = RING_CALLER): the menu's boy's x, and he is CAMERA_SECOND (the game
 ; stored RING_CALLER there just before; it clears it when the ring closes).
 ring_x:
     phx
@@ -2028,11 +2627,11 @@ ring_y:
     plx
     rtl
 
-; A = the character an opening ring goes around: the second boy for his player's Boy ring, else RING_CALLER (X). Keeps X.
+; A = the character an opening ring goes around: the second boy for his menu or his script's shop, else RING_CALLER (X). Keeps X.
 ring_anchor:
     cpx.w #BOY
     bne ring_anchor_caller
-    jsr second_boy_steers   ; keeps X
+    jsr second_boy_menu   ; keeps X
     bcc ring_anchor_caller
     lda.w #DOG
     rts
@@ -2049,14 +2648,15 @@ if !SECOND_BOY_SCREENS
 ; Every hook here runs with A/X/Y 16 bits and any DB.
 
 ; Replaces the call of the Boy's formatter in status_menu_open_boy_entry ($8E:92E0), reached from the Boy's ring, which both boys
-; open: the page of the boy whose player opened it.
+; have: the page of the boy whose menu it is.
 stats_page_open:
     jsr second_boy_acts
     bcs page_second
     jml status_menu_boy_stats_screen_formatter
 
-; Replaces the first `lda.w #0 : sta.w $04A3` of the Dog's formatter ($8D:A9A0): reached from the Dog's ring and by R from the
-; Boy's page. With a second boy R changes between the boys, and his page tells which one is up.
+; Replaces the first `lda.w #0 : sta.w PAGE_TITLE+Window.left` of the Dog's formatter ($8D:A9A0): reached from the Dog's
+; ring and by R from the Boy's page.
+; With a second boy R changes between the boys, and his page tells which one is up.
 stats_page_other:
     jsr dog_looks_like_boy
     bcs page_other
@@ -2084,8 +2684,8 @@ stats_page_loop:
     bcc loop_dog
     jml stats_page_boy_loop
 loop_dog:
-    lda.w #$AAAB            ; the game's own two lines: a picture's block, and where it goes
-    ldx.w #$000A
+    lda.w #DOG_PAGE_PICTURE ; the game's own two lines
+    ldx.w #DOG_PAGE_PICTURE_AT
     jml stats_page_dog_loop+6
 
 ; Replaces `bit.w #PAD_Y|PAD_START : bne <leave>` at the end of the Boy's page loop ($8D:A997): leaving puts the records back.
@@ -2100,7 +2700,7 @@ page_leaves:
 page_left:
 if !OWN_THINGS
     %push_db(DB_WRAM)
-    jsr second_boy_steers   ; the ring it goes back to has its own boy's things
+    jsr second_boy_menu   ; the ring it goes back to has its own boy's things
     jsr second_put_carry
     plb
 endif
@@ -2120,7 +2720,7 @@ if !OWN_WEAPON
 page_weapon_same:
 endif
 if !OWN_THINGS
-    lda.w #1
+    lda.w #ALL_THINGS
     jsr second_put
 endif
     jsr page_swap
@@ -2152,7 +2752,7 @@ endif
 page_swap:
     %swap_words(BOY_STATS, DOG_STATS, STATS_SIZE, page_swap_stats)
     %swap_words(BOY_NAME, DOG_NAME, NAME_SIZE, page_swap_names)
-    %swap_words(Boy.xp_required, Dog.xp_required, 4, page_swap_xp)
+    %swap_words(Boy.xp_required, Dog.xp_required, XP_REQUIRED_SIZE, page_swap_xp)
     %swap_words(Boy.stats, Dog.stats, 2, page_swap_pointers)
     rts
 
@@ -2179,13 +2779,13 @@ action_word_left:
 word_left:
     sta.b LONG_PTR
     rtl
-action_word_right:          ; ... and its x, further left for the longer word ($8D:895D)
+action_word_right:
     jsr dog_looks_like_boy
     lda.w #SPRITE_AGGRESSIVE&$FFFF
     bcs word_left
     lda.w #SPRITE_FIGHT&$FFFF
     bra word_left
-action_word_x:
+action_word_x:              ; ... and its x, further left for the longer word ($8D:895D)
     jsr dog_looks_like_boy
     lda.w #AGGRESSIVE_X
     bcs word_x
@@ -2195,7 +2795,7 @@ word_x:
     rtl
 
 ; Replaces `lda.w RING_CALLER : cmp.w #DOG` in action_screen_loop ($8D:8664): the cursor starts on the row of the boy whose
-; player opened the screen, as it starts on the Dog's from the Dog's ring.
+; menu it is, as it starts on the Dog's from the Dog's ring.
 action_row:
     jsr second_boy_acts
     lda.w #DOG
@@ -2207,17 +2807,12 @@ row_known:
 endif
 
 if !SECOND_BOY_CASTS
-; Replaces `lda.l RingItem.index,x : tax` before the alchemy ring's `jsr (ALCHEMY_RING_ACTIONS,x)` (the formulas' cast
-; routines, a table at $8E:A777): each takes its caster from RING_CALLER, the character whose ring is open. The Boy's
-; ring is open for both boys, so the caster becomes the boy of the player who steers it (`actor`, by Two.ctx);
-; second_boy_kept puts the old one back when the routine returns to the ring (no cast). A cast leaves the ring by its
-; own way out (ring_close) and keeps the caster, as the game keeps the last one. Any DB; returns A = X = the formula's action.
+; What the second boy's menu does, he does: a formula, an item, a Call Bead takes its user, its caster and where the target cursor
+; starts from RING_CALLER, the Boy in both boys' menus. Replaces `lda.l RingItem.index,x` before each of the three rings'
+; `jsr (<actions>,x)` ($8E:A766, $8E:A861, $8E:AD38). A cast leaves the menu with the caster in RING_CALLER, as the game
+; leaves the last one. Any DB; returns A = X = the index.
 second_boy_casts:
-    lda.l WRAM+RING_CALLER
-    sta.l WRAM+Two.caster_was
-    cmp.w #BOY
-    bne casts_kept      ; the Dog's own ring: no formulas
-    jsr second_boy_steers
+    jsr second_boy_menu   ; keeps X
     bcc casts_kept
     lda.w #DOG
     sta.l WRAM+RING_CALLER
@@ -2226,76 +2821,90 @@ casts_kept:
     tax
     rtl
 
-; Replaces `bcs ring_alchemy_loop+$A7 : jmp ring_alchemy_loop+$01` right after that call ($8E:A76E): its rts leaves the
-; ring (carry set), the loop goes on (carry clear), with its own caster again. The ring reads the routine's A and carry,
-; so both are kept, in whatever width it returned.
-second_boy_kept:
-    php
-    rep #$20
-    pha
-    lda.l WRAM+Two.caster_was
-    sta.l WRAM+RING_CALLER
-    pla
-    plp
-    bcs kept_leaves
-    jml ring_alchemy_loop+$01
-kept_leaves:
-    jml ring_alchemy_loop+$A7
+; Nothing cast, and another ring of the open menu comes up: it is a Boy's menu again (what the armour ring lists goes by RING_CALLER).
+; Replaces `lda.w RING_CALLER : sta.b ENTITY` ($8E:A201), where the game starts each ring. DB is the ring's.
+ring_comes_up:
+    jsr menu_is_second
+    bcc ring_same_caller
+    lda.w #BOY
+    sta.w RING_CALLER
+ring_same_caller:
+    lda.w RING_CALLER
+    sta.b ENTITY
+    rtl
 endif
 
 if !OWN_THINGS
-; Each boy has his own of what the setup names. The game keeps one of each at a fixed place; the places hold the second
-; boy's while his player has a ring open and while a script his player started runs (a chest, a gourd, a shop, an alchemist):
+; Each boy has his own of what the !OWN_ switches name. The game keeps one of each at a fixed place; the places hold the second
+; boy's while his menu is open and while a script his player started uses them (a chest, a gourd, a shop, an alchemist):
 ; what it gives, sells or spends is his. Otherwise, and always while the game saves (save_first), they hold the first boy's, so
 ; the slot keeps the first boy's (the second boy's go into its SecondSave block, save_second, and come back with a load,
 ; second_load). Charms, trade goods, key items and story flags stay shared.
 
-; What is swapped: a row per thing: the game's place, the second boy's copy, its bytes.
+; Two groups, swapped apart: scripts only read/write bag and purse (every frame in a long scene);
+; the rest, six times as many bytes, only a menu reads.
+MENU_THINGS = 1
+PURSE_THINGS = 2
+ALL_THINGS = MENU_THINGS|PURSE_THINGS
+
+struct SecondRow 0
+    .game: skip 2
+    .copy: skip 2
+    .size: skip 2
+    .group: skip 2
+    .end:
+endstruct
+; What is swapped: a row per thing: the game's place, the second boy's copy, its bytes, its group.
 second_rows:
 if !OWN_ALCHEMY_RING
-    dw ALCHEMY_RING, Second.ring, ALCHEMY_RING_SLOTS ; which formulas sit on the ring's slots
+    dw ALCHEMY_RING, Second.ring, ALCHEMY_RING_SLOTS, MENU_THINGS ; which formulas sit on the ring's slots
 endif
 if !OWN_INGREDIENTS
-    dw INGREDIENTS, Second.ingredients, INGREDIENT_COUNT
+    dw INGREDIENTS, Second.ingredients, INGREDIENT_COUNT, PURSE_THINGS
 endif
 if !OWN_CONSUMABLES
-    dw CONSUMABLES, Second.consumables, CONSUMABLE_COUNT
+    dw CONSUMABLES, Second.consumables, CONSUMABLE_COUNT, PURSE_THINGS
 endif
 if !OWN_FORMULA_LEVELS
-    dw FORMULA_PROGRESS, Second.formulas, FORMULA_BOOK ; progress, levels, ingredients used
+    dw FORMULA_PROGRESS, Second.formulas, FORMULA_BOOK, MENU_THINGS ; progress, levels, ingredients used
 endif
 if !OWN_LEVELS
-    dw WEAPON_LEVELS, Second.levels, WEAPON_LEVELS_SIZE
+    dw WEAPON_LEVELS, Second.levels, WEAPON_LEVELS_SIZE, MENU_THINGS
 endif
 if !OWN_ARMOUR
-    dw WORN_CHEST, Second.worn, WORN_SIZE
+    dw WORN_CHEST, Second.worn, WORN_SIZE, MENU_THINGS
 endif
 if !OWN_MONEY
-    dw MONEY, Second.money, MONEY_SIZE
+    dw MONEY, Second.money, MONEY_SIZE, PURSE_THINGS
 endif
 second_rows_end:
 
-; The game's places get the second boy's things (A not 0) or the first boy's (A 0). DB=7E; A and X are free, keeps Y.
-second_put_carry:       ; ... the second boy's if carry is set
+; The game's places get the second boy's things of the groups A and the first boy's others. DB=7E; A and X are free, keeps Y.
+second_put_carry:       ; all are the second boy's if carry is set, else the first's
+    lda.w #ALL_THINGS
+    bcs second_put
     lda.w #0
-    rol a
 second_put:
-    eor.w Second.in
+    cmp.w Second.in
     beq second_put_done     ; already so
-    lda.w Second.in
-    eor.w #1
-    sta.w Second.in
     phy
+    tax
+    eor.w Second.in
+    pha                     ; the groups that change places
+    stx.w Second.in
     ldx.w #0
 second_row:                 ; X = the row's offset
     cpx.w #second_rows_end-second_rows
     beq second_rows_done
     phx
-    lda.l second_rows+4,x
+    lda.l second_rows+SecondRow.group,x
+    and 3,s                 ; is its group one of them?
+    beq second_row_done
+    lda.l second_rows+SecondRow.size,x
     sta.w Second.left
-    lda.l second_rows+2,x
+    lda.l second_rows+SecondRow.copy,x
     tay                     ; Y = the copy
-    lda.l second_rows,x
+    lda.l second_rows+SecondRow.game,x
     tax                     ; X = the game's place
 second_word:
     lda.w $0000,x
@@ -2323,10 +2932,11 @@ second_byte:
 second_row_done:
     pla
     clc
-    adc.w #6
+    adc.w #SecondRow.end
     tax
     bra second_row
 second_rows_done:
+    pla
     ply
 second_put_done:
     rts
@@ -2361,27 +2971,31 @@ new_level:
     plx
     rts
 
-; As a ring opens: its steering boy's things (second_boy_steers, the same test as his casts with SECOND_BOY_CASTS, so ring
+; As a ring opens: the things of the boy whose menu it is (second_boy_menu, the same test as his casts with SECOND_BOY_CASTS, so ring
 ; and caster agree); second_ring_out puts back what was there (a shop's ring opens during its script's turn). DB=7E; A, X free.
-; The things stay whose they were at the open: X handing an open ring to the other player (PARTNER_STEERS) keeps them. Two
-; boys' rules never do that (X does nothing inside their rings, RING_FIELD_ONLY); a table changed to PARTNER_STEERS would.
 second_ring_in:
     lda.w Second.in
     sta.w Second.was_ring
-    jsr second_boy_steers
+    jsr second_boy_menu
     jmp second_put_carry
 second_ring_out:
     lda.w Second.was_ring
     jmp second_put
 
 if !OWN_ALCHEMY_RING
-; Both boys know every formula either learned, but it sits on one boy's ring at a time, like a weapon in one hand (owner,
-; 2026-12-22): the other gets it once the first takes it off.
+; Both boys know every formula either learned, but it sits on one boy's ring at a time, like a weapon in one hand: the
+; other gets it once the first takes it off.
 ; Replaces `jsl alchemy_ring_put` (which puts formula X into the first empty slot of ALCHEMY_RING;
 ; carry set: the ring is full) in the alchemist's menu (alchemy_menu_selection_loop, $8D:BCAD, opcode $63): a formula on
 ; the other boy's ring is refused the same way, so the menu goes on and nothing changes. The menu runs inside its script's
 ; turn, so ALCHEMY_RING is the ring of the boy whose player started it, Second.ring the other's. DB is the menu's; keeps X, Y.
 alchemy_put:
+    pha
+    jsr dog_looks_like_boy
+    pla
+    bcs put_check
+    jml alchemy_ring_put    ; real Dog / creature: only one alchemy ring
+put_check:
     phx
     txa
     sep #$20
@@ -2404,6 +3018,24 @@ endif
 endif
 
 if !OWN_THINGS
+; A menu a script opens shows what is its boy's: the calls of the alchemist's menu ($8C:DF9C, opcode $63) and of the two shop rings
+; ($8C:EFBD, $8C:F001). His bag and purse are in already; slot_done puts all back. Any DB; A is free, as in the game.
+script_alchemist:
+    jsr script_menu
+    jml alchemy_menu_selection_loop
+script_shop:
+    jsr script_menu
+    jml shop_mode_catalog_loader
+script_stock:
+    jsr script_menu
+    jml shop_inventory_menu_setup
+script_menu:
+    %push_db(DB_WRAM)
+    jsr script_is_his
+    jsr second_put_carry
+    plb
+    rts
+
 ; Replaces `jsl save_menu_slot_picker_loop` in the save script's opcode ($8C, $8C:E3CB). The picker writes the game's places
 ; into the save slot the player picks, so they hold the first boy's things while it runs, whoever started the script; his own
 ; come back after it. Part of the Own switches, no switch of its own. Any widths and DB; keeps A, X, Y, DB and the flags.
@@ -2535,8 +3167,9 @@ restore_none:
     rts
 endif
 
-if !LOOT
-; freeze_boy and unfreeze_boy in the loot scripts hold the looter. A = whom: 1 the Boy, 2 the Dog.
+if !LOOT || !SECOND_BOY_TALKS
+; freeze_boy and unfreeze_boy hold who opened the container in the loot scripts, and the second boy in the BOY_SCRIPTS
+; (names_second_boy). A = whom: 1 the Boy, 2 the Dog.
 freeze_looter:
     jsr looter
     jml freeze_characters
@@ -2544,24 +3177,34 @@ unfreeze_looter:
     jsr looter
     jml unfreeze_characters
 looter:
+if !LOOT
     jsr in_loot_script
-    bcc looter_boy
-    jsr loot_actor
+    bcc looter_asker
+    jsr loot_opener
     cmp.w #DOG
-    bne looter_boy
-    lda.w #FREEZE_DOG
-    rts
+    beq looter_dog
+    bra looter_boy
+looter_asker:
+endif
+if !SECOND_BOY_TALKS
+    jsr names_second_boy
+    bcs looter_dog
+endif
 looter_boy:
     lda.w #FREEZE_BOY
     rts
+looter_dog:
+    lda.w #FREEZE_DOG
+    rts
 endif
 
-if !LOOT || !TWO_BOYS || !OWN_SCRIPTS
-; Carry set: the script runs inside loot_nature, loot_gourd or loot_other_gourd.
+if !LOOT || !LOOTER_BENDS_DOWN || !OWN_SCRIPTS
+; Carry set: the script runs inside one of the four loot scripts: loot_nature, loot_gourd, loot_other_gourd, loot_remains.
 in_loot_script:
+    sep #$20
     lda.b SCRIPT_PC+2
-    and.w #$00FF
-    cmp.w #LOOT_SCRIPTS>>16
+    cmp.b #LOOT_SCRIPTS>>16
+    rep #$20
     bne not_in_loot
     lda.b SCRIPT_PC
     cmp.w #LOOT_SCRIPTS&$FFFF
@@ -2576,7 +3219,7 @@ not_in_loot:
 endif
 
 if !OWN_SCRIPTS
-; "Put this character in control" (opcode $98), A = whom: the camera goes there, and the script goes
+; "Put this character in control" (player_control, opcode $98), A = whom: the camera goes there, and the script goes
 ; on as nobody's (both pads answer the rest of the scene). The character it asked for is `active` while it leads
 ; (Two.scene_lead, script_active), also while nobody has joined. A and X are free here: the command returns next.
 script_control:
@@ -2586,11 +3229,14 @@ script_control:
     ldx.w Two.p2_ai
     beq script_swap     ; player 2 plays the Dog (or no second pad): the scene's swap is the game's own
 if !FIRST_IS_DOG
-    cmp.w #DOG
-else
     cmp.w #BOY
+else
+    cmp.w #DOG
 endif
-    bne script_controls ; the Dog is the AI's (player 2 gave it): only player 2 plays it, so the swap is ignored
+    bne script_swap     ; player 1's character: swap as usual
+    jsr p1_away
+    bne script_swap     ; player 1's is left out: swap so player 2's leads
+    bra script_controls ; player 2's is the AI's: only player 2 plays it, so the swap is ignored
 script_swap:
     pha
     jsl character_swap_palette_flash_and_camera_retarget
@@ -2603,52 +3249,64 @@ script_leads:
 script_controls:
     ldx.b SCRIPT_SLOT
     stz.w SLOT_CTX,x
-    stz.w SLOT_CTX+2,x
+    stz.w SLOT_CTX+SLOT_PRESSER,x
     lda.w #0
     jsr set_ctx
     plb
     rtl
 endif
 
-; B in front of a sign or pot, and talking: not while the partner's own script holds the partner, or a
-; text waits. Two such scripts at once would share the words they pass on (LOOT_MAILBOX and others).
+; B in front of a sign or pot, and talking: not while the partner's own script holds the partner, or a text waits. Two such
+; scripts at once would share the words they pass on (the shared loot mailbox at $2391 and others).
 ;; Until v0.575 it also waited while 5 or fewer of the 20 script slots were free (!SLOTS_SPARE): the allocator
 ;; overwrites a running script when all are taken. Dropped as unasked (docs/2p/two-player-mode.md, "Script slots").
 ; DB=7E. check_trigger is hooked at the entry of player_b_trigger_search_box_setup (B in the control code, $8F:CE49
 ; and $8F:CF7B, are its callers); talk replaces the call of script_start_entity_event_script in the talk code.
-if !ONE_AT_A_TIME
+if !OWN_SCRIPTS || !ONE_AT_A_TIME
 check_trigger:
+if !ONE_AT_A_TIME
     jsr partner_acts
     bcs check_refused
+endif
+if !OWN_SCRIPTS
     jsr note_talker
+endif
     ldy.b ENTITY            ; the two instructions the hook took
     lda.w Character.x,y
     jml player_b_trigger_search_box_setup+5
+if !ONE_AT_A_TIME
 check_refused:
     rtl
+endif
 talk:
+if !ONE_AT_A_TIME
     pha
     jsr partner_acts
     pla
     bcs talk_refused
-    jsr note_talker
-    jsl script_start_entity_event_script
-talk_refused:
-    rtl
 endif
-
+if !OWN_SCRIPTS
+    jsr note_talker
+endif
+    jsl script_start_entity_event_script
 if !ONE_AT_A_TIME
+talk_refused:
+endif
+    rtl
+
+if !OWN_SCRIPTS
 ; B at a person, sign or pot: the character that pressed it is the one the script that starts means by `active`, however
 ; the leader changes before the script asks (player 1's Select the frame after B). Kept A, X, Y and the carry flag. DB=7E.
 note_talker:
-if !OWN_SCRIPTS
     pha
     jsr actor
-    sta.w Field.talker
+    sta.w Two.talker
     pla
-endif
     rts
+endif
+endif
 
+if !ONE_AT_A_TIME
 partner_acts:           ; carry set: wait. Keeps X and Y.
     lda.w Two.p2
     beq partner_free
@@ -2692,10 +3350,6 @@ partner_waits:
 partner_free:
     clc
     rts
-else
-partner_acts:           ; ONE_AT_A_TIME off: nobody waits
-    clc
-    rts
 endif
 
 ; ---------------------------------------------------------------- step-on boxes
@@ -2715,7 +3369,7 @@ room_leader:
     beq room_leader_kept
     cmp.w #PLAYER_2
     beq room_leader_two
-    lda.w Field.ai1
+    lda.w Two.ai1
     bne room_leader_kept
     jsr p1_away             ; Y = player 1's
     bne room_leader_kept
@@ -2725,7 +3379,9 @@ room_leader_two:
     jsr p2_away
     bne room_leader_kept
     tya
+if !SECOND_BOY_TALKS
     and.w #~LED_BY_SCENE    ; `active` while it leads (script_active), by a door
+endif
 room_leader_swap:
     sta.w Two.scene_lead
     cpy.w LEADER
@@ -2738,8 +3394,8 @@ room_leader_kept:
 
 ; Hooked in front of the game's step-on test for the leader at $8F:B06D. Alone, it loads what the hook replaced and
 ; returns carry clear, so the game's own test runs on unchanged. While both play, each played character starts the
-; boxes it walks into and owns the script; a character the AI plays starts none, as in the game. Carry set then
-; skips the game's test to its rtl. DB=7E.
+; boxes it walks into and owns the script; one the AI plays starts none. Carry set then skips the game's test to its rtl.
+; With both characters the AI's, the leader starts them, as in the game. DB=7E.
 step_on:
     lda.w Two.p2
     bne step_both
@@ -2748,6 +3404,9 @@ step_on:
     clc
     rtl
 step_both:
+if !OWN_SCRIPTS
+    stz.w Two.talker      ; a B this frame that started nothing is not about the areas walked into
+endif
     lda.w Two.ctx
     pha
     ldy.w #BOY
@@ -2762,27 +3421,19 @@ step_both:
     sec
     rtl
 
-; Y = the character, X = FIELD_BOY or FIELD_DOG. Keeps both. Two words per character:
-;   Field.latch  the box it stands in and has already set off (NO_BOX: none); a box sets off once per entry.
-;   Field.armed  1: it walked to where it stands. 0: a door, a script or the AI put it there (a jump of JUMP pixels
-;                or more in a frame, or the AI's walk back): it sets off nothing until it has stood outside a box.
-; The leader is always armed: the game moved it by its own rules.
-; The flow, per character each frame (labels in the order they are reached):
-;   1. detect       not the leader and it moved JUMP or more: armed = 0         (step_jumped)
-;   2. AI           the AI holds it (ai1 for player 1's, leader or not; ai_holds_p2): armed = 0, latch = none  (-> step_place)
-;   3. is it marked the game's own test: held, or not on a trigger cell: latch = none, armed = 1 (step_arm)
-;   4. which box    on a trigger cell: the box it stands in (step_marked); the same as the latch: nothing new
-;   5. start        a new box and (the leader, or armed): start its script as this player's (step_into);
-;                   otherwise only remember it (step_latch), so it sets off after leaving it once
-;   6. place        remember where it stands (step_place), for step 1 of the next frame
+; Y = character, X = FIELD_BOY/FIELD_DOG (keeps both). Two.latch = box already fired (NO_BOX: none);
+; Two.armed = 1 if walked in (0 after a JUMP or AI walk; leader is always armed).
+;   1. not leader and moved >= JUMP -> armed = 0; 2. AI holds it -> armed = 0, latch = none;
+;   3. held or off trigger cell -> latch = none, armed = 1; 4. new box: fire if leader/armed, else latch;
+;   5. save position (step_place).
 step_present:           ; a character a scene left out sets off nothing where it was left (its latch: none)
     jsr away
     beq step_character
     lda.w #NO_BOX
-    sta.w Field.latch,x
+    sta.w Two.latch,x
     rts
 step_character:
-    lda.w Field.ai1
+    lda.w Two.ai1
     beq step_who
     cpy.w Two.p2
     bne step_ai             ; player 1's, the AI's: it sets off nothing, leading or not
@@ -2791,23 +3442,23 @@ step_who:
     beq step_plays
     lda.w Character.x,y       ; the follower is put down next to the leader, at times on the door they came through
     sec
-    sbc.w Field.last_x,x
+    sbc.w Two.last_x,x
     jsr is_jump
     bcs step_jumped
     lda.w Character.y,y
     sec
-    sbc.w Field.last_y,x
+    sbc.w Two.last_y,x
     jsr is_jump
     bcc step_walked
 step_jumped:
-    stz.w Field.armed,x
+    stz.w Two.armed,x
 step_walked:
     lda.w Two.ai_holds_p2
     beq step_plays
 step_ai:
-    stz.w Field.armed,x       ; the AI walks it back
+    stz.w Two.armed,x       ; the AI walks it back
     lda.w #NO_BOX
-    sta.w Field.latch,x
+    sta.w Two.latch,x
     bra step_place
 step_plays:             ; played: the game's own leader test, for this character
     lda.w Character.flags,y
@@ -2817,25 +3468,25 @@ step_plays:             ; played: the game's own leader test, for this character
     bit.w #CELL_TRIGGER
     bne step_marked
     lda.w #NO_BOX
-    sta.w Field.latch,x
+    sta.w Two.latch,x
 step_arm:
     lda.w #ARMED
-    sta.w Field.armed,x
+    sta.w Two.armed,x
 step_place:
     lda.w Character.x,y
-    sta.w Field.last_x,x
+    sta.w Two.last_x,x
     lda.w Character.y,y
-    sta.w Field.last_y,x
+    sta.w Two.last_y,x
     rts
 step_marked:            ; on a trigger cell: which box, and is it a new one
     jsr step_box_find
     bcc step_arm
-    lda.w Field.box
-    cmp.w Field.latch,x
+    lda.w Two.box
+    cmp.w Two.latch,x
     beq step_place
     cpy.w LEADER
     beq step_into
-    lda.w Field.armed,x
+    lda.w Two.armed,x
     beq step_latch
 step_into:              ; a new box, walked into: start its script as this character's player's
     jsr box_waited_for
@@ -2846,9 +3497,11 @@ step_into:              ; a new box, walked into: start its script as this chara
     lda.w #PLAYER_2
 step_whose:
     jsr set_ctx
+if !ONE_AT_A_TIME
     jsr partner_acts
     bcs step_place      ; not now: asked again next frame
-    lda.w Field.latch,x
+endif
+    lda.w Two.latch,x
     sta.w STEP_BOX
     phx
     phy
@@ -2857,8 +3510,8 @@ step_whose:
     ply
     plx
 step_latch:
-    lda.w Field.box
-    sta.w Field.latch,x
+    lda.w Two.box
+    sta.w Two.latch,x
     bra step_place
 
 is_jump:                ; carry set: the distance A is JUMP or more, either way
@@ -2871,18 +3524,18 @@ is_jump_far:
 
 ; Which step-on box a character stands in, asked of the game's own search without starting the box's script
 ; (step_box_find, and step_found at the hook $8F:AD10), so each character's latch decides first whether it starts.
-%step_box_find_routines(Two.finding, Field.box)
-; Whether a script waits until Field.box is left (in the game only the desert's wind).
-%box_waited_for_routine(Field.box)
+%step_box_find_routines(Two.finding, Two.box)
+; Whether a script waits until Two.box is left (in the game only the desert's wind).
+%box_waited_for_routine(Two.box)
 
 ; Replaces `lda STEP_BOX : cmp ScriptSlot.box,y` at $8C:D05C, the wait for a box to be left. Z set: one of them is still in it.
 step_left:
     lda.w Two.p2
     beq step_left_one
-    lda.w Field.latch+FIELD_BOY
+    lda.w Two.latch+FIELD_BOY
     cmp.w ScriptSlot.box,y
     beq step_left_done
-    lda.w Field.latch+FIELD_DOG
+    lda.w Two.latch+FIELD_DOG
     cmp.w ScriptSlot.box,y
 step_left_done:
     rtl
@@ -2895,10 +3548,10 @@ latch_load:             ; the game's word for who acts. Keeps X and Y. DB=7E.
     jsr actor
     cmp.w #DOG
     beq latch_dog
-    lda.w Field.latch+FIELD_BOY
+    lda.w Two.latch+FIELD_BOY
     bra latch_loaded
 latch_dog:
-    lda.w Field.latch+FIELD_DOG
+    lda.w Two.latch+FIELD_DOG
 latch_loaded:
     sta.w STEP_BOX
     rts
@@ -2907,13 +3560,13 @@ endif
 ; ---------------------------------------------------------------- the AI buttons, the camera
 
 ; Replaces the call of joypad_sequence_matcher in the field tick ($8E:E426). Player 2 takes the own character on the first
-; field frame with pads in both ports, unless player 2 gave it to the AI; the AI buttons then hand over and take back. Select switches no characters: the
-; game's matcher (whose one entry is that switch) runs only for a room's own Select script (SELECT_SCRIPT) before anyone joined, and
-; while no character is steered.
+; field frame with pads in both ports, unless player 2 gave it to the AI; the AI buttons then hand over and take back.
+; Select switches no characters: the game's matcher (whose one entry is that switch) runs only for a room's own Select
+; script (SELECT_SCRIPT) before anyone joined, and while no character is steered.
 field_pads:
     %push_db(DB_WRAM)
 if !OWN_SCRIPTS
-    stz.w Field.talker      ; a B that found nothing to start leaves no mark for a script of another origin
+    stz.w Two.talker      ; a B that found nothing to start leaves no mark for a script of another origin
 endif
 if !SECOND_BOY_WEAPON
     jsr second_boy_arms     ; the second boy holds the Boy's weapon
@@ -2957,7 +3610,7 @@ if !CAMERA_BOY
     jsr p1_leads_again
 endif
 if !CAMERA
-    lda.w Field.ai1           ; the AI has player 1's character: it cannot have the camera
+    lda.w Two.ai1           ; the AI has player 1's character: it cannot have the camera
     bne camera_two
     lda.w Two.unused1
     and.l CAMERA_BUTTON
@@ -3009,25 +3662,28 @@ endif
 leader_kept:
     rts
 
-
 if !CAMERA_BOY
 ; Both play: player 1's character leads again, as in the game (after a scene or a load that left the Dog leading; a scene
 ; holding a character refuses it). DB=7E.
 p1_leads_again:
-    lda.w Field.ai1     ; player 1 gave the own character to the AI: player 2's leads (camera_target keeps the camera on player 1's)
+    lda.w Two.ai1     ; player 1 gave the own character to the AI: player 2's leads (camera_target keeps the camera on player 1's)
     bne p1_leads_again_done
     jmp p1_leads
 p1_leads_again_done:
     rts
 
 ; Replaces `lda.w Character.x,x : ldy.w Character.y,x` at $90:9EB5, where the field camera reads where the leader (X)
-; stands (the camera's second actor after it is untouched). The character below is player 1's, fixed by the setup.
+; stands (the camera's second actor after it is untouched).
 ; Player 1 handed the Boy to the AI while player 2 plays: the leader must be player 2's (the AI plays only the
 ; partner), yet the camera stays on the Boy (player 1's), which the AI walks after player 2's. Otherwise the
 ; leader, as in the game. DB=7E. Returns A = x, Y = y (the game's deadzone filter reads only those).
 camera_target:
-    lda.w Field.ai1
+    lda.w Two.ai1
+if !CAMERA_BETWEEN
     beq camera_target_own
+else
+    beq camera_target_found
+endif
     lda.w Two.p2
     beq camera_target_found ; nobody plays: the camera stays with the leader
     jsr p1_away
@@ -3049,8 +3705,6 @@ camera_target_own:
     and.w Dog.flags
     bit.w #CHAR_SCRIPTED
     beq camera_both         ; no scene holds both
-else
-camera_target_own:
 endif
 camera_target_found:
     lda.w Character.x,x
@@ -3117,7 +3771,7 @@ camera_give_back:
 camera_keep:
     phk
     pea camera_kept-1
-    pea.w camera_deadzone_window_filter-2
+    pea.w CAMERA_SCROLL_RTL-1
     lda.w Character.x,x
     ldy.w Character.y,x
     jml camera_deadzone_window_filter
@@ -3144,10 +3798,10 @@ endif
     dec.w Two.busy
 if !P2_STEP_ON
     lda.w #NO_BOX       ; the boxes: the leader's goes on, the other starts where the AI brought it
-    sta.w Field.latch+FIELD_BOY
-    sta.w Field.latch+FIELD_DOG
-    stz.w Field.armed+FIELD_BOY
-    stz.w Field.armed+FIELD_DOG
+    sta.w Two.latch+FIELD_BOY
+    sta.w Two.latch+FIELD_DOG
+    stz.w Two.armed+FIELD_BOY
+    stz.w Two.armed+FIELD_DOG
     ldx.w #FIELD_BOY
     lda.w LEADER
     cmp.w #DOG
@@ -3155,14 +3809,14 @@ if !P2_STEP_ON
     ldx.w #FIELD_DOG
 takes_latch:
     lda.w STEP_BOX
-    sta.w Field.latch,x
+    sta.w Two.latch,x
 endif
     jsr p1_away
     bne takes_held      ; only player 2's is in: it led all along, no companion target to drop
     lda.w #HOLDS_TAKEN ; the companion's target is dropped on its first controlled frame
     sta.w Two.ai_holds_p2
 takes_held:
-    lda.w Field.ai1     ; player 1 gave the own character to the AI meanwhile: the camera goes to the one who plays
+    lda.w Two.ai1     ; player 1 gave the own character to the AI meanwhile: the camera goes to the one who plays
     beq takes_done
     ldy.w Two.p2
     jsr make_leader
@@ -3203,7 +3857,7 @@ session_alone:
     stz.w Two.p2_ai     ; player 2 plays from the first field frame on
     stz.w Two.ctx
     stz.w Two.ai_holds_p2
-    stz.w Field.ai1
+    stz.w Two.ai1
 if !OWN_SCRIPTS
     stz.w Two.scene_lead
 endif
@@ -3220,15 +3874,8 @@ endif
     plp
     jml init_entity_pool
 
-
-; The button that hands the own character to the AI and takes it back (`AI_BUTTON`, Select in the
-; patch by default). The AI follows the other player's character the way the game's partner
-; does; nobody switches characters. Player 2's hands the Dog over and takes it back, player 1's the Boy, each
-; independent of the other. DB=7E. Carry set: it acted.
-;   player 2's, the AI has the Dog -> p2_takes  player 2's, playing   -> p2_to_ai (player 1's own not touched)
-;   player 1's                     -> hands the Boy over (player 2's leads if it can; the view goes with it unless !CAMERA_BOY), or takes him back
-;   Neither looks at the other player: each toggles the own character at any time, when its button is the only one down (the game's
-;   matcher rule): a press made with another button down stays noted and counts the moment the others are let go.
+; AI toggle (`AI_BUTTON`, Select by default): each pad hands its own character to the AI or takes it back
+; independently, when its button is the only one down (game matcher rule). DB=7E; carry set if it acted.
 ai_buttons:
     lda.w Two.unused2
     and.l AI_BUTTON+AI_BUTTON_P2_OFFSET
@@ -3252,12 +3899,16 @@ ai_two_own:
     sec
     rts
 ai_two_to_ai:
-    lda.w Field.ai1
+    ldy.w Two.p2
+    lda.w Character.flags,y
+    bit.w #CHAR_NOT_FREE
+    bne ai_two_used         ; a script holds it, and lets go of it by `active`: not the player's to hand over, as player 1's
+    lda.w Two.ai1
     bne ai_two_hand         ; player 1 gave the own character to the AI: nobody plays, the camera stays
     jsr p1_away
     bne ai_two_hand         ; player 1's is out: player 2's keeps the camera and `active`, nobody steers it
     jsr p1_leads           ; alone, pad 1 steers whoever has the camera: it must be player 1's character
-    bne ai_idle             ; refused (used up): a scene holds a character, and pad 1 would steer player 2's
+    bne ai_two_used         ; refused (used up): a scene holds a character, and pad 1 would steer player 2's
 ai_two_hand:
     inc.w Two.p2_ai
     jsr p2_to_ai
@@ -3272,9 +3923,8 @@ ai_one:
     lda.w Two.p2
     bne ai_one_both
     lda.w Two.p2_ai
-    beq ai_idle             ; one pad: no second player, the game's own Select
-                            ; player 2 gave the Dog to the AI: the game's words are player 1's pad (Two.unused1 is kept only while player 2 plays)
-ai_one_game_pad:
+    beq ai_idle             ; one pad: no second player, nothing to hand over (and nobody switches characters)
+                            ; the Dog is the AI's: the game's words are pad 1 (Two.unused1 is kept only while player 2 plays)
     lda.w PAD_UNUSED
     and.l AI_BUTTON
     beq ai_idle
@@ -3285,7 +3935,6 @@ ai_one_game_pad:
     trb.w PAD_UNUSED
     bra ai_one_pressed
 ai_idle:                    ; nothing acted (a press, if any, stays noted or is used up)
-ai_done:
     clc
     rts
 ai_one_both:
@@ -3298,14 +3947,14 @@ ai_one_both:
     lda.l AI_BUTTON
     trb.w Two.unused1
 ai_one_pressed:
-    lda.w Field.ai1
+    lda.w Two.ai1
     bne ai_one_own          ; the AI has player 1's: the press takes it back
     jsr room_select
     bcs ai_room
 ai_one_own:
     jsr p1_away
     bne ai_acted            ; a scene left player 1's out: nothing to hand over (the press is used up)
-    lda.w Field.ai1
+    lda.w Two.ai1
     bne ai_one_back
     lda.w Character.flags,y ; Y = player 1's character (p1_away)
     bit.w #CHAR_NOT_FREE
@@ -3318,16 +3967,16 @@ ai_one_own:
 ai_one_hand:
     ply
     jsr ai_anchor
-    inc.w Field.ai1
+    inc.w Two.ai1
     jsr stop_charging
     bra ai_acted
 ai_one_back:
     jsr p1_leads           ; the camera back to player 1's (when both went to the AI it stayed on player 2's)
     beq ai_one_taken
     ldx.w Two.p2
-    beq ai_done             ; refused (alone): a scene holds a character, and pad 1 would steer player 2's
+    beq ai_acted            ; refused (used up, alone): a scene holds a character, and pad 1 would steer player 2's
 ai_one_taken:
-    stz.w Field.ai1
+    stz.w Two.ai1
     jsr ai_release
 ai_acted:
     sec
@@ -3344,7 +3993,7 @@ room_select:
     bne room_select_yes
     lda.w Two.p2
     beq room_select_not
-    lda.w Field.ai1
+    lda.w Two.ai1
     bne room_select_not
     lda.w Boy.flags
     ora.w Dog.flags
@@ -3414,7 +4063,7 @@ endif
 
 ; The camera is never with a character a scene left out: a leader that is away gives it to the other one, if that one
 ; is in and no scene holds a character (make_leader). Whoever has the other one plays it, as ever; player 1's handed to
-; the AI stays the AI's when it leads (party_tick). A safety net: the scenes' own swaps (opcode $98) do it first, this catches
+; the AI stays the AI's when it leads (party_tick). A safety net: the scenes' own swaps (player_control, opcode $98) do it first, this catches
 ; what they leave (the game would swap back to the Boy at once: Camera: Boy, a load). Not with nobody joined. DB=7E.
 leader_present:
     lda.w Two.p2        ; nobody joined (one pad): the game's choice
@@ -3424,7 +4073,7 @@ leader_present:
     ; comes back after a stretch where only player 2's was in).
     lda.w Two.p2
     bne present_leader
-    lda.w Field.ai1
+    lda.w Two.ai1
     bne present_leader
     jsr p1_away
     bne present_leader

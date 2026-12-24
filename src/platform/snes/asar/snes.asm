@@ -52,5 +52,19 @@ endmacro
 macro push_db_of(address)   ; DB = the bank of a label or long address
     %push_db((<address>/$10000)*$0101)
 endmacro
+
+; Two blocks of <size> bytes (even) in bank $7E change places; <loop> is the label it takes. DB=7E, A/X/Y 16 bits, all used.
+macro swap_words(a, b, size, loop)
+    ldx.w #<size>-2
+<loop>:
+    lda.w <a>,x
+    ldy.w <b>,x
+    sta.w <b>,x
+    tya
+    sta.w <a>,x
+    dex
+    dex
+    bpl <loop>
+endmacro
 OAM_TOP = $30               ; a sprite's attribute byte: priority 3, above every layer; its palette 0-7 is
                             ; bits 1-3 (OAM_TOP|(palette<<1))

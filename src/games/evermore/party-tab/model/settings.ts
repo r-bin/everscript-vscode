@@ -69,15 +69,16 @@ const BASE: Setting[] = [
             choice('player', 'By player', "Player 1 the Boy's menus, player 2 the Dog's."),
             choice('everyone', "The Boy's", "Both players open the Boy's menus."),
         ],
+        idle: { text: 'Two boys: each player always opens the menus of his own boy.', when: isTwoBoys },
         get: (s) => s.rules.rings,
         set: (s, v) => rule(s, { rings: v as Rule }),
     },
     {
         id: 'partner', group: 'menus', label: "X opens your partner's menu",
         choices: [
-            choice('handOver', 'Partner picks', 'Your partner picks in it, also while you cast.'),
+            choice('handOver', 'Partner picks', 'Your partner picks in it, also while you cast. The AI as your partner: you pick.'),
             choice('steer', 'You pick', "You pick in your partner's menu yourself."),
-            choice('boyOnly', "Boy's only", "The Boy's menu, for a player who has none on Y."),
+            choice('boyOnly', "Boy's only", forBoys('X does nothing: both of you have a Boy\'s menu on Y.', "The Boy's menu, for a player who has none on Y.")),
             choice('nothing', 'Off', 'X does nothing while both of you play.'),
         ],
         get: (s) => s.rules.partner,

@@ -16,6 +16,17 @@ import { evermoreHeader } from './headers';
 export { evermoreHeader } from './headers';
 
 interface Entry { from: number; to: number; name: string }
+/** Patch-facing aliases for routines whose knowledge names are still raw or inaccurate (keeps reconstructed-c untouched). */
+const PATCH_NAMES: Readonly<Record<string, string>> = {
+    sub_8F84B4: 'boy_armour_defence_sum',
+    sub_8F84D5: 'boy_armour_defence_store',
+    asset_8f936d_dog_form_4: 'dog_form_toaster',
+    conditional_setup_hook: 'ring_menu_open',
+    shopkeeper_dialogue_window_init: 'ring_menu_run',
+    calc_equipped_armor_defense: 'ring_weapons_build',
+    defend_status_buff_boost_stats: 'status_regrowth_and_buff_tick',
+};
+const REVERSE_PATCH_NAMES: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(PATCH_NAMES).map(([k, v]) => [v, k]));
 let _entries: Entry[] | null = null;
 
 /** Every routine and table entry with an address and a size, by file offset. */
@@ -26,7 +37,8 @@ function entries(): Entry[] {
         if (!f.endsWith('.md')) continue;
         const head = readFileSync(join(dir, f), 'utf8').slice(0, 600);
         const addr = /^addr:\s*\$?([0-9A-Fa-f]{2}):?([0-9A-Fa-f]{4})\s*$/m.exec(head), size = /^size:\s*(\d+)\s*$/m.exec(head);
-        const name = /^name:\s*(\w+)\s*$/m.exec(head)?.[1] ?? f.slice(0, -3);
+        const raw = /^name:\s*(\w+)\s*$/m.exec(head)?.[1] ?? f.slice(0, -3);
+        const name = PATCH_NAMES[raw] ?? raw;
         if (!addr || !size) continue;
         const from = hiromFileOffset(parseInt(addr[1] + addr[2], 16));
         out.push({ from, to: from + Number(size[1]), name });
@@ -71,7 +83,7 @@ export function evermoreValueAt(v: number): string | undefined {
 
 /** A game name a source uses: the headers' first, then a routine, table or RAM word by our records. */
 export function evermoreGameName(name: string): number | undefined {
-    return cheatMenu().resolve(name);
+    return cheatMenu().resolve(REVERSE_PATCH_NAMES[name] ?? name);
 }
 
 /** The Asar export's game side for a build named `title`, with what its builders told (pieces, and the features they declared). */
@@ -79,7 +91,7 @@ export function evermoreAsar(title: string, about: readonly string[], pieces: re
     const h = evermoreHeader(), v = (n: string) => h.values.get(n)!;
     return {
         title, about, pieces, features, baseName: 'Secret of Evermore (US)', nameAt: evermoreNameAt, ramNameAt: evermoreRamNameAt, valueAt: evermoreValueAt,
-        gameName: (n) => cheatMenu().resolve(n),
+        gameName: (n) => cheatMenu().resolve(REVERSE_PATCH_NAMES[n] ?? n),
         includes: h.files, emptyByte: { name: 'EMPTY_FILL', value: v('EMPTY_FILL') },
         spaces: [
             { name: 'FREE_SPACE', at: v('EMPTY_81'), end: v('EMPTY_81_END'), atName: 'EMPTY_81', endName: 'EMPTY_81_END', about: 'empty ROM in bank $81 (evermore.asm)' },

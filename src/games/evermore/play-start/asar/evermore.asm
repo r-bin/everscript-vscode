@@ -31,14 +31,19 @@ struct ArmorRecord $C40000
 endstruct
 SAVE_SLOT_BASES = $C4599A   ; by slot·2 (ACTIVE_SAVE_SLOT): the slot's address in SRAM, $331 bytes from its checksum word (sram_compute_checksum)
 BOY_UNARMED_COLORS = $8F9342 ; stamina_prime_and_weapon_slice_dispatch+$53: the Boy without a weapon takes his palette and loads it (to its rtl)
+CAMERA_SCROLL_RTL = $909FC8 ; rtl ending camera_viewport_overworld_scroll_and_clamp (right before camera_deadzone_window_filter)
+ANIM_ATTACK_0 = 6           ; byte offset of first attack animation inside Stats/WeaponRecord .anims
+BOY_AI_REACH = $0020        ; melee reach of the Boy's body when used in a Dog form
 
 ; ---- Sprite palettes -------------------------------------------------------------------------------
 ; The characters' palettes lie in bank $90: 16 colors of a word each, color 0 see-through (knowledge
 ; dog_load_form, BOY_WEAPON_TABLE and the character records give each by its address in the bank).
+
 ; %palette(address) goes to color 1 of the palette at $90:address; the words after it are colors 1, 2, ...
 ;   %palette(PALETTE_BOY)
 ;       dw rgb(31, 0, 0)    ; color 1 becomes red (rgb: include/colors.asm)
 PALETTES = $900000
+
 PALETTE_BOY = $AD0B         ; the Boy without a weapon
 PALETTE_BOY_WEAPONS = $A7CB ; the Boy's palettes with a weapon, one per weapon kind
 PALETTE_ICONS_FORMULAS = $C30B ; the ring items' icons (RingItem.palette): the cursor's and the formulas'
@@ -71,20 +76,6 @@ macro weapon_owned(weapon)
     tax
     lda.l WEAPON_FLAG_BITS+<weapon>
     and.l WRAM,x
-endmacro
-
-; Two blocks of <size> bytes (even) in bank $7E change places; <loop> is the label it takes. DB=7E, A/X/Y 16 bits, all used.
-macro swap_words(a, b, size, loop)
-    ldx.w #<size>-2
-<loop>:
-    lda.w <a>,x
-    ldy.w <b>,x
-    sta.w <b>,x
-    tya
-    sta.w <a>,x
-    dex
-    dex
-    bpl <loop>
 endmacro
 
 ; X = a weapon's record (in WEAPON_RECORDS' bank): its look into the stats record <stats> (DB=7E), as boy_load_weapon writes
@@ -123,12 +114,12 @@ CHAR_SCRIPTED = $0020       ; a script holds the character: Select will not swit
 CHAR_NO_CLIP = $0400        ; walks through walls
 CHAR_BIT12 = $1000          ; +$10 bit 12: its meaning is not known yet
 CHAR_HELD = CHAR_BIT0|CHAR_SCRIPTED ; not free to walk into a step-on box
+CHAR_NOT_FREE = CHAR_HELD|CHAR_BIT12 ; not free to open a ring menu or be handed to the AI
 
 ; ---- PARTY_UNAVAILABLE's bits (evermore-ram.asm): a scene left the character out, and the HUD drops its box -----------
 ; Ivor's kitchen holes into the Dog maze set the Boy's, the pyramid's split room $56 either (the compiler's FLAG.*_UNAVAILABLE).
 DOG_UNAVAILABLE = $0001
 BOY_UNAVAILABLE = $0002     ; the word's other bits are charms (knowledge CHARM_FLAGS), not ours
-CHAR_NOT_FREE = CHAR_HELD|CHAR_BIT12 ; not free to open a ring menu or be handed to the AI
 CHAR2_CHARGING = $0800      ; +$12: an attack is being charged
 PROTECT_ATLAS = $0008       ; +$14: the Atlas glitch's invincibility
 ATLAS_STAT = $EFFF          ; what the Atlas glitch leaves in the stats it overflows
@@ -148,7 +139,7 @@ NO_WAYPOINT = $FFFF         ; Character.waypoint: none (what waypoint_node_relea
 FREEZE_BOY = $0001          ; freeze_characters, unfreeze_characters: whom (bit 3 would be a child entity)
 FREEZE_DOG = $0002
 
-; ---- Rings, scripts, sounds ------------------------------------------------------------------------
+; ---- Rings, scripts --------------------------------------------------------------------------------
 RING_BOY = $0002            ; RING_REQUESTS: the Boy's ring menus
 RING_DOG = $0004            ; the Dog's
 BOTH_RINGS = RING_BOY|RING_DOG ; eor a ring with it: the other character's
@@ -509,6 +500,13 @@ SPRITE_SEARCH = $CC3A8F     ; the Action screen's words: "SEARCH" and "FIGHT" (t
 SPRITE_FIGHT = $CC3AB3
 SPRITE_DEFENSIVE = $CC3A24
 SPRITE_AGGRESSIVE = $CC3A57
+FIGHT_X = $A7               ; where the game puts "FIGHT" on that screen
+AGGRESSIVE_X = $8F          ; "AGGRESSIVE" on the Action screen, left of where the shorter "FIGHT" starts
+BOY_MARKER = $CA0165        ; the Boy's marker on the Action screen (boy_load_weapon)
+MARKER_BOTTOM_Y = 144       ; the Boy's marker on the Action screen's lower row: 55 pixels under his place on the upper one
+BOY_FACE = $CC37AC          ; his face beside the HP (hud_portraits_init)
+DOG_PAGE_PICTURE = $AAAB    ; the Dog's stats page's loop starts with a picture: its block, and where it goes
+DOG_PAGE_PICTURE_AT = $000A
 SPRITE_PLAIN = 2            ; the first chunk's offset: no box
 SPRITE_BOXED = 6            ; ... after a box
 CHUNK_8 = $10               ; a chunk 8 × 8
@@ -557,8 +555,64 @@ RING_ITEM_INGREDIENTS = $118 ; not in ingredient order (RingItem.index)
 RING_ITEM_INGREDIENTS_LAST = $142
 RING_ITEM_ATLAS_AMULET = RING_ITEM_INGREDIENTS+(10*2) ; among the ingredients' ring items
 WEAPON_BAZOOKA = $1A        ; WEAPON: the bazooka, the last (weapons count by 2; 0, the fist, has no record)
+STATUS_REGROWTH = $40       ; a character's status (status_effect_apply): Regrowth's
+STATUS_SLOW_BURN = $70      ; ... Slow Burn's
+BAZOOKA_STRIKE = $12        ; what a strike with the Bazooka itself adds to the attack ($8F:8469)
 WEAPON_BONE = 2             ; WEAPON: the Bone Crusher, the first weapon
+WEAPON_LEVEL_1 = $0100      ; WEAPON_LEVELS: a new game's, level 1 with no progress
+KILLS_FULL = $0300          ; DOG_ATTACK_LEVEL: kills raise it no further ($8F:97C0)
+
+; The Boy's animations with a sword, as a character's or a Dog form's record names them (bank $C4).
+BOY_ANIM_STAND = $3FBE
+BOY_ANIM_WALK = $3FCE
+BOY_ANIM_RUN = $3FDE
+BOY_ANIM_ATTACK_1 = $3FFE
+BOY_ANIM_ATTACK_2 = $400E
+BOY_ANIM_ATTACK_3 = $401E
+BOY_ANIM_ATTACK_4 = $402E
+BOY_ANIM_KNOCKBACK = $3F2E
+BOY_ANIM_LYING = $41BA      ; on the ground, no HP left
+; Animation numbers of the script command animate (animate_id_records): the Boy's poses, and the Dog's the scenes name
+BOY_ASLEEP = $28
+BOY_FALLS = $26
+BOY_LANDS = $24
+BOY_WHIRLS = $20
+BOY_TELEPORTS = $2E
+BOY_BENDS = $18
+BOY_RISES = $1C
+DOG_ASLEEP = $3A
+DOG_ASLEEP_2 = $48
+DOG_ASLEEP_3 = $5A
+DOG_FALLS = $3C
+DOG_FALLS_2 = $40
+DOG_FALLS_3 = $50
+DOG_FALLS_4 = $52
+DOG_FALLS_5 = $54
+DOG_FALLS_6 = $64
+DOG_FALLS_7 = $66
+DOG_LANDS = $44
+DOG_WHIRLS = $38
+DOG_TELEPORTS = $58
+DOG_STICK = $32
+DOG_STICK_2 = $34
+DOG_BARKS = $170
+DOG_BARKS_2 = $172
+DOG_SITS = $3E
+DOG_SITS_2 = $4A
+DOG_SITS_3 = $5C
+DOG_DUCKS = $4C
+DOG_STANDS = $5E
+DOG_STANDS_2 = $60
+DOG_STANDS_3 = $16E
+DOG_TOASTER = $D4
+DOG_TOASTER_2 = $D6
+DOG_TOASTER_3 = $D8
+DOG_TOASTER_4 = $DA
+DOG_HURT = $19E
+DOG_EATS = $1A0
+
 INGREDIENT_COUNT = 22
+FORMULA_BOOK = INGREDIENTS_SPENT+INGREDIENT_COUNT-FORMULA_PROGRESS ; the size of progress, levels and ingredients spent together
 WEAPON_COUNT = WEAPON_BAZOOKA/2 ; the bazooka included
 AMMO_COUNT = 3
 FORMULA_COUNT = 35
@@ -610,19 +664,21 @@ ROOM_JUNGLE = $5B           ; the jungle, Act 1's start
 ROOM_BLIMP_SHORE = $4F      ; Crustacia's east shore, outside Blimp's cave (a start: its west entrance)
 
 ; ---- WRAM the game never touches, which our patches use --------------------------------------------
-; Two players: OUR_RAM..BODY_RAM and BODY_RAM_END..OUR_RAM_END, and a word per script slot from OUR_SLOT_RAM
-; (its structs Two and Field); with two boys SECOND_BOY_RAM..SECOND_BOY_RAM_END (its struct Second),
-; then SECOND_PAGE_RAM. The Boy's body: BODY_RAM..BODY_RAM_END (its struct Body).
+; Two players: OUR_RAM..OUR_RAM_END (struct Two), and two words per script slot from OUR_SLOT_RAM;
+; with two boys SECOND_BOY_RAM..SECOND_BOY_RAM_END (struct Second), then SECOND_PAGE_RAM, and STATUS_RAM.
+; The Boy's body: BODY_RAM..BODY_RAM_END (struct Body), past OUR_SLOT_RAM_END.
 OUR_RAM = $AE00
 OUR_RAM_END = $AE50
-BODY_RAM = $AE30
-BODY_RAM_END = $AE3A
+BODY_RAM = $B630
+BODY_RAM_END = $B63A
 SECOND_BOY_RAM = $AE50      ; two boys: the second boy's own copies of what the game keeps once (struct Second)
 SECOND_BOY_RAM_END = $AFC0
 SECOND_PAGE_RAM = $AFC0     ; ... and what his stats page keeps while it is open (struct SecondPage)
 SECOND_PAGE_RAM_END = $B000
 OUR_SLOT_RAM = $B000
-OUR_SLOT_RAM_END = $B62C     ; past the word of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
+OUR_SLOT_RAM_END = $B62C     ; past the two words of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
+STATUS_RAM = $B800          ; ... and who cast the status a character has (STATUS_CASTER)
+STATUS_RAM_END = $BA00
 ; Battery RAM the game never touches (past SAVE_SLOTS_END, evermore-ram.asm), which our patches use.
 SECOND_SAVE_SRAM = $7800    ; two boys: a block per save slot with the second boy's things (struct SecondSave)
 SECOND_SAVE_SRAM_END = $8000

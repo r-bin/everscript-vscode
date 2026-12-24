@@ -8,7 +8,7 @@ recorded reads and writes per address, disassembly, a walk of every room, trigge
 never ran can be missed.
 
 **The swap today** ("covered" below): the second boy's copies are in the game's places while his player's ring is open
-(`ring_open`, `$8E:A091`) and during each turn of a script his player started (`slot_turn`, `$8C:D011`). Everything
+(`ring_open`, `$8E:A091`) and while a script his player started runs commands (`slot_runs`, `$8C:D09C`). Everything
 else is the *field* (first boy's data) and needs a hook.
 
 ## 1. What is covered, and the hooks left
@@ -30,8 +30,9 @@ else is the *field* (first boy's data) and needs a hook.
   caster's level, progress and bag are the ones swapped in. plan.md §3 C said otherwise.
 - **The effect scripts ask for the level again on the field**: op `$4A` (`$91:9DFA`, reads at `$91:9E1D`; 112 uses, in Heal, Cure, Revive
   and others, a part per level). Hooked: `effect_level` takes the level of `EFFECT_CASTER`.
-- Regrowth (`$91:B193`) and Slow Burn (`$91:B3B1`) read their level while they run as a status of the target. The status does not keep
-  its caster, so both follow the first boy's level: a stated limit.
+- Regrowth (status `$40`, `$91:B193`) and Slow Burn (`$70`, `$91:B3B1`) read their level while they run as a status of the target,
+  which does not keep its caster. Built: `status_put` (`$91:AD0A`, the effect scripts' command that puts a status on) notes the
+  caster, `regrowth_level` and `slow_burn_level` read his level. Renewed by the other boy, the status is his (`party/own-statuses`).
 - The other readers of `FORMULA_LEVELS`: the status page (`$8D:C75D`, a ring item) and
   `alchemy_buff_stat_scalar_read_from_rom` `$91:ADD0` (an item takes its strength from the best *known* formula of its
   kind; reached from item use in the ring).
@@ -217,3 +218,22 @@ Before them: names (`$2210`, `$2234`), HP, the stats words incl. `$0A52` (`+$9F`
 **SRAM.** Slots end at `$30:6CC5`; the recordings never touched a byte past it, and no executed instruction addresses
 `$30:6CC6`-`$7FFF`. Free: 4,922 bytes, of which `SecondSave` holds `$7800`-`$7FFF`: four blocks of `$200`, his things 248 bytes each (formulas 162, weapon
 levels 26, worn 6, money 12, weapon, ring, bag), leaving `$6CC6`-`$77FF` free. Other hacks use this area too ([two-boys.md](two-boys.md), *Saving*).
+
+## 6. `BOY_SCRIPTS`: scripts that ask "is it the Boy?" and name the Boy alone
+
+Ten decoded script ranges ask whether the caller is the Boy and then hold, turn, or pose the Boy record directly (no Dog branch, because vanilla only ever expected the Boy). When `SECOND_BOY_TALKS` is on and the second boy started one of them, `names_second_boy` in `two-players.asm` redirects the Boy operand to the second boy (`BOY_SCRIPTS`, half-open `[from, to)`):
+
+| Bank | Range | Room / what |
+|---|---|---|
+| `$94` | `$AE34`–`$AE51` | a talk |
+| `$94` | `$C540`–`$C689` | a talk |
+| `$95` | `$87D7`–`$87F1` | `$55`, a find |
+| `$96` | `$B934`–`$B970` | `$07`, a lever |
+| `$96` | `$C09B`–`$C113` | `$05`, two levers |
+| `$99` | `$878A`–`$8867` | `$14`, two formulas |
+| `$99` | `$8D9C`–`$8F8C` | `$12`, eight levers |
+| `$99` | `$91AE`–`$91F2` | `$13`, a lever |
+| `$9B` | `$92AD`–`$92E1` | `$00`, a find |
+| `$9B` | `$CFD6`–`$D050` | `$46`, the counter |
+
+Left outside `BOY_SCRIPTS` on purpose: the two weapon finds (`$99:8867` in `$14`, `$9B:C457` in `$46`). The first boy receives the weapon in hand, so he is the one shown raising it and the second boy is not held meanwhile.

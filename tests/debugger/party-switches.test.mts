@@ -22,7 +22,7 @@ const CORE = join(import.meta.dirname, '../../src/core/emulator/core/snes9x2005-
 const ROOM = 0x7e0adb, RING = 0x7e05a9, BOY = 0x4e89, DOG = 0x4f37, LEFT = 0x0200;
 const P2 = 0x7e0000 + TWO_PLAYERS_RAM.p2, AI1 = 0x7e0000 + TWO_PLAYERS_RAM.ai1;
 /** What a switch needs on: off, it takes these off too (the asserts in two-players.asm). */
-const NEEDS: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON'] };
+const NEEDS: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON', 'LOOT_HANDOVER'], OWN_RINGS: ['PARTNER'] };
 
 async function main(): Promise<void> {
     if (!path) { console.log('Party switches: no Evermore ROM — skipped'); return; }

@@ -6,15 +6,15 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 
 const require = createRequire(import.meta.url);
 const { selectBlocks, assembleSource } = require('../../dist/games/evermore/party-tab/model/patch');
-const { PARTS, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
+const { PARTS, PART_ABOUT, SWITCHES } = require('../../dist/games/evermore/party-tab/model/two-players');
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 
 const tables = ['LAYOUT_CHANGED', 'LAYOUT', 'RING_RULE', 'PARTNER_RING', 'LOOT_RULE', 'CAMERA_BUTTON', 'AI_BUTTON'];
-const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', CAMERA_BETWEEN: 'camera_both', TWO_BOYS: 'operand_boy', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_THINGS: 'second_put', OWN_ALCHEMY_RING: 'alchemy_put', OWN_FORMULA_LEVELS: 'dw FORMULA_PROGRESS', OWN_INGREDIENTS: 'dw INGREDIENTS', OWN_CONSUMABLES: 'dw CONSUMABLES', SECOND_BOY_RING: 'ring_anchor', SECOND_BOY_TALKS: 'script_equal', SECOND_BOY_GAME_OVER: 'second_boy_dies', OWN_WEAPON: 'ring_pick', OWN_LEVELS: 'second_kill', OWN_ARMOUR: 'armour_sum', OWN_MONEY: 'kill_money', KILLER_PAID: 'spell_hit', SECOND_BOY_SCREENS: 'stats_page_open' };
+const mark: Record<string, string> = { LEASH: 'on_screen', LAYOUT: 'layout_in', PARTNER: 'PARTNER_RING', LOOT: 'LOOT_RULE', CAMERA: 'take_camera', CAMERA_BETWEEN: 'camera_both', LOOTER_BENDS_DOWN: 'operand_boy_opener', RINGS: 'ring_request', SECOND_BOY_WEAPON: 'second_boy_arms', SECOND_BOY_COLORS: 'SPRITE_SLOT_DOG', SECOND_BOY_CASTS: 'second_boy_casts', OWN_THINGS: 'second_put', OWN_ALCHEMY_RING: 'alchemy_put', OWN_FORMULA_LEVELS: 'dw FORMULA_PROGRESS', OWN_INGREDIENTS: 'dw INGREDIENTS', OWN_CONSUMABLES: 'dw CONSUMABLES', SECOND_BOY_RING: 'ring_anchor', SECOND_BOY_TALKS: 'script_equal', SECOND_BOY_GAME_OVER: 'second_boy_dies', OWN_WEAPON: 'ring_pick', OWN_LEVELS: 'second_kill', OWN_ARMOUR: 'armour_sum', OWN_MONEY: 'kill_money', KILLER_PAID: 'spell_hit', SECOND_BOY_SCREENS: 'stats_page_open' };
 const core: string[] = SWITCHES.map((s: { id: string }) => s.id);
 // What two-players.asm asserts: a switch some other one needs.
-const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('RINGS')) && (!on.has('TWO_BOYS') || on.has('LOOT')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
-    && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('OWN_RINGS'))
+const valid = (on: Set<string>) => (!on.has('PARTNER') || on.has('OWN_RINGS')) && (!on.has('LOOTER_BENDS_DOWN') || on.has('LOOT')) && ((!on.has('LOOT') && !on.has('LOOT_HANDOVER')) || on.has('OWN_SCRIPTS')) && (!on.has('P2_STEP_ON') || on.has('OWN_SCRIPTS'))
+    && (!on.has('SECOND_BOY_COLORS') || on.has('SECOND_BOY_WEAPON')) && (!on.has('SECOND_BOY_CASTS') || on.has('SECOND_BOY_RING'))
     && (!on.has('SECOND_BOY_RING') || on.has('OWN_RINGS')) && (!on.has('OWN_THINGS') || (on.has('OWN_RINGS') && on.has('OWN_SCRIPTS')))
     && (!on.has('SECOND_BOY_TALKS') || on.has('OWN_SCRIPTS')) && ((!on.has('OWN_WEAPON') && !on.has('OWN_LEVELS')) || on.has('SECOND_BOY_WEAPON')) && (!on.has('KILLER_PAID') || on.has('OWN_MONEY'))
     && (!on.has('CAMERA_BETWEEN') || on.has('CAMERA_BOY')) && (!on.has('SECOND_BOY_SCREENS') || (on.has('OWN_RINGS') && on.has('SECOND_BOY_WEAPON')));
@@ -28,15 +28,29 @@ const bags = (m: number) => { const on = riders.filter((_, k) => bit(m, k) ^ bit
 const known = new Map<string, number | undefined>();
 const game = (name: string) => { if (!known.has(name)) known.set(name, ASM.game(name)); return known.get(name); };
 const build = (on: Set<string>) => {
-    const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>(ASM.shared);
+    const text: string = selectBlocks(ASM.twoPlayers, on), symbols = new Map<string, number>([...ASM.shared, ['PARTNER_NONE', 0], ['PARTNER_WHO_PRESSED', 1], ['PARTNER_STEERS', 2]]);
     tables.forEach((name, i) => symbols.set(name, 0x819c00 + 16 * i));
     assembleSource('two-players.asm', text, 0x819d00, symbols, game, ASM.library);
     return text;
 };
 const marks = Object.entries(mark).map(([part, name]) => [part, name, new RegExp(`\\b${name}\\b`)] as const);
 
-/** The valid combinations, in one order: every choice of parts with all switches on, then every choice of switches with all parts in. */
+// What each switch says it needs, in its text of the export ("needs !A and !B"), and what those need.
+const about: Record<string, string> = { ...PART_ABOUT, ...Object.fromEntries(SWITCHES.map((s: { id: string; about: string }) => [s.id, s.about])) };
+const needs = (id: string, on = new Set<string>()): Set<string> => {
+    if (on.has(id)) return on;
+    on.add(id);
+    for (const [, list] of about[id].matchAll(/needs ((?:!\w+(?:, and |, | and )?)+)/g)) for (const [, need] of list.matchAll(/!(\w+)/g)) if (need in about) needs(need, on);
+    return on;
+};
+
+/** The valid combinations, in one order: each switch alone with only what its text says it needs, every choice of parts with all switches on, then every choice of switches with all parts in. */
 function* combinations(): Generator<{ on: Set<string>; marked: boolean }> {
+    for (const id of Object.keys(about)) {
+        const on = needs(id);
+        assert.ok(valid(on), `${id} names every switch it needs`);
+        yield { on, marked: true };
+    }
     for (let m = 0; m < 1 << parts.length; m++) {
         const on = new Set<string>([...core, ...parts.filter((_: string, i: number) => m & (1 << i)), ...bags(m)]);
         if (valid(on)) yield { on, marked: true };

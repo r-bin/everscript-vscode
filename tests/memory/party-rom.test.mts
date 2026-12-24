@@ -113,10 +113,11 @@ test('the rules: loot and rings by role, by player or for everyone', () => {
     assert.deepStrictEqual(partner('boyOnly', 'player'), [0, 0, 1, 1], "by player it is player 2 who lacks the Boy's");
     assert.deepStrictEqual(partner('nothing'), [0, 0, 0, 0]);
     const boys = preset('boys');
-    assert.deepStrictEqual(partner('handOver', 'role', boys), [3, 3, 3, 3], 'two boys: from the field only');
-    assert.deepStrictEqual(ruleTables({ ...boys, rules: { ...boys.rules, partner: 'handOver' } }, MASK).RING_RULE, [2, 2, 2, 2, 2, 2, 2, 2], "each calls up the other's own menu, the Boy's");
+    assert.deepStrictEqual(partner('handOver', 'role', boys), [2, 2, 2, 2], 'two boys: as with a Dog, inside an open menu too');
+    assert.deepStrictEqual(ruleTables({ ...boys, rules: { ...boys.rules, partner: 'handOver' } }, MASK).RING_RULE, [2, 4, 4, 2, 2, 4, 4, 2], "the Dog's request is the second boy's menu");
     assert.deepStrictEqual(loot('role', boys), [BOY, BOY, BOY, BOY], 'both are Boys');
-    assert.deepStrictEqual(own('role', boys), [2, 2, 2, 2]);
+    assert.deepStrictEqual(own('role', boys), [2, 4, 2, 4]);
+    assert.deepStrictEqual(own('everyone', boys), [2, 4, 2, 4], 'each opens his own, whatever the rule');
 });
 
 // Every body the list offers, in one ROM per body; and the fullest setup: five of the largest with two players.
@@ -241,7 +242,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     assert.match(text, /\n!TWO_PLAYERS = 1 +; Two players\n/, 'every feature is a switch');
     assert.match(text, /\n!TWO_PLAYERS_AT = !FREE_SPACE +; Two players\n/, 'and a place in the free space');
     assert.match(text, /\nif !TWO_PLAYERS\n[^]*namespace two_players\n/);
-    assert.match(text, /\nRING_RULE:\n    dw /, 'the rules are named tables');
+    assert.match(text, /\nPARTNER_RING:\n    dw /, 'the rules are named tables');
     assert.doesNotMatch(text, /\nLAYOUT:/, 'and only those the code reads');
     assert.match(text, /\n!AI_BUTTON_P2 = PAD_SELECT /, 'a one-word rule is a setting, by name');
     assert.doesNotMatch(text, /JOIN_BUTTON|LEAVE_FRAMES|!SWAP\b/, 'no join button, hold or swap in any setup');
@@ -269,7 +270,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const ids = [...text.matchAll(/^!(\w+) = 1 +; /gm)].map((m) => m[1]);
     vanillaExport(apply, rom);
     // A switch off takes off what needs it (the asserts in two-players.asm), and the rest still assembles.
-    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON'], RINGS: ['PARTNER'], LOOT: ['TWO_BOYS'], CAMERA_BOY: ['CAMERA_BETWEEN'] };
+    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON', 'LOOT', 'LOOT_HANDOVER', 'LOOTER_BENDS_DOWN'], OWN_RINGS: ['PARTNER'], LOOT: ['LOOTER_BENDS_DOWN'], CAMERA_BOY: ['CAMERA_BETWEEN'] };
     for (const id of ids) apply((t) => [id, ...(needs[id] ?? [])].reduce((u, k) => u.replace(`!${k} = 1 `, `!${k} = 0 `), t));
     assert.throws(() => apply((t) => t.replace('!OWN_SCRIPTS = 1 ', '!OWN_SCRIPTS = 0 ')), /P2_STEP_ON needs OWN_SCRIPTS/, 'a switch that another needs says so');
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));
@@ -397,7 +398,7 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     const files = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base, rom: out }, 'party'), text: string = files[0].text;
     assert.deepStrictEqual([...new Set(pieces.map((p: { feature?: string }) => p.feature))], ['TWO_PLAYERS']);
     assert.match(text, /Hooks: where the game's own code changes \(25\)/);
-    assert.match(text, /- Two players: player 1 plays the Boy, player 2 the Dog(; the partner's ring button hands the partner's menu to the partner's player)? +\(/, "the game's rules are not spelled out");
+    assert.match(text.replace(/\n;\s+/g, ' '), /- Two players: player 1 plays the Boy, player 2 the Dog(; the partner's ring button hands the partner's menu to the partner's player)? +\(/, "the game's rules are not spelled out");
     assert.match(text, /\n!AI_BUTTON_P1 = PAD_SELECT +;[^]*\n!AI_BUTTON_P2 = PAD_SELECT +;/, 'Select hands to the AI and back, and brings player 2 in');
     assert.doesNotMatch(text, /\n!AI = 1 /, "without a join button player 2's Select is the core, no switch");
     assert.doesNotMatch(text, /\n!P1_TO_AI = /, "player 1's hand-over is core, no switch");

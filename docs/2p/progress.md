@@ -1,23 +1,67 @@
 # Progress
 
-**Status 2026-12-22:** two players are built into the Party tab's ROM, Boy and Dog or two boys, with own ring, bag and weapon per boy:
+**Status 2026-12-24:** two players are built into the Party tab's ROM, Boy and Dog or two boys, with own ring, bag and weapon per boy:
 [two-player-mode.md](two-player-mode.md). Items 1-16 and 20 below are mandatory (owner, 2026-12-22); how each is solved, proven and in which
 order: [plan.md](plan.md). A box is ticked only when a test played it; its name goes next to it.
 
-## For the owner's test (v0.609.0)
+## For the owner's test (v0.612.0)
 
-Nobody has played, by hand or by a test:
+**Played 2026-12-23 by Boy + Dog and two boys, each player, against vanilla** (`tests/debugger/party/play-*`; how each scene is reached:
+[one-character-scenes.md](one-character-scenes.md)): shops, the alchemists, the inns of `$0C` and `$7D`, act 3's talks and the counter in `$7D`,
+signs, level-ups, the intro, the Dog's maze, the pyramid, the rides and the question for the space station, the camera in `$51`, `$0C` and `$7D`,
+and the bosses Salabog, Megataur, Timberdrake, the Faces, Magmar, Rimsala and Aquagoth to their end.
 
-- Two boys: selling (a piece the other boy wears above all), shops and alchemists other than Horace and Hard Ball's teacher, the level-up text.
-- Bosses, rides (Windwalker), the one-character scenes of acts 3 and 4, the pyramid's bottom floor and its paired switches.
-- Inns, desert spin, skeleton boat, the space-station question, signs read by player 2, the talks of act 3.
-- The camera between both characters in rooms whose scripts change the camera's window.
+Still not played, by hand or by a test:
+
+- **Verminator's end**: in our headless runs the scene after the last blow stalls in vanilla too (three timings).
+- **Mungola's end**: at 1 HP the puppets could not be struck by the test, in vanilla either.
+- **Carltron's end**: a long row of spawned fighters, not over after 200 rounds.
+- **Thraxx** ends with vanilla's flags, seen by hand only.
+- **Windwalker's landing**: `$237D` stayed `$FFFF` at every place scanned.
+- The camera's pan before Verminator (`$5E`) with two players; `$01`'s runs in Salabog's test.
 - A whole playthrough.
 
-Known limits: items 24 and 25.
+**Finished for v0.612.0 (2026-12-24).** All remaining items from `2p/engine` are complete, tested, and approved by independent `asar-reviewer` runs:
+
+- **Tests added in `tests/debugger/party/script-boy.test.mts`:** `coop` (`SECOND_BOY_TALKS` off) opcode assertion for `$8C:E13C` (`0xBF`), `second_boy_poses` real-Dog preservation plus `DOG_HURT` (`$19E` → `DogStats.anims`) and unlisted pose (`$00` → unchanged), `script_menu`/`script_is_his` wrong-purse tests (interpreter with `Two.p2 = 0` + in-play Horace `$2E` shop with P2 B + Select), `$55`'s find across two adjacent frame phases, and real-game `step_both`/`Two.talker` test (confirmed to fail with `mark = $4F37` when `stz.w Two.talker` is NOP'd).
+- **Bugs fixed during review:** `inc.w Second.money+2,x` → 8-bit `sep #$20`/`rep #$20` (avoids incrementing next currency); `second_boy_poses` loop preserves `A`; `unfreeze_asker` saves/restores `ENTITY`; `script_control` checks `Two.p2_ai` and `p1_away` with player 2's character; `level_charge` checks `WEAPON_BAZOOKA` when `MENU_THINGS` is in; `ring_game_partner` preserves Carry from `cmp.w #PARTNER_STEERS` across `pla`; `worn_by_other` and `alchemy_put` guard on `dog_looks_like_boy`; `own-save.test.mts` uses `acting()` instead of single-frame `word(CTX)`.
+- **Export & review cleanup:** Vanilla export trimmed to **1,909 lines** (ratio `0.308`, limit `< 2,000` / `< 0.36`); Two Boys export is **4,847 lines** (ratio `0.346`); both rebuild byte-exact (`diffs: 0`) with `asar --no-title-check`. `!OWN_THINGS = 0` cascades its `!OWN_*` / `!KILLER_PAID` child switches cleanly (exit 0). Contiguous `struct Two` at `$AE00–$AE4F` (`BODY_RAM` moved to `$B630–$B639`), `PARTNER` decoupled from `RINGS`, 2-word `PARTNER_RING` / `LOOT_RULE` without `FIRST_IS_DOG`, `BOY_SCRIPTS` documented in [per-boy-data.md](per-boy-data.md) §6 using named `evermore-script.asm` ranges (`struct ScriptRange`), `struct SecondRow`, `struct PoseMap`, `ScriptSlot.pc`, `AGGRESSIVE_X`/`MARKER_BOTTOM_Y`/`BOY_AI_REACH`/`CAMERA_SCROLL_RTL`/`ANIM_ATTACK_0` in `evermore.asm`, `swap_words` in `snes.asm`, and `PATCH_NAMES` aliases in `play-start/asar.ts`.
+- **Verification (2026-12-24):** `asar-patch`, `evermore-asar-header`, `party-setup`, `party-rom` (**46/46**); `party-combinations` (**9,769/9,769**); `party-switches` (**6/6**); `tests/debugger/party/` (**47/47**: 44/47 in full `govern` run + `own-save`, `own-bazooka`, `script-boy` fixed and re-run green).
+- **Independent `asar-reviewer` sign-off (Round 6):**
+  - `out/asar/two-players` (Vanilla): **Score 14/14** (R1 2, R2 2, R3 2, R4 2, R5 2, R6 2, R7 2), **Values 10/10** (V1–V10 all 1), **Verdict: done**.
+  - `out/asar/two-boys` (Two Boys): **Score 13/14** (R1 2, R2 2, R3 2, R4 1, R5 2, R6 2, R7 2), **Values 10/10** (V1–V10 all 1), **Verdict: done**.
+
+Scan of all decoded scripts (`out/2p/scan.cjs`, needs the ROM): 459 places ask who is active, 159 name the Boy or the Dog directly on the
+Boy's side. Most are step-on and enter scripts, where *active* is player 1's, or scenes that give each of the two a place (inns,
+`$0A`, `$0C`, `$48`, `$7D`: the second boy takes the Dog's place there). Left as they are: the two finds of a weapon (`$99:8867` in `$14`,
+`$9B:C457` in `$46`): the first boy gets it in hand, so he shows it, and the second is not held meanwhile.
+
+Fixed on the way:
+
+- Select right after B on a container, and once more while the loot script slept, left the character in the Dog's place frozen for good
+  (Boy + Dog too): freeze, bend and release each asked anew who loots. They now go by whose B opened it (`loot_opener`); who *may* loot still
+  follows Select, as the game's glitch does. When it was player 2's Select, the second boy's loot went into the first boy's bag: scripts his script
+  called had no player. They now get the caller's (`slot_new`), and `slot_runs` goes by the presser (party/loot, "Select twice").
+- With one pad, X opened the second boy's menu, but the weapon chosen there was not shown and his kills paid the first boy. Both are
+  his now (party/own-one-pad). Consequence: with one pad his purse fills, but only his own player can spend it.
+- `$7D`'s inn, asked by the second boy, left the first boy unable to walk (`unfreeze_asker`).
+- Scenes posed the second boy as the Dog: he slept, fell and sat as a dog in the Boy's colours, and while so a talk took him for the
+  Dog; after the first talk at `$7D`'s counter the first boy stayed held (`second_boy_poses`).
+  Left as they were: the leap, tumble and walk `$46`, `$4E`, `$62`. Their own steps carry him (the pyramid's leap needs them), and the
+  Boy has none like them, so there he is still seen as a dog for a moment.
+- The skeleton boat's ride took 3,730 frames when the second boy's player started it, about 2,690 for the first. Every turn of
+  his script swapped all his things (245 bytes, twice a frame). Now it swaps his bag and purse (`PURSE_THINGS`); the rest (`MENU_THINGS`) goes
+  in for the alchemist's menu and the shop rings a script opens (`script_alchemist`, `script_shop`, `script_stock`): 2,772-2,844. A shop talk
+  (384 and 385 frames) and the raptors' scene (138) last as long for either player as in vanilla. Safe because no command reaches the rest: no
+  operand of the 64,839 decoded instructions names it, every computed address is a character's record + `$0F`-`$3C`, and the core's access
+  log saw his scripts read it only inside the alchemist's menu (alchemists, shops, chests, talks, the ride).
+
+For the owner: should `$68`'s stairs tell a second boy to stay, as they tell the Dog (`$94:EC40`, `$94:ECDB`, `$94:ED94`, `$94:EE31`)? Until then they do.
+
+Known limit: item 25.
 
 Left over from the export's review (readability, nothing a player sees): names for the resume points, one macro for the Dog's Boy-like
-form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `ONE_AT_A_TIME`), four constants to `evermore.asm`.
+form, shorter comments at the settings, asserts for switches that need each other (`SECOND_BOY_TALKS` needs `OWN_SCRIPTS`), four constants to `evermore.asm`.
 
 ## Proven
 
@@ -48,20 +92,26 @@ completeness, then looks, then optional work and research.
 2. [x] **Reported freeze at the swamp boss.** Not ours (owner, 2026-12-22): reported for the old 2P patch. Its cause was never found.
 3. [x] **Nobody joined = vanilla.** Two power-on runs in MesenCE with port 2 empty (`tools/2p/replay.mts`): the demo's loop, and a new game
    to the flowers ([two-player-mode.md](two-player-mode.md), *Tested*). Same rooms, same order; only timing differs.
-4. [ ] **Trouble spots.** The owner plays them (2026-12-22): the inns, desert spin, skeleton boat, space-station question, pyramid switches.
+4. [ ] **Trouble spots.** The owner plays them (2026-12-22): the inns, desert spin, skeleton boat, space-station question, pyramid switches
+   (all but the desert spin also have a test: `play-inn`, `play-rides`, `play-station`, `play-pyramid`).
    The colosseum and the pyramid's entrance have a test (`stability-one-character.test.mts`).
 5. [ ] **Guard pattern through a whole playthrough** in one go ([free-memory-test.md](free-memory-test.md); started, too slow that day).
 6. [ ] **Highest number of scripts over a whole playthrough** (no long recording stayed in sync).
 
 6a. [ ] **Scenes with only the Boy or only the Dog in**: all listed in [one-character-scenes.md](one-character-scenes.md). Act 2 and the
-   pyramid's floors play (`stability-one-character.test.mts`); acts 3 and 4 are not played.
-6c. [ ] **Script turns cost more with two players.** With 19-20 scripts running, 2P gets through about 10 % fewer of a script's turns than
-   vanilla in the same time (513-524 against 572, `stability-slots.test.mts`): lag. Make `slot_turn`/`slot_done` cheaper.
-   Measured (MesenCE, 600 frames, both walking): the acts' start rooms run almost no scripts and lose no field tick; with 19 scripts a turn's
-   two hooks take 1,420 master clocks (vanilla's instructions there: 108) and 572 of 600 field ticks are left. Idea, not built: skip `set_ctx` and
-   `latch_load` for a script of nobody; the only game code in a turn that still reads `STEP_BOX` is `$8C:D2A9`, which could load it itself.
-   Everything apart for two boys (same measurement, both walking and striking): 600 of 600 field ticks in the start rooms of Acts 1-4 and in the
-   jungle room `$41` with ten flowers; with 19 scripts 541 (Boy and Dog 563, vanilla 600).
+   pyramid's floors play (`stability-one-character.test.mts`), act 3's maze and prison too (`play-dog-maze`); its short scenes are not.
+6c. [x] **Script turns cost less with two players.** A turn's two hooks (`slot_turn`, `slot_done`) do the swaps only when they are needed: the
+   pads when the script's player is not the one who acts, the things when the second boy's are in. The area word (`STEP_BOX`) is loaded
+   only with such a swap of pads: for nobody's scripts `step_on` leaves the leader's. Not in `$8C:D2A8` alone, as once planned: eleven
+   scripts (from `$93:9FDD`) read that word as a variable. Measured (MesenCE, 19 scripts of nobody, 600 frames, both walking):
+
+   | | Vanilla | Boy and Dog, before → now | Two boys, before → now |
+   |---|---|---|---|
+   | Master clocks a turn, both hooks | 108 | 1,420 → 444 | 1,570 → 496 |
+   | Field ticks in 600 frames | 573 | 515 → 528 | 489 → 518 |
+
+   A script's own pad and area: `party/script-turns`. 19 turns still cost about 6,400 clocks a frame more than the game's, of 357,000.
+   Few scripts run in the start rooms of Acts 1-4 and in the jungle room `$41` with ten flowers: no field tick was lost there even before.
 6b. [ ] **1P and 2P feel the same**: the matrix of [plan.md](plan.md) §5, against vanilla, pictures included.
    The owner plays the next version first (2026-12-22); no agent plays the whole matrix.
 
@@ -89,9 +139,8 @@ completeness, then looks, then optional work and research.
 14. [x] **Armour per boy** (`OWN_ARMOUR`, `party/own-armour`): each piece worn by one boy, his own defence. Selling a worn piece ran on the
     interpreter only.
 
-24. [ ] **Regrowth and Slow Burn at the caster's level.** Both always use the first boy's: they work on as a status of whoever they hit, and a
-    status does not keep its caster ([per-boy-data.md](per-boy-data.md), *Alchemy*). To do: note the caster where the status is put on (`$91:B83F` on),
-    read it at `$91:B193` and `$91:B3B1`.
+24. [x] **Regrowth and Slow Burn at the caster's level** (`OWN_FORMULA_LEVELS`, `party/own-statuses`): Regrowth played by each boy; renewed by
+    the other boy, and Slow Burn, on the interpreter.
 25. [ ] **Two-boys saves of v0.603-v0.606**: the first boy is kept, the second starts with a new game's things (their block has the older layout, at
     `$30:7F00`, magic `$4232`). To do: read that block once and carry over what it holds (ring, bag, weapon).
 26. [x] **The second boy's death** is a game over, or the Dog's way (`SECOND_BOY_GAME_OVER`, `party/death`; owner, 2026-12-22).
@@ -104,6 +153,11 @@ completeness, then looks, then optional work and research.
 16. [x] **Action screen.** The bottom row is a boy's: *Defensive … Aggressive* and his marker, the same picture as the top row
     (`party/screens`). Each row's levels go by its own boy's weapon (`action_open`).
 
+28. [x] **A menu shows and does what belongs to the character whose menu it is** (owner, 2026-12-23), whoever opened or steers it: every way in, X inside
+    an open menu, weapons, items, formulas, pages (`party/menus-content`; table in [two-player-mode.md](two-player-mode.md), *The rules*), also with
+    player 1 on the Dog, in shops, with armour and Call Beads picked by the other player (`party/menus-dog-first`, `menus-shops`, `menus-picks`);
+    the ways in, X inside, the stats page and a weapon in MesenCE too (`tools/2p/menus.mts`). Not played: a Dog's collar ring beside a creature.
+
 ### 5. A creature as the Dog, and the tab
 
 20. [x] **The *Creature Dog* preset in Act 3** slid out of the room (Ivor Tower, `$62`). Cause: 13 characters never stand as enemies; their
@@ -111,13 +165,13 @@ completeness, then looks, then optional work and research.
     (`stillScripts`, data only). All 140 bodies stood still, walked or were named (`cannotWalk`) in one run (2026-12-22). The preset's
     four bodies in each of Acts 1 to 4: stand, walk, strike, hurt, no HP, healed, AI and back; and a door (`party/creatures`).
 23. [x] **The camera between both characters**, on in the *Default* rule set, which now differs from *Vanilla* (`party/camera`, `party-setup`).
-    Nothing else is on in Default (owner, [plan.md](plan.md), package H). Not played: rides, bosses.
+    Nothing else is on in Default (owner, [plan.md](plan.md), package H). Rooms with their own window: `play-camera`.
 22. [x] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): cards for what to play, groups in play order, the current
     effect under each setting, *Everything separate* for two boys, readable in both themes, nothing cut off (`party-tab.test.mts`).
 
 ### 6. Optional
 
-17. [ ] **Bazooka for the second boy.** `ring_pick` refuses it for him because its shots are the Boy's code.
+17. [x] **Bazooka for the second boy** (`OWN_WEAPON`, `party/own-bazooka`): five hooks, his own shell loaded; the bag of shells is shared.
 18. [ ] **Players 3 and 4.**
 19. [ ] **Frame time of a full room with 3–4 players** (only with item 18).
 21. [ ] **How many rooms use all five enemy palettes in play?** (By their enter scripts, 7 of 128 list more than four.

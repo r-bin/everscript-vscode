@@ -55,7 +55,7 @@ test('a feature under a switch: settings at the top, hooks by name, code from it
     const files = asarPatch(input(b), 'mod'), text: string = files[0].text;
     assert.deepStrictEqual(files.map((f: { path: string }) => f.path), ['mod.asm', 'include/hirom.asm', 'include/names.asm'], 'game.asm goes out: nothing uses GAME_WORD');
     assert.match(text, /^; Test mod\n/);
-    assert.match(text, /;   - The mod: a new tick before the game's    \(!MOD\)\n/, 'the header lists what it does');
+    assert.match(text, /;   - The mod: a new tick before the game's \(!MOD\)\n/, 'the header lists what it does');
     assert.match(text, /\n!MOD = 1 +; The mod\n/);
     assert.match(text, /\n!FREE = \$D00000 +; the new bank\n/);
     assert.match(text, /\n!MOD_AT = !FREE +; The mod\n/, 'one place setting per feature');

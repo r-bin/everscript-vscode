@@ -50,6 +50,8 @@ export interface PatchPiece {
     value?: string;
     /** Data whose rows are the player's choices: each a setting at the top, which `lines` use as `!name`. */
     choices?: readonly { name: string; value: string; why: string }[];
+    /** Constants emitted above those choices in Settings so the choice lines read top-down. */
+    choiceConstants?: readonly string[];
     /** A hook or data that only a switch of its feature puts in (`PatchFeature.switches`): the Asar condition, `!SWAP` or `!A || !B`. */
     condition?: string;
 }
@@ -87,6 +89,8 @@ export interface PatchFeature {
     always?: readonly string[];
     /** What it leaves open or has not been checked: the header's Limits. */
     limits?: readonly string[];
+    /** What its switches need of each other, as Asar asserts: checked first, right under the settings. */
+    needs?: readonly string[];
 }
 /** Room for new code: a setting of the patch, and each feature's place is an offset in one. */
 export interface PatchSpace {
@@ -206,7 +210,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const fixed = features.find((f) => f.id === pl.feature)?.fixed;
         setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${pl.define} = !${pl.space.name}${pl.at > pl.space.at ? '+$' + hex(pl.at - pl.space.at, 4) : ''}`)}; ${featureName(pl.feature)}${fixed ? ` (fixed: ${fixed})` : ''}`);        setting('Where new code goes: the free space, and each feature\'s place in it', `${pad(`!${endOf(pl)} = !${placeAfter(pl)?.define ?? `${pl.space.name}_END`}`)}; ${featureName(pl.feature)} must not pass it`);
     }
-    const settingName = new Set<string>();
+    const settingName = new Set<string>(), emittedChoiceConsts = new Set<string>();
     const choice = (feature: string | undefined, name: string, value: string, why: string): string => {
         const n = settingName.has(name) && feature ? `${feature}_${name}` : name;
         settingName.add(n);
@@ -247,7 +251,8 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         out('');
     } else if (places.length) {
         // The ROM keeps its size: a place moved past its end would leave an odd-sized file.
-        const end = bus(busOfFile(base.length));
+        const endAddr = busOfFile(base.length);
+        const end = spaces.find((s) => s.at === endAddr)?.atName ?? bus(endAddr);
         for (const pl of places) out(`assert !${pl.define} < ${end}, "!${pl.define}: this patch does not grow the ROM; keep it below ${end}"`);
         out('');
     }
@@ -262,8 +267,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         } catch { return undefined; }
     };
     let lastHook = '';
-    // inBlock: the hook stands in its group's one `if` (every hook of the group has the same switch), so it has none of its own.
-    const hookLines = (p: PatchPiece, inBlock = false) => {
+    const hookLines = (p: PatchPiece) => {
         const f = hiromFileOffset(p.at), old = Array.from({ length: p.bytes.length }, (_, i) => was(f + i));
         const jump = (p.bytes[0] === 0x22 || p.bytes[0] === 0x5c) && p.bytes.length >= 4 ? p.bytes[1] | p.bytes[2] << 8 | p.bytes[3] << 16 : null;
         const to = jump === null ? undefined : target.get(jump);
@@ -281,7 +285,6 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         const later = overtaken.get(p);
         if (later) out(`;   ${featureName(later.feature!)} writes its own hook here later, which wins while !${later.feature} is 1.`);
         const site = named(p.at);
-        if (p.condition && !inBlock) out(`if ${p.condition}`);
         out(`org ${site ?? bus(p.at)}${site ? `    ; ${busColon(p.at)}` : ''}`);
         let rest = p.bytes;
         if (jump !== null) {
@@ -293,7 +296,6 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         // After a jml the rest only fills what is left of the game's code (asInstructions says so after its own jumps).
         if (jump !== null && p.bytes[0] === 0x5c) lines = lines.map((l) => (/^\s*nop\b(?!.*;)/.test(l) ? `${l}    ; not reached: fills the rest of the replaced code` : l));
         if (lines.length) out(...lines);
-        if (p.condition && !inBlock) out('endif');
         out('');
         if (!later) mark(p);
     };
@@ -302,7 +304,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const outsideNames = (p: PatchPiece, s: PieceSource, asDefine: Set<string>): string[] => {
         const lines: string[] = [];
         for (const [n, v] of Object.entries(s.symbols).sort((a, b) => a[1] - b[1])) {
-            if (n.startsWith('!') || tableAt.get(v) === n || defined.get(n) === v) continue;
+            if (n.startsWith('!') || tableAt.get(v) === n || defined.get(n) === v || emittedChoiceConsts.has(`${n} = ${v}`)) continue;
             if (x.gameName?.(n) === v && useName(n, v)) continue;
             const rel = relative(v), owner = placeOf(v)?.feature, label = target.get(v)?.name;
             if (rel && owner && owner !== p.feature) {
@@ -376,10 +378,16 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     const dataLines = (p: PatchPiece) => {
         if (p.label) out(`${p.label}:`);
         if (p.label && p.width === 2 && p.bytes.length === 2 && p.feature) out(`    dw !${choice(p.feature, p.label, p.value ?? valueText(word(p.bytes, 0), 2), p.why ?? p.title)}`);
-        else if (p.lines) out(...(p.choices ?? []).reduce((lines, c) => {
-            const n = choice(p.feature, c.name, c.value, c.why);
-            return lines.map((l) => l.replace(new RegExp(`!${c.name}(?!\\w)`, 'g'), `!${n}`));
-        }, [...p.lines]));
+        else if (p.lines) {
+            if (p.choiceConstants?.length) {
+                const group = `${p.feature ? featureName(p.feature) : 'Other'}: the choices`;
+                for (const line of p.choiceConstants) if (!emittedChoiceConsts.has(line)) { emittedChoiceConsts.add(line); setting(group, line); }
+            }
+            out(...(p.choices ?? []).reduce((lines, c) => {
+                const n = choice(p.feature, c.name, c.value, c.why);
+                return lines.map((l) => l.replace(new RegExp(`!${c.name}(?!\\w)`, 'g'), `!${n}`));
+            }, [...p.lines]));
+        }
         else if (p.format === 'colors') out(...colorRows(p.bytes));
         else if (p.width === 2 && !(p.bytes.length & 1)) out(...dwRows(p.bytes));
         else out(...[textRow(p.bytes) ?? dbRows(p.bytes)].flat());
@@ -390,19 +398,26 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         out(BIG, `; ${f ? `${f.name}    (!${f.id})` : 'Other changes'}`, BIG);   // what it does stands in the header
         if (f) out(`if !${f.id}`, '');
         for (const pl of places.filter((q) => q.feature === f?.id)) if (f?.fixed) out(`assert !${pl.define} == ${bus(pl.at)}, "${f.name} stays at ${bus(pl.at)}: ${f.fixed}"`, '');
+        if (f?.needs?.length) out('; What the switches need of each other', ...f.needs, '');
         lastHook = '';
         if (hooks.length) out(RULE, `; Hooks: where the game's own code changes (${hooks.length})`, RULE, '');
         // Hooks that serve one goal stand together, under what they do together.
         for (const title of [...new Set(hooks.map((h) => h.group?.title))]) {
             const group = hooks.filter((h) => h.group?.title === title), about = group[0].group;
-            // One switch for the whole group: it stands once, around the group, so a reader sees which hooks it takes.
+            // Hooks in a row with one switch stand in one `if`; the group's heading names a switch that takes the whole group.
             const cond = group[0].condition && group.every((h) => h.condition === group[0].condition) ? group[0].condition : undefined;
-            if (about) out(`; ---- ${about.title}${cond ? `    (${cond})` : ''} `.padEnd(RULE.length, '-'), ...commentWrap(about.why), cond ? `if ${cond}` : '');
+            if (about) out(`; ---- ${about.title}${cond ? `    (${cond})` : ''} `.padEnd(RULE.length, '-'), ...commentWrap(about.why), ...(cond ? [] : ['']));
             lastHook = '';
-            group.forEach((h) => hookLines(h, !!cond));
-            if (cond) { body.pop(); out(`endif    ; ${cond}`, ''); }   // right under its last hook
+            group.forEach((h, i) => {
+                const own = h.condition, opens = own && group[i - 1]?.condition !== own, closes = own && group[i + 1]?.condition !== own;
+                if (opens) out(`if ${own}`);
+                hookLines(h);
+                if (closes) { body.pop(); out(`endif    ; ${own}`, ''); }   // right under its last hook
+            });
         }
-        if (rest.length) out(RULE, `; New code and data (${rest.length})`, RULE, '');
+        // Bytes written over the game's own, not into free space.
+        const over = rest.every((p) => p.kind === 'data' && !placeOf(p.at) && hiromFileOffset(p.at) < base.length);
+        if (rest.length) out(RULE, over ? `; Changes to the game's own tables (${rest.length})` : `; New code and data (${rest.length})`, RULE, '');
         let pc: number | null = null;
         rest.forEach((p, i) => {
             if (p.prelude) out(...p.prelude, '');
@@ -458,9 +473,9 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     if (switched.length) {
         top.push('; What it does (each is a switch under Settings):');
         for (const g of switched) {
-            top.push(`;   - ${g.f!.name}${g.f!.about ? `: ${g.f!.about}` : ''}    (!${g.f!.id})`);
+            top.push(...commentWrap(`${g.f!.name}${g.f!.about ? `: ${g.f!.about}` : ''} (!${g.f!.id})`, '   - ').map((l) => l.replace(/^; /, ';')));
             for (const a of g.f!.always ?? []) top.push(...commentWrap(a, '      · ').map((l) => l.replace(/^; /, ';')));
-            if (g.f!.switches?.length) top.push(`;     and its parts, each a switch: ${g.f!.switches.map((s) => `!${s.id}`).join(', ')}`);
+            if (g.f!.switches?.length) top.push(`;     Its ${g.f!.switches.length} parts are switches too: see Settings.`);
             if (g.f!.limits?.length) top.push(';     Limits:', ...g.f!.limits.flatMap((a) => commentWrap(a, '      · ').map((l) => l.replace(/^; /, ';'))));
         }
         top.push(';');
@@ -483,6 +498,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
         again = next.some((n, i) => n.text !== kept[i].text);
         kept = next;
     }
+    kept = kept.map((inc, _, all) => ({ ...inc, text: withoutEmptySections(dropAsserts(inc.text, all).split('\n')) }));
     const files = kept.map((i) => i.file), grows = rom.length > base.length && !(base.length & 0xffff) && !(rom.length & 0xffff);
     top.push(`; Applies to an unchanged ${x.baseName} ROM, with Asar 1.9 and the include folder beside this file:`,
         `;     asar --no-title-check ${standard ? '' : '--fix-checksum=off '}${stem}.asm rom.sfc    (the clean ROM's title fails Asar's title check)`,
@@ -500,10 +516,11 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
     if (used.size) top.push('incsrc "include/names.asm"        ; the game\'s routines and RAM this patch uses');
     top.push('');
 
-    const result: AsarFile[] = [{ path: `${stem}.asm`, text: [...top, ...body].join('\n') + '\n' }];
+    const noRuns = (t: string) => t.replace(/\n{3,}/g, '\n\n');
+    const result: AsarFile[] = [{ path: `${stem}.asm`, text: noRuns([...top, ...body].join('\n') + '\n') }];
     for (const [file, wanted] of [['hirom.asm', grows], ['colors.asm', colors]] as const)
         if (wanted) result.push({ path: `include/${file}`, text: readFileSync(join(sourceDir(__dirname), 'asar', file), 'utf8') });
-    for (const inc of kept) result.push({ path: `include/${inc.file}`, text: inc.text });
+    for (const inc of kept) result.push({ path: `include/${inc.file}`, text: noRuns(inc.text) });
     if (used.size) result.push({ path: 'include/names.asm', text: namesFile(used, x.baseName) });
     return result;
 }
@@ -526,24 +543,61 @@ function trimUnused(inc: AsarInclude, bodyText: string, all: readonly AsarInclud
     for (let before = ''; before !== text;) { before = text; text = trimOnce({ ...inc, text }, bodyText, all); }
     return text;
 }
+/** An include without the asserts about names the trimming took out. */
+function dropAsserts(text: string, kept: readonly AsarInclude[]): string {
+    const names = new Map<string, number>();
+    for (const k of kept) for (const [n, v] of asarConstants(k.text, names)) names.set(n, v);
+    return text.split('\n').filter((l) => !/^assert\b/.test(l) || (l.replace(/"[^"]*"/g, '').match(/(?<![\w$!%.])[A-Za-z_][\w.]*/g) ?? []).every((n) => n === 'assert' || names.has(n))).join('\n');
+}
+/** A macro call that only gives a record its fields (`%character_stats(DogStats, DOG_STATS)`), when nothing names one. */
+function withoutEmptyCalls(lines: readonly string[], elsewhere: string): string[] {
+    const text = lines.map((l) => l.replace(/;.*$/, '')).filter((l) => !/^assert\b/.test(l)).join('\n');
+    return lines.filter((l) => {
+        const name = /^%\w+\(([A-Z]\w*[a-z]\w*),/.exec(l)?.[1];
+        if (!name) return true;
+        const re = new RegExp(`(?<![\\w!])${name}\\b`, 'g');
+        return re.test(elsewhere) || (text.match(re)?.length ?? 0) > 1;
+    });
+}
+/** `lines` without those `gone`, and without a comment that stood right above nothing but gone lines. */
+function withoutComments(lines: readonly string[], gone: ReadonlySet<number>): string[] {
+    const out = new Set(gone), comment = (l: string | undefined) => !!l && l.startsWith(';') && !/^; ----/.test(l);
+    for (let i = 0; i < lines.length; i++) {
+        if (!comment(lines[i]) || comment(lines[i - 1])) continue;
+        let j = i;
+        while (comment(lines[j])) j++;
+        let k = j;
+        while (k < lines.length && lines[k].trim() !== '' && !lines[k].startsWith(';')) k++;
+        if (k > j && Array.from({ length: k - j }, (_, n) => j + n).every((n) => gone.has(n))) for (let n = i; n < j; n++) out.add(n);
+    }
+    return lines.filter((_, i) => !out.has(i));
+}
+/** The buttons of a pad word: a patch that names one gets all twelve, so a reader can pick another. */
+const PAD_NAME = /^PAD_(?:[ABXYLR]|SELECT|START|UP|DOWN|LEFT|RIGHT)$/;
 function trimOnce(inc: AsarInclude, bodyText: string, all: readonly AsarInclude[]): string {
-    const code = (t: string) => t.split('\n').map((l) => l.replace(/;.*$/, '')).join('\n');   // a name in a comment is not a use
-    const elsewhere = code([bodyText, ...all.filter((k) => k.file !== inc.file).map((k) => k.text)].join('\n'));
-    let lines = inc.text.split('\n');
+    // A name in a comment is not a use, nor is one in an include's assert (dropAsserts takes that out with the name).
+    const code = (t: string) => t.split('\n').map((l) => l.replace(/;.*$/, '')).join('\n');
+    const noAsserts = (t: string) => t.replace(/^assert\b.*$/gm, '');
+    const elsewhere = code([bodyText, ...all.filter((k) => k.file !== inc.file).map((k) => noAsserts(k.text))].join('\n'));
+    const pads = [...elsewhere.matchAll(/(?<![\w!])PAD_\w+/g)].some((m) => PAD_NAME.test(m[0]));
+    let lines = withoutEmptyCalls(inc.text.split('\n'), elsewhere);
     for (let changed = true; changed;) {
         changed = false;
-        const text = code(lines.join('\n'));
+        const text = noAsserts(code(lines.join('\n')));
         let dropping = false;
-        lines = lines.filter((l) => {
+        const from = lines, gone = new Set<number>();
+        lines.forEach((l, i) => { if (!stays(l)) gone.add(i); });
+        lines = withoutComments(from, gone);
+        function stays(l: string): boolean {
             if (dropping && /^\s{8,};/.test(l)) return false;   // the rest of a dropped line's comment
             dropping = false;
             const m = /^([A-Z_][A-Z0-9_]*)\s*=[^=]/.exec(l);
             if (!m) return true;
             const re = new RegExp(`(?<![\\w!])${m[1]}\\b`, 'g');
-            const used = re.test(elsewhere) || (text.match(re)?.length ?? 0) > 1;
+            const used = re.test(elsewhere) || (text.match(re)?.length ?? 0) > 1 || (pads && PAD_NAME.test(m[1]));
             if (!used) { changed = true; dropping = true; }
             return used;
-        });
+        }
     }
     // A macro nothing calls goes with the comment lines right above it.
     for (let changed = true; changed;) {
@@ -581,6 +635,10 @@ function trimOnce(inc: AsarInclude, bodyText: string, all: readonly AsarInclude[
             break;
         }
     }
+    return withoutEmptySections(lines);
+}
+/** Without a `; ---- Section ----` heading that has nothing but comments under it. */
+function withoutEmptySections(lines: readonly string[]): string {
     const heading = /^; ----.*-{3,}\s*$/;
     const out: string[] = [];
     for (let i = 0; i < lines.length; i++) {

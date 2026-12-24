@@ -66,7 +66,7 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `CHARGE` (player 2 charges past 100 %; `$8F:CC77`) | Player 2's character stops at 100 %, as the AI partner does |
 | `OWN_RINGS` (a ring menu answers its opener; `$8E:A091`) | Both pads steer an open menu |
 | `OWN_SCRIPTS` (a script answers its starter; *active* is player 1's character, see [Who is active](#who-is-active); `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
-| `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game |
+| `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game (the two hooks stay for `OWN_SCRIPTS`: they note who pressed B) |
 | `P2_STEP_ON` (player 2 opens doors and step-on areas; `$8F:B06D`, `$8C:D05C`, `$8F:AD10`; needs `OWN_SCRIPTS`) | Only the leader, as in the game |
 
 `$90:8E90` (the room start) goes in with `OWN_SCRIPTS` or `P2_STEP_ON`.
@@ -81,8 +81,8 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `CAMERA_BETWEEN` | *Camera follows*: Both of you (needs `CAMERA_BOY`) | `camera_both` in that hook |
 | `AI` | A button hands the own character to the AI | `AI_BUTTON`, `AI1` |
 | `PARTNER` | The partner's ring button is not *You steer* | `PARTNER_RING`; the hooks `$8E:AE59`, `$8E:AE79` |
-| `LOOT` | Somebody else than the Boy loots | `LOOT_RULE`; the hooks `$8C:DB1B`, `$8C:DAC5` |
-| `TWO_BOYS` | With `LOOT`: the Dog's place looks like the Boy | The hook `$8C:EF20` |
+| `LOOT` (needs `OWN_SCRIPTS`) | Somebody else than the Boy loots | `LOOT_RULE`; the hooks `$8C:DB1B`, `$8C:DAC5` |
+| `LOOTER_BENDS_DOWN` | With `LOOT`: the Dog's place looks like the Boy | The hook `$8C:EF20` |
 | `FIRST_IS_DOG` | Player 1 plays the Dog | Player 2 joins as the Boy |
 
 *You steer* needs no code: X then does what the game does, so the two ring hooks stay out.
@@ -95,7 +95,7 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | **Ring menus** (Y) | The menu of the character you play | Player 1 has the Boy's, player 2 the Dog's, as either character | Both have the Boy's |
 
 **The partner's ring button (X)** has its own choice. It holds in the field and inside an open menu, where X changes to the other
-character's. Until player 2 joins, X opens the AI partner's menu, as in the game.
+character's. While the AI plays either character, X opens the partner's menu and who pressed it steers, as in the game.
 
 | Choice | X opens | Who steers |
 |---|---|---|
@@ -104,7 +104,27 @@ character's. Until player 2 joins, X opens the AI partner's menu, as in the game
 | **Only the Boy's** (the default of v0.556.1) | The Boy's menu, for who has no Boy's menu of their own | Who pressed X |
 | **Nothing** | Nothing | |
 
-Two boys, ring menus by role: both have the Boy's menus, so a handed-over menu is the Boy's too, and X does nothing inside it.
+**A menu belongs to its character.** What it shows and what a pick does goes by the character whose menu is open, not by who opened or
+steers it: his weapon under the cursor, his bag, formulas and armour, his pages; he uses the item and casts the formula. Two boys each have
+a menu of their own (`Two.ring_of`), so *Y opens* does nothing for them: each opens his own boy's. Played, `party/menus-content`:
+
+| Opened by | Boy and Dog, or a creature | Two boys | Two boys before (fixed 2026-12-23) |
+|---|---|---|---|
+| Player 1's Y / player 2's Y | Boy's / Dog's | First boy's / second's | The same; under *By player* player 2 got the Dog's |
+| Player 1's X, *Partner picks* / *You pick* | Dog's, player 2 / player 1 steers | Second boy's, player 2 / player 1 steers | *You pick*: the Dog's menu |
+| Player 2's X, *Partner picks* / *You pick* | Boy's, player 1 / player 2 steers | First boy's, player 1 / player 2 steers | *You pick*: the Dog's menu |
+| X, the AI plays the partner | The partner's, who pressed steers | The same | Player 1: the Dog's menu. Player 2, first boy with the AI: only player 1's pad steered (a Boy and Dog too) |
+| X inside an open menu | Changes to the other one | Changes to the other boy's | Nothing (*Partner picks*), the Dog's (*You pick*) |
+| A petal from the second boy's menu | | He uses it, on himself first | The first boy used it, on himself |
+
+A shop's ring lists the shop's stock or what the party owns, whoever asks (read from its builders, `$8E:9BC1`-`$8E:9CA1`); it runs in its
+script's turn and has the starter's things. It compares nothing with what he wears: name, how many he has, the price. Played with each boy
+at an armour and a consumables counter (`party/menus-shops`): his purse pays, his bag fills, the other's things stay; a piece of armour
+goes to the party's stock and nobody puts it on.
+
+Also played: player 1 on the Dog or a creature, every way in (`party/menus-dog-first`); armour and Call Beads picked in a boy's menu by the
+other player, or while the AI plays him (`party/menus-picks`). The bead is the menu's boy's and he is the caster. A healing call's cursor starts
+on the second character's place whoever calls, as in vanilla (there on the Dog, when the Boy calls).
 
 **Who starts it, steers it.** A menu, text or scene answers only to the player who opened it or set it off. Only X with *Partner
 steers* hands over. A room's enter script is nobody's: both pads answer.
@@ -151,7 +171,7 @@ A third, since v0.596.0, glitch kept in v0.597.0 (owner: a Boy's talk and a Dog'
 a pot) means the character that pressed B, kept in its slot (`SLOT_CTX+2`, stamped by `note_talker` at `$8F:AC84` / `$8F:AC5D`, `Field.talker` `$AE4E`),
 so the Boy's and the Dog's talks differ. The game's glitch stays: B, then Select alone on the very next frame hands the presser to the AI
 (player 1's: `Field.ai1`; player 2's leaves `Two.p2` 0) and the script, asking after, means the other character, as `loot_actor` does for loot. A scene's
-opcode `$98` drops the stamp. A script that a stamped one calls or starts gets its stamp (`slot_new`): most talks hold the player
+opcode `$98` drops the stamp. A script that a stamped one calls or starts gets its stamp (`slot_new`; once player 2 handed the character over, `Two.ctx` 0, also its player): most talks hold the player
 by a script of its own ($92:A040), which used to mean the Boy, so player 2's Dog walked off while its text was open. Alone (nobody joined) the game's own rule holds: the leader. The loot scripts keep their own rule below.
 
 In a room with its own script on Select (the pyramid) a script means who started it, since the two go apart there.
@@ -166,7 +186,8 @@ can still give a button the camera (`CAMERA`, e.g. Start): the camera goes to th
 ### Doors and step-on areas
 
 Both players open doors and set off what they walk into, wherever the camera is; the script answers that player's pad, and
-its *active* is the Boy all the same ([Who is active](#who-is-active)). A character the AI plays sets off nothing, as in the game.
+its *active* is the Boy all the same ([Who is active](#who-is-active)). A character the AI plays sets off nothing
+while the other is played. With both characters the AI's, the game's own test runs: the leader sets them off, as in the game.
 
 - Nobody is thrown back through a door: whoever does not have the camera and is put into an area by a script (more than 32 px in
   one frame) or joins while standing in it, sets it off only after leaving it once.
@@ -222,8 +243,8 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
   the attacker's stats record (`+$19`, the attack) in `scale_damage_by_stamina`. The Boy's attack holds his weapon's power
   (`character_defense_and_buff_rebuild` adds `WeaponRecord.attack`, plus a quarter for school 0: the bone and the swords). The Dog's holds none
   (`companion_stats_scaling_and_form_rebuild`). So for the Dog's character, while it shows the second boy, the hook adds the power of
-  his weapon (his own with `OWN_WEAPON`, else the first boy's) the same way. Nothing is stored. Unarmed or with the Bazooka he strikes
-  as the Dog. His charge stays the Dog's (`DOG_ATTACK_LEVEL`). Checked on the interpreter on live WRAM (`party/own-weapon`).
+  his weapon (his own with `OWN_WEAPON`, else the first boy's) the same way. Nothing is stored. Unarmed he strikes as the Dog; with the Bazooka itself
+  as the Boy does (`BAZOOKA_STRIKE`). His charge stays the Dog's (`DOG_ATTACK_LEVEL`). Checked on the interpreter on live WRAM (`party/own-weapon`).
 - **Loot for everyone with a real Dog**: the Dog is held while the text shows, but has no bending animation.
 - **Enemies prefer the camera's character**, as in the game.
 - **Players 3 and 4** are left out.
@@ -307,36 +328,33 @@ character, wherever the camera is.
 | `$8E:AE59` | Every frame in an open ring: X? | Changes when the partner has a menu | While both play, as `PARTNER_RING` says for who acts |
 | `$8E:AE79` | X changed the menu; the press is used up | The same pad steers on | With *Partner steers*, the pad is handed over too |
 
-**Someone else than the Boy loots** (`LOOT`, `TWO_BOYS`). The three loot scripts are the only places that ask.
+**Someone else than the Boy loots** (`LOOT`, `LOOTER_BENDS_DOWN`). The three loot scripts are the only places that ask.
 
 | Address | When | The game | Now |
 |---|---|---|---|
-| `$8C:DB1B`, `$8C:DAC5` | A loot script freezes and unfreezes the Boy | Holds the Boy | Holds the looter |
-| `$8C:EF20` | Script operand *boy*, in the loot script | The Boy | The looter, when it looks like the Boy (`TWO_BOYS`) |
+| `$8C:DB1B`, `$8C:DAC5` | A loot script freezes and unfreezes the Boy | Holds the Boy | Holds whoever opened it (`loot_opener`), whatever Select does meanwhile |
+| `$8C:EF20` | Script operand *boy*, in the loot script | The Boy | Whoever opened it, when that one looks like the Boy (`LOOTER_BENDS_DOWN`) |
 
-**The second boy casts his own formulas** (`SECOND_BOY_CASTS`). Both boys have the Boy's ring, so `$05A7` (`RING_CALLER`) is the Boy
-for both, and every formula's cast routine reads its caster from there (`$8E:87A1` and the others in `$8E:867F`–`$8E:8CF1`: the
-spell's source, its pose, `ring_close`'s `+$90`). One call starts every formula, so that is the only place that changes.
-
-| Address | When | The game | Now |
-|---|---|---|---|
-| `$8E:A766` | A formula is chosen in the alchemy ring, before `jsr (ALCHEMY_RING_ACTIONS,x)` | The Boy casts | `RING_CALLER` becomes the character of the player who steers the ring (`actor`), if that is the second boy (the Dog's place shows the Boy's pictures), free (not `CHAR_NOT_FREE`) and not left out by a scene; the old value is kept |
-| `$8E:A76E` | The cast routine came back to the ring (nothing cast) | The ring goes on | The same, with `RING_CALLER` put back; A and carry kept (the ring reads both) |
-
-A cast leaves the ring through `ring_close`, which resets the stack, so the second hook does not run then: `RING_CALLER` stays the
-caster, as the game leaves it after any ring. Measured (v0.584.0): player 2's Heal puts the second boy in the cast pose (`ACT_CAST`
-on `$4F37`) and heals the Boy; player 1's still comes from the Boy; a formula chosen and not cast leaves the ring as it was.
-
-**The second boy's ring opens around him** (`SECOND_BOY_RING`, with two boys). Both open the Boy's ring, and the game places an opening
-ring around `RING_CALLER` (the Boy) and keeps him in frame (`$143A`). Owner, 2026-12-19: "p2 still opens p1-boys ring menu".
-`RING_CALLER` must stay the Boy (it picks the ring flow and what each choice does), so only the placing changes.
+**The second boy's menu is his own** (`SECOND_BOY_RING`). The game has two menus, each with its own request bit in `$05A9`: 2 the Boy's, 4 the
+Dog's. With two boys the Dog's request opens the second boy's: at `$8E:A091` `ring_open` notes whose menu it is (`Two.ring_of`), makes
+`RING_CALLER` the Boy and dp `$97` the Boy's flow (`$998C`), and puts the second boy's things in. `second_boy_menu` answers by `Two.ring_of`
+while a menu is open, by the acting player otherwise (a script's shop). `Character.ring_place` (`+$90`, the ring a menu was left on) is kept per boy.
 
 | Address | When | The game | Now |
 |---|---|---|---|
-| `$8E:A0EA`, `$8E:A0F5` | A ring opens: the reads `lda $7E001A,x` and `lda $7E001C,x` (X = `RING_CALLER`) whose values the game stores in `$0615`, `$0617` | Around the Boy | The steering boy's x and y (`second_boy_steers`), and he is `$143A`; the game's own lines store them, X stays `RING_CALLER` |
+| `$8E:AE61` | Every frame in an open menu: may X change it? | Asks whether the other one than `RING_CALLER` is free | The other one than `Two.ring_of` |
+| `$8E:A341` | X changes the menu | To the Dog's flow or back, without filling the rings anew | Between two boys: the other's things in, the four builders of `$8E:A0BC` run again, the Boy's flow |
+| `$8E:A0EA`, `$8E:A0F5` | A ring opens: `lda $7E001A,x`, `lda $7E001C,x` (X = `RING_CALLER`) | Around the Boy | Around the menu's boy, who is also `$143A`, the camera's second character |
 
-Measured (v0.585.1, party/two-boys with pictures): player 2's Boy ring centres on the second boy, player 1's on the first; `RING_CALLER` stays the Boy.
-The remembered place in the ring (`+$90`) is still the Boy's record for both.
+**What his menu does, he does** (`SECOND_BOY_CASTS`). The routines behind the alchemy, items and Call Bead rings take the user, the caster and the
+target cursor's start from `RING_CALLER` (`$8E:867F`-`$8E:8CF1`).
+
+| Address | When | The game | Now |
+|---|---|---|---|
+| `$8E:A766`, `$8E:A861`, `$8E:AD38` | A formula, an item, a Call Bead is chosen, before the ring's `jsr (table,x)` | The Boy does it | `RING_CALLER` is the menu's boy |
+| `$8E:A201` | Each ring of an open menu starts | Takes `RING_CALLER` | The Boy again first, when nothing was cast (`$8E:9DAE` lists armour or collars by it) |
+
+A cast leaves through `ring_close`, which resets the stack; `RING_CALLER` stays the caster, as the game leaves it. Call Beads are hooked the same way, not played.
 
 **Each boy's own alchemy ring, ingredients and consumables** (`OWN_ALCHEMY_RING`, `OWN_INGREDIENTS`, `OWN_CONSUMABLES`, the Party
 tab's *Own* toggles). The game keeps one of each at fixed places: the nine ring slots `$0AD2` (`ALCHEMY_RING`, written only by the
@@ -344,9 +362,9 @@ alchemy menu $8D:B98F), the ingredients `$22FF` (22 bytes) and the consumables `
 copies live in `Second` (`$7E:AE50`: `.ring` 9 bytes, `.in` `+$09`, `.set` `+$0B`, `.bag` `+$0D`, 30 bytes laid out as the game's).
 One swap (`second_put`) moves all owned things at once; `Second.in` says whose are in the game's places. They hold the second boy's
 
-- while his player's ring is open (`ring_open`: the steering boy, `second_boy_steers`), which is where items are used and formulas paid
+- while his menu is open, whoever steers it (`ring_open`, `Two.ring_of`), which is where items are used and formulas paid
   for (`alchemy_deduct_ingredients_and_award_xp` runs inside the ring);
-- during every turn of a script his player started (`slot_turn`/`slot_done`, by `SLOT_CTX`: `second_boy_acts`): chests, gourds, shops,
+- during every turn of a script his player started that runs commands (`slot_runs`/`slot_done`, by who pressed B, `SLOT_CTX+2`, else by its player: `second_boy_acts`): chests, gourds, shops,
   an alchemist. What such a script gives, sells or takes is his.
 
 Otherwise, and always while the save menu writes the slot (`save_first`), the places hold the first boy's, so the slot is the first boy's
@@ -363,7 +381,9 @@ script's turn: steered by the script's player (`OWN_SCRIPTS`) and, with two boys
 | Address | When | The game | Now |
 |---|---|---|---|
 | `$8E:A091` (`ring_open`, `OWN_RINGS`) | A ring opens, and every way out of it (a cast too: `ring_close` unwinds to the stack saved in `$0B1F`, then `rtl` to the caller) | One ring and bag | The steering boy's in before the ring builds its items; what was there before (`Second.was_ring`) back after |
-| `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One ring and bag | A script the second boy's player started has his things during its turn; the first boy's after every turn |
+| `$8C:D011`, `$8C:D01B` (`slot_turn`, `slot_done`, `OWN_SCRIPTS`) | Every script's turn | One pad | The pads of the script's player during its turn; the first boy's things back after a turn that had the second boy's |
+| `$8C:D09C` (`slot_runs`, any Own toggle) | A script's turn comes to its next command | One bag and purse | A script the second boy's player started has his. Its commands name nothing else of his (64,839 decoded instructions) |
+| `$8C:DF9C`, `$8C:EFBD`, `$8C:F001` (`script_alchemist`, `script_shop`, `script_stock`, any Own toggle) | A script opens the alchemist's menu or a shop ring | One of everything | All his things are in until the turn ends |
 | `$8C:E3CB` (`save_first`, any Own toggle) | A save point's script opens the slot picker (`jsl save_menu_slot_picker_loop`, opcode `$8C`), which writes the slot | One ring and bag saved | The first boy's in while it runs; then back to what was there |
 | `$8D:D432` (`save_second`, any Own toggle) | The picker writes the slot (`jsl save_menu_sram_slot_checksum_and_validator`, its one call) | Only the slot | Then his `SecondSave` block, at once: the power may go off while the save screen is still up |
 | `$91:9E1D` (`effect_level`, `OWN_FORMULA_LEVELS`) | A formula's effect script asks for the formula's level (op `$4A`; Heal, Cure, Revive and others have a part per level) | The one level | The level of the boy in the effect's `EFFECT_CASTER` |
@@ -395,7 +415,7 @@ MesenCE is still to do.
 | `OWN_MONEY` | The purse (`$0AC6`, 12 bytes): his rings, shops and scripts | A kill's money (`kill_money` `$8F:869C`) |
 | `KILLER_PAID` | A kill's money goes to the killer (default); without it both get it in full | `struck` (`$8F:C17F`) and `spell_hit` (`$91:9CF2`) note who struck last in the enemy's record, `+$72` |
 | `SECOND_BOY_GAME_OVER` | The second boy's death is a game over (default); without it he gets up without HP, as the Dog | `second_boy_dies` (`$90:8546`) notes him in `$143C`, where the game notes only the Boy; the game's own scene follows |
-| `SECOND_BOY_TALKS` | A script his player started takes him for a Boy, so teachers teach him | `script_equal` (`$8C:EB3E`), `operand_on_dog`; not in loot scripts |
+| `SECOND_BOY_TALKS` | A script his player started takes him for a Boy, so teachers teach him, and its release frees the first boy too. Scenes that name the Dog's poses (asleep, falling, sitting) get the Boy's: the ones they give the Boy beside him, else he stands | `script_equal` (`$8C:EB3E`), `operand_on_dog`, `unfreeze_asker` (`$8C:DB15`); not in loot scripts. `second_boy_poses` (`$8C:E13C`), always |
 
 A script another one starts or calls has the same starter (`slot_turn`). A scene nobody started uses the first boy's things: Hard Ball's
 first lesson opens on player 1's ring. Played: `party/own-formulas`, `own-levels`, `own-armour`, `own-money`, `own-save`. Selling was run on the interpreter only.
@@ -407,17 +427,30 @@ his player chooses, which means the Bone Crusher (weapon 2) once found. Neither 
 be in both hands. The weapons (`WEAPONS_OWNED`) stay shared; their levels are his with `OWN_LEVELS` (below). His look comes from his weapon's record (`weapon_entries`
 `$C4:3874` → `WeaponRecord`: `.anims` `+8`-`+$14`, `.dodge` `+$16`, `.knockback` `+$18`, `.palette` `+4`), written into the Dog's stats
 record by `second_boy_arms` each field frame, as `boy_load_weapon` writes the Boy's; with the first boy unarmed (`WEAPON` 0: Act 0, a place
-that takes weapons away) he mirrors him as before. Not done: the
-Bazooka is the first boy's only (its shots are the Boy's code); the reach the AI fights with follows his weapon (`%weapon_look` copies the record's range to `$0A83`). With one pad (nobody joined) he holds the first boy's weapon, as in the game. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
+that takes weapons away) he mirrors him as before. The Bazooka: see below. The reach the AI fights with follows his weapon (`%weapon_look` copies the record's range to `$0A83`). With one pad plugged in he is the AI's and keeps his own things all the same: X opens his menu, the weapon chosen there is in his hand, and his kills pay his purse (`own-one-pad.test.mts`). Only talks and shops then pay from the first boy's, who is the one that asks. While a script holds him, a weapons ring his player opens is the first boy's, as in the game.
 
 The game's weapons ring reads `WEAPON` in three places and chooses in a fourth; each is hooked:
 
 | Address | The game | Now |
 |---|---|---|
-| `$8E:9A13` (`ring_held_cmp`) | `calc_equipped_armor_defense` builds the ring and puts its cursor on `WEAPON` | On the steering boy's weapon (`ring_held`: `second_boy_steers`) |
-| `$8E:A49A` (`ring_held_entry`) | `ring_weapons_loop` prints "held ^ chosen" attack (`WeaponRecord.attack` of both) | The steering boy's weapon's attack |
+| `$8E:9A13` (`ring_held_cmp`) | `calc_equipped_armor_defense` builds the ring and puts its cursor on `WEAPON` | On the weapon of the boy whose menu it is (`ring_held`) |
+| `$8E:A49A` (`ring_held_entry`) | `ring_weapons_loop` prints "held ^ chosen" attack (`WeaponRecord.attack` of both) | The attack of the weapon of the boy whose menu it is |
 | `$8E:B476` (`ring_face`) | The ring's item drawing (`$8E:B46E`, rings with `RING_FLAGS` bit 6) puts the small face (`$C4:5A75` entry 0, the Boy's) on the item equal to `WEAPON` | A face on each boy's weapon: two, one when both hold the bone |
-| `$8E:91D0` (`ring_pick`) | The ring's B on a weapon (`ring_weapons_choose`, named `alchemy_formula_select_and_confirm` before v0.599.0): Bazooka → its ammunition ring (`$8E:91D5`), else `WEAPON_REQUEST` and the ring closes (`$8E:91E8`); the field code equips him later (`$8F:92B2`) | The other boy's weapon (not the bone) is refused: `RING_PICKED` cleared, carry clear, the ring goes on (`$8E:91E7`'s `rts`). The second boy's player's choice goes into `Second.weapon` and the ring closes (`ring_close`); he cannot take the Bazooka. The first boy's goes on as in the game |
+| `$8E:91D0` (`ring_pick`) | The ring's B on a weapon (`ring_weapons_choose`, named `alchemy_formula_select_and_confirm` before v0.599.0): Bazooka → its ammunition ring (`$8E:91D5`), else `WEAPON_REQUEST` and the ring closes (`$8E:91E8`); the field code equips him later (`$8F:92B2`) | The other boy's weapon (not the bone) is refused: `RING_PICKED` cleared, carry clear, the ring goes on (`$8E:91E7`'s `rts`). The second boy's player's choice goes into `Second.weapon` and the ring closes (`ring_close`). The Bazooka goes on to its ammunition ring for either. The first boy's goes on as in the game |
+
+**The Bazooka** is one weapon in one hand, its shells one bag; which shell is loaded is each boy's (`AMMO_SELECTED` `$2349`, `Second.ammo`,
+saved with his things). The game names the Boy in five more places, each hooked:
+
+| Address | The game | Now |
+|---|---|---|
+| `$8E:9A74` (`ring_ammo`) | The ammunition ring's cursor starts on the shell loaded | On the steering boy's |
+| `$8E:A58B` (`ring_held_ammo`) | It prints "held → chosen" attack by `WEAPON` and the shell | By the steering boy's |
+| `$8E:9213` (`ammo_pick`) | The choice loads the shell and asks for the Bazooka in the Boy's hand | The second boy's player's goes into `Second.ammo` and `Second.weapon` |
+| `$90:831E` (`shell_used`) | An attack whose animation is Thunder Ball's takes one shell of the kind loaded; none left: a blow | Of the kind the shooting boy loaded |
+| `$90:DD58` (`shell_power`) | The projectile's power is the Boy's attack, which *is* the shell's with the Bazooka in hand (`$8F:847C`) | The second boy's shell has its own record's |
+
+Everything else follows from what he already had: the animations of the shell's record, a blow's power, the thrower noted in the
+projectile. Played: `party/own-bazooka`, each shot, blow and shell compared with the first boy's.
 
 How the ring confirms (flag `$0002` of `RING_FLAGS`, the weapons and armour rings): the first B marks the slot in `RING_PICKED` (`$0BF9`,
 it blinks), a second B on it confirms, Y clears the mark and a second Y closes the ring (`$8E:AE0B`, `$8E:AE3A`). The armour ring draws
@@ -469,8 +502,9 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 
 | Where | What |
 |---|---|
-| `$7E:AE00–AE2F`, `$7E:AE3A–AE4F` | The mode's words, at most (a part's fields only with it; since v0.584.0 `Two` ends right at `BODY_RAM`, `$AE30`: a new word of `Two` needs `Field` or other RAM); names and meaning at the top of the `.asm` (`Field.ai1`, `$AE4C`: player 1's character handed to the AI) |
+| `$7E:AE00–AE4F` | The mode's contiguous `Two` struct (a part's fields only with it); names and meaning at the top of the `.asm` (`Two.ai1`, `$AE12`: player 1's character handed to the AI; the Boy's body sits at `BODY_RAM` `$B630–B639`) |
 | `$7E:AFC0–AFC5` | `SecondPage`: which stats page is open and what it moved (`SECOND_BOY_SCREENS`) |
+| `$7E:B800–B9FF` | `STATUS_CASTER`: who cast the Regrowth or Slow Burn a character has, a word at a sixteenth of its record's address (`OWN_FORMULA_LEVELS`) |
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
 | ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
 

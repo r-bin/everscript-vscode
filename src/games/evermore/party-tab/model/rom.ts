@@ -166,6 +166,7 @@ export function masksOf(buttons: Record<Button, Action>): Record<Action, number>
 /** The texts of the tab's .asm files. */
 /** What the Party tab's ROM is made of, as the switches of its Asar export. */
 const FEATURES = {
+    secondBoy: { id: 'DOG_IS_A_BOY', name: "The Dog's place gets a boy's body", about: "the Dog's form of each act gets the Boy's pictures, face and animations (its entry in dog_load_form's table)" },
     dogBody: { id: 'DOG_BODY', name: "The Dog's body per act", about: "an act's Dog form becomes another form or a creature (its entry in dog_load_form's table)" },
     twoPlayers: { id: 'TWO_PLAYERS', name: 'Two players' },
     boyBody: { id: 'BOY_BODY', name: "The Boy's body per act", about: "his own pictures in other colors, or another character's" },
@@ -186,20 +187,24 @@ export interface PartyAsm {
     characterName?: (rom: Uint8Array, id: number) => string;
 }
 
-/** A form's 40-byte entry as Asar lines, field by field (knowledge routines/dog_load_form). */
-function entryLines(e: Uint8Array): string[] {
-    const h = (v: number, n: number) => '$' + v.toString(16).toUpperCase().padStart(n, '0'), w = (k: number) => h(e[k] | e[k + 1] << 8, 4);
+/** The names of evermore.asm a Dog form with the Boy's body holds. */
+const BOY_FORM_NAMES = ['PALETTE_BOY', 'BOY_ANIM_STAND', 'BOY_ANIM_WALK', 'BOY_ANIM_RUN', 'BOY_ANIM_ATTACK_1', 'BOY_ANIM_ATTACK_2', 'BOY_ANIM_ATTACK_3', 'BOY_ANIM_ATTACK_4', 'BOY_ANIM_KNOCKBACK', 'BOY_ANIM_LYING', 'BOY_MARKER', 'BOY_FACE'];
+/** A form's 40-byte entry as Asar lines, field by field (knowledge routines/dog_load_form); a value one of `names` has is written by it. */
+function entryLines(e: Uint8Array, names: ReadonlyMap<number, string>): string[] {
+    const h = (v: number, n: number) => names.get(v) ?? '$' + v.toString(16).toUpperCase().padStart(n, '0'), w = (k: number) => h(e[k] | e[k + 1] << 8, 4), l = (k: number) => h(e[k] | e[k + 1] << 8 | e[k + 2] << 16, 6);
     const words = (from: number, n: number) => Array.from({ length: n }, (_, i) => w(from + 2 * i)).join(', ');
-    const row = (asm: string, what: string) => `    ${asm.padEnd(44)}; ${what}`;
+    const row = (asm: string, what: string) => (what ? `    ${asm.padEnd(56)}; ${what}` : `    ${asm}`);
     return [
-        row(`db ${[0, 1, 2].map((k) => h(e[k], 2)).join(', ')}`, '+0: his picture on the behaviour menu page'),
-        row(`dl ${h(e[3] | e[4] << 8 | e[5] << 16, 6)}`, '+3: his face beside the HP (HUD portrait)'),
+        row(`dl ${l(0)}`, '+0: his picture on the behaviour menu page'),
+        row(`dl ${l(3)}`, '+3: his face beside the HP (HUD portrait)'),
         row(`dw ${w(6)}`, '+6: his palette, in bank $90'),
-        row(`dw ${w(8)}`, '+8: attack reach: the AI attacks a target lined up within it'),
+        row(`dw ${w(8) === '$0020' ? 'BOY_AI_REACH' : w(8)}`, '+8: attack reach: the AI attacks a target lined up within it'),
         row(`dw ${words(10, 3)}`, '+$0A: animations: stand, walk, run'),
         row(`dw ${words(16, 2)}`, '+$10: animations: to the record +$48, knocked back'),
-        row(`dw ${words(20, 4)}`, '+$14: animations: the four attacks'),
-        row(`dw ${words(28, 6)}`, '+$1C: animations the Dog\'s AI starts'),
+        row(`dw ${words(20, 2)}`, '+$14: animations: the four attacks'),
+        row(`dw ${words(24, 2)}`, ''),
+        row(`dw ${words(28, 3)}`, '+$1C: animations the Dog\'s AI starts; the third: no HP left'),
+        row(`dw ${words(34, 3)}`, ''),
     ];
 }
 
@@ -263,7 +268,7 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
     const vanilla = Uint8Array.from(base);
     let rom: Uint8Array = Uint8Array.from(vanilla);
     // The export reads the two-player mode first, then the buttons and rings, then the looks: bodies, then colors.
-    featureOrder(['TWO_PLAYERS', 'BUTTONS', 'LOCKED_RINGS', 'BOY_BODY', 'DOG_BODY', 'COLORS', 'TOUCH_HURTS']);
+    featureOrder(['TWO_PLAYERS', 'BUTTONS', 'LOCKED_RINGS', 'BOY_BODY', 'DOG_IS_A_BOY', 'DOG_BODY', 'COLORS', 'TOUCH_HURTS']);
     const report: PartyReport = { dogs: [], boys: [], buttons: [], rings: [], players: Math.min(2, setup.players), start: null, cheats: false };
     const put = (bus: number, was: number, now: number, title = '', kind: 'data' | 'hook' = 'data') => {
         if (busU16(vanilla, bus) !== was) throw new Error('This needs the unchanged US ROM: $' + bus.toString(16).toUpperCase() + ' holds something else.');
@@ -285,10 +290,12 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
         ...setup.dogColors.flatMap((c, a) => (c && dog ? [origPal(a)] : [])),
         ...(setup.boyColors && boy ? [BOY_PALETTE] : []),
     ]);
-    inFeature(FEATURES.dogBody, () => dog?.forms.forEach((id, a) => {
+    const boyForm = (id: FormId) => id === BOY_FORM || BOY_RECOLORS.includes(id), entries: { at: number; entry: Uint8Array; title: string; where: string; boy: boolean }[] = [];
+    const isSecondBoy = !!dog?.forms.every(boyForm);
+    inFeature(isSecondBoy ? FEATURES.secondBoy : FEATURES.dogBody, () => { dog?.forms.forEach((id, a) => {
         if (id === VANILLA_DOG[a] || CRASHING_BODIES.includes(id)) return;
         const form = formNumber(VANILLA_DOG[a]), own = entryOf(form);
-        const isBoy = id === BOY_FORM || BOY_RECOLORS.includes(id), body = id === BOY_FORM ? BOY_BODY : Number(id.slice(5));
+        const isBoy = boyForm(id), body = id === BOY_FORM ? BOY_BODY : Number(id.slice(5));
         // Nothing stands with this act's own Dog's record now, unless another act wears that Dog: room for a standing creature.
         const still = id.startsWith('char:') && !dog.forms.includes(VANILLA_DOG[a]) ? stillScripts(vanilla, busU16(vanilla, CHARACTERS + body * CHARACTER_SIZE + FIELD.stand)) : null;
         const record = busU16(own, FORM_ANIMS);
@@ -312,12 +319,33 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
         // The prologue's form has no picture for the behavior menu; any other act needs one.
         if (!entry[0] && !entry[1]) entry.set(own.subarray(0, 3), 0);
         rom.set(entry, fileOf(entryAt(form)));
-        const title = `The Dog's form ${form} (${ACTS[a].name}) becomes ${id}: its 40-byte entry in dog_load_form's table (palette, reach, 15 animations)`;
-        notePiece({ kind: 'data', at: entryAt(form), bytes: [...entry], title, lines: entryLines(entry) });
+        const title = `The Dog's form ${form} (${ACTS[a].name}) becomes ${id === BOY_FORM ? 'the Boy' : id}: its 40-byte entry in dog_load_form's table (palette, reach, 15 animations)`;
+        const where = `form ${form}, ${ACTS[a].name}`;
+        entries.push({ at: entryAt(form), entry, title, where, boy: isBoy });
         // Act 1's wolf also has a form that carries the stick.
-        if (form === 2) { rom.set(entry, fileOf(entryAt(4))); notePiece({ kind: 'data', at: entryAt(4), bytes: [...entry], title: title.replace('form 2', 'form 4, the wolf with the stick,'), lines: entryLines(entry) }); }
+        if (form === 2) { rom.set(entry, fileOf(entryAt(4))); entries.push({ at: entryAt(4), entry, title: title.replace('form 2', 'form 4, the wolf with the stick,'), where: `form 4, ${ACTS[a].name}, with the stick`, boy: isBoy }); }
         report.dogs.push(a);
-    }));
+    });
+        // The export: a boy's entry that comes more than once is a macro, before the first place that has it.
+        entries.sort((x, y) => x.at - y.at);
+        // Six boys side by side: one heading, a line each.
+        if (entries.length > 1 && entries.every((o, k) => o.boy && o.at === entries[0].at + k * o.entry.length && Buffer.from(o.entry).equals(Buffer.from(entries[0].entry)))) {
+            const lines = entryLines(entries[0].entry, new Map(BOY_FORM_NAMES.map((n) => [asm.shared.get(n) ?? -1, n])));
+            notePiece({ kind: 'data', at: entries[0].at, bytes: entries.flatMap((o) => [...o.entry]), title: "The Dog's forms become the Boy: their entries in dog_load_form's table",
+                why: "was: each act's own Dog: his picture, face, palette, reach and animations",
+                prelude: ["; A Dog form's 40-byte entry that is the Boy, armed with a sword.", 'macro dog_form_boy()', ...lines, 'endmacro'],
+                lines: ['DOG_FORMS:', ...entries.map((o) => `    %dog_form_boy()     ; ${o.where}`)] });
+            return;
+        }
+        entries.forEach(({ at, entry, title, boy: isBoy }, k) => {
+            const lines = entryLines(entry, new Map(isBoy ? BOY_FORM_NAMES.map((n) => [asm.shared.get(n) ?? -1, n]) : []));
+            const alike = isBoy ? entries.filter((o) => o.boy && Buffer.from(o.entry).equals(Buffer.from(entry))) : [], first = entries.find((o) => alike.includes(o));
+            const call = alike.length > 1 && alike.length === entries.filter((o) => o.boy).length;
+            notePiece({ kind: 'data', at, bytes: [...entry], title, why: "was: the act's own Dog: his picture, face, palette, reach and animations",
+                ...(call && entries[k] === first ? { prelude: ["; A Dog form's entry that is the Boy, armed with a sword.", 'macro dog_form_boy()', ...lines, 'endmacro'] } : {}),
+                lines: call ? ['    %dog_form_boy()'] : lines });
+        });
+    });
 
     // The Boy's body per act: his own in other colors, or somebody else's pictures.
     const hasCustomBoyBody = !!boy?.forms.some((id) => id !== BOY_FORM);
@@ -347,7 +375,7 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
     // What differs from the game's rules, in words; nothing when nothing does.
     const differs = [loot !== 'role' && `loot: ${RULES[loot]}`, rings !== 'role' && `rings: ${RULES[rings]}`,
         partner !== 'steer' && PARTNER_WORDS[partner], setup.leash && 'on a leash'].filter(Boolean);
-    const twoPlayers = { ...FEATURES.twoPlayers, about: 'player 1 plays the Boy, player 2 the Dog' + (differs.length ? '; ' + differs.join(', ') : '') };
+    const twoPlayers = { ...FEATURES.twoPlayers, about: (boys.length > 1 ? "each player plays a boy, player 2's in the Dog's place" : 'player 1 plays the Boy, player 2 the Dog') + (differs.length ? '; ' + differs.join(', ') : '') };
     // The two-player code goes into the empty ROM; when that cannot hold it (two boys with many things of their own), into a 4th
     // MB, and the empty ROM stays for the Boy's bodies (behind the code there when they need the 4th MB too).
     let free: number = EMPTY_ROM.start, fourth: number = FOURTH_MB.start;

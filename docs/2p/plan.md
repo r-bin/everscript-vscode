@@ -188,35 +188,24 @@ Every cell ends as **pass** (with the test's name), **differs** (with what), or 
 
 ## 6. Not in this plan
 
-Players 3 and 4, enemy HP scaling, the Bazooka for the second boy (progress items 17–19, 21; the group camera is package H since 2026-12-22). They stay optional.
+Players 3 and 4, enemy HP scaling (progress items 18, 19, 21; the Bazooka for the second boy is built; the group camera is package H since 2026-12-22). They stay optional.
 
-## 7. Paused 2026-12-24: nearly finished, not released
+## 7. Finishing for v0.612.0 (2026-12-24)
 
 The owner's order of 2026-12-23: finish the mode ("2 boys can play the game as if the game would have always be designed that way", "menus show
 content that matches to the type the selected player has"). We read the second as: a menu belongs to the character it was opened for,
-not to the pad that steers it.
+not to the pad that steers it ([two-player-mode.md](two-player-mode.md)).
 
-| Local branch | Holds | State |
-|---|---|---|
-| `2p/int2` (`6a62a52e`) | Everything: menus, Bazooka, spell levels, script turns, boat, scenes, `develop` up to 2026-12-23 | All 46 party test files pass, `party-rom`, `-setup`, `-tab`, `-combinations`, `-switches`, type check, legal, deps, knowledge, maps. **Not for release:** the final review found the errors below. Its `progress.md` says what was played; its §7 of this page says "finished": wrong, this one counts |
-| `2p/engine` | On top of it: the fixes of the final review | `b9279277` (WIP). 1 and 2 fixed and tested. The search found 459 places that ask who is active, 159 of them then name Boy or Dog; ten script ranges that name only the Boy now mean the second boy when he asked (played: `$55`, `$46`, `$07`); the two weapon finds (`$14`, `$46`) stay the first boy's. 3 built, untested (wrong purse and pose), the B mark has a test not yet shown to fail without the fix. **Broken:** the Vanilla export has 2,004 lines (limit 2,000); `asar-patch.test.mts` expects four spaces where the header now wraps to one; `!OWN_THINGS = 0` alone still ends in "label not found". **Not run on it:** `party-rom`, `-setup`, `-combinations`, `-switches`, `script-turns`, `menus-*`, `play-*`, `own-*` but `own-bag`, Asar |
+Release notes & test coverage live in [progress.md](progress.md). Shipped in **v0.612.0** (46/46 unit/Asar/party-rom, 9,769/9,769 combinations, 6/6 switches, 47/47 party emulator tests; independent `asar-reviewer`: Vanilla **14/14, 10/10 done**, Two Boys **13/14, 10/10 done**).
 
-**Release blockers of `2p/int2` (final review; 1 and 2 seen in play):**
+For whoever goes on:
 
-1. Boy + Dog too: player 2's Select in a talk's pause without a text box (`$94:AE1A`) gives his character to the AI while the script holds it; it stays
-   frozen. `ai_two_to_ai` must refuse at `CHAR_NOT_FREE`, as player 1's does.
-2. Two boys: player 2 takes an enemy's drop, and the first boy bends and is held: a fourth loot script (`$92:A54C`-`$92:A583`) that
-   `LOOT_SCRIPTS_END` leaves out. 
-3. By reading: `second_boy_poses` also changes a real Dog when only the switch for the Dog's look is off; `script_menu` can put in the wrong purse (B at a merchant, Select on the next frame);
-   `Field.talker` is not cleared at `step_both`, so a B that starts nothing can mark the other's door script.
+- A new worktree needs what git does not hold: `node_modules` (a link), `npm run build:ts`, and `snes9x_2005.js`/`.wasm` in
+  `src/core/emulator/core/snes9x2005-wasm/`. Without the core nearly every party test fails.
+- A new test file must stand in `tests/tiers.json`, or `tools/test.mts` starts nothing.
+- `compare.mts` with its five delays can call vanilla's own variation a "sometimes" (MesenCE, talk, pair b); ten delays on both ROMs cleared it.
+- Tests in shops: room `$54`'s counters stand at x 320 (armour), 480 (ingredients), 640 (consumables), y about 115; the view must reach the
+  counter before the buyer.
+- One Y on the stats page closes page and menu; a second one opens the menu again.
 
-To go on:
-
-1. Finish `2p/engine` (cut five lines of the Vanilla export, the test, `OWN_THINGS`, tests for the purse and the pose, enemy drops with `SECOND_BOY_TALKS` off, `npm run export:2p` for both), merge it into `2p/int2`, run all of `tests/debugger/party/` in four parts (`--jobs 1` each), `party-*` in `tests/memory/`, `party-switches`.
-2. `npm test` there failed in four files: `asar-patch` (a header text, being fixed), and `activation`, `package-files`, `cdl`, probably only because the worktree
-   lacks the bundle and the core's source; `knip` also complained there. Check all in the main checkout after the merge.
-3. A fresh `asar-reviewer` (last scores: Vanilla 9/10, two boys 7/10), merge into `develop`, the `release-ritual` skill, v0.612.0.
-4. A new worktree needs `node_modules` (a link), `npm run build:ts`, and `snes9x_2005.js`/`.wasm` in `src/core/emulator/core/snes9x2005-wasm/`. A new test
-   file must stand in `tests/tiers.json`, or `tools/test.mts` starts nothing. Helper scripts are outside git in `out/2p/` (`fuzz.mts`: random pads, then can both walk?); fix their import paths first.
-
-For the owner: should `$68`'s stairs tell a second boy to stay, as they tell the Dog? Until then they do. Left out on purpose: item 25.
+For the owner: should `$68`'s stairs tell a second boy to stay, as they tell the Dog? Until then they do. Left out on purpose: item 25 (two-boys saves of v0.603-v0.606).
