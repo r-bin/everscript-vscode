@@ -175,14 +175,29 @@ Open, non-blocking Round-6 minor leftovers:
 - `two-players`: `!PARTNER_RING_*` range assert, `ai_buttons` macro suggestion.
 - `two-boys`: unify `$8F:8643` base symbol name, `LED_BY_SCENE` helper suggestion, inline `; $BB:XXXX` comments on 6 `+$N` resumes.
 
-Read again 2026-12-25 (both exports rebuild exact), most useful first; nothing changed yet:
+Read again 2026-12-25 (both exports rebuild exact). Done in v0.612.1:
 - **Bug, harmless by luck:** `partner_ring` with nobody acting (`Two.ctx` = 0) reads the word before `PARTNER_RING` (index -2: `$82:9BDA` in the
   Vanilla export, `$F0:FFFE` with two boys; run on the interpreter). Both hold a value that means "who pressed steers", so X works; at another
-  `!TWO_PLAYERS_AT` it may not. New in v0.612.0 (`actor_index` answered it before). Fix: `lda Two.ctx : beq partner_ring_free` before the `phx`.
+  `!TWO_PLAYERS_AT` it may not. New in v0.612.0 (`actor_index` answered it before). Now nobody means "who pressed steers" without the table (`party/menus`).
 - **Untrue comment:** the header says `ENTITY` is always put back; `step_into` leaves it on the character. The game's own test does the same
-  (`sty $4C` at `$8F:B085`), so only the comment is wrong.
-- `ONE_AT_A_TIME`: a two-line `partner_acts` that never waits, for the switch at 0 (as before v0.612.0), saves the nested `if` blocks in
-  `check_trigger`, `talk` and `step_into`.
+  (`sty $4C` at `$8F:B085`), so only the comment was wrong.
+- `ONE_AT_A_TIME` at 0: a two-line `partner_acts` that never waits replaces five nested `if` blocks in `check_trigger`, `talk` and `step_into`.
+
+Open, after the owner's playthrough:
 - `step_plays` still copies the game's leader test (about 50 lines, the largest piece left that R2 dislikes).
 - Two boys: hook the save slot writer itself (see v0.603.0 above): about 20 lines and the 1-in-65,536 miss less.
 - 221 lines of the two-boys export are longer than 120 characters (65 in Vanilla's), nearly all comments behind code or settings.
+
+v0.612.1 (2026-12-25), two fresh reviewers a round, two rounds. Both exports exact, every switch combination tried assembles or stops on its
+assert, no fault found in play with two pads. Values 8/10 each at the end (Vanilla R 11/14, two boys R 12/14); the wording they named is fixed
+(`RING_OPEN` was a wrong name: the bit forbids X, now `RING_NO_PARTNER`). Select dead with one pad is the owner's rule, not a finding. Open:
+- **Owner's choice:** two boys with one pad: the AI boy's kills pay his own purse, which one player cannot spend; `loot_test` and his weapon go by
+  the two-boys rules too. Gate `kill_money` and `loot_test` on player 2, or keep it.
+- `room_script` copies `select_switch_character` (`$8C:F17C`): call it through its bank's `plb : rtl` (`$8C:F16E`), `Two.scene_lead` only when it ran.
+  Needs the pyramid test.
+- Names: `Two.ai1` / `Two.p2_ai` / `Two.ai_holds_p2` -> one pattern; `tick_one`, `tick_solo`, `tick_alone` by case; one base name for
+  `character_stats_recalculate` / `companion_stats_scaling_and_form_rebuild`; `expression_sub_ops_54_5b`.
+- The includes name things of other builds or none (`SECOND_BOY_RAM`, `BODY_RAM`, `WEAPON_REQUEST`, `WEAPONS_OWNED`, `NO_WAYPOINT`,
+  `joypad_acknowledge_or_clear_buttons`), and speak of the tool (`soe://`, "the tabs").
+- Two boys: headings inside "the second boy" (1,000 lines), an empty `else`, `eor #BOY : eor #DOG` twice, `first_level_kept` without the Bazooka
+  guard `level_charge` has (no way there found), `slot_sum` and `away` as game-layer macros.

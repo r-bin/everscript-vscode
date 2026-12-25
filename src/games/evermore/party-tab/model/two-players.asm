@@ -130,9 +130,10 @@ endif
 ; What it writes outside its own RAM:
 ;   core       PAD_HELD, PAD_UNUSED; the characters' flags2 (stop_charging); the leader, the camera and the companion's
 ;              waypoint through the game's own routines (make_leader, ai_anchor, ai_release); SELECT_SCRIPT (room_script, as the game)
-;   any part   ENTITY, set for the game's routine it calls and put back
+;   any part   ENTITY, set for the game's routine it calls and put back (but see !P2_STEP_ON)
 if !P2_STEP_ON
-;   !P2_STEP_ON            STEP_BOX, each player's own while his step is tested
+;   !P2_STEP_ON            STEP_BOX, each player's own while his step is tested; ENTITY, left on who walked into a new box, as the game's
+;                          own test leaves it on the leader
 endif
 if !OWN_RINGS
 ;   !OWN_RINGS/!PARTNER    RING_REQUESTS: rule-mapped ring requests, or partner button disabled (PARTNER_NONE)
@@ -220,12 +221,12 @@ struct Two OUR_RAM
     .held2: skip 2          ; player 2's pad: held
     .unused2: skip 2        ; held and not yet used up
     .ctx: skip 2            ; who acts: PLAYER_1, PLAYER_2, or 0 for both pads merged
-    .busy: skip 2           ; not 0: the NMI leaves every pad word alone (set_ctx, let_go, p2_takes and field_pads hold it
+    .busy: skip 2           ; not 0: the NMI leaves every pad word alone (set_ctx, let_go, p2_takes, field_pads and party_tick hold it
                             ; while they swap whose pad the words are: inc, note_used, load, dec)
     .p2: skip 2             ; player 2's character, 0 while the AI plays it
     .ai_holds_p2: skip 2    ; not 0: the AI still holds a waypoint for player 2's character (the frame after player 2 takes it);
                             ; player 2's next played frame releases it (party_tick)
-    .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI; 0: player 2 plays it (taken on first field frame)
+    .p2_ai: skip 2          ; not 0: player 2 handed the own character to the AI; 0: player 2 plays it, from the first field frame with two pads in
     .ai1: skip 2            ; not 0: player 1 handed the own character to the AI, which follows player 2's (or, leading, as both AI's)
     .read2: skip 2          ; pad 2 as read this frame
     .used_up: skip 2        ; note_used: the buttons the game used up
@@ -759,6 +760,7 @@ endif
 
 if !OWN_RINGS || !RINGS
 ; The ring requests the control code just made: each notes whose pad steers its menu (Two.ctx, who pressed). DB=7E.
+; Where the partner's button is decided: X = the player who steers, Y = the Two.open_ word of the ring it asks for.
 ring_rule:
     lda.w Two.rings_before
     eor.w #ALL_BITS ; the requests that were not there before
@@ -869,23 +871,25 @@ endif
 
 if !PARTNER
 ; What the partner button does: A = PARTNER_RING for who acts, carry set when it opens a ring menu at all.
-; With the AI playing either character, who pressed steers, as in the game. Any DB, keeps X and Y.
+; With the AI playing either character, or nobody acting (a menu a scene opens), who pressed steers, as in the game. Any DB,
+; keeps X and Y.
 partner_ring:
     lda.l WRAM+Two.p2
     beq partner_ring_free
     lda.l WRAM+Two.ai1
     bne partner_ring_free
-    phx
 if !FIRST_IS_DOG
+    phx
     jsr actor_index
-    lda.l PARTNER_RING,x
 else
     lda.l WRAM+Two.ctx
+    beq partner_ring_free   ; nobody: the table has no row for it
+    phx
     sec
     sbc.w #PLAYER_1
     tax
-    lda.l PARTNER_RING,x
 endif
+    lda.l PARTNER_RING,x
     plx
     cmp.w #PARTNER_WHO_PRESSED ; carry set: allowed
     rts
@@ -894,13 +898,13 @@ partner_ring_free:
     sec
     rts
 
-; In an open ring the partner button changes to the other character's. Replaces `lda RING_FLAGS : bit #RING_OPEN`
+; In an open ring the partner button changes to the other character's. Replaces `lda RING_FLAGS : bit #RING_NO_PARTNER`
 ; at $8E:AE59; Z clear: not now.
 ring_switch:
     jsr partner_ring
     bcc ring_stays
     lda.l WRAM+RING_FLAGS
-    bit.w #RING_OPEN
+    bit.w #RING_NO_PARTNER
     rtl
 ring_stays:
     lda.w #1                ; Z clear: partner button stays disabled
@@ -1166,11 +1170,7 @@ loot_actor_done:
     and.w #ALL_BITS         ; restores Z=1 when A is 0 after cmp.w #BOY (operand_inactive branches on beq)
     rts
 else
-if !LOOT || !LOOTER_BENDS_DOWN
-loot_actor:             ; without !LOOT_HANDOVER: falls through to loot_opener
-else
-loot_actor:             ; without !LOOT_HANDOVER: falls through to actor
-endif
+loot_actor:             ; without !LOOT_HANDOVER: who opened it (falls through)
 endif
 if !LOOT || !LOOTER_BENDS_DOWN
 ; A = whose B opened the container: the one its script holds, bends down and lets go. Not loot_actor: the script asks at
@@ -3264,34 +3264,26 @@ endif
 ; and $8F:CF7B, are its callers); talk replaces the call of script_start_entity_event_script in the talk code.
 if !OWN_SCRIPTS || !ONE_AT_A_TIME
 check_trigger:
-if !ONE_AT_A_TIME
     jsr partner_acts
     bcs check_refused
-endif
 if !OWN_SCRIPTS
     jsr note_talker
 endif
     ldy.b ENTITY            ; the two instructions the hook took
     lda.w Character.x,y
     jml player_b_trigger_search_box_setup+5
-if !ONE_AT_A_TIME
 check_refused:
     rtl
-endif
 talk:
-if !ONE_AT_A_TIME
     pha
     jsr partner_acts
     pla
     bcs talk_refused
-endif
 if !OWN_SCRIPTS
     jsr note_talker
 endif
     jsl script_start_entity_event_script
-if !ONE_AT_A_TIME
 talk_refused:
-endif
     rtl
 
 if !OWN_SCRIPTS
@@ -3348,6 +3340,10 @@ partner_waits:
     sec
     rts
 partner_free:
+    clc
+    rts
+else
+partner_acts:           ; nobody waits
     clc
     rts
 endif
@@ -3424,8 +3420,10 @@ endif
 ; Y = character, X = FIELD_BOY/FIELD_DOG (keeps both). Two.latch = box already fired (NO_BOX: none);
 ; Two.armed = 1 if walked in (0 after a JUMP or AI walk; leader is always armed).
 ;   1. not leader and moved >= JUMP -> armed = 0; 2. AI holds it -> armed = 0, latch = none;
-;   3. held or off trigger cell -> latch = none, armed = 1; 4. new box: fire if leader/armed, else latch;
-;   5. save position (step_place).
+;   3. held -> neither changes; 4. off a trigger cell -> latch = none, armed = 1 (on one but in no box: armed = 1);
+;   5. a box that is not the latch: leader or armed -> its script starts, and it is latched. Only latched when not armed, or while a
+;      script waits for that box to be left; while partner_acts says wait, neither: asked again next frame;
+;   6. always: save the position (step_place).
 step_present:           ; a character a scene left out sets off nothing where it was left (its latch: none)
     jsr away
     beq step_character
@@ -3497,10 +3495,8 @@ step_into:              ; a new box, walked into: start its script as this chara
     lda.w #PLAYER_2
 step_whose:
     jsr set_ctx
-if !ONE_AT_A_TIME
     jsr partner_acts
     bcs step_place      ; not now: asked again next frame
-endif
     lda.w Two.latch,x
     sta.w STEP_BOX
     phx

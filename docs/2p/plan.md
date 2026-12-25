@@ -208,4 +208,4 @@ For whoever goes on:
   counter before the buyer.
 - One Y on the stats page closes page and menu; a second one opens the menu again.
 
-For the owner: should `$68`'s stairs tell a second boy to stay, as they tell the Dog? Until then they do. Left out on purpose: item 25 (two-boys saves of v0.603-v0.606).
+`$68`'s stairs tell a second boy to stay, as they tell the Dog (owner, 2026-12-25: keep it). Left out on purpose: item 25 (two-boys saves of v0.603-v0.606).

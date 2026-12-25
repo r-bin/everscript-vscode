@@ -48,7 +48,7 @@ const WAS: Readonly<Record<number, string>> = {
     0x8cef34: 'lda.w LEADER : sta.b ARG',
     0x8cef3e: 'lda.w LEADER : beq expression_inactive_character+$B : eor.w #BOY : eor.w #DOG : sta.b ARG',
     0x909eb5: 'lda.w Character.x,x : ldy.w Character.y,x',
-    0x8eae59: 'lda.w RING_FLAGS : bit.w #RING_OPEN : bne ring_menu_check_companion_toggle+$29',
+    0x8eae59: 'lda.w RING_FLAGS : bit.w #RING_NO_PARTNER : bne ring_menu_check_companion_toggle+$29',
     0x8ea766: 'lda.l RingItem.index,x : tax',
     0x8ea861: 'lda.l RingItem.index,x',
     0x8ead38: 'lda.l RingItem.index,x : tax',
@@ -208,7 +208,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: 'The leader changed: the camera moved and the palette flashed.', after: 'The camera moves there; the character it asked for is "active" while it leads (5 at script_active); the rest of the scene answers to both pads.' },
               sites: [[0x8ce5a5, [0xcd, 0x42, 0x0f, 0xf0, 0x04, ...jsl(0x8cf1a7)], 'script_control', (c) => [...jsl(c), ...nops(5)], 'OWN_SCRIPTS']] },
             { words: { why: 'The script values "active", "inactive" and "is the camera on the Dog".', when: 'A script reads one of them.',
-                before: 'Each answered by the leader.', after: 'With two players: player 1\'s character, or player 2\'s when a scene left player 1\'s out; the character a scene put in control while it leads; inside the loot scripts, who opened them; where a room has a script on Select (the pyramid), who started the script. Alone, the leader.' },
+                before: 'Each answered by the leader.', after: 'With two players: player 1\'s character, or player 2\'s when a scene left player 1\'s out; the character a scene put in control while it leads; inside the loot scripts, who opened them; in a talk, who pressed B; where a room has a script on Select (the pyramid), who started the script. Alone, the leader.' },
               sites: [[0x8cef34, [0xad, 0x42, 0x0f, 0x85, 0x02], 'operand_active', (c) => [...jsl(c), 0xea], 'OWN_SCRIPTS'],
                   [0x8cef3e, [0xad, 0x42, 0x0f, 0xf0, 0x06, 0x49, 0x89, 0x4e, 0x49, 0x37, 0x4f, 0x85, 0x02], 'operand_inactive', (c) => [...jsl(c), 0x80, 0x07, ...nops(7)], 'OWN_SCRIPTS'],
                   [0x8cef5e, [0xad, 0x42, 0x0f, 0xcd, 0x40, 0x0f], 'operand_on_dog', (c) => [...jsl(c), ...nops(2)], 'OWN_SCRIPTS']] },
@@ -596,8 +596,8 @@ export const PART_ABOUT: Readonly<Record<Part, string>> = {
     CAMERA_BOY: "the camera stays on the Boy (player 1's), also while the AI walks him, and he leads again whenever both play (0: it follows the leader)",
     CAMERA_BETWEEN: "while both play, the camera keeps both in view, player 1's first when they are too far apart (0: on player 1's alone; needs !CAMERA_BOY)",
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !OWN_RINGS)",
-    LOOT: 'who loots as LOOT_RULE says (0: whoever plays the Boy, as in the game; needs !OWN_SCRIPTS)',
-    LOOT_HANDOVER: "P1 AI press before a container's check swaps looter (0: opener loots; B talks still flip on Two.ai1; needs !OWN_SCRIPTS)",
+    LOOT: 'who may loot as LOOT_RULE says (0: whoever plays the Boy, as in the game; needs !OWN_SCRIPTS)',
+    LOOT_HANDOVER: "player 1's AI button on the frame after B at a container makes the other character the looter, as the game's Select does (0: who opened it loots; needs !OWN_SCRIPTS)",
     LOOTER_BENDS_DOWN: 'the looter bends down when it looks like the Boy (needs !LOOT)',
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
     SECOND_BOY_WEAPON: "second boy holds the Boy's weapon and power (0: form sword with Dog attack)",
@@ -635,8 +635,11 @@ const ALWAYS: readonly Told[] = [
     "Player 1 plays the Boy and player 2 the character in the Dog's place, each with the own pad, from the first field frame on. Nobody switches characters: the game's Select matcher runs only for a room's own Select script, and only before anyone joined (after that the players' Select runs that script, room_select).",
     "Each AI button (!AI_BUTTON_P1, !AI_BUTTON_P2) hands the own character to the AI, which follows the other as the game's partner does, and takes it back; both may be the AI's, then nobody plays. It never depends on what the other player does, and does nothing while a script holds the character or a scene left it out (where a room has a Select script, it runs that then). It counts once it is the only button down, as the game's Select. A charge begun by the other pad stops when a character changes hands.",
     "With player 1's character handed over, player 2's leads if it can; if it cannot (left out, or held by a scene), the AI walks player 1's as the leader on its own trail. !CAMERA_BOY says where the camera is meanwhile.",
-    "A check or talk waits while the partner's script holds the partner or a text is open: the game's scripts pass values through shared words.",
-    "Scripts see one player's game: `active` is player 1's character and `inactive` player 2's, whoever started the script; the exceptions (loot, talks, scenes, doors, the pyramid) are listed at script_active.",
+    "A check or talk waits while the partner's script holds the partner or a text is open (!ONE_AT_A_TIME): the game's scripts pass values through shared words.",
+    "A ring menu answers only the pad that opened it (!OWN_RINGS), player 2's character charges past 100 % (!CHARGE), opens doors and sets off step-on areas (!P2_STEP_ON).",
+    [['LOOT'], "LOOT_RULE says who may loot (!LOOT), with one pad too; who loots is shown bending down (!LOOTER_BENDS_DOWN), and who opened a container is its looter, unless an AI button comes in between (!LOOT_HANDOVER)."],
+    [['SECOND_BOY_GAME_OVER'], "The second boy's death ends the game, as the first one's (!SECOND_BOY_GAME_OVER)."],
+    "Scripts see one player's game (!OWN_SCRIPTS): `active` is player 1's character and `inactive` player 2's, whoever started the script; the exceptions (loot, talks, scenes, doors, the pyramid) are listed at script_active.",
     "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera and sets off no step-on area. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and stands until player 2 takes it back. When player 1's comes back, it leads again.",
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
@@ -653,8 +656,8 @@ const LIMITS: readonly Told[] = [
     "A room's own Select script (SELECT_SCRIPT: the pyramid's floors) runs for either player's Select while one character is on another floor or stopped, as in the game; while both walk free, Select is the AI button.",
     "With all 20 script slots taken the next script is written past the last one, over the formulas' progress and levels, as in the game (a glitch, kept). Never seen full in play.",
     [['OWN_FORMULA_LEVELS'], "In a turn of a script the second boy's player started, that glitch hits the first boy's formula levels unless a menu is open (slot_runs swaps only PURSE_THINGS)."],
-    "With one pad plugged in, player 2 takes nothing: the AI plays that character (no switching). Pad 2 pulled out while player 2 plays reads as no buttons.",
-    [OWN_ANY, "With one pad the second boy still has his own things, weapon and purse; talks and shops use the first boy's."],
+    "With one pad plugged in, player 2 takes nothing: the AI plays that character (no switching). Pad 2 pulled out while player 2 plays reads as no buttons. With pad 1 pulled out the game takes pad 2 for pad 1, as it always does: it then steers player 1's character.",
+    [OWN_ANY, "With one pad the second boy still has his own things, weapon and purse; talks and shops use the first boy's, so the money of his kills waits until player 2 is in."],
 ];
 /** The part that reads each rule table: the table goes in with it. */
 const TABLE_PART: Readonly<Record<string, Part>> = { LAYOUT_CHANGED: 'LAYOUT', LAYOUT: 'LAYOUT', RING_RULE: 'RINGS', PARTNER_RING: 'PARTNER', LOOT_RULE: 'LOOT', CAMERA_BUTTON: 'CAMERA' };
@@ -709,7 +712,7 @@ const TABLE_WHY: Record<string, string> = {
     LAYOUT: 'Per pad, per button: its mask in the pad word, and the action\'s mask the control code expects.',
     RING_RULE: 'By character: the ring request its own ring button makes, then its partner\'s (RING_BOY, RING_DOG, 0 none).',
     PARTNER_RING: 'By character, while both play: 0 nothing, 1 who pressed steers, 2 the partner steers.',
-    LOOT_RULE: 'By character: who loots for it (BOY or DOG, a character record).',
+    LOOT_RULE: 'By character, the answer to the loot scripts\' "is it the Boy?": BOY, it may loot; DOG, it finds nothing.',
     CAMERA_BUTTON: 'Per pad: the mask of the button that takes the camera to the own character (0: none).',
     AI_BUTTON: 'Per pad: the mask of the button that hands the own character to the AI and takes it back.',
 };
@@ -735,7 +738,7 @@ function tableLines(name: string, words: readonly number[]): string[] | undefine
         }
         case 'LOOT_RULE': {
             const labels = words.length === 2 ? [BY_CHARACTER[0], BY_CHARACTER[3]] : BY_CHARACTER;
-            return labels.map((who, k) => row(LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`, `${who}: who loots for it`));
+            return labels.map((who, k) => row(LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`, `${who}: may it loot?`));
         }
         case 'CAMERA_BUTTON': case 'AI_BUTTON': return words.map((w, k) => row(padText(w), pads[k]));
         default: return undefined;
@@ -754,7 +757,7 @@ const CHOSEN: Record<string, (words: readonly number[]) => { name: string; value
         const labels = words.length === 2 ? [BY_CHARACTER[0], BY_CHARACTER[3]] : BY_CHARACTER;
         const keys = words.length === 2 ? [CHARACTER_KEYS[0], CHARACTER_KEYS[3]] : CHARACTER_KEYS;
         return labels.map((who, k) => ({ name: `LOOT_RULE_${keys[k]}`, value: LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`,
-            why: `${who}: who loots for it (BOY or DOG)`, who }));
+            why: `${who}: may it loot? BOY: yes; DOG: no, it finds nothing`, who }));
     },
     CAMERA_BUTTON: (words) => words.map((w, k) => ({ name: `CAMERA_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that takes the camera to the own character (0: none)`, who: `player ${k + 1}` })),
     AI_BUTTON: (words) => words.map((w, k) => ({ name: `AI_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that hands the own character to the AI and takes it back`, who: `player ${k + 1}` })),

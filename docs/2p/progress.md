@@ -50,7 +50,7 @@ After that 47/47, with a new check: a shop still deals in the second boy's thing
 | Patch & Asar export quality | **10 / 10** | Round-6 independent `asar-reviewer` `Verdict: done` on both exports (Vanilla 14/14 R, 10/10 V, 1,909 lines; Two Boys 13/14 R, 10/10 V, 4,847 lines); byte-exact, 9,769/9,769 combinations, 6/6 Vanilla switch-off tests. |
 | Automated test coverage | **8.5 / 10** | 47/47 `tests/debugger/party/` + 46/46 unit/Asar/party-rom + 9/9 DOM tests pass. Remaining gaps: 4 unplayed boss endings (Verminator, Mungola, Carltron stall/unhittable in headless vanilla; Thraxx by hand only), Windwalker landing, `$5E` camera pan, live-emulator armour sale (interpreter only), Dog collar ring beside a creature, Act 3 short one-character scenes, and desert spin. |
 | Human playtesting & feel sign-off | **Pending** | Items 4 (trouble spots by hand), 5–6 (continuous full-playthrough guard pattern & script peak), 6a (Act 3 short scenes), and 6b (`plan.md` §5 full matrix) await the owner's playthrough of `v0.612.0`. |
-| Optional / deferred | — | Item 25 (`v0.603`–`v0.606` legacy two-boys SRAM migration), open owner question on `$68`'s stairs telling a second boy to stay, and out-of-plan items 18/19/21 (3–4 players, 5-palette room audit). |
+| Optional / deferred | — | Item 25 (`v0.603`–`v0.606` legacy two-boys SRAM migration), and out-of-plan items 18/19/21 (3–4 players, 5-palette room audit). |
 
 **Overall:** **9.5 / 10** engineering & patch quality, **8.5 / 10** end-to-end "finished game" readiness — ready for the owner's playthrough.
 
@@ -88,7 +88,7 @@ Fixed on the way:
   operand of the 64,839 decoded instructions names it, every computed address is a character's record + `$0F`-`$3C`, and the core's access
   log saw his scripts read it only inside the alchemist's menu (alchemists, shops, chests, talks, the ride).
 
-For the owner: should `$68`'s stairs tell a second boy to stay, as they tell the Dog (`$94:EC40`, `$94:ECDB`, `$94:ED94`, `$94:EE31`)? Until then they do.
+`$68`'s stairs tell a second boy to stay, as they tell the Dog (`$94:EC40`, `$94:ECDB`, `$94:ED94`, `$94:EE31`): decided, it stays so (owner, 2026-12-25).
 
 Known limit: item 25.
 

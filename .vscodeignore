@@ -53,6 +53,7 @@ traces/**
 docs/**
 wiki/**
 .agents/**
+.github/**
 tools/**
 recorder/**
 AGENTS.md
