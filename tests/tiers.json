@@ -151,6 +151,7 @@
   "tests/debugger/party/control.test.mts",
   "tests/debugger/party/field.test.mts",
   "tests/debugger/party/death.test.mts",
+  "tests/debugger/party/camera-start.test.mts",
   "tests/debugger/party/camera.test.mts",
   "tests/debugger/party/loot.test.mts",
   "tests/debugger/party/two-boys.test.mts",

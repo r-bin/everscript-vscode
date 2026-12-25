@@ -362,7 +362,7 @@ async function main(): Promise<void> {
             await shot('party-dark-rings');
             for (const [id, value] of [['loot', 'player'], ['partner', 'nothing'], ['select', 'camera']]) await page.locator(`[data-pty-setting="${id}"][data-pty-value="${value}"]`).click();
             await page.locator('[data-pty-setting="leash"]').click();
-            assert.match(await effect(page, 'camera'), /takes the camera/, 'a setting that does nothing now says why');
+            assert.match(await effect(page, 'camera'), /whoever took the camera/, 'the camera says that a button takes it');
             await pump();
             assert.strictEqual(saved[0].ruleSet, 'custom');
             assert.strictEqual(saved[0].rules.loot, 'player');

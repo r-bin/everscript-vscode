@@ -1,6 +1,6 @@
 // Emulator, Party tab: two players on the field: doors, a scene answers to who set it off, off the screen, the AI takes over and gives back.
 import assert from 'node:assert';
-import { AI1, boot, BOY, busNow, camera, CONTROLLED, Cpu65816, CTX, DOG, DOWN, hookAt, joined, LEFT, MASK, P2, padsOf, place, preset, RIGHT, ROOM, run, spot, start, STARTS, TWO_PLAYERS_RAM, UP, vanillaSetup, word, x, y } from './harness.mts';
+import { AI1, boot, BOY, busNow, camera, CONTROLLED, Cpu65816, CTX, DOG, DOWN, hookAt, joined, LEFT, MASK, P2, padsOf, place, preset, RIGHT, ROOM, run, spot, start, STARTS, TWO_PLAYERS_RAM, UP, vanillaSetup, withButton, word, x, y } from './harness.mts';
 
 // Doors: Act 2's start is beside one at x < 32, y 128-192 ($12F), where the camera's character is not.
 const HERE = STARTS[2].room;
@@ -96,7 +96,7 @@ console.log('  ✓ two players: who opens a door comes out of it first, as in th
 
 // The camera with "Who had it": the lead stays with player 2's after the door, and goes to player 1's at the next one player 1 opens.
 {
-    boot({ ...preset('coop'), camera: 'auto' }, 2);
+    boot({ ...withButton(preset('coop'), 'start', 'none'), camera: 'auto' }, 2);
     const here = word(ROOM);
     for (let i = 0; i < 260 && word(ROOM) === here; i++) run(1, 0, LEFT);
     run(400);

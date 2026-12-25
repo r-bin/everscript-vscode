@@ -2,7 +2,7 @@
 // player's words, how it is read from and written into a setup, and what counts as changed. The page draws this list
 // and knows none of it (../webview/party-settings.dom.ts). Pure. An `OWN` entry (setup.ts) becomes a switch here by itself.
 
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, formsFor, OWN, OWN_TEXT, PRESETS, ringsFor, RULE_SETS, settledRuleSet, splitsMoney, withBoyOneBody, withRuleSet, withSelect } from './setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, formsFor, OWN, OWN_TEXT, PRESETS, ringsFor, RULE_SETS, settledRuleSet, splitsMoney, withBoyOneBody, withButton, withRuleSet } from './setup';
 import type { Action, CameraMode, PartnerButton, PartySetup, Role, Rule } from './setup';
 
 export const GROUPS = [
@@ -45,6 +45,8 @@ const rule = (s: PartySetup, change: Partial<PartySetup['rules']>): PartySetup =
 
 /** A pad without an AI button gets Select for it (`AI_BUTTON`, two-players.ts). */
 const withoutAi = (none: string, others: string) => (s: PartySetup): string => (s.members.some((m) => !BUTTONS.some((b) => m.buttons[b] === 'ai')) ? none : others);
+/** Does a button take the camera? */
+const takesCamera = (s: PartySetup): boolean => s.members.some((m) => BUTTONS.some((b) => m.buttons[b] === 'camera'));
 const SELECT_VALUES: readonly string[] = ['ai', 'camera', 'none'];
 
 const BASE: Setting[] = [
@@ -60,7 +62,7 @@ const BASE: Setting[] = [
             const [one, two] = s.members.map((m) => m.buttons.select);
             return one === two && SELECT_VALUES.includes(one) ? one : '';
         },
-        set: (s, v) => withSelect(s, v as Action),
+        set: (s, v) => withButton(s, 'select', v as Action),
     },
     {
         id: 'rings', group: 'menus', label: 'Y opens',
@@ -106,13 +108,26 @@ const BASE: Setting[] = [
     {
         id: 'camera', group: 'screen', label: 'Camera follows',
         choices: [
-            choice('boy', 'Player 1', "The camera follows player 1's character, also while the AI walks it."),
-            choice('both', 'Both of you', 'The camera stays between you. Too far apart for one screen, player 1 stays in view.'),
+            choice('boy', 'Player 1', "The camera follows player 1's character, or whoever took the camera, also while the AI walks it."),
+            choice('both', 'Both of you', 'The camera stays between you. Too far apart for one screen, player 1 stays in view, or whoever took the camera.'),
             choice('auto', 'Who had it', 'The camera stays with whoever a scene, a door, a load or the AI button gave it to.'),
         ],
-        idle: { text: 'Off for now: a button of yours takes the camera.', when: (s) => s.members.some((m) => BUTTONS.some((b) => m.buttons[b] === 'camera')) },
+        idle: { text: 'As Player 1: a button of yours takes the camera.', when: (s) => s.camera === 'auto' && takesCamera(s) },
         get: (s) => s.camera,
         set: (s, v) => ({ ...s, camera: v as CameraMode }),
+    },
+    {
+        id: 'start', group: 'screen', label: 'Start takes the camera',
+        choices: onOff(
+            'Start gives your character the camera, also while the AI walks it. Not in scenes. While yours is out, the other one has it.',
+            'Start does nothing, as in the game.',
+        ),
+        elsewhere: "Each player's Start is set on its own, under Buttons on the right.",
+        get(s) {
+            const [one, two] = s.members.map((m) => m.buttons.start);
+            return one !== two ? '' : one === 'camera' ? 'on' : one === 'none' ? 'off' : '';
+        },
+        set: (s, v) => withButton(s, 'start', v === 'on' ? 'camera' : 'none'),
     },
     {
         id: 'leash', group: 'screen', label: 'Walk back when off screen',
@@ -249,7 +264,7 @@ export function differences(s: PartySetup): string[] {
         ...(roles ? [] : ['who plays']),
         ...(bodies ? [] : ['bodies']),
         ...(n ? [n === 1 ? '1 setting' : `${n} settings`] : []),
-        ...(same((x) => x.members.map((m) => BUTTONS.map((b) => b !== 'select' && m.buttons[b]))) ? [] : ['buttons']),
+        ...(same((x) => x.members.map((m) => BUTTONS.map((b) => b !== 'select' && b !== 'start' && m.buttons[b]))) ? [] : ['buttons']),
         ...(!roles || same((x) => x.members.map((m) => m.rings)) ? [] : ['ring menus']),
         ...(same((x) => [x.boyColors, x.dogColors]) ? [] : ['colors']),
     ];

@@ -22,7 +22,7 @@ export const PLAY_MENU = {
         { id: 'noclip', name: 'No clip', tip: 'The Boy and the Dog walk through walls', off: true },
         { id: 'atlas', name: 'Atlas glitch', tip: 'Stats overflowed as by the Atlas glitch, with its invincibility', off: true },
         { id: 'god', name: 'God mode', tip: "Everything from the start: every weapon at its top level, all alchemy at level 9, every item, ingredient and armour, all charms (not the key items), 666,666 of each money, the Boy and the Dog at level 99, the Dog's attack at level 3", off: true },
-        { id: 'startAlchemy', name: 'Alchemy selection', group: 'Start button', tip: "Start in the field opens the alchemists' formula selection, as an alchemist's talk does, for the character whose player pressed it: with two players, player 2's Start opens it for player 2, and with two boys on his own ring", off: true },
+        { id: 'startAlchemy', name: 'Alchemy selection', group: 'Start button', tip: "Start in the field opens the alchemists' formula selection, as an alchemist's talk does, for the character whose player pressed it: with two players, player 2's Start opens it for player 2, and with two boys on his own ring. Start then no longer takes the camera", off: true },
     ],
 } as const;
 /** What a build menu asked for, as the page sends it. */

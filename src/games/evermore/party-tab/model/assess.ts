@@ -54,6 +54,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         'Player 1 the Boy, player 2 the Dog; a button hands yours to the AI and back',
         'Both walk, fight, open ring menus, open doors, and set off step-ons',
         (s.camera === 'both' ? 'Camera stays between both players' : 'Camera follows one player') + '; menus and text answer to whoever started them',
+        ...(party.some((m) => BUTTONS.some((b) => m.buttons[b] === 'camera')) ? ['A button gives your character the camera, until the other player takes it'] : []),
         s.leash ? 'Off-screen player walks back on their own' : 'Off-screen player keeps control, unseen',
         s.lootHandOver ? "Select right after opening a container: the other character loots, as in the game" : 'Select right after opening a container: whoever opened it still loots',
     ]);
@@ -141,7 +142,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
         if (m.rings.length && !used.includes('ownRing')) add('problem', i, 'Has ring menus but no button that opens them.');
         if (!m.rings.length && used.includes('ownRing')) add('problem', i, 'Has a ring menu button but no ring menu.');
         if (s.players > 1 && i > 0 && !used.includes('ai')) add('problem', i, 'No button to come in and leave: Select does it.');
-        const changed = BUTTONS.filter((b) => m.buttons[b] !== wired[b]);
+        const changed = BUTTONS.filter((b) => m.buttons[b] !== wired[b] && !(s.players > 1 && m.buttons[b] === 'camera'));
         // Control Prefs' Configuration 2 swaps exactly these two.
         const isConfig2 = changed.length === 2 && m.buttons.a === 'attack' && m.buttons.b === 'run';
         const name = (b: string) => (b.length > 1 ? b[0].toUpperCase() + b.slice(1) : b.toUpperCase());
@@ -152,7 +153,7 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
             else if (moved.length) add('data', i, `Own buttons (${moved.map(name).join(', ')}): numbers in the game's input code. Inside a menu the buttons stay as they are.`, 'knowledge: ACTION_BUTTON, RUN_BUTTON');
             for (const b of fresh.filter((x) => m.buttons[x] !== 'ai')) add('code', i, `${name(b)}: "${ACTIONS[m.buttons[b]]}" is not in the game.`);
             const control = BUTTONS.filter((b) => m.buttons[b] === 'camera');
-            if (control.length > 1) add('code', i, `Taking control on ${list(control.map(name))}: the game knows one button for it.`, 'knowledge: joypad_sequence_matcher');
+            if (control.length > 1 && s.players === 1) add('code', i, `Taking control on ${list(control.map(name))}: the game knows one button for it.`, 'knowledge: joypad_sequence_matcher');
         } else {
             const fresh = changed.filter((b) => m.buttons[b] === 'recast'), moved = changed.filter((b) => m.buttons[b] !== 'recast' && m.buttons[b] !== 'ai');
             if (moved.length) add('code', i, `Own buttons (${moved.map(name).join(', ')}): translated before the game reads them. Inside a menu the buttons stay as they are.`, 'docs/2p/two-player-mode.md', i === 1);

@@ -52,7 +52,7 @@ export const ACTIONS = {
     ownRing: 'Open own ring menu',
     otherRing: "Open partner's ring menu",
     sniff: 'Send the Dog sniffing',
-    camera: 'Take control / the camera',
+    camera: 'Take the camera',
     ai: 'Hand to the AI and back',
     recast: 'Cast the last spell again',
 } as const;

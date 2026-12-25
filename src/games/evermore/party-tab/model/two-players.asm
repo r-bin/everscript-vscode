@@ -17,7 +17,7 @@
 ;;   RINGS         the ring buttons open other menus than the game's (`RING_RULE`), or PARTNER
 ;;   LAYOUT        a pad's buttons differ from the game's: translated before the control code
 ;;   LEASH         a player who leaves the screen walks back
-;;   CAMERA        a button that takes the camera to the own character
+;;   CAMERA        with CAMERA_BOY: a button (CAMERA_BUTTON) gives the camera to the own character, until the other player's does; player 1's has it first
 ;;   CAMERA_BOY    the camera stays on player 1's character: back to it whenever both play, as in the game, and on it
 ;;                 while the AI walks it after player 2's
 ;;   CAMERA_BETWEEN  with CAMERA_BOY: while both play, the camera keeps both in view, player 1's first
@@ -73,6 +73,9 @@ assert !OWN_SCRIPTS, "LOOT_HANDOVER needs OWN_SCRIPTS: it is part of the answer 
 endif
 if !LOOTER_BENDS_DOWN
 assert !LOOT, "LOOTER_BENDS_DOWN needs LOOT"
+endif
+if !CAMERA
+assert !CAMERA_BOY, "CAMERA needs CAMERA_BOY: its hook keeps the camera on whoever took it"
 endif
 if !CAMERA_BETWEEN
 assert !CAMERA_BOY, "CAMERA_BETWEEN needs CAMERA_BOY: its hook, and player 1's character leading"
@@ -200,7 +203,7 @@ endif
 PLAYER_1 = 2
 PLAYER_2 = 4
 PLAYERS = PLAYER_1|PLAYER_2 ; eor a player with it: the other one
-AI_BUTTON_P2_OFFSET = PLAYER_2-PLAYER_1 ; offset of player 2's word in AI_BUTTON (one word per player, in player order)
+PAD_ROW_2 = PLAYER_2-PLAYER_1 ; offset of player 2's word in a table with a word per player (AI_BUTTON, CAMERA_BUTTON)
 if !P2_STEP_ON
 ARMED = 1               ; Two.armed: it walked to where it stands
 FIELD_BOY = 0           ; Two.latch/armed/last_x/last_y pairs: the Boy's, then the Dog's
@@ -263,6 +266,9 @@ endif
 if !SECOND_BOY_RING
     .ring_of: skip 2        ; whose menu is open, whoever steers it (BOY, DOG: the second boy); 0: none, or a script's (a shop)
     .first_place: skip 2    ; the first boy's Character.ring_place while the second's menu is open
+endif
+if !CAMERA
+    .camera_two: skip 2     ; not 0: player 2 took the camera last (CAMERA_BUTTON); 0: player 1, as a session starts
 endif
     .end:
 endstruct
@@ -3358,7 +3364,7 @@ endif
 if !P2_STEP_ON
 ; In the game the leader opens the door, comes out first and is `active` in the new room's enter script. So the player who
 ; opened it leads into the room: that character takes the lead here, on the black screen. After player 2's door player 1's
-; leads again once no script holds the two (!CAMERA_BOY: p1_leads_again; without it, from player 1's next door on).
+; (with !CAMERA whoever took the camera) leads again once no script holds the two (!CAMERA_BOY: leads_again; without it, from player 1's next door on).
 ; Replaces `jsl reset_per_room_state` in the script command that loads a room ($8C:DB9C); its script is the player's who
 ; walked into the door or started the talk (Two.ctx; 0: a scene, the lead stays). Not the room drawn again after a menu.
 ; A, X and Y are free.
@@ -3606,31 +3612,28 @@ field_both:
     dec.w Two.busy
 field_buttons:
     jsr ai_buttons
+if !CAMERA
+    bcs field_lead      ; acted: who has the camera may lead again at once, or it would turn to the other one for a frame
+    jsr camera_buttons
+else
     bcs field_pads_done ; acted: the game's own Select must not see that press as well
+endif
     jsr leader_present
+if !CAMERA
+field_lead:
+if !OWN_SCRIPTS
+    lda.w Boy.flags         ; no script holds the two: a scene's or door's choice of who leads is over, for `active` and the camera
+    ora.w Dog.flags
+    bit.w #CHAR_SCRIPTED
+    bne field_lead_held
+    stz.w Two.scene_lead
+field_lead_held:
+endif
+endif
     lda.w Two.p2
     beq pads_select
 if !CAMERA_BOY
-    jsr p1_leads_again
-endif
-if !CAMERA
-    lda.w Two.ai1           ; the AI has player 1's character: it cannot have the camera
-    bne camera_two
-    lda.w Two.unused1
-    and.l CAMERA_BUTTON
-    beq camera_two
-    trb.w Two.unused1
-    lda.w Two.p2
-    eor.w #OTHER
-    tay
-    jsr take_camera
-camera_two:
-    lda.w Two.unused2
-    and.l CAMERA_BUTTON+2
-    beq field_pads_done
-    trb.w Two.unused2
-    ldy.w Two.p2
-    jsr take_camera
+    jsr leads_again
 endif
 field_pads_done:
     lda.w Two.p2
@@ -3641,14 +3644,60 @@ field_pads_done:
     jmp pads_select
 
 if !CAMERA
-; The camera, and with it the doors, go to the character Y. DB=7E.
-take_camera:
-    lda.w SELECT_SCRIPT ; a room may have put a script on Select: it runs instead
-    bmi make_leader
-    jmp room_script
+; Each player's camera button (CAMERA_BUTTON) gives the own character the camera, whether its player or the AI moves it, until the
+; other player's does. Not while a script holds the character or it cannot have the camera (camera_owner). The press is not used
+; up: the title screen and scripts read Start too, and taking the camera again changes nothing. Held by both, player 1 has it. A
+; charge or strike does not stop it (only CHAR_SCRIPTED is asked). While both play, make_leader follows: see there. DB=7E.
+camera_buttons:
+    lda.w Two.unused2
+    and.l CAMERA_BUTTON+PAD_ROW_2
+    beq camera_button_one
+    jsr camera_owner_two
+    bne camera_button_one
+    lda.w Character.flags,y
+    bit.w #CHAR_SCRIPTED
+    bne camera_button_one
+    sty.w Two.camera_two
+camera_button_one:
+    lda.w Two.p2
+    beq camera_one_alone
+    lda.w Two.unused1
+    bra camera_one_pad
+camera_one_alone:
+    lda.w PAD_UNUSED        ; the AI has player 2's: the game's words are pad 1
+camera_one_pad:
+    and.l CAMERA_BUTTON
+    beq camera_buttons_done
+    jsr p1_away
+    bne camera_buttons_done
+    lda.w Character.flags,y
+    bit.w #CHAR_SCRIPTED
+    bne camera_buttons_done
+    stz.w Two.camera_two
+camera_buttons_done:
+    rts
+
+; Y = the character whose player took the camera. Z set: it can have it. Z clear (bne): a scene left it out, or it is player 2's
+; and has no HP (player 1's: the game is over), and the other one has the camera meanwhile. DB=7E, keeps X.
+camera_owner:
+    lda.w Two.camera_two
+    bne camera_owner_two
+    jmp p1_away
+camera_owner_two:
+    jsr p2_away
+    bne camera_owner_known
+    lda.w Character.hp,y
+    bne camera_owner_well
+    tya                     ; no HP: a character's address, never 0
+    rts
+camera_owner_well:
+    lda.w #0
+camera_owner_known:
+    rts
 endif
 ; Y becomes the leader, unless a scene holds a character: the doors and the AI follow it, and the camera too unless
-; camera_target (!CAMERA_BOY) keeps it on the Boy. The game's swap flashes the palette. DB=7E.
+; camera_target (!CAMERA_BOY) keeps it where it was. The game's swap flashes the palette and, as its Select, ends the
+; old leader's charge. DB=7E.
 make_leader:
     cpy.w LEADER
     beq leader_kept
@@ -3669,11 +3718,18 @@ leader_kept:
 if !CAMERA_BOY
 ; Both play: player 1's character leads again, as in the game (after a scene or a load that left the Dog leading; a scene
 ; holding a character refuses it). DB=7E.
-p1_leads_again:
-    lda.w Two.ai1     ; player 1 gave the own character to the AI: player 2's leads (camera_target keeps the camera on player 1's)
-    bne p1_leads_again_done
+if !CAMERA
+; With !CAMERA it is the one whose player took the camera, while it can have it.
+endif
+leads_again:
+    lda.w Two.ai1     ; player 1 gave the own character to the AI: player 2's leads (camera_target keeps the camera where it was)
+    bne leads_again_done
+if !CAMERA
+    jsr camera_owner
+    beq make_leader
+endif
     jmp p1_leads
-p1_leads_again_done:
+leads_again_done:
     rts
 
 ; Replaces `lda.w Character.x,x : ldy.w Character.y,x` at $90:9EB5, where the field camera reads where the leader (X)
@@ -3681,13 +3737,37 @@ p1_leads_again_done:
 ; Player 1 handed the Boy to the AI while player 2 plays: the leader must be player 2's (the AI plays only the
 ; partner), yet the camera stays on the Boy (player 1's), which the AI walks after player 2's. Otherwise the
 ; leader, as in the game. DB=7E. Returns A = x, Y = y (the game's deadzone filter reads only those).
+if !CAMERA
+; With !CAMERA, in this order: nobody joined: the leader; the one who took it is out (camera_owner): the other one, if that one is in;
+; a scene or player 2's door chose who leads (Two.scene_lead): the leader; else the one who took it, whoever leads or plays it.
+endif
 camera_target:
-    lda.w Two.ai1
-if !CAMERA_BETWEEN
-    beq camera_target_own
-else
+if !CAMERA
+    lda.w Two.p2
+    ora.w Two.p2_ai
+    beq camera_target_found
+    jsr camera_owner
+    beq camera_target_owner
+    tya
+    eor.w #OTHER
+    tay
+    jsr away
+    bne camera_target_found
+    tyx
+    bra camera_target_found
+camera_target_owner:
+if !OWN_SCRIPTS
+    lda.w Two.scene_lead
+if !SECOND_BOY_TALKS
+    ora.w #LED_BY_SCENE
+endif
+    cmp.w LEADER
     beq camera_target_found
 endif
+    tyx
+else
+    lda.w Two.ai1
+    beq camera_target_own
     lda.w Two.p2
     beq camera_target_found ; nobody plays: the camera stays with the leader
     jsr p1_away
@@ -3695,16 +3775,27 @@ endif
     tyx
 if !CAMERA_BETWEEN
     bra camera_target_found
+endif
+endif
 camera_target_own:
-    ; Both characters in view (camera_both) while both are played and no scene holds them; else the leader, as in the game.
+if !CAMERA_BETWEEN
+    ; Both characters in view (camera_both) while both are played and no scene holds them; else X alone.
     ldy.w Two.p2
     beq camera_target_found ; player 2's is the AI's
+if !CAMERA
+    lda.w Two.ai1
+    bne camera_target_found ; player 1's is the AI's
+    txa
+    eor.w #OTHER
+    tay                     ; the other one, to be kept in view as well
+else
     cpx.w Two.p2
     beq camera_target_found ; player 2's leads: a scene left player 1's out or put player 2's in control
+endif
     jsr away
-    bne camera_target_found ; a scene left player 2's out
+    bne camera_target_found ; a scene left the other one out
     lda.w Character.hp,y
-    beq camera_target_found ; player 2's is dead: player 1 may walk on
+    beq camera_target_found ; the other one is dead: the one with the camera may walk on
     lda.w Boy.flags
     and.w Dog.flags
     bit.w #CHAR_SCRIPTED
@@ -3718,9 +3809,9 @@ endif
 if !CAMERA_BETWEEN
 
 ; The game's deadzone filter moves the camera's goal just enough to have one place inside the room's window on the screen.
-; Run for player 2's character and then for player 1's (X), it has both inside; when they are too far apart for that, the
-; second run undoes part of the first. Player 1's gives half of that part: both are as far outside the window, the camera
-; is in the middle. It gives no more than CAMERA_REACH, so player 1's stays in view. Speed, room edges and a room's own
+; X = the character that has the camera (player 1's, or !CAMERA's). Run for the other one and then for X, it has both inside; when they are too far apart for that, the
+; second run undoes part of the first. X gives half of that part: both are as far outside the window, the camera
+; is in the middle. It gives no more than CAMERA_REACH, so X stays in view. Speed, room edges and a room's own
 ; window stay the game's.
 CAMERA_REACH = 32           ; pixels past the window's edge: in most rooms 40 from the screen's sides and above the HUD's boxes
 camera_both:
@@ -3733,8 +3824,8 @@ camera_both:
     lda.b CAMERA_GOAL_X
     pha
     jsr camera_keep
-    ply                     ; the goal for player 2's: back in place, so that the game's own run of the filter,
-    tya                     ; with player 1's place moved by what it gives, pulls it back only that far
+    ply                     ; the goal for the other one: back in place, so that the game's own run of the filter,
+    tya                     ; with X's place moved by what it gives, pulls it back only that far
     sec
     sbc.b CAMERA_GOAL_X
     sty.b CAMERA_GOAL_X
@@ -3820,7 +3911,7 @@ endif
     lda.w #HOLDS_TAKEN ; the companion's target is dropped on its first controlled frame
     sta.w Two.ai_holds_p2
 takes_held:
-    lda.w Two.ai1     ; player 1 gave the own character to the AI meanwhile: the camera goes to the one who plays
+    lda.w Two.ai1     ; player 1 gave the own character to the AI meanwhile: the lead goes to the one who plays
     beq takes_done
     ldy.w Two.p2
     jsr make_leader
@@ -3862,6 +3953,9 @@ session_alone:
     stz.w Two.ctx
     stz.w Two.ai_holds_p2
     stz.w Two.ai1
+if !CAMERA
+    stz.w Two.camera_two
+endif
 if !OWN_SCRIPTS
     stz.w Two.scene_lead
 endif
@@ -3882,12 +3976,12 @@ endif
 ; independently, when its button is the only one down (game matcher rule). DB=7E; carry set if it acted.
 ai_buttons:
     lda.w Two.unused2
-    and.l AI_BUTTON+AI_BUTTON_P2_OFFSET
+    and.l AI_BUTTON+PAD_ROW_2
     beq ai_one
     lda.w Two.held2         ; as the game's matcher: it fires when the pad is Select alone. Another button down keeps the press
-    eor.l AI_BUTTON+AI_BUTTON_P2_OFFSET ; noted (not used up): letting the others go then counts, so Select first, then left released, works
+    eor.l AI_BUTTON+PAD_ROW_2 ; noted (not used up): letting the others go then counts, so Select first, then left released, works
     bne ai_one
-    lda.l AI_BUTTON+AI_BUTTON_P2_OFFSET
+    lda.l AI_BUTTON+PAD_ROW_2
     trb.w Two.unused2
     lda.w Two.p2
     beq ai_two_own          ; the AI has player 2's: the press takes it back
@@ -3911,7 +4005,7 @@ ai_two_to_ai:
     bne ai_two_hand         ; player 1 gave the own character to the AI: nobody plays, the camera stays
     jsr p1_away
     bne ai_two_hand         ; player 1's is out: player 2's keeps the camera and `active`, nobody steers it
-    jsr p1_leads           ; alone, pad 1 steers whoever has the camera: it must be player 1's character
+    jsr p1_leads           ; alone, pad 1 steers the leader: it must be player 1's character
     bne ai_two_used         ; refused (used up): a scene holds a character, and pad 1 would steer player 2's
 ai_two_hand:
     inc.w Two.p2_ai
@@ -3975,7 +4069,11 @@ ai_one_hand:
     jsr stop_charging
     bra ai_acted
 ai_one_back:
-    jsr p1_leads           ; the camera back to player 1's (when both went to the AI it stayed on player 2's)
+if !CAMERA
+    lda.w Two.p2
+    bne ai_one_taken        ; player 2 plays: whoever took the camera leads (field_lead)
+endif
+    jsr p1_leads           ; the lead back to player 1's (when both went to the AI it stayed on player 2's)
     beq ai_one_taken
     ldx.w Two.p2
     beq ai_acted            ; refused (used up, alone): a scene holds a character, and pad 1 would steer player 2's

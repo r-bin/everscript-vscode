@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { OWN, OWN_TEXT, PRESETS, partySize, presetOf, readSetup, ringsFor, ruleSetOf, setMemberForm, settledRuleSet, vanillaSetup, VANILLA_DOG, withBoyOneBody, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
+const { OWN, OWN_TEXT, PRESETS, partySize, presetOf, readSetup, ringsFor, ruleSetOf, setMemberForm, settledRuleSet, vanillaSetup, VANILLA_DOG, withBoyOneBody, withButton, withRuleSet } = require('../../dist/games/evermore/party-tab/model/setup');
 const { apart, APART_TEXT, baseline, cardOf, changedIn, GROUPS, groupsOf, isSwitch, resetGroup, ruleSetLine, SETTINGS, toggleApart, withPreset, withRole, withSetting } = require('../../dist/games/evermore/party-tab/model/settings');
 const { assess } = require('../../dist/games/evermore/party-tab/model/assess');
 const { handlePartyMessage, handlesPartyMessage } = require('../../dist/games/evermore/party-tab');
@@ -23,7 +23,7 @@ test('vanilla needs nothing; an empty storage reads as two players under the Def
     assert.strictEqual(s.ruleSet, 'default');
     assert.strictEqual(presetOf(s), 'coop');
     assert.strictEqual(s.members[0].buttons.select, 'ai');
-    assert.strictEqual(s.members[1].buttons.start, 'none', 'Start does nothing: Select comes in');
+    assert.deepStrictEqual(s.members.map((m: { buttons: { start: string } }) => m.buttons.start), ['camera', 'camera'], 'Start takes the camera');
     assert.strictEqual(s.rules.partner, 'handOver');
     const old = readSetup({ members: [{ role: 'boy', buttons: { select: 'camera' } }, { role: 'dog', buttons: { start: 'join', select: 'ai' } }], walkOn: true });
     assert.deepStrictEqual([old.members[0].buttons.select, old.members[1].buttons.start, 'walkOn' in old], ['ai', 'none', false], 'an old saved setup: Select toggles with the AI, no join button, no walking on');
@@ -190,10 +190,11 @@ type Choice = { value: string; label: string; effect(s: object): string };
 type Setting = { id: string; group: string; label: string; choices: Choice[]; get(s: object): string };
 const stored = (s: object) => JSON.parse(JSON.stringify(s));
 
-test('Default is Vanilla plus the camera between both; the one picked is the one shown, also after storage', () => {
+test('Default is Vanilla plus the camera between both and Start to take it; the one picked is the one shown, also after storage', () => {
     const [v, d] = ['vanilla', 'default'].map((set) => withRuleSet(preset('coop'), set));
     assert.deepStrictEqual([v.camera, d.camera], ['boy', 'both']);
-    assert.deepStrictEqual({ ...d, camera: v.camera, ruleSet: v.ruleSet, basedOn: v.basedOn }, v, 'and nothing else');
+    assert.deepStrictEqual({ ...d, members: v.members, camera: v.camera, ruleSet: v.ruleSet, basedOn: v.basedOn }, v, 'and nothing else');
+    assert.deepStrictEqual(withButton(d, 'start', 'none').members, v.members);
     for (const s of [v, d]) {
         assert.strictEqual(settledRuleSet(s), s.ruleSet);
         assert.strictEqual(readSetup(stored(s)).ruleSet, s.ruleSet);
@@ -230,13 +231,21 @@ test('Default keeps who you play and resets the rules; Vanilla always gives Boy 
 });
 
 test('a setup stored under the Default without the camera is the new Default; what was chosen by hand stays', () => {
-    const old = (change: object) => readSetup({ ...stored(withRuleSet(preset('coop'), 'default')), version: 3, camera: 'boy', ...change });
+    const old = (change: object) => readSetup({ ...stored(withButton(withRuleSet(preset('coop'), 'default'), 'start', 'none')), version: 3, camera: 'boy', ...change });
     assert.deepStrictEqual([old({}).camera, old({}).ruleSet], ['both', 'default']);
     assert.deepStrictEqual([old({ ruleSet: 'custom', leash: true }).camera, old({ ruleSet: 'custom', leash: true }).ruleSet], ['both', 'custom'], 'one with changes keeps those');
     assert.strictEqual(old({ camera: 'auto', ruleSet: 'custom' }).camera, 'auto');
     assert.strictEqual(old({ customPicked: true }).camera, 'boy', 'Custom picked by hand');
     assert.deepStrictEqual([old({ basedOn: 'vanilla', ruleSet: 'vanilla' }).camera, old({ basedOn: 'vanilla', ruleSet: 'vanilla' }).ruleSet], ['boy', 'vanilla']);
-    assert.strictEqual(old({ version: 4 }).camera, 'boy', 'saved by this version: chosen');
+    assert.strictEqual(old({ version: 4 }).camera, 'boy', 'saved with that camera to choose: chosen');
+    // Start takes the camera since version 5.
+    const quiet = (change: object) => readSetup({ ...stored(withButton(withRuleSet(preset('coop'), 'default'), 'start', 'none')), version: 4, ...change });
+    const starts = (s: { members: { buttons: { start: string } }[] }) => s.members.map((m) => m.buttons.start);
+    assert.deepStrictEqual([starts(quiet({})), quiet({}).ruleSet], [['camera', 'camera'], 'default']);
+    assert.deepStrictEqual(starts(quiet({ customPicked: true })), ['none', 'none'], 'Custom picked by hand');
+    assert.deepStrictEqual(starts(quiet({ camera: 'auto' })), ['none', 'none'], 'Who had it would mean nothing with it');
+    assert.deepStrictEqual(starts(quiet({ basedOn: 'vanilla' })), ['none', 'none']);
+    assert.deepStrictEqual(starts(quiet({ version: 5 })), ['none', 'none'], 'saved by this version: chosen');
     assert.strictEqual(readSetup({ camera: 'toString' }).camera, 'boy');
 });
 

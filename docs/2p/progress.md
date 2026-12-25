@@ -205,7 +205,8 @@ completeness, then looks, then optional work and research.
     (`stillScripts`, data only). All 140 bodies stood still, walked or were named (`cannotWalk`) in one run (2026-12-22). The preset's
     four bodies in each of Acts 1 to 4: stand, walk, strike, hurt, no HP, healed, AI and back; and a door (`party/creatures`).
 23. [x] **The camera between both characters**, on in the *Default* rule set, which now differs from *Vanilla* (`party/camera`, `party-setup`).
-    Nothing else is on in Default (owner, [plan.md](plan.md), package H). Rooms with their own window: `play-camera`.
+    Rooms with their own window: `play-camera`.
+24. [x] **Start takes the camera** (owner, 2026-12-25), on in Default: [two-player-mode.md](two-player-mode.md#start-takes-the-camera) (`party/camera-start`).
 22. [x] **The Party tab's toggles are hard to understand** (owner, 2026-12-22): cards for what to play, groups in play order, the current
     effect under each setting, *Everything separate* for two boys, readable in both themes, nothing cut off (`party-tab.test.mts`).
 

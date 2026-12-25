@@ -11,7 +11,7 @@ import { onePad } from '../../../tools/2p/one-pad.mts';
 
 const require = createRequire(import.meta.url);
 const { busU16 } = require('../../../dist/platform');
-const { PRESETS, vanillaSetup, withRuleSet, withSelect } = require('../../../dist/games/evermore/party-tab/model/setup');
+const { PRESETS, vanillaSetup, withButton, withRuleSet } = require('../../../dist/games/evermore/party-tab/model/setup');
 const { walkStep } = require('../../../dist/games/evermore/party-tab/model/boy-body');
 const { SECOND_RAM, TWO_PLAYERS_RAM } = require('../../../dist/games/evermore/party-tab/model/two-players');
 const { SnesBus } = require('../../../dist/platform/snes/snes-bus');
@@ -19,7 +19,7 @@ const { Cpu65816 } = require('../../../dist/platform/snes/cpu65816');
 const { buildPartyRom, MASK, STARTS } = require('../../../dist/games/evermore/party-tab/model/rom');
 const { cheatMenu } = require('../../../dist/games/evermore/play-start/host');
 const ASM = require('../../../dist/games/evermore/party-tab/host').partyAsm();
-export { busU16, SECOND_RAM, Cpu65816, cheatMenu, MASK, PRESETS, SnesBus, STARTS, TWO_PLAYERS_RAM, vanillaSetup, walkStep, withRuleSet, withSelect };
+export { busU16, SECOND_RAM, Cpu65816, cheatMenu, MASK, PRESETS, SnesBus, STARTS, TWO_PLAYERS_RAM, vanillaSetup, walkStep, withButton, withRuleSet };
 
 const path = require('../../../dist/games').romPath('evermore');
 if (!path) { console.log('Party play: no Evermore ROM — skipped'); process.exit(0); }
@@ -111,7 +111,7 @@ export function partner(rule: string, rings = 'role') {
 }
 /** Select takes the camera, and the partner steers the menu X opens; pad 2 hands the Dog to the AI with Start (its AI button then). */
 export function camera(s: { rules: object }) {
-    const out = withSelect(withRuleSet(s, 'custom'), 'camera');
+    const out = withButton(withRuleSet(s, 'custom'), 'select', 'camera');
     out.rules.partner = 'handOver'; out.members[1].buttons.start = 'ai';
     return out;
 }

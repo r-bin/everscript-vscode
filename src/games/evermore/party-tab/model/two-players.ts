@@ -182,7 +182,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
     },
     {
         title: 'Player 2 charges like the leader',
-        why: 'The weapon charge lets only the leader go past 100 %. Player 2 is never the leader while both play.',
+        why: 'The weapon charge lets only the leader go past 100 %. With two players the other one is played too.',
         hooks: [
             { words: { why: 'The test "is this the leader?" in the weapon charge.', when: 'Every frame, while a character charges its attack.',
                 before: 'Only the leader could charge past 100 % (the power levels of a held attack); the AI partner stopped there.', after: 'Every character a player moves charges like the leader; one the AI still steers stops at 100 %, as in the game.' },
@@ -233,7 +233,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: 'Only the leader set off areas: its flags (CHAR_HELD), its cell (CELL_TRIGGER), then the search for its box, to its `plb : rtl` at leader_step_on_cell_test+$16 ($8F:B08E).', after: "Alone, step_on loads what the hook replaced and returns carry clear: the game's own test runs on. While both play, each played character sets off the areas it walks into, with its own \"which area am I in\" word, and the script belongs to its player. One the AI plays sets off none; with both the AI's, the leader does, as in the game. Carry set then branches to the rtl, past the game's test." },
               sites: [[0x8fb06d, [0xac, 0x42, 0x0f, 0xb9, 0x10, 0x00], 'step_on', (c) => [...jsl(c), 0xb0, 0x1b], 'P2_STEP_ON']] },
             { words: { why: 'The script command that loads a room, before the room is reset.', when: 'A door, or any script that changes the room.',
-                before: 'The leader, who had opened the door, came out first and was "active" in the new room\'s script.', after: "The same: the one who opened it leads into the room; after player 2's door player 1's leads again once no script holds the two (with !CAMERA_BOY; without it, from player 1's next door on)." },
+                before: 'The leader, who had opened the door, came out first and was "active" in the new room\'s script.', after: "The same: the one who opened it leads into the room; after player 2's door player 1's (with a camera button, whoever took the camera) leads again once no script holds the two (with !CAMERA_BOY; without it, from player 1's next door on)." },
               sites: [[0x8cdb9c, jsl(0x908e90), 'room_leader', jsl, 'P2_STEP_ON']] },
             { words: { why: 'A script that waits until its area is left (the desert\'s wind) compares that word here.', when: 'Every turn of such a script.',
                 before: 'It waited until the leader left.', after: 'It waits until neither character is in the area.' },
@@ -257,14 +257,13 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
-        title: "The camera stays on player 1's character",
-        why: "The camera follows the leader, and the game's AI plays only the other character. When player 1 hands the own character "
-            + "to the AI while player 2 plays, player 2's takes the lead, so the camera would jump to it. With the camera on the Boy "
-            + '(CAMERA_BOY) it follows player 1\'s character instead, which the AI walks after the leader.',
+        title: "The camera stays on one player's character",
+        why: "The camera follows the leader, and the game's AI plays only the other character, so handing a character to the AI would "
+            + 'move the camera. This keeps it where it was: on player 1\'s character, or, with a camera button, on that of the player who took it last.',
         hooks: [
             { words: { why: "Where the field camera reads where the leader stands (the camera's second actor is untouched).", when: 'Every field frame that follows a character (no fixed scene camera).',
-                before: "The leader's place.", after: "Player 1's character's place while the AI has it and player 2 plays; otherwise the leader's.",
-                also: [['CAMERA_BETWEEN'], " With CAMERA_BETWEEN: while both play, player 1's place moved towards player 2's until both are in view."] },
+                before: "The leader's place.", after: "The place of the character that has the camera, also while the AI plays it; the leader's when a scene chose that one or left the first out.",
+                also: [['CAMERA_BETWEEN'], " With CAMERA_BETWEEN: while both play, that place moved towards the other one's until both are in view."] },
               sites: [[0x909eb5, [0xbd, 0x1a, 0x00, 0xbc, 0x1c, 0x00], 'camera_target', (c) => [...jsl(c), ...nops(2)], 'CAMERA_BOY']] },
         ],
     },
@@ -592,9 +591,9 @@ export const PART_ABOUT: Readonly<Record<Part, string>> = {
     RINGS: "the ring buttons open the menus RING_RULE names (0: the game's: each its own, the partner's)",
     LAYOUT: "a pad's own button layout (LAYOUT) (0: the game's buttons on both pads)",
     LEASH: 'a player who leaves the screen is walked back by the AI (0: walks on unseen)',
-    CAMERA: 'a button takes the camera to the own character (CAMERA_BUTTON) (0: the camera stays with player 1)',
-    CAMERA_BOY: "the camera stays on the Boy (player 1's), also while the AI walks him, and he leads again whenever both play (0: it follows the leader)",
-    CAMERA_BETWEEN: "while both play, the camera keeps both in view, player 1's first when they are too far apart (0: on player 1's alone; needs !CAMERA_BOY)",
+    CAMERA: 'a button gives the own character the camera until the other player takes it, also while the AI has it (CAMERA_BUTTON) (0: it stays with player 1; needs !CAMERA_BOY)',
+    CAMERA_BOY: "the camera stays on the Boy (player 1's), also while the AI walks him; who has the camera leads again whenever both play (0: it follows the leader)",
+    CAMERA_BETWEEN: "while both play, the camera keeps both in view, who has it first when they are too far apart (0: on that one alone; needs !CAMERA_BOY)",
     PARTNER: "the partner's ring button as PARTNER_RING says (0: who pressed it steers; needs !OWN_RINGS)",
     LOOT: 'who may loot as LOOT_RULE says (0: whoever plays the Boy, as in the game; needs !OWN_SCRIPTS)',
     LOOT_HANDOVER: "player 1's AI button on the frame after B at a container makes the other character the looter, as the game's Select does (0: who opened it loots; needs !OWN_SCRIPTS)",
@@ -635,21 +634,24 @@ const ALWAYS: readonly Told[] = [
     "Player 1 plays the Boy and player 2 the character in the Dog's place, each with the own pad, from the first field frame on. Nobody switches characters: the game's Select matcher runs only for a room's own Select script, and only before anyone joined (after that the players' Select runs that script, room_select).",
     "Each AI button (!AI_BUTTON_P1, !AI_BUTTON_P2) hands the own character to the AI, which follows the other as the game's partner does, and takes it back; both may be the AI's, then nobody plays. It never depends on what the other player does, and does nothing while a script holds the character or a scene left it out (where a room has a Select script, it runs that then). It counts once it is the only button down, as the game's Select. A charge begun by the other pad stops when a character changes hands.",
     "With player 1's character handed over, player 2's leads if it can; if it cannot (left out, or held by a scene), the AI walks player 1's as the leader on its own trail. !CAMERA_BOY says where the camera is meanwhile.",
+    [['CAMERA'], "The camera button (!CAMERA_BUTTON_P1, !CAMERA_BUTTON_P2) gives the own character the camera until the other player's, also while the AI plays it; player 1 has it first. Not while a script holds the character. While both play, that character leads too: the palette flashes and the old leader's charge ends, as with the game's Select. One that is out, or player 2's without HP, leaves the camera to the other one meanwhile."],
+    [['CAMERA_BETWEEN'], "While both play, the camera keeps both in view as far as the screen allows (!CAMERA_BETWEEN)."],
     "A check or talk waits while the partner's script holds the partner or a text is open (!ONE_AT_A_TIME): the game's scripts pass values through shared words.",
     "A ring menu answers only the pad that opened it (!OWN_RINGS), player 2's character charges past 100 % (!CHARGE), opens doors and sets off step-on areas (!P2_STEP_ON).",
     [['LOOT'], "LOOT_RULE says who may loot (!LOOT), with one pad too; who loots is shown bending down (!LOOTER_BENDS_DOWN), and who opened a container is its looter, unless an AI button comes in between (!LOOT_HANDOVER)."],
     [['SECOND_BOY_GAME_OVER'], "The second boy's death ends the game, as the first one's (!SECOND_BOY_GAME_OVER)."],
     "Scripts see one player's game (!OWN_SCRIPTS): `active` is who walked into the area or pressed B that started the script, else player 1's character; `inactive` is the other. The exceptions (loot, scenes, doors, the pyramid) are listed at script_active.",
-    "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera and sets off no step-on area. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and stands until player 2 takes it back. When player 1's comes back, it leads again.",
+    "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera and sets off no step-on area. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and stands until player 2 takes it back. When player 1's comes back, it leads again, unless player 2 took the camera.",
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */
 const LIMITS: readonly Told[] = [
     "Not played: a whole game in one go, the ends of the fights with Verminator, Mungola and Carltron, and the Windwalker's landing.",
-    "`camera_on_dog` answers by `active`, so without !CAMERA_BOY it may say \"not on the Dog\" while the camera is on the Dog.",
+    "`camera_on_dog` answers by `active`, not by the camera: it may say \"not on the Dog\" while the camera is on the Dog (without !CAMERA_BOY, or after player 2's camera button).",
     'The players are not saved: a new or a loaded game starts with both playing.',
     [OWN_ANY, "The second boy's things are saved beside the slot (SRAM $7800-$7FFF), written with it. Played: both save, power off, load, a game over, a new game after it, the vanilla game loading and saving the same battery RAM, a damaged block."],
     'One text, sign or ring menu at a time; a ring menu pauses both players, as in the game. While a text is open the AI buttons are not read.',
-    "While the camera stays on the Boy handed to the AI, player 2 (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the Boy (not seen).",
+    "While the camera stays on a character handed to the AI, the other player's (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the one with the camera (not seen).",
+    [['CAMERA'], "The camera button (!CAMERA) is read while it is held: not while a text is open or a script holds the character, but one still held after that counts, and while player 1 holds it player 2's waits. If it is an AI button too, both happen. Without !OWN_SCRIPTS a scene's choice of who leads does not move the camera. A scene that holds both characters keeps the camera on whoever had it, unless it puts the other one in control; what it shows elsewhere can run off the screen."],
     [['CAMERA_BETWEEN'], "Not played with !CAMERA_BETWEEN: rides, bosses, rooms whose scripts change the camera's window."],
     "After player 2 hands the own character to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (player_control, opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
@@ -678,8 +680,8 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['LEASH', setup.leash],
         ['LOOT_HANDOVER', setup.lootHandOver],
         ['CAMERA', t.CAMERA_BUTTON.some(Boolean)],
-        ['CAMERA_BOY', setup.camera !== 'auto' && !t.CAMERA_BUTTON.some(Boolean)],
-        ['CAMERA_BETWEEN', setup.camera === 'both' && !t.CAMERA_BUTTON.some(Boolean)],
+        ['CAMERA_BOY', setup.camera !== 'auto' || t.CAMERA_BUTTON.some(Boolean)],
+        ['CAMERA_BETWEEN', setup.camera === 'both'],
         ['PARTNER', setup.rules.partner !== 'steer'],
         ['LOOT', loot],
         ['LOOTER_BENDS_DOWN', loot && looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms)],
@@ -713,7 +715,7 @@ const TABLE_WHY: Record<string, string> = {
     RING_RULE: 'By character: the ring request its own ring button makes, then its partner\'s (RING_BOY, RING_DOG, 0 none).',
     PARTNER_RING: 'By character, while both play: 0 nothing, 1 who pressed steers, 2 the partner steers.',
     LOOT_RULE: 'By character, the answer to the loot scripts\' "is it the Boy?": BOY, it may loot; DOG, it finds nothing.',
-    CAMERA_BUTTON: 'Per pad: the mask of the button that takes the camera to the own character (0: none).',
+    CAMERA_BUTTON: 'Per pad: the mask of the button that gives the own character the camera (0: none).',
     AI_BUTTON: 'Per pad: the mask of the button that hands the own character to the AI and takes it back.',
 };
 
@@ -759,7 +761,7 @@ const CHOSEN: Record<string, (words: readonly number[]) => { name: string; value
         return labels.map((who, k) => ({ name: `LOOT_RULE_${keys[k]}`, value: LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`,
             why: `${who}: may it loot? BOY: yes; DOG: no, it finds nothing`, who }));
     },
-    CAMERA_BUTTON: (words) => words.map((w, k) => ({ name: `CAMERA_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that takes the camera to the own character (0: none)`, who: `player ${k + 1}` })),
+    CAMERA_BUTTON: (words) => words.map((w, k) => ({ name: `CAMERA_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that gives the own character the camera (0: none)`, who: `player ${k + 1}` })),
     AI_BUTTON: (words) => words.map((w, k) => ({ name: `AI_BUTTON_P${k + 1}`, value: padText(w), why: `Player ${k + 1}: the button that hands the own character to the AI and takes it back`, who: `player ${k + 1}` })),
 };
 const CHARACTER_KEYS = ['P1_BOY', 'P1_DOG', 'P2_BOY', 'P2_DOG'];

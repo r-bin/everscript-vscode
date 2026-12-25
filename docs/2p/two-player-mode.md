@@ -39,10 +39,10 @@ the three reasons above ([Hooks](#hooks)).
 | Both | Power-on, a new or a loaded game | Player 1 plays the Boy and player 2 the Dog, from the first field frame on (the setup may swap them: `FIRST_IS_DOG`) |
 | Player 2 | Select (both rule sets) | Hands the Dog to the AI and takes it back: a press toggles, so the AI's own leash takes over as in the game |
 | Player 1 | Select (both rule sets) | Hands the Boy to the AI and takes him back, at any time, whatever player 2 does, when Select is the only button down (the game's matcher rule, below); the camera goes to player 2 meanwhile if player 2 plays. Neither Select looks at the other player (v0.579.0). Nor at the other character (owner, 2026-12-21, v0.591.0): Select toggles the own character whenever it is controllable (not left out, no script holding it), as the AI leash needs it most of the time; when player 2's cannot take the lead (left out, as on the Blimp start's shore, or held by a scene) the Boy goes to the AI keeping the lead and the game's AI walks him, as when both are the AI's. Only player 1's Select takes him back: a scene that leaves the Dog out no longer hands him back to player 1 (before v0.591.0 it did). Under the AI he sets off no step-on area and stops charging at 100 %, leading or not Player 1 only ever takes back the Boy, never the Dog: with player 2 out, pad 1 steers whoever has the camera, so both hand-overs bring the camera to player 1's character first (`p1_leads`) and a scene holding it refuses them (v0.580.1: player 1's Select, player 2's, player 1's again used to give player 1 the Dog) |
-| Either | Start | Nothing on the field, as in the game; the build menu's *Start button: Alchemy selection* opens the alchemists' selection for the presser (play-start README, "Start button") |
+| Either | Start | *Default*: takes the camera ([Start takes the camera](#start-takes-the-camera)). *Vanilla*: nothing on the field, as in the game; the build menu's *Start button: Alchemy selection* opens the alchemists' selection for the presser (play-start README, "Start button") |
 | Either | The other buttons | As in the game, for the own character |
 
-The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (player 1 the Boy, player 2 the Dog from the start; Select toggles the own character and the AI (only with no other button down, as the game's), nobody switches characters, Start does nothing, X opens the partner's menu and the partner steers it, since v0.579.0: "Partner steers"), **Default** is how we recommend to play: Vanilla's rules plus comfort, today the camera between both; it resets the rules and keeps who plays (roles, bodies, colours, what two boys have apart), so any party can be Default, and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. While the AI has player 2's character the game plays as with one player, except that Select switches nobody (decided 2026-12-17, v0.578.0: "no changing allowed").
+The tab's rule set is a one-click reset preset + status indicator (no option is ever locked): **Vanilla** resets to minimal two-player code (player 1 the Boy, player 2 the Dog from the start; Select toggles the own character and the AI (only with no other button down, as the game's), nobody switches characters, Start does nothing, X opens the partner's menu and the partner steers it, since v0.579.0: "Partner steers"), **Default** is how we recommend to play: Vanilla's rules plus comfort, today the camera between both and Start to take it; it resets the rules and keeps who plays (roles, bodies, colours, what two boys have apart), so any party can be Default, and **Custom** is any setup of your own: an edit under Vanilla or Default lands there (and an edit that undoes it goes back), and picked by hand it stays until Vanilla or Default is picked, changing nothing. While the AI has player 2's character the game plays as with one player, except that Select switches nobody (decided 2026-12-17, v0.578.0: "no changing allowed").
 
 ### Only the code a setup uses
 
@@ -76,8 +76,8 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `RINGS` | The ring rules differ from the game's, or `PARTNER` | `RING_RULE`: requests go to the ring it names (without it the game's own requests stand) |
 | `LAYOUT` | A pad's buttons differ from the game's | `LAYOUT`, `LAYOUT_CHANGED`; the translation around the control code |
 | `LEASH` | Off the screen: walk back | The on-screen test |
-| `CAMERA` | A button takes the camera | `CAMERA_BUTTON` |
-| `CAMERA_BOY` | *Camera follows*: Player 1 or Both of you, and no button takes the camera | Player 1's character leads again whenever both play; the hook `$90:9EB5` |
+| `CAMERA` | A button takes the camera (*Start takes the camera*, on in Default; needs `CAMERA_BOY`) | `CAMERA_BUTTON`, `Two.camera_two`; `camera_buttons`, `camera_owner` |
+| `CAMERA_BOY` | *Camera follows*: Player 1 or Both of you, or a button takes the camera | Player 1's character leads again whenever both play; the hook `$90:9EB5` |
 | `CAMERA_BETWEEN` | *Camera follows*: Both of you (needs `CAMERA_BOY`) | `camera_both` in that hook |
 | `AI` | A button hands the own character to the AI | `AI_BUTTON`, `AI1` |
 | `PARTNER` | The partner's ring button is not *You steer* | `PARTNER_RING`; the hooks `$8E:AE59`, `$8E:AE79` |
@@ -131,7 +131,7 @@ steers* hands over. A room's enter script is nobody's: both pads answer.
 
 ### The camera
 
-The game's camera follows the leader (`LEADER`), and the game's AI plays only the other character: when player 1 hands the Boy to the AI while player 2 plays, the Dog has to lead, forced. With *Camera: Boy* the camera stays on the Boy all the same (v0.581.0, owner: "it should stay with the boy"): one hook where the field camera reads its character's place (`camera_target`) gives it player 1's character while the AI has it and player 2 plays; enemies and doors still go by the leader. The hook replaces only the read of the leader's place (`$90:9EB5`, `lda +$1A,x : ldy +$1C,x`). Room entry centres on the leader (`$90:94C0` is not hooked): measured through Act 2's door with the Boy handed over, both arrive on one spot and the view does not pan. Player 2 may walk off the screen until the AI catches up. The *Camera* setting (v0.580.0, `camera` in the setup, part `CAMERA_BOY`) says what happens otherwise: `boy` (the default, the game's) puts the camera back on player 1's character on any field frame where both play (after a load or a scene that left the Dog leading; a scene holding a character refuses the swap); `auto` leaves it where a scene, a load or a hand-over put it. A button that takes the camera (`CAMERA`) turns `boy` off, as it would be undone at once. Checked in `party/control` (Dog forced to lead, Boy again within 10 frames).
+The game's camera follows the leader (`LEADER`), and the game's AI plays only the other character: when player 1 hands the Boy to the AI while player 2 plays, the Dog has to lead, forced. With *Camera: Boy* the camera stays on the Boy all the same (v0.581.0, owner: "it should stay with the boy"): one hook where the field camera reads its character's place (`camera_target`) gives it player 1's character while the AI has it and player 2 plays; enemies and doors still go by the leader. The hook replaces only the read of the leader's place (`$90:9EB5`, `lda +$1A,x : ldy +$1C,x`). Room entry centres on the leader (`$90:94C0` is not hooked): measured through Act 2's door with the Boy handed over, both arrive on one spot and the view does not pan. Player 2 may walk off the screen until the AI catches up. The *Camera* setting (v0.580.0, `camera` in the setup, part `CAMERA_BOY`) says what happens otherwise: `boy` (the default, the game's) puts the camera back on player 1's character on any field frame where both play (after a load or a scene that left the Dog leading; a scene holding a character refuses the swap); `auto` leaves it where a scene, a load or a hand-over put it. With a button that takes the camera (`CAMERA`) `auto` is as `boy`. Checked in `party/control` (Dog forced to lead, Boy again within 10 frames).
 
 **Between both** (*Camera follows: Both of you*, `camera: 'both'`, part `CAMERA_BETWEEN`, on in Default). The same hook, no new one and no
 memory. The game's own filter (`camera_deadzone_window_filter`) moves the camera just enough to keep one place inside the room's
@@ -152,6 +152,26 @@ not fit; player 1's gives half of it, so both are equally far out and the camera
 Checked in `party/camera` (Boy and Dog, two boys: middle, far apart four ways, hand-overs, a room's corner, a door frame by frame as under *Player 1*,
 the raptors' scene, never faster than vanilla's Select) and once in MesenCE (apart, far, handed over: the same screen places). Held, left
 out and dead were set by hand. Not played: rides, bosses, rooms whose scripts change the window.
+
+#### Start takes the camera
+
+Owner, 2026-12-25 (v0.613.0), on in Default, off in Vanilla (*Start takes the camera*, the `camera` action on Start; any button may have it). Player 1 has
+the camera first, again after each new or loaded game. Start gives it to the presser's character, and it stays there until the other player's Start.
+
+- **Select changes nothing about it**: the camera stays on that character also while the AI plays it, or both, and its player can take it then too.
+  Before, the camera left the Boy when both were the AI's.
+- **No control, no camera**: a press while a script holds the character does nothing. While a text is open the button is not read.
+- **The other player talks**: the camera comes at once; the lead follows when the talk lets go (`camera_target`).
+- **Out, so the other one has it meanwhile**: a character a scene left out (`PARTY_UNAVAILABLE`), and player 2's without HP. It comes back by itself.
+- With *Both of you* the camera still stays between the two; who took it is the one who stays in view when they are too far apart.
+- Who took it leads while both play (`leads_again`): the game's palette flash shows the change, the old leader's charge ends as with the game's Select, enemies prefer that character, a room opens on it. Scripts' *active* is
+  untouched (`field_lead` ends a door's `Two.scene_lead`). A scene that puts somebody in control has its way until it lets go of both, also when the AI plays one.
+- A scene that holds both keeps the camera on whoever has it; what it shows elsewhere can run off the screen, as when the Dog leads in vanilla.
+- The press is not used up (`camera_buttons`): the title screen runs the same field tick, and a used-up Start stopped it from opening its menu (`party/own-save`).
+- The build menu's *Alchemy selection* on Start wins: that ROM's Start does not take the camera (`withoutAction`, `rom.ts`).
+
+Checked in `party/camera-start` (Boy and Dog with both camera modes, two boys: every hand-over without the view moving for a frame, held, left out, no HP, a door,
+the raptors' scene). Left out, held and no HP were set by hand. Not played: rides, bosses, the pyramid with player 2 on the camera.
 
 **A character a scene left out never has the camera** (v0.582.0, owner: "camera can never be with an inactive player"). Ivor's Dog maze and the pyramid set `PARTY_UNAVAILABLE` (`$2261`: bit 0 the Dog, bit 1 the Boy, the bits the HUD drops a box on). Every leader change goes through `make_leader`, which now refuses an away character, so *Camera: Boy*, the AI buttons and the camera button cannot pick one; `camera_target` falls back to the leader when player 1's is away; and on each field frame `leader_present` hands the camera to the other character when the leader is away (unless a scene holds one). An AI button whose own character is away does nothing (in the pyramid it brings that character's floor), and an away character sets off no step-on box where it was left. All of this is off while nobody joined (one pad: the game's own rules). With only the Dog in, player 2 plays it and pad 1 has nothing to steer; with player 2's Dog handed to the AI, pad 1 steers it, as with one player. With only the Boy in, a Boy handed to the AI comes back to player 1 the moment he leads (`party_tick`). Checked in `party/control` by setting the bits by hand; the real scenes (the Ivor kitchen hole, the pyramid's split rooms) are not played yet.
 
@@ -193,7 +213,7 @@ Two exceptions keep the game's own scenes and rules whole. A character a scene p
 loot scripts (`$92:A44C`–`A4E0`: sniff spots, gourds, chests) ask who opened them, so the game's own "is it the Boy?" decides
 who may loot: player 2's Dog sniffs and cannot open a gourd, as the Dog in vanilla. With only the Dog in and player 2 handing it to
 the AI, nobody plays: it keeps the camera and stands, pad 1 steers nothing, and player 2's AI button takes it back. Custom setups
-can still give a button the camera (`CAMERA`, e.g. Start): the camera goes to that player's character, never to one left out.
+can put the camera on another button (`CAMERA`).
 
 ### Doors and step-on areas
 
@@ -242,7 +262,7 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
   nobody can run side by side, which the game never does.
 - **One text or sign at a time.** While one player reads, the other walks and fights, but B at a sign waits.
 - **One ring menu at a time.** It pauses the game. Only the pad that opened it answers.
-- **Off screen** a player keeps control and walks on unseen, up to the room's walls; Select brings the camera over. With the tab's
+- **Off screen** a player keeps control and walks on unseen, up to the room's walls; Start brings the camera over (Default). With the tab's
   *Off the screen: Walk back* (`leash`, off by default) the game's companion AI walks the character back into view instead.
 - **The second boy** is the Boy's look in the Dog's record: the Dog's stats, strength and sniffing. Since v0.584.0 (`SECOND_BOY_WEAPON`) he holds
   the Boy's weapon: each field frame the animations of the weapon in hand (`boy_load_weapon`: stand to knockback, `+$32`-`+$40`,

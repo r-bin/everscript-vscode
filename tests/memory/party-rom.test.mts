@@ -270,7 +270,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const ids = [...text.matchAll(/^!(\w+) = 1 +; /gm)].map((m) => m[1]);
     vanillaExport(apply, rom);
     // A switch off takes off what needs it (the asserts in two-players.asm), and the rest still assembles.
-    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON', 'LOOT', 'LOOT_HANDOVER', 'LOOTER_BENDS_DOWN'], OWN_RINGS: ['PARTNER'], LOOT: ['LOOTER_BENDS_DOWN'], CAMERA_BOY: ['CAMERA_BETWEEN'] };
+    const needs: Record<string, string[]> = { OWN_SCRIPTS: ['P2_STEP_ON', 'LOOT', 'LOOT_HANDOVER', 'LOOTER_BENDS_DOWN'], OWN_RINGS: ['PARTNER'], LOOT: ['LOOTER_BENDS_DOWN'], CAMERA_BOY: ['CAMERA', 'CAMERA_BETWEEN'] };
     for (const id of ids) apply((t) => [id, ...(needs[id] ?? [])].reduce((u, k) => u.replace(`!${k} = 1 `, `!${k} = 0 `), t));
     assert.throws(() => apply((t) => t.replace('!OWN_SCRIPTS = 1 ', '!OWN_SCRIPTS = 0 ')), /P2_STEP_ON needs OWN_SCRIPTS/, 'a switch that another needs says so');
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));

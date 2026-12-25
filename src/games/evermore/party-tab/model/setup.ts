@@ -40,11 +40,11 @@ export const VANILLA_RULES: Readonly<PartyRules> = { loot: 'role', rings: 'role'
 /**
  * Rule sets act as one-click presets and reflect whether the current setup matches them; every setting stays editable at all
  * times. Vanilla is the game for two: it always gives Boy and Dog. Default is the way we recommend to play: Vanilla's rules plus
- * comfort (the camera between both); it says nothing about who plays, so any party can be Default (`withRuleSet`).
+ * comfort (the camera between both, and Start to take it); it says nothing about who plays, so any party can be Default (`withRuleSet`).
  */
 export const RULE_SETS = {
     vanilla: { name: 'Vanilla', line: "The game's own rules, with the Boy and the Dog." },
-    default: { name: 'Default', line: 'How we recommend to play: the game, with a camera that stays between you.' },
+    default: { name: 'Default', line: 'How we recommend to play: the game, with a camera that stays between you. Start gives it to you.' },
     custom: { name: 'Custom', line: 'Your own setup.' },
 } as const;
 export type RuleSet = keyof typeof RULE_SETS;
@@ -61,7 +61,9 @@ export const DOG_COLOR_COUNT = 15;
 const SELECT_IS_AI = 3;
 /** Older ones have the Default without its camera, the same as Vanilla: readSetup gives a setup based on it the new one's. */
 const DEFAULT_HAS_CAMERA = 4;
-export const SETUP_VERSION = DEFAULT_HAS_CAMERA;
+/** Older ones have the Default without Start on the camera: the same. */
+const DEFAULT_HAS_START = 5;
+export const SETUP_VERSION = DEFAULT_HAS_START;
 export interface PartySetup {
     /** SETUP_VERSION when saved. */
     version: number;
@@ -172,7 +174,7 @@ export function withBoyOneBody(s: PartySetup, on: boolean, act: number): PartySe
     return out;
 }
 
-/** Both pads as in vanilla (Configuration 1). Start does nothing on the field; player 2 plays the Dog from the start and Select hands it to the AI and back (`SELECT`);
+/** Both pads as in vanilla (Configuration 1). Start does nothing on the field (`START`: with Default it takes the camera); player 2 plays the Dog from the start and Select hands it to the AI and back (`SELECT`);
  *  any other button for it is only ever a choice of the user's (an `ai` action on pad 2). */
 export function buttonsFor(_pad: number): Record<Button, Action> {
     return {
@@ -183,6 +185,10 @@ export function buttonsFor(_pad: number): Record<Button, Action> {
 /** What Select does in both rule sets: hands the own character to the AI and back, so the AI's leash takes over a
  *  character as in the game. Nobody switches characters. */
 const SELECT: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'ai', default: 'ai' };
+/** What Start does: in the game nothing; Default gives the own character the camera with it. */
+const START: Record<Exclude<RuleSet, 'custom'>, Action> = { vanilla: 'none', default: 'camera' };
+/** Player `pad`'s buttons under a rule set. */
+const padUnder = (set: Exclude<RuleSet, 'custom'>, pad: number): Record<Button, Action> => ({ ...buttonsFor(pad), select: SELECT[set], start: START[set] });
 
 const member = (role: Role, pad: number, forms = formsFor(role)): Member => ({ role, forms, buttons: buttonsFor(pad), rings: ringsFor(role) });
 const emptyDogColors = (): (number[] | null)[] => ACTS.map(() => null);
@@ -226,8 +232,8 @@ const resetForSet = (set: Exclude<RuleSet, 'custom'>, players: number): PartySet
     customPicked: false,
     players,
     members: [
-        { role: 'boy', forms: formsFor('boy'), buttons: { ...buttonsFor(0), select: SELECT[set] }, rings: ringsFor('boy') },
-        { role: 'dog', forms: formsFor('dog'), buttons: { ...buttonsFor(1), select: SELECT[set] }, rings: ringsFor('dog') },
+        { role: 'boy', forms: formsFor('boy'), buttons: padUnder(set, 0), rings: ringsFor('boy') },
+        { role: 'dog', forms: formsFor('dog'), buttons: padUnder(set, 1), rings: ringsFor('dog') },
     ],
     rules: { ...VANILLA_RULES },
     leash: false,
@@ -298,11 +304,18 @@ export function withRuleSet(s: PartySetup, set: RuleSet): PartySetup {
     return { ...reset, members, boyColors, dogColors, boyOneBody, own, killMoney, secondDown };
 }
 
-/** `s` with Select doing `action` on both pads. */
-export function withSelect(s: PartySetup, action: Action): PartySetup {
+/** `s` with `button` doing `action` on both pads. */
+export function withButton(s: PartySetup, button: Button, action: Action): PartySetup {
     const out = copy(s);
-    out.members.forEach((m) => { m.buttons.select = action; });
+    out.members.forEach((m) => { m.buttons[button] = action; });
     out.ruleSet = settledRuleSet(out);
+    return out;
+}
+
+/** `s` with `button` doing nothing on the pads where it does `action`. */
+export function withoutAction(s: PartySetup, button: Button, action: Action): PartySetup {
+    const out = copy(s);
+    for (const m of out.members) if (m.buttons[button] === action) m.buttons[button] = 'none';
     return out;
 }
 
@@ -323,8 +336,8 @@ const CREATURES: FormId[] = ['dog:10', 'char:89', 'char:98', 'char:62', 'char:85
 /** Who is in the party and what they wear. */
 export const PRESETS = [
     { id: 'coop', name: 'Boy and Dog', tip: 'The pair of the game: player 1 is the Boy, player 2 the Dog.', sets: RULE_SET_IDS, make: () => party('default') },
-    { id: 'creatures', name: 'Creature Dog', tip: 'The Boy, and a creature in place of the Dog: another one in each act from Act 1 on.', sets: RULE_SET_IDS, make: () => party('default', { ...member('dog', 1, [...CREATURES]), buttons: { ...buttonsFor(1), select: SELECT.default } }) },
-    { id: 'boys', name: 'Two boys', tip: "A second boy in the Dog's place. What the two share is set below, under Two boys.", sets: RULE_SET_IDS, make: () => ownAll(party('default', { ...member('boy', 1), buttons: { ...buttonsFor(1), select: SELECT.default } })) },
+    { id: 'creatures', name: 'Creature Dog', tip: 'The Boy, and a creature in place of the Dog: another one in each act from Act 1 on.', sets: RULE_SET_IDS, make: () => party('default', { ...member('dog', 1, [...CREATURES]), buttons: padUnder('default', 1) }) },
+    { id: 'boys', name: 'Two boys', tip: "A second boy in the Dog's place. What the two share is set below, under Two boys.", sets: RULE_SET_IDS, make: () => ownAll(party('default', { ...member('boy', 1), buttons: padUnder('default', 1) })) },
 ] as const;
 
 /** The preset a setup's party equals (roles, bodies, ring menus), or null once any of it was changed. */
@@ -401,6 +414,8 @@ export function readSetup(raw: unknown): PartySetup {
         secondDown: r.secondDown === 'dog' ? 'dog' : 'gameOver',
         members: [readMember(base.members[0], 0), readMember(base.members[1], 1)],
     };
+    if (version < DEFAULT_HAS_START && basedOn === 'default' && !out.customPicked && camera !== 'auto' && out.members.every((m) => m.buttons.start === 'none'))
+        for (const m of out.members) m.buttons.start = START.default;
     out.ruleSet = settledRuleSet(out);
     return out;
 }

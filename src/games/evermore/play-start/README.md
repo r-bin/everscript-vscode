@@ -68,7 +68,7 @@ Every extra is off until picked (no cheat by default); the button keeps the last
 ## Start button
 A group of its own in the popup (an extra with a `group`, `core/webview/ui/export-button.ts`). In the game Start does
 nothing in the field.
-- **Alchemy selection** (asked for 2026-12-21): Start in the field opens the alchemists' formula selection (script
+- **Alchemy selection** (asked for 2026-12-21): (it wins over the Party tab's *Start takes the camera*) Start in the field opens the alchemists' formula selection (script
   opcode $63, `select_alchemy()`, the screen an alchemist's talk opens) for the character whose player pressed it.
   `start_alchemy.asm` at $FF:FC00 hooks the entry of both characters' control code (`player_human_control_boy` $8F:CD88,
   `_dog` $8F:CECC), which the game runs only for a character a player steers, with that player's pad in `PAD_UNUSED`

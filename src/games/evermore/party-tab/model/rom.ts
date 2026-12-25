@@ -7,7 +7,7 @@ import { busU16, fixHiromChecksum, hiromFileOffset as fileOf } from '../../../..
 import { featureOrder, inFeature, notePiece } from '../../../../platform/snes/patch-journal';
 import { colorRows } from '../../../../platform/snes/asar-pieces';
 import type { PatchPiece } from '../../../../platform/snes/asar-patch';
-import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_COLOR_COUNT, DOG_FORMS, partySize, RULES, VANILLA_DOG } from './setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, buttonsFor, CRASHING_BODIES, DOG_COLOR_COUNT, DOG_FORMS, partySize, withoutAction, RULES, VANILLA_DOG } from './setup';
 import type { Action, Button, FormId, PartnerButton, PartySetup, Ring } from './setup';
 import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
@@ -262,7 +262,9 @@ function bodySource(rom: Uint8Array, id: FormId): BodySource {
  * nothing is handed out. Throws on any ROM but the US one.
  * `asm` holds the texts of boy-body.asm and two-players.asm, needed for another body and for a second player.
  */
-export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number | null, asm: PartyAsm, play: PartyPlay | null = null): { rom: Uint8Array; report: PartyReport } {
+export function buildPartyRom(base: Uint8Array, asked: PartySetup, act: number | null, asm: PartyAsm, play: PartyPlay | null = null): { rom: Uint8Array; report: PartyReport } {
+    // The build menu's Start button (alchemy selection) was asked for by hand: Start then does not take the camera.
+    const setup = play?.pick.startAlchemy ? withoutAction(asked, 'start', 'camera') : asked;
     // Our own copy: the host passes its cached ROM, a Node Buffer, whose slice() is a view, so an entry read
     // with slice() and then changed would change the cached ROM, and every later build with it (v0.587.0).
     const vanilla = Uint8Array.from(base);
@@ -454,7 +456,7 @@ export function buildPartyRom(base: Uint8Array, setup: PartySetup, act: number |
     // With two pads the game's code keeps its own, and the mode translates each pad before it.
     // While the AI has player 2's character the game's words are pad 1's; the matcher (Select) then only starts a room's
     // own Select script, never the switch (two-players.asm field_pads).
-    const pad = setup.members[0].buttons, own = masksOf(pad), alone = own.camera === NO_CHORD ? (own.ai ? masksOf({ ...pad, [BUTTONS.find((b) => pad[b] === 'ai')!]: 'camera' }).camera : MASK.select) : own.camera;
+    const pad = setup.members[0].buttons, own = masksOf(pad), ai = BUTTONS.find((b) => pad[b] === 'ai'), alone = MASK[ai ?? 'select'];
     const m = setup.players > 1 ? { ...masksOf(buttonsFor(0)), sniff: own.sniff, camera: alone } : own;
     const pad1 = (what: string) => `Player 1's buttons: ${what} (a pad mask, $4218 order)`;
     inFeature(FEATURES.buttons, () => {

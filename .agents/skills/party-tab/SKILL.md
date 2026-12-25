@@ -21,7 +21,7 @@ One player and two players feel and look the same; two boys are two independent 
 
 A choice of the setup is one fact told four times. Change them together:
 
-1. `model/setup.ts`: the field, its vanilla default, reading it in `readSetup` (a stored setup may be older or broken), and updating `resetForSet` and `signature` (`Vanilla` resets to minimal 2P, Boy and Dog, camera on player 1; `Default` is Vanilla's rules plus comfort (camera between both) and keeps who plays: its exact difference is a test; a default that changes needs a `version` step in `readSetup`; `Custom` derives whenever any setting differs, or is picked by hand and stays: `customPicked`, `settledRuleSet` — no setting is ever locked).
+1. `model/setup.ts`: the field, its vanilla default, reading it in `readSetup` (a stored setup may be older or broken), and updating `resetForSet` and `signature` (`Vanilla` resets to minimal 2P, Boy and Dog, camera on player 1; `Default` is Vanilla's rules plus comfort (camera between both, Start takes it) and keeps who plays: its exact difference is a test; a default that changes needs a `version` step in `readSetup`; `Custom` derives whenever any setting differs, or is picked by hand and stays: `customPicked`, `settledRuleSet` — no setting is ever locked).
 2. `model/rom.ts`, `model/boy-body.ts` or `model/two-players.ts`: what it writes. Check the bytes you replace; a changed ROM is refused.
    Tell it for the Asar export (`asar-export` skill): a hook in its group with why/when/before/after, data by its fields.
 3. `model/assess.ts`: the note, with `play: true` only when step 2 builds it.
