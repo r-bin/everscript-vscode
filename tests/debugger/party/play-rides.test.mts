@@ -1,5 +1,5 @@
-// Emulator, Party tab: the rides of act 2, set off by either player: Crustacia's lift, the skeleton boat (one amulet), the Windwalker, which
-// only the player who boarded steers.
+// Emulator, Party tab: the rides of act 2, set off by either player: Crustacia's lift; the skeleton boat (one amulet), whose boatman sends the
+// Dog's place away as he does the Dog in the game ($96:E168) and takes the Boy; the Windwalker, which only the player who boarded steers.
 import assert from 'node:assert';
 import { BOY, DOG, DOWN, LEFT, MASK, picture, place, poke, pokeByte, run, spot, word, y } from './harness.mts';
 import { bothWalk, calm, enter, free, own, press, setFlag, TOGETHER, walk } from './play-bench.mts';
@@ -18,7 +18,12 @@ for (const party of TOGETHER) for (const player of [1, 2]) {
     place(me, 60, 612); place(other, 120, 612); run(20); walk(player, LEFT); run(400);
     place(me, 640, 440); place(other, 700, 440); run(60); walk(player, LEFT, 80);
     let i = 0;
-    for (; i < 150 && !(i > 25 && free()); i++) { calm(2); press(player, MASK.b, 40); }
+    if (player === 2) {
+        for (; i < 6 || (i < 40 && !free()); i++) { calm(2); press(2, MASK.b, 40); }
+        assert.ok(free() && word(AMULETS) === 9, `${who}: the boatman takes nothing from the Dog's place, and both are free again`);
+        place(DOG, 760, 440); place(BOY, 700, 440); run(60); place(BOY, 640, 440); walk(1, LEFT, 80);
+    }
+    for (i = 0; i < 150 && !(i > 25 && free()); i++) { calm(2); press(1, MASK.b, 40); }
     assert.ok(free() && word(AMULETS) === 8, `${who}: one amulet for the boat (${word(AMULETS)} left)`);
     picture(`boat-${party}-${player}`);
     bothWalk(`${who}, after the boat`);

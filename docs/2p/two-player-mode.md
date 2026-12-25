@@ -157,12 +157,12 @@ out and dead were set by hand. Not played: rides, bosses, rooms whose scripts ch
 
 ### Who is active
 
-Vanilla, as if the game had been made for two (owner, v0.583.0). Who plays a character, or hands it to the AI, never changes
+Vanilla, as if the game had been made for two (owner, v0.583.0). For scripts nobody set off by walking or by B (enter scripts, scenes), who plays a character, or hands it to the AI, never changes
 which one is *active* or has the camera:
 
 | Who is in | *active* and the camera | *inactive* |
 |---|---|---|
-| The Boy and the Dog | The Boy (player 1's character) | The Dog, whoever started the script |
+| The Boy and the Dog | The Boy (player 1's character) | The Dog |
 | Only the Boy | The Boy | |
 | Only the Dog (a scene left the Boy out, `BOY_UNAVAILABLE`) | The Dog | |
 | Nobody plays (both handed to the AI) | As above: a script always needs an *active* | |
@@ -173,6 +173,18 @@ so the Boy's and the Dog's talks differ. The game's glitch stays: B, then Select
 (player 1's: `Field.ai1`; player 2's leaves `Two.p2` 0) and the script, asking after, means the other character, as `loot_actor` does for loot. A scene's
 opcode `$98` drops the stamp. A script that a stamped one calls or starts gets its stamp (`slot_new`; once player 2 handed the character over, `Two.ctx` 0, also its player): most talks hold the player
 by a script of its own ($92:A040), which used to mean the Boy, so player 2's Dog walked off while its text was open. Alone (nobody joined) the game's own rule holds: the leader. The loot scripts keep their own rule below.
+
+**Walked in** (owner, v0.612.3: script owner = *active*): a step-on box's script means the character that walked in, player 1's Boy or player 2's
+Dog, as in vanilla, where only the leader can walk in. Before, it was always the Boy, so the Dog could not leap the broken bridge
+in `$07` (`$96:BB10`), and in a Metroplex duct (`$48`, `$9A:EB98`) he opened the doors above him (`party/play-dog-ways`). The slot is marked `WALKED_IN`; scripts it calls get the mark too. What follows from it:
+
+- **Boy-only areas ignore player 2**, as they ignore the Dog in vanilla: scenes in `$29`, `$2D`, `$54` and the ship's `$30` wait for player 1.
+- **The skeleton boat's man (`$1B`, `$96:E168`)** has his lines for the Dog when player 2 walks up, also a second boy, and takes no amulet: player 1 books
+  the ride, both sail (`party/play-rides`).
+- **The desert's sand (`$1B`)** has one script for both. If player 2 steps in first, the Boy takes damage but never sinks (330 s; 201 s when he is
+  first), until both have left and he steps in first.
+- **A second boy counts as the Dog there**, also in Boy-only areas; so he leaps the bridge, with the Dog's leap. His talks still count as a Boy's.
+- The camera stays where it was: a scene player 2 sets off can run off screen.
 
 In a room with its own script on Select (the pyramid) a script means who started it, since the two go apart there.
 
@@ -186,7 +198,7 @@ can still give a button the camera (`CAMERA`, e.g. Start): the camera goes to th
 ### Doors and step-on areas
 
 Both players open doors and set off what they walk into, wherever the camera is; the script answers that player's pad, and
-its *active* is the Boy all the same ([Who is active](#who-is-active)). A character the AI plays sets off nothing
+its *active* is who walked in ([Who is active](#who-is-active)). A character the AI plays sets off nothing
 while the other is played. With both characters the AI's, the game's own test runs: the leader sets them off, as in the game.
 
 - Nobody is thrown back through a door: whoever does not have the camera and is put into an area by a script (more than 32 px in

@@ -97,7 +97,7 @@ assert.strictEqual(word(P2), DOG, "player 2's Select hands nothing over");
 away(0);
 console.log('  ✓ two players: the camera never stays with a character a scene left out');
 
-// Everscript's `active`: player 1's character while both are in, whoever started the script; player 2's only when a scene
+// Everscript's `active`: player 1's character while both are in and nobody walked or talked the script into being (play-dog-ways, talk); player 2's when a scene
 // left player 1's out, or while a scene put it in control (opcode $98). `seen` runs the three operand
 // hooks on the interpreter: active, inactive, and whether `camera_on_dog` holds.
 const SCENE_LEAD = 0x7e0000 + TWO_PLAYERS_RAM.sceneLead;

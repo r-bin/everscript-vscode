@@ -194,7 +194,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         why: 'A text, a chest or a scene runs for many frames. The buttons it waits for must be those of the player who '
             + 'started it, even while the other player walks on, so the pads are switched around each script\'s turn. '
             + 'Scripts also say "the active character", which in the game is always the leader. With two players it is '
-            + 'player 1\'s character, with the exceptions listed at script_active: loot, talks, doors, the pyramid '
+            + 'player 1\'s character, with the exceptions listed at script_active: who walked into an area or pressed B, loot, doors, the pyramid '
             + 'and scenes that choose somebody.',
         hooks: [
             { words: { why: 'The scheduler, just before and just after one script\'s turn.', when: 'Every frame, for every running script.',
@@ -208,7 +208,7 @@ const HOOK_GROUPS: readonly HookGroup[] = [
                 before: 'The leader changed: the camera moved and the palette flashed.', after: 'The camera moves there; the character it asked for is "active" while it leads (5 at script_active); the rest of the scene answers to both pads.' },
               sites: [[0x8ce5a5, [0xcd, 0x42, 0x0f, 0xf0, 0x04, ...jsl(0x8cf1a7)], 'script_control', (c) => [...jsl(c), ...nops(5)], 'OWN_SCRIPTS']] },
             { words: { why: 'The script values "active", "inactive" and "is the camera on the Dog".', when: 'A script reads one of them.',
-                before: 'Each answered by the leader.', after: 'With two players: player 1\'s character, or player 2\'s when a scene left player 1\'s out; the character a scene put in control while it leads; inside the loot scripts, who opened them; in a talk, who pressed B; where a room has a script on Select (the pyramid), who started the script. Alone, the leader.' },
+                before: 'Each answered by the leader.', after: 'With two players: who walked into the area or pressed B that started the script; else player 1\'s character, or player 2\'s when a scene left player 1\'s out; the character a scene put in control while it leads; inside the loot scripts, who opened them; where a room has a script on Select (the pyramid), who started the script. Alone, the leader.' },
               sites: [[0x8cef34, [0xad, 0x42, 0x0f, 0x85, 0x02], 'operand_active', (c) => [...jsl(c), 0xea], 'OWN_SCRIPTS'],
                   [0x8cef3e, [0xad, 0x42, 0x0f, 0xf0, 0x06, 0x49, 0x89, 0x4e, 0x49, 0x37, 0x4f, 0x85, 0x02], 'operand_inactive', (c) => [...jsl(c), 0x80, 0x07, ...nops(7)], 'OWN_SCRIPTS'],
                   [0x8cef5e, [0xad, 0x42, 0x0f, 0xcd, 0x40, 0x0f], 'operand_on_dog', (c) => [...jsl(c), ...nops(2)], 'OWN_SCRIPTS']] },
@@ -639,7 +639,7 @@ const ALWAYS: readonly Told[] = [
     "A ring menu answers only the pad that opened it (!OWN_RINGS), player 2's character charges past 100 % (!CHARGE), opens doors and sets off step-on areas (!P2_STEP_ON).",
     [['LOOT'], "LOOT_RULE says who may loot (!LOOT), with one pad too; who loots is shown bending down (!LOOTER_BENDS_DOWN), and who opened a container is its looter, unless an AI button comes in between (!LOOT_HANDOVER)."],
     [['SECOND_BOY_GAME_OVER'], "The second boy's death ends the game, as the first one's (!SECOND_BOY_GAME_OVER)."],
-    "Scripts see one player's game (!OWN_SCRIPTS): `active` is player 1's character and `inactive` player 2's, whoever started the script; the exceptions (loot, talks, scenes, doors, the pyramid) are listed at script_active.",
+    "Scripts see one player's game (!OWN_SCRIPTS): `active` is who walked into the area or pressed B that started the script, else player 1's character; `inactive` is the other. The exceptions (loot, scenes, doors, the pyramid) are listed at script_active.",
     "A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the camera and sets off no step-on area. With only player 2's character in, pad 1 steers nothing; handed to the AI then, it keeps the camera and stands until player 2 takes it back. When player 1's comes back, it leads again.",
 ];
 /** What the mode leaves open (docs/2p/two-player-mode.md, "What player 2 does not have" and "Not checked"). */

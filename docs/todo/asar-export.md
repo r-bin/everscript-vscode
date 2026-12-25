@@ -202,3 +202,10 @@ assert, no fault found in play with two pads. Values 8/10 each at the end (Vanil
   `joypad_acknowledge_or_clear_buttons`), and speak of the tool (`soe://`, "the tabs").
 - Two boys: headings inside "the second boy" (1,000 lines), an empty `else`, `eor #BOY : eor #DOG` twice, `first_level_kept` without the Bazooka
   guard `level_charge` has (no way there found), `slot_sum` and `away` as game-layer macros.
+
+## Open from the v0.612.3 review (2026-12-25; 13/14, values 9/10, the rest was comments and is fixed)
+
+- After B at a person, handing player 1's character to the AI makes `active` the other one, also with `!LOOT_HANDOVER = 0`: say so at the setting.
+- Each character has its own latch, so a box can start once per player: name it under Limits.
+- Setting lines of 167-221 columns: move the "(0: ...)" half to a second line. `if !OWN_SCRIPTS` inside `!P2_STEP_ON` (`step_both`) is always true.
+- Include texts name things this export does not define (`SECOND_BOY_RAM` and others in `evermore.asm`, `JOY1L` in `snes.asm`).

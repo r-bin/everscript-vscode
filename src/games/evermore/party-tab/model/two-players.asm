@@ -10,7 +10,7 @@
 ;; a switch at the top of the patch, so a reader can turn it off. Core switches, in every two-player build:
 ;;   CHARGE        a character a player moves charges past 100 %, as the leader does
 ;;   OWN_RINGS     a ring menu answers only the pad that opened it
-;;   OWN_SCRIPTS   a script answers the pad of the player who started it; its "active" is player 1's character (script_active)
+;;   OWN_SCRIPTS   a script answers the pad of the player who started it; its "active" is listed at script_active
 ;;   ONE_AT_A_TIME  a check or talk waits while the partner's own script holds the partner
 ;;   P2_STEP_ON    player 2's character opens doors and sets off step-on areas (needs OWN_SCRIPTS)
 ;; Parts, only in setups that ask for them:
@@ -55,7 +55,7 @@
 ;; that one. A character a scene left out (PARTY_UNAVAILABLE: Ivor's Dog maze, the pyramid's split floors) never has the
 ;; camera, sets off no step-on box, and its player's AI button does nothing (in the pyramid it brings that character's floor). Pad 1 steers nothing while only the Dog is in;
 ;; handed to the AI then, the Dog keeps the camera and stands (nobody plays) until player 2 takes it back. Scripts' `active`
-;; (script_active): player 1's while both are in; player 2's when a scene left player 1's out; the one a scene put in control
+;; (script_active): who walked in, for a step-on box; else player 1's while both are in; player 2's when a scene left player 1's out; the one a scene put in control
 ;; (opcode $98) while it leads; inside the loot scripts, who opened them; where a room has a script on Select, who started it. With player 1's handed to the AI it is still player 1's,
 ;; and `camera_on_dog` answers by `active`, not by where the camera is. A script that calls another
 ;; hands its starter on (slot_new).
@@ -191,7 +191,7 @@ if !OWN_WEAPON
 ;   !OWN_WEAPON            WEAPON while the weapon skill screen is open; AMMO_SELECTED by the first boy's choice, as the game
 endif
 ; Limits: pads_in runs every NMI (a push, test, pull when player 2 is out); pads_out also polls JOYSER0/JOY2L and updates
-; Two.held2/unused2 every NMI for hot-plugging pad 2. SLOT_CTX spans 1.5 KB for 20 slots of two words (player, B's character);
+; Two.held2/unused2 every NMI for hot-plugging pad 2. SLOT_CTX spans 1.5 KB for 20 slots of two words (player; who pressed B, or WALKED_IN);
 ; a 20-slot overflow writes past OUR_SLOT_RAM_END ($B62C) too. A ring menu or full-screen redraw open while player 2
 ; takes or hands over the Dog settles at the next room enter (Two.ctx reset). A press shorter than a lag frame can go unseen.
 
@@ -234,7 +234,7 @@ struct Two OUR_RAM
 if !OWN_SCRIPTS
     .scene_lead: skip 2     ; the character a scene put in control (player_control, opcode $98), a door opener (room_leader), or room_script's leader
                             ; (`active` while it leads, script_active)
-    .talker: skip 2         ; who just pressed B at a person, sign or pot, until the script that starts takes it (slot_new)
+    .talker: skip 2         ; who just pressed B at a person, sign or pot, or WALKED_IN, until the script that starts takes it (slot_new)
 endif
 if !P2_STEP_ON
     .latch: skip 4          ; STEP_BOX of the Boy and of the Dog, while both play
@@ -270,7 +270,8 @@ assert Two.end <= OUR_RAM_END, "Two runs past OUR_RAM_END"
 ; Who started each script and who pressed B for it: two words per slot, at the slot's own offset from OUR_SLOT_RAM, so the scheduler's slot address
 ; indexes it with no arithmetic; of the 1.5 KB that spans, only the 20 pairs at slot offsets are used.
 SLOT_CTX = OUR_SLOT_RAM-SCRIPT_SLOTS
-SLOT_PRESSER = 2            ; second word: which character pressed B (0 for any other script)
+SLOT_PRESSER = 2            ; second word: which character pressed B, WALKED_IN for a step-on box, 0 for any other script
+WALKED_IN = 1               ; no character's address: its player walked into a box (step_into)
 assert SLOT_CTX+SCRIPT_RUN_LIST <= OUR_SLOT_RAM_END, "SLOT_CTX runs past OUR_SLOT_RAM_END"
 if !OWN_THINGS
 ; Two boys: the second boy's own copies of what the game keeps once. second_rows pairs each with its place in the game. They
@@ -1038,10 +1039,10 @@ slot_new:
     sta.w SLOT_CTX,x
 if !OWN_SCRIPTS
     beq slot_new_nobody
-    lda.w Two.talker      ; B started it: its `active` is who pressed B, whatever Select does meanwhile (script_active)
+    lda.w Two.talker      ; B or a step-on box started it: its `active` is who pressed B or walked in (script_active)
     bne slot_new_stamped
     lda.w SCRIPT_BUSY
-    beq slot_new_stamped    ; the field starts it (a step-on box): no presser
+    beq slot_new_stamped    ; the field starts it, neither by B nor by a box: no mark
     ldy.b SCRIPT_SLOT       ; a script calls or starts it (a talk's "hold `active`" is a script of its own): the same presser
     lda.w SLOT_CTX+SLOT_PRESSER,y
 slot_new_stamped:
@@ -1182,8 +1183,8 @@ if !OWN_SCRIPTS
     ldx.b SCRIPT_SLOT
     lda.l WRAM+SLOT_CTX+SLOT_PRESSER,x ; note_talker's mark
     plx
-    cmp.w #0
-    bne loot_opener_done
+    cmp.w #WALKED_IN+1      ; 0 or WALKED_IN: nobody pressed B
+    bcs loot_opener_done
 endif
     jmp actor
 if !OWN_SCRIPTS
@@ -1214,7 +1215,7 @@ endif
 if !OWN_SCRIPTS
 ; Who is `active` to a script (`inactive` is the other); first match wins:
 ;   1. loot script: opener (loot_actor); 2. player 2 not played: leader;
-;   3. B talk/sign/pot: presser (handed over before first ask: the other);
+;   3. B talk/sign/pot: presser (handed over before first ask: the other); a step-on box: who walked in;
 ;   4. room Select script (pyramid): starter;
 ;   5. scene control ($98) or door opener (room_leader) while leading;
 ;   6. player 2 if player 1 is out (PARTY_UNAVAILABLE); 7. player 1.
@@ -1228,10 +1229,14 @@ script_active_rule:
     beq script_active_leader
     phx
     ldx.b SCRIPT_SLOT
-    lda.l WRAM+SLOT_CTX+SLOT_PRESSER,x ; 3: who pressed B, 0 for any other script
+    lda.l WRAM+SLOT_CTX+SLOT_PRESSER,x ; 3: who pressed B, WALKED_IN, or 0 for any other script
     plx
     cmp.w #0
     beq script_active_unstamped
+    cmp.w #WALKED_IN
+    bne script_active_talk
+    jmp actor               ; the slot's player acts during its turn: the character that walked in
+script_active_talk:
 if !FIRST_IS_DOG
     cmp.w #DOG
 else
@@ -3499,12 +3504,15 @@ step_whose:
     bcs step_place      ; not now: asked again next frame
     lda.w Two.latch,x
     sta.w STEP_BOX
+    lda.w #WALKED_IN        ; as in the game, where only the leader can walk in: `active` is this character (script_active)
+    sta.w Two.talker
     phx
     phy
     sty.b ENTITY
     jsl step_on_trigger_search
     ply
     plx
+    stz.w Two.talker        ; also when no script took it
 step_latch:
     lda.w Two.box
     sta.w Two.latch,x

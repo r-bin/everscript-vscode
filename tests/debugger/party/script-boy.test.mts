@@ -98,7 +98,7 @@ console.log('  ✓ scripts that name the Boy after asking for him: the boy who a
         run(1, DOWN);
         for (let k = 0; k < 20; k++) if (word(slots + 0x4f * k)) mark = word(slots + 0x4f * k + 2);
     }
-    assert.strictEqual(mark, 0, "the exit's script has nobody's B");
+    assert.strictEqual(mark, 1, "the exit's script is marked as walked into (WALKED_IN), not as anybody's B");
 }
 console.log("  ✓ a step starts nobody's talk");
 
