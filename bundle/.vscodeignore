@@ -191,6 +191,7 @@ dist/games/evermore/emulator/room-map.js
 dist/games/evermore/emulator/room-meta.js
 dist/games/evermore/emulator/script-debug-view.js
 dist/games/evermore/emulator/script-trace.js
+dist/games/evermore/emulator/second-pad.js
 dist/games/evermore/emulator/sound-source-view.js
 dist/games/evermore/emulator/stack-view.js
 dist/games/evermore/emulator/trace-formatter.js
