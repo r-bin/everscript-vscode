@@ -140,7 +140,7 @@ export function describePads(pads: ReadonlyArray<PadLike>): string {
     return 'Input: Keyboard & ' + names.join(', ');
 }
 
-// ---- the second controller (off unless switched on, or the host says the ROM reads two)
+// ---- the second controller (always there; `twoPlayers`: the ROM is played by two, says the host or the menu row)
 
 /** Player 2 on the keyboard: the right hand's letters. A key player 1 is bound to stays player 1's. */
 export const PLAYER_TWO_KEYS: Readonly<Record<string, string>> = {
@@ -154,10 +154,11 @@ export function playerTwoBit(key: string, masks: BitMasks): number {
 }
 
 /**
- * Who plays on which pad. One player: every pad together. Two: a single pad is player 2's (player 1 has the
- * keyboard); with more, the first one the browser lists is player 1's.
+ * Who plays on which pad. The first pad is player 1's, the others player 2's. A single one is player 1's, or player 2's in a
+ * two-player ROM (player 1 has the keyboard). Else the order is that of first use (`used`: pad indices), and a pad nobody touched
+ * does not count: Windows often lists an idle virtual pad first, which must not make the real one player 2's.
  */
-export function splitPads<P>(pads: readonly P[], two: boolean): { one: P[]; two: P[] } {
-    if (!two) return { one: [...pads], two: [] };
-    return pads.length < 2 ? { one: [], two: [...pads] } : { one: [pads[0]], two: pads.slice(1) };
+export function splitPads<P extends { readonly index: number }>(pads: readonly P[], twoPlayers: boolean, used: readonly number[]): { one: P[]; two: P[] } {
+    const order = twoPlayers ? [...pads] : used.flatMap((i) => pads.filter((p) => p.index === i));
+    return twoPlayers && order.length < 2 ? { one: [], two: order } : { one: order.slice(0, 1), two: order.slice(1) };
 }

@@ -107,7 +107,7 @@
       if (!c) return;
       c.style.display = tasOverlayOn && romLoaded ? 'block' : 'none';
       if (!tasOverlayOn || !romLoaded) return;
-      const two = tasPadTwo !== 0 || (typeof secondPadOn !== 'undefined' && secondPadOn);
+      const two = tasPadTwo !== 0 || (typeof twoPlayers !== 'undefined' && (twoPlayers || padTwoSeen));
       if (c.width !== (two ? 476 : 236)) { c.width = two ? 476 : 236; c.style.width = c.width / 2 + 'px'; }
       const ctx = c.getContext('2d');
       ctx.clearRect(0, 0, c.width, c.height);

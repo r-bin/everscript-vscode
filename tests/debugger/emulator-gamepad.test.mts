@@ -113,9 +113,13 @@ test('the banner names the pads or says how to wake one', () => {
 });
 
 test('the second controller: whose pad is whose, and its keys', () => {
-    assert.deepStrictEqual(pad.splitPads(['a', 'b'], false), { one: ['a', 'b'], two: [] });
-    assert.deepStrictEqual(pad.splitPads(['a'], true), { one: [], two: ['a'] }, 'player 1 has the keyboard');
-    assert.deepStrictEqual(pad.splitPads(['a', 'b', 'c'], true), { one: ['a'], two: ['b', 'c'] });
+    const [a, b, c] = [0, 1, 2].map((index) => ({ index }));
+    assert.deepStrictEqual(pad.splitPads([a, b], false, []), { one: [], two: [] }, 'nobody touched one');
+    assert.deepStrictEqual(pad.splitPads([a, b], false, [1]), { one: [b], two: [] }, 'an idle pad listed first is not player 1');
+    assert.deepStrictEqual(pad.splitPads([a, b], false, [1, 0]), { one: [b], two: [a] }, 'in the order of first use');
+    assert.deepStrictEqual(pad.splitPads([b], false, [0, 1]), { one: [b], two: [] }, 'one unplugged');
+    assert.deepStrictEqual(pad.splitPads([a], true, []), { one: [], two: [a] }, 'two players: player 1 has the keyboard');
+    assert.deepStrictEqual(pad.splitPads([a, b, c], true, [2]), { one: [a], two: [b, c] });
     assert.deepStrictEqual(['i', 'N', 'p', 'v'].map((k) => pad.playerTwoBit(k, MASKS)), [MASKS.Up, MASKS.B, MASKS.Start, 0]);
 });
 

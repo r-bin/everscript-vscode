@@ -154,7 +154,7 @@
     function openEmulatorMenu() {
       if (isMenuOpen) return;
       isMenuOpen = true;
-      keyInput = 0;
+      keyInput = 0; keyInputTwo = 0;
       if (typeof persistSramIfNeeded === 'function') persistSramIfNeeded();
       if (typeof gameMenuOpened === 'function') gameMenuOpened();
       const menuEl = document.getElementById('emulator-menu');
@@ -188,7 +188,7 @@
       isMenuOpen = false;
       isLensModeActive = false;
       if (typeof emuPanelsLayout === 'function') emuPanelsLayout();
-      keyInput = 0;
+      keyInput = 0; keyInputTwo = 0;
       if (typeof closeInspector === 'function') closeInspector();
       const menuEl = document.getElementById('emulator-menu');
       if (menuEl) {

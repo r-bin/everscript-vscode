@@ -53,13 +53,15 @@
   driver polls ENVX of a voice that already ended (the core keeps its stale envelope; real DSP reads 0).
   Evidence and addresses: `docs/disassembly/audio/spc-block-uploader.md` (Trap). A one-line `apu.c` fix
   (ENVX 0 when `SOUND_SILENT`) was checked in a scratch build: the stuck state loads the music and the
-  cutscene goes on. **Not applied: the owner decides core changes** (new core id: old snapshots do not
+  cutscene goes on. **Applied but not committed, see below: the owner decides core changes** (new core id: old snapshots do not
   load, old recordings may desync). Workaround: rewind and replay the moment differently.
   **Seen again 2026-12-25** (owner, room `$1D`, the colosseum's dialogue before the fight, two-player ROM): vanilla freezes on the same
   frame with the same save and buttons, MesenCE plays both music changes. Voice 0's sample ends at frame 3989, `$0E` sets its GAIN to `$9F` at
   3991, the driver's restart waits at `$1079` from 4006, the next music change (4631) hangs. A rebuild of the untouched source gives the
   shipped wasm byte for byte (Emscripten in Homebrew, `build.sh`), so the core id changes only by the fix. With the line, that run goes on,
   the stuck snapshot recovers, and the recording's checksums part at frame 1020 (103 of 119 differ).
+  **Now (2026-12-25, owner's word): the line is in the core's working copy (`apu.c`, wasm `06f2e7ac62662b9e`) and in the installed
+  v0.613.2, not committed.** Leave the changed submodule as it is: do not commit, reset or bump it without the owner.
 
 ### 1.1 Live Painting from Map Editor into Running Game
 - **Status: 🟡 planned, not started**

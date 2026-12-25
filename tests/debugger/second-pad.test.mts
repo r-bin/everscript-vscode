@@ -1,6 +1,6 @@
-// The second controller on the emulator page (core/emulator/gamepad.ts; webview/menu/03, page/03, tas/01, tas/02):
-// off by default, on by its EMULATION row or by itself for a ROM that carries the mark; then the right hand's
-// keys are pad 2, pad 1 keeps its own, and a change goes into the recording as a P line and is played back from one.
+// The second controller on the emulator page (core/emulator/gamepad.ts; webview/menu/03, page/03, tas/01, tas/02): always there, the
+// right hand's keys and the second gamepad are pad 2; a single gamepad is player 1's, or player 2's in a two-player ROM or by the
+// EMULATION row; a change goes into the recording as a P line and is played back from one.
 // Headless Chromium, the full page with a fake core. Run: node tests/debugger/second-pad.test.mts
 // SECOND_PAD_SHOT=<dir outside the repo> saves a picture of the menu row and the pad overlay.
 import assert from 'node:assert';
@@ -44,11 +44,32 @@ async function main(): Promise<void> {
         await page.locator('body').click({ position: { x: 5, y: 5 } });
         await js('closeEmulatorMenu()');
         await page.keyboard.down('n');
-        assert.deepStrictEqual(await frame(), { one: 0, two: 0 }, 'off by default');
+        assert.deepStrictEqual(await frame(), { one: 0, two: B }, 'on without switching anything');
         await page.keyboard.up('n');
 
+        // Gamepads: [index, buttons held]; button 0 of a standard pad is B.
+        const gamepads = (...list: [number, boolean][]) => js(`navigator.getGamepads = () => ${JSON.stringify(list.map(([index, held]) => ({
+            index, id: 'Pad ' + index, mapping: 'standard', connected: true, axes: [0, 0, 0, 0], buttons: [{ pressed: held, value: held ? 1 : 0 }] })))}`);
+        const played = () => js('(tasApplyInput(core, keyInput | gamepadJoypad()), tasSessionFrame++, { ...pads })');
+        await gamepads([0, false], [1, true]);
+        assert.deepStrictEqual(await played(), { one: B, two: 0 }, 'the pad in use is player 1, not the idle one listed first');
+        await gamepads([0, true], [1, false]);
+        assert.deepStrictEqual(await played(), { one: 0, two: B }, 'the next one used is player 2');
+        await gamepads([0, true]);
+        assert.deepStrictEqual(await played(), { one: B, two: 0 }, 'a single one is player 1');
+        await js('twoPlayersForRom(true)');   // what loadRom does for a host that says pads: 2 (a two-player ROM)
+        assert.deepStrictEqual(await played(), { one: 0, two: B }, 'two-player ROM: a single one is player 2');
+        await gamepads([0, true], [1, false]);
+        assert.deepStrictEqual(await played(), { one: B, two: 0 }, 'two-player ROM: the first one listed is player 1');
+        await js('twoPlayersForRom(false)');
+        assert.strictEqual(await js('twoPlayers'), false, 'a one-pad ROM opened next');
+        await js('(setTwoPlayers(true), twoPlayersForRom(false))');
+        assert.strictEqual(await js('twoPlayers'), true, 'set by hand: stays');
+        await js('setTwoPlayers(false)');
+        await gamepads();
+
         await js('(openEmulatorMenu(), renderMenuTab(5), menuActiveTab = 5, menuSelectedRow = 9, activateMenuRow())');
-        assert.strictEqual(await js("document.getElementById('menu-val-second-pad').textContent"), 'ON');
+        assert.strictEqual(await js("document.getElementById('menu-val-second-pad').textContent"), 'Player 2');
         if (SHOT) await page.screenshot({ path: join(SHOT, 'second-pad-menu.png') });
         await js('closeEmulatorMenu()');
         await js("tasRec = { frames: 0, unsent: 0, lines: [], live: true, cheats: false }");
@@ -61,15 +82,6 @@ async function main(): Promise<void> {
         const lines: string[] = await js('tasRec.lines');
         assert.deepStrictEqual(lines.filter((l) => l[0] === 'P'), ['P|8100', 'P|0000'], 'only the changes are recorded');
 
-        await js('setSecondPad(false)');
-        await js("tasSetPadTwo(core, 0)");
-        await js('secondPadForRom(true)');   // what loadRom does for a host that says pads: 2 (a two-player ROM)
-        await js('secondPadForRom(false)');
-        assert.strictEqual(await js('secondPadOn'), false, 'a one-pad ROM opened next: off again');
-        await js('(setSecondPad(true), secondPadForRom(false))');
-        assert.strictEqual(await js('secondPadOn'), true, 'switched on by hand: stays');
-        await js('(setSecondPad(false), secondPadForRom(true))');
-        assert.strictEqual(await js('secondPadOn'), true);
         await page.keyboard.down('p');
         assert.strictEqual((await frame()).two, START);
         await page.evaluate(() => window.dispatchEvent(new Event('blur')));

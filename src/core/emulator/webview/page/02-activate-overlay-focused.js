@@ -192,7 +192,7 @@
         currentSramMode = evt.data.sramMode || (evt.data.isolatedSram ? 'individual' : 'default');
         currentIsolatedSram = currentSramMode === 'individual';
         if (evt.data.preset) applyLaunchPreset(evt.data.preset);
-        if (typeof secondPadForRom === 'function') secondPadForRom(evt.data.pads === 2);
+        if (typeof twoPlayersForRom === 'function') twoPlayersForRom(evt.data.pads === 2);
         startWithRom(evt.data.dataUrl, evt.data.name, evt.data.sramData);
       }
     });

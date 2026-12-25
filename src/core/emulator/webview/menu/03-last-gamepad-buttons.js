@@ -13,24 +13,34 @@
     const PAD_ACTION_MASKS = { 'Rewind': 1, 'Speed': 2 };
 
     function currentPads() { return EmuPad.connectedPads(navigator); }
-    // The second controller: its pads (EmuPad.splitPads) and keys (EmuPad.PLAYER_TWO_KEYS) are player 2's.
-    // On when the host says the ROM reads two (`loadRom` pads: 2, a two-player build), and by the EMULATION row; not saved.
-    let secondPadOn = false;
-    let secondPadByRom = false;   // on because the ROM reads two: a one-pad ROM opened next switches it off again
+    // The second controller is always there: its pads (EmuPad.splitPads) and keys (EmuPad.PLAYER_TWO_KEYS) are player 2's.
+    // twoPlayers: a single gamepad is player 2's. On when the host says the ROM reads two (`loadRom` pads: 2), and by the
+    // EMULATION row; not saved.
+    let twoPlayers = false;
+    let twoPlayersByRom = false;   // on because of the ROM: a one-pad ROM opened next switches it off again
+    let padTwoSeen = false;        // player 2 pressed something: the input overlay shows the second pad
     let keyInputTwo = 0;
-    function setSecondPad(on) {
-      secondPadOn = !!on;
-      secondPadByRom = false;
-      keyInputTwo = 0;
+    const padsUsed = [];           // pad indices in the order of their first press
+    function setTwoPlayers(on) {
+      twoPlayers = !!on;
+      twoPlayersByRom = false;
       syncMenuValuesFromRuntime();
     }
-    function secondPadForRom(two) {
-      if (two) { if (!secondPadOn) { setSecondPad(true); secondPadByRom = true; } }
-      else if (secondPadByRom) setSecondPad(false);
+    function twoPlayersForRom(two) {
+      padTwoSeen = false;
+      if (two) { if (!twoPlayers) { setTwoPlayers(true); twoPlayersByRom = true; } }
+      else if (twoPlayersByRom) setTwoPlayers(false);
+    }
+    function playerPads() {
+      const pads = currentPads();
+      for (const p of pads) if (!padsUsed.includes(p.index) && padSnesBits([p])) padsUsed.push(p.index);
+      return EmuPad.splitPads(pads, twoPlayers, padsUsed);
     }
     function secondJoypad() {
-      if (!secondPadOn || isMenuOpen) return 0;
-      return keyInputTwo | padSnesBits(EmuPad.splitPads(currentPads(), true).two);
+      if (isMenuOpen) return 0;
+      const bits = keyInputTwo | padSnesBits(playerPads().two);
+      if (bits) padTwoSeen = true;
+      return bits;
     }
 
     function padSnesBits(pads) { return EmuPad.padBits(pads, userPadMap, SNES_BIT_MASKS, padHats); }
@@ -92,7 +102,7 @@
       }
 
       // When gameplay is active: Start opens the menu if enabled (doing the same as Esc). Player 2's is the game's.
-      const isStartHeld = !!(padSnesBits(EmuPad.splitPads(pads, secondPadOn).one) & SNES_BIT_MASKS.Start);
+      const isStartHeld = !!(padSnesBits(playerPads().one) & SNES_BIT_MASKS.Start);
       if (window.startKeySuppressedUntilRelease || (typeof window.ignoreStartUntil === 'number' && performance.now() < window.ignoreStartUntil)) {
         if (!isStartHeld && (typeof window.ignoreStartUntil !== 'number' || performance.now() >= window.ignoreStartUntil)) {
           window.startKeySuppressedUntilRelease = false;
@@ -114,7 +124,7 @@
     // Held while the menu was open: not sent to the game until released (the B that closes the menu).
     let padHeldInMenu = 0;
     function gamepadJoypad() {
-      const held = padSnesBits(EmuPad.splitPads(currentPads(), secondPadOn).one);
+      const held = padSnesBits(playerPads().one);
       if (typeof isMenuOpen !== 'undefined' && isMenuOpen) { padHeldInMenu = held; return 0; }
       padHeldInMenu &= held;
       let bits = held & ~padHeldInMenu;
@@ -164,7 +174,8 @@
 
       setPillState('menu-val-focus', keepFocusOnBreak);
       setPillState('menu-val-start-menu', typeof startOpensMenu !== 'undefined' && startOpensMenu);
-      setPillState('menu-val-second-pad', secondPadOn);
+      const onePadEl = document.getElementById('menu-val-second-pad');
+      if (onePadEl) onePadEl.textContent = twoPlayers ? 'Player 2' : 'Player 1';
       setPillState('menu-val-click-walk', typeof clickToWalk !== 'undefined' && clickToWalk);
       setPillState('menu-val-game-features', typeof gameFeaturesEnabled !== 'undefined' && gameFeaturesEnabled);
       const soundPill = document.getElementById('menu-val-sound');

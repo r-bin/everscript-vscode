@@ -68,7 +68,7 @@
             playMenuSound('click_toggle');
             break;
           case 9:
-            setSecondPad(delta > 0);
+            setTwoPlayers(delta > 0);
             playMenuSound('click_toggle');
             break;
         }
@@ -131,7 +131,7 @@
             playMenuSound('click_toggle');
             break;
           case 9:
-            setSecondPad(!secondPadOn);
+            setTwoPlayers(!twoPlayers);
             playMenuSound('click_toggle');
             break;
           case 6:

@@ -104,7 +104,7 @@
       if (e.repeat) return;
       const bit = (typeof dynamicKeyToBit !== 'undefined' && dynamicKeyToBit[e.key]) ? dynamicKeyToBit[e.key] : KEY_MAP[e.key];
       if (bit) { keyInput |= bit; e.preventDefault(); return; }
-      const bitTwo = secondPadOn && !e.metaKey && !e.ctrlKey ? EmuPad.playerTwoBit(e.key, SNES_BIT_MASKS) : 0;
+      const bitTwo = !e.metaKey && !e.ctrlKey ? EmuPad.playerTwoBit(e.key, SNES_BIT_MASKS) : 0;
       if (bitTwo) { keyInputTwo |= bitTwo; e.preventDefault(); return; }
       // The Rewind key (Backspace unless rebound; when no pad button is bound to it): tas/03-tas-rewind.js.
       if (e.key === ((typeof userKeyMap !== 'undefined' && userKeyMap.Rewind) || 'Backspace')) { tasRewind(); e.preventDefault(); }

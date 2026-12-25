@@ -50,8 +50,8 @@ Pad ownership (`Two.ctx`), hooks, switches and parts, per-boy data, memory limit
 
 ## Second controller in the built-in emulator
 
-`core/emulator/gamepad.ts` knows no game: Party Play passes `pads: 2` (`deliver` → `openEmulatorPanel` → `loadRom`), which switches it on; EMULATION > *Second
-controller* does it by hand. The ROM carries no marker (an export must hold only what the patch asked for). Two gamepads: the first is player 1's. One: it is player 2's, player 1 has the keyboard. None:
+Always on. `core/emulator/gamepad.ts` knows no game: that a single gamepad is player 2's comes from Party Play's `pads: 2`, from the ROM's pad
+hooks (`games/evermore/emulator/second-pad.ts`), or by hand from EMULATION > *A single gamepad is*. Two gamepads: the first is player 1's. One: it is player 2's, player 1 has the keyboard. None:
 player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`platform/tas/movie.ts`).
 
 ## Testing

@@ -28,7 +28,7 @@ interface TraceEntry {
 /** The game half of the host side (games/evermore/emulator/host.ts); the panel does not know which game it is. */
 interface GameHost {
     romData?(rom: Uint8Array | null | undefined): unknown;
-    /** How many controllers the ROM reads (2: the page switches the second one on). */
+    /** How many controllers the ROM reads (2: a single gamepad is player 2's). */
     padsOf?(rom: Uint8Array | null | undefined): number;
     webview?(): Record<string, string>;
     webviewFiles?(): string[];

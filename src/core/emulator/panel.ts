@@ -39,7 +39,7 @@ import type { EmuOptions } from './panel-state';
 import type { ApuFrame } from './apu-stream';
 
 /** A ROM handed to the panel to load. */
-interface RomToOpen { dataUrl: string; name: string; filePath?: string; path?: string; kind?: string; draft?: unknown; /** 2: the ROM reads a second controller; the page switches it on. */ pads?: number }
+interface RomToOpen { dataUrl: string; name: string; filePath?: string; path?: string; kind?: string; draft?: unknown; /** 2: two players: a single gamepad is player 2's. */ pads?: number }
 
 function configureEmulator(options?: Partial<EmuOptions> | null) {
   emu.options = Object.assign({}, emu.options, options || {});
