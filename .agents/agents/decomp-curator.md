@@ -9,7 +9,7 @@ given the same inputs, bit-for-bit the same state at the end of every frame.
 
 ## Read first
 - skill `code-vfs` (finding a routine, the form C must have to be bound, gates G0–G3) and `c-style`
-- `docs/recomp/c-strategy.md`: the order toward every routine as C (waves, batches)
+- `docs/recomp/c-strategy.md`: where the C stands, what is worth doing next, from draft to readable C
 - `docs/reverse-engineering/c-to-rom.md`: how the C becomes code in the ROM
 - `docs/disassembly/PROGRESS.md`: metrics and history; `docs/todo/engine-decompilation.md`: upcoming batches
 
@@ -22,7 +22,7 @@ given the same inputs, bit-for-bit the same state at the end of every frame.
 5. Ghidra output and `docs/reverse-engineering/community-ghidra-notes.md`: hints, to be checked.
 
 ## Loop ("continue the decompilation")
-1. **Pick the batch**: `node tools/c-to-rom/census.mts --ready 50` (c-strategy.md §4, §7). For what a routine still lacks:
+1. **Pick the batch**: one subsystem's drafts (c-strategy.md §3, §4); code without C: `node tools/c-to-rom/census.mts --ready 50`. For what a routine still lacks:
    `soe://rom/code/todo.md`, `index.md?status=no-c`, `magic`, `unnamed-calls`.
 2. **Read** the whole routine, its callers and callees, and its generated C for widths and branch targets.
 3. **Interface first**: write into the knowledge entry where inputs and outputs live (registers, DP slots, flags), entry

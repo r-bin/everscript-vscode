@@ -89,7 +89,7 @@ A routine's C counts by **gate**, never by "a file exists":
 | G3 | per-frame WRAM equal to vanilla on the 2:20 reference | `compare-image.mts`: drifts by design (§7a) |
 
 A file below G1 is a *description*. What runs as C in the recomp (G2 in practice: replays in sync with the row on) is
-counted there, not here; which routine to write next: `node tools/c-to-rom/census.mts` and `docs/recomp/c-strategy.md`.
+counted there, not here; which routine to improve next: `docs/recomp/c-strategy.md` §3.
 The sketches (a file, no `SOE_BIND`) have been wrong before: write the bound C from the asm, read the sketch for names.
 
 ## 5. Traps

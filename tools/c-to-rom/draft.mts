@@ -1,4 +1,4 @@
-// A first draft of a routine's register-exact C, from its asm (docs/recomp/c-strategy.md §5.1): SOE_BIND, the marks (SOE_AT,
+// A first draft of a routine's register-exact C, from its asm (docs/reverse-engineering/c-to-rom.md §10a): SOE_BIND, the marks (SOE_AT,
 // SOE_AT_LOOP, SOE_PUSH, SOE_LOAD), I/O through soe_io_*, bound callees by name, the flags someone reads, and structured
 // control flow (if, do/while, for, switch-free). Names come from what the project already knows: the routine's knowledge entry,
 // soe_ram.h, the ROM data entries. It invents none: an address nobody has named stays an address.

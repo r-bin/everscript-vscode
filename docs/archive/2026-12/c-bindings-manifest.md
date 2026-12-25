@@ -1,3 +1,5 @@
+> Archived 2026-12-25. Live version: docs/recomp/c-strategy.md. Reason: finished; every binding is bindable and bound.
+
 # C bindings to 100 %: every SOE_BIND bindable by the recomp
 
 Goal (owner, 2026-12-05): every binding in `reconstructed-c/` has no blocker in the bindings manifest
@@ -211,7 +213,7 @@ Seven knowledge entries said something else than the code does and are corrected
 
 1,144 bindings in the manifest, none with a blocker, all bound in the recomp: 1,128 generic rows and 16 bound by hand. With the pieces inside them
 that is every one of the 1,448 recorded routines (the first five instructions of `reset_handler` excepted). How, and what it costs in
-readability: [../recomp/c-strategy.md](../recomp/c-strategy.md) §2.
+readability: [../recomp/c-strategy.md](../../recomp/c-strategy.md) §2.
 
 - **Generated.** 707 files by `draft.mts`, and 121 bodies in 105 files that were written by hand before. None of them went through G1, walk-check or
   the ratings: the C of a draft follows the asm's stack, which the ROM image has not. The recomp's `bind-check.mts` is their proof.
