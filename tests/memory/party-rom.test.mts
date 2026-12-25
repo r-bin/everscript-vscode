@@ -12,6 +12,7 @@ const { readDogForms } = require('../../dist/games/evermore/sprites/dog-forms');
 const { busU16 } = require('../../dist/platform');
 const { ruleTables } = require('../../dist/games/evermore/party-tab/model/two-players');
 const { MASK } = require('../../dist/games/evermore/party-tab/model/rom');
+const { padsOf } = require('../../dist/games/evermore/emulator/second-pad');
 const ASM = require('../../dist/games/evermore/party-tab/host').partyAsm();
 // Two boys share everything here (the preset has it all apart); each test names what it wants apart.
 const preset = (id: string) => ({ ...PRESETS.find((p: { id: string }) => p.id === id).make(), own: [] });
@@ -23,6 +24,15 @@ const anims = (r: Uint8Array, form: number) => readDogForms(r)[form / 2 - 1].ani
 
 test('the vanilla setup is the vanilla ROM, checksum included', { skip }, () => {
     assert.ok(Buffer.from(buildPartyRom(rom, setup(), null).rom).equals(Buffer.from(rom)));
+});
+
+test('the emulator sees from the ROM that it reads two controllers', { skip }, () => {
+    assert.strictEqual(padsOf(rom), 1, 'vanilla');
+    for (const p of PRESETS) {
+        const s = p.make(), out: Uint8Array = buildPartyRom(rom, s, null, ASM).rom;
+        assert.strictEqual(padsOf(out), Math.min(2, s.players), p.id);
+        assert.strictEqual(padsOf(Buffer.concat([Buffer.alloc(512), out])), Math.min(2, s.players), `${p.id} with a copier header`);
+    }
 });
 
 test('a build leaves its base ROM alone, also a Node Buffer as the host caches it', { skip }, () => {

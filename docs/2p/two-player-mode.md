@@ -538,7 +538,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 | `$7E:AFC0–AFC5` | `SecondPage`: which stats page is open and what it moved (`SECOND_BOY_SCREENS`) |
 | `$7E:B800–B9FF` | `STATUS_CASTER`: who cast the Regrowth or Slow Burn a character has, a word at a sixteenth of its record's address (`OWN_FORMULA_LEVELS`) |
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
-| ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`) |
+| ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator to switch on its second controller (`loadRom` `pads: 2`), and since v0.613.1 the emulator recognises the ROM by its hooks at `$80:847A` and `$80:84A0` (`emulator/second-pad.ts`), so also after a restart, from the ROM list or a file |
 
 | `$7E:AE50–AF5B` | Two boys: `Second`, whose things are in the game's places and the other boy's copies |
 | `+$72` of a character record (`Character.struck_by`) | Who struck an enemy last, for a kill's money (`KILLER_PAID`); the game only clears and copies this word |

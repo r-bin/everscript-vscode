@@ -28,6 +28,8 @@ interface TraceEntry {
 /** The game half of the host side (games/evermore/emulator/host.ts); the panel does not know which game it is. */
 interface GameHost {
     romData?(rom: Uint8Array | null | undefined): unknown;
+    /** How many controllers the ROM reads (2: the page switches the second one on). */
+    padsOf?(rom: Uint8Array | null | undefined): number;
     webview?(): Record<string, string>;
     webviewFiles?(): string[];
     roomMap(rom: Uint8Array | null | undefined, mapId: unknown, objectStates: unknown, cutGrassTiles: unknown, layered: unknown, log: (line: string) => void): object | null | undefined;
@@ -217,7 +219,7 @@ function _dispatchPendingRom() {
   emu.panel.webview.postMessage({
     command: 'loadRom',
     dataUrl: emu.pending.dataUrl,
-    pads: emu.pending.pads,
+    pads: emu.pending.pads ?? emu.options.game?.padsOf?.(emu.currentRomBuffer),
     name: emu.pending.name,
     gameData,
     scriptDebug: _scriptDebug.beforeRomLoad(),

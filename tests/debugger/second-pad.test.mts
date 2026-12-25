@@ -63,7 +63,12 @@ async function main(): Promise<void> {
 
         await js('setSecondPad(false)');
         await js("tasSetPadTwo(core, 0)");
-        await js('setSecondPad(true)');   // what loadRom does for a host that says pads: 2 (a Party build)
+        await js('secondPadForRom(true)');   // what loadRom does for a host that says pads: 2 (a two-player ROM)
+        await js('secondPadForRom(false)');
+        assert.strictEqual(await js('secondPadOn'), false, 'a one-pad ROM opened next: off again');
+        await js('(setSecondPad(true), secondPadForRom(false))');
+        assert.strictEqual(await js('secondPadOn'), true, 'switched on by hand: stays');
+        await js('(setSecondPad(false), secondPadForRom(true))');
         assert.strictEqual(await js('secondPadOn'), true);
         await page.keyboard.down('p');
         assert.strictEqual((await frame()).two, START);

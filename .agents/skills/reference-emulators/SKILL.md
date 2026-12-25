@@ -37,6 +37,8 @@ higan (2020 nightly) is superseded by ares; bsnes is ares' lineage and unused.
   unplug it. "One pad" is only true in MesenCE (`--snes.port2.type=None`); `tools/2p/compare.mts` patches its test copy instead.
 - **Our snes9x core runs past `STP`** (it branches instead of stopping), so a stopped CPU never shows there. Break on
   `$8C:E8BC`, `$80:885E` and `$80:885F`, or use MesenCE (`docs/2p/why-soe102-crashes.md`).
+- **Our snes9x core can hang at a music change** (CPU at `$8C:8085`-`$808A`): it keeps an ended voice's envelope. Not the game's fault, not a
+  hack's; `docs/todo/emulator-and-runtime.md` 1.0.
 - MesenCE `--testRunner` exited with 255 although the script called `emu.exit(0)`: read the
   script's output, not the exit code. Checked 2026-10-30: 600 frames from power-on, `$7E0100` = 461.
 - MesenCE loads and writes back battery RAM per ROM file name (its home's `Saves/`), so a run on the

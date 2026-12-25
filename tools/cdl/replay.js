@@ -55,13 +55,9 @@ function run(moviePath, romPath, opts) {
     bootCore(romBuf, M => {
         const p = M._my_malloc(romBuf.length); HEAPU8.set(romBuf, p);
         M._startWithRom(p, romBuf.length, movie.meta.audio);   // the rate it was recorded at: it leaks into ARAM
-        if (movie.meta.sram && typeof M._getSaveSram === 'function') {
+        if (movie.meta.sram) {   // the save game it was recorded with, loaded as the page does (page/03 putSramBytes)
             const sramBuf = Buffer.from(movie.meta.sram, 'base64');
-            const sramPtr = M._getSaveSram();
-            const maxSram = typeof M._getSaveSramSize === 'function' ? M._getSaveSramSize() : 0x20000;
-            if (sramPtr && sramBuf.length <= maxSram) {
-                HEAPU8.set(sramBuf, sramPtr);
-            }
+            HEAPU8.set(sramBuf, p); M._loadSram(sramBuf.length, p);
         }
         let lib = null;
         if (opts.cdl) {

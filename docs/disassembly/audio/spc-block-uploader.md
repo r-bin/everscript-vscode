@@ -86,7 +86,8 @@ script `$94:D326` `music(0x12)`): the driver sat in an ARAM loop at `$1076`–`$
 ended its sample, and that core keeps a silent voice's last envelope (`$30`) as its ENVX (`apu.c`, ENVX
 case; OUTX already reads 0 when silent). Every earlier command (`$1A $2A $2C $1C $1A`) timed out unechoed.
 The run replays deterministically (headless, all WRAM checksums match), so frame pacing and audio output
-play no part. A real DSP reads ENVX 0 for an ended voice. Status: `docs/todo/emulator-and-runtime.md` 1.0.
+play no part. A real DSP reads ENVX 0 for an ended voice. Seen again 2026-12-25 in room `$1D`; MesenCE plays the same save and
+buttons through it (voice 0's ENVX is 0 at both music changes), so it is the core's fault, not the game's. Status: `docs/todo/emulator-and-runtime.md` 1.0.
 
 
 ---

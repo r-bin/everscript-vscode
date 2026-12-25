@@ -16,6 +16,7 @@ import { buildItemIcons } from '../rooms/data/item-icons';
 import { processScriptTraceBatch } from './script-trace';
 import { describeCustomMapRom } from './custom-map-rom';
 import { roomMap, clearCaches } from './room-map';
+import { padsOf } from './second-pad';
 
 /** What the page's gameRomData hook gets with each ROM: the ALCHEMY panel's icons (or null). */
 function romData(romBuffer: Uint8Array | null | undefined) {
@@ -75,4 +76,4 @@ function webviewFiles() {
     return [path.join(sourceDir(__dirname), 'webview', 'rom-game.js'), path.join(__dirname, '..', '..', '..', '..', 'dist', 'webview', 'evermore-rom.js')];
 }
 
-export { webviewFiles, webview, clearCaches, romData, roomMap, idleSprites, traceScripts, describeCustomMapRom as describeRom };
+export { webviewFiles, webview, clearCaches, romData, padsOf, roomMap, idleSprites, traceScripts, describeCustomMapRom as describeRom };

@@ -75,8 +75,9 @@ hidden, left side bar, right side bar or bottom bar. Only the bottom bar shows a
 the menu tab (usual card size, no header, fewer columns, buttons as menu rows, the panel's rows
 selectable - see `menu/README.md`) and the side bars are leaner.
 
-**Second controller** (`gamepad.ts`, off by default): EMULATION > *Second controller*, or by itself when the host opens a ROM with `pads: 2`
-(`openEmulatorPanel`, the Party tab's Play). With two gamepads the first is player 1's; a single one is player 2's; the keys are `PLAYER_TWO_KEYS` (fixed, and a key
+**Second controller** (`gamepad.ts`, off by default): EMULATION > *Second controller*, or by itself for a ROM that reads two pads, however it
+was opened: the host sends `pads: 2` (`openEmulatorPanel`, the Party tab's Play; else the game's `padsOf(rom)`, Evermore's looks for two-player
+mode's pad hooks). A one-pad ROM opened next switches it off again, unless the row was used. With two gamepads the first is player 1's; a single one is player 2's; the keys are `PLAYER_TWO_KEYS` (fixed, and a key
 player 1 is bound to stays player 1's). The setting is not saved. Recordings note changes of pad 2 as `P|` lines.
 
 - A side bar is drawn over the picture, as narrow as its content and at most a third of the
