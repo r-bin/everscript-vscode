@@ -69,7 +69,10 @@ player 2 has I J K L, N M B H, U O, Y, P. Recordings keep it as `P|` lines (`pla
 | The tab, with pictures | `PARTY_TAB_SHOT=<dir outside the repo> node tests/memory/party-tab.test.mts` |
 | The emulator's second controller | `node tests/debugger/second-pad.test.mts` |
 
-- Run `npm run build:ts` first; tests read `dist/`.
+- Run `npm run build:ts` first; tests read `dist/`. The two `.asm` files are the exception, read from `src/` when a ROM is built: do not
+  edit them while tests run, and test an older version in its own checkout (`git worktree add <dir> <tag or commit>`), not with an older `dist/`.
+- A fight or walk test protects the party from its first frame and moves enemies out of the path: a dead Boy looks like a stuck fight.
+  A boss whose end never plays: strike him down at a dozen other frames, in vanilla too, before calling it ours (Aquagoth drops his in vanilla).
 - Player 2 is in from the first field frame: a test's boot must let pad 2 go (a button left held walks the Dog). Player 1 on the Dog is a setup (`members` reversed: `FIRST_IS_DOG`), not a Select.
 - In a script test, place characters by writing `+$1A`/`+$1C` of `$7E:4E89` (Boy) and `$7E:4F37` (Dog), the camera's character first, and
   wait for the camera: with `leash` a player off screen is walked back by the AI and ignores its pad.

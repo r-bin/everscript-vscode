@@ -158,8 +158,9 @@ in the commit that creates it.
 ### 3.12 What ships **[now — known violations in `docs/cleanup.md` 1.4]**
 `.vscodeignore` excludes everything that is not runtime: docs, AI files, tools, tests,
 caches (`.emscripten_cache`), TS sources whose `dist/` ships, and every ROM/save-state
-extension (`*.sfc`, `*.smc`, `*.srm`, `*.spc`, `*.state`). Check with `vsce ls` after
-touching it.
+extension (`*.sfc`, `*.smc`, `*.srm`, `*.spc`, `*.state`). Edit this root file only:
+`bundle/.vscodeignore` is generated from it. After touching it: `npm run build:bundle`, then
+`tests/memory/package-files.test.js`.
 
 ### 3.13 Working means seen working **[now]**
 A decode without an exception proves nothing. What must be seen for a map, a tab and a ROM: `feature-validation` skill.

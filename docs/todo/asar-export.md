@@ -192,7 +192,8 @@ v0.612.1 (2026-12-25), two fresh reviewers a round, two rounds. Both exports exa
 assert, no fault found in play with two pads. Values 8/10 each at the end (Vanilla R 11/14, two boys R 12/14); the wording they named is fixed
 (`RING_OPEN` was a wrong name: the bit forbids X, now `RING_NO_PARTNER`). Select dead with one pad is the owner's rule, not a finding. Open:
 - **Owner's choice:** two boys with one pad: the AI boy's kills pay his own purse, which one player cannot spend; `loot_test` and his weapon go by
-  the two-boys rules too. Gate `kill_money` and `loot_test` on player 2, or keep it.
+  the two-boys rules too. Gate `kill_money` and `loot_test` on player 2, or keep it. It was made so on purpose (docs/2p/progress.md, "With one
+  pad"): X shows his purse, so his kills fill it. A gate changes `party/own-one-pad`, which checks exactly this.
 - `room_script` copies `select_switch_character` (`$8C:F17C`): call it through its bank's `plb : rtl` (`$8C:F16E`), `Two.scene_lead` only when it ran.
   Needs the pyramid test.
 - Names: `Two.ai1` / `Two.p2_ai` / `Two.ai_holds_p2` -> one pattern; `tick_one`, `tick_solo`, `tick_alone` by case; one base name for

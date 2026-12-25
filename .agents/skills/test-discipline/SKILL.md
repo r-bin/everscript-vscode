@@ -27,6 +27,12 @@ Tests are organized into strict tiers (`tests/tiers.json`, run via `tools/test.m
 **Side by side:** independent files or shards run at the same time (within §4's jobs), never one after the other. A test over a
 minute is split into shards. Build first: `npm test` and `build:ts` delete `dist/`, so nothing that reads it may run beside them.
 
+**What a result may claim:**
+- "All pass" means one run of the whole set, on the committed state. v0.612.0's "47/47" was put together from several runs; one run gave 44.
+- A test for a fixed bug must fail on the old code, in a checkout of its own. One that passes there proves nothing, or read the new files.
+- A failing test is a fault of the test, of vanilla or of our change. Run the same case on vanilla before naming one.
+- After a change of comments or names only, compare the built ROM with the tested one (`cmp`): the same bytes keep the play results.
+
 ---
 
 ## 2. Eliminate Redundant Replays

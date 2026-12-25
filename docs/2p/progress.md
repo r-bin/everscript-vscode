@@ -63,6 +63,15 @@ After that 47/47, with a new check: a shop still deals in the second boy's thing
 - **Emulator test realism:** sample `acting()` (9 frames) instead of single-frame `word(CTX)` (`tests/debugger/party/own-save.test.mts`); test single-tick script holds (`$55`'s find at `$95:87CB`) across two adjacent frame shifts (`0` and `1`); verify negative controls (e.g. NOP'ing `stz.w Two.talker`) because interpreter-only tests can miss real `snes9x2005` latch state.
 - **Independent `asar-reviewer` loops (6 rounds):** caught both real runtime bugs (8-bit money carry, `second_boy_poses` `A` clobber, `unfreeze_asker` `ENTITY` clobber, `script_control` inversion, `level_charge` missing Bazooka check, `ring_game_partner` Carry/A bug) and export structure issues (`BODY_RAM` split, `PARTNER`↔`OWN_RINGS` coupling, `!OWN_THINGS` cascade, symbolic `choiceConstants`).
 
+### Learnings (v0.612.1)
+
+- **A table indexed by player needs an answer for nobody:** `Two.ctx` is 0 (nobody), 2 or 4. `Two.ctx - PLAYER_1` as an index reads the word before
+  the table at 0. Nothing showed it, as the word there happened to be harmless; the `menus` test now counts ROM reads far from the hook.
+- **A switch that is off:** one stub with the answer the game would give (`partner_acts`: `clc : rts`) keeps the callers free of `if` blocks.
+- **Name a flag for what it does:** `RING_OPEN` forbade X and said nothing about an open ring (`RING_NO_PARTNER`).
+- **Review scores move with the reader:** v0.612.0's exports had 10/10 for values in round 6; new reviewers gave nearly the same code 7 and 8.
+  Trust the findings, checked one by one, more than the number.
+
 Scan of all decoded scripts (`out/2p/scan.cjs`, needs the ROM): 459 places ask who is active, 159 name the Boy or the Dog directly on the
 Boy's side. Most are step-on and enter scripts, where *active* is player 1's, or scenes that give each of the two a place (inns,
 `$0A`, `$0C`, `$48`, `$7D`: the second boy takes the Dog's place there). Left as they are: the two finds of a weapon (`$99:8867` in `$14`,
