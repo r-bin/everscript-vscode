@@ -49,10 +49,26 @@ export function sourceFiles(dir = C_DIR): string[] {
 }
 
 /** The files that go into the ROM image. Not the generator's own (draft.mts): their C is for the recomp, follows the asm's stack where the
- *  image has none (soe_pull*, soe_s) and is not rated; the image keeps the ROM's code for them. G1 and the ratings compile the image, so
- *  they see these files alone. The recomp checks the rest (<recomp>/tools/compare/probes/bind-check.mts). */
+ *  image has none (soe_pull*, soe_stack*, soe_s) and is not rated; the image keeps the ROM's code for them. G1 and the ratings compile the
+ *  image, so they see these files alone. The recomp checks the rest (<recomp>/tools/compare/probes/bind-check.mts). */
 export function romFiles(): string[] {
-    return sourceFiles().filter(f => !/^ \* Drafted from the asm by tools\/c-to-rom\/draft\.mts/m.test(readFileSync(f, 'utf8')));
+    return imageFiles(new Map(sourceFiles().map(f => [f, readFileSync(f, 'utf8')])));
+}
+
+/** romFiles() on given sources (path -> text): without the drafts, and without any file whose C reads the asm's stack or calls the C of a
+ *  file left out (`<name>_bind`), directly or through another: it would not link. */
+export function imageFiles(sources: Map<string, string>): string[] {
+    const files = [...sources].map(([file, text]) => {
+        const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+        return { file, binds: [...code.matchAll(/\bSOE_BIND\(\s*(\w+)/g)].map(m => m[1]), calls: [...code.matchAll(/\b(\w+)_bind\s*\(/g)].map(m => m[1]),
+            out: /^ \* Drafted from the asm by tools\/c-to-rom\/draft\.mts/m.test(text) || /\bsoe_(?:(?:pull|stack)(?:8|16)|s|own_return)\s*\(/.test(code) };
+    });
+    const owner = new Map(files.flatMap(f => f.binds.map(b => [b, f] as const)));
+    for (let changed = true; changed;) {
+        changed = false;
+        for (const f of files) if (!f.out && f.calls.some(c => owner.get(c)?.out)) f.out = changed = true;
+    }
+    return files.filter(f => !f.out).map(f => f.file);
 }
 
 export function bindings(files: string[]): Binding[] {

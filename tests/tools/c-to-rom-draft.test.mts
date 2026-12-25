@@ -2,6 +2,7 @@
 // judged here (that needs the ROM: the recomp's bind-check). No ROM. Run: node tests/tools/c-to-rom-draft.test.mts
 import assert from 'node:assert';
 import { draft, type Project } from '../../tools/c-to-rom/draft.mts';
+import { imageFiles } from '../../tools/c-to-rom/build.mts';
 
 const AT = 0x808000;
 
@@ -34,4 +35,16 @@ assert.match(slot, /SOE_BIND\(sample, 0x808000, RTL\)/);
 // A register's address through a DB nobody knows: RAM or a register, decided at run time.
 const io = drafted(REP30, [0xAD, 0x40, 0x43], STA_LONG(0x7E2000), RTL);
 assert.match(io, /soe_db_read16\(r, 0x4340u\)/, 'a register read under the entry DB');
+
+// The ROM image leaves out the drafts, and with them every file that would not link without them.
+const bind = (n: string, body = '') => `SOE_BIND(${n}, 0x808000, RTL)\nvoid ${n}_bind(soe_regs r) { ${body} }`;
+const image = imageFiles(new Map([
+    ['draft.c', '/*\n * Drafted from the asm by tools/c-to-rom/draft.mts\n */\n' + bind('drafted')],
+    ['calls.c', bind('calls', 'drafted_bind(soe_pass(r));')],
+    ['deep.c', bind('deep', 'calls_bind(soe_pass(r));')],
+    ['stack.c', bind('stack', 'r->a = soe_pull16(0x8000);')],
+    ['hand.c', '/* not drafted_bind() any more, no soe_s() */\n' + bind('hand')],
+    ['user.c', bind('user', 'hand_bind(soe_pass(r));')],
+]));
+assert.deepStrictEqual(image, ['hand.c', 'user.c']);
 console.log('c-to-rom draft: ok');

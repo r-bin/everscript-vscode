@@ -376,8 +376,12 @@ somebody reads, every mark the recomp's walk needs. The owner's choice for the r
 and it is a hand-written file: G1, ratings and the ROM image take it up again.
 
 **Not in the ROM image.** `romFiles()` (`build.mts`) leaves the drafted files out of `npm run c-to-rom:build`, and so out of G1, walk-check and the
-ratings: their C follows the asm's own stack where the image has none (`soe_pull*`, `soe_s`), and nobody has measured their size. A replaced body
-stays in the image, unmeasured. **What checks a draft** is the recomp: `<recomp>/tools/compare/probes/bind-check.mts` runs each row's C and the ROM's code from
+ratings: their C follows the asm's own stack where the image has none (`soe_pull*`, `soe_s`), and nobody has measured their size. A file whose C uses
+that stack or calls a draft's C (`<name>_bind`), directly or through another file, stays out with them, because it would not link (14 files with a
+replaced body on 2026-12-25). The other replaced bodies are in the image. G1 on them (2026-12-25, 118 routines, 12 states, 6 variants each): equal in
+every captured state; 18 never run in the no-input reference and prove nothing; three differ in random variants only, open:
+`entity_collision_check` (47 of 59), `cgram_animated_palette_timer_tick_and_step` (31 of 63), `projectile_particle_frame_tick_or_expire` (14 of 32).
+The hand-written bodies they replaced passed these variants. **What checks a draft** is the recomp: `<recomp>/tools/compare/probes/bind-check.mts` runs each row's C and the ROM's code from
 the same entry states and compares registers, all of WRAM (the dead stack too), VRAM, CGRAM, OAM and the master clock.
 
 **How it follows DB.** Every operand that goes through DB stays one (`ABS16(r, ..)`, `soe_db_write8` for a register), so the C is right under any DB.
