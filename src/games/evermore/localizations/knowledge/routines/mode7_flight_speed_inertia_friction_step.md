@@ -5,24 +5,16 @@ size: 87
 kind: code
 category: 🧠
 name: mode7_flight_speed_inertia_friction_step
-title: Applies atmospheric drag and deceleration inertia to aircraft cruising velocity in Mode 7 flight
-confidence: guess
-tags: [unverified, rea-partial-read, mode7]
-evidence: ["disasm: only the first ~20 instructions plus caller/callee names of the REA dossier were read (v0.387.7-12 batch); the purpose is inferred from those, not verified"]
+title: Move the vehicle over the world map by this frame's movement
+confidence: confirmed
+tags: [mode7]
+evidence: ["disasm: the whole body, the high bytes of $14A8 and $14AA are added to $14AC and $14AE, 11 bits", "c: C = ROM on real and random states (G1): reconstructed-c/80/80DB36_mode7_flight_speed_inertia_friction_step.c"]
 ---
-Low confidence — Applies atmospheric drag and deceleration inertia to aircraft cruising velocity in Mode 7 flight.
-
-> Inferred from a partial read of the routine; names, purposes and variable roles below are hypotheses until the whole body is traced or tested.
-
-Simulates aerodynamic friction and deceleration when releasing the accelerator in Mode 7 flight.
-The routine checks forward velocity `$14B4`. If cruising above base speed, it decrements velocity towards neutral gliding speed, ensuring smooth deceleration transitions rather than instant stopping.
+Adds the whole pixels of this frame's movement (the high bytes of `$14A8` and `$14AA`, signed) to the vehicle's position
+`$14AC`, `$14AE`. The world is 2,048 pixels wide and high and wraps. There is no friction in it (that is `$80:CE72` and
+`$80:CE97`); the name stays for the reconstructed C.
 
 ## Callers
-- `$80:C1A2` (`FUN_80c1a2`)
+- `$80:C1A2`
 
-## Callees
-- None
-
-## Variables and memory (hypotheses)
-- `$14B4` (Current aircraft forward cruising speed)
-- `$14B6` (Neutral gliding speed baseline)
+Previously believed: "Applies atmospheric drag and deceleration inertia to aircraft cruising velocity in Mode 7 flight".

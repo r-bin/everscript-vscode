@@ -48,6 +48,13 @@ export function sourceFiles(dir = C_DIR): string[] {
     });
 }
 
+/** The files that go into the ROM image. Not the generator's own (draft.mts): their C is for the recomp, follows the asm's stack where the
+ *  image has none (soe_pull*, soe_s) and is not rated; the image keeps the ROM's code for them. G1 and the ratings compile the image, so
+ *  they see these files alone. The recomp checks the rest (<recomp>/tools/compare/probes/bind-check.mts). */
+export function romFiles(): string[] {
+    return sourceFiles().filter(f => !/^ \* Drafted from the asm by tools\/c-to-rom\/draft\.mts/m.test(readFileSync(f, 'utf8')));
+}
+
 export function bindings(files: string[]): Binding[] {
     const out: Binding[] = [];
     for (const file of files) {
@@ -102,6 +109,10 @@ export function checkBindings(rom: Uint8Array, list: Binding[]): string[] {
                 rets = retsT;
             }
         }
+        if (!rets.size)                                           // it ends in a JML: the target returns for it ($8D:A099)
+            for (const l of body.filter(l => l.bytes[0] === 0x5C))
+                for (const x of walk(rom, l.bytes[3] << 16 | l.bytes[1] | l.bytes[2] << 8, cdl))
+                    if (/^(RTS|RTL|RTI)$/.test(x.text)) rets.add(x.text);
         const inner = (t: number) => t > b.addr && t < b.addr + trampSize(b);
         // The routine's own branch back into the trampoline's bytes (a loop head right after the entry, $90:DE61) never
         // runs in the image: the C runs the whole routine, unless it hands the rest to the ROM by a soe_call_* into its
@@ -231,7 +242,7 @@ export async function buildImage(source: Uint8Array, workDir = join(OUT, 'obj'),
     const rom = stripHeader(source);
     const { build: base4mb, finish } = require('../table-hack/tables');
     const image: Uint8Array = base4mb(rom, []).image;
-    const files = sourceFiles();
+    const files = romFiles();
     const list = bindings(files).filter(b => !skip.includes(b.name));
     const problems = checkBindings(rom, list);
     if (problems.length) throw new Error('bindings that cannot be trampolined:\n  ' + problems.join('\n  '));

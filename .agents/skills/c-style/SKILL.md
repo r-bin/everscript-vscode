@@ -15,6 +15,11 @@ Form, gates and Calypsi rules are in `code-vfs` §4. They come first: nothing he
 code. Names, enums and macros cost nothing, so the compiled result stays the same. The default code still
 follows the asm instruction by instruction (`AGENTS.md` rule 11).
 
+**Drafts.** A file whose header says `Drafted from the asm by tools/c-to-rom/draft.mts` is generated (`docs/reverse-engineering/c-to-rom.md` §10a): exact
+C that nobody has made readable. Do not polish one in place: the next `draft.mts --open` writes it anew. Take one up by rewriting it to the standard
+below and deleting that line; G1, the ratings and the ROM image cover it from then on. A wrong draft is a fault of the generator: fix `draft.mts`,
+then draft again. The recomp checks both kinds the same way (`<recomp>/tools/compare/probes/bind-check.mts`): run it after a rewrite.
+
 ## The standard
 
 - **Enums and structs.** A set of values is an enum (task addresses, directions, states). A record

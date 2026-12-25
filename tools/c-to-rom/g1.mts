@@ -13,7 +13,9 @@
 //    must notice on some state, or the states do not exercise the routine.
 // 5. Fuzz: from every captured state, variants with random registers, flags and direct page (`--fuzz N`, 16 each)
 //    reach the paths the reference never takes; both images must still agree where the ROM returns.
-//    A file's SOE_FUZZ_A(mask, value) limits them to the entries its C describes.
+//    A file's SOE_FUZZ_A(mask, value) limits them to the entries its C describes; its SOE_FUZZ_WRAM(address, bytes)
+//    lines name the variables it reads outside the direct page, which are then random as well (a flight that never
+//    moves in any recording: $80:DB36 only ever saw a movement of 0).
 //   node tools/c-to-rom/g1.mts [--rom <clean rom>] [--samples 48] [--frames 8414] [--fuzz 16] [--fresh]
 //                              [--trace name:index[:variant]] [--optimize] [name ...]
 // --optimize checks the SOE_OPTIMIZE variants instead of the documented code.
@@ -23,7 +25,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { REPO, boot, coreId, stripHeader, hex, WRAM_SIZE, REFERENCE_FRAMES, type Core } from './emu.mts';
-import { buildImage, bindings, sourceFiles, OUT, type Binding } from './build.mts';
+import { buildImage, bindings, romFiles, OUT, type Binding } from './build.mts';
 import { disassemble, walk, cdlFor } from './disasm.mts';
 
 const require = createRequire(import.meta.url);
@@ -160,9 +162,14 @@ export function loadSamples(file: string): Sample[] {
 
 // ---------- fuzz ----------
 
-/** Variants of a real entry state: random A, X, Y (8-bit index keeps a 0 high byte), N V Z C, and the 256 bytes
- * of the direct page. Deterministic (seeded by the sample's position). */
-export function fuzz(s: Sample, n: number, seed: number): Sample[] {
+/** The WRAM a file's SOE_FUZZ_WRAM(address, bytes) lines name ($7E offsets). */
+export function fuzzedWram(source: string): { at: number; bytes: number }[] {
+    return [...source.matchAll(/SOE_FUZZ_WRAM\(\s*0x([0-9A-Fa-f]+)\s*,\s*(\d+)\s*\)/g)].map(m => ({ at: parseInt(m[1], 16), bytes: +m[2] }));
+}
+
+/** Variants of a real entry state: random A, X, Y (8-bit index keeps a 0 high byte), N V Z C, the 256 bytes of the
+ * direct page, and `extra` WRAM. Deterministic (seeded by the sample's position). */
+export function fuzz(s: Sample, n: number, seed: number, extra: { at: number; bytes: number }[] = []): Sample[] {
     let x = (seed * 2654435761 + 12345) >>> 0;
     const rnd = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x; };
     const out: Sample[] = [];
@@ -178,6 +185,7 @@ export function fuzz(s: Sample, n: number, seed: number): Sample[] {
             const at = (regs.d + k) & 0xFFFF;
             if (at < 0x2000 && (at <= regs.s - 0x40 || at > regs.s)) wram[at] = rnd() & 0xFF;   // not the live stack
         }
+        for (const e of extra) for (let k = 0; k < e.bytes; k++) wram[(e.at + k) & 0x1FFFF] = rnd() & 0xFF;
         out.push({ frame: s.frame, regs, wram });
     }
     return out;
@@ -335,7 +343,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const traceArg = opt('trace');
     const names = a.filter(x => !x.startsWith('--'));
     const rom = stripHeader(new Uint8Array(readFileSync(romPath)));
-    const list = bindings(sourceFiles()).filter(b => !names.length || names.includes(b.name));
+    const list = bindings(romFiles()).filter(b => !names.length || names.includes(b.name));
     const toCapture = list.filter(b => fresh || !existsSync(findCachePath(rom, b, samples, frames, movieOpt ?? undefined)));
     if (captureOnly) {
         // child: one batch (the core allows 64 exec breakpoints: the routines plus their pending returns)
@@ -361,7 +369,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const [tn, ti, tk] = traceArg.split(':');
         const b = list.find(x => x.name === tn)!;
         let st = loadSamples(findCachePath(rom, b, samples, frames, movieOpt ?? undefined))[Number(ti || 0)];
-        if (tk !== undefined) st = fuzz(st, fuzzN, b.addr ^ Number(ti))[Number(tk)];
+        if (tk !== undefined) st = fuzz(st, fuzzN, b.addr ^ Number(ti), fuzzedWram(readFileSync(join(REPO, b.file), 'utf8')))[Number(tk)];
         const dp = Array.from(st.wram.subarray(st.regs.d, st.regs.d + 0x100), v => v.toString(16).padStart(2, '0'));
         for (let row = 0; row < 0x100; row += 32) console.log(`DP+${row.toString(16).padStart(2, '0')}: ${dp.slice(row, row + 32).join(' ')}`);
         for (const [label, img] of [['ROM', vanilla], ['C', built.image]] as const) {
@@ -384,7 +392,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         for (const s of ss) {
             const v = run(vanilla, s);
             if (v.error && /^no return after/.test(v.error)) { waits++; continue; }
-            const c = run(built.image, s);
+            const c = run(built.image, s, Math.max(3_000_000, v.steps * 64));   // a long loop (the LZSS decompressor)
             const minS = Math.min(v.minS, c.minS);
             romSteps += v.steps; cSteps += c.steps;
             if (s.after) {
@@ -403,8 +411,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         // SOE_FUZZ_A(mask, value): the C describes entries with (A & mask) == value; the rest are not the routine's.
         const fuzzA = /SOE_FUZZ_A\(\s*0x([0-9A-Fa-f]+)\s*,\s*0x([0-9A-Fa-f]+)\s*\)/.exec(readFileSync(join(REPO, b.file), 'utf8'));
         const only = fuzzA ? { mask: parseInt(fuzzA[1], 16), value: parseInt(fuzzA[2], 16) } : null;
+        const extra = fuzzedWram(readFileSync(join(REPO, b.file), 'utf8'));
         ss.forEach((s0, i) => {
-            for (const [k, s] of fuzz(s0, fuzzN, b.addr ^ i).entries()) {
+            for (const [k, s] of fuzz(s0, fuzzN, b.addr ^ i, extra).entries()) {
                 if (only && (s.regs.a & only.mask) !== only.value) continue;
                 const v = run(vanilla, s, 200_000, undefined, built.image, b.addr);
                 // no return from this state, it uses the stack below S, or it left through an RTI (a junk pointer: a fuzzed

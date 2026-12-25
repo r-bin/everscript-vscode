@@ -16,14 +16,47 @@ Three numbers, kept apart (c-port §8):
 
 | | Metric | Today | Target |
 |---|---|---|---|
-| **M1** | routines bound and run as C on a replay in sync / the 1,448 recorded | 323 bound, 299 of the 302 generated rows run (22 %) | **100 %** of the routines a replay or a headless script reaches; the rest listed with a reason (§6) |
-| **M2** | recorded cycles in bound routines and the pieces their C runs, the two NMI waits excluded | **87.2 %** (census, all recordings, 2026-12-09 v0.548.0; 82.5 % in v0.544.0, 73.2 % in v0.541.0) | **≥ 95 %**; then 100 % less the §6 exceptions |
-| **M4** | C → ROM call sites left (rows that hand over at a call) | ~75 of 302 | 0 at the end of wave 5 |
+| **M1** | routines bound and run as C on a replay in sync / the 1,448 recorded | every one of the 1,448 is in C (§2); 707 of the 1,128 generic rows ran as C on a replay, 1,094 were compared with the ROM's code by themselves, 20 neither | **100 %** of the routines a replay or a headless script reaches; the rest listed with a reason (§6) |
+| **M2** | recorded cycles in bound routines and the pieces their C runs, the two NMI waits excluded | **100 %** of the census (2026-12-24; 87.2 % in v0.548.0); on the replays C runs 80.9 % of 01's instructions and 77.6 % of 02's: the rest is ROM code that takes over where an interrupt or a slice ends inside a C's call | **≥ 95 %**; then 100 % less the §6 exceptions |
+| **M4** | C → ROM call sites left (rows that hand over at a call) | calls into code that is itself bound, plus the jumps through RAM (`$80:84BE`, the IRQ vector) | 0 at the end of wave 5 |
 
 "Close to it" is M1 at 100 % of the reachable routines and M2 at 95 % or more. Whatever is left is a short, named list of
 routines that need a framework change (interrupt delivery inside C, c-port §4.5), never one that just has no C yet.
 
-## 2. Where we are (census, 2026-12-09, v0.548.0)
+## 2. Where we are (census, 2026-12-24, branch `c-bindings`)
+
+| C | Routines | Instructions | Recorded cycles | Without the NMI waits |
+|---|---:|---:|---:|---:|
+| bound (manifest rows + the recomp's helpers) | 1,143 | 41,837 | 71.7 % | 63.1 % |
+| inside | 300 | 7,884 | 28.3 % | 36.9 % |
+| none | 5 | 72 | 0.01 % | 0.02 % |
+
+The last five are C as well, only not where the census looks: straight pieces inside bound C, without a mark of their own
+(`script_thread_resume`, `sub_8F9ADC`, `dog_companion_entity_slot_init`, `entity_spawn_bind_stand_animation`,
+`hud_portraits_init`). What stays ROM code is the start of `reset_handler`: five instructions in emulation mode.
+
+This took a decision of the owner (Q6): exact comes before readable. 707 files are generator output as it comes
+([../reverse-engineering/c-to-rom.md](../reverse-engineering/c-to-rom.md) §10a), and 121 hand-written bodies (105 files) gave way
+to a generated one: the check of the recomp (`<recomp>/tools/compare/probes/bind-check.mts`) found them off in some state, mostly
+one no replay had reached, or they could run only with DB in WRAM where the game calls them with another. Waves 1-5 below are the plan as it was before that; what is left of them is the reading: names,
+structs, folded conditions, routine by routine, each proven by the same check.
+
+### Before the generator (census, 2026-12-24)
+
+| C | Routines | Instructions | Recorded cycles | Without the NMI waits |
+|---|---:|---:|---:|---:|
+| bound (manifest rows + the recomp's helpers) | 439 | 10,966 | 57.1 % | 44.0 % |
+| inside | 188 | 2,819 | 33.4 % | 43.5 % |
+| sketch | 267 | 10,141 | 3.2 % | 4.2 % |
+| none | 554 | 25,867 | 6.3 % | 8.3 % |
+
+M2 = 87.5 %. The cycles are not comparable with the table below: this library was rebuilt from the committed census and one
+no-input recording, not from the owner's recordings. 821 routines (36,008 instructions) are open: 211 under 10 instructions,
+282 with 10-29, 210 with 30-79, 87 with 80-199, 31 with 200 or more; 460 are in layer 1. The two batches of 2026-12-23
+(83 routines: the scripted Mode 7 flight, the text and LZSS decoders, and small routines of the menus, the script VM, the
+effects and the palettes): [../todo/c-bindings-manifest.md](../todo/c-bindings-manifest.md).
+
+### Before that (census, 2026-12-09, v0.548.0)
 
 The bound row counts `$80:D934` (`mode7_flight_heading_yaw_rotation_matrix_calc`): it has `SOE_BIND` but no G1
 state and no recomp row, because no run reaches the Mode 7 flight (wave 4).
@@ -129,7 +162,11 @@ stop is a frame-driver decision, recorded in the recomp. A C-only build (c-port 
 
 ## 5. Make each C cheaper
 
-### 5.1 A draft generator (proposal)
+### 5.1 A draft generator
+
+Built 2026-12-24: `tools/c-to-rom/draft.mts` ([../reverse-engineering/c-to-rom.md](../reverse-engineering/c-to-rom.md) §10a). What
+follows is the proposal it came from. It differs in one point: drafts are committed as they come (owner, 2026-12-24).
+
 
 Most open routines are short (747 under 30 instructions). A tool, `tools/c-to-rom/draft.mts`, could write the
 mechanical part from `soe://rom/code/<name>/lines.json`:
@@ -169,8 +206,8 @@ bisected on a desync.
 Every exception has a reason in the recomp's bug table, not here:
 
 - **Interrupt landings in a C-only build** (c-port §4.5): L1 does not need them, since generated code is the fallback.
-- **Self-modifying or stack-resident code** (13 routines with stack tricks; the `$80:84BE` hook), until a C form is
-  proven.
+- **The first five instructions of `reset_handler`** (`$80:8000`): emulation mode, which the C model has no word for.
+- **Jumps through RAM** (the `$80:84BE` hook, the IRQ vector): the C hands over at the jump and the target is C again.
 - **Code never recorded.** The CDL library is a lower bound: banks `$93`, `$96`, `$9A` and about 80 named entries were
   never seen running. They enter the census when a recording runs them.
 
@@ -195,7 +232,7 @@ the rest of the batch is bound. The fault and its fix go into the tracker table 
 
 | Risk | Guard |
 |---|---|
-| Speed pressure turns C into transcripts | c-style review in the naming pass; the draft is never committed raw (§5.1) |
+| Speed pressure turns C into transcripts | it did, on purpose (Q6): a draft says so in its header, and `c-style` applies when one is rewritten |
 | A wrong row that no replay reaches stays wrong | G1 states from the route that reaches it (wave 4); a binding unproven on a replay is marked so |
 | Marks the walk misreads | `walk-check.mts --explain` before every batch (skill `c-style`, "Marks") |
 | Preserve-not-improve slips in the rewrite | AGENTS.md rule 11; the asm, not the sketch, is the source |
@@ -207,4 +244,5 @@ the rest of the batch is bound. The fault and its fix go into the tracker table 
 Beside c-port Q1-Q5 (Q5, local-replay proof, decides wave 4):
 
 - **Q6:** may a draft generator (§5.1) write the mechanical part of the C, with the naming pass mandatory before commit?
+  Answered 2026-12-24: yes, and without the naming pass ("exact, not pretty").
 - **Q7:** for M2, does the census (all recordings) stand in for the replays' share until a recording reaches the code?

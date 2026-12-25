@@ -1,55 +1,68 @@
 /*
- * Routine: $8C:E040 (move_entity_by_pixel_offset)
- * Bank: $8C (ROM Offset: $0CE040)
- * Source: docs/disassembly/script-vm/move-entity-by-pixel-offset.md
+ * $8C:E040 move_entity_by_pixel_offset, RTS, 16-bit A, 16-bit X and Y.
+ * Move an entity by pixel offsets.
+ *
+ * Handler of script opcode 0xB9. What it does, why it exists and how scripts use it: the opcode entry
+ * `knowledge/opcodes/b9.md`, served at `soe://rom/assets/scripts/opcodes/b9.md`.
+ *
+ * Drafted from the asm by tools/c-to-rom/draft.mts; the description is the knowledge entry's (confirmed).
  */
+#include "soe.h"
+#include "soe_ram.h"
 
-#include <stdbool.h>
-#include <stdint.h>
+void script_entity_operand_bind(soe_regs r);   /* $8C:EC8E */
 
-typedef struct Entity {
-    uint8_t padding0[0x10];
-    uint16_t status_flags;
-    uint8_t padding1[0x08];
-    uint16_t x;
-    uint16_t y;
-} Entity;
+SOE_WRAM_DB(move_entity_by_pixel_offset)
 
-extern Entity *script_eval_entity_expression(void); /* $8C:EC8E */
-extern uint16_t script_eval_expression(void);       /* $8C:EA43 */
-extern volatile uint16_t g_dp_target_x;             /* Direct page $46 */
-extern volatile uint16_t g_dp_target_y;             /* Direct page $48 */
-extern volatile uint16_t g_move_result;             /* $7E:23E3 */
-extern bool entity_movement_probe(void);            /* $8F:AF48; result in carry */
-extern void entity_position_commit(void);            /* $8F:C2E4 */
+SOE_ENTRY_DB(move_entity_by_pixel_offset, 0x8CEA43, 0x8FAF48, 0x8FC2E4)
 
-bool script_op_move_entity_by_pixel_offset(void) {
-    Entity *entity = script_eval_entity_expression();
-    g_dp_target_x = script_eval_expression();
-    g_dp_target_y = script_eval_expression();
-
-    if ((g_dp_target_x | g_dp_target_y) == 0) {
-        g_move_result = 1;
-        return true;
+SOE_BIND(move_entity_by_pixel_offset, 0x8CE040, RTS)
+{
+    SOE_AT(0xE040);
+    script_entity_operand_bind(soe_pass(r));
+    soe_call_rtl(0x8CEA43u, r);   /* script_eval_expression */
+    DP16(r, 0x46u) = r->a;
+    soe_call_rtl(0x8CEA43u, r);   /* script_eval_expression */
+    DP16(r, 0x48u) = r->a;
+    if ((r->a | DP16(r, 0x46u)) == 0) {
+        SOE_AT(0xE081);
+        ABS16(r, SCRIPT_MOVE_COLLISION_RESULT_ADDR) = 1u;
+        r->a = 1u;
+        soe_nz16(r, r->a);
+        soe_carry(r, true);
+        return;
     }
-
-    if ((entity->status_flags & 0x0008) != 0) {
-        goto rejected;
+    SOE_AT(0xE054);
+    r->y = DP16(r, 0x4Cu);
+    r->a = ABSI16(r, 0x0010u, r->y);
+    r->p = (uint8_t)((r->p & ~SOE_N) | ((int16_t)r->a < 0 ? SOE_N : 0));
+    soe_bit_imm(r, r->a, 8u);
+    if ((r->a & 8u) != 0) {
+        SOE_AT(0xE089);
+        ABS16(r, SCRIPT_MOVE_COLLISION_RESULT_ADDR) = 0u;
+        soe_carry(r, true);
+        return;
     }
-
-    g_dp_target_x = (uint16_t)(entity->x + g_dp_target_x);
-    g_dp_target_y = (uint16_t)(entity->y + g_dp_target_y);
-    entity->status_flags &= 0xF7FF;
-
-    if (!entity_movement_probe()) {
-        goto rejected;
+    SOE_AT(0xE05E);
+    DP16(r, 0x46u) = (uint16_t)(ABSI16(r, 0x001Au, r->y) + DP16(r, 0x46u));
+    soe_carry(r, false);
+    r->a = soe_adc16(r, ABSI16(r, 0x001Cu, r->y), DP16(r, 0x48u));
+    DP16(r, 0x48u) = r->a;
+    r->a = ABSI16(r, 0x0010u, r->y) & 0xF7FFu;
+    ABSI16(r, 0x0010u, r->y) = r->a;
+    soe_nz16(r, r->a);
+    soe_call_rtl(0x8FAF48u, r);   /* probe_metatile_collision */
+    if (!(r->p & SOE_C)) {
+        SOE_AT(0xE089);
+        ABS16(r, SCRIPT_MOVE_COLLISION_RESULT_ADDR) = 0u;
+        soe_carry(r, true);
+        return;
     }
-
-    entity_position_commit();
-    g_move_result = 1;
-    return true;
-
-rejected:
-    g_move_result = 0;
-    return true;
+    SOE_AT(0xE07D);
+    soe_call_rtl(0x8FC2E4u, r);   /* entity_set_position_with_z */
+    SOE_AT(0xE081);
+    ABS16(r, SCRIPT_MOVE_COLLISION_RESULT_ADDR) = 1u;
+    r->a = 1u;
+    soe_nz16(r, r->a);
+    soe_carry(r, true);
 }

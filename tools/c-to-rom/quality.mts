@@ -8,7 +8,7 @@ import { join, basename } from 'node:path';
 import { createRequire } from 'node:module';
 import { stripHeader, hex } from './emu.mts';
 import { walk, cdlFor } from './disasm.mts';
-import { bindings, sourceFiles, OUT } from './build.mts';
+import { bindings, romFiles, OUT } from './build.mts';
 
 const require = createRequire(import.meta.url);
 
@@ -36,7 +36,7 @@ export function writeQuality(romPath: string): string {
     if (!existsSync(lstPath)) throw new Error(`no linker list at ${lstPath} (npm run c-to-rom:build)`);
     const rom = stripHeader(new Uint8Array(readFileSync(romPath)));
     const cdl = cdlFor(rom), placed = placedBytes(readFileSync(lstPath, 'utf8')), g1 = g1Verdicts();
-    const rows = bindings(sourceFiles()).map(b => {
+    const rows = bindings(romFiles()).map(b => {
         const asm = walk(rom, b.addr, cdl).reduce((s, l) => s + l.bytes.length, 0);
         const c = placed.get(basename(b.file).replace(/\.c$/, '.o')) ?? null;
         return { ...b, asm, c, ratio: c === null ? -1 : c / Math.max(1, asm) };

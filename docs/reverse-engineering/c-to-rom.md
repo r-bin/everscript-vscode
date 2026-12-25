@@ -318,6 +318,7 @@ takes the asm's exact cycles on every path, which no stock compiler gives.
 | 2:20 | `npm run c-to-rom:compare` | `tools/c-to-rom/compare-image.mts` against vanilla on snes9x: WRAM + VRAM every 60 frames (`--verbose`: every frame), first differing frame and WRAM bytes; the writer comes from `g1 --trace` |
 | bytes | `npm run c-to-rom:quality` | `out/c-to-rom/quality.md`: ROM bytes against C bytes per routine, worst ratio first (also written by `rate-files.mts` and `c-to-rom:compare`) |
 | asm | `node tools/c-to-rom/disasm.mts 8FA963 --walk` | a whole routine, widths from the CDL library |
+| draft | `node tools/c-to-rom/draft.mts <name ...>` | a routine's C from its asm, exact, for the recomp (§10a) |
 | diff asm | `node tools/c-to-rom/diff-asm.mts <name>` | compiles C to 65816 assembly with Calypsi and compares with initial ROM asm |
 
 **Image.** The clean ROM extended to 4 MB as the table hack does it (the 4th MB = what snes9x
@@ -354,6 +355,36 @@ and passed G1 (v0.502.1).
 `lda 0,s` (the build uses `-O1`). A comma expression in an `else if` condition took the wrong
 branch on `$8F:C02B`. `PLY`, `PLX`, `PLB` and `TDC` set N and Z, and `BIT #imm` sets only Z: the
 exit flags are part of the contract.
+
+---
+
+## 10a. Drafts (`tools/c-to-rom/draft.mts`, 2026-12-24)
+
+`node tools/c-to-rom/draft.mts <name | address> ...` writes a routine's C from its asm: `reconstructed-c/<bank>/<addr>_<name>.c`. It is exact, not
+beautiful: names of memory from `soe_ram.h`, structured `if`/`do`/`for` where the flow allows it, `goto` where it does not, the flags
+somebody reads, every mark the recomp's walk needs. The owner's choice for the rest of the way to 100 % (2026-12-24): exact comes before readable.
+
+| Call | What it does |
+|---|---|
+| `draft.mts <names>` | a new file per routine; a bound one is refused (`--force --stdout` shows it) |
+| `draft.mts --open` | every called routine without a binding (`DRAFT_SKIP=<names>` leaves some out) |
+| `draft.mts --replace <names>` | puts the drafted body into the hand-written file that binds the routine: header, names and the file's other bindings stay, its rating block goes |
+| `<name>=<address>` | a point inside a routine under a name of its own (the interrupt handlers behind their `REP #$30`) |
+
+**Recognise one** by the line `Drafted from the asm by tools/c-to-rom/draft.mts` in the file's header, a replaced body by
+`The body is a draft` above its `SOE_BIND`. A drafted file is overwritten by the next `--open`. To make it readable, rewrite it, take the line out,
+and it is a hand-written file: G1, ratings and the ROM image take it up again.
+
+**Not in the ROM image.** `romFiles()` (`build.mts`) leaves the drafted files out of `npm run c-to-rom:build`, and so out of G1, walk-check and the
+ratings: their C follows the asm's own stack where the image has none (`soe_pull*`, `soe_s`), and nobody has measured their size. A replaced body
+stays in the image, unmeasured. **What checks a draft** is the recomp: `<recomp>/tools/compare/probes/bind-check.mts` runs each row's C and the ROM's code from
+the same entry states and compares registers, all of WRAM (the dead stack too), VRAM, CGRAM, OAM and the master clock.
+
+**How it follows DB.** Every operand that goes through DB stays one (`ABS16(r, ..)`, `soe_db_write8` for a register), so the C is right under any DB.
+Three marks tell the manifest what it cannot see: `SOE_OWN_DB` (the routine sets DB itself first), `SOE_ENTRY_DB(name, callees)` (what it calls under the
+DB it was entered with), `SOE_WRAM_DB` (an operand that is memory with DB `$7E` alone).
+
+**What the generator refuses:** the emulation-mode start (`XCE`, `reset_handler`'s first five instructions). Everything else the CDL library recorded has a C.
 
 ---
 
