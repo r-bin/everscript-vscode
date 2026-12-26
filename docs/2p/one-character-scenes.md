@@ -54,6 +54,9 @@ With two players (`room_select`, `room_script` in `two-players.asm`):
 one left behind comes back at (0, 0), the room's corner (vanilla and ours alike, entered by a script; whether the pyramid's switches allow it in play is open).
 Two players can part without a Select, so they may meet it where one does not.
 
+**Entered from the desert**, whoever comes second stands at x = 1272, too near the room's edge to walk in the game; since v0.614.0 the player
+walks from there ([two-player-mode.md](two-player-mode.md#at-the-edge-of-a-room)).
+
 ## Played 2026-12-23
 
 Vanilla against Boy + Dog and two boys, by `tests/debugger/party/play-*.test.mts` on `play-bench.mts` (the test's name in brackets).

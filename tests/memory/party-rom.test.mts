@@ -87,8 +87,8 @@ test('buttons and rings go where the game reads them', { skip }, () => {
 test('every preset builds in every act; a ROM with other code there is refused', { skip }, () => {
     for (const p of PRESETS) for (let act = 0; act < 5; act++) {
         const { rom: out, report } = buildPartyRom(rom, p.make(), act, ASM);
-        // Two boys with everything apart is the one preset whose code needs the 4th MB (`withFourthMb`).
-        assert.strictEqual(out.length, p.id === 'boys' ? 0x400000 : rom.length, p.id);
+        // The 4th MB (`withFourthMb`): two boys with everything apart for the code, a creature Dog for its standing animation (since v0.614.0).
+        assert.strictEqual(out.length, p.id === 'boys' || p.id === 'creatures' ? 0x400000 : rom.length, p.id);
         assert.strictEqual(report.start?.act ?? 0, act);
     }
     const other = rom.slice();
@@ -407,7 +407,7 @@ function vanillaExport(apply: (edit: (t: string) => string, files?: { path: stri
     const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(base, s, 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }));
     const files = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base, rom: out }, 'party'), text: string = files[0].text;
     assert.deepStrictEqual([...new Set(pieces.map((p: { feature?: string }) => p.feature))], ['TWO_PLAYERS']);
-    assert.match(text, /Hooks: where the game's own code changes \(25\)/);
+    assert.match(text, /Hooks: where the game's own code changes \(26\)/);
     assert.match(text.replace(/\n;\s+/g, ' '), /- Two players: player 1 plays the Boy, player 2 the Dog(; the partner's ring button hands the partner's menu to the partner's player)? +\(/, "the game's rules are not spelled out");
     assert.match(text, /\n!AI_BUTTON_P1 = PAD_SELECT +;[^]*\n!AI_BUTTON_P2 = PAD_SELECT +;/, 'Select hands to the AI and back, and brings player 2 in');
     assert.doesNotMatch(text, /\n!AI = 1 /, "without a join button player 2's Select is the core, no switch");

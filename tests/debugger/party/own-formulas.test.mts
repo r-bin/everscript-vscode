@@ -29,10 +29,13 @@ const wears = (player: number) => has((player === 2) === ((word(SECOND_IN) & 1) 
 const press = (player: number, pad: number, wait = 60) => { run(5, ...padsOf(player, pad)); run(wait); };
 const talk = (player: number) => {
     const [talker, other] = player === 1 ? [BOY, DOG] : [DOG, BOY];
-    place(teacher.who, teacher.at[0], teacher.at[1]); // he walks about
-    place(other, teacher.other[0], teacher.other[1]); place(talker, teacher.talker[0], teacher.talker[1]);
-    run(20); run(10, ...padsOf(player, UP)); run(3);
-    place(teacher.who, teacher.at[0], teacher.at[1]); press(player, MASK.b);
+    // He walks about: when he is out of reach by the time B is read (a few cycles more in the patch decide that), once more.
+    for (let i = 0; i < 5 && !word(SCRIPT_BUSY); i++) {
+        place(teacher.who, teacher.at[0], teacher.at[1]);
+        place(other, teacher.other[0], teacher.other[1]); place(talker, teacher.talker[0], teacher.talker[1]);
+        run(20); run(10, ...padsOf(player, UP)); run(3);
+        place(teacher.who, teacher.at[0], teacher.at[1]); press(player, MASK.b);
+    }
     assert.deepStrictEqual([word(SCRIPT_BUSY), acting()], [1, 2 * player], `player ${player} talks to him, and steers the talk`);
 };
 /** Y shuts the selection and says no to what he offers then (his shop, a save), until the talk is over. */

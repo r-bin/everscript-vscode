@@ -34,6 +34,7 @@ interface HookGroup { title: string; why: string; hooks: { words: HookWords; sit
 const WAS: Readonly<Record<number, string>> = {
     0x8084a0: 'sta.w PAD_HELD : and.w PAD_UNUSED',
     0x8fb06d: 'ldy.w LEADER : lda.w Character.flags,y',
+    0x8faf9c: 'jsl entity_screen_tile_projection',
     0x8cd05c: 'lda.w STEP_BOX : cmp.w ScriptSlot.box,y',
     0x8fad10: 'ldy.b ENTITY : lda.b SEARCH_ANY_BOX',
     0x8ea091: 'lda.w SCREEN_BRIGHTNESS : bit.w #INIDISP_FORCED_BLANK',
@@ -241,6 +242,16 @@ const HOOK_GROUPS: readonly HookGroup[] = [
             { words: { why: "The step-on search's own box test, where it has found a box and goes on to start the box's script.", when: 'Each search that finds a box (the B search shares this scanner; it never asks where a character stands, so it runs on as before).',
                 before: "The box's script started (unless it was the latched one).", after: "The same, except while the patch asks the game's search where a character stands: then it notes the box and leaves the search, so each player's latch decides whether it starts." },
               sites: [[0x8fad10, [0xa4, 0x4c, 0xa5, 0x14], 'step_found', jsl, 'P2_STEP_ON']] },
+        ],
+    },
+    {
+        title: 'Nobody is stuck at the edge of a room',
+        why: "A step must end at least 14 px inside the room's left and right edges (7 px at the top and bottom). An entrance puts the partner 16 px behind whoever walked "
+            + "in. At the pyramid's east side that is outside this box, and there every step is refused. The AI gets away, tested against nothing on its trail.",
+        hooks: [
+            { words: { why: "The movement probe's test of a step against the room's edge and walls.", when: 'Every step tested against walls and other characters: the two of the party and most enemies (not the AI on its trail).',
+                before: 'A step that ends outside the box was refused.', after: 'The same, but for the two characters a refused step that leads no further out is tested once more as if at the edge of the box, walls too; nobody walks out of the room. Alone, the game\'s answer stands.' },
+              sites: [[0x8faf9c, jsl(0x909561), 'walk_from_edge', jsl, 'EDGE_WALK']] },
         ],
     },
     {
@@ -582,6 +593,7 @@ export const SWITCHES = [
     { id: 'OWN_SCRIPTS', about: 'a text, chest or scene answers the pad that started it; who is active to it: the list at script_active (0: both pads, the leader)' },
     { id: 'ONE_AT_A_TIME', about: "a check or talk waits while the partner's own script holds the partner (0: both start at once and may mix up the words scripts share)" },
     { id: 'P2_STEP_ON', about: "player 2's character opens doors and sets off step-on areas too; one the AI plays sets off none while the other is played (0: only the leader, as in the game; needs !OWN_SCRIPTS)" },
+    { id: 'EDGE_WALK', about: "a character an entrance put too near the room's edge can walk from there (0: it is stuck until the AI or a scene moves it, as at the pyramid's east side)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
 export const PARTS = ['SECOND_BOY_GAME_OVER', 'RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'CAMERA_BETWEEN', 'PARTNER', 'LOOT', 'LOOTER_BENDS_DOWN', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'OWN_MONEY', 'KILLER_PAID', 'SECOND_BOY_SCREENS', 'LOOT_HANDOVER'] as const;
@@ -637,7 +649,7 @@ const ALWAYS: readonly Told[] = [
     [['CAMERA'], "The camera button (!CAMERA_BUTTON_P1, !CAMERA_BUTTON_P2) gives the own character the camera until the other player's, also while the AI plays it; player 1 has it first. Not while a script holds the character. While both play, that character leads too: the palette flashes and the old leader's charge ends, as with the game's Select. One that is out, or player 2's without HP, leaves the camera to the other one meanwhile."],
     [['CAMERA_BETWEEN'], "While both play, the camera keeps both in view as far as the screen allows (!CAMERA_BETWEEN)."],
     "A check or talk waits while the partner's script holds the partner or a text is open (!ONE_AT_A_TIME): the game's scripts pass values through shared words.",
-    "A ring menu answers only the pad that opened it (!OWN_RINGS), player 2's character charges past 100 % (!CHARGE), opens doors and sets off step-on areas (!P2_STEP_ON).",
+    "A ring menu answers only the pad that opened it (!OWN_RINGS), player 2's character charges past 100 % (!CHARGE), opens doors and sets off step-on areas (!P2_STEP_ON). Whoever an entrance put too near the room's edge can walk from there, never further out (!EDGE_WALK).",
     [['LOOT'], "LOOT_RULE says who may loot (!LOOT), with one pad too; who loots is shown bending down (!LOOTER_BENDS_DOWN), and who opened a container is its looter, unless an AI button comes in between (!LOOT_HANDOVER)."],
     [['SECOND_BOY_GAME_OVER'], "The second boy's death ends the game, as the first one's (!SECOND_BOY_GAME_OVER)."],
     "Scripts see one player's game (!OWN_SCRIPTS): `active` is who walked into the area or pressed B that started the script, else player 1's character; `inactive` is the other. The exceptions (loot, scenes, doors, the pyramid) are listed at script_active.",

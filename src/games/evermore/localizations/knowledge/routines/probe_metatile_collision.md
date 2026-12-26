@@ -25,6 +25,10 @@ Composite entity movement gatekeeper. Performs a 3-tier movement eligibility tes
 Returns Carry Set if step is permitted, or Carry Clear if blocked.
 Full disassembly and clean C reconstruction: `docs/disassembly/maps/elevation-transfer.md`.
 
+A step that ends outside the room-edge box is refused wherever it starts, so a character put outside the box (an entrance
+places the follower 16 px behind the leader: room `$06` from `$05`, x = 1272, box to 1265) cannot walk in again. Only the AI's
+trail bit `$0800` gets it out (played in vanilla, 2026-12-26, `tests/debugger/party/play-edge.test.mts`).
+
 ## Widescreen notes
 
 Read whole (2026-11-09): `+$10` bit `$0800` (trail follower) skips everything; `$0400` (phasing) only tests the room-edge box; otherwise `tile_property_at_pixel_xy`, the elevation gate, the room-edge projection `$90:9561` and the body test `$8F:B46D` (skipped with `$0080`). No test depends on the camera, so an off-screen awake entity collides with walls exactly as an on-screen one.

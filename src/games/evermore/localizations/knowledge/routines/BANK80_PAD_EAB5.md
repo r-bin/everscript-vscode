@@ -2,13 +2,13 @@
 addr: 80EAB5
 end: 80EC92
 size: 478
-kind: padding
-category: ⚙️
+kind: table
+category: 📋
 name: BANK80_PAD_EAB5
-title: Bank $80 alignment padding ($EAB5)
+title: Not free, despite the name: the level rows of the Mode 7 horizon seam table ($EAB5)
 confidence: confirmed
-tags: ["unused","padding"]
-evidence: ["ROM alignment gap preceding tbl_80EC93 in Bank $80"]
+tags: ["mode7"]
+evidence: ["disasm: mode7_flight_hud_indicator_oam_formatter indexes $80:EA93,X up to $80:EC72", "CDL: all 478 bytes are read as data (checked 2026-12-26)"]
 ---
 
-478 B alignment padding and unmapped ROM space in Bank $80 ($80:EAB5..$80:EC92).
+Part of row 0 of the horizon seam's roll table (`$80:EA93`), 478 bytes of `$8C`. Previously believed: alignment padding. Never put code here: the flight reads it.

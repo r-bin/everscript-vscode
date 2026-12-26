@@ -68,6 +68,7 @@ the chime on join, swap and leave was dropped (v0.575.0).
 | `OWN_SCRIPTS` (a script answers its starter; *active* is player 1's character, see [Who is active](#who-is-active); `$8C:D011`, `$8C:D01B`, `$8C:E5A5`, `$8C:EF34`, `$8C:EF3E`, `$8C:EF5E`) | Both pads answer a text; *active* is the leader |
 | `ONE_AT_A_TIME` (a check or talk waits while the partner's script holds the partner; `$8F:AC84`, `$8F:AC5D`) | Both start at once, as in the game (the two hooks stay for `OWN_SCRIPTS`: they note who pressed B) |
 | `P2_STEP_ON` (player 2 opens doors and step-on areas; `$8F:B06D`, `$8C:D05C`, `$8F:AD10`; needs `OWN_SCRIPTS`) | Only the leader, as in the game |
+| `EDGE_WALK` (nobody stuck at a room's edge; `$8F:AF9C`) | Whoever an entrance puts too near the edge stands there until the AI or a scene moves him |
 
 `$90:8E90` (the room start) goes in with `OWN_SCRIPTS` or `P2_STEP_ON`.
 
@@ -226,6 +227,18 @@ while the other is played. With both characters the AI's, the game's own test ru
 - While the partner's script holds the partner, an area waits and starts when that script is done.
 - The one script that waits until its area is left (the desert's wind) goes on until both have left.
 
+### At the edge of a room
+
+A step must end inside the box `$0F48`-`$0F4E`: 14 px from the room's left and right edge, 7 px from its top and bottom. An entrance puts the follower
+16 px behind whoever walked in. At the pyramid (`$06`, from `$05`) that is x = 1272 in a room 1280 wide: outside the box (its last x is 1265), so every step was
+refused, inwards too, and that player stood there. The game has it as well; it goes unnoticed because the AI, once its leader is some way off, follows a trail
+(`+$10` bit `$0800`), and then the movement probe (`$8F:AF48`) tests nothing: no edge, no wall, no pit.
+
+Owner, 2026-12-26: a player must be able to walk there too, but not out of the room. `walk_from_edge` asks a refused step of the two characters once
+more as if at the box's edge, unless it leads further out than they stand. So they walk along the edge and in; walls still count. With one
+player nothing changes. Checked in `party/play-edge`: the pyramid by either player, all four sides, vanilla for comparison.
+
+
 ### Handing the Dog to the AI
 
 Player 2's Select hands the character to the AI the way the game's own Select does: the AI's waypoint starts where the
@@ -332,6 +345,7 @@ character, wherever the camera is.
 
 | Address | When | The game | Now |
 |---|---|---|---|
+| `$8F:AF9C` (`walk_from_edge`, `EDGE_WALK`) | A step of a character or enemy, tested against edge and walls | Refuses a step that ends outside the box | For the two characters such a step is tested once more as if at the box's edge, unless it leads further out |
 | `$8F:B06D` | Every frame: the step-on area search | Asks for the leader | Asks for both, each with its own `$2429`; the script belongs to that player |
 | `$8C:DB9C` (`room_leader`, `P2_STEP_ON`) | The script command that loads a room | The leader, who opened the door, comes out first and is `active` in the enter script | The same: when player 2 opened it, player 2's character leads into the room; player 1's leads again once no script holds the two (with *Who had it*: from player 1's next door on). A second boy counts as a boy in that room's scripts |
 | `$8F:AD10` | The search has found a box (X = its script) | Starts it unless latched | The same, except while the patch asks where a character stands: then it notes the box and leaves the search (`rtl` past its own return) |
@@ -538,7 +552,7 @@ New state needs WRAM the game never touches ([unused-wram.md](../unused-wram.md)
 | `$7E:AFC0–AFC5` | `SecondPage`: which stats page is open and what it moved (`SECOND_BOY_SCREENS`) |
 | `$7E:B800–B9FF` | `STATUS_CASTER`: who cast the Regrowth or Slow Burn a character has, a word at a sixteenth of its record's address (`OWN_FORMULA_LEVELS`) |
 | `$7E:B000–B62B` | Two words per script slot (slot address + `$8704`, and the word after): who started each script, and the character that pressed B for it (`active`) |
-| ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy come after it; when many different ones do not fit, they go to `$F0:0000` and the ROM has 4 MB. No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator that two play (`loadRom` `pads: 2`: a single gamepad is player 2's; the second controller itself is always on since v0.613.2), and since v0.613.1 the emulator recognises the ROM by its hooks at `$80:847A` and `$80:84A0` (`emulator/second-pad.ts`), so also after a restart, from the ROM list or a file |
+| ROM from `$81:9BDC` | Tables and code (2.4 KB), in filler that ends at `$81:A757` and no recording reads. The bodies of the Boy and a creature Dog's standing animation come after it; what does not fit goes to `$F0:0000` and the ROM has 4 MB (the Creature Dog preset since v0.614.0). No marker text: since v0.574.0 the Party tab's Play tells the built-in emulator that two play (`loadRom` `pads: 2`: a single gamepad is player 2's; the second controller itself is always on since v0.613.2), and since v0.613.1 the emulator recognises the ROM by its hooks at `$80:847A` and `$80:84A0` (`emulator/second-pad.ts`), so also after a restart, from the ROM list or a file |
 
 | `$7E:AE50–AF5B` | Two boys: `Second`, whose things are in the game's places and the other boy's copies |
 | `+$72` of a character record (`Character.struck_by`) | Who struck an enemy last, for a kill's money (`KILLER_PAID`); the game only clears and copies this word |

@@ -13,6 +13,7 @@
 ;;   OWN_SCRIPTS   a script answers the pad of the player who started it; its "active" is listed at script_active
 ;;   ONE_AT_A_TIME  a check or talk waits while the partner's own script holds the partner
 ;;   P2_STEP_ON    player 2's character opens doors and sets off step-on areas (needs OWN_SCRIPTS)
+;;   EDGE_WALK     a character an entrance put too near the room's edge can walk from there
 ;; Parts, only in setups that ask for them:
 ;;   RINGS         the ring buttons open other menus than the game's (`RING_RULE`), or PARTNER
 ;;   LAYOUT        a pad's buttons differ from the game's: translated before the control code
@@ -3565,6 +3566,61 @@ latch_dog:
 latch_loaded:
     sta.w STEP_BOX
     rts
+endif
+
+if !EDGE_WALK
+; Replaces the call of entity_screen_tile_projection in probe_metatile_collision ($8F:AF9C). Despite its name it asks: is PROBE_X, PROBE_Y
+; inside ROOM_EDGE_MIN..MAX and clear of walls? Carry set: yes. Whoever an entrance put outside gets a no for every step. So for the
+; two characters it is asked once more, with the walls at the box's edge, unless the step leads further out than they stand. DB=7E.
+walk_from_edge:
+    jsl entity_screen_tile_projection
+    bcs edge_answered
+    lda.w Two.p2 : ora.w Two.p2_ai
+    beq edge_answered       ; one player: the game's answer (carry is still clear)
+    ldy.b ENTITY
+    cpy.w #BOY : beq edge_party
+    cpy.w #DOG : bne edge_refused
+edge_party:
+    lda.b PROBE_X : pha
+    lda.b PROBE_Y : pha
+    iny : iny               ; both axes, y first: X = 2 or 0 indexes the probe and the box, Y the character's place
+    ldx.w #2
+edge_axis:
+    lda.b PROBE_X,x
+    cmp.w ROOM_EDGE_MIN,x
+    bpl edge_far_side
+    cmp.w Character.x,y
+    bmi edge_outwards
+    lda.w ROOM_EDGE_MIN,x
+    bra edge_moved
+edge_far_side:
+    cmp.w ROOM_EDGE_MAX,x
+    bmi edge_next           ; inside on this axis
+    dec a
+    cmp.w Character.x,y
+    bpl edge_outwards
+    lda.w ROOM_EDGE_MAX,x
+    dec a
+edge_moved:
+    sta.b PROBE_X,x
+edge_next:
+    dey : dey
+    dex : dex
+    bpl edge_axis
+    lda.b PROBE_X : cmp 3,s : bne edge_ask
+    lda.b PROBE_Y : cmp 1,s : beq edge_outwards       ; nothing moved: a wall said no
+edge_ask:
+    jsl entity_screen_tile_projection
+    bra edge_restore
+edge_outwards:
+    clc
+edge_restore:               ; keeps the carry
+    pla : sta.b PROBE_Y
+    pla : sta.b PROBE_X
+edge_answered:
+    rtl
+edge_refused:
+    clc : rtl
 endif
 
 ; ---------------------------------------------------------------- the AI buttons, the camera
