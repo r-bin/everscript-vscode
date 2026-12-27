@@ -280,7 +280,11 @@ that ask "is it the Boy?" for other reasons (talk, puzzles) keep the true answer
 - **The second boy** is the Boy's look in the Dog's record: the Dog's stats, strength and sniffing. Since v0.584.0 (`SECOND_BOY_WEAPON`) he holds
   the Boy's weapon: each field frame the animations of the weapon in hand (`boy_load_weapon`: stand to knockback, `+$32`-`+$40`,
   and dodge `+$48` of the stats record `$0A26`) are copied into the Dog's (`$0A70`) while the Dog's place shows one of the Boy's pictures (a real Dog keeps its own), and with `SECOND_BOY_COLORS` (both boys in their
-  own body, no colours chosen for the Dog's place) the weapon's palette too (`+$09`, loaded into the Dog's sprite slot). Before, he
+  own body) the weapon's palette too (`+$09`, loaded into the Dog's sprite slot). Colours chosen for either boy (`SECOND_BOY_PAINT`, v0.615.1) stay that
+  boy's: both wear the same eight palettes in bank `$90`, which has no room for more, so the second's colours 1-11 (per act, `SECOND_COLORS`) go over the
+  work-RAM copy `load_sprite_palette` keeps of his slot (`$7E:6369`, hook `$90:CFB1`); 12-14 stay his weapon's. What read his palette from the ROM again
+  reads that copy: the low-HP flash (`$8F:9667`, `$8F:96CF`), a status effect's tint and its end (`$90:CA38`, `$90:C9CD`). A dark room's palette wins, as
+  for the Boy. Checked in `party/own-colors` (the end of a status effect on the interpreter; the flash not played, its bytes only). Before, he
   swung record 58's sword in the Boy's unarmed colours whatever the Boy held. A formula is cast by the boy whose player steers the
   ring (below). He still shares the Boy's bag, weapon and formulas ([two-boys.md](two-boys.md) steps B–E are not built; the split
   is designed there).

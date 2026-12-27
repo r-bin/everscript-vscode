@@ -77,7 +77,9 @@ export function assess(s: PartySetup, facts: (form: FormId) => FormFacts | null)
             ]);
     }
     const coloredDogActs = ACTS.filter((_, a) => s.dogColors?.[a]).map((a) => a.name);
-    if (coloredDogActs.length && theDog >= 0) add('data', theDog, `The Dog's own colors in ${list(coloredDogActs)}: written over that act's Dog palette in bank $90.`, 'knowledge: dog_load_form', true);
+    if (coloredDogActs.length && theDog >= 0) add('data', theDog, party[theDog]?.role === 'boy'
+        ? `The second boy's own colors in ${list(coloredDogActs)}; his weapon keeps its colors. A dark room still darkens him as in the game.`
+        : `The Dog's own colors in ${list(coloredDogActs)}: written over that act's Dog palette in bank $90.`, 'knowledge: dog_load_form', true);
     if (dogs > 1) add('code', null, `${dogs} Dogs: the game has one Dog record and one form at a time, so they would share it.`, 'docs/2p/features.md');
 
     party.forEach((m, i) => {

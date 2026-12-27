@@ -171,6 +171,7 @@
   "tests/debugger/party/talk.test.mts",
   "tests/debugger/party/own-statuses.test.mts",
   "tests/debugger/party/own-bazooka.test.mts",
+  "tests/debugger/party/own-colors.test.mts",
   "tests/debugger/party/play-alchemists.test.mts",
   "tests/debugger/party/play-bosses-late.test.mts",
   "tests/debugger/party/play-bosses-more.test.mts",

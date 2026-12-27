@@ -43,7 +43,7 @@ export interface PatchPiece {
     org?: string;
     /** Data: 'colors' writes the words as `rgb(red, green, blue)` (include/colors.asm). */
     format?: 'colors';
-    /** Data: Asar lines the builder wrote for it, before its `org` (a macro it and later pieces use) and after (instead of rows). */
+    /** Data: Asar lines the builder wrote for it, before its `org` (a macro it and later pieces use) and after (instead of rows). A hook that jumps nowhere: `lines` are its new code by name. */
     prelude?: readonly string[];
     lines?: readonly string[];
     /** Data that is a setting (a labelled word): its value as Asar reads it (`PAD_START`), else a number. */
@@ -292,7 +292,7 @@ export function asarPatch(x: AsarPatchInput, stem = 'patch'): AsarFile[] {
             rest = p.bytes.slice(4);
         }
         const at = p.at + p.bytes.length - rest.length;
-        let lines = rest.length ? asInstructions(rest, at, p.mx, named) ?? dbRows(rest).map((r, i) => i ? r : `${r}    ; ${readable(rest, at, p.mx, nameAt, x.ramNameAt, x.valueAt)}`) : [];
+        let lines = p.lines ? [...p.lines] : rest.length ? asInstructions(rest, at, p.mx, named) ?? dbRows(rest).map((r, i) => i ? r : `${r}    ; ${readable(rest, at, p.mx, nameAt, x.ramNameAt, x.valueAt)}`) : [];
         // After a jml the rest only fills what is left of the game's code (asInstructions says so after its own jumps).
         if (jump !== null && p.bytes[0] === 0x5c) lines = lines.map((l) => (/^\s*nop\b(?!.*;)/.test(l) ? `${l}    ; not reached: fills the rest of the replaced code` : l));
         if (lines.length) out(...lines);

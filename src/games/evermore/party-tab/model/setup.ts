@@ -87,7 +87,7 @@ export interface PartySetup {
     bodyRuns: boolean;
     /** P1's custom colors (11 for Boy's body, 15 for a custom body), or null for own. */
     boyColors: number[] | null;
-    /** P2's colors 1-15 per act (`DOG_COLOR_COUNT`, in `ACTS` order), or null for the form's own. */
+    /** P2's colors per act (in `ACTS` order; 15 for a Dog or creature, 11 for a second Boy, whose weapon keeps its own), or null for the form's own. */
     dogColors: (number[] | null)[];
     /** A Boy wears one body in every act (on by default); off, each act has its own, as the Dog's. */
     boyOneBody: boolean;
@@ -366,7 +366,7 @@ export function readSetup(raw: unknown): PartySetup {
     const rawDogColors = Array.isArray(r.dogColors) ? r.dogColors : [];
     const dogColors = ACTS.map((_, a) => {
         const entry = rawDogColors[a];
-        return Array.isArray(entry) && entry.length === DOG_COLOR_COUNT && entry.every(isColor) ? [...entry as number[]] : null;
+        return Array.isArray(entry) && (entry.length === BOY_COLOR_COUNT || entry.length === DOG_COLOR_COUNT) && entry.every(isColor) ? [...entry as number[]] : null;
     });
     const boyOneBody = r.boyOneBody !== false;
     const version = Number(r.version) || 1;

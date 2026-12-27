@@ -2,10 +2,11 @@
 // the code in empty ROM, and the hooks into the game's routines. Pure: the caller reads the .asm.
 // What each hook site does in the game, and the evidence: docs/2p/two-player-mode.md.
 
+import { busU16 } from '../../../../platform';
 import { padText } from '../../../../platform/snes/pads';
 import { notePiece, noteSwitches } from '../../../../platform/snes/patch-journal';
 import { assembleSource, EMPTY_ROM, fill, jml, jsl, nops, patch, selectBlocks, word } from './patch';
-import { BOY_FORM, BOY_RECOLORS, BUTTONS } from './setup';
+import { ACTS, BOY_COLOR_COUNT, BOY_FORM, BOY_RECOLORS, BUTTONS, VANILLA_DOG } from './setup';
 import type { Action, Button, PartnerButton, PartySetup, Rule } from './setup';
 import type { PartyAsm } from './rom';
 
@@ -30,8 +31,21 @@ type Site = [bus: number, was: number[], label: string, now: (code: number) => n
 /** Hooks that serve one goal, and why the goal needs them; the export tells them together. */
 interface HookGroup { title: string; why: string; hooks: { words: HookWords; sites: Site[] }[] }
 
+/** A site whose own operands change, with no jump to new code: its title, in place of a label. */
+const IN_PLACE = "Reads the copy of the Dog's slot in work RAM";
+/** Color 0 of that copy (SPRITE_COLORS_DOG is color 1). */
+const SLOT_COPY = 0x6367;
+const FLASH_READS = 'ldx.w #SPRITE_COLORS_DOG-2 : inx : inx : stx.b LONG_PTR : lda.w #WRAM>>16 : sta.b LONG_PTR+2';
+const STATUS_READS = 'ldx.w #SPRITE_COLORS_DOG-2 : ldy.w #0 : lda.l WRAM,x';
+/** What such a site becomes, by name. */
+const NOW: Readonly<Record<number, string>> = { 0x8f9667: FLASH_READS, 0x8f96cf: FLASH_READS, 0x90c9cd: STATUS_READS, 0x90ca38: STATUS_READS };
+
 /** The game's code at a hook site, by name (the export's `was:` line; it checks them against the ROM's bytes). */
 const WAS: Readonly<Record<number, string>> = {
+    0x8f9667: 'ldx.w DogStats.palette : inx : inx : stx.b LONG_PTR : lda.w #PALETTES>>16 : sta.b LONG_PTR+2',
+    0x8f96cf: 'ldx.w DogStats.palette : inx : inx : stx.b LONG_PTR : lda.w #PALETTES>>16 : sta.b LONG_PTR+2',
+    0x90c9cd: 'ldx.w DogStats.palette : ldy.w #0 : lda.l PALETTES,x',
+    0x90ca38: 'ldx.w DogStats.palette : ldy.w #0 : lda.l PALETTES,x',
     0x8084a0: 'sta.w PAD_HELD : and.w PAD_UNUSED',
     0x8fb06d: 'ldy.w LEADER : lda.w Character.flags,y',
     0x8faf9c: 'jsl entity_screen_tile_projection',
@@ -353,6 +367,23 @@ const HOOK_GROUPS: readonly HookGroup[] = [
         ],
     },
     {
+        title: 'Each boy wears his own colours',
+        why: "Both boys wear the same palettes in bank $90, one per kind of weapon (colours 1-11 the boy, 12-14 the weapon), and that bank has no room for "
+            + "more. So the second boy's colours are put over the copy the game keeps in work RAM of the palette in his slot, and what reads his colours "
+            + 'from the ROM later reads that copy.',
+        hooks: [
+            { words: { why: 'The end of load_sprite_palette, which every sprite palette goes through: the palette is in work RAM, its upload comes next.', when: 'A sprite palette is loaded: a room, a weapon, a new act, the end of an effect.',
+                before: 'The palette went to the screen as the ROM has it.', after: "In the second boy's slot colours 1-11 are his act's (SECOND_COLORS); 12-14 stay the weapon's. Any other slot or palette: the game's." },
+              sites: [[0x90cfb1, jsl(0x90cfb8), 'second_boy_colors', jsl, 'SECOND_BOY_PAINT']] },
+            { words: { why: "The low-HP flash fades between red and the palette it reads from the ROM.", when: "The second boy leads with little HP: the flash begins, and fades back.",
+                before: "It faded from and to the ROM's palette.", after: 'It fades from and to his colours.' },
+              sites: [0x8f9667, 0x8f96cf].map((at): Site => [at, [0xae, 0x79, 0x0a, 0xe8, 0xe8, 0x86, 0x26, 0xa9, 0x90, 0x00, 0x85, 0x28], IN_PLACE, () => [0xa2, ...word(SLOT_COPY), 0xe8, 0xe8, 0x86, 0x26, 0xa9, 0x7e, 0x00, 0x85, 0x28], 'SECOND_BOY_PAINT']) },
+            { words: { why: 'A status effect tints a copy of the palette, taken from the ROM.', when: 'Each step of a status effect on the second boy, and its end.',
+                before: "The ROM's palette was copied.", after: 'His colours are copied, by the same loop.' },
+              sites: [0x90c9cd, 0x90ca38].map((at): Site => [at, [0xae, 0x79, 0x0a, 0xa0, 0x00, 0x00, 0xbf, 0x00, 0x00, 0x90], IN_PLACE, () => [0xa2, ...word(SLOT_COPY), 0xa0, 0x00, 0x00, 0xbf, 0x00, 0x00, 0x7e], 'SECOND_BOY_PAINT']) },
+        ],
+    },
+    {
         title: 'The second boy strikes with the weapon in his hand',
         why: "Every attack takes its power from the attacker's stats record in one routine, scale_damage_by_stamina, before the charge scales it. "
             + "The Boy's record holds his weapon's power; the Dog's, where the second boy lives, holds none. So for the Dog's character, while his place "
@@ -596,7 +627,7 @@ export const SWITCHES = [
     { id: 'EDGE_WALK', about: "a character an entrance put too near the room's edge can walk from there (0: it is stuck until the AI or a scene moves it, as at the pyramid's east side)" },
 ] as const;
 /** The parts of two-players.asm (its other `if` blocks) a setup runs; everything else stays out of the ROM and its export. */
-export const PARTS = ['SECOND_BOY_GAME_OVER', 'RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'CAMERA_BETWEEN', 'PARTNER', 'LOOT', 'LOOTER_BENDS_DOWN', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'OWN_MONEY', 'KILLER_PAID', 'SECOND_BOY_SCREENS', 'LOOT_HANDOVER'] as const;
+export const PARTS = ['SECOND_BOY_GAME_OVER', 'RINGS', 'LAYOUT', 'LEASH', 'CAMERA', 'CAMERA_BOY', 'CAMERA_BETWEEN', 'PARTNER', 'LOOT', 'LOOTER_BENDS_DOWN', 'FIRST_IS_DOG', 'SECOND_BOY_WEAPON', 'SECOND_BOY_COLORS', 'SECOND_BOY_PAINT', 'SECOND_BOY_CASTS', 'SECOND_BOY_TALKS', 'SECOND_BOY_RING', 'OWN_THINGS', 'OWN_ALCHEMY_RING', 'OWN_FORMULA_LEVELS', 'OWN_INGREDIENTS', 'OWN_CONSUMABLES', 'OWN_WEAPON', 'OWN_LEVELS', 'OWN_ARMOUR', 'OWN_MONEY', 'KILLER_PAID', 'SECOND_BOY_SCREENS', 'LOOT_HANDOVER'] as const;
 export type Part = typeof PARTS[number];
 /** A part the setup asked for, as a switch of the Asar export: what it adds, and what 0 leaves. */
 export const PART_ABOUT: Readonly<Record<Part, string>> = {
@@ -613,6 +644,7 @@ export const PART_ABOUT: Readonly<Record<Part, string>> = {
     FIRST_IS_DOG: 'player 1 plays the Dog, player 2 the Boy (0: player 1 the Boy, player 2 the Dog)',
     SECOND_BOY_WEAPON: "second boy holds the Boy's weapon and power (0: form sword with Dog attack)",
     SECOND_BOY_COLORS: "wears the weapon's colours (0: unarmed; needs !SECOND_BOY_WEAPON)",
+    SECOND_BOY_PAINT: "wears his own colours, SECOND_COLORS (0: the first boy's; needs !SECOND_BOY_COLORS)",
     SECOND_BOY_CASTS: 'spells/items cast by the opening menu boy (0: first boy; needs !SECOND_BOY_RING)',
     SECOND_BOY_TALKS: 'second boy gets Boy talks, lessons and poses (0: Dog; needs !OWN_SCRIPTS)',
     SECOND_BOY_RING: "second boy's menu is a Boy's with his things (0: Dog's; needs !OWN_RINGS)",
@@ -640,6 +672,7 @@ const ALWAYS: readonly Told[] = [
     [['SECOND_BOY_RING'], "His menu (!SECOND_BOY_RING, !SECOND_BOY_CASTS): a Boy's rings around him, with his things, whoever opens or steers it."],
     [OWN_ANY, "His things (!OWN_THINGS and what it lists): the game keeps one place for each, so his are swapped in while his menu is open or a script his player started uses them, and out again after it."],
     [['SECOND_BOY_WEAPON'], "His fighting: his weapon and its colours (!SECOND_BOY_WEAPON, !SECOND_BOY_COLORS, !OWN_WEAPON), his levels (!OWN_LEVELS, !OWN_FORMULA_LEVELS), his armour (!OWN_ARMOUR), and a purse his kills pay into (!OWN_MONEY, !KILLER_PAID)."],
+    [['SECOND_BOY_PAINT'], "His look: colours of his own, chosen per act; his weapon keeps its colours (!SECOND_BOY_PAINT)."],
     [OWN_ANY, "His save: a block beside the game's slot, which stays as it is, so saves load in this ROM and in the unchanged one."],
     [['SECOND_BOY_SCREENS'], "His screens: stats, weapon skills and Action show a boy (!SECOND_BOY_SCREENS), and people talk to one (!SECOND_BOY_TALKS)."],
     [OWN_ANY, "Shared by both boys: the formulas known, the weapons and armour owned, charms, trade goods, key items and the story."],
@@ -665,6 +698,7 @@ const LIMITS: readonly Told[] = [
     "While the camera stays on a character handed to the AI, the other player's (the leader) may walk off the screen until the AI catches up. A room opens centred on the leader: an entrance that places the two apart would pan once to the one with the camera (not seen).",
     [['CAMERA'], "The camera button (!CAMERA) is read while it is held: not while a text is open or a script holds the character, but one still held after that counts, and while player 1 holds it player 2's waits. If it is an AI button too, both happen. Without !OWN_SCRIPTS a scene's choice of who leads does not move the camera. A scene that holds both characters keeps the camera on whoever had it, unless it puts the other one in control; what it shows elsewhere can run off the screen."],
     [['CAMERA_BETWEEN'], "Not played with !CAMERA_BETWEEN: rides, bosses, rooms whose scripts change the camera's window."],
+    [['SECOND_BOY_PAINT'], "Where a script sets the Boy's palette (a dark room) both boys wear that one. While a spell has its own palette in the second boy's slot, a flash or a status tint starts from the spell's colours."],
     "After player 2 hands the own character to the AI, a script player 2 started answers pad 1.",
     "While the AI has player 2's character, a scene that gives control to it (player_control, opcode $98) is ignored, unless player 1's is left out. One that gives control to player 1's while the AI has it leaves it to the AI, leading, until its AI button takes it back.",
     "A room's own Select script (SELECT_SCRIPT: the pyramid's floors) runs for either player's Select while one character is on another floor or stopped, as in the game; while both walk free, Select is the AI button.",
@@ -674,7 +708,7 @@ const LIMITS: readonly Told[] = [
     [OWN_ANY, "With one pad the second boy still has his own things, weapon and purse; talks and shops use the first boy's, so the money of his kills waits until player 2 is in."],
 ];
 /** The part that reads each rule table: the table goes in with it. */
-const TABLE_PART: Readonly<Record<string, Part>> = { LAYOUT_CHANGED: 'LAYOUT', LAYOUT: 'LAYOUT', RING_RULE: 'RINGS', PARTNER_RING: 'PARTNER', LOOT_RULE: 'LOOT', CAMERA_BUTTON: 'CAMERA' };
+const TABLE_PART: Readonly<Record<string, Part>> = { LAYOUT_CHANGED: 'LAYOUT', LAYOUT: 'LAYOUT', RING_RULE: 'RINGS', PARTNER_RING: 'PARTNER', LOOT_RULE: 'LOOT', CAMERA_BUTTON: 'CAMERA', SECOND_COLORS_BY_FORM: 'SECOND_BOY_PAINT', SECOND_COLORS: 'SECOND_BOY_PAINT' };
 /** RING_RULE as the game has it: each ring button opens its own character's ring, the partner's the partner's. */
 const GAME_RINGS = [2, 4, 4, 2, 2, 4, 4, 2];
 
@@ -686,6 +720,8 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
     const twoBoys = one.role === 'boy' && two.role === 'boy', dogs = setup.members.slice(0, 2).filter((m) => m.role === 'dog');
     // By role, as in the game, each character loots for itself, and the Dog never does.
     const loot = t.LOOT_RULE.some((who, k) => who !== (k % 2 ? DOG : BOY));
+    // With both in their own body the weapon's palette is right for either; colours chosen for one boy must not reach the other.
+    const bothHimself = twoBoys && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM));
     const on: [Part, boolean][] = [
         ['RINGS', t.RING_RULE.some((w, k) => w !== GAME_RINGS[k])],
         ['LAYOUT', t.LAYOUT_CHANGED.some(Boolean)],
@@ -699,7 +735,6 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['LOOTER_BENDS_DOWN', loot && looksLikeBoy((twoBoys ? two : dogs[0] ?? two).forms)],
         ['FIRST_IS_DOG', one.role === 'dog' && two.role === 'boy'],
         ['SECOND_BOY_WEAPON', twoBoys && looksLikeBoy(two.forms)],
-        // Other colours chosen for either boy stay theirs.
         ['SECOND_BOY_CASTS', twoBoys && looksLikeBoy(two.forms)],
         ['SECOND_BOY_TALKS', twoBoys && looksLikeBoy(two.forms)],
         ['SECOND_BOY_RING', twoBoys && looksLikeBoy(two.forms)],
@@ -715,9 +750,28 @@ export function partsOf(setup: PartySetup, mask: Record<Button, number>): Set<Pa
         ['OWN_WEAPON', twoBoys && looksLikeBoy(two.forms) && setup.own.includes('weapon')],
         ['SECOND_BOY_SCREENS', twoBoys && looksLikeBoy(two.forms)],
         ['SECOND_BOY_GAME_OVER', twoBoys && looksLikeBoy(two.forms) && setup.secondDown === 'gameOver'],
-        ['SECOND_BOY_COLORS', twoBoys && looksLikeBoy(two.forms) && [one, two].every((m) => m.forms.every((f) => f === BOY_FORM)) && !setup.dogColors.some(Boolean)],
+        ['SECOND_BOY_COLORS', bothHimself],
+        ['SECOND_BOY_PAINT', bothHimself && (!!setup.boyColors || setup.dogColors.some(Boolean))],
     ];
     return new Set(on.filter(([, yes]) => yes).map(([part]) => part));
+}
+
+/**
+ * The second boy's colours 1-11: by Dog form (twice its number) where its act's row starts in `SECOND_COLORS`, bit 15 for none (the palette
+ * as loaded). An act without a choice keeps the game's colours, which are written out when player 1's went over the palettes; `own` are those.
+ */
+function secondColors(setup: PartySetup, own: readonly number[]): Record<string, number[]> {
+    const rows: string[] = [], byForm: number[] = Array(7).fill(0xffff);
+    ACTS.forEach((_, a) => {
+        const list = setup.dogColors[a]?.slice(0, BOY_COLOR_COUNT) ?? (setup.boyColors ? own : null);
+        if (!list) return;
+        const key = list.join();
+        if (!rows.includes(key)) rows.push(key);
+        const form = Number(VANILLA_DOG[a].slice(4)), at = rows.indexOf(key) * 2 * BOY_COLOR_COUNT;
+        byForm[form / 2] = at;
+        if (form === 2) byForm[2] = at; // the wolf with the stick is Act 1's too
+    });
+    return { SECOND_COLORS_BY_FORM: byForm, SECOND_COLORS: rows.flatMap((r) => r.split(',').map(Number)) };
 }
 
 /** What each of `ruleTables` holds, for the Asar export. "By character": player 1's Boy, Dog, player 2's Boy, Dog. */
@@ -728,6 +782,8 @@ const TABLE_WHY: Record<string, string> = {
     PARTNER_RING: 'By character, while both play: 0 nothing, 1 who pressed steers, 2 the partner steers.',
     LOOT_RULE: 'By character, the answer to the loot scripts\' "is it the Boy?": BOY, it may loot; DOG, it finds nothing.',
     CAMERA_BUTTON: 'Per pad: the mask of the button that gives the own character the camera (0: none).',
+    SECOND_COLORS_BY_FORM: "By DOG_FORM_INDEX (the act): where the second boy's colours start in SECOND_COLORS, in bytes (a row is 22); $FFFF: the palette as loaded.",
+    SECOND_COLORS: "The second boy's colours 1-11, a row of eleven for each choice. In the game's palettes 1 is the lightest, 2-3 the skin, 4-5 the browns, 6-8 the blues, 9-11 the hair.",
     AI_BUTTON: 'Per pad: the mask of the button that hands the own character to the AI and takes it back.',
 };
 
@@ -754,10 +810,14 @@ function tableLines(name: string, words: readonly number[]): string[] | undefine
             const labels = words.length === 2 ? [BY_CHARACTER[0], BY_CHARACTER[3]] : BY_CHARACTER;
             return labels.map((who, k) => row(LOOTER[words[k]] ?? `$${words[k].toString(16).toUpperCase()}`, `${who}: may it loot?`));
         }
+        case 'SECOND_COLORS_BY_FORM': return words.map((w, k) => row(w === 0xffff ? '$FFFF' : String(w), FORM_ACTS[k]));
         case 'CAMERA_BUTTON': case 'AI_BUTTON': return words.map((w, k) => row(padText(w), pads[k]));
         default: return undefined;
     }
 }
+
+/** The acts by DOG_FORM_INDEX / 2. */
+const FORM_ACTS = Array.from({ length: 7 }, (_, k) => (k ? `form ${2 * k}: ${k === 2 ? `${ACTS[1].name}, with the stick` : ACTS[VANILLA_DOG.indexOf(`dog:${2 * k}`)]?.name}` : 'no form yet'));
 
 /** The rows of `ruleTables` that are the player's own choices, as settings an Asar export puts at the top. */
 const CHOSEN: Record<string, (words: readonly number[]) => { name: string; value: string; why: string; who: string }[]> = {
@@ -783,7 +843,7 @@ const UNREACHED: Readonly<Record<number, string>> = { 1: "not used: player 1 pla
 function chosenLines(name: string, words: readonly number[], swapped: boolean): { lines?: string[]; choices?: { name: string; value: string; why: string; who: string }[] } {
     const all = tableLines(name, words), choices = CHOSEN[name]?.(words);
     // With FIRST_IS_DOG among the switches a reader may turn it off, so every row counts.
-    const dead = (k: number) => (swapped || words.length === 2 || name.startsWith('LAYOUT') ? undefined : UNREACHED[k]);
+    const dead = (k: number) => (swapped || words.length === 2 || /^(LAYOUT|SECOND_)/.test(name) ? undefined : UNREACHED[k]);
     const lines = all?.map((l, k) => (dead(k) ? `${l.slice(0, l.indexOf(';'))}; ${dead(k)}` : l));
     if (!lines || !choices || lines.length !== choices.length) return { lines };
     return { lines: choices.map((c, k) => (dead(k) ? lines[k] : `    ${`dw !${c.name}`.padEnd(36)}; ${c.who}`)), choices: choices.filter((_, k) => !dead(k)) };
@@ -827,7 +887,8 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
     noteSwitches([...SWITCHES, ...PARTS.filter((p) => parts.has(p)).map((id) => ({ id, about: PART_ABOUT[id] + idle(id) }))],
         toldTo(ALWAYS, on), toldTo(LIMITS, on), needs);
     // Only the tables the kept code reads; without FIRST_IS_DOG, PARTNER_RING and LOOT_RULE only hold [player 1's Boy, player 2's Dog].
-    const tables = Object.entries(ruleTables(setup, mask))
+    const own = Array.from({ length: BOY_COLOR_COUNT }, (_, i) => busU16(rom, 0x900000 + asm.shared.get('PALETTE_BOY')! + 2 * (i + 1)));
+    const tables = Object.entries({ ...ruleTables(setup, mask), ...(parts.has('SECOND_BOY_PAINT') ? secondColors(setup, own) : {}) })
         .filter(([name]) => new RegExp(`(?<![!\\w])${name}\\b`).test(uncommented))
         .map(([name, words]) => [name, (name === 'PARTNER_RING' || name === 'LOOT_RULE') && !parts.has('FIRST_IS_DOG') ? [words[0], words[3]] : words] as const);
     for (const [name, words] of tables) {
@@ -837,7 +898,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
     const { code, source } = assembleSource('two-players.asm', text, start + data.length, symbols, asm.game, asm.library);
     const after = fill(rom, start, [...data, ...code], 'The two-player code', end);
     for (const [name, words] of tables)
-        notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name],
+        notePiece({ kind: 'data', at: symbols.get(name)!, bytes: words.flatMap(word), label: name, width: 2, title: `Two players: ${name}`, why: TABLE_WHY[name], ...(name === 'SECOND_COLORS' ? { format: 'colors' as const } : {}),
             ...(name === 'PARTNER_RING' ? { choiceConstants: ['PARTNER_NONE = 0', 'PARTNER_WHO_PRESSED = 1', 'PARTNER_STEERS = 2'] } : {}),
             ...chosenLines(name, words, parts.has('FIRST_IS_DOG')), condition: TABLE_PART[name] && `!${TABLE_PART[name]}` });
     // The export reads the source with the switches it has still in it, so a reader can turn each off.
@@ -849,7 +910,7 @@ export function putTwoPlayers(rom: Uint8Array, setup: PartySetup, mask: Record<B
         if (any.length && !any.some((s) => on.has(s))) continue;
         patch(rom, bus, was, now(symbols.get(label)!));
         // Every hook site runs with A, X and Y 16 bits (two-players.asm).
-        notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: `To ${label}`, mx: 0, group: { title, why: goal },
+        notePiece({ kind: 'hook', at: bus, bytes: now(symbols.get(label)!), title: NOW[bus] ? label : `To ${label}`, mx: 0, lines: NOW[bus]?.split(' : ').map((l) => '    ' + l), group: { title, why: goal },
             why: words.why, when: words.when, before: words.before, after: words.after + (words.also?.[0].some((s) => on.has(s)) ? words.also[1] : ''), was: WAS[bus],
             condition: any.length ? any.filter((s) => on.has(s)).map((s) => `!${s}`).join(' || ') : undefined });
     }

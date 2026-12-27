@@ -16,6 +16,7 @@ ARG2 = $04
 ARG3 = $06
 ARG4 = $08
 TEXT_PTR = $22              ; a 24-bit pointer to text a routine prints or writes ($22 address, $24 bank)
+CGRAM_TO = $2E              ; the first color cgram_palette_dma_enqueue_or_immediate writes, from LONG_PTR (X = bytes)
 LONG_PTR = $26              ; a 24-bit pointer the engine reads tables and DMA sources through ($26 address, $28 bank)
 DMA_TARGET = $2E            ; a DMA's destination: a VRAM word address, or a CGRAM color
 ; The same registers, as some routines read them:
@@ -205,6 +206,8 @@ assert DogStats.palette-BoyStats.palette == $4A && BoyStats.end-BoyStats.palette
 SPRITE_PALETTES = $1278     ; a word per sprite slot: the palette load_sprite_palette loads into it (X = the slot's offset)
 SPRITE_SLOT_BOY = $0C       ; the Boy's offset in it (boy_load_weapon)
 SPRITE_SLOT_DOG = $0E       ; the Dog's (dog_load_form)
+SPRITE_COLORS_DOG = $6369   ; colors 1-15 of the Dog's slot as load_sprite_palette copied them; what restores his colors reads them here
+CGRAM_COLORS_DOG = $F1      ; color 1 of the Dog's slot in CGRAM
 ; The Atlas glitch overflows the attack (+$19) and the defence (+$1B) of both: scale_damage_by_stamina reads the one,
 ; physical_damage_into_pending_0x76 the other
 BAZOOKA_BASE_ATTACK_POWER = $1468 ; the Boy's attack with the Bazooka: scale_damage_by_stamina reads it instead of his record's

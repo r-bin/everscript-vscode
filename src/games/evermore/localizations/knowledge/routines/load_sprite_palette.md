@@ -16,4 +16,5 @@ palette sits in the upper half (≥ `$8000`). Bank `$90` has no free space, so m
 hook here or room freed elsewhere in the bank.
 
 The Boy's and Dog's low-HP flash (`$8F:9583`, `$8F:95EB`, `$8F:966E`, `$8F:96D6`) and `$90:8A2F`
-also set up a bank-`$90` pointer. They read the party's own palettes.
+also set up a bank-`$90` pointer. They read the party's own palettes. So do the status effects' copies (`$90:C9CD`, `$90:C9E5`, `$90:CA0F`, `$90:CA38`).
+The work-RAM copy of the Dog's slot (colors 1-15) is `$7E:6369`, the Boy's `$7E:6349`; the end of the flash uploads it.

@@ -27,7 +27,8 @@
 ;;   LOOTER_BENDS_DOWN      with LOOT: the Dog's place looks like the Boy, so he is the one shown looting
 ;;   FIRST_IS_DOG  player 1 plays the Dog, player 2 the Boy
 ;;   SECOND_BOY_WEAPON  two boys: the second (in the Dog's records, with the Boy's pictures) holds the Boy's weapon
-;;   SECOND_BOY_COLORS  with SECOND_BOY_WEAPON: he also wears its colours, when neither boy has other colours
+;;   SECOND_BOY_COLORS  with SECOND_BOY_WEAPON: he also wears its colours
+;;   SECOND_BOY_PAINT   with SECOND_BOY_COLORS: colours 1-11 of his own over the weapon's palette, when either boy has other colours
 ;;   SECOND_BOY_CASTS   two boys: a formula is cast by the boy whose player steers the ring
 ;;   SECOND_BOY_TALKS   two boys: who the second boy talks to takes him for a Boy, not the Dog
 ;;   SECOND_BOY_RING    two boys: the second boy's menu is a Boy's, with his things, around him, whoever opens or steers it
@@ -83,6 +84,9 @@ assert !CAMERA_BOY, "CAMERA_BETWEEN needs CAMERA_BOY: its hook, and player 1's c
 endif
 if !SECOND_BOY_COLORS
 assert !SECOND_BOY_WEAPON, "SECOND_BOY_COLORS needs SECOND_BOY_WEAPON"
+endif
+if !SECOND_BOY_PAINT
+assert !SECOND_BOY_COLORS, "SECOND_BOY_PAINT needs SECOND_BOY_COLORS: his colours go over the palette of the weapon he holds"
 endif
 if !SECOND_BOY_RING
 assert !OWN_RINGS, "SECOND_BOY_RING needs OWN_RINGS: its hook tells whose menu opens"
@@ -156,6 +160,9 @@ if !SECOND_BOY_WEAPON
 endif
 if !SECOND_BOY_COLORS
 ;   !SECOND_BOY_COLORS     DogStats.palette, its word in SPRITE_PALETTES, and CGRAM through load_sprite_palette
+endif
+if !SECOND_BOY_PAINT
+;   !SECOND_BOY_PAINT      SPRITE_COLORS_DOG, and CGRAM as load_sprite_palette does
 endif
 if !SECOND_BOY_SCREENS
 ;   !SECOND_BOY_SCREENS    while his stats page is up (the game stands still): both stats records (Boy.stats, Dog.stats), names and .xp_required, WEAPON
@@ -1763,6 +1770,55 @@ arms_own_palette:
 else
     rts
 endif
+endif
+
+if !SECOND_BOY_PAINT
+; ---------------------------------------------------------------- the second boy's own colours
+; Both boys wear the same palettes, one per kind of weapon: colours 1-11 the boy, 12-14 the weapon. So his own cannot be written into
+; the ROM's palettes; they go over the copy load_sprite_palette keeps of his slot, and what reads his
+; colours again (the low-HP flash, a status effect) has its operands changed to read that copy.
+
+; Replaces `jsl sprite_tile_vram_dma_enqueue` in load_sprite_palette ($90:CFB1), which has just copied the palette into work RAM.
+; A = the palette, X = the slot's offset. One of the Boy's palettes in the Dog's slot is the second boy's: colours 1-11 become
+; his act's, and the slot is uploaded from the copy. A script's palette (a dark room) stays, as the first boy's. Keeps X.
+second_boy_colors:
+    cpx.w #SPRITE_SLOT_DOG
+    bne colors_as_loaded
+    cmp.w #PALETTE_BOY
+    bcc colors_as_loaded
+    cmp.w #PALETTE_BOY_END
+    bcs colors_as_loaded
+    phx
+    tay                     ; the palette, should his act have no colours
+    lda.l WRAM+DOG_FORM_INDEX
+    tax
+    lda.l SECOND_COLORS_BY_FORM,x
+    bmi colors_none
+    tax                     ; his act's row of SECOND_COLORS
+    %push_db(DB_WRAM)
+    ldy.w #0
+colors_copy:
+    lda.l SECOND_COLORS,x
+    sta.w SPRITE_COLORS_DOG,y
+    inx
+    inx
+    iny
+    iny
+    cpy.w #11*2             ; colours 1-11: the boy
+    bcc colors_copy
+    plb
+    %long_ptr(LONG_PTR, WRAM+SPRITE_COLORS_DOG)
+    lda.w #CGRAM_COLORS_DOG
+    sta.b CGRAM_TO
+    ldx.w #15*2             ; colours 1-15
+    jsl cgram_palette_dma_enqueue_or_immediate
+    plx
+    rtl
+colors_none:
+    tya
+    plx
+colors_as_loaded:
+    jml sprite_tile_vram_dma_enqueue
 endif
 
 ; A = the weapon in the second boy's hand (2·weapon): his own, or the first boy's while he mirrors it; 0: none, or the Dog's place

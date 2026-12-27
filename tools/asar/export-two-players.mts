@@ -5,6 +5,8 @@
 //   --preset: a Party tab preset instead (setup.ts PRESETS, e.g. boys for the two boys' code), with its own rules
 //   --own <list>: with two boys, what each has his own of (setup.ts OWN, comma separated: ring, formulaLevels, ingredients, consumables, weapon, levels, armour, money); without it, what the preset has: everything
 //
+//   --paint: the second boy in colours of his own (a grey ramp), for the code only that has
+//
 // The folder holds two-players.asm and include/; next to it, <folder>-built.sfc is the ROM the patch must rebuild.
 // Nothing from the ROM lands in the repo: out/ is ignored.
 import { createRequire } from 'node:module';
@@ -22,11 +24,12 @@ const { PRESETS, readSetup, withRuleSet } = dist('games/evermore/party-tab/model
 
 const args = process.argv.slice(2), at = args.indexOf('--preset'), presetId = at < 0 ? null : args.splice(at, 2)[1];
 const ownAt = args.indexOf('--own'), own: string[] | null = ownAt < 0 ? null : args.splice(ownAt, 2)[1].split(',');
+const paintAt = args.indexOf('--paint'), dogColors = paintAt < 0 ? null : Array(5).fill(Array.from({ length: args.splice(paintAt, 1).length * 11 }, (_, i) => 0x0421 * (i + 8)));
 const dir = resolve(args[0] ?? 'out/asar/two-players');
 const base = new Uint8Array(readFileSync(dist('games').romPath('evermore')));
 const preset = presetId && PRESETS.find((p: { id: string }) => p.id === presetId);
 if (presetId && !preset) throw new Error(`no preset ${presetId}: ${PRESETS.map((p: { id: string }) => p.id).join(', ')}`);
-const setup = { ...(preset ? preset.make() : withRuleSet(readSetup(null), 'vanilla')), ...(own && { own }) };
+const setup = { ...(preset ? preset.make() : withRuleSet(readSetup(null), 'vanilla')), ...(own && { own }), ...(dogColors && { dogColors }) };
 const pick = { start: 'vanilla', cheats: false, skipIntro: false };
 const { value: { rom }, pieces, features } = journaled(() => buildPartyRom(base, setup, 1, ASM, { pick, cheats: null }));
 const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Two players', [], pieces, features), base, rom }, 'two-players');

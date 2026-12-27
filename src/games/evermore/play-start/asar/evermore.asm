@@ -45,7 +45,8 @@ BOY_AI_REACH = $0020        ; melee reach of the Boy's body when used in a Dog f
 PALETTES = $900000
 
 PALETTE_BOY = $AD0B         ; the Boy without a weapon
-PALETTE_BOY_WEAPONS = $A7CB ; the Boy's palettes with a weapon, one per weapon kind
+PALETTE_BOY_END = $AE0B     ; behind his eight: the unarmed one and one per weapon kind (WeaponRecord.palette), $20 each
+PALETTE_BOY_WEAPONS = $A7CB ; what a script's palette for the Boy (SCRIPT_PALETTE, a dark room) counts from
 PALETTE_ICONS_FORMULAS = $C30B ; the ring items' icons (RingItem.palette): the cursor's and the formulas'
 PALETTE_ICONS_FORMULAS2 = $C32B
 PALETTE_ICONS_WEAPONS = $AA8B

@@ -289,6 +289,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const none = apply((t) => ids.reduce((u, id) => u.replace(`!${id} = 1 `, `!${id} = 0 `), t));
     assert.ok(Buffer.from(none).equals(Buffer.from(rom)), 'every switch off: the unchanged ROM');
     colorsExport(apply);
+    secondColorsExport(apply);
 });
 
 /** The Boy's and the Dog's colors: one section, a palette macro and rgb rows; the export rebuilds the ROM. */
@@ -312,6 +313,31 @@ function colorsExport(apply: (edit: (t: string) => string, files?: { path: strin
     assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'it rebuilds the ROM');
     assert.ok(apply((t) => t.replace('!COLORS = 1 ', '!COLORS = 0 '), files).equals(Buffer.from(buildPartyRom(rom, { ...s, boyColors: null, dogColors: [null, null, null, null, null] }, 1, ASM, { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null }).rom)), 'switched off: no colors');
 }
+
+/** Two boys in colors of their own: the second one's are a table the two-player code reads; the export rebuilds the ROM and each new switch goes off. */
+function secondColorsExport(apply: (edit: (t: string) => string, files?: { path: string; text: string }[]) => Buffer): void {
+    const { journaled } = require('../../dist/platform/snes/patch-journal');
+    const { asarPatch } = require('../../dist/platform/snes/asar-patch');
+    const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
+    const play = { pick: { start: 'vanilla', cheats: false, skipIntro: false }, cheats: null };
+    const list = Array.from({ length: 11 }, (_, i) => 0x0421 * (i + 3)), s = { ...preset('boys'), dogColors: Array(5).fill(list) };
+    const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, s, 1, ASM, play));
+    const files = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party'), text: string = files[0].text;
+    assert.match(text, /\n!SECOND_BOY_PAINT = 1 +;/);
+    assert.match(text, /\nSECOND_COLORS:[^\n]*\n +dw rgb\(3, 3, 3\), /, 'the colors as colors');
+    assert.doesNotMatch(text, /Other changed bytes/);
+    assert.ok(apply((t) => t, files).equals(Buffer.from(out)), 'it rebuilds the ROM');
+    apply((t) => t.replace('!SECOND_BOY_PAINT = 1 ', '!SECOND_BOY_PAINT = 0 '), files);
+    assert.throws(() => apply((t) => t.replace('!SECOND_BOY_COLORS = 1 ', '!SECOND_BOY_COLORS = 0 '), files), /SECOND_BOY_PAINT needs SECOND_BOY_COLORS/);
+}
+
+test("one player, two boys: the second's 11 colors go into his act's palette, the rest is the Boy's", { skip }, () => {
+    const colors = Array.from({ length: 11 }, (_, i) => 0x0421 * (i + 3)), s = { ...preset('boys'), players: 1, dogColors: [null, colors, null, null, null] };
+    const out = buildPartyRom(rom, s, null, ASM).rom, at = busU16(out, (0x8f0000 | busU16(out, 0x8f945d + 2)) + 6);
+    assert.notStrictEqual(at, 0xad0b);
+    assert.deepStrictEqual(Array.from({ length: 15 }, (_, i) => busU16(out, 0x900000 + at + 2 * (i + 1))),
+        [...colors, ...[12, 13, 14, 15].map((i) => busU16(rom, 0x90ad0b + 2 * i))]);
+});
 
 test("the Boy's colors go over each of his palettes, and each weapon keeps its own", { skip }, () => {
     const { boyPalettes, bodyColors } = require('../../dist/games/evermore/party-tab/model/rom');

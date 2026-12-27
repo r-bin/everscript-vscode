@@ -12,7 +12,7 @@ import type { Action, Button, FormId, PartnerButton, PartySetup, Ring } from './
 import { bodyTable, putBoyLooks } from './boy-body';
 import type { BodySource, BoyLooks } from './boy-body';
 import { EMPTY_ROM, fill, FOURTH_MB, withFourthMb, word } from './patch';
-import { putTwoPlayers } from './two-players';
+import { partsOf, putTwoPlayers } from './two-players';
 import { disassembleScript, opcode } from '../../maps/animation-opcodes';
 import { ANIMATION_TABLE, facingScript } from '../../maps/animation-table';
 import { applyPlay, START_ROOMS, writeStart } from '../../play-start';
@@ -288,10 +288,15 @@ export function buildPartyRom(base: Uint8Array, asked: PartySetup, act: number |
     const boy = boys[0];
     const dog = party.find((m) => m.role === 'dog') ?? (party.length === 2 ? boys[1] : undefined);
     const stills: { record: number; scripts: number[][]; name: string }[] = [];
+    // Two players in the Boy's own body: the two-player code puts the second one's colors on as they load, over his weapon's palette.
+    const paintedLive = setup.players > 1 && partsOf(setup, MASK).has('SECOND_BOY_PAINT');
+    const dogColors = paintedLive ? setup.dogColors.map(() => null) : setup.dogColors;
     const writtenPals = new Set<number>([
-        ...setup.dogColors.flatMap((c, a) => (c && dog ? [origPal(a)] : [])),
-        ...(setup.boyColors && boy ? [BOY_PALETTE] : []),
+        ...dogColors.flatMap((c, a) => (c && dog ? [origPal(a)] : [])),
+        ...(setup.boyColors && boy && !paintedLive ? [BOY_PALETTE] : []),
     ]);
+    /** The palette each act's painted body has in the game, for the colors the choice does not cover. */
+    const painted: number[] = [];
     const boyForm = (id: FormId) => id === BOY_FORM || BOY_RECOLORS.includes(id), entries: { at: number; entry: Uint8Array; title: string; where: string; boy: boolean }[] = [];
     const isSecondBoy = !!dog?.forms.every(boyForm);
     inFeature(isSecondBoy ? FEATURES.secondBoy : FEATURES.dogBody, () => { dog?.forms.forEach((id, a) => {
@@ -308,7 +313,8 @@ export function buildPartyRom(base: Uint8Array, asked: PartySetup, act: number |
         if (isBoy) entry.set([...BOY_MARKER, ...BOY_FACE], 0);
         const actPal = origPal(a);
         const copiedPal = entry[6] | (entry[7] << 8);
-        if (setup.dogColors[a]) {
+        if (dogColors[a]) {
+            painted[a] = copiedPal;
             // Point the replaced body at this act's own Dog palette slot so custom colors stay local to this act.
             entry.set(word(actPal), 6);
         } else if (writtenPals.has(copiedPal) && !writtenPals.has(actPal)) {
@@ -414,7 +420,7 @@ export function buildPartyRom(base: Uint8Array, asked: PartySetup, act: number |
         const hexed = palette.toString(16).toUpperCase();
         notePiece({ kind: 'data', at, bytes: list.flatMap(word), width: 2, format: 'colors', org: `%palette(${palette === BOY_PALETTE ? 'PALETTE_BOY' : '$' + hexed})`, title: `${title}: colors 1-${list.length} of palette ${palette === BOY_PALETTE ? 'PALETTE_BOY' : '$90:' + hexed}`, ...told });
     };
-    const colors = setup.boyColors, paintsDog = !!dog && setup.dogColors.some(Boolean);
+    const colors = setup.boyColors, paintsDog = !!dog && dogColors.some(Boolean);
     if ((colors && boy) || paintsDog) inFeature(FEATURES.colors, () => {
         // In another body the Boy is drawn with his unarmed palette, all 15 colors his.
         if (colors && boy && hasCustomBoyBody) paint(BOY_PALETTE, colors.slice(0, DOG_COLOR_COUNT), "The Boy's body");
@@ -428,8 +434,11 @@ export function buildPartyRom(base: Uint8Array, asked: PartySetup, act: number |
                 { prelude: k ? undefined : prelude, lines: ['    %boy_colors()'] }));
         }
         // The Dog: each act's form has a palette of its own; Act 1's wolf with the stick has one more.
-        if (paintsDog) setup.dogColors.forEach((list, a) => {
-            if (!list || list.length !== DOG_COLOR_COUNT) return;
+        if (paintsDog) dogColors.forEach((chosen, a) => {
+            if (!chosen) return;
+            // A Boy's choice ends at color 11: 12-15, the weapon's, are his palette's.
+            const from = PALETTE_BANK + (painted[a] ?? origPal(a)), picked = dog?.forms[a] === BOY_FORM ? chosen.slice(0, BOY_COLOR_COUNT) : chosen;
+            const list = Array.from({ length: DOG_COLOR_COUNT }, (_, i) => picked[i] ?? busU16(vanilla, from + 2 * (i + 1)));
             paint(origPal(a), list, `The Dog in ${ACTS[a].name}`);
             const stick = busU16(vanilla, entryAt(4) + 6);
             if (a === 1 && stick !== origPal(a)) paint(stick, list, `The Dog in ${ACTS[a].name}, the wolf with the stick`);

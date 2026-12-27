@@ -143,6 +143,7 @@ test("Bad Boy is the Boy in other colors and is built, and so is another body fo
     const colored = { ...vanillaSetup(), boyColors: Array(11).fill(0x7fff) };
     assert.deepStrictEqual(notes(colored).map((n) => [n.level, n.member, n.play]), [['data', 0, true]], "the Boy's colors are a table change");
     assert.strictEqual(readSetup({ boyColors: [1, 2] }).boyColors, null, '11 or 15 colors, else none');
+    assert.deepStrictEqual(readSetup({ dogColors: [null, Array(11).fill(31)] }).dogColors, [null, Array(11).fill(31), null, null, null], "a second Boy's 11 colors stay");
     const dogColored = { ...vanillaSetup(), dogColors: [null, Array(15).fill(0x001f), null, null, null] };
     assert.deepStrictEqual(notes(dogColored).map((n) => [n.level, n.member, n.play]), [['data', 1, true]], "the Dog's colors are a table change");
 });
