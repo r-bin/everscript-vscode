@@ -5,6 +5,7 @@ SCRIPT_ENTER_BRIAN = $928084 ; the pointer to Brian's room's enter script (none 
 SCRIPT_INTRO = $92E0CA      ; the intro's first script (room $61's enter script)
 SCRIPT_INTRO_END = $92E3AD  ; its end (after its return at $92:E3AC): a start written over it must stop here
 GLOBAL_WEST_ENTRANCE = $1D  ; call_id: the room change of an outdoor east exit into a west entrance (the arrival's walk-in and state)
+GLOBAL_EAST_ENTRANCE = $19  ; call_id: the same for a west exit into an east entrance
 SCRIPT_SKIP_INTRO_GATE = $92E4AB ; in room $31's enter script: "no save: skip arming Start" (a jump_if_true)
 SCRIPT_SKIP_INTRO_DISTANCE = SCRIPT_SKIP_INTRO_GATE+4 ; its jump distance, a word
 LOOT_SCRIPTS = $92A44C      ; loot_nature, loot_gourd, loot_other_gourd and (after what draws its find) loot_remains, an enemy's, to LOOT_SCRIPTS_END

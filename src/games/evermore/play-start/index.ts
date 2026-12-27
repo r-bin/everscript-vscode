@@ -19,7 +19,7 @@ export type { PlayPick, PlayStart, StartChoice } from './menu';
 export interface StartRoom { room: number; x: number; y: number; name?: string; story?: readonly ScriptCommand[] }
 
 /** The room and spot of a start; null for the game's own beginning. */
-export const START_ROOMS: Record<'brian' | 'jungle' | 'blimp', StartRoom> = {
+export const START_ROOMS: Record<'brian' | 'jungle' | 'blimp' | 'crustaciaWest', StartRoom> = {
     brian: { room: 0x15, x: 0x17, y: 0x28, name: 'ROOM_BRIAN' },
     jungle: { room: 0x5b, x: 4, y: 55, name: 'ROOM_JUNGLE' },
     // The game's own west entrance: Crustacia's outside ($68) walks in with load_map($4F, 1, 75). The Boy alone: the
@@ -27,6 +27,9 @@ export const START_ROOMS: Record<'brian' | 'jungle' | 'blimp', StartRoom> = {
     blimp: { room: 0x4f, x: 1, y: 75, name: 'ROOM_BLIMP_SHORE',
         story: [setFlag([0x2261, 'PARTY_UNAVAILABLE'], 0, true, 'the Dog unavailable: the room parks him top left'),
             callId([0x1d, 'GLOBAL_WEST_ENTRANCE'], "the game's own door does it ($94:EBFD): the walk-in east, the arrival state")] },
+    // The game's own east entrance: Crustacia's outside ($68) walks in with load_map($07, 68, 68), with the Dog.
+    crustaciaWest: { room: 0x07, x: 68, y: 68, name: 'ROOM_CRUSTACIA_WEST',
+        story: [callId([0x19, 'GLOBAL_EAST_ENTRANCE'], "the game's own door does it ($94:EC15): the walk-in west, the arrival state")] },
 };
 
 /** The intro's first script. A start replaces it; nothing else enters there. */
@@ -105,8 +108,8 @@ export function applyPlay(source: Uint8Array, pick: PlayPick, code: PlayCode | n
     }
     if (pick.skipIntro && rom[fileOf(INTRO_SKIP_GATE) + 4] === 0x0c) inFeature({ id: 'SKIP_INTRO', name: 'Start skips the intro', about: 'also without a save' }, () => letStartSkipIntro(rom));
     let out = pick.cheats && code ? inFeature({ id: 'CHEAT_MENU', name: 'Cheat menu', about: 'hold L and R in the field' }, () => addCheatMenu(rom, code)) : rom;
-    const held = { flags: (pick.invincible ? HOLD_INVINCIBLE : 0) | (pick.noclip ? HOLD_NOCLIP : 0), atlas: !!pick.atlas, ring: pick.jaguar === true };
-    if (code && (held.flags || held.atlas || held.ring)) out = inFeature({ id: 'HOLDS', name: 'Held extras', about: `${heldText(held)}, set again every field frame` }, () => addHolds(out, code, held));
+    const held = { flags: (pick.invincible ? HOLD_INVINCIBLE : 0) | (pick.noclip ? HOLD_NOCLIP : 0), atlas: !!pick.atlas, ring: pick.jaguar === true, noclipL: pick.noclipL === true };
+    if (code && (held.flags || held.atlas || held.ring || held.noclipL)) out = inFeature({ id: 'HOLDS', name: 'Held extras', about: `${heldText(held)}, set again every field frame` }, () => addHolds(out, code, held));
     if (code && pick.god) out = inFeature({ id: 'GOD', name: 'God mode', about: 'everything at its top once a game, the key items left alone' }, () => addGod(out, code, !pick.cheats));
     if (code && pick.startAlchemy) out = inFeature({ id: 'START_ALCHEMY', name: 'Start button: alchemy selection', about: "Start in the field opens the alchemists' selection for the character that pressed it" }, () => addStartAlchemy(out, code));
     return out;
@@ -177,9 +180,11 @@ const HOLD_INVINCIBLE = 0x0002, HOLD_NOCLIP = 0x0400;
 /** The held extras' bits by their names in evermore.asm. */
 const flagsText = (flags: number): string =>
     [flags & HOLD_INVINCIBLE && 'CHAR_INVINCIBLE', flags & HOLD_NOCLIP && 'CHAR_NO_CLIP'].filter(Boolean).join('|') || '0';
+/** What addHolds holds: character flags (HOLD_*), the Atlas glitch, the Jaguar Ring, no clip while L is held. */
+export interface Held { flags: number; atlas: boolean; ring?: boolean; noclipL?: boolean }
 /** The held extras in words. */
-const heldText = (held: { flags: number; atlas: boolean; ring?: boolean }): string =>
-    [held.ring && 'the Jaguar Ring', held.flags & HOLD_INVINCIBLE && 'invincible', held.flags & HOLD_NOCLIP && 'no clip', held.atlas && 'the Atlas glitch'].filter(Boolean).join(', ');
+const heldText = (held: Held): string =>
+    [held.ring && 'the Jaguar Ring', held.flags & HOLD_INVINCIBLE && 'invincible', held.flags & HOLD_NOCLIP && 'no clip', held.noclipL && 'no clip while L is held', held.atlas && 'the Atlas glitch'].filter(Boolean).join(', ');
 /** Where holds.asm goes: the end of the cheat menu's bank. */
 export const HOLDS_AT = 0xfff000;
 /** Where god.asm goes: behind the held extras. */
@@ -191,17 +196,18 @@ const START_AT = 0xfffc00;
  * The held extras (holds.asm): set again every field frame (the Jaguar Ring; for the Boy and the Dog the rest). Chained before whatever the field
  * loop calls now (the cheat menu's hook or the game's tick). Returns the ROM, with a 4th MB when it had none.
  */
-export function addHolds(rom: Uint8Array, code: PlayCode, held: { flags: number; atlas: boolean; ring?: boolean }): Uint8Array {
+export function addHolds(rom: Uint8Array, code: PlayCode, held: Held): Uint8Array {
     const next = fieldTickNow(rom);
     const { bytes, labels, source } = assemble('holds.asm', code.holds, HOLDS_AT, (name) => name === 'play_holds_next' ? next : code.resolve(name), code.library);
     const set = (label: string, v: number) => { const o = labels.get(label)! - HOLDS_AT; bytes[o] = v & 0xff; bytes[o + 1] = v >> 8; };
     set('holds_flags', held.flags);
     set('holds_atlas', held.atlas ? 1 : 0);
     set('holds_ring', held.ring ? 1 : 0);
+    set('holds_l', held.noclipL ? 1 : 0);
     const out = intoMb4(rom, bytes, HOLDS_AT, GOD_AT - HOLDS_AT, 'The held extras');
     const told = {
         ...source,
-        settings: { holds_flags: { why: 'ORed into the Boy\'s and the Dog\'s flags: CHAR_INVINCIBLE, CHAR_NO_CLIP (evermore.asm), 0 for none', value: flagsText(held.flags) }, holds_atlas: '1: the Atlas glitch (stats overflowed, invincible)', holds_ring: '1: the Jaguar Ring (run without it in the inventory)' },
+        settings: { holds_flags: { why: 'ORed into the Boy\'s and the Dog\'s flags: CHAR_INVINCIBLE, CHAR_NO_CLIP (evermore.asm), 0 for none', value: flagsText(held.flags) }, holds_atlas: '1: the Atlas glitch (stats overflowed, invincible)', holds_ring: '1: the Jaguar Ring (run without it in the inventory)', holds_l: '1: no clip while L is held on either pad' },
         // Chained before the cheat menu: without it, the game's tick.
         otherwise: (next === FIELD_TICK ? {} : { play_holds_next: FIELD_TICK }) as Record<string, number>,
     };

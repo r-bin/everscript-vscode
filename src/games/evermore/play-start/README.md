@@ -36,6 +36,9 @@ Facts behind it (2026-12-21, our emulator):
 - That door clears *Dog unavailable* when the Dog sleeps at its spot (`DOG_SLEEP_SPOT`): the game never walks in here
   without the Dog. A level-1 Boy alone dies to the shore's first enemy in about 4 s: pick God mode or Invincible.
 
+*West of Crustacia* (act 2) is room `0x07` at its east entrance (68, 68), as the door from Crustacia's outside does it
+(`$94:EC13`): `call_id($19)`, `load_map($07, 68, 68)`. The Dog is with the Boy; the broken bridge is just west.
+
 ## Extras
 Every extra is off until picked (no cheat by default); the button keeps the last choices per tab.
 `applyPlay` builds a copy: the World tab keeps its seed's ROM and builds from it again for each Play.
@@ -55,6 +58,10 @@ Every extra is off until picked (no cheat by default); the button keeps the last
   bit `$02` (invincible), `+$11` bit `$04` (no clip), and for the Atlas glitch the stat words `$0A3F/$0A41`,
   `$0A89/$0A8B`, `+$A0/+$A2` = `$EFFF` with `+$14` bit `$08` — the same holds as the emulator's CHEATS
   (`emulator/webview/bottom-bar/01b-cheats.js`). Every frame, because the game rebuilds them.
+- **Hold L: no clip** (asked for 2026-12-27): also `holds.asm`. L on either pad sets `+$10` bit `$0400` on the Boy and the Dog;
+  letting go clears it for each one L had given it to (`NO_CLIP_BY_L`, `$7E:AFF0`, a bit each), so a script's own no clip (opcode `$A9`,
+  selector `$20`) stays (one set after L gave it goes with L). Nothing is set or cleared on a character a script holds; the other one is free of that. Let go inside a wall and the character
+  is stuck there until L is held again. With the cheat menu picked too, L and R still open it.
 - **God mode** (asked for 2026-12-17): every weapon owned at level 3, all 35 formulas known at level 9, every
   ingredient, item, armour piece and trade good at its top, the 14 charms (not the 6 key items: story flags), 666,666
   of each money, the Boy and the Dog at level 99 with full HP, and the Dog's attack level 3 (`$0B07` = `$0300`, charge

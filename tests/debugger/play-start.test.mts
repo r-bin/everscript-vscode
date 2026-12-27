@@ -135,6 +135,59 @@ async function main(): Promise<void> {
         console.log("  ✓ outside Blimp's cave");
     }
 
+    // West of Crustacia (act 2): the east entrance as from Crustacia's outside; the Boy walks in and is free, the Dog is with him.
+    {
+        const rom = applyPlay(Uint8Array.from(vanilla), { start: 'crustaciaWest', cheats: false, skipIntro: false, invincible: true }, cheatMenu());
+        const q = core._my_malloc(rom.length);
+        g.HEAPU8.set(rom, q); core._startWithRom(q, rom.length, 44100); core._my_free(q);
+        for (let f = 0; f < 700; f++) { core._setJoypadInput(0); core._mainLoop(); }
+        assert.strictEqual(word(ROOM), START_ROOMS.crustaciaWest.room, 'west of Crustacia');
+        assert.strictEqual(core.readMemory(0x7e2261) & 0x03, 0, 'both are in');
+        const at = (e: number) => [word(e + 0x1a), word(e + 0x1c)], boy = at(0x7e4e89), dog = at(0x7e4f37);
+        assert.ok(Math.abs(boy[0] - dog[0]) < 64 && Math.abs(boy[1] - dog[1]) < 64, `the Dog is beside the Boy (${boy} / ${dog})`);
+        assert.strictEqual(core.readMemory(0x7e0106), 0x0f, 'the screen is lit');
+        for (let f = 0; f < 40; f++) { core._setJoypadInput(0x0200); core._mainLoop(); }
+        assert.ok(word(0x7e4e89 + 0x1a) < boy[0] - 16, 'the Boy walks west');
+        console.log('  ✓ west of Crustacia');
+    }
+
+    // Hold L: no clip only while L is down, through the jungle wall; a no clip that is not L's (a script's) stays.
+    {
+        const rom = applyPlay(Uint8Array.from(vanilla), { start: 'jungle', cheats: false, skipIntro: false, invincible: true, noclipL: true }, cheatMenu());
+        const L = 0x0020, UP = 0x0800, BOY = 0x7e4e89, DOG = 0x7e4f37;
+        const climb = (pad: number): number => {
+            const q = core._my_malloc(rom.length);
+            g.HEAPU8.set(rom, q); core._startWithRom(q, rom.length, 44100); core._my_free(q);
+            const hold = (frames: number, p: number) => { for (let f = 0; f < frames; f++) { core._setJoypadInput(p); core._mainLoop(); } };
+            const clips = () => [BOY, DOG].map((e) => (core.readMemory(e + 0x11) & 0x04) !== 0);
+            hold(820, 0);
+            assert.deepStrictEqual(clips(), [false, false], 'L up: walls hold');
+            const y = word(BOY + 0x1c);
+            hold(150, pad);
+            const far = y - word(BOY + 0x1c);
+            assert.deepStrictEqual(clips(), [!!(pad & L), !!(pad & L)], 'no clip for both while L is down');
+            hold(5, 0);
+            assert.deepStrictEqual(clips(), [false, false], 'L let go: gone');
+            core.writeMemory(BOY + 0x11, core.readMemory(BOY + 0x11) | 0x04);
+            hold(5, 0);
+            assert.deepStrictEqual(clips(), [true, false], "a no clip L did not give stays");
+            core.writeMemory(BOY + 0x11, core.readMemory(BOY + 0x11) & ~0x04);
+            // A scene that holds the Dog (parked for good outside Blimp's cave) must not keep the Boy's no clip on.
+            core.writeMemory(DOG + 0x10, core.readMemory(DOG + 0x10) | 0x20);
+            hold(5, L);
+            assert.deepStrictEqual(clips(), [true, false], 'the held Dog is left alone');
+            hold(5, 0);
+            assert.deepStrictEqual(clips(), [false, false], 'the Boy loses it though the Dog is held');
+            core.writeMemory(BOY + 0x11, core.readMemory(BOY + 0x11) | 0x04);
+            hold(5, L); hold(5, 0);
+            assert.deepStrictEqual(clips(), [true, false], "a no clip he had before L stays after L");
+            return far;
+        };
+        const walled = climb(UP), through = climb(UP | L);
+        assert.ok(through > walled + 16, `L held: through the wall (${through} px against ${walled})`);
+        console.log('  ✓ hold L: no clip');
+    }
+
     // The east jungle: a wall a few pixels above the start.
     const boot = (holds: boolean) => {
         const rom = applyPlay(Uint8Array.from(vanilla), { start: 'jungle', cheats: true, skipIntro: true, invincible: holds, noclip: holds, atlas: holds }, cheatMenu());

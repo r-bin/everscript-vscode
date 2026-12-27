@@ -661,6 +661,7 @@ FORMULA_TOP_LEVEL = 9       ; levels 0-9
 ; ---- Rooms ------------------------------------------------------------------------------------------
 ROOM_BRIAN = $15            ; Brian's room (a start: the room has no enter script in the game)
 ROOM_JUNGLE = $5B           ; the jungle, Act 1's start
+ROOM_CRUSTACIA_WEST = $07   ; west of Crustacia, the broken bridge (a start: its east entrance)
 ROOM_BLIMP_SHORE = $4F      ; Crustacia's east shore, outside Blimp's cave (a start: its west entrance)
 
 ; ---- WRAM the game never touches, which our patches use --------------------------------------------
@@ -674,7 +675,8 @@ BODY_RAM_END = $B63A
 SECOND_BOY_RAM = $AE50      ; two boys: the second boy's own copies of what the game keeps once (struct Second)
 SECOND_BOY_RAM_END = $AFC0
 SECOND_PAGE_RAM = $AFC0     ; ... and what his stats page keeps while it is open (struct SecondPage)
-SECOND_PAGE_RAM_END = $B000
+SECOND_PAGE_RAM_END = $AFF0
+NO_CLIP_BY_L = $AFF0        ; the build menu's "Hold L: no clip": who has it from L (holds.asm L_GAVE_BOY, L_GAVE_DOG)
 OUR_SLOT_RAM = $B000
 OUR_SLOT_RAM_END = $B62C     ; past the two words of the last slot (SCRIPT_RUN_LIST-SCRIPT_SLOTS on from OUR_SLOT_RAM)
 STATUS_RAM = $B800          ; ... and who cast the status a character has (STATUS_CASTER)

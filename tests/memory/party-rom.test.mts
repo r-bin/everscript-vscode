@@ -157,7 +157,7 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     assert.notStrictEqual(out[0x300000], 0x57, 'the bodies in the 4th MB stay');
     assert.notStrictEqual(out[CHEAT_MENU_AT & 0x3fffff], 0xff, 'the menu in its last bank');
     assert.ok(busU16(out, 0x928084) > 0xe0ca - 0x8000, 'Brian has an enter script, behind the start');
-    for (const start of ['jungle', 'blimp', 'vanilla']) assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM, { pick: { start, cheats: false, skipIntro: true }, cheats: null }), start);
+    for (const start of ['jungle', 'blimp', 'crustaciaWest', 'vanilla']) assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM, { pick: { start, cheats: false, skipIntro: true }, cheats: null }), start);
     assert.doesNotThrow(() => buildPartyRom(rom, preset('creatures'), 1, ASM), "the act's own room (the emulator tests)");
     // God mode with two players also holds the Atlas glitch (its invincibility leaves the party targetable by magic); with one it does not.
     const { journaled } = require('../../dist/platform/snes/patch-journal');
@@ -182,16 +182,19 @@ test("the build menu's starts and the cheat menu: with two players and a 4th MB 
     assert.deepStrictEqual([...skip.subarray(0x12e4ab, 0x12e4b1)], [0x08, 0x85, 0x92, 0x04, 0x00, 0x00], 'Start skips the intro: the no-save jump goes nowhere');
 });
 
-test("the Asar export of the start outside Blimp's cave (set_flag, call_id) rebuilds it byte for byte", { skip: skip || asarSkip() }, () => {
+for (const [start, told] of [
+    ['blimp', /\n    %set_flag\(PARTY_UNAVAILABLE, 0, 1\) +; the Dog unavailable[^\n]*\n    %call_id\(GLOBAL_WEST_ENTRANCE\) +;[^\n]*\n    %load_map\(1, 75, ROOM_BLIMP_SHORE\)/],
+    ['crustaciaWest', /\n    %call_id\(GLOBAL_EAST_ENTRANCE\) +;[^\n]*\n    %load_map\(68, 68, ROOM_CRUSTACIA_WEST\)/],
+] as const) test(`the Asar export of the start ${start} (its story state first) rebuilds it byte for byte`, { skip: skip || asarSkip() }, () => {
     const { spawnSync } = require('node:child_process');
     const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
     const { join } = require('node:path');
     const { journaled } = require('../../dist/platform/snes/patch-journal');
     const { asarPatch } = require('../../dist/platform/snes/asar-patch');
     const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
-    const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, preset('coop'), 2, ASM, { pick: { start: 'blimp', cheats: false, skipIntro: false }, cheats: null }));
+    const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, preset('coop'), 2, ASM, { pick: { start, cheats: false, skipIntro: false }, cheats: null }));
     const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party');
-    assert.match(files[0].text, /\n    %set_flag\(PARTY_UNAVAILABLE, 0, 1\) +; the Dog unavailable[^\n]*\n    %call_id\(GLOBAL_WEST_ENTRANCE\) +;[^\n]*\n    %load_map\(1, 75, ROOM_BLIMP_SHORE\)/, 'the story state, then the room');
+    assert.match(files[0].text, told, 'the story state, then the room');
     const dir = mkdtempSync(join(require('node:os').tmpdir(), 'party-asar-'));
     try {
         for (const f of files) { require('node:fs').mkdirSync(require('node:path').dirname(join(dir, f.path)), { recursive: true }); writeFileSync(join(dir, f.path), f.text); }
@@ -240,7 +243,7 @@ test('the Asar export of a two-player build with bodies, the cheat menu and the 
     const { evermoreAsar } = require('../../dist/games/evermore/play-start/asar');
     const s = preset('coop');
     s.members[0].forms = ['char:56', 'char:51', 'char:89', 'char:101', 'dog:12'];
-    const pick = { start: 'brian', cheats: true, skipIntro: true, jaguar: true, invincible: true };
+    const pick = { start: 'brian', cheats: true, skipIntro: true, jaguar: true, invincible: true, noclipL: true };
     const { value: { rom: out }, pieces, features } = journaled(() => buildPartyRom(rom, s, 2, ASM, { pick, cheats: cheatMenu() }));
     const files: { path: string; text: string }[] = asarPatch({ ...evermoreAsar('Party', [], pieces, features), base: rom, rom: out }, 'party');
     const text = files[0].text;

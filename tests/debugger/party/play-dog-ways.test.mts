@@ -1,7 +1,7 @@
 // Emulator, Party tab: step-on scripts that ask `dog() == active()`, so `active` must be the character that walked in: the Dog's leap over
 // the broken bridge ($07, $96:BB10 and $96:BB42), and the Metroplex doors ($48, $9A:EB98), which ignore the Dog while he crawls in a duct below.
 import assert from 'node:assert';
-import { BOY, byte, DOG, LEFT, place, pokeByte, RIGHT, run, spot, UP, x } from './harness.mts';
+import { boot, BOY, byte, cheatMenu, DOG, LEFT, MASK, padsOf, place, pokeByte, preset, RIGHT, ROOM, run, spot, UP, word, x } from './harness.mts';
 import { enter, own, TOGETHER, walk } from './play-bench.mts';
 
 /** Script flags of the room (`temp_flag[0]`, `temp_flag[2]`): the Dog is in a duct; door 1 is open. */
@@ -27,3 +27,22 @@ for (const party of TOGETHER) for (const player of [2, 1]) {
     }
 }
 console.log("  ✓ the broken bridge: only the Dog's place leaps; the Metroplex doors: shut only for the Dog in a duct below");
+
+// The build menu's start west of Crustacia with *Hold L: no clip*: L on either pad gives both characters no clip, let go takes it; player 2 leaps the bridge.
+const NO_CLIP = 0x04, clips = (): boolean[] => [BOY, DOG].map((who) => (byte(who + 0x11) & NO_CLIP) !== 0);
+for (const id of ['coop', 'boys']) {
+    boot(preset(id), 2, { pick: { start: 'crustaciaWest', cheats: true, skipIntro: true, noclipL: true, god: true }, cheats: cheatMenu() });
+    assert.strictEqual(word(ROOM), 0x07, `${id}: west of Crustacia`);
+    for (const player of [1, 2]) {
+        run(20, ...padsOf(player, MASK.l));
+        assert.deepStrictEqual(clips(), [true, true], `${id}: player ${player} holds L`);
+        run(5);
+        assert.deepStrictEqual(clips(), [false, false], `${id}: and lets go`);
+    }
+    place(BOY, 420, 484); place(DOG, 420, 484); run(60);
+    place(DOG, 376, 484); run(10);
+    walk(2, LEFT, 60); run(200);
+    assert.ok(x(DOG) < 290, `${id}: player 2 leaps the bridge (${spot(DOG)})`);
+    assert.deepStrictEqual(clips(), [false, false], `${id}: walls hold again`);
+}
+console.log('  ✓ the start west of Crustacia; hold L: no clip, on either pad');
