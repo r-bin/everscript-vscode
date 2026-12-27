@@ -81,12 +81,26 @@ Ivor Tower is the **western** castle, Ebon Keep the **eastern** one: the board `
 - `0x47` fire pit: (392, 296), (608, 328), (576, 376), (800, 672), (880, 280). `0x7E` the great bug (592, 416). `0x20` the well (304, 456). `0x6E` `0x6F` `0x76` `0x77` the ship of Crustacia.
 - **Cliffs** are twelve tiles. South `0xD9`, north `0xE1`, west `0xD3`, east `0xDB`; the corners are pairs: south-west `0xD8` + `0xD0`, south-east `0xD2` + `0xDA`, north-west `0xE0` + `0xE8`, north-east
   `0xEA` + `0xE2`. `0xD1` and `0xE9` are the edge of the land above.
+- `0x06` below `0x5B`, at (624, 496): the waterfall of room `0x6B`, drawn pale in the gate of the cliffs. `0x80` the arena, `0x28` the keeps and the palace, `0x50` the palace's two pools (840 and 872, 244 in the middle).
+- **Colours that take turns:** CGRAM 101 to 103, the yellows of the fires, and twice three blues of the water, 104 to 106 and 109 to 111 (seen in recorded flights, 2026-12-27). One dot of the map glitters by it.
+  Whoever paints a whole wall or pool with one of these entries makes it blink.
 - **Colours of an ordinary day:** 128 raw colours at file offset `0x5555F`, copied to CGRAM 0 to 127 (free flight, compared with the emulator's CGRAM on 2026-12-27).
 
 ## Steering's lean
 
 `$14C6` is the lean of the picture, 0 to 30, level at 15 (`$80:CE35`). It changes only while Up is held: Up + Left lets it grow, Up + Right fall. The table at `$80:E293` has a row
 of 32 column shifts for each step; row 30 moves the sky's left column by 30 and its right one by 1. So a left turn shows the horizon higher on the left: the machine leans into the curve.
+
+## Where the map goes round
+
+The matrix's centre jumps by 1024 at the map's edge; the scroll registers follow only 96 dots later (four recorded pictures of a flight north of the Colosseum, 2026-12-27). In between their difference is right in the ten
+bits the PPU keeps of it and in no more: whoever works out where the camera stands has to cut it to these.
+
+## Nobilia, as its rooms have it
+
+- **Market `0x0A`:** the houses with orange roofs stand along the edges, most of them in the south and the east; the middle belongs to stalls with cloths, carts and wares, none in line with the next. The way to the square leaves in the east.
+- **Palace `0x0B`:** two storeys behind columns, golden doors, a golden comb along the roof. Before it, on either side, a long pool with lilies and a fountain.
+- **Square `0x08`:** the stone dog crouches on a throne with a canal round it. The room shows its front only.
 
 ## In the rooms, not on the map
 
