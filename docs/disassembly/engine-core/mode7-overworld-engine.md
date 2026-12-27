@@ -50,14 +50,10 @@ flowchart TD
 ### 2.1 Everscript Opcode `0x99` (`$8C:E66F`)
 [`script_op_99_mode7_scene`](../../../src/games/evermore/localizations/knowledge/routines/script_op_99_mode7_scene.md) reads 6 script expressions into WRAM before calling `JSL $80BC00`:
 - **`$7E:0E70`** (word): [`MODE7_FLIGHT_STATE`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_FLIGHT_STATE.md) — Scene mode / substate selector:
-  - `0` (`$00`): Initial descent/arrival scene (`$14C4 = $003F`, `$14B8 = $0050`, `$14BE = $0200`)
-  - `1`, `2`, `3`: Takeoff / ascent scenes (`$14C4 = $0007`, `$14B8 = $0020`, `$14BE = $0038`)
-  - `4`: Launch with screen shake (`$14C4 = $007F`, `$14B8 = $0000`, `$14BE = $0038`)
-  - `5`: Interactive split-screen flight (`$14C4 = $0006`, `$14B8 = $0000`, `$14BE = $0180`)
-  - `10..15` (`$0A..$0F`): Scripted waypoint cutscene flights (`$80:CBD1` stepping through waypoint tables at `$80:CAAD`)
-- **`$7E:0E74` / `$7E:0E75`** (bytes): [`MODE7_DEPARTURE_MAP_X`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_DEPARTURE_MAP_X.md) / [`MODE7_DEPARTURE_MAP_Y`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_DEPARTURE_MAP_Y.md) — Initial tile X/Y (`* 8` → pixel coords `$7E:14AC` / `$7E:14AE`).
-- **`$7E:0E76` / `$7E:0E77`** (bytes): [`MODE7_ARRIVAL_MAP_X`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_ARRIVAL_MAP_X.md) / [`MODE7_ARRIVAL_MAP_Y`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_ARRIVAL_MAP_Y.md) — Destination tile X/Y (`* 8` → `$7E:14B0` / `$7E:14B2`).
-- **`$7E:0E79`** (byte): [`MODE7_INITIAL_HEADING_ANGLE`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_INITIAL_HEADING_ANGLE.md) — Initial direction index (`0..7`, shifted `<< 5` into `$7E:14BA` for a `0..255` heading angle).
+  - Set-up per scene in `$80:BD28`-`$80:BE08`; what each scene is, and which scripts use it: [`MODE7_FLIGHT_STATE`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_FLIGHT_STATE.md) and [opcode 99](../../../src/games/evermore/localizations/knowledge/opcodes/99.md)
+- **`$7E:0E74` / `$7E:0E75`** (bytes): [`MODE7_DEPARTURE_MAP_X`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_DEPARTURE_MAP_X.md) / [`MODE7_DEPARTURE_MAP_Y`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_DEPARTURE_MAP_Y.md) — Where the flight begins, in tiles to the left upper corner of the view (`* 16 + 8` → half dots in `$7E:14AC` / `$7E:14AE`, `$80:C338`).
+- **`$7E:0E76` / `$7E:0E77`** (bytes): [`MODE7_ARRIVAL_MAP_X`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_ARRIVAL_MAP_X.md) / [`MODE7_ARRIVAL_MAP_Y`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_ARRIVAL_MAP_Y.md) — Where a fall (scenes 2 and 4) ends, the same way (`$80:C312`).
+- **`$7E:0E79`** (byte): [`MODE7_INITIAL_HEADING_ANGLE`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_INITIAL_HEADING_ANGLE.md) — Heading, 256 to a turn (scenes 2 to 4: the word at `$0E78` goes to `$7E:14B0`).
 
 ### 2.2 Hardware Init (`$80:BC00`), Bootstrap (`$80:BC7A`) & Asset Load (`$80:BE30`, `$80:C0D0`)
 1. **`$80:BC00` ([`mode7_flight_scene_hardware_init`](../../../src/games/evermore/localizations/knowledge/routines/mode7_flight_scene_hardware_init.md))**:
@@ -132,6 +128,17 @@ Below the horizon scanline (`61 + $7E:14B8`), the ground plane is rendered in Mo
      - `$7F:D707..$7F:D70D`: `[$F0, $80, $D3]` (112 continuous scanlines from `$7F:D380`), `[$F0, $40, $D5]` (112 continuous scanlines from `$7F:D540`), `[$00]` (end).
    - Configures **HDMA Channel 6** (`DMAP6 = $43` indirect 2-reg write-twice, `BBAD6 = $1B` → `$211B`/`$211C` `M7A`/`M7B`, `A1T6 = $7F:D700`, `DAS6B = $7F`) and **HDMA Channel 7** (`DMAP7 = $43`, `BBAD7 = $1D` → `$211D`/`$211E` `M7C`/`M7D`, `A1T7 = $7F:D707`, `DAS7B = $7F`), and sets **`$7E:0072 = $C0`** (enabling HDMA channels 6 and 7 on the next V-Blank).
 
+### 3.5 The Camera in Plain Numbers
+
+Behind the wings the HDMA tables amount to a camera without pitch over a plane; checked against the matrix of every line in still frames, 0.00 to 0.07 map dots off (2026-12-27):
+
+- height above the ground `H = 9972 / DP $B9` map dots, the level of the eye at picture row `60 + $14B8 - 2304 / $B9`, a line `r` below it shows the ground at `H / (r - level)` map dots per screen dot;
+- it stands `H` map dots behind the map's centre `$14A0`/`$14A2`, looking along heading `DP $BB` (256 to a turn, 0 is east, `$40` north);
+- the ground ends at row `$14B8 + 73`, where the haze sprites begin, some 420 to 520 map dots away.
+
+**Sky:** BG1 uses tiles of **16 x 16** (`BGMODE` `$12`, bit 4), so its map is a picture of 512 x 512 dots. It scrolls 4 dots a step of the heading: two turns of the picture to one of the machine. While the machine turns, the
+picture shows the heading and height of the field before.
+
 ---
 
 ## 4. Sprites, Minimap HUD, Waypoints & Landing Zones
@@ -143,6 +150,6 @@ Below the horizon scanline (`61 + $7E:14B8`), the ground plane is rendered in Mo
 | [`mode7_flight_cloud_shadow_and_terrain_occlusion_tick`](../../../src/games/evermore/localizations/knowledge/routines/mode7_flight_cloud_shadow_and_terrain_occlusion_tick.md) | `$80:C7BC` – `$80:C880` | Projects the ground shadow sprite (`$7E:AC8A..$7E:AC91`) below the aircraft as a function of pitch/altitude `$7E:14B8` (`$80:E18F`). |
 | [`mode7_cockpit_heading_indicator_frame_tick`](../../../src/games/evermore/localizations/knowledge/routines/mode7_cockpit_heading_indicator_frame_tick.md) | `$80:C881` – `$80:C95A` | Updates secondary wing/tail OAM sprites (`$7E:AC1A..$7E:AC89`) from `$80:E2B5`. |
 | [`mode7_sky_color_gradient_and_fade_cgram_dma`](../../../src/games/evermore/localizations/knowledge/routines/mode7_sky_color_gradient_and_fade_cgram_dma.md) | `$80:D7B0` – `$80:D8A9` | Pulses CGRAM color `$C1` (`$7E:0E7E` via `$80:85FA`), copies 11 HUD minimap/compass template sprites from `$80:E163` into OAM `$7E:AC92..$7E:ACBD`, positions the player map marker at `($14AC >> 4) + $98`, `($14AE >> 4) + $28`, and orbits the compass heading indicator around `($B8, $48)` using `$80:88A3`/`$80:8923`. |
-| [`mode7_flight_waypoint_path_step`](../../../src/games/evermore/localizations/knowledge/routines/mode7_flight_waypoint_path_step.md) & `tbl_80CAAD` | `$80:CBD1` – `$80:CD80`, `$80:CAAD` – `$80:CBD0` | Steps scripted overworld flights (`$7E:0E70` = `10..15`) through 6-byte `(target_x, target_y, target_heading)` waypoint lists (`$80:CAEF`..`$80:CB95`), steering `$14B0`, `$14B2`, `$14B4`, and `$14B6`. |
-| Landing Zone Bounding-Box Check (tail of [`install_raster_irq_handler_at_df51`](../../../src/games/evermore/localizations/knowledge/routines/install_raster_irq_handler_at_df51.md)) & `data_80E061` | `$80:DFFF` – `$80:E060`, `$80:E061` – `$80:E0D8` | Called when the player presses B/A to land (`$80:CD74`). Converts `MODE7_CENTER_X/Y` (`$14A0`/`$14A2`) to tile coordinates `(($14A0 >> 3) + 1) & $7F` and scans 5-byte bounding boxes `(x_min, y_min, x_max, y_max, landing_id)` at `$80:E061` (terminated by bit 7 `$FF`), writing the matched landing ID (or `$FFFF`) to [`MODE7_FLIGHT_STATUS_FLAG`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_FLIGHT_STATUS_FLAG.md) (`$7E:237D`). |
+| [`mode7_flight_waypoint_path_step`](../../../src/games/evermore/localizations/knowledge/routines/mode7_flight_waypoint_path_step.md) & `tbl_80CAAD` | `$80:CBD1` – `$80:CD80`, `$80:CAAD` – `$80:CBD0` | Steers behind the wings. Scenes `0x0A`, `0x0B`, `0x14`-`0x17` play a list of steps and buttons (`$80:CAF5`..`$80:CBD0`); then the pad's bits, the player's or the list's. |
+| Landing Zone Bounding-Box Check (tail of [`install_raster_irq_handler_at_df51`](../../../src/games/evermore/localizations/knowledge/routines/install_raster_irq_handler_at_df51.md)) & `data_80E061` | `$80:DFFF` – `$80:E060`, `$80:E061` – `$80:E0D8` | Called when the player holds B at the greatest height in the view from above (`$80:C672`). Converts `MODE7_CENTER_X/Y` (`$14A0`/`$14A2`) to tile coordinates `(($14A0 >> 3) + 1) & $7F` and scans 5-byte bounding boxes `(x_min, y_min, x_max, y_max, landing_id)` at `$80:E061` (terminated by bit 7 `$FF`), writing the matched landing ID (or `$FFFF`) to [`MODE7_FLIGHT_STATUS_FLAG`](../../../src/games/evermore/localizations/knowledge/wram/MODE7_FLIGHT_STATUS_FLAG.md) (`$7E:237D`). |
 

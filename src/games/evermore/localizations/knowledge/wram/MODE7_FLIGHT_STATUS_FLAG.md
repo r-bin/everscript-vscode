@@ -12,10 +12,10 @@ see: [routines/mode7_flight_scene_bootstrap_and_audio_init.md, routines/mode7_fl
 ---
 Tracks the matched overworld landing zone ID during Mode 7 vehicle flight.
 - Initialized to `$FFFF` by `$80:BC7A` when entering a Mode 7 scene.
-- Updated by `$80:DFFF` (called from `$80:CD74` when pressing B/A to land) by testing tile coordinates
+- Updated by `$80:E002` (from `$80:C672`: B held in the view from above at its highest, `$7E:14BA` = `$9F`) by testing tile coordinates
   `(($14A0 >> 3) + 1) & $7F`, `(($14A2 >> 3) + 1) & $7F` against the 5-byte bounding-box table at `$80:E061`.
-- Read by `$80:BD47` upon exit to trigger the destination room transition if a valid landing zone (`!= $FFFF`)
-  was selected.
+- Read by `$80:BD47` when a free flight (scene 1) begins: it starts over the middle of that place's box. The script after
+  the flight reads it to load the room (`$92:DB75`). Where the five places lie: `docs/map-format/world-map.md`.
 
 Room scripts (where it is called `WINDWALKER_LOCATION_HELPER`) also use it outside the flight: the one map
 `0x36` is both Prehistoria fire pits, the pit off the jungle (`0x5B` writes 0) and the pit off the swamp
