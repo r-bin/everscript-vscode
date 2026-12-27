@@ -48,8 +48,8 @@ A scene's x, y operands are tiles, counted to the left upper corner of the view:
 | Halls of Collosia: outside `0x2B`, inside `0x29` `0x23` `0x24` `0x2C` `0x2D` `0x28` `0x2A` | 604, 620 | drawn: the grey temple |
 | Horace's camp `0x2F` | 528, 677 | drawn: two tents |
 | Desert between pyramid and halls `0x05` | 600, 665 | placed; the drawing has woods there |
-| Pyramid `0x06` `0x55` `0x56` `0x57` `0x58`, cave below `0x64` | 560, 719 | drawn; a straight road runs from the temple's land to it |
-| Crustacia: `0x68`, the ship `0x30` | 751, 686 | drawn: a house in the cliff at the river's mouth |
+| Pyramid `0x06` `0x55` `0x56` `0x57` `0x58`, cave below `0x64` | 560, 719 | drawn. The dark strip from the river's end (576, 636) west, south and round the pyramid is the river's dry bed (the owner, 2026-12-27), no road |
+| Crustacia: `0x68`, the ship `0x30` | 751, 686 | drawn: the ship before the cliff at the river's mouth, a roof on either side of it (741, 692; 762, 691). In the room the homes are doorways in the cliff, none stands on the ground |
 | West shore `0x07`, east shore `0x4F`, Blimp's cave `0x2E` | 715, 700; 780, 690; 785, 680 | placed |
 | Desert of Doom `0x1B` | 800, 480 | drawn: everything sandy between Crustacia and Nobilia |
 | Nobilia: market `0x0A`, north of it `0x1C` | 812, 278; 812, 256 | drawn: the stalls |
@@ -71,8 +71,22 @@ Ivor Tower is the **western** castle, Ebon Keep the **eastern** one: the board `
 | Chessboard `0x19`, below it `0x1A` | 320, 303 | drawn: a board on a rock, a river runs under it |
 | Dark Forest `0x21` `0x22` `0x1F` `0x20` | 330, 345 to 420 | placed: woods on both banks south of the board, where `0x1A` leads |
 | Sewer exit `0x13` | 355, 392 | placed, east of the forest |
+| The tower the ship to Omnitopia is launched from, in `0x39` | about 414, 300 | placed: the room has it east of the fire pit, beyond a wooden bridge; the map shows no tower there. The ring high on its front is the mouth of the launching tube, no clock (the owner, 2026-12-27) |
 | Gomi's tower `0x37`, swamp `0x40` | 255, 133; 255, 165 | drawn: three broken towers over a marsh. **Does not fit:** the swamp's southern exit is the sewer exit, 250 dots away on the far side of the castles |
 | Sewers and dungeons `0x12` `0x74` `0x79`, outlet `0x7A` | below the castles | placed |
+
+## Tiles and colours
+
+- **One tile, two meanings:** `0x05` is the stone dog on Nobilia's square (856, 280) and Gomi's third tower (272, 128). `0x46` is the dry river bed by the pyramid and a road in the castles' yards.
+- `0x47` fire pit: (392, 296), (608, 328), (576, 376), (800, 672), (880, 280). `0x7E` the great bug (592, 416). `0x20` the well (304, 456). `0x6E` `0x6F` `0x76` `0x77` the ship of Crustacia.
+- **Cliffs** are twelve tiles. South `0xD9`, north `0xE1`, west `0xD3`, east `0xDB`; the corners are pairs: south-west `0xD8` + `0xD0`, south-east `0xD2` + `0xDA`, north-west `0xE0` + `0xE8`, north-east
+  `0xEA` + `0xE2`. `0xD1` and `0xE9` are the edge of the land above.
+- **Colours of an ordinary day:** 128 raw colours at file offset `0x5555F`, copied to CGRAM 0 to 127 (free flight, compared with the emulator's CGRAM on 2026-12-27).
+
+## Steering's lean
+
+`$14C6` is the lean of the picture, 0 to 30, level at 15 (`$80:CE35`). It changes only while Up is held: Up + Left lets it grow, Up + Right fall. The table at `$80:E293` has a row
+of 32 column shifts for each step; row 30 moves the sky's left column by 30 and its right one by 1. So a left turn shows the horizon higher on the left: the machine leans into the curve.
 
 ## In the rooms, not on the map
 
