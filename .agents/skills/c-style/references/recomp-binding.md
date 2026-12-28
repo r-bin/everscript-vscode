@@ -39,6 +39,8 @@ this is a no-op, so a mistake here shows only as a replay desync:
 - **I/O.** `soe_io_read8/16` and `soe_io_write8/16`, not `IO8`/`IO16` or `ABS16(r, 0x4202)` (an lvalue cannot
   tell a read from a write on the host; the recomp times each at the asm's instruction), in the asm's order. A C
   using them for a DB-relative register (`STA $2116`) runs only with DB in a system bank (manifest `sdb`).
+  The same holds through the direct page: after `LDA #$2100; TCD`, `STA $1B` is `soe_io_write8(0x211B, v)`, never
+  `DP8(r, 0x1B)`, which reaches only memory and stops the game (8FC905, 2026-12-28; `draft.mts` does not do this).
 - **Host-safe memory.** No raw `SOE_FAR` pointers. `ROM8/16` only for ROM: `$8E:000F,x` with X a WRAM
   record is WRAM through a mirror, so `LONG16`. `LDA $3BFF,x` is `ABSI16(r, 0x3BFF, x)`, never
   `ABS16(r, (uint16_t)(0x3BFF + x))`: the CPU carries into the next bank (`$7E:3BFF + $CF79` = `$7F:0B78`); only fuzzed

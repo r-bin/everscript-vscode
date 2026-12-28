@@ -4,10 +4,16 @@
  *
  * Low confidence — Initializes entity directional animation offsets and frame strides from facing angle words.
  *
- * Drafted from the asm by tools/c-to-rom/draft.mts; the description is the knowledge entry's (guess).
+ * The asm points the direct page at $2100 and multiplies with the Mode 7 unit: two writes to M7A and one to M7B, then
+ * MPYM is the product's middle byte and up. These are I/O, so they go through soe_io_*: a direct page access reaches
+ * only memory on the recomp's host and stopped the game (2026-12-28).
  */
 #include "soe.h"
 #include "soe_ram.h"
+
+#define M7A  0x211Bu   /* 16-bit multiplicand, low byte first ($1B with D = $2100) */
+#define M7B  0x211Cu   /* 8-bit multiplier */
+#define MPYM 0x2135u   /* bits 8-23 of the signed product */
 
 SOE_BIND(entity_animation_sprite_direction_and_offset_init, 0x8FC905, RTL)
 {
@@ -31,19 +37,20 @@ SOE_BIND(entity_animation_sprite_direction_and_offset_init, 0x8FC905, RTL)
             soe_set_a8(r, (uint8_t)(SOE_A8(r) << 1));
             r->x = r->a;
             SOE_LOAD(0xC935, r->x);
-            DP8(r, 0x1Bu) = ROM8(0x8FCB18u + r->x);
-            DP8(r, 0x1Bu) = ROM8(0x8FCB19u + r->x);
-            DP8(r, 0x1Cu) = (uint8_t)(ABSI8(r, 0x000Cu, r->y) - ABSI8(r, 0x0007u, r->y));
-            ABS16(r, 0x0016u) = DP16(r, 0x35u);
+            soe_io_write8(M7A, ROM8(0x8FCB18u + r->x));
+            soe_io_write8(M7A, ROM8(0x8FCB19u + r->x));
+            soe_io_write8(M7B, (uint8_t)(ABSI8(r, 0x000Cu, r->y) - ABSI8(r, 0x0007u, r->y)));
+            r->x = soe_io_read16(MPYM);
+            ABS16(r, 0x0016u) = r->x;
             soe_set_a8(r, (uint8_t)(ABSI8(r, 0x0004u, r->y) << 1));
             r->x = r->a;
             SOE_LOAD(0xC954, r->x);
-            DP8(r, 0x1Bu) = ROM8(0x8FCA50u + r->x);
-            DP8(r, 0x1Bu) = ROM8(0x8FCA51u + r->x);
-            DP8(r, 0x1Cu) = ABSI8(r, 0x000Au, r->y);
+            soe_io_write8(M7A, ROM8(0x8FCA50u + r->x));
+            soe_io_write8(M7A, ROM8(0x8FCA51u + r->x));
+            soe_io_write8(M7B, ABSI8(r, 0x000Au, r->y));
             soe_set_a8(r, ABSI8(r, 0x000Au, r->y));
             r->p &= (uint8_t)~SOE_M;
-            r->a = (uint16_t)(DP16(r, 0x35u) + ABS16(r, 0x0016u));
+            r->a = (uint16_t)(soe_io_read16(MPYM) + ABS16(r, 0x0016u));
             ABSI16(r, 0x0006u, r->y) = (uint16_t)(r->a + ABSI16(r, 0x0006u, r->y));
             r->x = r->a;
             r->a = ((uint16_t)((r->a >> 3) + 1u) >> 1) & 0x00FFu;
@@ -64,19 +71,20 @@ SOE_BIND(entity_animation_sprite_direction_and_offset_init, 0x8FC905, RTL)
             soe_set_a8(r, (uint8_t)(SOE_A8(r) << 1));
             r->x = r->a;
             SOE_LOAD(0xC99F, r->x);
-            DP8(r, 0x1Bu) = ROM8(0x8FCB18u + r->x);
-            DP8(r, 0x1Bu) = ROM8(0x8FCB19u + r->x);
-            DP8(r, 0x1Cu) = (uint8_t)(ABSI8(r, 0x000Du, r->y) - ABSI8(r, 0x0009u, r->y));
-            ABS16(r, 0x0016u) = DP16(r, 0x35u);
+            soe_io_write8(M7A, ROM8(0x8FCB18u + r->x));
+            soe_io_write8(M7A, ROM8(0x8FCB19u + r->x));
+            soe_io_write8(M7B, (uint8_t)(ABSI8(r, 0x000Du, r->y) - ABSI8(r, 0x0009u, r->y)));
+            r->x = soe_io_read16(MPYM);
+            ABS16(r, 0x0016u) = r->x;
             soe_set_a8(r, (uint8_t)(ABSI8(r, 0x0005u, r->y) << 1));
             r->x = r->a;
             SOE_LOAD(0xC9BE, r->x);
-            DP8(r, 0x1Bu) = ROM8(0x8FCA50u + r->x);
-            DP8(r, 0x1Bu) = ROM8(0x8FCA51u + r->x);
-            DP8(r, 0x1Cu) = ABSI8(r, 0x000Bu, r->y);
+            soe_io_write8(M7A, ROM8(0x8FCA50u + r->x));
+            soe_io_write8(M7A, ROM8(0x8FCA51u + r->x));
+            soe_io_write8(M7B, ABSI8(r, 0x000Bu, r->y));
             soe_set_a8(r, ABSI8(r, 0x000Bu, r->y));
             r->p &= (uint8_t)~SOE_M;
-            r->a = (uint16_t)(DP16(r, 0x35u) + ABS16(r, 0x0016u));
+            r->a = (uint16_t)(soe_io_read16(MPYM) + ABS16(r, 0x0016u));
             ABSI16(r, 0x0008u, r->y) = (uint16_t)(r->a + ABSI16(r, 0x0008u, r->y));
             r->p |= SOE_M;
             ABSI8(r, 0x000Bu, r->y) = (uint8_t)(((uint16_t)((r->a >> 3) + 1u) >> 1) & 0x00FFu);
