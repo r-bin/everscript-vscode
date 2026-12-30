@@ -269,8 +269,9 @@ The engine allocates dedicated tables in WRAM Bank `$7E` during `$90A320`:
 
 | WRAM Address | Size | Function |
 |---|:---:|---|
-| `$7E107E + X` | 160 bytes | **Current State** for object `X` (`0..N-1`). Initialized to 0. |
-| `$7E10CE + X` | 160 bytes | **Target State** for object `X` (`0..N-1`). |
+| `$7E107E + X` | 80 bytes | **Wanted state** of object `X` (`0..N-1`), what a script asked for. Initialized to 0. |
+| `$7E10CE + X` | 80 bytes | **Shown state** of object `X`: whose tiles are in the grid now. |
+| `$7E111E + X` | 80 bytes | Frames until object `X` may take its next step. |
 | `$7E0FB0` | 2 bytes | Object update active flag. |
 | `$7F0000 + (Y * W + X) * 2` | $W \times H \times 2$ | **Active Metatile Grid**. Modified when an object state changes. |
 
@@ -278,8 +279,9 @@ The engine allocates dedicated tables in WRAM Bank `$7E` during `$90A320`:
 
 When a script calls `SET OBJ X STATE = val`:
 1. **Clamp (`$90A380..$90A389`):** If requested `val > max_state`, it clamps `val = max_state`. If `val == 0x7E` or `0x7F`, it treats it as maximum state / open / unloaded.
-2. **State Storage (`$90A38D`):** Stores new state in `$107E,X`.
-3. **Difference Check (`$90A390`):** Compares `$107E,X` against previous state in `$10CE,X`. If unchanged, returns immediately (`BEQ`).
+2. **State Storage (`$90A38D`):** Stores the wanted state in `$107E,X`.
+3. **Difference Check (`$90A390`):** Compares `$107E,X` against the shown state in `$10CE,X`. If they are equal, returns immediately (`BEQ`). Otherwise the object joins the queue: `$0FB0` says that something is under way, and the
+   main loop moves the shown state towards the wanted one, **one stamp a frame in all, however many objects are under way** (seen in the running game, 2026-12-30).
 4. **Metatile Stamp (`$90A5D0..$90A6D0`):** Computes `(Y * map_width + X) * 2` in `$7F0000` and copies the new state's metatiles into WRAM.
 
 ---

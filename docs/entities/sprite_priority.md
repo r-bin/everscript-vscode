@@ -77,14 +77,17 @@ Mode 1's order is `OBJ.3 > BG1.1 > BG2.1 > OBJ.2 > BG1.0 > BG2.0`, so
 ## The plane the character carries
 
 The comparison uses `$0018,Y`, and that is **not** always the plane of the
-tile underneath. `$8FA914` refuses to update it on a tile with bit 13 or bit
-6 set:
+tile underneath. `$8FA914` leaves it alone on a tile with bit 6 set
+(plane-transparent: a bridge and the way below it). A tile with bit 13 and
+without bit 6 does give its plane, and also marks the character as able to step
+down one plane (`docs/map-format/map_collision_mechanics.md` §3.1).
 
-```
-8FA914  BIT #$2040       ; forced-walkable | plane-transparent
-8FA917  BNE $8FA91F      ; -> leave the plane alone
-8FA919  AND #$0030 / STA $44
-```
+**Of two characters at one place the one with the smaller plane number is on
+top:** plane 1 walks over the bridge, plane 2 passes below it.
+
+**The word is noted when somebody walks.** Entity `+0x3A` (the cell he stands on)
+is written by the movement code only. Whoever is put somewhere by writing his
+coordinates keeps the old cell, and is drawn by its word until he takes a step.
 
 So a character resting on a plane-transparent tile keeps the plane it walked
 in with, which the map cannot say. `spawnDepth` answers `unknown` for that

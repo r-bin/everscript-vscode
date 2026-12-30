@@ -122,20 +122,52 @@ Three rules fall out:
 
 ### 3.1 Who sets the entity's plane
 
-`$8FA914` is the only writer:
+`$8FA914` is the only writer. It has three ends (re-read in full 2026-12-30; an earlier version of this page
+stopped after the first):
 
 ```asm
-8FA914  BIT #$2040        ; bit 13 or bit 6 set?
-8FA917  BNE $8FA91F       ; -> leave the plane alone
-8FA919  AND #$0030
-8FA91C  STA $44
+8FA910  BIT #$2040        ; bit 13 or bit 6 set?
+8FA913  BNE $8FA91B
+8FA915  AND #$0030        ; ordinary tile: its plane, nothing else
+8FA918  STA $44
+8FA91A  RTL
+8FA91B  BIT #$0040        ; plane-transparent?
+8FA91E  BNE $8FA929
+8FA920  AND #$0030        ; always walkable: its plane, and bit 6 = "may step down"
+8FA923  ORA #$0040
+8FA926  STA $44
+8FA928  RTL
+8FA929  LDA #$0040        ; plane-transparent: the plane stays, bit 6 goes
+8FA92C  TRB $44
+8FA92E  RTL
 ```
 
-`$44` is then stored into the entity record at `+$18` (`$8FC2E8`). So standing
-on an always-walkable or plane-transparent tile **keeps** your current plane;
-only ordinary tiles change it. An elevation transition therefore happens where
-two ordinary walkable tiles of different planes meet — that is what
-`tools/collision.py::plane_transition_tiles` marks.
+`$44` is then stored into the entity record at `+$18` (`$8FC2E8`). So:
+
+| Tile | The entity's plane afterwards |
+|---|---|
+| ordinary | the tile's |
+| bit 6, plane-transparent | the one it had; the step-down bit is cleared |
+| bit 13 without bit 6, always walkable | the tile's, with bit 6 of `+$18` set |
+
+**The step-down bit is how one leaves a rope or a ladder.** On a plane mismatch the evaluator (§3) looks at how many
+planes the tile lies above the entity, going round: `(tile - entity) & 3`.
+
+| Difference | Open when |
+|---|---|
+| 1 | the tile has bit 13 (`$909E68`) |
+| 2 | never |
+| 3, i.e. the next lower plane | the entity's bit 6 is set: it stands on an always-walkable tile (`$909E5D`); then the tile's own form decides |
+
+That explains the measurement in §6.1: from `$2020` (plane 2, bit 13) onto `$0010` (plane 1) works, from `$0060` it does not,
+and a plane-0 `$2000` seen from plane 2 has difference 2 and stays shut.
+
+`tools/collision.py::plane_transition_tiles` marks where two ordinary walkable tiles of different planes meet. It knows nothing
+of the step-down bit.
+
+**Which plane is on top: the smaller number.** `$8FC773` draws a character in front of a tile whose plane is greater than its own
+and behind the front half of one whose plane is smaller (`docs/entities/sprite_priority.md`). A plane is an order, no height: most rooms use
+plane 1 at every height.
 
 ---
 
@@ -239,9 +271,8 @@ ramp (`$8FAD51`'s `$0064,Y` cap).
 - A shear tile (nibble 1, moving east) lifts the Boy about one pixel per pixel walked.
 - A walker changes plane by stepping from an always-walkable (bit 13) tile onto an ordinary tile of
   another plane: from `$2020` onto a plane-1 `$0010` worked; from a plane-transparent `$0060` it
-  did not, and an always-walkable plane-0 `$2000` could not be entered from plane 2. The evaluator
-  above does not explain the first (its mismatch path tests the plane *difference*, which is `$30`
-  there); how the movement code gets past it is not traced.
+  did not, and an always-walkable plane-0 `$2000` could not be entered from plane 2. The step-down bit
+  of the entity's plane word explains all three (§3.1).
 - A drift tile (`$200F`, south) carries a standing Boy along a run of such tiles; he stops where the
   run turns and his box meets the bank: there is no corner sliding.
 

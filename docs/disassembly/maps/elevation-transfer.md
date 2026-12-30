@@ -22,7 +22,7 @@ Secret of Evermore creates multi-tiered environments (e.g. tree bridges, cliff o
 | Bits 11..8: Entity Gate Filter (Boy, Dog, NPC, Monster)                       |
 | Bit 7     : Reserved / Unused                                                 |
 | Bit 6     : Plane Transparency / Bridge Ramp Traversal Enable                 |
-| Bits 5..4 : Elevation Plane Index (0 = Ground, 1 = Tier 1, 2 = Tier 2, 3 = Top)|
+| Bits 5..4 : Plane 0..3. An order, no height: the SMALLER number is on top     |
 | Bits 3..0 : Sub-Tile 45-Degree Geometry / Drift Vector Selector               |
 +-------------------------------------------------------------------------------+
 ```
@@ -32,8 +32,9 @@ When an actor moves, the engine invokes a **Multi-Tiered Spatial Validation Pipe
 1. **Elevation Plane Extraction & Bridge Latching (`$8F:A906`)**:
    - Isolates plane bits 5..4 into Direct Page `$44`.
    - Inspects bit 6 (Bridge Transparency) and bit 13 (Always-Walkable):
-     - When stepping onto a ramp/bridge: sets bit 6 (`ORA #$0040`) in DP `$44`, permitting the entity to span two adjacent elevation layers.
-     - When stepping off: clears bit 6 (`TRB $44`), locking the entity permanently into the new elevation plane.
+     - Bit 6 set (a bridge and the way below it): the entity keeps its plane; bit 6 of DP `$44` is cleared (`TRB $44`).
+     - Bit 13 without bit 6 (rope, ladder, current): the entity takes the tile's plane, and bit 6 of DP `$44` is set (`ORA #$0040`): from here it may step to the next lower plane (`$90:9E5D`).
+     - Neither: the entity takes the tile's plane.
 2. **Elevation Transition Gatekeeper (`$8F:A946`)**:
    - Compares the entity's current plane against the candidate cell's plane.
    - If planes match, or if bridge transparency bit 6 is active, movement is approved (Carry Set).

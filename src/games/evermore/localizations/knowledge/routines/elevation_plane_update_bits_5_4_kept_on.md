@@ -12,7 +12,9 @@ evidence: ["disasm: tests bits 13 and 6 ($2040) of collision word; extracts plan
 see: [docs/disassembly/maps/elevation-transfer.md, routines/elevation_plane_transition_gate.md, routines/probe_metatile_collision.md]
 ---
 Extracts the 2-bit elevation plane (bits 5..4) from a metatile collision word into Direct
-Page `$44`. Evaluates bit 13 (always-walkable / conveyor) and bit 6 (plane transparency / bridge
-traversal): if crossing onto a bridge, sets bit 6 (`ORA #$0040`); if stepping off, clears bit 6
-via `TRB $44` to latch the entity into the new ground plane.
+Page `$44`, in three ways: an ordinary tile gives its plane; a plane-transparent one (bit 6: a bridge
+and the way below it) leaves the plane as it was and only clears bit 6 of `$44` (`TRB`); an always-walkable
+one (bit 13 without bit 6: a rope, a ladder, a current) gives its plane and sets bit 6 (`ORA #$0040`),
+which lets the entity step to the next lower plane (`$90:9E5D`). What follows from it:
+`docs/map-format/map_collision_mechanics.md` §3.1.
 Full disassembly and clean C reconstruction: `docs/disassembly/maps/elevation-transfer.md`.

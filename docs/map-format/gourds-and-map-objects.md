@@ -61,7 +61,7 @@ flowchart TD
 2. **The Map Object (`$0FA2` / `$AA`):**
    * Indexed per room (`0..N-1`).
    * Has an anchor position `(tile_x, tile_y)` and a `max_state`.
-   * Stored in RAM at `$7E107E + obj_id` (current state) and `$7E10CE + obj_id` (target state).
+   * Stored in RAM at `$7E107E + obj_id` (the state wanted) and `$7E10CE + obj_id` (the state shown).
 3. **The B-Trigger (`b_trigger`):**
    * A 6-byte bounding box in the room header: `y1, x1, y2, x2, script_id`.
    * Fires when the player faces or steps into the rectangle and presses **B**.
