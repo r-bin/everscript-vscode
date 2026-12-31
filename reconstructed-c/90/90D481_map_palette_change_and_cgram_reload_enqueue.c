@@ -40,7 +40,11 @@ SOE_BIND(map_palette_change_and_cgram_reload_enqueue, 0x90D481, RTS)
     uint8_t saved_db = r->db;
     r->db = 0x90u;
 
+    /* The slot lives in r->x: where the time slice ends, the ROM code goes on from the loop's head with r (SOE_AT_LOOP). As a C local it was lost there, and the ROM code read its
+     * pointers from anywhere (the crash of 2026-12-31, hidden bridges). */
     uint16_t x = 0x0004u;
+    r->x = x;
+    soe_nz16(r, x);
     do {
         SOE_AT_LOOP(0xD490, r);
         DP16(r, DP_SRC_PTR) = ROM16(TBL_CROSSFADE_SRC + x);
@@ -57,6 +61,8 @@ SOE_BIND(map_palette_change_and_cgram_reload_enqueue, 0x90D481, RTS)
         soe_nz16(r, 0x0010u);
         memory_block_copy_indirect_words_bind(r);
         x = (uint16_t)(x + 4u);
+        r->x = x;
+        soe_cmp16(r, x, 0x0020u);
     } while (x != 0x0020u);
 
     uint16_t cur = ABS16(r, COLOR_CROSSFADE_CURRENT_STEP_ADDR);
