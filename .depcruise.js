@@ -147,14 +147,6 @@ module.exports = {
     },
 
     {
-      name: 'fluids-no-features',
-      comment: 'The Fluids plugin uses maps and shared UI icons only; emulator updates are injected by radar-open.ts and extension.ts.',
-      severity: 'error',
-      from: { path: '^src/games/evermore/fluids/' },
-      to: { path: '^src/core/(emulator|mcp)/|^src/games/evermore/(rooms|memory|docs-tab|sprites|music|rom|scaling|debugger|resources|scripts-tab|data-tab|routes|world-tab|dark-forest|party-tab|code-tab)/' },
-    },
-
-    {
       name: 'code-tab-no-imports',
       comment: 'The Code tab reads soe://rom/code/ only, through the read and open extension.js injects; it imports only itself and core/webview/.',
       severity: 'error',

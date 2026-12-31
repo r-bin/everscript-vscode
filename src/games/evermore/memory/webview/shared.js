@@ -279,7 +279,6 @@ __WORLD_JS__
 __FOREST_JS__
 __PARTY_JS__
 __CODE_JS__
-__FLUIDS_JS__
 // Init active tab and selected map highlight. The old ROM tab is the Memory tab's ROM view now.
 (function(){
   var t=ACTIVE_TAB==='rom'?'radar':(ACTIVE_TAB||'radar');

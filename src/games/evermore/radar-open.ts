@@ -15,7 +15,6 @@ import { handlesWorldMessage, handleWorldMessage } from './world-tab';
 import { handlesPartyMessage, handlePartyMessage } from './party-tab';
 import { handlesForestMessage, handleForestMessage, findCompiler } from './dark-forest';
 import { handlesCodeMessage, handleCodeMessage } from './code-tab';
-import { handlesFluidsMessage, handleFluidsMessage, FLUIDS_CONFIG_KEY } from './fluids';
 import { handlesEditorMessage, handleEditorMessage } from './rooms/editor-host';
 import { handlesSpritesMessage, handleSpritesMessage } from './sprites/radar-host';
 import * as romReaders from './rom-readers';
@@ -293,17 +292,6 @@ async function openMemoryRadar(doc?: vscode.TextDocument, startLine?: number): P
                     try { return await vscode.workspace.fs.readFile(vscode.Uri.parse(uri)); } catch { return null; }
                 },
                 deliver: deliverRom,
-            });
-        } else if (handlesFluidsMessage(msg.command)) {
-            // The Fluids tab (src/games/evermore/fluids/README.md): dropdown styles for Water, Lava (default V20), Waterfalls, Swamp/Sludge.
-            const _ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
-            handleFluidsMessage(msg, {
-                post: (m) => radar.panel?.webview.postMessage(m),
-                loadRom: () => romReaders.loadRomBuffer(_ws, ''),
-                loadConfig: () => context.globalState.get(FLUIDS_CONFIG_KEY),
-                saveConfig: (cfg) => { context.globalState.update(FLUIDS_CONFIG_KEY, cfg); },
-                onConfigChanged: (cfg) => { require('../../core/emulator/panel').postGameMessage({ command: 'evermoreFluidsConfig', config: cfg }); },
-                switchRom: () => { vscode.commands.executeCommand('everscript.switchRom'); },
             });
         } else if (handlesCodeMessage(msg.command)) {
             // The Code tab (src/games/evermore/code-tab/README.md): every known routine, read from

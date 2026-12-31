@@ -71,17 +71,9 @@ function webview() {
     };
 }
 
-let _initialMessagesProvider: (() => unknown[]) | null = null;
-function setInitialMessagesProvider(fn: (() => unknown[]) | null): void { _initialMessagesProvider = fn; }
-function initialMessages(): unknown[] { return _initialMessagesProvider ? _initialMessagesProvider() : []; }
-
-/** Evermore's page files, loaded before the page's own script: its ROM detector (gameDetectRom), the host's ROM readers (EvsRom), and the Fluids live screen hook (EvermoreFluids, tools/bundle-pages.mts). */
+/** Evermore's page files, loaded before the page's own script: its ROM detector (gameDetectRom) and the host's ROM readers (EvsRom, tools/bundle-pages.mts). */
 function webviewFiles() {
-    return [
-        path.join(sourceDir(__dirname), 'webview', 'rom-game.js'),
-        path.join(__dirname, '..', '..', '..', '..', 'dist', 'webview', 'evermore-rom.js'),
-        path.join(__dirname, '..', '..', '..', '..', 'dist', 'webview', 'evermore-fluids.js'),
-    ];
+    return [path.join(sourceDir(__dirname), 'webview', 'rom-game.js'), path.join(__dirname, '..', '..', '..', '..', 'dist', 'webview', 'evermore-rom.js')];
 }
 
-export { webviewFiles, webview, clearCaches, romData, padsOf, roomMap, idleSprites, traceScripts, describeCustomMapRom as describeRom, initialMessages, setInitialMessagesProvider };
+export { webviewFiles, webview, clearCaches, romData, padsOf, roomMap, idleSprites, traceScripts, describeCustomMapRom as describeRom };

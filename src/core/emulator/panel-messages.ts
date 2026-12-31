@@ -41,9 +41,6 @@ function onWebviewMessage(msg: PageMessage) {
         _apu.pageReady();
         emu.panel?.webview.postMessage({ command: 'keepFocusOnBreak', on: _keepFocusSetting() });
         emu.panel?.webview.postMessage({ command: 'emuSettings', settings: _state(SETTINGS_KEY, null) });
-        if (emu.options.game?.initialMessages) {
-            for (const m of emu.options.game.initialMessages()) emu.panel?.webview.postMessage(m);
-        }
         _clearReadyTimeout();
         _log('Webview runtime ready');
         _notifyWebviewStatus('ok', 'Core runtime ready');

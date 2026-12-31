@@ -16,7 +16,6 @@ export type UiIconName =
     | 'forest'
     | 'party'
     | 'code'
-    | 'fluids'
     | 'chevron-left'
     | 'chevron-right'
     | 'info'
@@ -93,10 +92,6 @@ const ICON_PATHS: Record<UiIconName, string> = {
     // Code brackets
     code:
         '<path d="M5.5 4.5L2.25 8l3.25 3.5M10.5 4.5L13.75 8l-3.25 3.5M9 3.5l-2 9"/>',
-    // Water droplet
-    fluids:
-        '<path d="M8 2.2C5.9 5.3 3.75 7.8 3.75 10.1a4.25 4.25 0 0 0 8.5 0c0-2.3-2.15-4.8-4.25-7.9z"/>' +
-        '<path d="M6.25 10.5a1.8 1.8 0 0 0 1.6 1.5"/>',
     // Scroll chevrons
     'chevron-left': '<path d="M10 3.5L5.5 8l4.5 4.5"/>',
     'chevron-right': '<path d="M6 3.5L10.5 8l-4.5 4.5"/>',

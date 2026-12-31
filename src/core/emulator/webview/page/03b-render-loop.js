@@ -301,7 +301,6 @@
                 const fbPtr = Module._getScreenBuffer();
                 if (fbPtr) {
                   imageData.data.set(new Uint8ClampedArray(HEAPU8.buffer, fbPtr, 512 * 448 * 4));
-                  if (gameActive && typeof gamePostProcessScreen === 'function') gamePostProcessScreen(imageData.data, 512, 448, preState, romFrameCount);
                   ctx.putImageData(imageData, 0, 0);
                 }
                 if (preState && typeof renderExtendedMapAndOverlays === 'function') renderExtendedMapAndOverlays(preState, canvas, extMapCanvas, extMapCtx, extEntCanvas, extEntCtx, extFgCanvas, extFgCtx, extOverCanvas, extOverCtx);
@@ -326,7 +325,6 @@
             const fbPtr = Module._getScreenBuffer();
             if (fbPtr) {
               imageData.data.set(new Uint8ClampedArray(HEAPU8.buffer, fbPtr, 512 * 448 * 4));
-              if (gameActive && typeof gamePostProcessScreen === 'function') gamePostProcessScreen(imageData.data, 512, 448, preState, romFrameCount);
               ctx.putImageData(imageData, 0, 0);
             }
             if (preState && typeof renderExtendedMapAndOverlays === 'function') renderExtendedMapAndOverlays(preState, canvas, extMapCanvas, extMapCtx, extEntCanvas, extEntCtx, extFgCanvas, extFgCtx, extOverCanvas, extOverCtx);
