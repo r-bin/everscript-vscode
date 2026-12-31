@@ -22,6 +22,7 @@ import { importRecordingBundle, exportRecordingBundle } from '../../core/emulato
 import * as cdlTools from './cdl/tools';
 import { readLibrary } from '../../platform/cdl/library-read';
 import * as emulatorHost from './emulator/host';
+import { FLUIDS_CONFIG_KEY, readFluidConfig } from './fluids';
 import { exportRoomMaps } from './rooms/export-maps';
 import { registerBuildAndRun } from './language/build-and-run';
 import { registerPatchAnnotator } from '../../core/patcher/annotate';
@@ -216,6 +217,9 @@ function activate(context: vscode.ExtensionContext): void {
         });
     };
     // The full profile: every tab, and the CDL tab's exports and lookups.
+    emulatorHost.setInitialMessagesProvider(() => [
+        { command: 'evermoreFluidsConfig', config: readFluidConfig(context.globalState.get(FLUIDS_CONFIG_KEY)) },
+    ]);
     emulatorPanel.configureEmulator({
         profile: 'full',
         cdlTools: cdlTools,

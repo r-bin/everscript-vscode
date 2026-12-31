@@ -29,6 +29,8 @@ const PAGES: Record<string, [string, string, boolean?]> = {
     'dark-forest-tab': ['src/games/evermore/dark-forest/webview/dark-forest-tab.dom.ts', 'DarkForestTab'],
     'party-tab': ['src/games/evermore/party-tab/webview/party-tab.dom.ts', 'PartyTab'],
     'code-tab': ['src/games/evermore/code-tab/webview/code-tab.dom.ts', 'CodeTab'],
+    'fluids-tab': ['src/games/evermore/fluids/webview/fluids-tab.dom.ts', 'FluidsTab'],
+    'evermore-fluids': ['src/games/evermore/fluids/webview/emulator-fluids.dom.ts', 'EvermoreFluids'],
     'wram-view': ['src/games/evermore/memory/webview/wram-view.dom.ts', 'WramView'],
     'patcher': ['src/core/patcher/webview/patcher.dom.ts', 'Patcher'],
 };

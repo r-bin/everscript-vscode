@@ -32,6 +32,7 @@ interface GameHost {
     padsOf?(rom: Uint8Array | null | undefined): number;
     webview?(): Record<string, string>;
     webviewFiles?(): string[];
+    initialMessages?(): unknown[];
     roomMap(rom: Uint8Array | null | undefined, mapId: unknown, objectStates: unknown, cutGrassTiles: unknown, layered: unknown, log: (line: string) => void): object | null | undefined;
     idleSprites(rom: Uint8Array | null | undefined, keys: unknown): unknown;
     traceScripts(items: any, rom: Uint8Array | null | undefined, wsRoot: string | null, draft: any): TraceEntry[];

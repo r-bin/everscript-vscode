@@ -25,6 +25,7 @@ All production code lives here. Each subdirectory is an ownership domain.
 | `games/evermore/music/` | Music tab: the sound chip live from the emulator or playing a track in its own engine; voices, instruments, sound effects, ARAM |
 | `games/evermore/docs-tab/` | The radar's Docs and RNG tabs (alchemy reference, RNG) |
 | `games/evermore/code-tab/` | Code tab: every known routine, searchable; its asm with comments, callers and calls as links, its C and other-source C, all read from `soe://rom/code/` |
+| `games/evermore/fluids/` | Fluids plugin: dropdown styles for Water, Lava (default V20), Waterfalls and Swamp/Quicksand/Sludge (`docs/fluids/`), with Radar preview tab and live world-space emulator override |
 | `games/evermore/routes/` | Routes tab: route files (`*.route.json`) as runs of steps per room, checked against the room scripts |
 | `games/evermore/dark-forest/` | Forest tab: the Dark Forest maze read from room 0x22's scripts, drawn as its templates, generated (easy / medium / hard) and played from an extended ROM |
 | `games/evermore/world-tab/` | World tab: interactive graph of all 127 rooms, exits, entrances, 1:1 door pairs, cutscene chains, and door-randomizer pools; generates, draws and plays door randomizer seeds |
@@ -61,6 +62,7 @@ Below, `language/`, `maps/`, … without a prefix are under `games/evermore/`.
 - `play-start/` → `platform/` only; used by every tab that builds a ROM
 - `door-randomizer/` → `script-vm/`, `script-model/`, `variant-resolver`, `derived`, `platform/snes/`
 - `code-tab/` → nothing in `src/`: it reads `soe://rom/code/` through the `read` `radar-open.ts` injects
+- `fluids/` → libraries only (`maps/`, `core/webview/ui/icons`); live emulator sync is injected by `radar-open.ts` and `games/evermore/extension.ts`
 - `music/` → may use `localizations/`; never `emulator/` (the sound-chip stream is injected by `games/evermore/extension.ts`)
 - `recorder/` → only `core/emulator/`; nothing imports it
 - `core/emulator/` → `platform/` only; no game (`emulator-knows-no-game`); a game hands in its part

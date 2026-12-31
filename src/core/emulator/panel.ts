@@ -269,5 +269,10 @@ function getLogHistory() {
   };
 }
 
-export { configureEmulator, playReplay, flushRecording, emergencySave, checkLastSession, reloadRecording, recordingFolders, openEmulatorPanel, _sendRomFile as sendRomFile, injectEverscript, getScriptDebugBridge, runRomFile, getCurrentRom, readMemory, getStatus, apuStream, getLogHistory };
+/** Post a game-specific message to the live emulator webview when open and ready. */
+function postGameMessage(msg: unknown): void {
+  if (emu.panel && emu.webviewReady) emu.panel.webview.postMessage(msg);
+}
+
+export { configureEmulator, playReplay, flushRecording, emergencySave, checkLastSession, reloadRecording, recordingFolders, openEmulatorPanel, _sendRomFile as sendRomFile, injectEverscript, getScriptDebugBridge, runRomFile, getCurrentRom, readMemory, getStatus, apuStream, getLogHistory, postGameMessage };
 export type { OpenEmulatorOptions };
